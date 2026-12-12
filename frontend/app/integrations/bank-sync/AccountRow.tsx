@@ -6,7 +6,7 @@ import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-am
 import { useIntlayer } from '@/app/i18n';
 import { minorUnitsOf } from '@/app/lib/currency';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
-import { formatStoredDate, formatStoredNumber } from '@/app/lib/user-format-store';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import {
   type BankSyncAccount,
@@ -65,7 +65,10 @@ export function AccountRow({
             <>
               {t.balance.value}:{' '}
               <PrivateAmount>
-                {formatStoredNumber(account.balance, minorUnitsOf(account.currency))}{' '}
+                {account.balance.toLocaleString(undefined, {
+                  minimumFractionDigits: minorUnitsOf(account.currency),
+                  maximumFractionDigits: minorUnitsOf(account.currency),
+                })}{' '}
                 {account.currency}
               </PrivateAmount>
             </>

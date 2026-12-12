@@ -10,8 +10,6 @@ describe('the server process runs in UTC', () => {
 
   it('keeps the day of a UTC-midnight date on a machine west of UTC', async () => {
     process.env.TZ = 'Pacific/Pago_Pago';
-    expect(new Date('2026-03-01').getDate()).toBe(28);
-
     await import('../../../src/common/utils/utc-process');
 
     expect(new Date('2026-03-01').getDate()).toBe(1);

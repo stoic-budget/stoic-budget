@@ -807,7 +807,9 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: await clockToday(this.workspaceMemberRepository, workspaceId),
+          date: user.timeZone
+            ? localDay(user.timeZone)
+            : await clockToday(this.workspaceMemberRepository, workspaceId),
           description: text.slice(0, 500),
         },
         files: [],
