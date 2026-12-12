@@ -8,6 +8,7 @@ import {
 } from '../../entities/wallet.entity';
 import { unassignedBalances } from '../balance/unassigned-rows';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { UnratedRowsError } from '../insights/analyzers/unrated-rows';
 import { walletLedgers } from '../wallets/wallet-ledger';
 
@@ -119,8 +120,13 @@ export async function totalHeld(
   for (const account of accounts) {
     held.set(account.currency, (held.get(account.currency) ?? 0) + account.balance);
   }
-  for (const row of [...unassigned, ...banks]) {
+  for (const row of unassigned) {
     held.set(row.currency, (held.get(row.currency) ?? 0) + Number(row.balance));
+  }
+  // A statement with no currency code is in the workspace currency, and `eur` is `EUR`.
+  for (const row of banks) {
+    const currency = await ownCurrency(exchangeRates, workspaceId, row.currency);
+    held.set(currency, (held.get(currency) ?? 0) + Number(row.balance));
   }
   const unrated = new Set(accounts.flatMap(account => account.unconverted));
   return [

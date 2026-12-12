@@ -20,7 +20,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { LedgerAccountsService } from './ledger-accounts.service';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
-import { counterpartFallback, factsOf, postingFactsOf } from './ledger-facts';
+import { bookedCurrency, counterpartFallback, factsOf, postingFactsOf } from './ledger-facts';
 import {
   type BaseLine,
   fromLineColumns,
@@ -762,7 +762,7 @@ export class LedgerPostingService {
     }
     const cashHome = await cashHomeOf(this.statementRepository, tx, statement);
 
-    const currency = tx.currency.toUpperCase();
+    const currency = await bookedCurrency(this.exchangeRatesService, tx);
     const system = await this.accountsService.systemAccountIds(tx.workspaceId);
     // Settling an invoice-sourced receivable clears Accounts Receivable rather
     // than booking new income: the revenue was already booked when the

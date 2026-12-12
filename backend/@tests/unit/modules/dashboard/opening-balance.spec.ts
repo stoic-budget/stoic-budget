@@ -1,4 +1,4 @@
-import { accountBalances, spendableBalance } from '@/modules/dashboard/opening-balance';
+import { accountBalances, spendableBalance, totalHeld } from '@/modules/dashboard/opening-balance';
 
 const ROW_DAY = '2026-05-02';
 const OPENING_USD = 2000;
@@ -48,5 +48,39 @@ describe('account balances', () => {
     });
 
     expect(balance).toBeCloseTo(EXPECTED_USD, 2);
+  });
+});
+
+describe('money held: banks no account holds', () => {
+  const heldRepository = (banks: Array<{ currency: string; balance: string }>) =>
+    ({
+      createQueryBuilder: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        groupBy: vi.fn().mockReturnThis(),
+        addGroupBy: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        getRawMany: vi.fn(async () => []),
+      })),
+      query: vi.fn(async (sql: string) =>
+        sql.includes('latest') ? banks : sql.includes('COUNT(*)') ? [{ count: 0 }] : [],
+      ),
+    }) as any;
+  const rates = { workspaceCurrency: vi.fn(async () => 'EUR') } as any;
+
+  it('holds a bank with a blank currency in the workspace currency, and eur with EUR', async () => {
+    const held = await totalHeld(
+      heldRepository([
+        { currency: '', balance: '100' },
+        { currency: 'eur', balance: '50' },
+        { currency: 'EUR', balance: '25' },
+      ]),
+      rates,
+      'workspace-1',
+    );
+
+    expect(held).toEqual([{ currency: 'EUR', balance: '175' }]);
   });
 });

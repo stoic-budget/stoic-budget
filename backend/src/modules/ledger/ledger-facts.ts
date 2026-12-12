@@ -1,5 +1,7 @@
 import { Not, type Repository } from 'typeorm';
 import { type Transaction, TransferPairKind } from '../../entities';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
 import type { TransactionFacts } from './ledger-posting.rules';
 
@@ -91,4 +93,15 @@ export function counterpartFallback(facts: PostingFacts, system: Record<string, 
     (facts.ownTransfer && system[LEDGER_ACCOUNT_CODES.TRANSFERS]) ||
     system[LEDGER_ACCOUNT_CODES.SUSPENSE]
   );
+}
+
+/**
+ * The currency a row is booked in: the code it carries, else the workspace's own (converted to the
+ * ledger's base afterwards). A write, so a failed read of the workspace currency fails the posting.
+ */
+export function bookedCurrency(
+  rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
+  tx: Pick<Transaction, 'workspaceId' | 'currency'>,
+): Promise<string> {
+  return ownCurrency(rates, tx.workspaceId, tx.currency, true);
 }

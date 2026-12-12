@@ -274,7 +274,7 @@ export class LedgerSyncService {
       }),
       this.workspaceRepository.query(
         `SELECT upper("currency") AS "currency" FROM "transactions"
-          WHERE "workspace_id" = $1 GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1`,
+          WHERE "workspace_id" = $1 AND btrim("currency") <> '' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1`,
         [workspaceId],
       ) as Promise<Array<{ currency: string }>>,
       this.workspaceRepository.query(
