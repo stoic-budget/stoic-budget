@@ -57,6 +57,7 @@ function renderPicker(selection: React.ComponentProps<typeof GoalCoverPicker>['s
   render(
     <GoalCoverPicker
       open
+      name=""
       selection={selection}
       labels={labels}
       onSelect={onSelect}
@@ -106,5 +107,25 @@ describe('GoalCoverPicker', () => {
 
     expect(onSelect).toHaveBeenCalledWith(null);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('fills the photo search with the name the goal has when it opens', () => {
+    const props = { selection: null, labels, onSelect: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<GoalCoverPicker {...props} open={false} name="" />);
+
+    rerender(<GoalCoverPicker {...props} open={false} name="Trip to Lisbon" />);
+    rerender(<GoalCoverPicker {...props} open name="Trip to Lisbon" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Photo search' }));
+
+    const field = screen.getByPlaceholderText('Search');
+    expect(field).toHaveValue('Trip to Lisbon');
+    expect(screen.getByText('Type a word')).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: 'tram' } });
+    expect(field).toHaveValue('tram');
+
+    rerender(<GoalCoverPicker {...props} open={false} name="New bike" />);
+    rerender(<GoalCoverPicker {...props} open name="New bike" />);
+    expect(screen.getByPlaceholderText('Search')).toHaveValue('New bike');
   });
 });

@@ -34,6 +34,8 @@ export interface GoalCoverPickerLabels {
 
 interface GoalCoverPickerProps {
   open: boolean;
+  /** The goal's name, offered as the photo search term. */
+  name: string;
   selection: GoalCoverSelection | null;
   labels: GoalCoverPickerLabels;
   onSelect: (selection: GoalCoverSelection | null) => void;
@@ -62,6 +64,7 @@ const TILE_GRID = {
  */
 export function GoalCoverPicker({
   open,
+  name,
   selection,
   labels,
   onSelect,
@@ -71,6 +74,17 @@ export function GoalCoverPicker({
   const [tab, setTab] = useState<'presets' | 'photos'>('presets');
   const [term, setTerm] = useState('');
   const { results, isPending, error, hasSearched, runSearch } = useCoverSearch();
+
+  // The picker stays mounted while closed, so the term is filled on each open,
+  // not once. It only fills the field: a search still waits for the person.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      // 100 is the longest term the search accepts.
+      setTerm(name.trim().slice(0, 100));
+    }
+  }
 
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault();

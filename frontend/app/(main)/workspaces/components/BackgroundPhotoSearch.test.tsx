@@ -11,6 +11,10 @@ vi.mock('@/app/lib/api', () => ({
   apiBaseUrl: '/api/v1',
 }));
 
+vi.mock('@/app/contexts/WorkspaceContext', () => ({
+  useWorkspace: () => ({ currentWorkspace: { name: 'Family budget' } }),
+}));
+
 const PHOTO = {
   id: '52d321f0-11e6-425b-992f-08b021c3120b',
   title: 'Mountains Fjord',
@@ -41,6 +45,14 @@ describe('BackgroundPhotoSearch', () => {
     expect(screen.getByAltText('Mountains Fjord').getAttribute('src')).toBe(
       `/api/v1/workspaces/backgrounds/preview/${PHOTO.id}`,
     );
+  });
+
+  it('fills the search field with the workspace name without searching for it', async () => {
+    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    await screen.findByAltText('Mountains Fjord');
+
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Family budget');
+    expect(getMock).toHaveBeenCalledTimes(1);
   });
 
   it('searches in English when a translated suggestion is tapped', async () => {

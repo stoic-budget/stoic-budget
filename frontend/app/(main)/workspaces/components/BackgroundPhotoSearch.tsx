@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Search } from '@/app/components/icons';
 import { FilterChipButton } from '@/app/components/ui/filter-chip-button';
+import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
 import { apiBaseUrl } from '@/app/lib/api';
 import { tokens } from '@/lib/theme-tokens';
@@ -48,7 +49,9 @@ const GRID = {
 export function BackgroundPhotoSearch({ disabled, onPick }: BackgroundPhotoSearchProps) {
   const t = useIntlayer('workspaceOverview');
   const { results, term, isPending, error, hasMore, runSearch, loadMore } = useBackgroundSearch();
-  const [input, setInput] = useState('');
+  const { currentWorkspace } = useWorkspace();
+  // Offered as a term to search for; the field's own limit is 100.
+  const [input, setInput] = useState(() => (currentWorkspace?.name ?? '').trim().slice(0, 100));
   // Plain strings (.value): indexing the dictionary node by a union key is
   // what trips TS2590 in this codebase.
   const suggestionLabels: Record<(typeof SUGGESTION_QUERIES)[number], string> = {
