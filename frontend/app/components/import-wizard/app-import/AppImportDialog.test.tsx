@@ -118,6 +118,26 @@ describe('AppImportDialog', () => {
     });
     expect(await screen.findByTestId('app-import-result')).toBeInTheDocument();
   });
+
+  it('takes the currency from the currency drawer, never from typing', async () => {
+    run.mockResolvedValue(preview('w-1'));
+    renderWithQuery(<AppImportDialog isOpen onClose={vi.fn()} />);
+    const file = new File(['Account,Flag'], 'register.csv', { type: 'text/csv' });
+    fireEvent.change(screen.getByTestId('app-import-input'), { target: { files: [file] } });
+
+    const field = screen.getByRole('textbox', { name: 'currency' });
+    expect(field).toHaveAttribute('readonly');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const [euro] = await screen.findAllByRole('button', { name: /EUR/ });
+    fireEvent.click(euro);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /EUR/ })).toBeNull());
+
+    await waitFor(() => expect(run.mock.calls.at(-1)?.[1]).toMatchObject({ currency: 'EUR' }));
+    expect((field as HTMLInputElement).value).toContain('EUR');
+
+    fireEvent.click(field);
+    expect(await screen.findAllByRole('button', { name: /USD/ })).not.toHaveLength(0);
+  });
 });
 
 describe('AppImportSummary', () => {

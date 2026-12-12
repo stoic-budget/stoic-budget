@@ -2,10 +2,12 @@
 
 import MuiButton from '@mui/material/Button';
 import toast from 'react-hot-toast';
+import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { useCurrencyPickerState } from '@/app/hooks/useCurrencyPickerState';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { resolveCurrencyCode } from '@/app/lib/format-money';
@@ -44,6 +46,9 @@ export function AppImportDialog({
   );
   const { preview, result } = state;
   const ready = Boolean(preview && !state.pending && hasWork(preview));
+  const picker = useCurrencyPickerState(state.currency);
+  const { setCurrencyDrawerOpen, setCurrencySearch } = picker;
+  const openCurrency = () => setCurrencyDrawerOpen(true);
 
   const footer = result ? (
     <ModalFooter>
@@ -73,7 +78,7 @@ export function AppImportDialog({
     />
   );
 
-  return (
+  const dialog = (
     <ModalShell isOpen={isOpen} onClose={onClose} title={t.title} size="lg" footer={footer}>
       <div className="seneca-iw seneca-ai" data-testid="app-import">
         {result ? (
@@ -95,11 +100,20 @@ export function AppImportDialog({
             <div className="seneca-iw__controls">
               <label className="seneca-iw__control">
                 <span className="seneca-iw__label">{t.currency}</span>
+                {/* Picked from the currency drawer: a typed code could be anything, or erased. */}
                 <input
                   className="seneca-iw__input"
-                  value={state.currency}
-                  maxLength={3}
-                  onChange={event => state.setCurrency(event.target.value.toUpperCase())}
+                  value={picker.selectedCurrencyItem?.label ?? state.currency}
+                  readOnly
+                  aria-haspopup="dialog"
+                  style={{ cursor: 'pointer' }}
+                  onClick={openCurrency}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openCurrency();
+                    }
+                  }}
                 />
               </label>
               <div className="seneca-iw__check">
@@ -126,5 +140,31 @@ export function AppImportDialog({
         )}
       </div>
     </ModalShell>
+  );
+
+  return (
+    <>
+      {dialog}
+      <CurrencyDrawer
+        isOpen={picker.currencyDrawerOpen}
+        onClose={() => {
+          setCurrencySearch('');
+          setCurrencyDrawerOpen(false);
+        }}
+        currencySearch={picker.currencySearch}
+        setCurrencySearch={setCurrencySearch}
+        selectedCurrencyItem={picker.selectedCurrencyItem}
+        selectedMatchesSearch={picker.selectedMatchesSearch}
+        currencyQuery={picker.currencyQuery}
+        recentCurrencyItems={picker.recentCurrencyItems}
+        allCurrencyItems={picker.allCurrencyItems}
+        handleSelectCurrency={code => {
+          state.setCurrency(code);
+          picker.pushRecentCurrency(code);
+        }}
+        // Above the dialog (MUI modal 1300), as in GoalItemDialog.
+        zIndex={1400}
+      />
+    </>
   );
 }
