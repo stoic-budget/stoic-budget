@@ -127,8 +127,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             ) : (
               <>
                 <PrivateAmount>{left === null ? '—' : money(left)}</PrivateAmount>{' '}
-                {labels.remaining} ·{' '}
-                {/* Down, not to the nearest: 99.9% is not a reached goal. */}
+                {labels.remaining} · {/* Down, not to the nearest: 99.9% is not a reached goal. */}
                 {goal.percent === null ? '—' : `${Math.min(99, Math.floor(goal.percent))}%`}
               </>
             )}
