@@ -1,32 +1,34 @@
-# Инвойсинг в Lumio против болей пользователей (Reddit + HN) — аудит и план
+# Invoicing in Lumio versus user pains (Reddit + HN) — audit and plan
 
-Дата: 2026-10-02. Статус: исследование + аудит кода; **фаза A и вся фаза B реализованы** (см. §11).
+> User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
-> Обновление 2026-10-02: фазы A и B сделаны и покрыты тестами, плюс отдельно убран дефолт KZT по всему приложению. Фазы C–E (частичные оплаты, каталог и сметы, e-invoicing) не начинались.
+Date: 2026-10-02. Status: research + code audit; **phase A and all of phase B are implemented** (see §11).
 
-## 1. Резюме
+> Update 2026-10-02: phases A and B are done and covered by tests, and separately the KZT default was removed across the whole application. Phases C–E (partial payments, catalogue and estimates, e-invoicing) have not been started.
 
-Наш инвойсинг сделан **правильно внутри**: гапов в нумерации нет (счётчик берётся в той же транзакции, что и отправка), отправка атомарна (номер + PDF + дебиторка + проводка Dr AR / Cr Revenue — всё или ничего), черновик не трогает книги, удалять можно только черновик, void разворачивает проводку, всё под аудитом с `isUndoable`. Это лучше, чем у большинства конкурентов, на которых жалуются: ровно про поломку нумерации и «правку задним числом» в r/xero ругаются громче всего.
+## 1. Summary
 
-Но **снаружи, со стороны пользователя, инвойсинга почти нет**. Кнопка `Send` не отправляет клиенту ничего: она присваивает номер и генерирует PDF, который пользователь должен сам скачать и приложить к письму руками ([invoices.service.ts:186](../../backend/src/modules/invoices/invoices.service.ts#L186), `MailerService` в модуль инвойсов не подключён вовсе). В самом PDF **нет реквизитов продавца** — ни названия, ни адреса, ни ИИН/БИН/VAT-номера, ни банковских реквизитов, ни логотипа ([invoice-document.ts:28-90](../../backend/src/modules/invoices/invoice-document.ts#L28)). Такой документ не является счётом ни в одной юрисдикции: клиенту некуда платить и нечего поставить себе в зачёт. Напоминаний по просроченным счетам нет: планировщик дебиторку явным образом пропускает ([payables.scheduler.ts:29](../../backend/src/modules/payables/payables.scheduler.ts#L29)). Частичных оплат нет, кредит-нот нет, смет нет, онлайн-оплаты нет.
+Our invoicing is done **right on the inside**: there are no numbering gaps (the counter is taken in the same transaction as sending), sending is atomic (number + PDF + receivable + Dr AR / Cr Revenue posting — all or nothing), a draft does not touch the books, only a draft can be deleted, void reverses the posting, everything is audited with `isUndoable`. This is better than most competitors people complain about: broken numbering and “backdated editing” are exactly what draws the loudest complaints in r/xero.
 
-И это ровно те вещи, из-за которых люди на Reddit меняют продукт. По частоте упоминаний в 353 постах со словом *invoice* в заголовке первыми идут налоги и e-invoicing (143, но тема самая шумная по ложным срабатываниям) и погоня за долгом (76). По силе реакции — доставка счёта и качество документа: именно там посты набирают десятки апвоутов («templates look awful» — 123, «Quickbooks emails my clients without my consent» — 52). Разнесение неровных денег упоминается реже (32), но это самая трудоёмкая ручная работа из всех.
+But **on the outside, from the user's side, there is almost no invoicing**. The `Send` button sends nothing to the client: it assigns a number and generates a PDF that the user has to download and attach to an email by hand ([invoices.service.ts:186](../../backend/src/modules/invoices/invoices.service.ts#L186), `MailerService` is not wired into the invoices module at all). The PDF itself has **no seller details** — no name, no address, no IIN/BIN/VAT number, no bank details, no logo ([invoice-document.ts:28-90](../../backend/src/modules/invoices/invoice-document.ts#L28)). Such a document is not an invoice in any jurisdiction: the client has nowhere to pay and nothing to claim. There are no reminders for overdue invoices: the scheduler explicitly skips receivables ([payables.scheduler.ts:29](../../backend/src/modules/payables/payables.scheduler.ts#L29)). There are no partial payments, no credit notes, no estimates, no online payment.
 
-Три блокера, которые надо закрыть раньше всего остального:
+And these are exactly the things that make people on Reddit switch products. By frequency of mentions in 353 posts with the word *invoice* in the title, taxes and e-invoicing come first (143, but the theme is the noisiest in false positives) and chasing debts (76). By strength of reaction — invoice delivery and document quality: that is where posts collect dozens of upvotes (“templates look awful” — 123, “Quickbooks emails my clients without my consent” — 52). Allocating uneven money is mentioned less often (32), but it is the most labour-intensive manual work of all.
 
-1. **PDF без реквизитов продавца** — счёт юридически непригоден. Чинится за дни, стоит дешевле всего, без этого остальное бессмысленно.
-2. **`Send` ничего не отправляет** — у нас при этом структурное преимущество: SMTP уже per-workspace ([mailer.service.ts:11](../../backend/src/modules/mailer/mailer.service.ts#L11)), то есть письмо уйдёт с домена пользователя. Это фича, которую у Xero просят с 2013 года и до сих пор не получили.
-3. **Фильтр статусов в списке счётов не работает**, и оплаченный счёт можно сделать void через API — статус `paid`/`overdue` вычисляется в памяти и никогда не пишется в БД (см. §6, баг 1).
+Three blockers that must be closed before everything else:
 
-Плюс один стратегический риск: при `currency: 'KZT'` по умолчанию основной рынок — Казахстан, где с 2026 года выписка ЭСФ через ИС ЭСФ обязательна для плательщиков НДС, а норма «можно без ЭСФ, если сделка меньше 1000 МРП» **исключена**. В EU B2B-мандаты уже идут волной (Бельгия — с 01.01.2026, Польша KSeF — 02/04.2026, Франция — 09.2026, Германия — 2027/2028). PDF в этих странах перестаёт быть счётом. Это не задача на этот квартал, но позиционирование «инвойсинг для SMB» без плана по e-invoicing имеет срок годности (§8).
+1. **PDF without seller details** — the invoice is legally unusable. Fixed in days, costs the least, and without it the rest is pointless.
+2. **`Send` sends nothing** — and yet we have a structural advantage: SMTP is already per-workspace ([mailer.service.ts:11](../../backend/src/modules/mailer/mailer.service.ts#L11)), so the email would go out from the user's own domain. This is a feature people have been asking Xero for since 2013 and still have not got.
+3. **The status filter in the invoice list does not work**, and a paid invoice can be voided through the API — the `paid`/`overdue` status is computed in memory and never written to the DB (see §6, bug 1).
 
-## 2. Метод и источники
+Plus one strategic risk: with `currency: 'KZT'` by default the main market is Kazakhstan, where from 2026 issuing an ESF (electronic VAT invoice) through IS ESF is mandatory for VAT payers, and the rule “no ESF needed if the deal is under 1000 MCI” has been **removed**. In the EU, B2B mandates are already rolling in (Belgium — from 01.01.2026, Poland KSeF — 02/04.2026, France — 09.2026, Germany — 2027/2028). In these countries a PDF stops being an invoice. This is not a task for this quarter, but positioning “invoicing for SMB” without an e-invoicing plan has an expiry date (§8).
 
-Reddit напрямую недоступен (WebFetch и встроенный браузер блокируют reddit.com, pullpush запрещает агентский доступ). Данные — из архива Arctic Shift, затем ручная выборка и чтение. Hacker News — через Algolia API. Даты мандатов — веб-поиск, ссылки в §8.
+## 2. Method and sources
 
-| Источник | Постов | Из них про инвойсинг | Окно |
+Reddit is not directly accessible (WebFetch and the built-in browser block reddit.com, pullpush forbids agent access). The data is from the Arctic Shift archive, followed by manual sampling and reading. Hacker News — via the Algolia API. Mandate dates — web search, links in §8.
+
+| Source | Posts | Of which about invoicing | Window |
 |---|---|---|---|
-| r/xero | 1000 | 309 (116 со словом *invoice* в заголовке) | 2025-08 – 2026-10 |
+| r/xero | 1000 | 309 (116 with the word *invoice* in the title) | 2025-08 – 2026-10 |
 | r/QuickBooks | 1200 | 144 (82) | 2026-05 – 2026-10 |
 | r/freelance | 1200 | 57 (43) | 2026-09 – 2026-10 |
 | r/smallbusiness | 1400 | 56 (18) | 2026-09 – 2026-10 |
@@ -37,443 +39,443 @@ Reddit напрямую недоступен (WebFetch и встроенный �
 | r/FreshBooks | 124 | 34 (10) | 2021-05 – 2026-07 |
 | r/InvoiceNinja | 37 | 29 (15) | 2021-01 – 2022-10 |
 | r/smallbusinessuk, r/consulting, r/Entrepreneur, r/selfhosted | 3300 | 60 (12) | 2026 |
-| **Итого** | **11 661** | **928 (353)** | |
-| Hacker News | 3 треда прочитаны целиком | 113 / 94 / 67 pts | 2024–2026 |
+| **Total** | **11,661** | **928 (353)** | |
+| Hacker News | 3 threads read in full | 113 / 94 / 67 pts | 2024–2026 |
 
-Ограничения, которые надо держать в голове:
+Limitations to keep in mind:
 
-- **Score и число комментариев в архиве почти всегда 0–1**: Arctic Shift снимает пост при создании. Поэтому ранжировать по популярности можно только старые посты (r/xero, r/QuickBooks, r/FreshBooks), а свежие (r/freelance, r/smallbusiness) — только по содержанию.
-- **r/freelance и r/consulting почти бесполезны по телу поста**: 1184 из 1200 постов r/freelance и 716 из 800 r/consulting лежат в архиве как `[removed]`/пустые. Остались заголовки — для подсчёта тем годятся, для цитат нет.
-- **r/wave_accounting в архиве пуст** (0 постов), Wave покрыт только упоминаниями из других сабов.
-- **Частоты тем ниже — грубые**: посчитаны по ключевым словам в заголовке и теле 353 постов со словом *invoice* в заголовке. Пересечения есть (один пост попадает в несколько тем), ложные срабатывания на словах `bill`/`fee`/`tax` я отбрасывал руками при чтении, но цифры стоит читать как порядок величины, а не как метрику.
-- r/QuickBooks и r/xero перепредставлены: это самые громкие сообщества, и жалобы там смещены в сторону «вендор сломал то, что работало» (смена UI, цены, навязанные фичи), а не «фичи не хватает».
+- **Score and comment count in the archive are almost always 0–1**: Arctic Shift captures a post at creation. So only old posts can be ranked by popularity (r/xero, r/QuickBooks, r/FreshBooks), and recent ones (r/freelance, r/smallbusiness) only by content.
+- **r/freelance and r/consulting are almost useless as to post body**: 1184 of 1200 r/freelance posts and 716 of 800 r/consulting posts are in the archive as `[removed]`/empty. Only the titles remain — fine for counting themes, not for quotes.
+- **r/wave_accounting is empty in the archive** (0 posts); Wave is covered only by mentions from other subs.
+- **The theme frequencies below are rough**: counted by keywords in the title and body of the 353 posts with the word *invoice* in the title. There is overlap (one post falls into several themes), I discarded false positives on the words `bill`/`fee`/`tax` by hand while reading, but the figures should be read as an order of magnitude, not as a metric.
+- r/QuickBooks and r/xero are over-represented: they are the loudest communities, and complaints there skew towards “the vendor broke what used to work” (UI changes, prices, forced features) rather than “a feature is missing”.
 
-## 3. Что у нас реализовано сейчас (по коду)
+## 3. What we have implemented now (per the code)
 
-| Возможность | Где | Состояние |
+| Capability | Where | State |
 |---|---|---|
-| Черновик → отправка → оплата/просрочка → void | [invoices.service.ts](../../backend/src/modules/invoices/invoices.service.ts) | есть |
-| Нумерация без гапов, префикс на воркспейс | [invoice-counter.entity.ts](../../backend/src/entities/invoice-counter.entity.ts), `nextInvoiceNumber` (:453) | есть |
-| Позиции со ставкой налога и категорией дохода | [invoice-line-item.entity.ts](../../backend/src/entities/invoice-line-item.entity.ts) | есть |
-| PDF (pdfmake) | [invoice-document.ts](../../backend/src/modules/invoices/invoice-document.ts) | есть, но без реквизитов продавца |
-| Дебиторка (`Payable` direction=receivable) при отправке | `send` (:244) | есть |
-| Проводка Dr AR / Cr Revenue / Cr VAT, разворот при void | [ledger-posting.service.ts:258](../../backend/src/modules/ledger/ledger-posting.service.ts#L258) | есть |
-| Отметка оплаты (привязка транзакции или кассовый платёж) | [payables.service.ts:157](../../backend/src/modules/payables/payables.service.ts#L157) | есть, только «в полную сумму» |
-| Клиенты (имя, email, адрес, tax id, валюта) | [client.entity.ts](../../backend/src/entities/client.entity.ts) | есть, узко |
-| Повторяющиеся счета | [invoices.scheduler.ts](../../backend/src/modules/invoices/invoices.scheduler.ts) | есть, но делает только черновики |
-| Массовый импорт счётов из файла | [entity-imports/targets/invoices.target.ts](../../backend/src/modules/entity-imports/targets/invoices.target.ts) | есть |
-| Счета как источник для custom tables | [custom-tables/sources/invoices.source.ts](../../backend/src/modules/custom-tables/sources/invoices.source.ts) | есть |
-| Аудит всех операций, undo для create/update/delete | `@Audit` в [invoices.controller.ts](../../backend/src/modules/invoices/invoices.controller.ts) | есть |
-| Права INVOICE_*/CLIENT_* | `@WorkspaceAuth` там же | есть |
-| **Отправка клиенту (email/мессенджер)** | — | **нет** |
-| **Реквизиты продавца / бренд / логотип** | — | **нет** |
-| **Напоминания о просрочке** | — | **нет** |
-| **Частичные оплаты, депозиты, разнесение** | — | **нет** |
-| **Кредит-ноты** | — | **нет** |
-| **Сметы/квоты → счёт** | — | **нет** |
-| **Онлайн-оплата / ссылка на оплату / портал клиента** | — | **нет** |
-| **Каталог услуг/товаров** | — | **нет** |
-| **Тайм-трекинг, billable расходы** | — | **нет** |
-| **Отчёт AR ageing** | — | **нет** |
-| **Условия оплаты (net 30), пеня** | — | **нет** |
-| **E-invoicing (ЭСФ / Peppol / XRechnung)** | — | **нет** |
+| Draft → sent → paid/overdue → void | [invoices.service.ts](../../backend/src/modules/invoices/invoices.service.ts) | exists |
+| Gapless numbering, per-workspace prefix | [invoice-counter.entity.ts](../../backend/src/entities/invoice-counter.entity.ts), `nextInvoiceNumber` (:453) | exists |
+| Line items with tax rate and income category | [invoice-line-item.entity.ts](../../backend/src/entities/invoice-line-item.entity.ts) | exists |
+| PDF (pdfmake) | [invoice-document.ts](../../backend/src/modules/invoices/invoice-document.ts) | exists, but without seller details |
+| Receivable (`Payable` direction=receivable) on send | `send` (:244) | exists |
+| Dr AR / Cr Revenue / Cr VAT posting, reversal on void | [ledger-posting.service.ts:258](../../backend/src/modules/ledger/ledger-posting.service.ts#L258) | exists |
+| Marking as paid (linking a transaction or a cash payment) | [payables.service.ts:157](../../backend/src/modules/payables/payables.service.ts#L157) | exists, only “for the full amount” |
+| Clients (name, email, address, tax id, currency) | [client.entity.ts](../../backend/src/entities/client.entity.ts) | exists, narrow |
+| Recurring invoices | [invoices.scheduler.ts](../../backend/src/modules/invoices/invoices.scheduler.ts) | exists, but only creates drafts |
+| Bulk import of invoices from a file | [entity-imports/targets/invoices.target.ts](../../backend/src/modules/entity-imports/targets/invoices.target.ts) | exists |
+| Invoices as a source for custom tables | [custom-tables/sources/invoices.source.ts](../../backend/src/modules/custom-tables/sources/invoices.source.ts) | exists |
+| Audit of all operations, undo for create/update/delete | `@Audit` in [invoices.controller.ts](../../backend/src/modules/invoices/invoices.controller.ts) | exists |
+| INVOICE_*/CLIENT_* permissions | `@WorkspaceAuth` in the same place | exists |
+| **Sending to the client (email/messenger)** | — | **none** |
+| **Seller details / brand / logo** | — | **none** |
+| **Overdue reminders** | — | **none** |
+| **Partial payments, deposits, allocation** | — | **none** |
+| **Credit notes** | — | **none** |
+| **Estimates/quotes → invoice** | — | **none** |
+| **Online payment / payment link / client portal** | — | **none** |
+| **Services/products catalogue** | — | **none** |
+| **Time tracking, billable expenses** | — | **none** |
+| **AR ageing report** | — | **none** |
+| **Payment terms (net 30), late fee** | — | **none** |
+| **E-invoicing (ESF / Peppol / XRechnung)** | — | **none** |
 
-## 4. Боли пользователей и наш статус
+## 4. User pains and our status
 
-Ниже — темы в порядке частоты. Статус: ✅ закрыто, ⚠️ частично, ❌ не закрыто, 🔴 сделано хуже, чем у конкурентов.
+Below are the themes in order of frequency. Status: ✅ closed, ⚠️ partial, ❌ not closed, 🔴 done worse than competitors.
 
-### 4.1. Доставка счёта: письмо не дошло / улетело в спам / с чужого домена ❌🔴
+### 4.1. Invoice delivery: the email did not arrive / went to spam / came from someone else's domain ❌🔴
 
-Самая едкая тема, потому что бьёт прямо по деньгам.
+The most bitter theme, because it hits money directly.
 
-- «Мои счета попадают прямо в “удалённые”, в одном случае — в спам. Проверил письмо на сервисе оценки — 6/10… Поддержке Xero писал несколько раз, не ответили, телефона у них нет» — [r/xero 1whdg3x](https://reddit.com/comments/1whdg3x).
-- «С 2013 просят и наконец делают: отправку счетов со своего домена… Счёт с адреса `post.xero.com`, который клиент не узнаёт, читается как фишинг, и некоторые клиенты не решаются платить по нему картой. Любой может вставить ваш логотип в свой аккаунт Xero и отправить счёт, выглядящий как ваш» — [r/xero 1ukqkwm](https://reddit.com/comments/1ukqkwm) (14 pts).
-- «Семь фишинговых писем за неделю, все с `messaging-service@post.xero.com`, все прошли аутентификацию» — [r/xero 1skfle8](https://reddit.com/comments/1skfle8) (19 pts).
-- «Всем известная проблема: письма на live/outlook/hotmail не доходят… Я плачу за сервис, а счета не доходят, и мне не платят» — [r/QuickBooks 1vrcida](https://reddit.com/comments/1vrcida).
-- «7 дней не работает, 8 часов на телефоне с поддержкой, ответ — “известная техническая проблема”» (счета вообще не уходят) — [r/FreshBooks 1bv6t6h](https://reddit.com/comments/1bv6t6h).
-- «Дело не в платеже, а в том, чтобы клиент вообще открыл уведомление. Инбоксы переполнены, счета теряются или уходят в спам. Видел инструменты, которые отправляют счёт в WhatsApp» — [r/xero 1qkxdvh](https://reddit.com/comments/1qkxdvh).
-- «Отправляю PDF письмом, как все. Оно падает в инбокс с 400 других писем, я не знаю, открыли ли его, а через три недели пишу “просто поднимаю наверх”, как будто я что-то сделал не так. Друг перешёл на ссылку вместо вложения — видит, когда открыли, и оно само напоминает. Говорит, платят в среднем на неделю быстрее» — [r/smallbusiness 1wu3z5m](https://reddit.com/comments/1wu3z5m).
+- “My invoices land straight in ‘deleted’, in one case in spam. I checked the email with a scoring service — 6/10… I wrote to Xero support several times, no reply, they have no phone” — [r/xero 1whdg3x](https://reddit.com/comments/1whdg3x).
+- “Asked for since 2013 and finally being done: sending invoices from your own domain… An invoice from a `post.xero.com` address the client does not recognise reads as phishing, and some clients are reluctant to pay it by card. Anyone can put your logo into their Xero account and send an invoice that looks like yours” — [r/xero 1ukqkwm](https://reddit.com/comments/1ukqkwm) (14 pts).
+- “Seven phishing emails in a week, all from `messaging-service@post.xero.com`, all passed authentication” — [r/xero 1skfle8](https://reddit.com/comments/1skfle8) (19 pts).
+- “The well-known problem: emails to live/outlook/hotmail do not arrive… I pay for the service, the invoices don't arrive, and I don't get paid” — [r/QuickBooks 1vrcida](https://reddit.com/comments/1vrcida).
+- “It hasn't worked for 7 days, 8 hours on the phone with support, the answer is ‘a known technical issue’” (invoices not going out at all) — [r/FreshBooks 1bv6t6h](https://reddit.com/comments/1bv6t6h).
+- “The problem is not the payment but getting the client to open the notification at all. Inboxes are overflowing, invoices get lost or go to spam. I've seen tools that send the invoice to WhatsApp” — [r/xero 1qkxdvh](https://reddit.com/comments/1qkxdvh).
+- “I send a PDF by email, like everyone. It drops into an inbox with 400 other emails, I don't know whether it was opened, and three weeks later I write ‘just bumping this’ as if I'd done something wrong. A friend switched to a link instead of an attachment — he sees when it was opened, and it sends reminders by itself. Says he gets paid a week faster on average” — [r/smallbusiness 1wu3z5m](https://reddit.com/comments/1wu3z5m).
 
-**У нас**: отправки нет вообще, пользователь сам качает PDF и пишет письмо. Это хуже любого конкурента.
-**Наш козырь**: `MailerService` уже берёт SMTP из настроек воркспейса ([mailer.service.ts:11](../../backend/src/modules/mailer/mailer.service.ts#L11)) — значит письмо уходит **с домена пользователя, его репутацией, его SPF/DKIM**, и нам не надо годами это «просить у вендора». Плюс в системе уже есть исходящий Telegram ([telegram.service.ts:351](../../backend/src/modules/telegram/telegram.service.ts#L351)) — канал доставки, который у конкурентов отсутствует и которого люди явно просят.
-**Что сделать**: отправка по email с PDF во вложении + ссылкой на hosted-страницу счёта; второй канал — Telegram; журнал доставки (отправлено/ошибка SMTP/открыто) прямо на карточке счёта.
+**Ours**: there is no sending at all, the user downloads the PDF and writes the email themselves. This is worse than any competitor.
+**Our trump card**: `MailerService` already takes SMTP from the workspace settings ([mailer.service.ts:11](../../backend/src/modules/mailer/mailer.service.ts#L11)) — so the email goes out **from the user's domain, with its reputation, its SPF/DKIM**, and we don't have to spend years “asking the vendor” for it. Plus the system already has outgoing Telegram ([telegram.service.ts:351](../../backend/src/modules/telegram/telegram.service.ts#L351)) — a delivery channel that competitors lack and that people explicitly ask for.
+**What to do**: send by email with the PDF attached + a link to a hosted invoice page; a second channel — Telegram; a delivery log (sent/SMTP error/opened) right on the invoice card.
 
-### 4.2. Погоня за долгом: напоминания, пеня, история общения ❌ (76 упоминаний)
+### 4.2. Chasing debts: reminders, late fees, communication history ❌ (76 mentions)
 
-- «Я трачу 2–3 часа каждую неделю на письма и сообщения “привет, просто уточняю по счёту”. Половина клиентов платит за пару дней, остальных я догоняю неделями. Моя “система” — таблица и напоминание в календаре, поэтому я половину забываю и получаю деньги ещё позже» — [r/sweatystartup 1tuyibw](https://reddit.com/comments/1tuyibw) (5 pts, топ темы в сабе).
-- «У меня 20 клиентов. 10 платят по директ-дебету, остальных надо письмами догонять. Можно настроить напоминания только этим десяти?» — [r/xero](https://reddit.com/r/xero) (Payment Reminders for Certain Customers).
-- «Счёт просрочен. Кто-то из бухгалтерии пишет. Клиент не отвечает, через пару дней пишут снова. Параллельно продажник слышит “заплатим в пятницу”. Пятница проходит. Потом клиент отвечает на старое письмо с просьбой прислать копию, и никто не замечает, что он уже говорил с продажами. Через неделю приходит частичный платёж с бесполезным референсом» — [r/Accounting 1wpwlqs](https://reddit.com/comments/1wpwlqs).
-- Отдельный рынок кормится на этой дырке: «$79/мес за напоминания о просроченных счетах для QBO (я не Intuit)» — [r/QuickBooks 1w60pbg](https://reddit.com/comments/1w60pbg); в r/xero за год минимум 4 поста «я сделал инструмент, который догоняет просроченные счета в Xero».
+- “I spend 2–3 hours every week on emails and messages ‘hi, just checking on the invoice’. Half the clients pay within a couple of days, the rest I chase for weeks. My ‘system’ is a spreadsheet and a calendar reminder, so I forget half and get the money even later” — [r/sweatystartup 1tuyibw](https://reddit.com/comments/1tuyibw) (5 pts, the top of the theme in the sub).
+- “I have 20 clients. 10 pay by direct debit, the rest have to be chased by email. Can reminders be set up for just those ten?” — [r/xero](https://reddit.com/r/xero) (Payment Reminders for Certain Customers).
+- “The invoice is overdue. Someone from accounting writes. The client doesn't reply, a couple of days later they write again. Meanwhile the salesperson hears ‘we'll pay on Friday’. Friday passes. Then the client replies to the old email asking for a copy, and nobody notices they have already talked to sales. A week later a partial payment arrives with a useless reference” — [r/Accounting 1wpwlqs](https://reddit.com/comments/1wpwlqs).
+- A separate market feeds on this gap: “$79/month for overdue invoice reminders for QBO (I'm not Intuit)” — [r/QuickBooks 1w60pbg](https://reddit.com/comments/1w60pbg); in r/xero there were at least 4 posts in a year “I built a tool that chases overdue invoices in Xero”.
 
-**Обратная сторона, которую нельзя проспать**: автонапоминания, которые вендор включил сам, — вторая по злости тема вообще. «Кто-нибудь ещё в ярости от того, что QuickBooks отправляет нашим клиентам неавторизованные письма “завершите оплату” после того, как клиент посмотрел счёт? Это выглядит крайне непрофессионально… выключить нельзя» — [r/QuickBooks 1wsjzsz](https://reddit.com/comments/1wsjzsz) (39 pts); «QB по умолчанию рассылает моему клиенту напоминания и уведомления о просрочке без моего ведома и согласия. Кто вообще управляет моим бизнесом?» — [r/QuickBooks 1w43cr5](https://reddit.com/comments/1w43cr5) (52 pts).
+**The flip side that must not be missed**: auto-reminders that the vendor switched on by itself are the second angriest theme overall. “Is anyone else furious that QuickBooks sends our clients unauthorised ‘complete your payment’ emails after the client has viewed the invoice? It looks extremely unprofessional… it can't be turned off” — [r/QuickBooks 1wsjzsz](https://reddit.com/comments/1wsjzsz) (39 pts); “By default QB sends my client reminders and overdue notices without my knowledge or consent. Who is actually running my business?” — [r/QuickBooks 1w43cr5](https://reddit.com/comments/1w43cr5) (52 pts).
 
-**У нас**: ни одного напоминания. Планировщик дебиторку осознанно пропускает ([payables.scheduler.ts:29-30](../../backend/src/modules/payables/payables.scheduler.ts#L29): «'payable.overdue' — не то, что надо говорить про деньги, которые должны тебе»). Типов уведомлений `invoice.*` в [notification.entity.ts](../../backend/src/entities/notification.entity.ts) нет.
-**Что сделать**: цепочка напоминаний с расписанием относительно срока (−3 / 0 / +7 / +14), **по умолчанию выключенная**, включается на клиенте или на счёте; черновик письма показывается пользователю до отправки; на карточке счёта — лента «что и когда ушло, что обещали». Пеня — как строка в счёте, а не автосписание.
+**Ours**: not a single reminder. The scheduler deliberately skips receivables ([payables.scheduler.ts:29-30](../../backend/src/modules/payables/payables.scheduler.ts#L29): “'payable.overdue' is the wrong thing to tell someone about money owed to them”). There are no `invoice.*` notification types in [notification.entity.ts](../../backend/src/entities/notification.entity.ts).
+**What to do**: a reminder sequence with a schedule relative to the due date (−3 / 0 / +7 / +14), **off by default**, enabled per client or per invoice; the draft email is shown to the user before sending; on the invoice card — a feed of “what was sent and when, what was promised”. A late fee is a line on the invoice, not an automatic charge.
 
-### 4.3. Неровные деньги: частичные оплаты, депозиты, один платёж на несколько счётов ❌ (32 + 36 про сопоставление)
+### 4.3. Uneven money: partial payments, deposits, one payment across several invoices ❌ (32 + 36 about matching)
 
-- «Клиент недоплатил по счёту. Скорее всего придётся идти в суд за остатком. Как зарегистрировать этот платёж против счёта, не правя счёт и не списывая остаток в убыток?» — [r/xero 1voihuv](https://reddit.com/comments/1voihuv).
-- «Клиент присылает одним переводом $18 450 и отдельным PDF — ремитанс, где это покрывает 4 счёта минус неприменённый кредит и $25 комиссии за перевод. Правила банка в QBO ломаются, потому что сумма не совпадает ни с одним открытым счётом. Кто-то вручную открывает PDF, ищет каждый счёт и забивает частичные суммы» — [r/smallbusiness 1wtgysm](https://reddit.com/comments/1wtgysm).
-- «Клиент получает около 50 платежей в месяц на один счёт… есть способ сопоставить много платежей с одним счётом, не по одному?» — [r/QuickBooks 1v84i4c](https://reddit.com/comments/1v84i4c).
-- «Крупные клиенты платят >$100 000 в неделю, счета разбиты на суммы от $70 до $1500, иногда больше 200 платежей на один ACH. В QB desktop надо отмечать счета оплаченными по одному» — [r/QuickBooks 1v5qrnn](https://reddit.com/comments/1v5qrnn).
-- «Проект идёт недели: мы берём депозит, потом 1/3, 2/3 и финальный платёж. Хочу отправить один счёт и чтобы оно само напоминало и вычитало из общей суммы» — [r/QuickBooks 1vun26u](https://reddit.com/comments/1vun26u).
-- «Кредит-ноты через несколько счётов приходится применять по одному… и в ремитансе непонятно, что произошло» — [r/xero 1sk0fi4](https://reddit.com/comments/1sk0fi4).
-- «Почему я не могу просто сопоставить доход/платежи со счетами?» — [r/FreshBooks 1ic23w0](https://reddit.com/comments/1ic23w0).
+- “A client underpaid an invoice. Most likely I'll have to go to court for the rest. How do I record this payment against the invoice without editing the invoice and without writing off the balance as a loss?” — [r/xero 1voihuv](https://reddit.com/comments/1voihuv).
+- “A client sends a single transfer of $18,450 and a separate PDF — a remittance saying it covers 4 invoices minus an unapplied credit and a $25 wire fee. Bank rules in QBO break because the amount matches no open invoice. Someone opens the PDF by hand, finds each invoice and types in partial amounts” — [r/smallbusiness 1wtgysm](https://reddit.com/comments/1wtgysm).
+- “A client receives about 50 payments a month against one invoice… is there a way to match many payments to one invoice, not one at a time?” — [r/QuickBooks 1v84i4c](https://reddit.com/comments/1v84i4c).
+- “Large clients pay >$100,000 a week, invoices are split into amounts from $70 to $1500, sometimes more than 200 payments on one ACH. In QB desktop you have to mark invoices paid one at a time” — [r/QuickBooks 1v5qrnn](https://reddit.com/comments/1v5qrnn).
+- “A project runs for weeks: we take a deposit, then 1/3, 2/3 and a final payment. I want to send one invoice and have it remind by itself and deduct from the total” — [r/QuickBooks 1vun26u](https://reddit.com/comments/1vun26u).
+- “Credit notes across several invoices have to be applied one at a time… and the remittance doesn't make clear what happened” — [r/xero 1sk0fi4](https://reddit.com/comments/1sk0fi4).
+- “Why can't I just match income/payments to invoices?” — [r/FreshBooks 1ic23w0](https://reddit.com/comments/1ic23w0).
 
-**У нас**: 🔴 модель принципиально однократная. У `Payable` одна `amount` и один `linkedTransactionId`; `markAsPaid` ставит статус `PAID` целиком ([payables.service.ts:197](../../backend/src/modules/payables/payables.service.ts#L197)), а подбор платежа-кандидата требует **точного совпадения суммы** — так и написано в комментарии к `findPaymentCandidates` («same currency, amount and direction»). То есть все три реальных случая — недоплата, один платёж на несколько счётов, комиссия процессора — у нас не сопоставляются вообще.
-**Что сделать**: таблица платежей по счёту (`invoice_payments`: сумма, дата, транзакция, тип — платёж/кредит/списание), `amountPaid`/`amountDue` на счёте, статус `partially_paid`; разнесение одной транзакции по нескольким счетам; отдельная строка для комиссии процессора.
+**Ours**: 🔴 the model is fundamentally single-shot. A `Payable` has one `amount` and one `linkedTransactionId`; `markAsPaid` sets the status `PAID` for the whole thing ([payables.service.ts:197](../../backend/src/modules/payables/payables.service.ts#L197)), and picking a candidate payment requires an **exact amount match** — the comment on `findPaymentCandidates` says as much (“same currency, amount and direction”). So none of the three real cases — underpayment, one payment across several invoices, processor fee — can be matched here at all.
+**What to do**: a table of payments per invoice (`invoice_payments`: amount, date, transaction, type — payment/credit/write-off), `amountPaid`/`amountDue` on the invoice, a `partially_paid` status; allocation of one transaction across several invoices; a separate line for the processor fee.
 
-### 4.4. Налоги на счёте: ставки, inclusive/exclusive, reverse charge ⚠️🔴 (143 упоминания, тема самая шумная)
+### 4.4. Taxes on the invoice: rates, inclusive/exclusive, reverse charge ⚠️🔴 (143 mentions, the noisiest theme)
 
-- «Работаю в TX, услуги на дому, налог считается по юрисдикции каждого клиента (у некоторых их 3–4)… у двух клиентов в счёте не хватает одной юрисдикции, у третьего в счёте юрисдикции верные, но в отчёте он попал в чужую. QB сказал, что не поможет, потому что мой тариф без техподдержки» — [r/QuickBooks 1v4skyc](https://reddit.com/comments/1v4skyc).
-- «В счетах изменился способ отображения налога, не могу вернуть как было» — r/xero; «как сменить заголовок счёта с *tax invoice* на *invoice*» — r/xero.
-- «Большинство бесплатных генераторов счётов неправильно обрабатывают индийский GST (CGST/SGST/IGST), VAT и US sales tax» — r/freelance (заголовок, тело удалено).
+- “I work in TX, services at the client's home, tax is calculated by each client's jurisdiction (some have 3–4)… two clients are missing one jurisdiction on the invoice, a third has the right jurisdictions on the invoice but ended up in someone else's in the report. QB said it won't help because my plan has no tech support” — [r/QuickBooks 1v4skyc](https://reddit.com/comments/1v4skyc).
+- “The way tax is displayed on invoices changed, I can't get it back” — r/xero; “how to change the invoice title from *tax invoice* to *invoice*” — r/xero.
+- “Most free invoice generators handle Indian GST (CGST/SGST/IGST), VAT and US sales tax incorrectly” — r/freelance (title, body removed).
 
-**У нас**: ставка на позицию есть, но счёт **дублирует налоговую математику** вместо общего `computeTax` и **игнорирует оба флага** ставки: `isInclusive` и `isReverseCharge` ([invoices.service.ts:395-440](../../backend/src/modules/invoices/invoices.service.ts#L395) против [tax-calculation.ts:64](../../backend/src/modules/tax/tax-calculation.ts#L64)). При этом все ставки, принятые из юрисдикции, создаются с `isInclusive: true` ([jurisdiction-adoption.service.ts:107](../../backend/src/modules/tax/jurisdiction-adoption.service.ts#L107)). Переключателя «цены включают налог» на счёте нет, хотя это стандарт у Xero/QBO. Reverse charge система умеет определять (EU, разные страны, есть VAT-номер — [tax-assignment.service.ts:91](../../backend/src/modules/tax/tax-assignment.service.ts#L91)), но у `Client` нет поля «страна», а `InvoicesService` вообще не вызывает `TaxAssignmentService` — при этом `TaxModule` в модуль импортирован и не используется ([invoices.module.ts:20](../../backend/src/modules/invoices/invoices.module.ts#L20)). Итог: фрилансер в EU, выставляя счёт в другую страну EU, получит начисленный VAT вместо 0% + пометки «reverse charge». В PDF нет ни разбивки по ставкам, ни обязательной формулировки.
-**Что сделать**: вызывать `computeTax`; переключатель inclusive/exclusive на счёте; `country` у клиента и reverse charge через существующий движок; разбивка по ставкам и обязательные пометки в PDF.
+**Ours**: there is a rate per line, but the invoice **duplicates the tax maths** instead of the shared `computeTax` and **ignores both rate flags**: `isInclusive` and `isReverseCharge` ([invoices.service.ts:395-440](../../backend/src/modules/invoices/invoices.service.ts#L395) versus [tax-calculation.ts:64](../../backend/src/modules/tax/tax-calculation.ts#L64)). Meanwhile all rates adopted from a jurisdiction are created with `isInclusive: true` ([jurisdiction-adoption.service.ts:107](../../backend/src/modules/tax/jurisdiction-adoption.service.ts#L107)). There is no “prices include tax” switch on the invoice, although it is standard in Xero/QBO. The system can detect reverse charge (EU, different countries, a VAT number is present — [tax-assignment.service.ts:91](../../backend/src/modules/tax/tax-assignment.service.ts#L91)), but `Client` has no “country” field, and `InvoicesService` does not call `TaxAssignmentService` at all — while `TaxModule` is imported into the module and unused ([invoices.module.ts:20](../../backend/src/modules/invoices/invoices.module.ts#L20)). The result: an EU freelancer invoicing another EU country gets VAT charged instead of 0% + a “reverse charge” note. The PDF has neither a breakdown by rate nor the mandatory wording.
+**What to do**: call `computeTax`; an inclusive/exclusive switch on the invoice; `country` on the client and reverse charge through the existing engine; a breakdown by rate and the mandatory notes in the PDF.
 
-### 4.5. Шаблон, бренд, реквизиты в документе ❌ (32 упоминания)
+### 4.5. Template, brand, details in the document ❌ (32 mentions)
 
-- «Мы годами были на QuickBooks Desktop и перешли на QBO… шаблоны выглядят ужасно. Наши счета и упаковочные листы из профессиональных превратились в самодеятельность. Получить приличные документы для клиента не должно быть так сложно» — [r/QuickBooks 1wq1zj2](https://reddit.com/comments/1wq1zj2) (123 pts).
-- «Я начал рассылать 300 счетов и отправил их в “современном” стиле, в котором **нет наших банковских реквизитов**, не говоря о memo» — [r/QuickBooks 1v809af](https://reddit.com/comments/1v809af).
-- «Я бы доплачивал только за то, чтобы вернуть классический вид счёта… взяли выверенный, эффективный экран ввода и превратили в раздутый современный корпоративный интерфейс» — [r/xero 1trvnli](https://reddit.com/comments/1trvnli) (26 pts); «новый экран счетов грузится гораздо медленнее» — [r/xero 1tuljgp](https://reddit.com/comments/1tuljgp) (22 pts).
-- «Не могу добавить логотип: пишет, что имя файла слишком длинное или некорректное» — [r/QuickBooks 1vx8lbi](https://reddit.com/comments/1vx8lbi).
-- «Шаблоны счетов в QBO сбрасываются после каждого обновления» — r/QuickBooks.
-- Фриланс-ветка на HN о «тупо простом инвойсинге» ([HN 40220699](https://news.ycombinator.com/item?id=40220699), 113 pts): красивые шаблоны и отчёты — то, за что люди готовы платить; «главная ценность — связка с бухгалтерским учётом».
-- Self-host: «Как убрать брендинг InvoiceNinja из self-hosted?» — [r/InvoiceNinja onnqce](https://reddit.com/comments/onnqce).
+- “We were on QuickBooks Desktop for years and moved to QBO… the templates look awful. Our invoices and packing slips went from professional to amateur. Getting decent documents for a client should not be this hard” — [r/QuickBooks 1wq1zj2](https://reddit.com/comments/1wq1zj2) (123 pts).
+- “I started sending out 300 invoices and sent them in the ‘modern’ style, which **does not have our bank details**, never mind the memo” — [r/QuickBooks 1v809af](https://reddit.com/comments/1v809af).
+- “I would pay extra just to get the classic invoice view back… they took a refined, efficient entry screen and turned it into a bloated modern corporate interface” — [r/xero 1trvnli](https://reddit.com/comments/1trvnli) (26 pts); “the new invoice screen loads much slower” — [r/xero 1tuljgp](https://reddit.com/comments/1tuljgp) (22 pts).
+- “Can't add a logo: it says the file name is too long or invalid” — [r/QuickBooks 1vx8lbi](https://reddit.com/comments/1vx8lbi).
+- “Invoice templates in QBO reset after every update” — r/QuickBooks.
+- A freelance thread on HN about “dead simple invoicing” ([HN 40220699](https://news.ycombinator.com/item?id=40220699), 113 pts): nice templates and reports are what people are willing to pay for; “the main value is the link to accounting”.
+- Self-host: “How do I remove InvoiceNinja branding from self-hosted?” — [r/InvoiceNinja onnqce](https://reddit.com/comments/onnqce).
 
-**У нас**: 🔴 в PDF нет блока «From» вообще. Нет названия компании, адреса, ИИН/БИН/VAT, банковских реквизитов, логотипа, номера договора/PO, условий оплаты. Заголовок и подписи жёстко по-английски, при 21 локали в продукте. У `Workspace` нет ни одного реквизитного поля ([workspace.entity.ts](../../backend/src/entities/workspace.entity.ts)). Предпросмотра PDF до отправки нет: `getPdf` отдаёт файл только после `send` ([invoices.service.ts:141](../../backend/src/modules/invoices/invoices.service.ts#L141)).
-**Что сделать**: сущность реквизитов продавца (юр. название, адрес, налоговые id, банк, логотип, подпись, контакты) + локализация документа по локали клиента + предпросмотр черновика. Это самая дешёвая и самая заметная работа во всём списке.
+**Ours**: 🔴 the PDF has no “From” block at all. No company name, address, IIN/BIN/VAT, bank details, logo, contract/PO number, payment terms. The title and labels are hard-coded in English, in a product with 21 locales. `Workspace` has not a single field for company details ([workspace.entity.ts](../../backend/src/entities/workspace.entity.ts)). There is no PDF preview before sending: `getPdf` serves the file only after `send` ([invoices.service.ts:141](../../backend/src/modules/invoices/invoices.service.ts#L141)).
+**What to do**: a seller details entity (legal name, address, tax ids, bank, logo, signature, contacts) + document localisation by the client's locale + draft preview. This is the cheapest and most visible work in the whole list.
 
-### 4.6. Нумерация, правки, void и кредит-ноты ✅ / ❌ (28 упоминаний)
+### 4.6. Numbering, edits, void and credit notes ✅ / ❌ (28 mentions)
 
-- «БОЖЕ. Перестаньте перезаписывать номера счетов… Мы используем внешнюю платформу со своим форматом номеров. Это одна из главных моих проблем с этим мусорным софтом» — [r/xero 1wc3mac](https://reddit.com/comments/1wc3mac) (16 pts), плюс отдельный пост «Stop overwriting invoices numbers mid typing».
-- «Случайно импортировал сотни неверных счетов в Xero, и по непонятной причине их можно только void, по одному».
-- «Будьте осторожны, копируя счета: раньше дата ставилась текущая, а теперь остаётся исходная. Я не заметил сразу — и получил дебиторку старше 90 дней» — [r/QuickBooks 1wuyw83](https://reddit.com/comments/1wuyw83).
+- “OH MY GOD. Stop overwriting invoice numbers… We use an external platform with its own number format. This is one of my main problems with this garbage software” — [r/xero 1wc3mac](https://reddit.com/comments/1wc3mac) (16 pts), plus a separate post “Stop overwriting invoices numbers mid typing”.
+- “Accidentally imported hundreds of wrong invoices into Xero, and for some unknown reason they can only be voided, one at a time”.
+- “Be careful copying invoices: the date used to be set to today, and now the original one stays. I didn't notice right away — and got receivables older than 90 days” — [r/QuickBooks 1wuyw83](https://reddit.com/comments/1wuyw83).
 
-**У нас**: нумерация сделана правильно — номер присваивается только в момент отправки, инкремент счётчика в той же транзакции, брошенный черновик гапа не оставляет. Это ровно то, на что жалуются. ✅
-**Чего нет**: серий и шаблонов номера (только префикс, без сброса по годам и без токенов даты), массовых операций, возможности задать свой номер при импорте.
-**Закрыто в фазе C** (шаг 13): кредит-ноты со своей нумерацией, обратной проводкой и применением к одному или нескольким счетам — оплаченный счёт теперь исправляется, не притворяясь несуществующим.
+**Ours**: numbering is done right — the number is assigned only at the moment of sending, the counter increment is in the same transaction, an abandoned draft leaves no gap. This is exactly what people complain about. ✅
+**What is missing**: number series and templates (only a prefix, no yearly reset and no date tokens), bulk operations, the ability to set your own number on import.
+**Closed in phase C** (step 13): credit notes with their own numbering, a reversing posting and application to one or several invoices — a paid invoice can now be corrected without pretending it does not exist.
 
-### 4.7. Повторяющиеся счета ⚠️ (14 упоминаний)
+### 4.7. Recurring invoices ⚠️ (14 mentions)
 
-- «Пользователи Xero: бывало, что повторяющийся счёт молча не ушёл?» — [r/Bookkeeping 1wv7sn4](https://reddit.com/comments/1wv7sn4).
-- «Есть ли хак, чтобы в счетах автоматически работала ежегодная индексация?» — [r/QuickBooks 1tyidqa](https://reddit.com/comments/1tyidqa); «сделал инструмент, который массово обновляет цены в повторяющихся счетах Xero».
-- «Переходим с FreshBooks на QBO: 25 повторяющихся счетов в месяц. Нужны ACH/карта, повторяющиеся счета, повторяющиеся списания с сохранённой карты, напоминания по сроку» — [r/QuickBooks 1uzv9nl](https://reddit.com/comments/1uzv9nl).
+- “Xero users: has a recurring invoice ever silently failed to go out?” — [r/Bookkeeping 1wv7sn4](https://reddit.com/comments/1wv7sn4).
+- “Is there a hack to get annual price indexation to work automatically in invoices?” — [r/QuickBooks 1tyidqa](https://reddit.com/comments/1tyidqa); “built a tool that bulk-updates prices in Xero recurring invoices”.
+- “Moving from FreshBooks to QBO: 25 recurring invoices a month. Need ACH/card, recurring invoices, recurring charges from a saved card, reminders on the due date” — [r/QuickBooks 1uzv9nl](https://reddit.com/comments/1uzv9nl).
 
-**У нас**: шаблон клонируется в **черновик** и всё — никто его не отправляет и никто об этом не узнаёт (нет уведомления). То есть «повторяющиеся счета» требуют ручного захода каждый месяц. Плюс баг с концом месяца (§6, баг 2) и жёсткое время 08:00 серверного времени без таймзоны воркспейса. Индексации цен нет.
-**Что сделать**: режим «создавать черновик» / «создавать и отправлять» на шаблоне; уведомление о сгенерированном счёте; корректный сдвиг даты по месяцам; опциональная индексация.
+**Ours**: the template is cloned into a **draft** and that's it — nobody sends it and nobody finds out about it (there is no notification). So “recurring invoices” require a manual visit every month. Plus an end-of-month bug (§6, bug 2) and a hard-coded time of 08:00 server time without the workspace time zone. No price indexation.
+**What to do**: a “create draft” / “create and send” mode on the template; a notification about a generated invoice; a correct month shift of the date; optional indexation.
 
-### 4.8. Онлайн-оплата, ссылка, портал клиента ❌, но с осторожностью (18 упоминаний)
+### 4.8. Online payment, link, client portal ❌, but with caution (18 mentions)
 
-Люди хотят, чтобы клиент мог заплатить в один клик, и измеряют это в днях до поступления денег (§4.1). Но вторая половина темы — ярость на то, как это реализовано у вендоров:
+People want the client to be able to pay in one click, and they measure it in days until the money arrives (§4.1). But the second half of the theme is rage at how vendors implement it:
 
-- «QuickBooks берёт $25 flat за ACH-перевод клиента» — [r/QuickBooks 1upul6f](https://reddit.com/comments/1upul6f) (36 pts).
-- «ПЕРЕСТАНЬТЕ ТРОГАТЬ НАШИ СЧЕТА… сотрудники случайно жмут новую кнопку “Save And Charge” и инициируют ACH-списание, которое никто не собирался делать. Это надо убрать, я не могу выключить это в настройках» — [r/QuickBooks 1up43s0](https://reddit.com/comments/1up43s0) (65 pts).
-- «Правда нет способа отключить списание с сохранённого способа оплаты по умолчанию?» — [r/QuickBooks 1txehm8](https://reddit.com/comments/1txehm8).
-- «QBO постоянно включает обратно рекламу Affirm в наших счетах» — [r/QuickBooks 1tredcu](https://reddit.com/comments/1tredcu).
-- «ACH-комиссии появляются в счетах клиентов без предупреждения» — r/QuickBooks.
+- “QuickBooks charges a $25 flat fee for a client's ACH transfer” — [r/QuickBooks 1upul6f](https://reddit.com/comments/1upul6f) (36 pts).
+- “STOP TOUCHING OUR INVOICES… staff accidentally click the new ‘Save And Charge’ button and initiate an ACH debit that nobody intended to make. This has to be removed, I can't turn it off in settings” — [r/QuickBooks 1up43s0](https://reddit.com/comments/1up43s0) (65 pts).
+- “Is there really no way to turn off charging the saved payment method by default?” — [r/QuickBooks 1txehm8](https://reddit.com/comments/1txehm8).
+- “QBO keeps turning the Affirm ad back on in our invoices” — [r/QuickBooks 1tredcu](https://reddit.com/comments/1tredcu).
+- “ACH fees appear on client invoices without warning” — r/QuickBooks.
 
-**У нас**: платёжных провайдеров нет нигде в коде (ни Stripe, ни PayPal). Публичной ссылки на счёт нет, хотя паттерн публичного шаринга в проекте уже есть — [custom-table-shares.controller.ts:150](../../backend/src/modules/custom-tables/custom-table-shares.controller.ts#L150) с `@Public()`.
-**Что сделать сейчас**: hosted-страница счёта по токену (посмотреть, скачать PDF, увидеть реквизиты и статус, отметка «просмотрено») — **без платёжного провайдера**. Это закрывает «ссылка вместо вложения» и «я не знаю, открыли ли», не втягивая нас в эквайринг. Провайдер — отдельное решение (§10), и если делать, то строго как «оплата по ссылке», без карт на файле, без автосписаний и без комиссий, подмешанных в сумму счёта.
+**Ours**: there are no payment providers anywhere in the code (neither Stripe nor PayPal). There is no public link to an invoice, although the project already has a public sharing pattern — [custom-table-shares.controller.ts:150](../../backend/src/modules/custom-tables/custom-table-shares.controller.ts#L150) with `@Public()`.
+**What to do now**: a hosted invoice page by token (view, download the PDF, see the details and status, a “viewed” mark) — **without a payment provider**. This closes “a link instead of an attachment” and “I don't know whether it was opened” without dragging us into acquiring. A provider is a separate decision (§10), and if we do it, strictly as “pay by link”, with no cards on file, no automatic charges and no fees mixed into the invoice amount.
 
-### 4.9. Смета → счёт, время, billable расходы ❌ (19 упоминаний)
+### 4.9. Estimate → invoice, time, billable expenses ❌ (19 mentions)
 
-- «Хочу конвертировать счёт в ретейнер… отчёт по выгоранию ретейнера был очень полезен» — [r/FreshBooks 1f2m2qd](https://reddit.com/comments/1f2m2qd).
-- «Я несколько месяцев категоризировал расходы под клиента и только сейчас понял, что надо было ставить галочку billable, чтобы выставить за них счёт. И нет способа просто открыть страницу клиента и найти эти расходы» — [r/QuickBooks 1vlok4a](https://reddit.com/comments/1vlok4a).
-- «Как обрабатывать предложения, повторяющиеся счета и платежи более связно?» — r/Bookkeeping.
-- HN-ветка про Bonsai: ценность не в одной функции, а в том, что календарь → проект → учёт времени → счёт → налоги лежат в одном месте ([HN 40220699](https://news.ycombinator.com/item?id=40220699)).
-- «Устал от раздутых инвойсинг-сервисов за $40/мес, сделал генератор смет с мобильной подписью» — r/freelance.
+- “I want to convert an invoice into a retainer… the retainer burn-down report was very useful” — [r/FreshBooks 1f2m2qd](https://reddit.com/comments/1f2m2qd).
+- “I spent months categorising expenses to a client and only now realised I should have ticked billable in order to invoice them. And there is no way to just open the client's page and find those expenses” — [r/QuickBooks 1vlok4a](https://reddit.com/comments/1vlok4a).
+- “How do I handle proposals, recurring invoices and payments in a more connected way?” — r/Bookkeeping.
+- An HN thread about Bonsai: the value is not in any single feature but in the fact that calendar → project → time tracking → invoice → taxes live in one place ([HN 40220699](https://news.ycombinator.com/item?id=40220699)).
+- “Tired of bloated invoicing services at $40/month, built an estimate generator with mobile signature” — r/freelance.
 
-**У нас**: ничего из этого. При этом у нас **уже есть** чеки с позициями, категории, транзакции и custom tables — то есть «превратить расходы клиента в строки счёта» для нас дешевле, чем для кого угодно.
+**Ours**: none of this. Yet we **already have** receipts with line items, categories, transactions and custom tables — so “turning a client's expenses into invoice lines” is cheaper for us than for anyone.
 
-### 4.10. Цена вендора, тиры, вендор-замок ✅ (структурно наша сильная сторона, 33 упоминания)
+### 4.10. Vendor price, tiers, vendor lock-in ✅ (structurally our strong side, 33 mentions)
 
-- «QBO: рост с $58.63 (04/2023) до $90.61 (08/2026) — +54.55% за три года» — [r/smallbusiness 1wng6ma](https://reddit.com/comments/1wng6ma) (19 pts).
-- «Куда люди уходят… между ИИ, который впихивают в горло, лагами, багами, постоянной сменой UI и задиранием цен» — [r/QuickBooks 1upx7n5](https://reddit.com/comments/1upx7n5) (82 pts).
-- «FreshBooks подскочил до $410/год — я ушёл на что-то доступнее» — [r/FreshBooks 1n18b2s](https://reddit.com/comments/1n18b2s).
-- «Я бы не отправил ничего в эту компанию после их политики приватности… буду self-host Invoice Ninja» — HN.
-- Бухгалтер из r/QuickBooks, собирающий жалобы: «цены растут, фичи уезжают в верхние тиры, банковские фиды ломаются» — [r/QuickBooks 1umo4o7](https://reddit.com/comments/1umo4o7).
+- “QBO: up from $58.63 (04/2023) to $90.61 (08/2026) — +54.55% in three years” — [r/smallbusiness 1wng6ma](https://reddit.com/comments/1wng6ma) (19 pts).
+- “Where are people going… between AI being shoved down your throat, lags, bugs, constant UI changes and price hikes” — [r/QuickBooks 1upx7n5](https://reddit.com/comments/1upx7n5) (82 pts).
+- “FreshBooks jumped to $410/year — I moved to something more affordable” — [r/FreshBooks 1n18b2s](https://reddit.com/comments/1n18b2s).
+- “I wouldn't send anything to this company after their privacy policy… I'll self-host Invoice Ninja” — HN.
+- An accountant on r/QuickBooks collecting complaints: “prices rise, features move to higher tiers, bank feeds break” — [r/QuickBooks 1umo4o7](https://reddit.com/comments/1umo4o7).
 
-**У нас**: self-hosted, без цены за счёт, без тиров, свой SMTP, свои данные. Это надо не «иметь», а **говорить** — в README и на лендинге, в тех же словах, которыми люди жалуются.
+**Ours**: self-hosted, no per-invoice price, no tiers, your own SMTP, your own data. We should not just “have” this but **say** it — in the README and on the landing page, in the same words people complain in.
 
-### 4.11. Сопоставление с банком и комиссии процессора ⚠️ (36 упоминаний)
+### 4.11. Bank matching and processor fees ⚠️ (36 mentions)
 
-- «Платежи сходятся, депозиты сходятся, а QBO говорит, что я расхожусь на многие тысячи» — [r/QuickBooks 1w67ck0](https://reddit.com/comments/1w67ck0).
-- «Как вы сопоставляете банковские платежи со счетами, когда суммы не совпадают?» — r/Bookkeeping.
-- «Валовой депозит $2020: два платежа по $1000 и две комиссии Jobber по $10. Ещё и неудавшийся ACH на $1000…» — [r/Bookkeeping 1wc1dz3](https://reddit.com/comments/1wc1dz3).
-- «Кодирование комиссий по счетам» — r/xero.
+- “Payments reconcile, deposits reconcile, and QBO says I'm off by many thousands” — [r/QuickBooks 1w67ck0](https://reddit.com/comments/1w67ck0).
+- “How do you match bank payments to invoices when the amounts don't match?” — r/Bookkeeping.
+- “A gross deposit of $2020: two payments of $1000 and two Jobber fees of $10. Plus a failed ACH for $1000…” — [r/Bookkeeping 1wc1dz3](https://reddit.com/comments/1wc1dz3).
+- “Coding fees on invoices” — r/xero.
 
-**У нас**: дедуп и сопоставление по счетам у нас сильные (фаза 0/1), но для дебиторки сопоставление требует точного совпадения суммы (§4.3) и не умеет вычитать комиссию. Заделка здесь — продолжение той же механики, что уже построена для payables.
+**Ours**: our dedup and account matching are strong (phase 0/1), but for receivables matching requires an exact amount (§4.3) and cannot subtract a fee. The work here is a continuation of the same mechanics already built for payables.
 
-### 4.12. Импорт/миграция ✅⚠️ (36 упоминаний)
+### 4.12. Import/migration ✅⚠️ (36 mentions)
 
-- «Куча сторонних приложений для импорта счетов… мне нужно просто импортировать несколько счетов за раз, потому что продажи приходят из другой системы» — [r/QuickBooks 1vtm5sx](https://reddit.com/comments/1vtm5sx).
-- «Миграция с Wave на QBO: несколько лет данных — клиенты, счета, услуги» — r/QuickBooks.
+- “Loads of third-party apps for importing invoices… I just need to import several invoices at once, because sales come from another system” — [r/QuickBooks 1vtm5sx](https://reddit.com/comments/1vtm5sx).
+- “Migrating from Wave to QBO: several years of data — clients, invoices, services” — r/QuickBooks.
 
-**У нас**: `entity-imports` с целью `invoices` уже есть — это редкая и ценная вещь. Чего нет: сохранения **исходного номера** счёта при импорте (у нас номер присваивается только счётчиком) и экспорта счётов пачкой.
+**Ours**: `entity-imports` with the `invoices` target already exists — a rare and valuable thing. Missing: keeping the **original** invoice number on import (here a number is assigned only by the counter) and batch export of invoices.
 
-## 5. Карта разрывов
+## 5. Gap map
 
-| # | Боль | Частота | Наш статус | Приоритет |
+| # | Pain | Frequency | Our status | Priority |
 |---|---|---|---|---|
-| 1 | В документе нет реквизитов продавца и бренда | 32 | 🔴 нет вообще | P0 |
-| 2 | Счёт не доставляется клиенту | 18 + вся §4.1 | 🔴 нет вообще | P0 |
-| 3 | Статус `paid`/`overdue` не работает в фильтрах, оплаченный счёт воидится через API | — (наш баг) | 🔴 баг | P0 |
-| 4 | Напоминания о просрочке (выключенные по умолчанию) | 76 | ❌ | P1 |
-| 5 | Частичные оплаты, депозиты, разнесение одного платежа | 32 | 🔴 модель не позволяет | P1 |
-| 6 | Hosted-страница счёта + отметка «просмотрено» | 18 | ❌ | P1 |
-| 7 | Условия оплаты, пеня, PO-номер | — | ❌ | P1 |
-| 8 | Кредит-ноты | 28 (вместе с правками) | ❌ | P1 |
-| 9 | inclusive/exclusive и reverse charge на счёте | 143 (шумно) | ⚠️ игнорируются | P1 |
-| 10 | AR ageing / «кто сколько должен и сколько дней» | 76 | ❌ | P1 |
-| 11 | Повторяющиеся: автоотправка, уведомление, конец месяца | 14 | ⚠️ только черновик + баг | P2 |
-| 12 | Каталог услуг, единицы измерения, скидки, отрицательные строки | 19 | ❌ | P2 |
-| 13 | Смета/квота → счёт, депозит, ретейнер | 19 | ❌ | P2 |
-| 14 | Billable расходы и чеки → строки счёта | 19 | ❌ (данные уже есть) | P2 |
-| 15 | Доставка через Telegram | 18 | ❌ (инфраструктура есть) | P2 |
-| 16 | Онлайн-оплата по ссылке | 22 | ❌ | P3, решение Symon'а |
-| 17 | E-invoicing: ЭСФ (KZ), Peppol/XRechnung (EU) | 143 | ❌ | P3, но со сроком |
-| 18 | Тайм-трекинг | 19 | ❌ | не делать сейчас |
+| 1 | The document has no seller details or brand | 32 | 🔴 none at all | P0 |
+| 2 | The invoice is not delivered to the client | 18 + all of §4.1 | 🔴 none at all | P0 |
+| 3 | `paid`/`overdue` status does not work in filters, a paid invoice can be voided via the API | — (our bug) | 🔴 bug | P0 |
+| 4 | Overdue reminders (off by default) | 76 | ❌ | P1 |
+| 5 | Partial payments, deposits, allocation of one payment | 32 | 🔴 the model does not allow it | P1 |
+| 6 | Hosted invoice page + “viewed” mark | 18 | ❌ | P1 |
+| 7 | Payment terms, late fee, PO number | — | ❌ | P1 |
+| 8 | Credit notes | 28 (together with edits) | ❌ | P1 |
+| 9 | inclusive/exclusive and reverse charge on the invoice | 143 (noisy) | ⚠️ ignored | P1 |
+| 10 | AR ageing / “who owes how much and for how many days” | 76 | ❌ | P1 |
+| 11 | Recurring: auto-send, notification, end of month | 14 | ⚠️ draft only + bug | P2 |
+| 12 | Service catalogue, units of measure, discounts, negative lines | 19 | ❌ | P2 |
+| 13 | Estimate/quote → invoice, deposit, retainer | 19 | ❌ | P2 |
+| 14 | Billable expenses and receipts → invoice lines | 19 | ❌ (the data already exists) | P2 |
+| 15 | Delivery via Telegram | 18 | ❌ (infrastructure exists) | P2 |
+| 16 | Online payment by link | 22 | ❌ | P3, Symon's decision |
+| 17 | E-invoicing: ESF (KZ), Peppol/XRechnung (EU) | 143 | ❌ | P3, but with a deadline |
+| 18 | Time tracking | 19 | ❌ | do not do now |
 
-## 6. Баги и несоответствия, найденные при аудите
+## 6. Bugs and inconsistencies found during the audit
 
-1. **Статус счёта никогда не сохраняется — фильтр по статусу не работает.** `withEffectiveStatus` ([invoices.service.ts:470-488](../../backend/src/modules/invoices/invoices.service.ts#L470)) выставляет `PAID`/`OVERDUE` только в памяти отдаваемого объекта. В БД остаётся `sent`. Следствия: (а) фильтр в списке строит `WHERE invoice.status = 'paid'` ([:105](../../backend/src/modules/invoices/invoices.service.ts#L105)) и всегда возвращает пусто — в UI это селектор «Paid/Overdue» в [InvoicesListView.tsx](<../../frontend/app/(main)/invoices/components/InvoicesListView.tsx>); (б) `void` проверяет `invoice.status === PAID` на свежезагруженной строке ([:278](../../backend/src/modules/invoices/invoices.service.ts#L278)) — проверка не срабатывает никогда, то есть **полностью оплаченный счёт можно воидить через API**, развернув проводку по выручке при полученных деньгах; (в) источник для custom tables предлагает фильтры `paid`/`overdue`, которые не могут совпасть ([invoices.source.ts:21](../../backend/src/modules/custom-tables/sources/invoices.source.ts#L21)). Юнит-тест «refuses to void a paid invoice» проходит только потому, что мок возвращает `status: PAID`. Починка: писать статус в БД при смене статуса дебиторки (или вычислять его в SQL join'ом к `payables` и фильтровать по вычисленному).
+1. **The invoice status is never saved — the status filter does not work.** `withEffectiveStatus` ([invoices.service.ts:470-488](../../backend/src/modules/invoices/invoices.service.ts#L470)) sets `PAID`/`OVERDUE` only in the memory of the returned object. The DB keeps `sent`. Consequences: (a) the list filter builds `WHERE invoice.status = 'paid'` ([:105](../../backend/src/modules/invoices/invoices.service.ts#L105)) and always returns nothing — in the UI this is the “Paid/Overdue” selector in [InvoicesListView.tsx](<../../frontend/app/(main)/invoices/components/InvoicesListView.tsx>); (b) `void` checks `invoice.status === PAID` on a freshly loaded row ([:278](../../backend/src/modules/invoices/invoices.service.ts#L278)) — the check never fires, so **a fully paid invoice can be voided through the API**, reversing the revenue posting with the money already received; (c) the custom tables source offers `paid`/`overdue` filters that can never match ([invoices.source.ts:21](../../backend/src/modules/custom-tables/sources/invoices.source.ts#L21)). The unit test “refuses to void a paid invoice” passes only because the mock returns `status: PAID`. Fix: write the status to the DB when the receivable's status changes (or compute it in SQL with a join to `payables` and filter on the computed value).
 
-2. **Повторяющийся счёт теряет месяц на конце месяца.** `advanceIssueDate` делает `setUTCMonth(+1)` ([invoice-recurrence.util.ts:12](../../backend/src/modules/invoices/invoice-recurrence.util.ts#L12)). Проверено: `2026-01-31` → `2026-03-03`, `2026-03-31` → `2026-05-01`, quarterly `2026-01-31` → `2026-05-01`. Счёт за февраль не выставляется вообще, и дата уезжает на начало следующего месяца навсегда. Это та же ошибка, на которую жалуются в r/QuickBooks про «скопированный счёт с чужой датой» — и она прямо даёт просроченную дебиторку.
+2. **A recurring invoice loses a month at the end of the month.** `advanceIssueDate` does `setUTCMonth(+1)` ([invoice-recurrence.util.ts:12](../../backend/src/modules/invoices/invoice-recurrence.util.ts#L12)). Verified: `2026-01-31` → `2026-03-03`, `2026-03-31` → `2026-05-01`, quarterly `2026-01-31` → `2026-05-01`. The invoice for February is not issued at all, and the date drifts to the start of the following month for good. This is the same error people complain about in r/QuickBooks regarding “a copied invoice with someone else's date” — and it directly produces overdue receivables.
 
-3. **Налоговая математика дублирована и игнорирует флаги ставки.** `recalculateTotals` и `postingLinesOf` ([:395](../../backend/src/modules/invoices/invoices.service.ts#L395), [:423](../../backend/src/modules/invoices/invoices.service.ts#L423)) считают `net * rate/100`, минуя `computeTax`, который умеет inclusive и reverse charge ([tax-calculation.ts:64](../../backend/src/modules/tax/tax-calculation.ts#L64)). Все ставки из юрисдикции создаются с `isInclusive: true`. Для reverse charge (EU B2B) счёт начислит VAT, которого быть не должно, и в PDF не будет обязательной пометки.
+3. **The tax maths is duplicated and ignores the rate flags.** `recalculateTotals` and `postingLinesOf` ([:395](../../backend/src/modules/invoices/invoices.service.ts#L395), [:423](../../backend/src/modules/invoices/invoices.service.ts#L423)) compute `net * rate/100`, bypassing `computeTax`, which handles inclusive and reverse charge ([tax-calculation.ts:64](../../backend/src/modules/tax/tax-calculation.ts#L64)). All jurisdiction rates are created with `isInclusive: true`. For reverse charge (EU B2B) the invoice will charge VAT that should not be there, and the PDF will lack the mandatory note.
 
-4. **N+1 в списке счётов.** `findAll` вызывает `withEffectiveStatus` на каждую строку ([:121](../../backend/src/modules/invoices/invoices.service.ts#L121)) — отдельный `SELECT` в `payables` на каждый счёт. Чинится тем же join'ом, что и баг 1.
+4. **N+1 in the invoice list.** `findAll` calls `withEffectiveStatus` on every row ([:121](../../backend/src/modules/invoices/invoices.service.ts#L121)) — a separate `SELECT` in `payables` for every invoice. Fixed by the same join as bug 1.
 
-5. **`TaxModule` импортирован в `InvoicesModule` и не используется** ([invoices.module.ts:20](../../backend/src/modules/invoices/invoices.module.ts#L20)) — ни один провайдер оттуда не инжектится. Либо убрать, либо (лучше) начать пользоваться `TaxAssignmentService` по багу 3.
+5. **`TaxModule` is imported into `InvoicesModule` and unused** ([invoices.module.ts:20](../../backend/src/modules/invoices/invoices.module.ts#L20)) — no provider from it is injected. Either remove it or (better) start using `TaxAssignmentService` per bug 3.
 
-6. **Шаблон повторяющегося счёта можно отправить, и он останется шаблоном.** `isRecurring` на отправленном счёте не сбрасывается, планировщик продолжит клонировать. Поведение, возможно, намеренное, но нигде не описано и в UI не видно, какой счёт является шаблоном.
+6. **A recurring invoice template can be sent, and it stays a template.** `isRecurring` is not reset on a sent invoice, the scheduler keeps cloning it. The behaviour may be intentional, but it is not described anywhere and the UI does not show which invoice is the template.
 
-7. **Нельзя посмотреть PDF до отправки.** `getPdf` требует `fileData`, которое появляется только в `send` ([:141](../../backend/src/modules/invoices/invoices.service.ts#L141)). Отправка номера необратима, а увидеть документ заранее нельзя.
+7. **The PDF cannot be viewed before sending.** `getPdf` requires `fileData`, which appears only in `send` ([:141](../../backend/src/modules/invoices/invoices.service.ts#L141)). Assigning the number is irreversible, and the document cannot be seen beforehand.
 
-8. **`MailerService.SendMailParams` не поддерживает вложения** ([mailer.service.ts:7](../../backend/src/modules/mailer/mailer.service.ts#L7)) — нужно будет расширить для отправки PDF.
+8. **`MailerService.SendMailParams` does not support attachments** ([mailer.service.ts:7](../../backend/src/modules/mailer/mailer.service.ts#L7)) — it will have to be extended to send the PDF.
 
-9. **Мелкое в модели**: у позиции нет единицы измерения и скидки, `quantity` не может быть отрицательной (`@Min(0.01)`) — ни скидочной строки, ни возврата; у `Client` нет страны (нужна для reverse charge и e-invoicing), телефона, контактного лица, условий оплаты и настроек напоминаний.
+9. **Small things in the model**: a line item has no unit of measure or discount, `quantity` cannot be negative (`@Min(0.01)`) — so no discount line and no refund; `Client` has no country (needed for reverse charge and e-invoicing), phone, contact person, payment terms or reminder settings.
 
-Отдельно: `fileData` хранится как `bytea` в самой таблице `invoices`, а не через модуль `storage`. На объёмах SMB это терпимо, но стоит знать — бэкап базы растёт на каждый счёт.
+Separately: `fileData` is stored as `bytea` in the `invoices` table itself, not through the `storage` module. At SMB volumes this is tolerable, but worth knowing — the database backup grows with every invoice.
 
-## 7. Где мы уже сильнее конкурентов
+## 7. Where we are already stronger than competitors
 
-Эти вещи надо не доделывать, а **защищать и озвучивать**:
+These things need not be finished but **protected and voiced**:
 
-1. **Нумерация без гапов.** Номер берётся инкрементом счётчика внутри транзакции отправки — брошенный черновик не создаёт дырку, а внешняя система не может перезаписать номер.
-2. **Атомарная отправка.** Номер, PDF, дебиторка и проводка — в одной транзакции. У конкурентов типовая жалоба «счёт оплачен, а в банке денег нет / статус рассинхронился».
-3. **Счёт сразу в бухгалтерии.** Dr AR / Cr Revenue / Cr VAT и разворот при void — у freelance-инвойсеров этого нет, а на HN это называют главной недостающей ценностью.
-4. **Свой SMTP на воркспейс.** То, что у Xero просят с 2013 года.
-5. **Self-hosted, без цены за счёт и без тиров.** Прямой ответ на +55% за три года у QBO и $410/год у FreshBooks.
-6. **Аудит с undo на каждой операции** — то, чего не хватает в историях «обновление вендора молча изменило 13 лет моих депозитов».
-7. **Массовый импорт счётов из файла** — редкость даже у больших.
+1. **Gapless numbering.** The number is taken by incrementing the counter inside the send transaction — an abandoned draft creates no hole, and an external system cannot overwrite the number.
+2. **Atomic sending.** Number, PDF, receivable and posting are in one transaction. At competitors the typical complaint is “the invoice is paid but there's no money in the bank / the status got out of sync”.
+3. **The invoice is in the accounting right away.** Dr AR / Cr Revenue / Cr VAT and reversal on void — freelance invoicing tools don't have this, and on HN it is called the main missing value.
+4. **Own SMTP per workspace.** What people have been asking Xero for since 2013.
+5. **Self-hosted, no per-invoice price and no tiers.** A direct answer to +55% in three years at QBO and $410/year at FreshBooks.
+6. **Audit with undo on every operation** — what is missing in stories like “a vendor update silently changed 13 years of my deposits”.
+7. **Bulk import of invoices from a file** — rare even among the big players.
 
-## 8. Срок годности: e-invoicing мандаты
+## 8. Expiry date: e-invoicing mandates
 
-Это не фича, а условие работы на рынке. Факты (подтверждены поиском 2026-10-02):
+This is not a feature but a condition for operating in a market. Facts (confirmed by search on 2026-10-02):
 
-- **Казахстан** (наш дефолт `KZT`): ЭСФ через ИС ЭСФ обязателен для плательщиков НДС; с 2026 года **исключена** норма, позволявшая не выписывать ЭСФ по сделкам дешевле 1000 МРП (4 325 000 ₸ в 2026), плюс новая форма и правила. Пользователь-плательщик НДС не может легально заменить ЭСФ нашим PDF.
-- **Бельгия** — B2B через Peppol с 01.01.2026.
-- **Польша** — KSeF: крупные с 01.02.2026, остальные с 01.04.2026.
-- **Франция** — с 01.09.2026 крупные и средние, с 09.2027 остальные (через PDP, не Peppol).
-- **Германия** — приём e-invoice обязателен с 2025; выписка с 01.01.2027 при обороте >800 т€ за 2026, с 01.01.2028 — все (XRechnung/ZUGFeRD).
-- **Италия** (SdI), **Румыния** (e-Factura) — уже обязательны; **Испания** — Verifactu, поэтапно 2026–2027.
+- **Kazakhstan** (our default `KZT`): ESF through IS ESF is mandatory for VAT payers; from 2026 the rule that allowed not issuing an ESF for deals under 1000 MCI (4,325,000 ₸ in 2026) is **removed**, plus there is a new form and new rules. A VAT-paying user cannot legally replace an ESF with our PDF.
+- **Belgium** — B2B via Peppol from 01.01.2026.
+- **Poland** — KSeF: large companies from 01.02.2026, the rest from 01.04.2026.
+- **France** — from 01.09.2026 large and mid-sized, from 09.2027 the rest (through a PDP, not Peppol).
+- **Germany** — receiving e-invoices mandatory since 2025; issuing from 01.01.2027 with turnover >€800k for 2026, from 01.01.2028 — everyone (XRechnung/ZUGFeRD).
+- **Italy** (SdI), **Romania** (e-Factura) — already mandatory; **Spain** — Verifactu, phased over 2026–2027.
 
-Что это значит для плана: **формат важнее сети**. XRechnung/ZUGFeRD/Factur-X — это XML (в том числе встроенный в PDF), его можно сформировать и отправить обычной почтой, без оплаты доступа к Peppol — это прямо обсуждается в [HN 42777669](https://news.ycombinator.com/item?id=42777669) («ничто не мешает делать UBL и отправлять письмом»). Для нас дешёвый и правильный первый шаг — **генерировать структурированный XML рядом с PDF** (UBL/Factur-X) и отдавать его на скачивание, а подключение к сети (Peppol access point, ИС ЭСФ API) оставить как интеграцию с ключами в `WorkspaceServiceSettings` (там уже есть `encrypted_secrets`). Self-hoster подключает свой доступ сам — ровно та же модель, что мы выбрали для банковской синхронизации.
+What this means for the plan: **the format matters more than the network**. XRechnung/ZUGFeRD/Factur-X is XML (including embedded in a PDF), it can be generated and sent by ordinary email, without paying for Peppol access — this is discussed directly in [HN 42777669](https://news.ycombinator.com/item?id=42777669) (“nothing stops you from producing UBL and sending it by email”). For us the cheap and right first step is to **generate structured XML next to the PDF** (UBL/Factur-X) and offer it for download, and leave connecting to a network (Peppol access point, IS ESF API) as an integration with keys in `WorkspaceServiceSettings` (which already has `encrypted_secrets`). A self-hoster plugs in their own access — exactly the model we chose for bank sync.
 
-## 9. План
+## 9. Plan
 
-Критерии проверки указаны по каждому шагу (CLAUDE.md §4). Оценки — в рабочих днях одного человека, грубые.
+Verification criteria are given for every step (CLAUDE.md §4). Estimates are rough, in one person's working days.
 
-### Фаза A. «Счёт, который можно отправить» — 5–7 дней, P0
+### Phase A. “An invoice you can send” — 5–7 days, P0
 
-Без этого остальное не имеет смысла: сейчас продуктом нельзя выставить счёт.
+Without this the rest is pointless: right now the product cannot be used to issue an invoice.
 
-1. **Реквизиты продавца.** Сущность настроек инвойсинга на воркспейс: юр. название, адрес, налоговые id (ИИН/БИН/VAT), банковские реквизиты (IBAN/БИК/счёт), контакты, логотип, подпись, текст условий по умолчанию. Миграция + экран в настройках.
-   → проверка: e2e — создать счёт без реквизитов → `send` возвращает понятную ошибку со списком незаполненных полей; с реквизитами PDF содержит все поля (assert по тексту PDF).
-2. **Переделать PDF**: блок «From» с реквизитами и логотипом, блок «Bill to», условия оплаты и способ оплаты, разбивка налога по ставкам, пометки (reverse charge / exempt), место для PO и примечаний, локализация по локали клиента.
-   → проверка: golden-тест на документ (две локали, две ставки, reverse charge) + ручной просмотр PDF.
-3. **Предпросмотр черновика.** `GET /invoices/:id/preview` генерирует PDF на лету, без присвоения номера (водяной знак DRAFT).
-   → проверка: unit — номер и `fileData` не изменились после предпросмотра.
-4. **Фикс бага 1** (статус в БД + join вместо N+1) и **бага 2** (конец месяца).
-   → проверка: unit на `advanceIssueDate` для 31.01/29.02/31.03 и quarterly; e2e — отметить дебиторку оплаченной → `GET /invoices?status=paid` возвращает счёт, `PUT /invoices/:id/void` возвращает 409.
-5. **Фикс бага 3**: `computeTax` вместо своей математики + переключатель «цены включают налог» на счёте.
-   → проверка: unit — inclusive-ставка 12%, цена 112 → subtotal 100, tax 12, total 112; exclusive 100 → 100/12/112.
+1. **Seller details.** A per-workspace invoicing settings entity: legal name, address, tax ids (IIN/BIN/VAT), bank details (IBAN/BIC/account), contacts, logo, signature, default terms text. Migration + a screen in settings.
+   → verification: e2e — create an invoice without details → `send` returns a clear error listing the unfilled fields; with details the PDF contains all the fields (assert on the PDF text).
+2. **Redo the PDF**: a “From” block with details and logo, a “Bill to” block, payment terms and method, tax breakdown by rate, notes (reverse charge / exempt), a place for PO and remarks, localisation by the client's locale.
+   → verification: golden test on the document (two locales, two rates, reverse charge) + manual review of the PDF.
+3. **Draft preview.** `GET /invoices/:id/preview` generates the PDF on the fly, without assigning a number (DRAFT watermark).
+   → verification: unit — the number and `fileData` are unchanged after preview.
+4. **Fix bug 1** (status in the DB + join instead of N+1) and **bug 2** (end of month).
+   → verification: unit on `advanceIssueDate` for 31.01/29.02/31.03 and quarterly; e2e — mark the receivable paid → `GET /invoices?status=paid` returns the invoice, `PUT /invoices/:id/void` returns 409.
+5. **Fix bug 3**: `computeTax` instead of own maths + a “prices include tax” switch on the invoice.
+   → verification: unit — an inclusive 12% rate, price 112 → subtotal 100, tax 12, total 112; exclusive 100 → 100/12/112.
 
-### Фаза B. «Доставка и погоня за долгом» — 8–12 дней, P1
+### Phase B. “Delivery and chasing debts” — 8–12 days, P1
 
-6. **Отправка по email**: вложение PDF + текст письма (шаблон на локали клиента) + журнал доставки (`invoice_deliveries`: канал, адрес, время, результат, ошибка SMTP). Расширить `MailerService` вложениями. Кнопка `Send` становится «Отправить» с диалогом: кому, тема, текст, приложить PDF.
-   → проверка: e2e с перехватом SMTP (nodemailer stub) — письмо содержит вложение и ссылку; при неконфигурированном SMTP счёт всё равно отправляется, но в журнале «не доставлено» и в UI это видно.
-7. **Hosted-страница счёта** по токену (паттерн `custom-table-shares`): реквизиты, позиции, сумма, статус, кнопка скачать PDF, отметка `viewedAt` при первом открытии.
-   → проверка: e2e — открытие по токену без авторизации, `viewedAt` проставляется один раз; токен другого воркспейса даёт 404.
-8. **Напоминания**, выключенные по умолчанию: расписание относительно срока на уровне воркспейса, переопределение на клиенте и на счёте; типы уведомлений `invoice.sent/viewed/overdue/reminder_sent`; текст письма редактируется; в UI явно видно, что уйдёт и когда.
-   → проверка: unit на планировщике (счёт просрочен на 7 дней, напоминания включены → одно письмо, повторный прогон → ни одного); e2e — по умолчанию выключено, ни одного письма.
-9. **Условия оплаты и пеня**: `paymentTerms` у клиента (net N), автоматический `dueDate`, строка пени как обычная позиция по кнопке.
-   → проверка: unit — выбор клиента с net 30 ставит `dueDate = issueDate + 30`.
-10. **AR ageing**: отчёт и виджет «должны нам» с корзинами 0–30 / 31–60 / 61–90 / 90+, по клиентам, с переходом в список.
-    → проверка: e2e на фикстуре из 4 счётов с разными датами.
+6. **Sending by email**: PDF attachment + email text (a template in the client's locale) + a delivery log (`invoice_deliveries`: channel, address, time, result, SMTP error). Extend `MailerService` with attachments. The `Send` button becomes “Send” with a dialog: to whom, subject, text, attach PDF.
+   → verification: e2e with SMTP interception (nodemailer stub) — the email contains the attachment and the link; with SMTP not configured the invoice is still sent, but the log says “not delivered” and this is visible in the UI.
+7. **Hosted invoice page** by token (the `custom-table-shares` pattern): details, line items, amount, status, a PDF download button, a `viewedAt` mark on first opening.
+   → verification: e2e — opening by token without authorisation, `viewedAt` is set once; another workspace's token gives 404.
+8. **Reminders**, off by default: a schedule relative to the due date at workspace level, override per client and per invoice; notification types `invoice.sent/viewed/overdue/reminder_sent`; the email text is editable; the UI clearly shows what will be sent and when.
+   → verification: unit on the scheduler (invoice 7 days overdue, reminders on → one email, a second run → none); e2e — off by default, not a single email.
+9. **Payment terms and late fee**: `paymentTerms` on the client (net N), automatic `dueDate`, a late fee line as an ordinary line item added by a button.
+   → verification: unit — selecting a client with net 30 sets `dueDate = issueDate + 30`.
+10. **AR ageing**: a report and an “owed to us” widget with buckets 0–30 / 31–60 / 61–90 / 90+, by client, with a drill-down into the list.
+    → verification: e2e on a fixture of 4 invoices with different dates.
 
-### Фаза C. «Неровные деньги» — 8–12 дней, P1
+### Phase C. “Uneven money” — 8–12 days, P1
 
-11. ✅ **Частичные оплаты**: таблица `invoice_payments`, `amountPaid`/`amountDue` на счёте, статус `partially_paid`, несколько платежей на счёт, один платёж на несколько счётов, строка комиссии процессора.
-    → проверка: e2e — счёт 1000, платежи 400 и 550 + комиссия 50 → статус `paid`, `amountDue = 0`; проводки по леджеру сходятся (AR закрыт в ноль).
-12. ✅ **Ослабить сопоставление для дебиторки**: подбирать кандидатов не по точной сумме, а по диапазону и с разбиением суммы по нескольким счетам (переиспользовать механику `findPaymentCandidates`).
-    → проверка: unit — транзакция 18 450 предлагает разнесение на 4 счёта.
-13. ✅ **Кредит-ноты**: отдельная сущность со своей нумерацией, ссылкой на счёт, обратной проводкой и применением к одному или нескольким счетам; void перестаёт быть единственным способом исправить.
-    → проверка: e2e — кредит-нота на часть оплаченного счёта → `amountDue` вырос, леджер сошёлся, PDF кредит-ноты содержит ссылку на исходный счёт.
+11. ✅ **Partial payments**: an `invoice_payments` table, `amountPaid`/`amountDue` on the invoice, a `partially_paid` status, several payments per invoice, one payment across several invoices, a processor fee line.
+    → verification: e2e — invoice 1000, payments 400 and 550 + fee 50 → status `paid`, `amountDue = 0`; the ledger postings balance (AR closed to zero).
+12. ✅ **Loosen matching for receivables**: pick candidates not by exact amount but by range and with the amount split across several invoices (reuse the `findPaymentCandidates` mechanics).
+    → verification: unit — a transaction of 18,450 suggests an allocation across 4 invoices.
+13. ✅ **Credit notes**: a separate entity with its own numbering, a reference to the invoice, a reversing posting and application to one or several invoices; void stops being the only way to correct.
+    → verification: e2e — a credit note for part of a paid invoice → `amountDue` increased, the ledger balances, the credit note PDF contains a reference to the original invoice.
 
-### Фаза D. «Меньше ручного ввода» — 10–14 дней, P2
+### Phase D. “Less manual input” — 10–14 days, P2
 
-14. Каталог услуг/товаров (название, цена, единица, ставка, категория дохода) + автоподстановка в позиции.
-15. Скидки (на строку и на счёт), единицы измерения, отрицательные строки.
-16. Смета/квота: отдельный статус, PDF «Quote», конвертация в счёт, частичное выставление (депозит / 1-2-3 платежа).
-17. Billable расходы: отметить транзакцию/чек как relatable к клиенту и перенести позиции в счёт.
-18. Повторяющиеся: режим «создать и отправить», уведомление, таймзона воркспейса, опциональная индексация.
-19. Доставка через Telegram как второй канал.
-    → проверка каждого: e2e на счастливый путь + unit на расчёты; по 16 и 17 — что исходная сущность помечается «выставлена» и не выставляется дважды.
+14. A services/products catalogue (name, price, unit, rate, income category) + autofill into line items.
+15. Discounts (per line and per invoice), units of measure, negative lines.
+16. Estimate/quote: a separate status, a “Quote” PDF, conversion into an invoice, partial invoicing (deposit / 1-2-3 payments).
+17. Billable expenses: mark a transaction/receipt as relatable to a client and carry the line items over into an invoice.
+18. Recurring: a “create and send” mode, a notification, the workspace time zone, optional indexation.
+19. Delivery via Telegram as a second channel.
+    → verification of each: e2e on the happy path + unit on the calculations; for 16 and 17 — that the source entity is marked “invoiced” and is not invoiced twice.
 
-### Фаза E. «E-invoicing» — по решению, P3
+### Phase E. “E-invoicing” — by decision, P3
 
-20. Генерация структурированного XML рядом с PDF: UBL 2.1 / Factur-X (XML внутри PDF) — скачивание и вложение в письмо.
-21. `country` у клиента, reverse charge через `TaxAssignmentService`, обязательные пометки.
-22. Интеграции доставки с ключами в `WorkspaceServiceSettings`: ИС ЭСФ (KZ) и Peppol access point (EU) — каждая опциональна, egress под теми же правилами, что банковская синхронизация.
-    → проверка: валидация XML по схеме в тесте; для интеграций — DI-подменяемый fetch, как в SimpleFIN.
+20. Generation of structured XML next to the PDF: UBL 2.1 / Factur-X (XML inside the PDF) — download and attachment to the email.
+21. `country` on the client, reverse charge via `TaxAssignmentService`, mandatory notes.
+22. Delivery integrations with keys in `WorkspaceServiceSettings`: IS ESF (KZ) and a Peppol access point (EU) — each optional, egress under the same rules as bank sync.
+    → verification: XML validation against the schema in a test; for integrations — a DI-substitutable fetch, as in SimpleFIN.
 
-Что **не** делать сейчас: тайм-трекинг (отдельный продукт, Harvest/Toggl покрывают, интеграция дешевле), эквайринг с картами на файле (главный источник ярости в r/QuickBooks), собственный Peppol access point ($2k/год + аудит, см. HN-ветку).
+What **not** to do now: time tracking (a separate product, Harvest/Toggl cover it, integration is cheaper), card-on-file acquiring (the main source of rage in r/QuickBooks), our own Peppol access point ($2k/year + audit, see the HN thread).
 
-## 10. Открытые вопросы к Symon
+## 10. Open questions for Symon
 
-1. **Онлайн-оплата.** Делаем ли вообще? Мой вариант: только «ссылка на оплату» через провайдера, настроенного самим self-hoster'ом (ключи в `WorkspaceServiceSettings`), без карт на файле и без автосписаний. Нужен ли вообще провайдер или достаточно банковских реквизитов в PDF + hosted-страницы?
-2. **Частичные оплаты: где модель.** Новая таблица `invoice_payments` с дебиторкой как сводкой, или расширять `Payable` платежами (тогда это сразу даёт частичные оплаты и для кредиторки)? Второе честнее, но трогает уже работающий код payables.
-3. **E-invoicing: приоритет.** KZ ЭСФ (наш дефолтный рынок, уже обязательно) или EU XML (больше потенциальных пользователей, сроки 2026–2028)? Или только генерация XML, а доставка — забота пользователя?
-4. **Реквизиты продавца: где живут.** Поля на `Workspace`, отдельная сущность `invoice_settings`, или часть будущего «бизнес-профиля» из фазы 1 (Home/Business)? От этого зависит миграция.
-5. **Нумерация.** Нужны ли серии и сброс по годам (`INV-2026-0001`), и нужна ли отдельная серия для кредит-нот? В KZ и EU это обычно обязательно.
-6. **Баг 1 (void оплаченного счёта)** — чиню отдельным маленьким PR сразу или в составе фазы A?
+1. **Online payment.** Do we do it at all? My option: only a “payment link” through a provider configured by the self-hoster themselves (keys in `WorkspaceServiceSettings`), with no cards on file and no automatic charges. Is a provider needed at all, or are bank details in the PDF + a hosted page enough?
+2. **Partial payments: where the model lives.** A new `invoice_payments` table with the receivable as a summary, or extend `Payable` with payments (which then immediately gives partial payments for payables too)? The second is more honest, but touches the already working payables code.
+3. **E-invoicing: priority.** KZ ESF (our default market, already mandatory) or EU XML (more potential users, deadlines 2026–2028)? Or only XML generation, with delivery being the user's concern?
+4. **Seller details: where they live.** Fields on `Workspace`, a separate `invoice_settings` entity, or part of the future “business profile” from phase 1 (Home/Business)? The migration depends on this.
+5. **Numbering.** Are series and a yearly reset needed (`INV-2026-0001`), and is a separate series needed for credit notes? In KZ and the EU this is usually mandatory.
+6. **Bug 1 (voiding a paid invoice)** — should I fix it right away in a separate small PR or as part of phase A?
 
-## 11. Что сделано 2026-10-02 (фаза A + свод KZT)
+## 11. What was done on 2026-10-02 (phase A + KZT consolidation)
 
-### Свод KZT → валюта воркспейса
+### Consolidation KZT → workspace currency
 
-Дефолта KZT в коде больше нет. `workspace.currency` стала обязательной; существующие NULL бэкфиллятся из `DEFAULT_CURRENCY` (по умолчанию USD) миграцией `1786710000000-RequireWorkspaceCurrency`, которая заодно снимает DB-дефолт `'KZT'` с 12 колонок (`balance_snapshots`, `budgets`, `clients`, `data_entries`, `goal_items`, `goals`, `invoices`, `payables`, `statements`, `subscriptions`, `transactions`, `wallets`). Миграция проверена на черновой базе в обе стороны: NULL → значение из env, `'  eur '` → `'EUR'`, колонка становится NOT NULL.
+There is no KZT default in the code any more. `workspace.currency` became mandatory; existing NULLs are backfilled from `DEFAULT_CURRENCY` (USD by default) by migration `1786710000000-RequireWorkspaceCurrency`, which at the same time drops the DB default `'KZT'` from 12 columns (`balance_snapshots`, `budgets`, `clients`, `data_entries`, `goal_items`, `goals`, `invoices`, `payables`, `statements`, `subscriptions`, `transactions`, `wallets`). The migration was checked on a scratch database in both directions: NULL → the value from env, `'  eur '` → `'EUR'`, the column becomes NOT NULL.
 
-- `common/utils/currency.util.ts` — `appDefaultCurrency()` и `currencyCodeOrDefault()`, единственное место, где вообще есть литерал валюты (`USD` как последний резерв).
-- `modules/workspaces/workspace-currency.service.ts` (+ свой маленький модуль) — один резолвер «валюта воркспейса» для путей записи: кошельки, бюджеты, цели, data-entry, payables, чеки, выписки, инвойсы, клиенты, custom tables, gmail.
-- Четыре копии приватного `normalizeCurrency` теперь делегируют в общий util (dashboard, balance, reports, payables), плюс net-worth и goal-money.
-- Парсинг: KZT остался только там, где это знание о Казахстане (символ ₸, слова «тенге/тг», профили казахстанских банков, Kaspi/Bereke, KZ-юрисдикция). Общие парсеры (csv/excel/docx/generic-pdf/base-tabular) и цепочки в `statement-processing` падают на `appDefaultCurrency()`.
-- Фронтенд: `app/lib/currency.ts` (`FALLBACK_CURRENCY` из `NEXT_PUBLIC_DEFAULT_CURRENCY`, `currencyOr`, общий `DEFAULT_RECENT_CURRENCIES`), ~50 файлов переведены на него; промпт чат-агента больше не говорит «валюта по умолчанию — тенге», а подставляет валюту воркспейса.
-- Побочная находка: `extractCurrency` не распознавал код, приклеенный к числу (`90,000.00KZT`) — `\b[A-Z]{3}\b` ломается о цифру слева. Тест «extracts KZT amount from a total line with KZT suffix» проходил только из-за фолбэка на KZT. Починено на lookaround.
+- `common/utils/currency.util.ts` — `appDefaultCurrency()` and `currencyCodeOrDefault()`, the only place with a currency literal at all (`USD` as the last resort).
+- `modules/workspaces/workspace-currency.service.ts` (+ its own small module) — a single “workspace currency” resolver for the write paths: wallets, budgets, goals, data-entry, payables, receipts, statements, invoices, clients, custom tables, gmail.
+- Four copies of a private `normalizeCurrency` now delegate to the shared util (dashboard, balance, reports, payables), plus net-worth and goal-money.
+- Parsing: KZT remains only where it is knowledge about Kazakhstan (the ₸ symbol, the words “тенге/тг” (tenge), profiles of Kazakh banks, Kaspi/Bereke, the KZ jurisdiction). The generic parsers (csv/excel/docx/generic-pdf/base-tabular) and the chains in `statement-processing` fall back to `appDefaultCurrency()`.
+- Frontend: `app/lib/currency.ts` (`FALLBACK_CURRENCY` from `NEXT_PUBLIC_DEFAULT_CURRENCY`, `currencyOr`, shared `DEFAULT_RECENT_CURRENCIES`), ~50 files moved to it; the chat agent prompt no longer says “the default currency is tenge” but substitutes the workspace currency.
+- Side finding: `extractCurrency` did not recognise a code glued to a number (`90,000.00KZT`) — `\b[A-Z]{3}\b` breaks on the digit to the left. The test “extracts KZT amount from a total line with KZT suffix” passed only thanks to the fallback to KZT. Fixed with a lookaround.
 
-### Фаза A
+### Phase A
 
-1. **Реквизиты продавца.** Сущность `workspace_business_profiles` (юр. название, адрес, ИИН/БИН, VAT, контакты, банк, инструкции по оплате, подпись, логотип) + модуль `business-profile` с `GET/PUT /business-profile`, загрузкой логотипа (переиспользует проверки аватарки: allowlist MIME, проверка байтов, случайное имя файла) и публичным маршрутом выдачи логотипа. Секция «Реквизиты компании» на вкладке обзора воркспейса, словарь на 21 локаль.
-2. **PDF переписан.** Блок «От кого» с реквизитами и логотипом, «Плательщик», даты и номер, таблица позиций со ставкой, разбивка налога **по ставкам**, пометка reverse charge, блок «Реквизиты для оплаты», подпись-футер, водяной знак DRAFT. Локализация по `client.locale` (36 локалей: 13 ярлыков взяты из уже отрендеренного словаря экрана счетов, остальные написаны для 21 локали, фолбэк на английский по каждому ключу отдельно).
-3. **Отправка требует реквизитов.** `send` отказывает с `INVOICE_PROFILE_INCOMPLETE` и списком незаполненных полей **до** взятия номера — гап в нумерации не тратится на документ без продавца.
-4. **Предпросмотр черновика.** `GET /invoices/:id/preview` рендерит PDF на лету, ничего не сохраняет и номер не присваивает; кнопка в карточке счёта.
-5. **Баг 1 (статус).** Эффективный статус считается в SQL (`CASE` по `invoices.status` + статусу дебиторки) одним запросом: фильтр `?status=paid|overdue` теперь работает, N+1 ушёл, а `void` читает дебиторку и отказывает на оплаченном счёте. Фейковый юнит-тест (мок со `status: PAID`) переписан на реальную ситуацию.
-6. **Баг 2 (конец месяца).** `advanceIssueDate` клампит день к длине месяца и держит якорный день серии: `2026-01-31` → `2026-02-28` → `2026-03-31`.
-7. **Баг 3 (налог).** Инвойсы считают налог через общий `computeTax`, учитывают `isReverseCharge` и новый переключатель «цены включают налог» (`invoices.prices_include_tax`, по умолчанию выключен, так что суммы существующих счётов не меняются). Фронтенд считает так же.
-8. **Мелочи:** мёртвый импорт `TaxModule` убран; `client.locale` добавлен (язык документов, выбор в карточке клиента).
+1. **Seller details.** A `workspace_business_profiles` entity (legal name, address, IIN/BIN, VAT, contacts, bank, payment instructions, signature, logo) + a `business-profile` module with `GET/PUT /business-profile`, logo upload (reuses the avatar checks: MIME allowlist, byte verification, random file name) and a public route serving the logo. A “Business details” section on the workspace overview tab, a dictionary for 21 locales.
+2. **The PDF was rewritten.** A “From” block with details and logo, “Bill to”, dates and number, a line item table with rate, tax breakdown **by rate**, a reverse charge note, a “Payment details” block, a signature footer, a DRAFT watermark. Localisation by `client.locale` (36 locales: 13 labels were taken from the already rendered dictionary of the invoices screen, the rest were written for 21 locales, with a fallback to English for each key separately).
+3. **Sending requires the details.** `send` refuses with `INVOICE_PROFILE_INCOMPLETE` and a list of unfilled fields **before** taking a number — no gap in the numbering is spent on a document without a seller.
+4. **Draft preview.** `GET /invoices/:id/preview` renders the PDF on the fly, saves nothing and assigns no number; a button on the invoice card.
+5. **Bug 1 (status).** The effective status is computed in SQL (a `CASE` over `invoices.status` + the receivable's status) in one query: the `?status=paid|overdue` filter now works, the N+1 is gone, and `void` reads the receivable and refuses on a paid invoice. The fake unit test (a mock with `status: PAID`) was rewritten to the real situation.
+6. **Bug 2 (end of month).** `advanceIssueDate` clamps the day to the month length and keeps the series' anchor day: `2026-01-31` → `2026-02-28` → `2026-03-31`.
+7. **Bug 3 (tax).** Invoices compute tax through the shared `computeTax`, respect `isReverseCharge` and the new “prices include tax” switch (`invoices.prices_include_tax`, off by default, so the amounts of existing invoices do not change). The frontend computes the same way.
+8. **Small things:** the dead `TaxModule` import was removed; `client.locale` was added (document language, selected on the client card).
 
-### Фаза B, шаг 6: отправка письмом
+### Phase B, step 6: sending by email
 
-Кнопка `Send` больше не единственное, что происходит со счётом: issuing (номер + проводка + дебиторка) и доставка разделены, и доставку можно повторять — «перешлите, пожалуйста» самый обычный запрос клиента.
+The `Send` button is no longer the only thing that happens to an invoice: issuing (number + posting + receivable) and delivery are separated, and delivery can be repeated — “please resend it” is the most ordinary client request.
 
-- `POST /invoices/:id/deliveries` — письмо клиенту с PDF во вложении, тема и текст составляются на языке клиента из тех же ярлыков, что печатает документ (`emailSubject`/`emailIntro` добавлены на 21 локаль); можно переопределить адрес, тему и текст на одну отправку. `GET /invoices/:id/deliveries` — журнал.
-- `MailerService` получил `attachments` и **`workspaceId`**: раньше SMTP выбирался по домашнему воркспейсу пользователя, а не по тому, к которому относится счёт — для почты о чужом воркспейсе это другой сервер.
-- Таблица `invoice_deliveries` (миграция `1786750000000`): по строке на попытку, включая неудачные. Три состояния: `sent`, `failed` (с текстом ошибки SMTP) и `skipped` — когда SMTP не настроен, письмо не уходит и это видно, а не маскируется под «отправлено».
-- Черновик письмом не отправляется (`INVOICE_NOT_SENT_YET`), клиент без адреса — тоже (`INVOICE_NO_RECIPIENT`), и в обоих случаях ничего не логируется и не уходит.
-- UI: кнопка «Отправить письмом» на выставленном счёте, ящик с адресом/темой/текстом (адрес показывается до отправки — главная претензия к QuickBooks в том, что он писал клиентам сам), под счётом список отправок со статусом и ошибкой.
+- `POST /invoices/:id/deliveries` — an email to the client with the PDF attached, the subject and text are composed in the client's language from the same labels the document prints (`emailSubject`/`emailIntro` added for 21 locales); the address, subject and text can be overridden for a single send. `GET /invoices/:id/deliveries` — the log.
+- `MailerService` got `attachments` and **`workspaceId`**: previously SMTP was chosen by the user's home workspace, not by the one the invoice belongs to — for mail about another workspace that is a different server.
+- An `invoice_deliveries` table (migration `1786750000000`): one row per attempt, including failed ones. Three states: `sent`, `failed` (with the SMTP error text) and `skipped` — when SMTP is not configured the email does not go out and this is visible, not masked as “sent”.
+- A draft is not sent by email (`INVOICE_NOT_SENT_YET`), nor is a client without an address (`INVOICE_NO_RECIPIENT`), and in both cases nothing is logged and nothing goes out.
+- UI: a “Send by email” button on an issued invoice, a drawer with address/subject/text (the address is shown before sending — the main complaint about QuickBooks is that it wrote to clients by itself), below the invoice a list of sends with status and error.
 
-Проверено: 5 юнит-кейсов на составление письма (включая язык клиента и фолбэк) + 7 интеграционных на реальном Postgres (вложение действительно PDF — проверяются магические байты; `workspaceId` уходит в мейлер; отказ SMTP пишется как `failed` с текстом; ненастроенный SMTP — как `skipped`; повторные отправки копятся; черновик и клиент без адреса отклоняются). Бэкенд: 3641 тест проходит, 1 предсуществующий падает. Миграция прогнана на черновой базе.
+Verified: 5 unit cases on composing the email (including the client's language and the fallback) + 7 integration ones on real Postgres (the attachment really is a PDF — the magic bytes are checked; `workspaceId` reaches the mailer; an SMTP rejection is written as `failed` with the text; unconfigured SMTP as `skipped`; repeated sends accumulate; a draft and a client without an address are rejected). Backend: 3641 tests pass, 1 pre-existing one fails. The migration was run on a scratch database.
 
-Чего в шаге 6 нет: напоминаний (шаг 8 — отдельная задача, по умолчанию выключенные), доставки в Telegram, и отметки «клиент открыл» — она появится вместе с hosted-страницей счёта (шаг 7).
+What step 6 does not have: reminders (step 8 is a separate task, off by default), delivery to Telegram, and a “client opened it” mark — that will appear together with the hosted invoice page (step 7).
 
-### Фаза B, шаг 7: страница счёта по ссылке
+### Phase B, step 7: invoice page by link
 
-- `invoices.share_token` (24 случайных байта, минтится в момент отправки — у черновика токена нет), `viewed_at` и `view_count`. Уникальный частичный индекс по токену.
-- `GET /public/invoices/:token` и `/pdf` — отдельный контроллер без JWT и без контекста воркспейса, как у публичного шаринга таблиц: `@Public()`, троттлинг 30/мин, `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
-- Отдаётся **собранная вручную вьюха**, а не сущность: ни workspaceId, ни id счёта, ни id клиента в ответе нет (это проверяется тестом). Статус — `sent`/`paid`/`overdue`, как и везде, из дебиторки. Аннулированный счёт ссылку закрывает (404 и на страницу, и на PDF).
-- Ярлыки страницы приходят **с сервера**, уже на языке клиента (`renderInvoiceLabels(client.locale)`), поэтому у страницы нет своего словаря и она не может назвать то же самое иначе, чем PDF.
-- `viewed_at` пишется один раз (`COALESCE`), счётчик растёт; апдейт сырым SQL, чтобы чтение клиентом не трогало `updated_at` счёта.
-- Фронтенд: `app/shared/invoices/[token]/page.tsx` — вне авторизации, рядом с существующим `app/shared/tables/[token]`. Ссылка уходит в письме отдельной строкой (`APP_URL`/`FRONTEND_URL`; без них письмо несёт только PDF).
-- На карточке счёта видно, открыл клиент ссылку или нет.
+- `invoices.share_token` (24 random bytes, minted at the moment of sending — a draft has no token), `viewed_at` and `view_count`. A unique partial index on the token.
+- `GET /public/invoices/:token` and `/pdf` — a separate controller without JWT and without workspace context, as for public table sharing: `@Public()`, throttling 30/min, `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
+- A **hand-assembled view** is served, not the entity: the response has no workspaceId, no invoice id and no client id (a test checks this). Status — `sent`/`paid`/`overdue`, as everywhere, from the receivable. A voided invoice closes the link (404 for both the page and the PDF).
+- The page labels come **from the server**, already in the client's language (`renderInvoiceLabels(client.locale)`), so the page has no dictionary of its own and cannot name the same thing differently from the PDF.
+- `viewed_at` is written once (`COALESCE`), the counter grows; the update is raw SQL so that the client reading does not touch the invoice's `updated_at`.
+- Frontend: `app/shared/invoices/[token]/page.tsx` — outside authorisation, next to the existing `app/shared/tables/[token]`. The link goes into the email as a separate line (`APP_URL`/`FRONTEND_URL`; without them the email carries only the PDF).
+- The invoice card shows whether the client opened the link or not.
 
-### Фаза B, шаг 8: напоминания
+### Phase B, step 8: reminders
 
-- `invoice_reminder_settings` (workspace, `enabled` **false по умолчанию**, `offsets` jsonb, дефолт `[-3, 0, 7, 14]`) + `clients.reminders_enabled` (true, но воркспейсный выключатель всё равно выключен) + `invoice_deliveries.reminder_offset` с уникальным частичным индексом `(invoice_id, reminder_offset)`.
-- Планировщик в 9:00 проходит по воркспейсам с включёнными напоминаниями, берёт выставленные неоплаченные счета клиентов, которых можно догонять, считает `сегодня − срок` и отправляет письмо, если это число есть в расписании. **Повторный прогон в тот же день ничего не отправляет** — гарантирует индекс, а не флаг.
-- Текст письма отличается до и после срока («срок — {due}» против «срок был {due}, счёт не оплачен»), тема — «Напоминание: счёт …». Три ключа на 21 локаль.
-- Настройки живут на том же эндпоинте, что префикс нумерации: `GET/PUT /invoices/settings` теперь возвращает `{ prefix, reminders: { enabled, offsets } }`. У префикса впервые появился UI.
-- Фронтенд: секция «Счета: нумерация и напоминания» на вкладке обзора воркспейса (переключатель + список дней через запятую, с подсказкой про минус/плюс), и галочка «напоминать этому клиенту» в карточке клиента — ровно просьба из r/xero: «у меня 20 клиентов, догонять надо десятерых».
+- `invoice_reminder_settings` (workspace, `enabled` **false by default**, `offsets` jsonb, default `[-3, 0, 7, 14]`) + `clients.reminders_enabled` (true, but the workspace switch is off anyway) + `invoice_deliveries.reminder_offset` with a unique partial index `(invoice_id, reminder_offset)`.
+- The scheduler at 9:00 walks the workspaces with reminders enabled, takes the issued unpaid invoices of clients who may be chased, computes `today − due date` and sends an email if this number is in the schedule. **A second run on the same day sends nothing** — guaranteed by the index, not by a flag.
+- The email text differs before and after the due date (“due on {due}” versus “was due on {due} and is still unpaid”), the subject is “Reminder: invoice …”. Three keys for 21 locales.
+- The settings live on the same endpoint as the numbering prefix: `GET/PUT /invoices/settings` now returns `{ prefix, reminders: { enabled, offsets } }`. The prefix got a UI for the first time.
+- Frontend: an “Invoices: numbering and reminders” section on the workspace overview tab (a switch + a comma-separated list of days, with a hint about minus/plus), and a “Remind this client” checkbox on the client card — exactly the request from r/xero: “I have 20 clients, ten need chasing”.
 
-Проверено: 33 интеграционных кейса на реальном Postgres (из них 7 про ссылку и 7 про напоминания — выключено по умолчанию, нормализация расписания, отправка ровно в свой день, идемпотентность повторного прогона, пропуск оплаченного, пропуск «тихого» клиента, продолжение после сбоя одного письма) + 32 юнит-кейса в модуле. Бэкенд: 3662 теста проходят, 1 предсуществующий падает. Обе миграции прогнаны на чистой базе: колонки, оба уникальных индекса и дефолт расписания на месте.
+Verified: 33 integration cases on real Postgres (7 of them about the link and 7 about reminders — off by default, schedule normalisation, sending exactly on its day, idempotency of a repeat run, skipping paid ones, skipping a “quiet” client, continuing after one email fails) + 32 unit cases in the module. Backend: 3662 tests pass, 1 pre-existing one fails. Both migrations were run on a clean database: the columns, both unique indexes and the schedule default are in place.
 
-Чего нет: in-app уведомления воркспейсу о просрочке (планировщик payables дебиторку по-прежнему пропускает — это отдельная задача со своими переводами в словаре уведомлений) и отправки напоминаний в Telegram.
+What is missing: in-app notifications to the workspace about overdue invoices (the payables scheduler still skips receivables — a separate task with its own translations in the notification dictionary) and sending reminders to Telegram.
 
-### Фаза B, шаги 9–10: условия оплаты, пеня, AR ageing
+### Phase B, steps 9–10: payment terms, late fee, AR ageing
 
-Таблица настроек из шага 8 выросла в `invoice_settings` (та же, ещё не применённая миграция `1786770000000`, переименована вместе с сущностью): напоминания, срок оплаты по умолчанию и процент пени живут одной строкой на воркспейс, а чтение всегда идёт через `InvoiceSettingsService`, чтобы дефолты («напоминания выключены», net 14) были одним фактом в одном месте. Сам сервис настроек отделён от планировщика напоминаний.
+The settings table from step 8 grew into `invoice_settings` (the same, not yet applied migration `1786770000000`, renamed together with the entity): reminders, the default payment term and the late fee percentage live as one row per workspace, and reads always go through `InvoiceSettingsService`, so that the defaults (“reminders off”, net 14) are one fact in one place. The settings service itself is separated from the reminder scheduler.
 
-**Шаг 9. Условия оплаты и пеня.**
-- `clients.payment_terms_days` (NULL = как у воркспейса) и `invoice_settings.payment_terms_days` (дефолт 14).
-- `dueDate` в DTO стал необязательным: без него срок считается как дата выставления + срок клиента, иначе + срок воркспейса. «Net 30» — свойство отношений с клиентом, а не то, что перенабирают на каждом счёте. Явно указанный срок по-прежнему главнее.
-- Пеня — **строка в счёте по кнопке**, не автосписание: `GET /invoices/clients/:id/late-fee` считает её от того, что реально просрочено у этого клиента (по валютам), кнопка в редакторе добавляет позицию «Пеня за просрочку (N%)». Если просрочки нет или процент не задан — честно говорит об этом и ничего не добавляет.
-- В карточке клиента появилось поле «срок оплаты, дней», и при выборе клиента на новом счёте срок подставляется сам.
+**Step 9. Payment terms and late fee.**
+- `clients.payment_terms_days` (NULL = same as the workspace) and `invoice_settings.payment_terms_days` (default 14).
+- `dueDate` in the DTO became optional: without it the due date is computed as issue date + the client's term, otherwise + the workspace's term. “Net 30” is a property of the relationship with a client, not something retyped on every invoice. An explicitly given due date still takes precedence.
+- A late fee is **a line on the invoice added by a button**, not an automatic charge: `GET /invoices/clients/:id/late-fee` computes it from what is actually overdue for this client (by currency), the button in the editor adds the line item “Late payment fee (N%)”. If nothing is overdue or no percentage is set, it says so honestly and adds nothing.
+- A “payment term, days” field appeared on the client card, and when a client is selected on a new invoice the term is filled in automatically.
 
-**Шаг 10. AR ageing.**
-- `GET /invoices/ageing` — один SQL-запрос с `FILTER (WHERE …)` по корзинам: «срок не вышел», 1–30, 31–60, 61–90, 90+, плюс сумма, число счётов и возраст самого старого долга. Берутся только выставленные счета с номером, у которых дебиторка не оплачена и не архивирована; черновики и аннулированные не участвуют.
-- Группировка по клиенту **и валюте**: сложить EUR с KZT — получить число, которое ничего не значит, а конвертировать здесь — спрятать, по какому курсу. Отчёт показывает и то и другое: строки по клиентам и итоги по каждой валюте отдельно.
-- Фронтенд: блок «Должны нам» над списком счётов.
+**Step 10. AR ageing.**
+- `GET /invoices/ageing` — a single SQL query with `FILTER (WHERE …)` by bucket: “not yet due”, 1–30, 31–60, 61–90, 90+, plus the sum, the number of invoices and the age of the oldest debt. Only issued invoices with a number whose receivable is not paid and not archived are taken; drafts and voided ones are excluded.
+- Grouping is by client **and currency**: adding EUR to KZT gives a number that means nothing, and converting here would hide at which rate. The report shows both: rows by client and totals for each currency separately.
+- Frontend: an “Owed to us” block above the invoice list.
 
-Проверено: 42 интеграционных кейса на реальном Postgres. По шагу 9 — срок из настроек воркспейса, приоритет срока клиента, явный срок в запросе, дефолт net 14, база для пени считается только из просроченного (не из «срок не вышел»). По шагу 10 — раскладка по всем пяти корзинам с подсчётом счётов и возрастом старейшего долга, разные валюты не складываются, оплаченный и аннулированный счёт из отчёта выпадают, черновик не считается долгом. Бэкенд: `tsc` чист, biome чист, 3675 тестов проходят, 1 предсуществующий падает. Миграция прогнана на чистой базе.
+Verified: 42 integration cases on real Postgres. For step 9 — the term from workspace settings, the precedence of the client's term, an explicit due date in the request, the net 14 default, the late fee base computed only from what is overdue (not from “not yet due”). For step 10 — the layout across all five buckets with invoice counts and the age of the oldest debt, different currencies are not added up, paid and voided invoices drop out of the report, a draft does not count as a debt. Backend: `tsc` clean, biome clean, 3675 tests pass, 1 pre-existing one fails. The migration was run on a clean database.
 
-Ловушка, на которой я дважды поймался в тестах: клиент-фикстура в интеграционном спеке общий, поэтому `afterEach` должен сбрасывать и `reminders_enabled`, и `payment_terms_days` — иначе следующий тест наследует настройку предыдущего и падает на правильном коде.
+A trap I fell into twice in the tests: the client fixture in the integration spec is shared, so `afterEach` must reset both `reminders_enabled` and `payment_terms_days` — otherwise the next test inherits the previous one's setting and fails on correct code.
 
-**Проверено:** бэкенд `tsc` чист; юнит+интеграционные тесты 3629 прошли, 1 упал — это предсуществующий `user-workspace-reads.spec.ts`, не связан (было 3603/1 до изменений). Новое покрытие: `@tests/integration/invoices-lifecycle.spec.ts` (11 кейсов на реальном Postgres: статусы, фильтр, void оплаченного, нумерация без гапов, inclusive/exclusive/reverse-charge налог), `@tests/unit/modules/invoices/invoice-document.spec.ts` (9 кейсов — текст из сгенерированного PDF через pdf-parse), `invoice-recurrence.util.spec.ts` (6 кейсов). Миграции прогнаны на черновых базах. Biome чист по затронутым файлам.
+**Verified:** backend `tsc` clean; 3629 unit+integration tests passed, 1 failed — the pre-existing `user-workspace-reads.spec.ts`, unrelated (it was 3603/1 before the changes). New coverage: `@tests/integration/invoices-lifecycle.spec.ts` (11 cases on real Postgres: statuses, filter, voiding a paid one, gapless numbering, inclusive/exclusive/reverse-charge tax), `@tests/unit/modules/invoices/invoice-document.spec.ts` (9 cases — text from the generated PDF via pdf-parse), `invoice-recurrence.util.spec.ts` (6 cases). Migrations were run on scratch databases. Biome is clean on the affected files.
 
-**Не проверено:** в залогиненном UI вживую ничего не смотрел; фронтенд `tsc` и часть vitest-тестов красные на HEAD и до правок (intlayer-типы `{}` в union, устаревшие Tailwind-ассерты в `WorkspaceOverviewView.test.tsx` после перехода на MUI) — своих новых ошибок я не добавил, проверял грепом по своим файлам. Миграции **не запускались** на dev-базе: `RequireWorkspaceCurrency` перепишет валюту 69 воркспейсов с NULL на значение из `DEFAULT_CURRENCY`, так что сначала стоит выставить переменную. Четыре новые миграции требуют метки `db-approved`.
+**Not verified:** nothing was checked live in the logged-in UI; frontend `tsc` and some vitest tests are red on HEAD even before the edits (intlayer `{}` types in unions, outdated Tailwind asserts in `WorkspaceOverviewView.test.tsx` after the move to MUI) — I added no new errors of my own, checked by grep over my files. The migrations **were not run** on the dev database: `RequireWorkspaceCurrency` will rewrite the currency of 69 workspaces with NULL to the value from `DEFAULT_CURRENCY`, so the variable should be set first. The four new migrations require the `db-approved` label.
 
-### Фаза C, шаги 11–12: частичные оплаты и терпимое сопоставление
+### Phase C, steps 11–12: partial payments and tolerant matching
 
-**Шаг 11. Частичные оплаты.** Деньги приходят не теми суммами, которыми выставлен счёт, и до этого шага приложение умело ровно один сценарий: одна транзакция точно на сумму счёта.
+**Step 11. Partial payments.** Money does not arrive in the amounts the invoice was issued for, and before this step the application handled exactly one scenario: one transaction for exactly the invoice amount.
 
-- `payable_payments` (миграция `1786780000000`): сумма, `fee_amount`, дата, ссылка на транзакцию, комментарий. Уникальный частичный индекс `(payable_id, transaction_id)` — одна транзакция может закрыть четыре счёта, но один счёт дважды не закрывает, поэтому повторный запрос просто не создаёт вторую строку. Всё, что уже помечено оплаченным, миграция переносит как один платёж на полную сумму, так что смысл старых данных не меняется.
-- `payables.paid_amount` и статус `partially_paid` **выводятся из журнала платежей**, их никто не выставляет руками: `applyPaymentTotals` пересчитывает сумму, статус и `paid_at` после любого изменения. Архивированный счёт остаётся архивированным — его отозвали, а не оплатили.
-- API: `GET/POST /payables/:id/payments`, `DELETE /payables/:id/payments/:paymentId` (удаление платежа заново открывает счёт — и именно в `overdue`, если срок прошёл) и `POST /payables/allocate` — одна транзакция на несколько счётов.
-- Комиссия процессора учитывается отдельно: счёт закрывается на полную сумму платежа, хотя на счёт пришло меньше. Клиент ничего не доплачивает.
-- Статус счёта (`invoices`) наследует `partially_paid` из дебиторки тем же SQL-выражением, что и `paid`/`overdue`; в read-модели появились `amountPaid`/`amountDue`.
-- Фронтенд: диалог «отметить оплату» стал диалогом платежей — журнал уже внесённого с кнопкой удаления, поле суммы (по умолчанию — остаток) и поле комиссии, подсказка «меньше остатка — счёт останется частично оплаченным». Полная оплата по-прежнему идёт через `mark-paid` (там живут защита от второго платежа и уведомление воркспейсу), всё остальное — через `payments`. В списке под суммой видно «400,00 € оплачено», в фильтре и в статусах появился «частично оплачен».
+- `payable_payments` (migration `1786780000000`): amount, `fee_amount`, date, reference to a transaction, comment. A unique partial index `(payable_id, transaction_id)` — one transaction can close four invoices, but does not close one invoice twice, so a repeated request simply does not create a second row. Everything already marked paid is carried over by the migration as a single payment for the full amount, so the meaning of old data does not change.
+- `payables.paid_amount` and the `partially_paid` status are **derived from the payment log**, nobody sets them by hand: `applyPaymentTotals` recalculates the sum, status and `paid_at` after any change. An archived invoice stays archived — it was withdrawn, not paid.
+- API: `GET/POST /payables/:id/payments`, `DELETE /payables/:id/payments/:paymentId` (deleting a payment reopens the invoice — and specifically as `overdue` if the due date has passed) and `POST /payables/allocate` — one transaction across several invoices.
+- The processor fee is accounted for separately: the invoice is closed for the full payment amount, although less arrived in the account. The client pays nothing extra.
+- The invoice status (`invoices`) inherits `partially_paid` from the receivable through the same SQL expression as `paid`/`overdue`; `amountPaid`/`amountDue` appeared in the read model.
+- Frontend: the “mark as paid” dialog became a payments dialog — the log of what has already been paid with a delete button, an amount field (defaults to the remainder) and a fee field, a hint “less than the remainder — the invoice stays partially paid”. Full payment still goes through `mark-paid` (that is where the protection against a second payment and the workspace notification live), everything else through `payments`. In the list, “€400.00 paid” is visible under the amount, and “partially paid” appeared in the filter and the statuses.
 
-**Шаг 12. Терпимое сопоставление.** Из `findPaymentCandidates` убрано правило «та же сумма» и верхняя граница: кандидатом считается любая транзакция той же валюты, на которой остались неразнесённые деньги. Сортировка — точное совпадение, затем совпадение контрагента, затем близость суммы и даты. Исключаются транзакции, уже разнесённые на этот счёт, израсходованные целиком и занятые старой одиночной ссылкой другого счёта.
+**Step 12. Tolerant matching.** The “same amount” rule and the upper bound were removed from `findPaymentCandidates`: any transaction in the same currency that still has unallocated money counts as a candidate. Sorting — exact match, then counterparty match, then closeness of amount and date. Excluded are transactions already allocated to this invoice, used up entirely, and taken by another invoice's old single link.
 
-Сверх этого — `GET /payables/allocation-suggestion/:transactionId`: по транзакции предлагается разнесение. Сначала ищется **точное подмножество** открытых счётов (перебор до 2^12 — пул ограничен), иначе деньги кладутся на самые старые счета до исчерпания, последний остаётся частично оплаченным. Ничего не пишется — предложение подтверждается обычным `allocate`.
+On top of that — `GET /payables/allocation-suggestion/:transactionId`: an allocation is suggested for a transaction. First an **exact subset** of open invoices is sought (brute force up to 2^12 — the pool is limited), otherwise the money is put onto the oldest invoices until it runs out, the last one remaining partially paid. Nothing is written — the suggestion is confirmed with an ordinary `allocate`.
 
-Проверено: 14 интеграционных кейсов на реальном Postgres (`@tests/integration/payable-partial-payments.spec.ts`): частичная оплата, рассрочка в два платежа, отказ от переплаты, комиссия, одна транзакция на три счёта, идемпотентность повторного применения, удаление платежа, наличная рассрочка на часть суммы, частично израсходованная транзакция предлагается снова и перестаёт после исчерпания, разнесение 18 450 ровно на четыре счёта, «оплатить самые старые», отказ при отсутствии открытых счетов. Плюс 5 кейсов в `MarkPaidDialog.test.tsx` и 11 в `PayablesView.test.tsx`.
+Verified: 14 integration cases on real Postgres (`@tests/integration/payable-partial-payments.spec.ts`): partial payment, two instalments, refusal of overpayment, fee, one transaction across three invoices, idempotency of re-application, payment deletion, a cash instalment for part of the amount, a partially used transaction is offered again and stops once exhausted, allocation of 18,450 across exactly four invoices, “pay the oldest”, refusal when there are no open invoices. Plus 5 cases in `MarkPaidDialog.test.tsx` and 11 in `PayablesView.test.tsx`.
 
-Ловушка: `afterEach` удалял транзакции только по `statement_id`, а наличный платёж создаётся **без выписки** — он переживал очистку и портил сортировку кандидатов в следующем тесте. Чистить надо по воркспейсу.
+A trap: `afterEach` deleted transactions only by `statement_id`, while a cash payment is created **without a statement** — it survived the cleanup and spoiled the candidate sorting in the next test. Cleanup must be by workspace.
 
-### Фаза C, шаг 13: кредит-ноты
+### Phase C, step 13: credit notes
 
-Сейчас единственным способом исправить выставленный счёт был `void` — то есть заявить, что документа, который клиент уже держит в руках, не существует. У оплаченного счёта и этого способа нет. Кредит-нота (миграция `1786790000000`) — отдельный документ со своей нумерацией:
+Until now the only way to correct an issued invoice was `void` — that is, to declare that the document the client already holds does not exist. A paid invoice does not even have that. A credit note (migration `1786790000000`) is a separate document with its own numbering:
 
-- `credit_notes` + `credit_note_line_items` + `credit_note_applications`. Нумерация своя (`credit_note_prefix`/`next_credit_note_no` в той же строке `invoice_counters`, берётся тем же приёмом «инкремент внутри транзакции»), так что последовательности счетов и нот идут рядом и не перемешиваются.
-- **Черновика нет.** Нота выпускается против существующих счетов на суммы, которые эти счета могут унести, поэтому один вызов `POST /credit-notes` присваивает номер, копирует строки, книжит проводку, уменьшает дебиторку и рисует PDF — либо не делает ничего (одна транзакция).
-- Строки — копии строк кредитуемых счетов, при частичном кредите масштабируются по доле. Так каждая ставка налога возвращается той же ставкой, какой ушла, вместо того чтобы весь кредит лёг одной строкой без НДС. Сумма, которой кредитуется счёт, берётся из посчитанных строк, а не из запроса: при округлении масштабированных цен эти числа расходятся на копейки, и верить надо строкам.
-- Проводка — зеркало проводки счёта: `postCreditNote` дебетует доход (по категории строки) и НДС, кредитует дебиторку. Воркспейс без включённого леджера получает ноту без проводки, как и при отправке счёта.
-- Дебиторка уменьшается на сумму применения, после чего её статус пересчитывается обычным правилом: частично оплаченный счёт, скредитованный до уже пришедшей суммы, становится `paid` — и ничего больше не должен. `amountDue` в read-модели счёта теперь `total − оплачено − скредитовано`, появилось `amountCredited`.
-- Одна нота может покрывать несколько счетов одного клиента в одной валюте (`applications: [{invoiceId, amount?}]`, без `amount` — всё, что ещё можно скредитовать); смешение клиентов и валют отклоняется.
-- `DELETE /credit-notes/:id` — не удаление, а аннулирование: деньги возвращаются на счета, проводка сторнируется, нота остаётся с номером и статусом `void`. Выпущенный документ не исчезает.
-- PDF: тот же макет, что у счёта (общие `linesTable`/`totalsBlock`/стили вынесены из `invoice-document.ts`), но с заголовком «Кредит-нота», ссылкой «Кредит по счёту INV-…» вместо срока оплаты и блоком причины; без реквизитов для оплаты — деньги идут в другую сторону. Три новых ярлыка на 21 локаль.
-- Фронтенд: кнопка «Кредит-нота» на карточке выставленного счёта (в том числе оплаченного), диалог с суммой (по умолчанию — всё, что можно скредитовать) и причиной, список нот на карточке с выгрузкой PDF и аннулированием. В счёте видно «Оплачено» и «К оплате».
+- `credit_notes` + `credit_note_line_items` + `credit_note_applications`. Numbering is its own (`credit_note_prefix`/`next_credit_note_no` in the same `invoice_counters` row, taken with the same “increment inside the transaction” technique), so the invoice and note sequences run side by side and do not mix.
+- **There is no draft.** A note is issued against existing invoices for the amounts those invoices can bear, so a single call `POST /credit-notes` assigns a number, copies the lines, books the posting, reduces the receivable and renders the PDF — or does nothing (one transaction).
+- The lines are copies of the credited invoices' lines, scaled proportionally for a partial credit. So each tax rate comes back at the same rate it went out, instead of the whole credit landing as one line without VAT. The amount an invoice is credited by is taken from the computed lines, not from the request: with rounding of scaled prices these numbers differ by cents, and the lines are what must be trusted.
+- The posting mirrors the invoice posting: `postCreditNote` debits revenue (by line category) and VAT, credits receivables. A workspace without the ledger enabled gets a note without a posting, as when sending an invoice.
+- The receivable is reduced by the applied amount, after which its status is recalculated by the usual rule: a partially paid invoice credited down to the amount already received becomes `paid` — and nothing more is owed. `amountDue` in the invoice read model is now `total − paid − credited`, and `amountCredited` appeared.
+- One note can cover several invoices of one client in one currency (`applications: [{invoiceId, amount?}]`, without `amount` — everything that can still be credited); mixing clients and currencies is rejected.
+- `DELETE /credit-notes/:id` — not deletion but voiding: the money returns to the invoices, the posting is reversed, the note remains with its number and status `void`. An issued document does not disappear.
+- PDF: the same layout as the invoice (the shared `linesTable`/`totalsBlock`/styles were extracted from `invoice-document.ts`), but with the title “Credit note”, a “Credit for invoice INV-…” reference instead of the due date and a reason block; without payment details — the money goes the other way. Three new labels for 21 locales.
+- Frontend: a “Credit note” button on the card of an issued invoice (including a paid one), a dialog with the amount (defaults to everything that can be credited) and the reason, a list of notes on the card with PDF download and voiding. The invoice shows “Paid” and “Amount due”.
 
-Попутно вынесено в `invoice-pricing.ts`: `priceLines`, `documentLines`, `taxRatesByLineItems` и `totalsOf` — налоговая арифметика у счёта и у ноты обязана быть одной и той же, а не двумя копиями. Поведение счёта от этого не изменилось: 9 кейсов на текст PDF и 42 на жизненный цикл проходят как были.
+Along the way, extracted into `invoice-pricing.ts`: `priceLines`, `documentLines`, `taxRatesByLineItems` and `totalsOf` — the tax arithmetic of an invoice and a note must be one and the same, not two copies. The invoice's behaviour did not change from this: 9 cases on PDF text and 42 on the lifecycle pass as before.
 
-Найдено и исправлено по дороге:
-- `applyPaymentTotals` строил `paid_at` из даты последнего платежа — у счёта, скредитованного до нуля **без единого платежа**, получалось `Invalid Date` и падение на вставке. Теперь день закрытия — сегодня, если платежей не было.
-- `save(create(...))` возвращает сущность, в которой `select: false`-колонка уже выставлена в `null`, поэтому повторный `save` той же сущности затирал только что записанные байты PDF. Файл пишется последним, через `update`, после сохранения ноты.
+Found and fixed along the way:
+- `applyPaymentTotals` built `paid_at` from the date of the last payment — an invoice credited to zero **without a single payment** got `Invalid Date` and crashed on insert. Now the closing day is today if there were no payments.
+- `save(create(...))` returns an entity in which the `select: false` column is already set to `null`, so a repeated `save` of the same entity wiped the just-written PDF bytes. The file is written last, via `update`, after the note is saved.
 
-Проверено: 11 интеграционных кейсов на реальном Postgres с включённым леджером (`@tests/integration/credit-notes.spec.ts`): полный кредит обнуляет и дебиторку, и проводку AR; частичный кредит частично оплаченного счёта (половина налога возвращается с половиной суммы); кредит, закрывающий остаток, переводит счёт в `paid`; одна нота на три счёта с правильными суммами применений и подписями строк; отказ «больше, чем можно скредитовать» (в том числе после первой ноты); отказ по черновику и по смешению клиентов; независимая нумерация; аннулирование возвращает долг и сторнирует проводку (повторное — 409); PDF содержит номер ноты, ссылку на счёт, причину и сумму; состав проводки по счетам плана (AR кредит, доход и НДС дебет); воркспейс без леджера. Миграция прогнана вверх, вниз и снова вверх на черновой базе. Бэкенд: `tsc` чист, 3718 тестов проходят; два падения — не мои (`user-workspace-reads` про `auth`/`users` и проверка 36 локалей в стоических текстах, обе от параллельной сессии).
+Verified: 11 integration cases on real Postgres with the ledger enabled (`@tests/integration/credit-notes.spec.ts`): a full credit zeroes both the receivable and the AR posting; a partial credit of a partially paid invoice (half the tax comes back with half the amount); a credit closing the remainder moves the invoice to `paid`; one note for three invoices with correct application amounts and line captions; refusal of “more than can be credited” (including after the first note); refusal for a draft and for mixing clients; independent numbering; voiding returns the debt and reverses the posting (a repeat — 409); the PDF contains the note number, the invoice reference, the reason and the amount; the composition of the posting by chart-of-accounts accounts (AR credit, revenue and VAT debit); a workspace without a ledger. The migration was run up, down and up again on a scratch database. Backend: `tsc` clean, 3718 tests pass; two failures are not mine (`user-workspace-reads` about `auth`/`users` and the 36 locales check in the Stoic texts, both from a parallel session).
 
-**Не проверено:** в залогиненном UI кредит-ноту и диалог платежей вживую не смотрел. Девять миграций (`1786710000000`–`1786790000000`) ждут метки `db-approved` и не прогонялись на dev-базе.
+**Not verified:** I did not look at the credit note and the payments dialog live in the logged-in UI. Nine migrations (`1786710000000`–`1786790000000`) are waiting for the `db-approved` label and were not run on the dev database.

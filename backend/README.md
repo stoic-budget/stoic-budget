@@ -1,77 +1,77 @@
 # Stoic Budget Backend
 
-Backend приложение для системы обработки банковских выписок на базе NestJS.
+Backend application of the bank statement processing system, built on NestJS.
 
-## Установка
+## Installation
 
 ```bash
 npm install
 ```
 
-## Настройка окружения
+## Environment setup
 
-Проще всего сгенерировать env-файлы из корня репозитория — команда допишет недостающие значения и сгенерирует секреты, не трогая уже заданные:
+The easiest way is to generate the env files from the repository root — the command adds missing values and generates secrets without touching the ones already set:
 
 ```bash
 npm run setup:env
 ```
 
-`.env.example` — полный справочник переменных (все строки закомментированы).
+`.env.example` is the full variable reference (all lines are commented out).
 
-Пользовательские интеграции настраиваются через UI на уровне workspace:
+User-facing integrations are configured through the UI at the workspace level:
 
-- **Integrations → SMTP email** для приглашений, ссылок сброса пароля и подтверждения смены email. Хост из UI должен быть публичным; SMTP-relay во внутренней сети — через `SMTP_HOST`/`SMTP_FROM`.
-- **Settings → Telegram** для bot token.
-- **Integrations → S3-compatible/WebDAV/IMAP** для storage и receipt import. Адреса из UI должны резолвиться в публичные IP — egress guard отклоняет приватные и loopback-хосты при сохранении и при каждом подключении.
-- **Integrations → Application URL** для публичного URL ссылок.
+- **Integrations → SMTP email** for invitations, password reset links and email change confirmation. The host entered in the UI must be public; an SMTP relay on an internal network goes through `SMTP_HOST`/`SMTP_FROM`.
+- **Settings → Telegram** for the bot token.
+- **Integrations → S3-compatible/WebDAV/IMAP** for storage and receipt import. Addresses entered in the UI must resolve to public IPs — the egress guard rejects private and loopback hosts on save and on every connection.
+- **Integrations → Application URL** for the public URL used in links.
 
-Env оставлен для инфраструктуры и bootstrap/fallback: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `INTEGRATIONS_ENCRYPTION_KEY`, `FRONTEND_URL`/`APP_URL`. Если SMTP не задан ни в UI, ни через fallback env, ссылка приглашения всё равно вернётся в ответе API, но письмо отправлено не будет; сброс пароля и смена email без SMTP не завершатся — их ссылки приходят только письмом.
+Env is kept for infrastructure and bootstrap/fallback: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `INTEGRATIONS_ENCRYPTION_KEY`, `FRONTEND_URL`/`APP_URL`. If SMTP is set neither in the UI nor via the fallback env, the invitation link is still returned in the API response, but no email is sent; password reset and email change cannot be completed without SMTP — their links arrive only by email.
 
-Сессии и безопасность:
+Sessions and security:
 
-- `CORS_ORIGINS` — список origin через запятую для запросов с cookies (по умолчанию `FRONTEND_URL`). В production без него backend не стартует.
-- `AUTH_COOKIE_SAMESITE` (`lax` по умолчанию; `none` — если frontend и API на разных доменах, только HTTPS), `AUTH_COOKIE_DOMAIN`.
-- `JWT_EXPIRES_IN` (30m) и `JWT_REFRESH_EXPIRES_IN` (30d).
-- `PASSWORD_RESET_TOKEN_SECRET` (по умолчанию `JWT_SECRET`), `BCRYPT_ROUNDS` (10–15, по умолчанию 12).
-- `METRICS_AUTH_TOKEN` — без него `/api/v1/metrics` в production отвечает 403.
+- `CORS_ORIGINS` — comma-separated list of origins for requests with cookies (defaults to `FRONTEND_URL`). In production the backend does not start without it.
+- `AUTH_COOKIE_SAMESITE` (`lax` by default; `none` if the frontend and API are on different domains, HTTPS only), `AUTH_COOKIE_DOMAIN`.
+- `JWT_EXPIRES_IN` (30m) and `JWT_REFRESH_EXPIRES_IN` (30d).
+- `PASSWORD_RESET_TOKEN_SECRET` (defaults to `JWT_SECRET`), `BCRYPT_ROUNDS` (10–15, 12 by default).
+- `METRICS_AUTH_TOKEN` — without it `/api/v1/metrics` responds 403 in production.
 
-Карты чеков (опционально, только self-hosted): `GEOCODER_URL`, `TILESERVER_URL`, `MAP_DEFAULT_STYLE`. Сервисы поднимаются профилями `docker compose --profile maps --profile geocoder up -d`, подробности — в корневом README.
+Receipt maps (optional, self-hosted only): `GEOCODER_URL`, `TILESERVER_URL`, `MAP_DEFAULT_STYLE`. The services are brought up with the profiles `docker compose --profile maps --profile geocoder up -d`, details are in the root README.
 
-## Резервные копии workspace
+## Workspace backups
 
-Backups в **Settings → Sync** создают переносимый файл `.stoic-budget-backup`: открытый манифест не содержит пользовательских данных, а JSON-данные и оригиналы документов зашифрованы AES-256-GCM. Пароль восстановления обязателен и не хранится в открытом виде. Без него копию восстановить невозможно.
+Backups in **Settings → Sync** create a portable `.stoic-budget-backup` file: the plaintext manifest contains no user data, and the JSON data and original documents are encrypted with AES-256-GCM. A recovery password is required and is not stored in plaintext. Without it the backup cannot be restored.
 
-Для ежедневных запусков задайте `BACKUP_MASTER_KEY` (отдельный стабильный секрет длиной не менее 32 байт) и, если используется серверная папка, `BACKUP_LOCAL_ROOT` — выделенную writable-директорию. В конфигурации разрешены только относительные имена папок внутри этого root, поэтому backup не может записать файл в произвольный путь на сервере. Для Nextcloud сначала подключите WebDAV-интеграцию с app password, затем выберите Nextcloud в настройках backups. Stoic Budget публикует завершённый файл атомарно и хранит последние семь версий по умолчанию.
+For daily runs set `BACKUP_MASTER_KEY` (a separate stable secret at least 32 bytes long) and, if a server folder is used, `BACKUP_LOCAL_ROOT` — a dedicated writable directory. The configuration allows only relative folder names inside this root, so a backup cannot write a file to an arbitrary path on the server. For Nextcloud, first connect the WebDAV integration with an app password, then choose Nextcloud in the backup settings. Stoic Budget publishes the finished file atomically and keeps the last seven versions by default.
 
-Импорт всегда создаёт новый workspace для текущего пользователя; merge и замена существующего workspace не выполняются. Пароли, сессии, OAuth/API-токены, участники, webhooks и история уведомлений не экспортируются.
+Import always creates a new workspace for the current user; merging with or replacing an existing workspace is not done. Passwords, sessions, OAuth/API tokens, members, webhooks and notification history are not exported.
 
-## Запуск базы данных
+## Starting the database
 
-PostgreSQL и Redis запускаются из корня репозитория (нужен корневой `.env`, см. выше):
+PostgreSQL and Redis are started from the repository root (the root `.env` is required, see above):
 
 ```bash
 make db-start   # docker compose up -d postgres redis
 ```
 
-## Миграции
+## Migrations
 
-Схема базы управляется миграциями (TypeORM synchronize отключён).
+The database schema is managed by migrations (TypeORM synchronize is disabled).
 
-- По умолчанию миграции запускаются автоматически при старте приложения.
-- Чтобы отключить автозапуск (например, в `production`), установите `RUN_MIGRATIONS=false` и применяйте миграции вручную.
+- By default migrations run automatically when the application starts.
+- To disable auto-run (for example, in `production`), set `RUN_MIGRATIONS=false` and apply migrations manually.
 
 ```bash
-# dev: ts-node, без блокировки
+# dev: ts-node, no lock
 npm run migration:run:dev
 
-# prod-путь: собирает скрипты и берёт блокировку от параллельных запусков
+# prod path: builds the scripts and takes a lock against concurrent runs
 npm run migration:run
 
-# в dev-контейнере backend
+# in the backend dev container
 docker compose exec backend npm run migration:run:dev
 ```
 
-## Запуск приложения
+## Running the application
 
 ### Development
 
@@ -86,38 +86,38 @@ npm run build
 npm run start:prod
 ```
 
-## Тесты и проверки
+## Tests and checks
 
 ```bash
-npm test                # unit-тесты (Vitest)
-npm run test:e2e        # e2e, нужны PostgreSQL и Redis
-npm run test:golden     # golden-тесты парсинга
+npm test                # unit tests (Vitest)
+npm run test:e2e        # e2e, needs PostgreSQL and Redis
+npm run test:golden     # parsing golden tests
 npm run lint:check      # Biome
 npm run typecheck       # TypeScript
 ```
 
-## Структура проекта
+## Project structure
 
 ```
 src/
-├── common/          # Общие утилиты, фильтры, guards (в т.ч. CSRF), interceptors
-├── config/          # Конфигурации (БД, и т.д.)
-├── config-assets/   # Профили банков для парсинга
-├── emails/          # Шаблоны писем (React Email)
-├── entities/        # TypeORM сущности
-├── modules/         # Модули приложения
-├── migrations/      # Миграции БД
-├── app.module.ts    # Корневой модуль
-├── data-source.ts   # DataSource для TypeORM CLI
-└── main.ts          # Точка входа
+├── common/          # Shared utilities, filters, guards (incl. CSRF), interceptors
+├── config/          # Configuration (DB, etc.)
+├── config-assets/   # Bank profiles for parsing
+├── emails/          # Email templates (React Email)
+├── entities/        # TypeORM entities
+├── modules/         # Application modules
+├── migrations/      # DB migrations
+├── app.module.ts    # Root module
+├── data-source.ts   # DataSource for the TypeORM CLI
+└── main.ts          # Entry point
 @tests/              # unit, integration, e2e, fixtures, helpers
 ```
 
 ## API
 
-API доступно по адресу: `http://localhost:3001/api/v1`
+The API is available at: `http://localhost:3001/api/v1`
 
-- Swagger: `http://localhost:3001/api/docs` (не публикуется при `NODE_ENV=production`)
-- Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (проверка БД и Redis), `GET /api/v1/system/health` (для админа: очереди, воркеры, настройка)
+- Swagger: `http://localhost:3001/api/docs` (not published when `NODE_ENV=production`)
+- Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (DB and Redis check), `GET /api/v1/system/health` (for admins: queues, workers, configuration)
 
-Браузерный клиент авторизуется HttpOnly-cookies `access_token`/`refresh_token`; изменяющие запросы с такими cookies должны передавать заголовок `x-csrf-token` со значением cookie `csrf_token`. Скрипты и интеграции могут использовать `Authorization: Bearer <token>` или `X-Api-Key` — такие запросы CSRF-проверку не проходят.
+The browser client authenticates with the HttpOnly cookies `access_token`/`refresh_token`; mutating requests with these cookies must send the `x-csrf-token` header with the value of the `csrf_token` cookie. Scripts and integrations can use `Authorization: Bearer <token>` or `X-Api-Key` — such requests do not go through the CSRF check.

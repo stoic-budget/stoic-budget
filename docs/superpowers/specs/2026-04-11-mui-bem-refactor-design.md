@@ -2,34 +2,34 @@
 
 **Date:** 2026-04-11
 **Status:** Approved
-**Scope:** `frontend/` — полная замена UI-стека на MUI + BEM CSS
+**Scope:** `frontend/` — full replacement of the UI stack with MUI + BEM CSS
 
 ---
 
-## 1. Цели и нецели
+## 1. Goals and non-goals
 
-### Цели
+### Goals
 
-- Удалить из проекта зависимости: `@heroui/*`, `@radix-ui/*`, `@mantine/*`, `tailwindcss`, `tailwind-merge`, `tw-animate-css` (если есть), `@iconify/react`, `@mui/icons-material`, `react-select` (если используется).
-- Все UI-компоненты построены исключительно на `@mui/material` + `@mui/x-date-pickers`.
-- Все кастомные стили — в отдельных `.css`-файлах по методологии BEM с префиксом `lumio-`.
-- Все `border-radius` на прямоугольных элементах = `0`. Круглые по природе элементы (Avatar, Switch, CircularProgress, индикаторы-точки) остаются круглыми.
-- Единый набор дизайн-токенов через CSS-переменные + расширенная MUI-тема.
-- Иконки: `lucide-react` как единственная библиотека.
+- Remove these dependencies from the project: `@heroui/*`, `@radix-ui/*`, `@mantine/*`, `tailwindcss`, `tailwind-merge`, `tw-animate-css` (if present), `@iconify/react`, `@mui/icons-material`, `react-select` (if used).
+- All UI components are built exclusively on `@mui/material` + `@mui/x-date-pickers`.
+- All custom styles live in separate `.css` files following the BEM methodology with the `lumio-` prefix.
+- All `border-radius` values on rectangular elements = `0`. Elements that are round by nature (Avatar, Switch, CircularProgress, dot indicators) stay round.
+- A single set of design tokens via CSS variables + an extended MUI theme.
+- Icons: `lucide-react` as the only library.
 
-### Нецели
+### Non-goals
 
-- Изменения в бизнес-логике, API-клиентах, хуках, контекстах, роутинге.
-- Переписывание графиков (ECharts остаётся как есть).
-- Замена DnD (`@dnd-kit` остаётся).
-- Изменения в i18n-контенте.
-- Улучшения дизайна сверх того, что требует смена библиотеки — только перенос 1:1 с уплощением углов.
+- Changes to business logic, API clients, hooks, contexts, routing.
+- Rewriting charts (ECharts stays as is).
+- Replacing DnD (`@dnd-kit` stays).
+- Changes to i18n content.
+- Design improvements beyond what the library swap requires — only a 1:1 port with flattened corners.
 
 ---
 
-## 2. Baseline аудит
+## 2. Baseline audit
 
-Перед началом (этап 0) фиксируется снимок текущего состояния:
+Before starting (stage 0), a snapshot of the current state is recorded:
 
 ```bash
 cd frontend
@@ -38,67 +38,67 @@ grep -rn "@radix-ui" app --include="*.ts" --include="*.tsx" -l | wc -l   # ~12
 grep -rn "@mantine" app --include="*.ts" --include="*.tsx" -l | wc -l    # ~8
 ```
 
-Текущие UI-зависимости в `package.json` (удаляем):
+Current UI dependencies in `package.json` (to remove):
 - `@heroui/button`, `@heroui/calendar`, `@heroui/chip`, `@heroui/date-picker`, `@heroui/modal`, `@heroui/react`, `@heroui/system`, `@heroui/theme`, `@heroui/tooltip`
 - `@radix-ui/react-dropdown-menu`
 - `@mantine/core`, `@mantine/hooks`
 - `@iconify/react`
 - `@mui/icons-material`
-- `tailwindcss`, `tailwind-merge`, `tw-animate-css` (если присутствует)
-- `react-select` (если используется)
-- `next-themes` (оценить после миграции темы — может остаться для dark mode toggle)
+- `tailwindcss`, `tailwind-merge`, `tw-animate-css` (if present)
+- `react-select` (if used)
+- `next-themes` (evaluate after the theme migration — may stay for the dark mode toggle)
 
-Остаются:
+Staying:
 - `@mui/material`, `@emotion/react`, `@emotion/styled`
-- `lucide-react` (единственная библиотека иконок)
-- `framer-motion` (совместим с MUI)
+- `lucide-react` (the only icon library)
+- `framer-motion` (compatible with MUI)
 - `@dnd-kit/*`, `@tanstack/react-table`, `@tanstack/react-virtual`
 - `echarts`, `echarts-for-react`
-- `date-fns` (peer-зависимость для `@mui/x-date-pickers`)
+- `date-fns` (peer dependency of `@mui/x-date-pickers`)
 
-Добавляется:
+Being added:
 - `@mui/x-date-pickers`
 
 ---
 
-## 3. Архитектура CSS и темы
+## 3. CSS and theme architecture
 
-### Файловая структура
+### File structure
 
 ```
 frontend/app/
-├── theme.ts                    # createAppTheme — расширяем overrides
+├── theme.ts                    # createAppTheme — extend the overrides
 ├── styles/
-│   ├── tokens.css              # CSS-переменные: цвета, отступы, типографика, z-index
-│   ├── base.css                # reset, typography base, утилиты u-*
+│   ├── tokens.css              # CSS variables: colors, spacing, typography, z-index
+│   ├── base.css                # reset, typography base, u-* utilities
 │   └── blocks/
 │       ├── lumio-card.css
 │       ├── lumio-drawer.css
 │       ├── lumio-filter-bar.css
 │       ├── lumio-page-header.css
 │       ├── lumio-empty-state.css
-│       └── ...                 # по одному файлу на BEM-блок
-├── globals.css                 # @import tokens.css + base.css + block-файлы
-└── providers.tsx               # убираем HeroUIProvider + MantineProvider
+│       └── ...                 # one file per BEM block
+├── globals.css                 # @import tokens.css + base.css + block files
+└── providers.tsx               # remove HeroUIProvider + MantineProvider
 ```
 
-### Правила BEM
+### BEM rules
 
-- **Блок:** `lumio-<block>` (`lumio-card`, `lumio-statement-row`).
-- **Элемент:** `lumio-<block>__<element>` (`lumio-card__header`).
-- **Модификатор:** `lumio-<block>--<modifier>` или `lumio-<block>__<element>--<modifier>`.
-- Префикс `lumio-` обязателен — защищает от коллизий с MUI classNames (`Mui-*`).
-- Вложенность селекторов внутри блока максимум 2 уровня.
-- Никаких глобальных селекторов по тегам внутри блока: `.lumio-card h2` → `.lumio-card__title`.
-- Утилиты вне БЭМ-блоков имеют префикс `u-` (`u-visually-hidden`, `u-text-center`) и живут в `base.css`.
+- **Block:** `lumio-<block>` (`lumio-card`, `lumio-statement-row`).
+- **Element:** `lumio-<block>__<element>` (`lumio-card__header`).
+- **Modifier:** `lumio-<block>--<modifier>` or `lumio-<block>__<element>--<modifier>`.
+- The `lumio-` prefix is mandatory — it protects against collisions with MUI classNames (`Mui-*`).
+- Selector nesting inside a block is at most 2 levels.
+- No global tag selectors inside a block: `.lumio-card h2` → `.lumio-card__title`.
+- Utilities outside BEM blocks have the `u-` prefix (`u-visually-hidden`, `u-text-center`) and live in `base.css`.
 
-### Разделение ответственности MUI vs BEM
+### Division of responsibility: MUI vs BEM
 
-- **MUI (`sx`, `styled`, theme overrides)** — компонентная логика: состояния `disabled/hover/focus`, темизация через palette, size-варианты, типографика через `Typography`.
-- **BEM/CSS** — layout блоков страниц, композиция нескольких MUI-компонентов, кастомные блоки, которых нет в MUI.
-- Правило: один MUI-компонент со стилями → `sx`. Композиция + layout → новый BEM-блок.
+- **MUI (`sx`, `styled`, theme overrides)** — component logic: `disabled/hover/focus` states, theming through the palette, size variants, typography through `Typography`.
+- **BEM/CSS** — page block layout, composition of several MUI components, custom blocks that MUI does not have.
+- Rule: a single MUI component with styles → `sx`. Composition + layout → a new BEM block.
 
-### Расширение темы (`app/theme.ts`)
+### Theme extension (`app/theme.ts`)
 
 ```ts
 shape: { borderRadius: 0 },
@@ -114,13 +114,13 @@ components: {
   MuiMenu:          { styleOverrides: { paper: { borderRadius: 0 } } },
   MuiPopover:       { styleOverrides: { paper: { borderRadius: 0 } } },
   MuiTooltip:       { styleOverrides: { tooltip: { borderRadius: 0 } } },
-  // Avatar, Switch, CircularProgress — НЕ трогаем (остаются круглыми)
+  // Avatar, Switch, CircularProgress — do NOT touch (they stay round)
 }
 ```
 
 ---
 
-## 4. Маппинг компонентов
+## 4. Component mapping
 
 | HeroUI / shadcn / Radix / Mantine | → MUI |
 |---|---|
@@ -130,7 +130,7 @@ components: {
 | `@heroui/tooltip` | `@mui/material/Tooltip` |
 | `@heroui/date-picker`, `@heroui/calendar` | `@mui/x-date-pickers` |
 | `components/ui/input` | `@mui/material/TextField` |
-| `components/ui/select`, `react-select` | `@mui/material/Select` + `Autocomplete` для поиска |
+| `components/ui/select`, `react-select` | `@mui/material/Select` + `Autocomplete` for search |
 | `components/ui/checkbox` | `@mui/material/Checkbox` |
 | `components/ui/dropdown-menu`, `@radix-ui/react-dropdown-menu` | `@mui/material/Menu` |
 | `components/ui/card` | `@mui/material/Card` (`variant="outlined"`) |
@@ -138,109 +138,109 @@ components: {
 | `components/ui/spinner` | `@mui/material/CircularProgress` |
 | `components/ui/alert` | `@mui/material/Alert` |
 | `components/ui/pagination` | `@mui/material/Pagination` |
-| `@heroui/react` (Accordion, Tabs, Switch, Table, Popover, Autocomplete и т.д.) | соответствующие `@mui/material` компоненты |
-| `@mantine/core` | соответствующие `@mui/material` компоненты |
+| `@heroui/react` (Accordion, Tabs, Switch, Table, Popover, Autocomplete, etc.) | the corresponding `@mui/material` components |
+| `@mantine/core` | the corresponding `@mui/material` components |
 | `@iconify/react`, `@mui/icons-material` | `lucide-react` |
 | HeroUI props: `isIconOnly` | MUI `IconButton` |
 | HeroUI props: `startContent` / `endContent` | MUI `startIcon` / `endIcon` |
-| HeroUI props: `variant="flat"` | MUI `variant="text"` или `"outlined"` в зависимости от контекста |
+| HeroUI props: `variant="flat"` | MUI `variant="text"` or `"outlined"` depending on context |
 
 ### Date picker
 
-- Добавляется `@mui/x-date-pickers`.
-- `LocalizationProvider` с `AdapterDateFns` оборачивает приложение (в `providers.tsx` на этапе 0).
-- `date-fns` уже в `package.json` — не требует отдельной установки.
-- `CustomDatePicker` в `app/components/CustomDatePicker.tsx` переписывается на этапе 2.
+- `@mui/x-date-pickers` is added.
+- `LocalizationProvider` with `AdapterDateFns` wraps the application (in `providers.tsx` at stage 0).
+- `date-fns` is already in `package.json` — no separate install needed.
+- `CustomDatePicker` in `app/components/CustomDatePicker.tsx` is rewritten at stage 2.
 
 ---
 
-## 5. Порядок миграции по этапам
+## 5. Migration order by stage
 
-Каждый этап = отдельный PR. Мержится в `main` самостоятельно. Между этапами HeroUI и MUI сосуществуют — оба провайдера уже подключены в `providers.tsx`.
+Each stage = a separate PR. It merges into `main` on its own. Between stages HeroUI and MUI coexist — both providers are already wired up in `providers.tsx`.
 
-### Этап 0. Подготовка инфраструктуры (1 PR)
-- Добавить `@mui/x-date-pickers` в `package.json`.
-- Создать `app/styles/tokens.css`, `app/styles/base.css`, `app/styles/blocks/.gitkeep`.
-- Расширить `app/theme.ts` overrides для всех MUI-компонентов с `borderRadius: 0`.
-- Обернуть приложение в `LocalizationProvider` с `AdapterDateFns`.
-- Зафиксировать baseline аудит (grep) в `docs/superpowers/specs/2026-04-11-mui-bem-refactor-audit.txt`.
-- Ничего не удалять, ничего не мигрировать.
-- **Verification:** `npm run build`, `npm run type-check`, `npm run lint:check` — зелёные.
+### Stage 0. Infrastructure preparation (1 PR)
+- Add `@mui/x-date-pickers` to `package.json`.
+- Create `app/styles/tokens.css`, `app/styles/base.css`, `app/styles/blocks/.gitkeep`.
+- Extend the `app/theme.ts` overrides for all MUI components with `borderRadius: 0`.
+- Wrap the application in `LocalizationProvider` with `AdapterDateFns`.
+- Record the baseline audit (grep) in `docs/superpowers/specs/2026-04-11-mui-bem-refactor-audit.txt`.
+- Delete nothing, migrate nothing.
+- **Verification:** `npm run build`, `npm run type-check`, `npm run lint:check` — green.
 
-### Этап 1. UI-примитивы (`app/components/ui/*`) (1 PR)
-- Переписать все ~21 файл из `components/ui/`: `button`, `input`, `select`, `checkbox`, `card`, `modal-shell`, `drawer-shell`, `dropdown-menu`, `pagination`, `badge`, `alert`, `spinner`, `separator`, `label`, `filter-chip-button`, `detail-action-button`, `CurrencyDisplayToggle`, `CurrencyFilterDropdown`.
-- Каждый компонент становится тонкой обёрткой над MUI, сохраняет текущий интерфейс пропсов (чтобы не ломать 278 потребителей).
-- Обновить тесты `modal-shell.test.tsx`, `pagination.test.tsx`.
-- **Verification:** тесты зелёные, `build` успешен.
+### Stage 1. UI primitives (`app/components/ui/*`) (1 PR)
+- Rewrite all ~21 files in `components/ui/`: `button`, `input`, `select`, `checkbox`, `card`, `modal-shell`, `drawer-shell`, `dropdown-menu`, `pagination`, `badge`, `alert`, `spinner`, `separator`, `label`, `filter-chip-button`, `detail-action-button`, `CurrencyDisplayToggle`, `CurrencyFilterDropdown`.
+- Each component becomes a thin wrapper over MUI and keeps its current props interface (so as not to break 278 consumers).
+- Update the `modal-shell.test.tsx`, `pagination.test.tsx` tests.
+- **Verification:** tests are green, `build` succeeds.
 
-### Этап 2. Общие компоненты (`app/components/*`) (1 PR)
-- Все файлы в `app/components/` кроме `ui/`: `Navigation`, `AppChrome`, `Breadcrumbs`, `ConfirmModal`, `CustomDatePicker`, `PDFPreviewModal`, `NotificationDropdown`, `GoogleAuthButton`, `LogoAvatar` и т.д.
-- Дочерние директории: `dashboard/`, `side-panel/`.
-- `CustomDatePicker` переезжает на `@mui/x-date-pickers`, прогоняется через все 3 локали (en/ru/kk).
-- Обновить тесты общих компонентов.
+### Stage 2. Shared components (`app/components/*`) (1 PR)
+- All files in `app/components/` except `ui/`: `Navigation`, `AppChrome`, `Breadcrumbs`, `ConfirmModal`, `CustomDatePicker`, `PDFPreviewModal`, `NotificationDropdown`, `GoogleAuthButton`, `LogoAvatar`, etc.
+- Subdirectories: `dashboard/`, `side-panel/`.
+- `CustomDatePicker` moves to `@mui/x-date-pickers` and is run through all 3 locales (en/ru/kk).
+- Update the shared component tests.
 
-### Этап 3. Auth + admin (1 PR)
+### Stage 3. Auth + admin (1 PR)
 - `app/(auth)/*` — login, register, reset password.
 - `app/admin/*` — admin dashboard.
-- Проверка качества миграции на простом срезе.
+- A check of migration quality on a simple slice.
 
-### Этап 4. Statements (1-2 PR)
-- `app/(main)/statements/*` — список, upload, edit, `ParsingWarningsPanel`, `StatementsListItem`, `UnapprovedCashView`, `DateFilterDropdown`.
-- При необходимости разбивается на (4a) список + фильтры, (4b) детальные экраны.
+### Stage 4. Statements (1-2 PRs)
+- `app/(main)/statements/*` — list, upload, edit, `ParsingWarningsPanel`, `StatementsListItem`, `UnapprovedCashView`, `DateFilterDropdown`.
+- If needed, split into (4a) list + filters, (4b) detail screens.
 
-### Этап 5. Transactions + categories + classification (1 PR)
-- `app/(main)/transactions/*`, `app/categories/*`, всё, что связано с категоризацией.
+### Stage 5. Transactions + categories + classification (1 PR)
+- `app/(main)/transactions/*`, `app/categories/*`, everything related to categorization.
 
-### Этап 6. Custom tables (1 PR)
+### Stage 6. Custom tables (1 PR)
 - `app/(main)/custom-tables/*` — TanStack Table + editable cells.
 
-### Этап 7. Reports + charts (1 PR)
-- `app/reports/*` — ECharts не трогаем, меняются только обёрточные панели и фильтры.
+### Stage 7. Reports + charts (1 PR)
+- `app/reports/*` — ECharts is left alone; only the wrapper panels and filters change.
 
-### Этап 8. Workspaces + settings + integrations (1 PR)
+### Stage 8. Workspaces + settings + integrations (1 PR)
 - `app/(main)/workspaces/*`, `app/settings/*`, `app/integrations/*`.
 
-### Этап 9. Storage + data-entry (1 PR)
+### Stage 9. Storage + data-entry (1 PR)
 - `app/storage/*`, `app/data-entry/*`.
 
-### Этап 10. Очистка и удаление зависимостей (1 PR, финальный)
-- `grep -r "@heroui\|@radix-ui\|@mantine\|tailwind\|@iconify\|@mui/icons-material" frontend/app` → 0 совпадений.
-- Убрать из `package.json`: `@heroui/*`, `@radix-ui/*`, `@mantine/*`, `tailwindcss`, `tailwind-merge`, `@iconify/react`, `@mui/icons-material`, `tw-animate-css` (если есть), `react-select` (если был), опционально `next-themes`.
-- Удалить `app/hero.ts`, `app/mantine-theme.ts`, `tailwind.config.*`, `postcss.config.*` (если только для Tailwind).
-- Убрать `HeroUIProvider` и `MantineProvider` из `providers.tsx`.
-- Почистить `globals.css` от Tailwind директив.
-- Удалить `storybook-static/` из репо (артефакт сборки).
-- Обновить `providers.test.tsx`.
-- **Verification:** `build`, `type-check`, `lint:check`, `test` — всё зелёное. Сравнение размера production-бандла с baseline (ожидаемо — меньше).
+### Stage 10. Cleanup and dependency removal (1 PR, final)
+- `grep -r "@heroui\|@radix-ui\|@mantine\|tailwind\|@iconify\|@mui/icons-material" frontend/app` → 0 matches.
+- Remove from `package.json`: `@heroui/*`, `@radix-ui/*`, `@mantine/*`, `tailwindcss`, `tailwind-merge`, `@iconify/react`, `@mui/icons-material`, `tw-animate-css` (if present), `react-select` (if it was there), optionally `next-themes`.
+- Delete `app/hero.ts`, `app/mantine-theme.ts`, `tailwind.config.*`, `postcss.config.*` (if only for Tailwind).
+- Remove `HeroUIProvider` and `MantineProvider` from `providers.tsx`.
+- Clean the Tailwind directives out of `globals.css`.
+- Delete `storybook-static/` from the repo (build artifact).
+- Update `providers.test.tsx`.
+- **Verification:** `build`, `type-check`, `lint:check`, `test` — all green. Compare the production bundle size with the baseline (expected: smaller).
 
 ---
 
-## 6. Процесс миграции одного файла (чек-лист)
+## 6. Migration process for a single file (checklist)
 
-Применяется к каждому `.tsx`-файлу на этапах 1-9:
+Applied to every `.tsx` file in stages 1-9:
 
-1. Прочитать файл целиком, понять используемые компоненты.
-2. Заменить импорты по таблице маппинга (раздел 4).
-3. Заменить иконки `@iconify/react`, `@mui/icons-material` → `lucide-react`.
-4. Заменить Tailwind-классы в `className=`:
-   - Утилиты (`flex`, `gap-4`, `p-4`, `mt-2`, `w-full`, `text-sm`, `text-gray-500`) → `sx={{ ... }}` (если локально) или BEM-класс (если композиция).
-   - `rounded-*` на прямоугольных элементах — удаляются.
-   - `rounded-full` на аватарах/switch — остаётся как `borderRadius: '50%'` в `sx` или в BEM.
-5. Выбор между `sx` и BEM: одиночный компонент → `sx`, композиция → новый BEM-блок `lumio-<name>` в `app/styles/blocks/lumio-<name>.css`, подключается в `globals.css`.
-6. Убрать `clsx + tailwind-merge` combo. `clsx` допустимо оставить для условного BEM-модификатора.
-7. Корректно замаппить HeroUI-специфичные пропсы (`isIconOnly`, `variant="flat"`, `startContent`/`endContent`) на MUI-аналоги.
-8. Обновить тесты файла (селекторы HeroUI → MUI: `role="dialog"`, `role="button"`, `data-testid`).
-9. Локально прогнать `type-check` + тесты файла.
-10. Мелкий коммит `refactor(frontend): migrate <file> to MUI`.
+1. Read the whole file, understand which components it uses.
+2. Replace imports according to the mapping table (section 4).
+3. Replace `@iconify/react`, `@mui/icons-material` icons → `lucide-react`.
+4. Replace Tailwind classes in `className=`:
+   - Utilities (`flex`, `gap-4`, `p-4`, `mt-2`, `w-full`, `text-sm`, `text-gray-500`) → `sx={{ ... }}` (if local) or a BEM class (if composition).
+   - `rounded-*` on rectangular elements — removed.
+   - `rounded-full` on avatars/switches — stays as `borderRadius: '50%'` in `sx` or in BEM.
+5. Choosing between `sx` and BEM: a standalone component → `sx`, composition → a new BEM block `lumio-<name>` in `app/styles/blocks/lumio-<name>.css`, included in `globals.css`.
+6. Remove the `clsx + tailwind-merge` combo. Keeping `clsx` for a conditional BEM modifier is acceptable.
+7. Correctly map HeroUI-specific props (`isIconOnly`, `variant="flat"`, `startContent`/`endContent`) to their MUI equivalents.
+8. Update the file's tests (HeroUI → MUI selectors: `role="dialog"`, `role="button"`, `data-testid`).
+9. Run `type-check` + the file's tests locally.
+10. A small commit `refactor(frontend): migrate <file> to MUI`.
 
-### Запрещённые паттерны
+### Forbidden patterns
 
-- Смешивать MUI и HeroUI импорты в одном файле. Файл либо полностью на MUI, либо ещё не мигрирован.
-- Импортировать из `components/ui/*` в этапах ≥2 до завершения этапа 1.
-- Оставлять Tailwind-классы «на потом». Файл мигрируется целиком за один проход.
-- Создавать новые shadcn-style файлы в `components/ui/*`. Новые примитивы — либо прямое использование MUI, либо новый BEM-блок.
+- Mixing MUI and HeroUI imports in one file. A file is either fully on MUI or not yet migrated.
+- Importing from `components/ui/*` in stages ≥2 before stage 1 is complete.
+- Leaving Tailwind classes "for later". A file is migrated in full in one pass.
+- Creating new shadcn-style files in `components/ui/*`. New primitives are either direct MUI usage or a new BEM block.
 
-### Verification в конце каждого этапа
+### Verification at the end of each stage
 
 ```bash
 cd frontend
@@ -253,38 +253,38 @@ grep -rn "@heroui\|@radix-ui\|@mantine\|tailwind\|rounded-[^0]" app/<etap-path> 
 
 ---
 
-## 7. Тесты и Storybook
+## 7. Tests and Storybook
 
-- **Тесты** обновляются в том же PR, что и компонент. Селекторы HeroUI (`data-slot`, `data-*`) заменяются на MUI (`role="dialog"`, `role="button"`, `data-testid`). Запрещено мержить этап с красными тестами.
-- **Storybook** — истории обновляются параллельно с компонентами в тех же PR. `storybook-static/` удаляется в этапе 10 (артефакт сборки, не должен храниться в репо).
+- **Tests** are updated in the same PR as the component. HeroUI selectors (`data-slot`, `data-*`) are replaced with MUI ones (`role="dialog"`, `role="button"`, `data-testid`). Merging a stage with red tests is forbidden.
+- **Storybook** — stories are updated alongside the components in the same PRs. `storybook-static/` is deleted in stage 10 (a build artifact, it should not be kept in the repo).
 
 ---
 
-## 8. Риски и митигации
+## 8. Risks and mitigations
 
-| Риск | Вероятность | Impact | Митигация |
+| Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Промежуточное состояние между этапами: визуальные дефекты, старые HeroUI рядом с новыми MUI | Высокая | Низкий | Принимаем как норму. Оба UI-кита работают, логика не ломается. В `main` мержим только после `build` + `test`. |
-| Regressions в тестах из-за разных селекторов | Высокая | Средний | Тесты обновляются в том же PR, что и компонент. Запрещено мержить с красными тестами. |
-| Непокрытые тестами UI-регрессии (layout, отступы) | Средняя | Средний | После каждого этапа — ручная smoke-проверка ключевых экранов. Storybook-истории обновляются в том же PR. |
-| Раздувание bundle из-за MUI рядом с HeroUI | Низкая | Низкий | MUI уже в deps. Промежуточный рост bundle — норма, финально — падение. Зафиксировать baseline в этапе 0, сравнить в этапе 10. |
-| Конфликты с параллельной работой на тех же файлах | Высокая | Высокий | Этапы мержатся быстро (1-3 дня). Между этапами `rebase on main`. Авторы крупных feature-веток уведомляются до начала этапа, затрагивающего их файлы. |
-| `@mui/x-date-pickers` требует `LocalizationProvider` + `date-fns` adapter | Средняя | Низкий | `date-fns` уже в deps. В этапе 0 оборачиваем приложение в `LocalizationProvider`. |
-| `CustomDatePicker` — i18n-риск для 3 локалей | Средняя | Средний | Мигрируется в этапе 2 отдельным коммитом, прогоняется через en/ru/kk. |
-| Потеря framer-motion анимаций HeroUI | Низкая | Низкий | MUI имеет собственные transitions (`Grow`, `Fade`, `Slide`). Не воспроизводим точь-в-точь, принимаем как визуальную разницу. |
-| Неполный список файлов в аудите (barrel re-exports) | Средняя | Средний | В этапе 0 полный аудит: `grep -rn "@heroui\|@radix-ui\|@mantine\|@iconify\|@mui/icons-material\|tailwind\|rounded-\|cn(" frontend/app > audit.txt`, сохраняется как baseline. После каждого этапа — сверка. |
-| `storybook-static/` в git | Низкая | Низкий | Удаляется в этапе 10, добавляется в `.gitignore`. |
-| Global CSS коллизии между `lumio-*` и MUI `Mui-*` | Очень низкая | Низкий | Префикс `lumio-` гарантирует неконфликт. |
+| Intermediate state between stages: visual defects, old HeroUI next to new MUI | High | Low | Accepted as normal. Both UI kits work, the logic does not break. We merge into `main` only after `build` + `test`. |
+| Test regressions due to different selectors | High | Medium | Tests are updated in the same PR as the component. Merging with red tests is forbidden. |
+| UI regressions not covered by tests (layout, spacing) | Medium | Medium | After each stage, a manual smoke check of the key screens. Storybook stories are updated in the same PR. |
+| Bundle bloat from MUI sitting next to HeroUI | Low | Low | MUI is already in deps. Temporary bundle growth is normal, in the end it shrinks. Record the baseline in stage 0, compare in stage 10. |
+| Conflicts with parallel work on the same files | High | High | Stages merge quickly (1-3 days). Between stages, `rebase on main`. Authors of large feature branches are notified before a stage that touches their files begins. |
+| `@mui/x-date-pickers` requires `LocalizationProvider` + `date-fns` adapter | Medium | Low | `date-fns` is already in deps. In stage 0 we wrap the application in `LocalizationProvider`. |
+| `CustomDatePicker` — i18n risk for 3 locales | Medium | Medium | Migrated in stage 2 as a separate commit and run through en/ru/kk. |
+| Loss of HeroUI's framer-motion animations | Low | Low | MUI has its own transitions (`Grow`, `Fade`, `Slide`). We do not reproduce them exactly and accept it as a visual difference. |
+| Incomplete file list in the audit (barrel re-exports) | Medium | Medium | A full audit in stage 0: `grep -rn "@heroui\|@radix-ui\|@mantine\|@iconify\|@mui/icons-material\|tailwind\|rounded-\|cn(" frontend/app > audit.txt`, saved as the baseline. Cross-check after each stage. |
+| `storybook-static/` in git | Low | Low | Deleted in stage 10, added to `.gitignore`. |
+| Global CSS collisions between `lumio-*` and MUI `Mui-*` | Very low | Low | The `lumio-` prefix guarantees no conflicts. |
 
 ---
 
-## 9. Критерии успеха
+## 9. Success criteria
 
-1. `grep -rn "@heroui\|@radix-ui\|@mantine\|@iconify/react\|@mui/icons-material\|tailwind\|rounded-[^0]" frontend/app` → 0 совпадений.
-2. `package.json` не содержит ни одной из удалённых зависимостей.
-3. `providers.tsx` содержит только `ThemeProvider` (MUI) + `LocalizationProvider` из UI-провайдеров.
-4. Все существующие тесты (`npm test`) — зелёные.
-5. `npm run type-check` — 0 ошибок.
-6. `npm run lint:check` — 0 ошибок.
-7. Визуально: прямоугольные элементы имеют `border-radius: 0`, круглые (Avatar, Switch, CircularProgress, индикаторы-точки) остаются круглыми.
-8. Размер production-бандла ≤ baseline, зафиксированного в этапе 0.
+1. `grep -rn "@heroui\|@radix-ui\|@mantine\|@iconify/react\|@mui/icons-material\|tailwind\|rounded-[^0]" frontend/app` → 0 matches.
+2. `package.json` contains none of the removed dependencies.
+3. Of the UI providers, `providers.tsx` contains only `ThemeProvider` (MUI) + `LocalizationProvider`.
+4. All existing tests (`npm test`) are green.
+5. `npm run type-check` — 0 errors.
+6. `npm run lint:check` — 0 errors.
+7. Visually: rectangular elements have `border-radius: 0`, round ones (Avatar, Switch, CircularProgress, dot indicators) stay round.
+8. Production bundle size ≤ the baseline recorded in stage 0.

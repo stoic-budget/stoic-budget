@@ -1,110 +1,110 @@
-# Подача UStVA через ELSTER (ERiC): как сделать
+# Filing the UStVA through ELSTER (ERiC): how to do it
 
-Состояние: 2026-10-11, разбор и предложение. Ничего не реализовано.
+Status: 2026-10-11, analysis and proposal. Nothing implemented.
 
-## Что проверено
+## What has been verified
 
-Источники перечислены в конце.
+Sources are listed at the end.
 
-- **ERiC** — C-библиотека налоговой (BayLfSt) для проверки и отправки данных в ELSTER.
-  - Бесплатна (§ 2 Lizenzvertrag).
-  - Платформы: Windows, Linux x86_64, macOS, AIX, Linux ppc64le. arm64 нет.
-  - **Скачивается публично, без входа:** `https://download.elster.de/download/eric/eric_43/ERiC-43.4.6.0-Linux-x86_64.jar`, 472 МБ (HEAD 200, проверено 2026-10-11).
-- **Лицензия (2018):**
-  - разрешено встраивать ERiC в свой продукт и распространять его вместе с продуктом как одно целое (§ 4(1));
-  - передавать лицензию третьим лицам и сублицензировать нельзя (§ 4(2));
-  - поддержку пользователей и обновления оплачивает и обеспечивает производитель (§§ 6–7);
-  - пользоваться разрешено не ниже «Mindestversion» (§ 5(6));
-  - при нарушении налоговая может заблокировать Hersteller-ID (§ 8);
-  - пользователю нужно показать уведомление о защите данных налоговой (§ 5(1–2)).
-- **Hersteller-ID:** «Jeder Softwarehersteller braucht mindestens eine eigene Hersteller-ID … produktbezogen». Она нужна и для настоящих отправок, и для тестов. Старый тестовый ID 74931 остался только в документации как пример (Entwicklerhandbuch 43.3, гл. 6.5.3). Получить ID: зарегистрироваться как производитель на elster.de (проверка BayLfSt, несколько дней), затем подать заявку «Anträge und Formulare».
-- **Тесты:** признак `Testmerker` (например, 700000004) — сервер принимает данные и сразу удаляет. С настоящими данными признак ставить нельзя (гл. 6.5.5).
-- **Релизы:** два в год — основной в середине ноября и технический в начале мая. Минимальная версия поднимается раз в год, в апреле; более старые версии сервер отклоняет. Отсюда минимум два обновления в год.
-- **Аутентификация:** UStVA с 2013 года подаётся только аутентифицированно. Варианты:
-  1. Сертификат самого пользователя из Mein ELSTER (.pfx + PIN). Так сделано в haben.
-  2. Lexware и sevdesk подают со своим сертификатом как передатчик данных по § 87d AO. Тогда передатчик обязан идентифицировать заказчика, хранить записи 5 лет и показывать данные на проверку. Это модель SaaS, а не self-hosted.
-- **Прецедент — `firsttris/haben`** (AGPL, self-hosted, бухгалтерия для DE, работает с настоящим ERiC 43):
-  - ERiC не входит в образ, его по кнопке скачивает оператор с download.elster.de в отдельный volume;
-  - Hersteller-ID у каждого оператора свой (env `ELSTER_HERSTELLER_ID`), без него доступна только тестовая отправка;
-  - сертификат лежит в базе зашифрованным, PIN не хранится;
-  - каждый вызов ERiC идёт в отдельном короткоживущем дочернем процессе с таймаутом;
-  - есть кнопки «только проверить», «тестовая отправка» и «отправить» с двойным подтверждением;
-  - журнал попыток только дополняется; после отправки сохраняются Transfer-Ticket и PDF-протокол, а запись блокируется;
-  - есть уточнённая декларация (Kz 10);
-  - без ERiC работает имитация.
+- **ERiC** — the tax authority's (BayLfSt) C library for validating and sending data to ELSTER.
+  - Free of charge (§ 2 Lizenzvertrag).
+  - Platforms: Windows, Linux x86_64, macOS, AIX, Linux ppc64le. No arm64.
+  - **Publicly downloadable, no login:** `https://download.elster.de/download/eric/eric_43/ERiC-43.4.6.0-Linux-x86_64.jar`, 472 MB (HEAD 200, checked 2026-10-11).
+- **Licence (2018):**
+  - you may embed ERiC in your product and distribute it together with the product as a single whole (§ 4(1));
+  - you may not pass the licence on to third parties or sublicense it (§ 4(2));
+  - the manufacturer pays for and provides user support and updates (§§ 6–7);
+  - no version older than the "Mindestversion" may be used (§ 5(6));
+  - on a breach the tax authority may block the Hersteller-ID (§ 8);
+  - the user must be shown the tax authority's data protection notice (§ 5(1–2)).
+- **Hersteller-ID:** “Jeder Softwarehersteller braucht mindestens eine eigene Hersteller-ID … produktbezogen”. It is needed both for real submissions and for tests. The old test ID 74931 survives only in the documentation as an example (Entwicklerhandbuch 43.3, ch. 6.5.3). To get an ID: register as a manufacturer on elster.de (BayLfSt check, a few days), then file a request under “Anträge und Formulare”.
+- **Tests:** the `Testmerker` flag (for example, 700000004) — the server accepts the data and deletes it at once. The flag must not be set on real data (ch. 6.5.5).
+- **Releases:** two a year — the main one in mid-November and a technical one in early May. The minimum version is raised once a year, in April; the server rejects older versions. Hence at least two updates a year.
+- **Authentication:** since 2013 the UStVA can only be filed authenticated. Options:
+  1. The user's own certificate from Mein ELSTER (.pfx + PIN). This is what haben does.
+  2. Lexware and sevdesk file with their own certificate as a data transmitter under § 87d AO. The transmitter must then identify the client, keep records for 5 years and present the data for review. That is a SaaS model, not self-hosted.
+- **Precedent — `firsttris/haben`** (AGPL, self-hosted, bookkeeping for DE, works with the real ERiC 43):
+  - ERiC is not part of the image; the operator downloads it with a button from download.elster.de into a separate volume;
+  - every operator has their own Hersteller-ID (env `ELSTER_HERSTELLER_ID`), without it only test submission is available;
+  - the certificate is stored encrypted in the database, the PIN is not stored;
+  - each ERiC call runs in a separate short-lived child process with a timeout;
+  - there are "validate only", "test submission" and "submit" buttons, the last with double confirmation;
+  - the attempt log is append-only; after submission the Transfer-Ticket and the PDF protocol are saved, and the record is locked;
+  - there is an amended return (Kz 10);
+  - without ERiC a simulation runs.
 
-## Предлагаемые этапы
+## Proposed stages
 
-**E0 — без ERiC, полезно сразу.**
-- Наш расчёт НДС раскладывается по клеткам (Kennzahlen) официального бланка UStVA на нужный год. По каждой клетке можно раскрыть список операций, рядом кнопки «скопировать» для ручного ввода в Mein ELSTER.
-- Сопоставление с клетками нужно проверить по BMF-Schreiben «Muster des Vordrucks UStVA 2026», а не брать из памяти. Сейчас уверенно известны только клетки, которые haben генерирует для простого случая: 81, 86, 66, 83, а также 10/21/45/48.
-- Пробел в данных: поставки и приобретения внутри ЕС (41, 89/93, 61) и § 13b для услуг (46/47) против прочего (84/85) требуют различать товары и услуги. Сейчас у нас есть только признак RC и страна контрагента.
+**E0 — without ERiC, useful straight away.**
+- Our VAT calculation is laid out over the boxes (Kennzahlen) of the official UStVA form for the given year. Each box can be expanded into its list of transactions, with "copy" buttons next to it for manual entry in Mein ELSTER.
+- The mapping to boxes has to be checked against the BMF-Schreiben “Muster des Vordrucks UStVA 2026”, not taken from memory. At present only the boxes that haben generates for the simple case are known for certain: 81, 86, 66, 83, plus 10/21/45/48.
+- A gap in the data: intra-EU supplies and acquisitions (41, 89/93, 61) and § 13b for services (46/47) versus other cases (84/85) require telling goods from services. Right now we only have the RC flag and the counterparty country.
 
-**E1 — проверка и тестовая отправка.**
-- ERiC скачивается в отдельный volume по кнопке после согласия с условиями, только x86_64.
-- Вызов через FFI (`koffi`) в дочернем процессе.
-- Генерация ElsterXML `UStVA_<год>`, кнопка «только проверить».
-- Загрузка сертификата .pfx: шифруем существующим `INTEGRATIONS_ENCRYPTION_KEY`, PIN не храним.
-- Тестовая отправка с признаком Testmerker.
+**E1 — validation and test submission.**
+- ERiC is downloaded into a separate volume with a button after the terms are accepted, x86_64 only.
+- Called through FFI (`koffi`) in a child process.
+- ElsterXML `UStVA_<year>` generation, a "validate only" button.
+- Upload of the .pfx certificate: encrypted with the existing `INTEGRATIONS_ENCRYPTION_KEY`, the PIN is not stored.
+- Test submission with the Testmerker flag.
 
-**E2 — настоящая отправка.**
-- Двойное подтверждение.
-- Успешная отправка подаёт декларацию у нас (строки уже блокируются) и сохраняет Transfer-Ticket и PDF-протокол.
-- Журнал попыток только дополняется.
-- Уточнённая декларация (Kz 10).
-- Напоминание об истечении сертификата.
+**E2 — real submission.**
+- Double confirmation.
+- A successful submission files the return on our side (the rows are already locked then) and saves the Transfer-Ticket and the PDF protocol.
+- The attempt log is append-only.
+- Amended return (Kz 10).
+- Certificate expiry reminder.
 
-**Сопровождение:**
-- в ноябре — новый ERiC и `UStVA_<год>` / изменения клеток;
-- в апреле — проверить, что минимальная версия не старше нашей.
+**Maintenance:**
+- in November — the new ERiC and `UStVA_<year>` / box changes;
+- in April — check that the minimum version is not newer than ours.
 
-Это входит в ежегодную перепроверку (пункт 4 плана по справочникам).
+This goes into the yearly re-check (item 4 of the reference data plan).
 
-## Решения за Symon
+## Decisions for Symon
 
-1. **Чей Hersteller-ID.** ID привязан к продукту, поэтому логично, что Lumio получает один ID на Symon. Риски:
-   - налоговая блокирует ID за нарушения, и один недобросовестный self-hoster может заблокировать отправку всем;
-   - форк — это другой продукт.
+1. **Whose Hersteller-ID.** The ID is tied to the product, so it makes sense for Lumio to get one ID in Symon's name. Risks:
+   - the tax authority blocks an ID for violations, and one bad-faith self-hoster could block submission for everyone;
+   - a fork is a different product.
 
-   Предложение: как в haben, ID задаёт оператор (`ELSTER_HERSTELLER_ID`). Официальная облачная установка, если появится, использует ID Symon.
-2. **Регистрация Symon как производителя.** Она нужна в любом случае: без своего ID не работают даже тестовые отправки.
-3. **Только сертификат пользователя.** Модель § 87d (подаём своим сертификатом за клиентов) сознательно не делаем.
+   Proposal: as in haben, the operator sets the ID (`ELSTER_HERSTELLER_ID`). The official cloud installation, if there ever is one, uses Symon's ID.
+2. **Symon registering as a manufacturer.** Needed in any case: without an ID of one's own even test submissions do not work.
+3. **The user's certificate only.** We deliberately do not do the § 87d model (filing for clients with our own certificate).
 
-## Источники
+## Sources
 
-- ELSTER, страница для разработчиков: https://www.elster.de/eportal/infoseite/entwickler
+- ELSTER, developer page: https://www.elster.de/eportal/infoseite/entwickler
 - Lizenzvertrag ERiC (2018): https://rechtlogisch.de/wp-content/uploads/2018/04/Lizenzvertrag-Stand-20180419.pdf
-- Релизный цикл ERiC: https://www.elster.de/elsterweb/attachments/eric/releasezyklus_eric.pdf
-- ERiC Entwicklerhandbuch 43.3 (гл. 6.5.3–6.5.5): https://instantview.org/data/CyberEnterprise/ERiC/ERiC-Entwicklerhandbuch.pdf
+- ERiC release cycle: https://www.elster.de/elsterweb/attachments/eric/releasezyklus_eric.pdf
+- ERiC Entwicklerhandbuch 43.3 (ch. 6.5.3–6.5.5): https://instantview.org/data/CyberEnterprise/ERiC/ERiC-Entwicklerhandbuch.pdf
 - § 87d AO: https://www.gesetze-im-internet.de/ao_1977/__87d.html
 - haben: https://github.com/firsttris/haben (PR #59, docs/umsatzsteuer.md, docs/installation.md)
-- erica (DigitalService, архив 2025-07): https://github.com/digitalservicebund/erica
+- erica (DigitalService, archived 2025-07): https://github.com/digitalservicebund/erica
 
-## E0 — сделано (2026-10-11, не закоммичено)
+## E0 — done (2026-10-11, not committed)
 
-- **Источник:** письмо BMF от 29.12.2025, III C 3 - S 7344/00039/007/036: бланк USt 1 A 2026 и инструкция USt 1 E. Сайт Минфина закрыт проверкой на бота, поэтому текст взят с зеркала IHK Hannover и лежит в `docs/plans/ustva-2026-10-11/bmf-2025-12-29-ustva-2026.txt`. Бланк 2025 года (скан без текстового слоя) не поддержан.
-- **`modules/tax/ustva/ustva-form.ts`** — чистая функция `buildUstva(year, rows)`.
-  - Разносит строки по клеткам: 81/86/35+36 (продажи), 41/21 (продажи в ЕС, товары/услуги), 66 (входной НДС), 46/47+67 (услуги ЕС, § 13b), 89/93/95+98+61 (приобретение товаров в ЕС).
-  - Базы суммируются в центах и вносятся в целых евро, центы отбрасываются. Kz 83 считается, как бланк: 19 %/7 % от целой базы плюс введённые налоги минус вычеты.
-  - То, что разнести нельзя, попадает в открытые пункты:
-    - 0 % — строка 15, 22 или 23, решает пользователь;
-    - reverse charge у контрагента, для которого не указано «товары» или «услуги».
-- **`UstvaService` + `GET /tax/returns/ustva`.** Работает только для DE и только для плательщиков НДС. Строки берутся те же, что в декларации по НДС, плюс строки 0 %. Каждая сумма пересчитывается по курсу на дату операции. Флаг `sondervorauszahlungDue` ставится для декабря при помесячной подаче с Dauerfristverlängerung.
-- **`payees.supply_type`** (миграция `1787150000000`, нужен db-approved — это шестая такая миграция):
-  - выбирается в форме VAT контрагента;
-  - и кнопками прямо в открытом пункте.
-- **UI:** `UstvaCard` на вкладке «Tax return».
-  - Строка бланка, Kz, официальная немецкая подпись, сумма в формате ELSTER («1251» / «57,01»).
-  - Кнопка «Copy», список операций по клетке, Kz 83, открытые пункты.
-  - Подпись об основе расчёта и ссылка на бланк.
-  - Тексты на 35 языках.
-- **Проверено:**
+- **Source:** BMF letter of 29.12.2025, III C 3 - S 7344/00039/007/036: form USt 1 A 2026 and instructions USt 1 E. The Finance Ministry site is closed behind a bot check, so the text was taken from the IHK Hannover mirror and is in `docs/plans/ustva-2026-10-11/bmf-2025-12-29-ustva-2026.txt`. The 2025 form (a scan with no text layer) is not supported.
+- **`modules/tax/ustva/ustva-form.ts`** — pure function `buildUstva(year, rows)`.
+  - Distributes rows over the boxes: 81/86/35+36 (sales), 41/21 (EU sales, goods/services), 66 (input VAT), 46/47+67 (EU services, § 13b), 89/93/95+98+61 (acquisition of goods in the EU).
+  - Bases are summed in cents and entered in whole euros, the cents are dropped. Kz 83 is computed the way the form does it: 19 %/7 % of the whole-euro base plus the entered taxes minus deductions.
+  - Whatever cannot be placed goes into open items:
+    - 0 % — line 15, 22 or 23, the user decides;
+    - reverse charge for a counterparty that is not marked as "goods" or "services".
+- **`UstvaService` + `GET /tax/returns/ustva`.** Works only for DE and only for VAT payers. The rows are the same as in the VAT return, plus the 0 % rows. Each amount is converted at the rate of the transaction date. The `sondervorauszahlungDue` flag is set for December with monthly filing and Dauerfristverlängerung.
+- **`payees.supply_type`** (migration `1787150000000`, needs db-approved — this is the sixth such migration):
+  - chosen in the counterparty's VAT form;
+  - and with buttons right in the open item.
+- **UI:** `UstvaCard` on the "Tax return" tab.
+  - Form line, Kz, official German caption, amount in ELSTER format (“1251” / “57,01”).
+  - "Copy" button, list of transactions per box, Kz 83, open items.
+  - A note on the basis of the calculation and a link to the form.
+  - Texts in 35 languages.
+- **Verified:**
   - unit 8;
   - e2e 4;
   - vitest 38;
-  - вживую на dev: Kz 66 = 190, после «Services» — Kz 46/47/67, Kz 83 = −190, совпадает с нашей декларацией по НДС; 390 px без горизонтального скролла.
-- **Не сделано:**
-  - Ist/Soll: цифры считаются по датам операций;
-  - Kz 39 (сумма Sondervorauszahlung неизвестна, показывается только подсказка);
-  - Kz 10 (уточнённая декларация);
-  - ZM (Zusammenfassende Meldung) для строк 19/35.
+  - live on dev: Kz 66 = 190, after "Services" — Kz 46/47/67, Kz 83 = −190, matches our VAT return; 390 px with no horizontal scroll.
+- **Not done:**
+  - Ist/Soll: the figures are computed by transaction dates;
+  - Kz 39 (the Sondervorauszahlung amount is unknown, only a hint is shown);
+  - Kz 10 (amended return);
+  - ZM (Zusammenfassende Meldung) for lines 19/35.

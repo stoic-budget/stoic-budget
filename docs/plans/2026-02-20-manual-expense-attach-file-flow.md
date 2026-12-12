@@ -117,8 +117,8 @@ Expected: FAIL.
 
 In modal:
 - open confirmation dialog immediately after attach success,
-- “Отказаться” closes dialog and keeps attached file,
-- “Запустить парсинг” triggers reprocess endpoint in replace mode,
+- “Decline” closes dialog and keeps attached file,
+- “Start parsing” triggers reprocess endpoint in replace mode,
 - show loading state and success/error toast,
 - keep attached file visible even when parsing is declined.
 

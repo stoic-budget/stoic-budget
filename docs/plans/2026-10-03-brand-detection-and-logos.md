@@ -1,41 +1,41 @@
-# Распознавание бренда и иконка мерчанта: что есть в опенсорсе и что делать нам
+# Brand recognition and merchant icons: what exists in open source and what we should do
 
-Дата: 2026-10-03. Статус: исследование + план, ничего не реализовано.
-Повод: в списке «Top spenders» видно `other`, `1 / 4`, `WeWork Kurfürstendamm`, `Nobelhart & Schmutzig` — названия как есть из чека/выписки, без канонического имени и без иконки.
+Date: 2026-10-03. Status: research + plan, nothing implemented.
+Trigger: the "Top spenders" list shows `other`, `1 / 4`, `WeWork Kurfürstendamm`, `Nobelhart & Schmutzig` — names exactly as they are on the receipt/statement, with no canonical name and no icon.
 
-## 1. Главный вывод
+## 1. Main conclusion
 
-**Готового движка «строка из выписки → бренд + логотип», который можно поставить как зависимость, в опенсорсе нет.** Всё, что продаётся как «transaction enrichment» (logo.dev, Brandfetch, Context.dev, Ntropy), — закрытые API: мы бы отправляли им список мерчантов каждого self-hosted пользователя. Для Lumio это неприемлемо по умолчанию.
+**There is no ready-made "statement line → brand + logo" engine in open source that can be installed as a dependency.** Everything sold as "transaction enrichment" (logo.dev, Brandfetch, Context.dev, Ntropy) is a closed API: we would be sending them the merchant list of every self-hosted user. For Lumio that is unacceptable by default.
 
-**Зато есть готовые данные промышленного качества, на которых такой движок собирается за несколько дней:**
+**But there is ready-made, industrial-quality data from which such an engine can be assembled in a few days:**
 
-| Источник | Что даёт | Объём | Лицензия |
+| Source | What it gives | Volume | License |
 |---|---|---|---|
-| **name-suggestion-index** (osmlab/NSI) | канонические имена брендов и операторов, алиасы (`matchNames`), имена на разных языках, `brand:wikidata`, набор стран (`locationSet`), OSM-теги (= подсказка категории) | 19 119 брендов + 24 157 операторов, 80 364 варианта написания | BSD-3-Clause |
-| **NSI `wikidata.json`** (в том же пакете) | официальный сайт бренда и URL логотипа с Wikimedia Commons | 23 677 сайтов, 19 838 логотипов на 27 582 QID | BSD-3-Clause (данные — из Wikidata, CC0) |
-| **openenrichment** (steveharrison) | регулярки «текст транзакции → мерчант» + MCC + примеры реальных дескрипторов | ~550 мерчантов (AU-центричный) | данные CC0, код MIT |
-| **simple-icons** | SVG-пути онлайн-брендов (Netflix, Spotify, PayPal…), которых нет в NSI | ~3 300 брендов | CC0-1.0 (сами логотипы — ТЗ владельцев) |
-| **Nominatim** (у нас уже self-hosted) | POI по координатам чека → `brand`, `brand:wikidata`, `website` из OSM | вся OSM | ODbL (атрибуция) |
+| **name-suggestion-index** (osmlab/NSI) | canonical brand and operator names, aliases (`matchNames`), names in different languages, `brand:wikidata`, a set of countries (`locationSet`), OSM tags (= category hint) | 19 119 brands + 24 157 operators, 80 364 spelling variants | BSD-3-Clause |
+| **NSI `wikidata.json`** (in the same package) | the brand's official website and logo URL from Wikimedia Commons | 23 677 websites, 19 838 logos across 27 582 QIDs | BSD-3-Clause (data — from Wikidata, CC0) |
+| **openenrichment** (steveharrison) | regexes "transaction text → merchant" + MCC + examples of real descriptors | ~550 merchants (AU-centric) | data CC0, code MIT |
+| **simple-icons** | SVG paths of online brands (Netflix, Spotify, PayPal…) that are not in NSI | ~3 300 brands | CC0-1.0 (the logos themselves are their owners' trademarks) |
+| **Nominatim** (we already self-host it) | POI by receipt coordinates → `brand`, `brand:wikidata`, `website` from OSM | all of OSM | ODbL (attribution) |
 
-Наш резолвер = **очиститель дескриптора (свой) + индекс по NSI + уже существующий прокси иконок**. Ничего из этого не требует внешних платных API и не отправляет наружу ни одной строки транзакции (кроме домена при запросе фавикона — см. §7).
+Our resolver = **a descriptor cleaner (our own) + an index over NSI + the already existing icon proxy**. None of this requires paid external APIs or sends a single transaction line outside (apart from the domain when requesting a favicon — see §7).
 
-## 2. Что в Lumio уже есть (на этом строим)
+## 2. What Lumio already has (we build on this)
 
-- `backend/src/modules/vendor-icons/` — прокси иконок: домен → фавикон с DuckDuckGo, кеш в Redis (7 дней хит / 1 день мисс), валидация домена против SSRF, честный 404 → фронт падает на инициалы. **Домен → иконка уже решён, не хватает «мерчант → домен».**
-- `frontend/app/vendor-icons/index.ts` — 36 вклеенных путей simple-icons (пакет целиком 16 МБ, его сознательно не ставили).
-- `frontend/app/components/VendorIcon.tsx` — лесенка «вклеенная иконка → прокси по домену → инициалы». Готовый UI-контракт.
-- `transactions.vendor_normalized` — **единственное, что сейчас похоже на распознавание бренда**: его заполняет LLM в `ai-category-classifier.helper.ts` (промпт «ТОО Магнум Кэш энд Кэрри → Magnum»). Недетерминировано, работает только когда включён AI, не даёт ни домена, ни QID, ни иконки. На нём уже висят отчёты: `spend-flow.service.ts:53`, `goal-flow.service.ts:499`, детектор подписок.
-- `subscriptions.vendor_domain` — заполняется только руками, поэтому у большинства подписок иконки нет.
-- `backend/src/modules/geocoding/geocoding.service.ts` — self-hosted Nominatim (опционален, `GEOCODER_URL`), пока только `/search` (адрес → точка).
-- `receipts.metadata.captureLocation` (lat/lng из EXIF или устройства) и `parsedData.merchantAddress` — для чеков у нас часто есть координаты.
-- `transaction-categorizer.ts` — локальные эмбеддинги (`@huggingface/transformers`, MiniLM) уже в проде: fuzzy-слой есть чем закрыть, если понадобится.
-- `categorization-rule` + `category-learning` — готовый прецедент «правка пользователя превращается в правило».
+- `backend/src/modules/vendor-icons/` — icon proxy: domain → favicon from DuckDuckGo, cache in Redis (7 days hit / 1 day miss), domain validation against SSRF, an honest 404 → the frontend falls back to initials. **Domain → icon is already solved, what is missing is "merchant → domain".**
+- `frontend/app/vendor-icons/index.ts` — 36 pasted-in simple-icons paths (the whole package is 16 MB, it was deliberately not installed).
+- `frontend/app/components/VendorIcon.tsx` — the ladder "pasted-in icon → proxy by domain → initials". A ready UI contract.
+- `transactions.vendor_normalized` — **the only thing that currently resembles brand recognition**: it is filled by the LLM in `ai-category-classifier.helper.ts` (prompt "ТОО Магнум Кэш энд Кэрри → Magnum", a Kazakh retailer's legal name → its brand). Non-deterministic, works only when AI is enabled, gives no domain, no QID, no icon. Reports already depend on it: `spend-flow.service.ts:53`, `goal-flow.service.ts:499`, the subscription detector.
+- `subscriptions.vendor_domain` — filled only by hand, so most subscriptions have no icon.
+- `backend/src/modules/geocoding/geocoding.service.ts` — self-hosted Nominatim (optional, `GEOCODER_URL`), so far only `/search` (address → point).
+- `receipts.metadata.captureLocation` (lat/lng from EXIF or the device) and `parsedData.merchantAddress` — for receipts we often have coordinates.
+- `transaction-categorizer.ts` — local embeddings (`@huggingface/transformers`, MiniLM) already in prod: there is something to cover a fuzzy layer with, if needed.
+- `categorization-rule` + `category-learning` — a ready precedent of "a user's correction turns into a rule".
 
-## 3. Что я проверил руками (а не по описаниям)
+## 3. What I checked by hand (not from descriptions)
 
-NSI-данные скачаны и прогнаны локально (`dist/json/nsi.min.json` 12.2 МБ, `dist/wikidata/wikidata.min.json` 9.9 МБ, npm-пакет целиком — 98 МБ распакованного).
+The NSI data was downloaded and run locally (`dist/json/nsi.min.json` 12.2 MB, `dist/wikidata/wikidata.min.json` 9.9 MB, the whole npm package — 98 MB unpacked).
 
-**Факт 1. У NSI есть свой `Matcher`, но он не для наших строк.** Он требует (а) чистое имя и (б) известную пару OSM-тегов:
+**Fact 1. NSI has its own `Matcher`, but it is not for our strings.** It requires (a) a clean name and (b) a known pair of OSM tags:
 
 ```
 match('office','coworking','WeWork')                 -> wework-cfb41b   ✅
@@ -44,118 +44,118 @@ match('shop','supermarket','LIDL SAGT DANKE 12345')  -> null            ❌
 match('amenity','cafe','Starbucks Coffee')           -> starbucks (alternate) ✅
 ```
 
-То есть `Matcher` годится как финальная проверка, но кандидат-генерацию придётся писать свою.
+So `Matcher` is suitable as a final check, but candidate generation will have to be written by us.
 
-**Факт 2. Наивный поиск подстроки по NSI даёт уверенные ложные срабатывания.** Прогон по нашим же названиям из скриншота:
+**Fact 2. A naive substring search over NSI gives confident false positives.** A run over our own names from the screenshot:
 
-| Вход | Наивный матч | Вердикт |
+| Input | Naive match | Verdict |
 |---|---|---|
-| `WeWork Kurfürstendamm` | WeWork (wework.com, логотип есть) | ✅ |
+| `WeWork Kurfürstendamm` | WeWork (wework.com, logo present) | ✅ |
 | `The Barn Coffee Roasters` | The Barn (thebarn.de) | ✅ |
 | `LIDL SAGT DANKE 12345` | Lidl (lidl.de) | ✅ |
 | `MCDONALDS 1234` | McDonald's | ✅ |
 | `Deutsche Telekom AG` | Deutsche Telekom | ✅ |
-| `Nobelhart & Schmutzig` | **HART** (автобусный маршрут) | ❌ |
-| `Five Elephant` | **Le Five** (спортзал во Франции) | ❌ |
-| `SpaceShip` | **Spaces** (коворкинг) | ❌ |
-| `PAYPAL *SPOTIFY` | **Spot** (магазинчик) | ❌ |
-| `Café Einstein Stammhaus` | **Haus!** (кафе в Индонезии) | ❌ |
-| `AMZN Mktp DE*1A2B3`, `SBUX 0421`, `Netflix.com`, `Uber BV` | нет матча | ❌ (нужен слой очистки и онлайн-брендов) |
+| `Nobelhart & Schmutzig` | **HART** (a bus route) | ❌ |
+| `Five Elephant` | **Le Five** (a gym in France) | ❌ |
+| `SpaceShip` | **Spaces** (coworking) | ❌ |
+| `PAYPAL *SPOTIFY` | **Spot** (a little shop) | ❌ |
+| `Café Einstein Stammhaus` | **Haus!** (a café in Indonesia) | ❌ |
+| `AMZN Mktp DE*1A2B3`, `SBUX 0421`, `Netflix.com`, `Uber BV` | no match | ❌ (needs a cleaning layer and online brands) |
 
-Вывод для архитектуры: **совпадение только по границам токенов, обязательный фильтр по стране (`locationSet`), приоритет `brands/*` над `operators/*`, порог уверенности — и «не знаю» как нормальный ответ.** Неверный бренд хуже отсутствующего: он поедет в отчёты, подписки и категории.
+Conclusion for the architecture: **matching only on token boundaries, a mandatory country filter (`locationSet`), priority of `brands/*` over `operators/*`, a confidence threshold — and "I don't know" as a normal answer.** A wrong brand is worse than a missing one: it will travel into reports, subscriptions and categories.
 
-**Факт 3. Берлинская независимая гастрономия в NSI не живёт.** `Nobelhart & Schmutzig`, `Five Elephant`, `Café Einstein` — это POI в OSM, а не сети. Их закрывает только геопуть (координаты чека → Nominatim/Overpass), и именно для чеков у нас координаты есть.
+**Fact 3. Berlin's independent food scene does not live in NSI.** `Nobelhart & Schmutzig`, `Five Elephant`, `Café Einstein` are POIs in OSM, not chains. Only the geo path covers them (receipt coordinates → Nominatim/Overpass), and it is precisely for receipts that we have coordinates.
 
-**Факт 4. Размер нам подходит.** Сжатый индекс (бренды + операторы, все варианты имён, QID, сайт, URL логотипа) — **43 276 записей, 10,6 МБ JSON / 1,9 МБ gzip**. Это не зависимость в 98 МБ, а таблица в Postgres на ~80 тыс. строк имён.
+**Fact 4. The size suits us.** A compressed index (brands + operators, all name variants, QID, website, logo URL) is **43 276 records, 10,6 MB JSON / 1,9 MB gzip**. That is not a 98 MB dependency, but a Postgres table of ~80 thousand name rows.
 
-## 4. Кандидаты, которые я рассмотрел и отклонил
+## 4. Candidates I considered and rejected
 
-- **logo.dev / Brandfetch / Context.dev / Hunter Logo API** — технически лучшие (дескриптор → бренд + лого + категория одним вызовом, бесплатные тиры до 500k/мес), но это отправка мерчантов пользователя третьей стороне, у logo.dev ещё и обязательная атрибуция в UI. Годится только как **opt-in** для облачной инсталляции, не как база.
-- **openenrichment** — ровно наша задача и правильная схема (`transaction_text_regexp`, `mcc`, `icon_url`, `transaction_text_examples`), но 3 звезды и ~550 мерчантов, из них 404 австралийских. **Берём не как зависимость, а как донора:** CC0-регулярки в seed и, главное, их `transaction_text_examples` — готовый набор для тестов очистителя.
-- **SVGL** — красивая галерея SVG, но это UI-ресурс без API сопоставления имён; ценности поверх simple-icons не добавляет.
-- **banks-db** — BIN → банк и фирменные цвета, CC-BY-4.0, но не обновлялся с 2023 и решает другую задачу (эмитент карты, не мерчант). Можно вспомнить позже для кошельков.
-- **Wikidata SPARQL вживую** — тот же контент, что уже лежит в NSI-дампе, но с сетевым вызовом на каждую строку. Дамп лучше.
-- **tranx / transaction-enrichment-engine** (ML-репозитории с LoRA Qwen и эмбеддингами) — исследовательские харнессы, не библиотеки. Полезны как ориентир, если дорастём до ML-слоя; у нас для этого уже есть MiniLM.
-- **MCC-датасеты (ISO 18245)** — пригодятся для категории, когда банковский фид отдаёт MCC (SimpleFIN/OFX часто не отдаёт). Отдельная маленькая задача, в этот план не входит.
+- **logo.dev / Brandfetch / Context.dev / Hunter Logo API** — technically the best (descriptor → brand + logo + category in one call, free tiers up to 500k/month), but that means sending the user's merchants to a third party, and logo.dev also has mandatory attribution in the UI. Suitable only as **opt-in** for a cloud installation, not as the base.
+- **openenrichment** — exactly our task and the right schema (`transaction_text_regexp`, `mcc`, `icon_url`, `transaction_text_examples`), but 3 stars and ~550 merchants, of which 404 are Australian. **We take it not as a dependency but as a donor:** the CC0 regexes into the seed and, above all, their `transaction_text_examples` — a ready set for testing the cleaner.
+- **SVGL** — a nice SVG gallery, but it is a UI resource with no name-matching API; it adds no value on top of simple-icons.
+- **banks-db** — BIN → bank and brand colours, CC-BY-4.0, but not updated since 2023 and solves a different task (card issuer, not merchant). Can be remembered later for wallets.
+- **Wikidata SPARQL live** — the same content that is already in the NSI dump, but with a network call for every row. The dump is better.
+- **tranx / transaction-enrichment-engine** (ML repositories with LoRA Qwen and embeddings) — research harnesses, not libraries. Useful as a reference point if we grow into an ML layer; we already have MiniLM for that.
+- **MCC datasets (ISO 18245)** — will be useful for the category when the bank feed returns MCC (SimpleFIN/OFX often do not). A separate small task, not part of this plan.
 
-## 5. Архитектура резолвера
+## 5. Resolver architecture
 
-Один сервис `brand-resolution`, вызываемый при импорте транзакции/чека и из бэкфилла. Слои идут по убыванию точности, каждый возвращает `{brandId, confidence, source}`; первый уверенный ответ побеждает.
+One service, `brand-resolution`, called on transaction/receipt import and from the backfill. The layers go in order of decreasing precision, each returns `{brandId, confidence, source}`; the first confident answer wins.
 
-- **L0. Правка пользователя.** `merchant_aliases` по воркспейсу: нормализованный дескриптор → бренд (или явное «это не бренд»). Всегда выигрывает, confidence = 1.
-- **L1. Очиститель дескриптора** (свой код, без зависимостей). Снимает: префиксы процессоров (`PAYPAL *`, `SQ *`, `SUMUP *`, `IZ *`, `TST*`), хвосты терминалов и номеров магазинов, даты и суммы, город/страну, юрформы (`GmbH`, `AG`, `BV`, `Ltd`, `Inc`, `ТОО`, `ООО`, `S.L.`), мусор карт (`KARTENZAHLUNG`, `SAGT DANKE`, `//`, `NR.`). Попутно вытаскивает **домен**, если он есть прямо в строке (`help.uber.com`, `netflix.com`) — это сразу L4.
-- **L2. Точный матч по индексу NSI.** `simplify()` из NSI (убирает диакритику, пунктуацию, `&`→`and`) по всем вариантам имени; затем матч по префиксу **на границе токена** (`wework kurfurstendamm` → `wework`), фильтр по стране воркспейса/чека через `locationSet`, приоритет `brands/*` над `operators/*`, минимальная длина 4 символа, запрет матча на generic-слова из `properties.exclude`. Финальная перепроверка через родной `nsi.Matcher` с тегами найденного кандидата.
-- **L3. Гео-путь для чеков.** Есть `captureLocation` или `merchantAddress` → Nominatim `/reverse?extratags=1&namedetails=1&layer=poi` → `brand` / `brand:wikidata` / `website` POI. Это единственный способ узнать `Nobelhart & Schmutzig`. Требует `GEOCODER_URL`; без него слой молча выключен.
-- **L4. Домен.** Домен из L1 или из `officialWebsites` NSI → запись бренда без NSI-ID (источник `domain`).
-- **L5. Fuzzy, опционально.** `pg_trgm` по таблице имён (порог ~0.45) и только как **подсказка в ревью**, никогда не авто-применение. Эмбеддинги MiniLM — потом, если trgm не хватит.
-- **L6. LLM — последним и только там, где уже работает AI-обогащение.** Нынешний `vendorNormalized` остаётся, но становится fallback'ом, а не первоисточником.
+- **L0. User correction.** `merchant_aliases` per workspace: normalized descriptor → brand (or an explicit "this is not a brand"). Always wins, confidence = 1.
+- **L1. Descriptor cleaner** (our own code, no dependencies). Strips: processor prefixes (`PAYPAL *`, `SQ *`, `SUMUP *`, `IZ *`, `TST*`), terminal and store number tails, dates and amounts, city/country, legal forms (`GmbH`, `AG`, `BV`, `Ltd`, `Inc`, `ТОО`, `ООО` (Kazakh/Russian LLC), `S.L.`), card junk (`KARTENZAHLUNG`, `SAGT DANKE`, `//`, `NR.`). Along the way it extracts a **domain**, if one is right there in the string (`help.uber.com`, `netflix.com`) — that goes straight to L4.
+- **L2. Exact match against the NSI index.** NSI's `simplify()` (removes diacritics, punctuation, `&`→`and`) over all name variants; then a prefix match **on a token boundary** (`wework kurfurstendamm` → `wework`), a filter by the workspace/receipt country via `locationSet`, priority of `brands/*` over `operators/*`, minimum length of 4 characters, no matching on generic words from `properties.exclude`. A final re-check through the native `nsi.Matcher` with the tags of the found candidate.
+- **L3. Geo path for receipts.** There is a `captureLocation` or `merchantAddress` → Nominatim `/reverse?extratags=1&namedetails=1&layer=poi` → `brand` / `brand:wikidata` / `website` of the POI. This is the only way to identify `Nobelhart & Schmutzig`. Requires `GEOCODER_URL`; without it the layer is silently off.
+- **L4. Domain.** A domain from L1 or from NSI's `officialWebsites` → a brand record without an NSI ID (source `domain`).
+- **L5. Fuzzy, optional.** `pg_trgm` over the names table (threshold ~0.45) and only as a **hint in review**, never auto-applied. MiniLM embeddings — later, if trgm is not enough.
+- **L6. LLM — last, and only where AI enrichment already runs.** The current `vendorNormalized` stays, but becomes a fallback rather than the primary source.
 
-Иконка резолвится отдельной лесенкой, уже знакомой фронту: вклеенный simple-icon по slug → логотип с Wikimedia Commons из NSI (через наш же прокси, с кешем) → фавикон домена → инициалы.
+The icon is resolved by a separate ladder already familiar to the frontend: pasted-in simple-icon by slug → logo from Wikimedia Commons from NSI (through our own proxy, with a cache) → domain favicon → initials.
 
-### Схема данных
+### Data schema
 
 ```
-brands                 -- справочник, НЕ тенантные данные (как exchange_rates)
+brands                 -- reference data, NOT tenant data (like exchange_rates)
   id, source('nsi'|'simple-icons'|'osm'|'domain'|'manual')
   nsi_item_id, wikidata_qid, name, domain, logo_url,
   osm_tags jsonb, countries text[], icon_slug
-brand_names            -- 80k строк, pg_trgm индекс по simplified
+brand_names            -- 80k rows, pg_trgm index on simplified
   brand_id, name, simplified, kind('primary'|'alternate'|'localized')
-merchant_aliases       -- тенантные: правки и авто-решения
+merchant_aliases       -- tenant data: corrections and auto decisions
   workspace_id, descriptor_simplified, brand_id NULL, decision('matched'|'rejected'),
   source('user'|'auto'), confidence, created_by
 transactions.brand_id, receipts.brand_id, subscriptions.brand_id   -- nullable FK
 ```
 
-Справочник заполняется скриптом `scripts/build-brand-index.ts`: качает два JSON от NSI фиксированной версии, сжимает до нашего формата, пишет в БД. Запускается миграцией при первом деплое и руками при обновлении NSI. В Docker-образ кладётся сжатый артефакт (1,9 МБ), npm-зависимость на 98 МБ не ставим.
+The reference data is filled by the script `scripts/build-brand-index.ts`: it downloads two JSON files from NSI at a fixed version, compresses them into our format, writes to the DB. It is run by a migration on the first deploy and by hand when NSI is updated. The compressed artifact (1,9 MB) goes into the Docker image; we do not install the 98 MB npm dependency.
 
-## 6. Фазы (каждая проверяема)
+## 6. Phases (each one verifiable)
 
-**Фаза 0. Золотой набор — до всякого кода.**
-Выгрузить 300–500 реальных `counterparty_name` / `parsedData.vendor` из dev-базы (анонимизировать суммы), разметить ожидаемый бренд руками, добавить `transaction_text_examples` из openenrichment. Файл `backend/@tests/golden/brands/cases.json`.
-→ Проверка: тест гоняется под `GOLDEN_ENABLED=1`, печатает precision/recall/«не знаю». До резолвера baseline = 0 %.
+**Phase 0. Golden set — before any code.**
+Export 300–500 real `counterparty_name` / `parsedData.vendor` values from the dev database (anonymize the amounts), label the expected brand by hand, add `transaction_text_examples` from openenrichment. File `backend/@tests/golden/brands/cases.json`.
+→ Check: the test runs under `GOLDEN_ENABLED=1`, prints precision/recall/"don't know". Before the resolver, baseline = 0 %.
 
-**Фаза 1. Справочник и индекс.**
-`scripts/build-brand-index.ts`, таблицы `brands` / `brand_names`, миграция (**нужна метка `db-approved`**), сид.
-→ Проверка: в БД ≥ 40 000 брендов и ≥ 78 000 имён; `SELECT` по `simplified = 'wework'` возвращает wework.com за < 5 мс.
+**Phase 1. Reference data and index.**
+`scripts/build-brand-index.ts`, tables `brands` / `brand_names`, a migration (**needs the `db-approved` label**), seed.
+→ Check: the DB has ≥ 40 000 brands and ≥ 78 000 names; a `SELECT` on `simplified = 'wework'` returns wework.com in < 5 ms.
 
-**Фаза 2. Очиститель + L2 + L0.**
-`merchant-descriptor.util.ts` (чистый, без I/O, юнит-тесты на каждое правило), `brand-resolution.service.ts`, таблица `merchant_aliases`.
-→ Проверка на золотом наборе: **precision ≥ 98 %** среди авто-применённых, recall ≥ 60 %, ноль матчей из списка ложных в §3 (это отдельные регресс-кейсы).
+**Phase 2. Cleaner + L2 + L0.**
+`merchant-descriptor.util.ts` (pure, no I/O, unit tests for every rule), `brand-resolution.service.ts`, table `merchant_aliases`.
+→ Check on the golden set: **precision ≥ 98 %** among auto-applied, recall ≥ 60 %, zero matches from the false-positive list in §3 (these are separate regression cases).
 
-**Фаза 3. Иконки и UI.**
-`brand_id` на транзакции/чеки/подписки; `VendorIcon` получает `brandId`; прокси иконок учится отдавать логотип с Commons; в «Top spenders», таблице выписок и подписках — каноническое имя + иконка; в строке мерчанта — «изменить бренд» (это пишет L0-алиас).
-→ Проверка: живой прогон на стенде, скриншот того же экрана «Top spenders» с иконками; `npm --prefix frontend run lint:fix` (Biome **и** ESLint) и type-check зелёные.
+**Phase 3. Icons and UI.**
+`brand_id` on transactions/receipts/subscriptions; `VendorIcon` gets `brandId`; the icon proxy learns to serve the logo from Commons; in "Top spenders", the statements table and subscriptions — canonical name + icon; in the merchant row — "change brand" (this writes an L0 alias).
+→ Check: a live run on a stand, a screenshot of the same "Top spenders" screen with icons; `npm --prefix frontend run lint:fix` (Biome **and** ESLint) and type-check green.
 
-**Фаза 4. Гео-путь для чеков.**
-`geocoding.service` получает `reverse()`; резолвер использует его для чеков с координатами.
-→ Проверка: на чеках с GPS из демо-данных определяются независимые кафе; без `GEOCODER_URL` всё работает как раньше (тест на выключенный слой).
+**Phase 4. Geo path for receipts.**
+`geocoding.service` gets `reverse()`; the resolver uses it for receipts with coordinates.
+→ Check: on receipts with GPS from the demo data, independent cafés are identified; without `GEOCODER_URL` everything works as before (a test for the disabled layer).
 
-**Фаза 5. Бэкфилл и обучение.**
-Фоновая задача «перерезолвить воркспейс», экран «Мерчанты» со слиянием/переименованием, правка пользователя становится алиасом и перекрывает авто-решение для будущих импортов.
-→ Проверка: бэкфилл на демо-воркспейсе идемпотентен (повторный прогон не меняет ни строки), правка переживает повторный импорт того же файла.
+**Phase 5. Backfill and learning.**
+A background task "re-resolve the workspace", a "Merchants" screen with merge/rename, a user's correction becomes an alias and overrides the auto decision for future imports.
+→ Check: the backfill on the demo workspace is idempotent (a second run changes no rows), a correction survives a repeat import of the same file.
 
-**Не входит в план:** MCC-категоризация, логотипы банков по BIN, подмена существующей LLM-категоризации, платные API.
+**Not in the plan:** MCC categorization, bank logos by BIN, replacing the existing LLM categorization, paid APIs.
 
-## 7. Риски и решения, которые нужно принять
+## 7. Risks and decisions that need to be made
 
-1. **Приватность фавиконов.** Сейчас прокси ходит в DuckDuckGo только за подписками (единицы доменов). Если мы включим иконки на все транзакции, DuckDuckGo со временем узнает список мерчантов пользователя (без сумм, но это всё равно профиль трат). Предлагаю настройку инстанса: `offline` (только simple-icons + Commons) / `favicons` (как сейчас) — по умолчанию спросить при первом включении. **Нужно твоё решение, что ставить дефолтом.**
-2. **Товарные знаки.** Показ логотипа рядом с названием мерчанта — номинативное использование, это нормально. Чего не делаем: не отдаём наш справочник логотипов как публичный API и не кешируем картинки дольше, чем нужно для показа.
-3. **Атрибуция.** OSM/Nominatim — ODbL, нужна строка «© OpenStreetMap contributors» там, где показан гео-результат (на карте чеков она уже есть). NSI — BSD-3, нужна строка лицензии в `docs/`/NOTICE.
-4. **Неверный бренд дороже отсутствующего.** Поэтому порог высокий, fuzzy — только подсказка, и «Uncategorized»-подобное состояние «бренд не определён» остаётся легальным. В ревью-инбоксе (фаза 1 прошлого цикла) это естественное место для подтверждений.
-5. **Обновление NSI.** Релизы раз в несколько недель. Обновляем явным прогоном скрипта + прогоном золотого набора, а не автоматически: смена `itemID` может переклеить бренды.
+1. **Favicon privacy.** Right now the proxy goes to DuckDuckGo only for subscriptions (a handful of domains). If we enable icons on all transactions, DuckDuckGo will over time learn the user's merchant list (without amounts, but it is still a spending profile). I propose an instance setting: `offline` (only simple-icons + Commons) / `favicons` (as now) — by default, ask on first enabling. **Your decision is needed on what to set as the default.**
+2. **Trademarks.** Showing a logo next to a merchant's name is nominative use, which is fine. What we do not do: we do not serve our logo directory as a public API and do not cache images longer than needed for display.
+3. **Attribution.** OSM/Nominatim — ODbL, a "© OpenStreetMap contributors" line is needed wherever a geo result is shown (the receipt map already has it). NSI — BSD-3, a license line is needed in `docs/`/NOTICE.
+4. **A wrong brand costs more than a missing one.** So the threshold is high, fuzzy is only a hint, and an "Uncategorized"-like state "brand not identified" remains legitimate. In the review inbox (phase 1 of the previous cycle) it is a natural place for confirmations.
+5. **NSI updates.** Releases come every few weeks. We update by an explicit script run + a golden set run, not automatically: a change of `itemID` can re-label brands.
 
-## 8. Открытые вопросы
+## 8. Open questions
 
-- Дефолт для §7.1 (offline / favicons)?
-- Нужно ли каноническое имя **заменять** показываемое (`WeWork Kurfürstendamm` → `WeWork`) или показывать бренд иконкой и подсказкой, а строку оставлять исходной? От этого зависит, ломаются ли привычные группировки в отчётах.
-- Делаем ли справочник общим для всех воркспейсов инстанса (так дешевле и точнее) — подтверди, что это не конфликтует с правилом тенант-изоляции: сами бренды обезличены, тенантными остаются только `merchant_aliases`.
+- The default for §7.1 (offline / favicons)?
+- Should the canonical name **replace** the displayed one (`WeWork Kurfürstendamm` → `WeWork`), or should the brand be shown as an icon and tooltip while the string stays original? This determines whether the familiar groupings in reports break.
+- Do we make the reference data shared by all workspaces of the instance (cheaper and more accurate that way) — confirm that this does not conflict with the tenant isolation rule: the brands themselves are anonymous, only `merchant_aliases` remain tenant data.
 
-## Источники
+## Sources
 
 - [osmlab/name-suggestion-index](https://github.com/osmlab/name-suggestion-index), [npm](https://www.npmjs.com/package/name-suggestion-index), [nsi.guide](https://nsi.guide)
 - [steveharrison/openenrichment](https://github.com/steveharrison/openenrichment)
 - [simple-icons](https://simpleicons.org)
 - [Nominatim Reverse API](https://nominatim.org/release-docs/latest/api/Reverse/)
-- [Logo.dev Transaction Enrichment](https://www.logo.dev/products/merchant-transaction-api), [Context.dev](https://www.context.dev/data/transaction-identification-api), [Brandfetch](https://brandfetch.com/developers/clearbit) — коммерческие ориентиры
-- [An Overview of Building a Merchant Name Cleaning Engine](https://towardsdatascience.com/an-overview-of-building-a-merchant-name-cleaning-engine-with-sequencematcher-and-spacy-9d8138b9aace/), [aeoxyz-jpg/tranx](https://github.com/aeoxyz-jpg/tranx-transaction-standardization) — подходы
+- [Logo.dev Transaction Enrichment](https://www.logo.dev/products/merchant-transaction-api), [Context.dev](https://www.context.dev/data/transaction-identification-api), [Brandfetch](https://brandfetch.com/developers/clearbit) — commercial reference points
+- [An Overview of Building a Merchant Name Cleaning Engine](https://towardsdatascience.com/an-overview-of-building-a-merchant-name-cleaning-engine-with-sequencematcher-and-spacy-9d8138b9aace/), [aeoxyz-jpg/tranx](https://github.com/aeoxyz-jpg/tranx-transaction-standardization) — approaches

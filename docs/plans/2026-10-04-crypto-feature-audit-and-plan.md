@@ -1,262 +1,262 @@
-# Crypto в Lumio: что ругают пользователи, что есть у нас, что делать
+# Crypto in Lumio: what users complain about, what we have, what to do
 
-Дата: 2026-10-04. Автор: сессия Claude по заказу Symon.
-Вывод коротко: **«всё нормально» — нет.** Витрина (холдинги, кошельки, цена) сделана
-аккуратно, но проводки с цепочки попадают в общий леджер так, что портят числа всего
-приложения, а портфельная часть (стоимость во времени, P&L, net worth) отсутствует.
-План ниже — в конце.
+Date: 2026-10-04. Author: a Claude session commissioned by Symon.
+The short conclusion: **“everything is fine” — it is not.** The storefront (holdings, wallets, price) is
+done carefully, but on-chain entries land in the shared ledger in a way that corrupts the numbers of the
+whole application, and the portfolio part (value over time, P&L, net worth) is missing.
+The plan is below, at the end.
 
-## 1. Как собирались жалобы
+## 1. How the complaints were collected
 
-- Reddit-архив Arctic Shift (r/MonarchMoney, выборка постов со словом `crypto`, 2025-01…2026-10)
-  — рецепт из `[[reddit-research-recipe]]`.
-- GitHub issues конкурентов-самохостов: firefly-iii
+- Reddit archive Arctic Shift (r/MonarchMoney, a sample of posts containing the word `crypto`, 2025-01…2026-10)
+  — recipe from `[[reddit-research-recipe]]`.
+- GitHub issues of self-hosted competitors: firefly-iii
   [#2982](https://github.com/firefly-iii/firefly-iii/issues/2982),
   [#2315](https://github.com/firefly-iii/firefly-iii/issues/2315),
   [#5995](https://github.com/firefly-iii/firefly-iii/issues/5995),
   [#4689](https://github.com/firefly-iii/firefly-iii/issues/4689),
   [#8280](https://github.com/firefly-iii/firefly-iii/issues/8280).
-- Документация поддержки трекеров (то, что они сами считают топ-проблемами):
+- Tracker support documentation (what they themselves consider the top problems):
   [CoinTracker troubleshooting](https://support.cointracker.com/hc/en-us/articles/4413071375505-Troubleshoot-portfolio-tracking-issues),
   [CoinTracking spam-center](https://cointracking.freshdesk.com/en/support/solutions/articles/29000038763-How-to-Remove-and-Prevent-the-Re-Import-of-Spam-Tokens),
   [Koinly missing transactions](https://countonsheep.com/blog/koinly-missing-transactions-fix).
-- Обзоры и требования 2026: [Coin Bureau](https://coinbureau.com/analysis/best-crypto-portfolio-trackers),
+- 2026 reviews and requirements: [Coin Bureau](https://coinbureau.com/analysis/best-crypto-portfolio-trackers),
   [CoinLedger](https://coinledger.io/tools/best-crypto-portfolio-tracker),
   [CoinStats](https://coinstats.app/blog/best-crypto-portfolio-trackers/).
-- Жалобы на «перевод посчитан как расход» в бюджетниках:
+- Complaints about “a transfer counted as an expense” in budgeting apps:
   [Quicken community](https://community.quicken.com/discussion/7902059/paycheck-budgeting-transfers-are-double-counted).
 
-Ограничение: reddit.com напрямую недоступен, живых отзывов из App Store не собирал.
-Темы ниже устойчиво повторяются в перечисленных источниках, но это не количественное
-исследование.
+Limitation: reddit.com is not directly accessible, and I did not collect live App Store reviews.
+The themes below recur consistently across the listed sources, but this is not a quantitative
+study.
 
-## 2. Темы жалоб (по убыванию частоты)
+## 2. Complaint themes (by decreasing frequency)
 
-1. **«Баланс не сходится».** Токены вне списка, спам-токены с чужим тикером, пропущенные
-   транзакции, частичная история из API. Это тема №1 и у CoinTracker, и у Koinly.
-2. **«Переводы между своими кошельками считаются доходом/расходом»** — и шире, любая
-   операция, которая не является ни тратой, ни заработком (свап, покупка монеты с банка,
-   перевод на биржу), ломает бюджет и отчёт о доходах.
-3. **Нет cost basis / нереализованного P&L.** Во всех обзорах 2026 это первый пункт
-   «must have»: средняя цена покупки, нереализованная прибыль, реализованная прибыль,
-   FIFO. Без этого трекер — просто ценник.
-4. **Нет стоимости портфеля во времени и аллокации.** Люди хотят график и «во что я
-   перекошен», а не только сумму на сегодня.
-5. **Крипта не попадает в net worth.** Самая частая просьба у самохостеров
-   (firefly #2982/#2315/#5995: «хочу видеть текущую стоимость монет в основной валюте
-   в составе капитала»).
-6. **Одно «логическое» хранение — много адресов** (firefly #4689): BTC-кошелёк это xpub и
-   десятки адресов; трекер, который умеет только один адрес, показывает неверный баланс.
-7. **Биржи важнее блокчейна.** В r/MonarchMoney почти все крипто-посты про Coinbase,
-   Robinhood, Gemini, Fidelity Crypto, а не про self-custody («Which crypto broker syncs
-   the best», «Robinhood Connection no longer syncing crypto», «Income Report — Crypto
-   Staking NOT showing up»). Кошелёк в холодном хранении тоже просят — но вручную.
-8. **Устаревшие/молчаливо падающие синки** — «не обновляется, и приложение об этом не говорит».
-9. **Налоговый отчёт по крипте** (capital gains) как следствие п.3.
-10. Мелочи: отображение 18 знаков после запятой (firefly #8280), шум от airdrop-пыли.
+1. **“The balance doesn't add up”.** Tokens outside the list, spam tokens with someone else's ticker, missed
+   transactions, partial history from the API. This is theme No. 1 for both CoinTracker and Koinly.
+2. **“Transfers between my own wallets are counted as income/expense”** — and more broadly, any
+   operation that is neither spending nor earning (a swap, buying a coin from the bank,
+   a transfer to an exchange) breaks the budget and the income report.
+3. **No cost basis / unrealised P&L.** In every 2026 review this is the first item under
+   “must have”: average purchase price, unrealised gain, realised gain,
+   FIFO. Without it a tracker is just a price tag.
+4. **No portfolio value over time and no allocation.** People want a chart and “what am I
+   overweight in”, not only today's total.
+5. **Crypto is not included in net worth.** The most frequent request from self-hosters
+   (firefly #2982/#2315/#5995: “I want to see the current value of my coins in the base currency
+   as part of my net worth”).
+6. **One “logical” store of funds — many addresses** (firefly #4689): a BTC wallet is an xpub and
+   dozens of addresses; a tracker that handles only one address shows the wrong balance.
+7. **Exchanges matter more than blockchains.** In r/MonarchMoney almost all crypto posts are about Coinbase,
+   Robinhood, Gemini, Fidelity Crypto, not self-custody (“Which crypto broker syncs
+   the best”, “Robinhood Connection no longer syncing crypto”, “Income Report — Crypto
+   Staking NOT showing up”). A cold-storage wallet is also asked for — but as manual entry.
+8. **Stale/silently failing syncs** — “it doesn't update, and the app says nothing about it”.
+9. **A crypto tax report** (capital gains) as a consequence of item 3.
+10. Minor things: showing 18 decimal places (firefly #8280), noise from airdrop dust.
 
-## 3. Что есть у нас (проверено по коду)
+## 3. What we have (verified in the code)
 
-Бэкенд `backend/src/modules/crypto`, страница `frontend/app/(main)/crypto`.
+Backend `backend/src/modules/crypto`, page `frontend/app/(main)/crypto`.
 
-- 8 сетей: Ethereum, Base, Arbitrum, Optimism, Polygon (Blockscout), Tron (TronGrid),
-  Bitcoin (mempool.space), Solana (public RPC). Подключение по адресу + выбор сетей,
-  плитки браузерных кошельков (EIP-6963, Phantom, Solflare, TronLink).
-- **Балансы читаются с цепочки**, а не выводятся из импортированных проводок
-  (`crypto.service.ts:getHoldings` + комментарий там же) — это правильно и закрывает
-  половину темы №1: стейкинг «в месте» и ребейз не теряются.
-- **Анти-спам сделан лучше рынка**: тикер резолвится по адресу контракта
-  (`TICKER_BY_CONTRACT`), self-declared symbol игнорируется, NFT исключены, пыль
-  отбрасывается. Подделка под USDT в баланс не попадёт.
-- Переводы между кошельками **одной сети внутри воркспейса** не книжатся
+- 8 networks: Ethereum, Base, Arbitrum, Optimism, Polygon (Blockscout), Tron (TronGrid),
+  Bitcoin (mempool.space), Solana (public RPC). Connection by address + network selection,
+  browser wallet tiles (EIP-6963, Phantom, Solflare, TronLink).
+- **Balances are read from the chain**, not derived from imported entries
+  (`crypto.service.ts:getHoldings` + the comment there) — this is right and covers
+  half of theme No. 1: “in place” staking and rebases are not lost.
+- **Anti-spam is done better than the market**: the ticker is resolved from the contract address
+  (`TICKER_BY_CONTRACT`), the self-declared symbol is ignored, NFTs are excluded, dust is
+  discarded. A fake USDT will not get into the balance.
+- Transfers between wallets of **the same network inside a workspace** are not booked
   (`crypto-transfer.mapper.ts`, `ownAddresses`).
-- Идемпотентный импорт (`ON CONFLICT DO NOTHING`), крон раз в 6 часов, ручной синк с
-  троттлингом, `lastSyncError` виден на карточке кошелька.
-- Витрина: стоимость портфеля, «+1.15 % с вчера», приход/расход за 30 дней или за месяц,
-  таблица холдингов, список последних транзакций, карточка на дашборде.
+- Idempotent import (`ON CONFLICT DO NOTHING`), a cron every 6 hours, manual sync with
+  throttling, `lastSyncError` is visible on the wallet card.
+- Storefront: portfolio value, “+1.15 % since yesterday”, inflow/outflow for 30 days or for the month,
+  a holdings table, a list of recent transactions, a card on the dashboard.
 
-## 4. Карта разрывов
+## 4. Gap map
 
-| # | Тема | У нас | Вердикт |
+| # | Theme | What we have | Verdict |
 |---|------|-------|---------|
-| 1 | Неверный баланс | балансы с цепочки, анти-спам по контракту | **ок**, но allow-list всего ~22 тикера и то, что вне его, исчезает молча |
-| 2 | Переводы/свапы как доход-расход | внутрисетевые свои→свои отсекаются; **свап, покупка с банка, ввод на биржу — нет** | **дыра** |
-| 3 | Cost basis / P&L | нет вообще | **дыра** |
-| 4 | Стоимость во времени, аллокация | только «с вчера», графиков нет | **дыра** |
-| 5 | Крипта в net worth | `net-worth.service.ts` знает только balance-аккаунты и `investment_holdings`; кошельки не источник | **дыра** |
-| 6 | Много адресов на холдинг / xpub | один адрес = один кошелёк, xpub не поддержан | **дыра (BTC особенно)** |
-| 7 | Биржи | нет ни API, ни CSV-пресетов, ни ручного холдинга | **дыра** |
-| 8 | Тихо устаревший синк | ошибка и время видны на карточке | **ок** |
-| 9 | Налог по крипте | нет | отложено |
-| 10 | Десятичные | 6 знаков максимум | **ок** |
+| 1 | Wrong balance | balances from the chain, anti-spam by contract | **ok**, but the allow-list is only ~22 tickers and anything outside it disappears silently |
+| 2 | Transfers/swaps as income-expense | same-network own→own are filtered out; **swap, purchase from the bank, deposit to an exchange — are not** | **hole** |
+| 3 | Cost basis / P&L | none at all | **hole** |
+| 4 | Value over time, allocation | only “since yesterday”, no charts | **hole** |
+| 5 | Crypto in net worth | `net-worth.service.ts` knows only balance accounts and `investment_holdings`; wallets are not a source | **hole** |
+| 6 | Many addresses per holding / xpub | one address = one wallet, xpub not supported | **hole (BTC especially)** |
+| 7 | Exchanges | no API, no CSV presets, no manual holding | **hole** |
+| 8 | Silently stale sync | the error and time are visible on the card | **ok** |
+| 9 | Crypto tax | none | deferred |
+| 10 | Decimals | 6 places at most | **ok** |
 
-Отдельно — три вещи, которых в жалобах нет, но которые мы себе сделали сами:
+Separately — three things that are not in the complaints but that we inflicted on ourselves:
 
-- **Газ отдельной строкой.** Каждая исходящая транзакция рождает вторую проводку-расход
-  на комиссию. У активного кошелька это удваивает число строк и засоряет расходы.
-- **Review завален.** Все проводки приходят `isVerified: false`, а review-inbox берёт
-  ровно их (`review-inbox.service.ts:110`). Синк кошелька с сотней трансферов — это сотня
-  карточек в очереди, которые пользователь обязан прокликать, иначе приход/расход в крипте
-  останется нулём.
-- **Два параллельных представления крипты.** `InvestmentAssetClass.CRYPTO` в холдингах
-  (идёт в net worth) и кошельки (не идут). Кто заведёт и то, и другое, получит двойной счёт.
+- **Gas as a separate row.** Every outgoing transaction produces a second expense entry
+  for the fee. For an active wallet this doubles the number of rows and clutters expenses.
+- **Review is flooded.** All entries arrive as `isVerified: false`, and the review inbox takes
+  exactly those (`review-inbox.service.ts:110`). Syncing a wallet with a hundred transfers means a hundred
+  cards in the queue that the user has to click through, otherwise crypto inflow/outflow
+  stays at zero.
+- **Two parallel representations of crypto.** `InvestmentAssetClass.CRYPTO` in holdings
+  (counts towards net worth) and wallets (do not). Anyone who creates both gets double counting.
 
-## 5. План
+## 5. Plan
 
-Критерий приёмки у каждого шага — тест, а не «посмотрел глазами».
+The acceptance criterion for every step is a test, not “I looked at it”.
 
-### P0. Числа не должны врать (сначала это)
+### P0. The numbers must not lie (this first)
 
-1. **Свап = одна операция, а не доход+расход.**
-   В пределах одного `txHash` и одного кошелька сводить входящий и исходящий трансфер в
-   обмен: расход одного актива, приход другого, в ленту доходов/расходов не попадает.
-   → верификация: unit на `mapChainTransfers` (Uniswap-подобный tx) + e2e, что
-   `GET /crypto/summary` после такого синка даёт income 0.
-2. **Газ — атрибут проводки, а не проводка.**
-   Поле `feeAmount`/`cryptoFeeAmount` на транзакции; отдельная строка остаётся только для
-   reverted-транзакций. → верификация: unit на маппере (одна строка вместо двух) +
-   миграция, сворачивающая уже импортированные газовые строки.
-3. **Парность с фиатом.** Расширить существующий transfer-pairing (`transferPairId`,
-   фаза 0) на границу банк↔кошелёк: сумма ±допуск, окно дат, контрагент-биржа.
-   → верификация: integration-тест «купил ETH с карты» → в income/expense ноль.
-4. **Review не должен тонуть.** Сгруппировать строки синка в одну карточку «кошелёк X,
-   N операций» с массовым подтверждением; обсудить авто-подтверждение он-чейн строк
-   (цепочка — источник истины, исправлять в них нечего, кроме категории).
-   → верификация: e2e, что очередь после синка на 100 трансферов содержит 1 элемент.
+1. **A swap = one operation, not income+expense.**
+   Within one `txHash` and one wallet, combine the incoming and outgoing transfer into
+   an exchange: an outflow of one asset, an inflow of another, not included in the income/expense feed.
+   → verification: unit on `mapChainTransfers` (a Uniswap-like tx) + e2e that
+   `GET /crypto/summary` after such a sync gives income 0.
+2. **Gas is an attribute of an entry, not an entry.**
+   A `feeAmount`/`cryptoFeeAmount` field on the transaction; a separate row remains only for
+   reverted transactions. → verification: unit on the mapper (one row instead of two) +
+   a migration that folds the already imported gas rows.
+3. **Pairing with fiat.** Extend the existing transfer pairing (`transferPairId`,
+   phase 0) to the bank↔wallet boundary: amount ±tolerance, date window, exchange as counterparty.
+   → verification: integration test “bought ETH with a card” → zero in income/expense.
+4. **Review must not drown.** Group the sync rows into one card “wallet X,
+   N operations” with bulk confirmation; discuss auto-confirming on-chain rows
+   (the chain is the source of truth, there is nothing to correct in them except the category).
+   → verification: e2e that the queue after syncing 100 transfers contains 1 item.
 
-### P1. То, чего ждут от любого трекера
+### P1. What people expect from any tracker
 
-5. **Крипта в net worth.** Кошельковые холдинги — отдельный источник в
-   `buildAssetClasses` с классом `crypto`; ручные `investment_holdings` того же тикера
-   помечать как потенциальный дубль, а не складывать.
-   → верификация: unit на `net-worth.service`, что кошелёк на €5 588 виден в капитале и
-   не задваивается с ручным холдингом.
-6. **История стоимости портфеля + аллокация.** Ежедневный снимок (балансы × цена дня) в
-   таблицу `crypto_portfolio_snapshots`, на странице — линия за 30/90/365 дней и кольцо
-   долей активов. Прошлое не достраиваем: начинаем с момента включения, так и пишем в UI.
-   → верификация: integration — после трёх дней крона три точки, валюта воркспейса.
-7. **Невидимые токены делать видимыми.** Строка «ещё N токенов без цены» под таблицей
-   холдингов + возможность пометить контракт как «считать, тикер такой-то».
-   → верификация: unit на `getHoldings`, что счётчик не нулевой при токене вне allow-list.
-8. **Cost basis и нереализованный P&L** (после п.1–3, иначе считать не из чего):
-   средняя цена покупки и FIFO-лоты по приходам, в таблице холдингов — колонки
-   «средняя цена», «нереализованная прибыль», на карточке — реализованная за период.
-   → верификация: unit на движке лотов (покупка-покупка-продажа FIFO), e2e на колонки.
+5. **Crypto in net worth.** Wallet holdings are a separate source in
+   `buildAssetClasses` with class `crypto`; manual `investment_holdings` of the same ticker
+   should be flagged as a potential duplicate, not added up.
+   → verification: unit on `net-worth.service` that a €5,588 wallet is visible in net worth and
+   is not double-counted with a manual holding.
+6. **Portfolio value history + allocation.** A daily snapshot (balances × day's price) in the
+   `crypto_portfolio_snapshots` table; on the page — a 30/90/365-day line and a ring of
+   asset shares. We do not backfill the past: we start from the moment of enabling, and say so in the UI.
+   → verification: integration — after three days of cron, three points, workspace currency.
+7. **Make invisible tokens visible.** A “N more tokens without a price” row under the holdings
+   table + the ability to mark a contract as “count it, its ticker is such-and-such”.
+   → verification: unit on `getHoldings` that the counter is non-zero with a token outside the allow-list.
+8. **Cost basis and unrealised P&L** (after items 1–3, otherwise there is nothing to compute from):
+   average purchase price and FIFO lots from inflows; in the holdings table — columns
+   “average price”, “unrealised gain”; on the card — realised for the period.
+   → verification: unit on the lot engine (buy-buy-sell FIFO), e2e on the columns.
 
-### P2. Покрытие
+### P2. Coverage
 
-9. **Биржи — дёшево:** CSV-пресеты Coinbase/Binance/Kraken (инфраструктура пресетов уже
-   есть с фазы 3) + ручной холдинг «монета, количество, цена покупки» для холодного
-   хранения. Read-only API-ключи бирж — отдельное решение, не сейчас.
-10. **Bitcoin по xpub/zpub** (вывод адресов + gap limit) или несколько адресов на один
-    логический кошелёк — иначе BTC-баланс показывает неправду у большинства.
-11. **Налог по крипте** (capital gains из лотов п.8) — после того, как лоты окажутся верными.
+9. **Exchanges — cheaply:** CSV presets for Coinbase/Binance/Kraken (the preset infrastructure already
+   exists since phase 3) + a manual holding “coin, quantity, purchase price” for cold
+   storage. Read-only exchange API keys are a separate decision, not now.
+10. **Bitcoin by xpub/zpub** (address derivation + gap limit) or several addresses per one
+    logical wallet — otherwise the BTC balance is wrong for most people.
+11. **Crypto tax** (capital gains from the lots of item 8) — after the lots prove to be correct.
 
-**Вид страницы (2026-10-04, два захода по живой проверке).** Плитки-«кирпичи»
-заменены одним герой-блоком в стиле net-worth: сумма и изменение за сутки слева,
-три цифры (прибыль с себестоимостью, приход, расход) справа — когда истории ещё нет
-и график не рисуется, цифры уходят к дальнему краю, и блок не стоит пустой полосой;
-с графиком тот занимает освободившуюся ширину. Холдинги — на всю ширину, под ними
-две колонки: аллокация со «своими записями» против списка кошельков (три колонки
-давали рваные высоты). Одинаковые отступы карточек (24), подсказка про CSV уехала
-в тултип кнопки, на телефоне цифры встают сеткой 2×.
+**Page layout (2026-10-04, two passes of live checking).** The “brick” tiles
+were replaced with a single hero block in net-worth style: the total and the day's change on the left,
+three figures (gain with cost basis, inflow, outflow) on the right — when there is no history yet
+and no chart is drawn, the figures move to the far edge, and the block does not stand as an empty strip;
+with a chart, the chart takes the freed width. Holdings are full width, below them
+two columns: allocation with “own entries” versus the list of wallets (three columns
+gave ragged heights). Equal card paddings (24), the CSV hint moved
+into the button tooltip, on a phone the figures form a 2× grid.
 
-Размеры в герое подняты на ступень: сумма h2 (28 px), три цифры рядом h4 (21 px),
-подписи body2 — на caption/subtitle1 их просто не читали. Кошельки собраны в одну
-карточку: заголовок внутри, строки через hairline, Sync и Disconnect — иконки
-с тултипами (две подписи на каждый кошелёк были самым громким местом колонки).
+Sizes in the hero were raised one step: the total is h2 (28 px), the three figures next to it h4 (21 px),
+labels body2 — at caption/subtitle1 they simply went unread. Wallets are collected into one
+card: the heading inside, rows separated by hairlines, Sync and Disconnect are icons
+with tooltips (two labels on every wallet were the loudest spot in the column).
 
-Иконки монет настоящие и ничем не поддерживаются вручную: `GET /crypto/icon/:asset`
-тянет логотип из того же CoinGecko, которым мы считаем цены (по id из `COINGECKO_IDS`,
-а для незнакомого тикера — через `/search` с точным совпадением символа), кэширует
-в Redis на 30 дней и отдаёт со своего домена — так CSP остаётся `img-src 'self'`,
-а IP читателя не уходит на сторону. Качаем только с `assets.coingecko.com` и
-`coin-images.coingecko.com`, только растр (SVG с чужого домена может нести скрипт),
-не больше 128 КБ; 404 на неизвестный тикер роняет `<img>` в монограмму. Новая монета
-в прайс-листе приезжает со своим логотипом сама, файлов в репозитории нет.
+Coin icons are real and not maintained by hand in any way: `GET /crypto/icon/:asset`
+pulls the logo from the same CoinGecko we use for prices (by id from `COINGECKO_IDS`,
+and for an unknown ticker — via `/search` with an exact symbol match), caches it
+in Redis for 30 days and serves it from our own domain — so the CSP stays `img-src 'self'`,
+and the reader's IP does not go to a third party. We download only from `assets.coingecko.com` and
+`coin-images.coingecko.com`, raster only (an SVG from a foreign domain can carry a script),
+no more than 128 KB; a 404 for an unknown ticker drops the `<img>` into a monogram. A new coin
+in the price list arrives with its own logo by itself; there are no files in the repository.
 
-Полосы аллокации перерисованы руками: у MUI LinearProgress трек в этой теме читается
-как заполненная полоса, и доля в 0.3 % выглядела как весь портфель. Теперь трек
-нейтральный, доля меньше процента показывается как «<1 %» и рисуется минимальной
-засечкой — существующий актив не должен выглядеть отсутствующим. Проверено вживую
-на двух временных аккаунтах (оба удалены).
+The allocation bars were redrawn by hand: in this theme the MUI LinearProgress track reads
+as a filled bar, and a 0.3 % share looked like the whole portfolio. Now the track is
+neutral, a share under one percent is shown as “<1 %” and drawn as a minimal
+tick — an asset that exists must not look absent. Verified live
+on two temporary accounts (both deleted).
 
-**Найдено той же проверкой и исправлено:** импорт считал стоимость по рыночной цене
-дня и игнорировал суммы из файла — теперь берётся то, что написано в выгрузке
-(Coinbase: Total с комиссией и спредом), а цена дня остаётся запасным вариантом для
-Kraken и Binance, где фиатная нога лежит отдельной строкой.
+**Found by the same check and fixed:** the import calculated cost at the day's market
+price and ignored the amounts from the file — now it takes what is written in the export
+(Coinbase: Total with fee and spread), and the day's price remains the fallback for
+Kraken and Binance, where the fiat leg is on a separate row.
 
-**Не наше:** счётчик «6 Issues» в дев-оверлее — это 3 неудачных апгрейда
-веб-сокета уведомлений и 3 сопутствующих 401; воспроизводится на любой странице
-(проверено на /dashboard), к крипте отношения не имеет.
+**Not ours:** the “6 Issues” counter in the dev overlay is 3 failed upgrades of the
+notifications web socket and 3 accompanying 401s; it reproduces on any page
+(checked on /dashboard) and has nothing to do with crypto.
 
-### Осталось открытым
+### Left open
 
-Read-only API-ключи бирж (вместо CSV) — отдельное решение, в плане изначально «не сейчас».
-Срок владения в отчёте по приросту не превращается в налоговую ставку: правила юрисдикции
-(годовая льгота в Германии, short/long term в США) сознательно не зашиты.
+Read-only exchange API keys (instead of CSV) are a separate decision, “not now” in the plan from the start.
+The holding period in the gains report is not turned into a tax rate: jurisdiction rules
+(the one-year exemption in Germany, short/long term in the US) are deliberately not built in.
 
-### Что сознательно не делаем
+### What we deliberately do not do
 
-DeFi-позиции, LP, NFT-оценка, стейкинг-ребейзы по протоколам, мультичейн-бриджи как
-отдельная сущность. Это отдельный продукт; лучше честно написать в UI, чем показывать
-неверно.
+DeFi positions, LP, NFT valuation, protocol staking rebases, multichain bridges as
+a separate entity. That is a separate product; better to say so honestly in the UI than to show it
+wrong.
 
-## 6. Ход реализации (2026-10-04)
+## 6. Implementation progress (2026-10-04)
 
-Решения Symon: Lumio — **ещё и трекер портфеля**; автоподтверждение он-чейн строк
-допустимо; крипто-класс переезжает **целиком** на сторону кошельков.
+Symon's decisions: Lumio is **also a portfolio tracker**; auto-confirmation of on-chain rows
+is acceptable; the crypto class moves **entirely** to the wallet side.
 
-**P0 — сделано.** Свап внутри одного txHash определяется и связывается парой
-(`transferPairId`, kind `transfer`) — ни доход, ни расход; комиссия отделена от
-суммы перевода (`crypto_leg`, `crypto_fee_amount/asset/fiat`) и у свапа остаётся
-отдельной считаемой строкой; покупка с карты парится с приходом в кошелёк (допуск
-2 % на спред биржи — только когда одна нога на цепочке); он-чейн строки пишутся
-подтверждёнными, очередь Review больше не тонет, а приход/расход перестал быть нулём
-до прокликивания. Миграция `1786920000000` добавляет колонки, расширяет уникальный
-индекс на `crypto_leg` и подтверждает уже импортированные строки.
+**P0 — done.** A swap inside one txHash is detected and linked as a pair
+(`transferPairId`, kind `transfer`) — neither income nor expense; the fee is separated from
+the transfer amount (`crypto_leg`, `crypto_fee_amount/asset/fiat`) and for a swap remains
+a separate counted row; a card purchase is paired with the inflow to the wallet (tolerance of
+2 % for the exchange spread — only when one leg is on the chain); on-chain rows are written
+as confirmed, the Review queue no longer drowns, and inflow/outflow is no longer zero
+until clicked through. Migration `1786920000000` adds the columns, extends the unique
+index by `crypto_leg` and confirms the already imported rows.
 
-**P1 — сделано.** Кошельки встали на балансовый лист отдельным счётом
-(`BalanceAccountKind.CRYPTO`), снимок пишется после каждого синка — отсюда и net worth,
-и история стоимости (`GET /crypto/history`, график на странице). Непрайсящиеся активы
-больше не исчезают молча: `summary.unpriced` + плашка под таблицей. Cost basis по FIFO
-(`crypto-lots.ts`): средняя цена, нереализованная и реализованная прибыль в таблице
-холдингов и в плитке; продажа без зафиксированной покупки не выдумывает прибыль,
-а помечает базис неполным. Миграция `1786930000000` переносит крипто-холдинги из
-`investment_holdings` в ручной кошелёк, пересчитывает снимки затронутых счетов и
-убирает `crypto` из enum'а классов активов.
+**P1 — done.** Wallets are on the balance sheet as a separate account
+(`BalanceAccountKind.CRYPTO`), a snapshot is written after every sync — hence both net worth
+and value history (`GET /crypto/history`, chart on the page). Assets that cannot be priced
+no longer disappear silently: `summary.unpriced` + a banner under the table. FIFO cost basis
+(`crypto-lots.ts`): average price, unrealised and realised gain in the holdings
+table and in the tile; a sale without a recorded purchase does not invent a gain
+but marks the basis as incomplete. Migration `1786930000000` moves crypto holdings from
+`investment_holdings` into a manual wallet, recalculates the snapshots of the affected accounts and
+removes `crypto` from the asset class enum.
 
-**Ручные холдинги** (часть P2.9) сделаны заодно: кошелёк вида `manual`,
-`POST /crypto/holdings` / `DELETE /crypto/holdings/:asset`, карточка на странице,
-цена покупки участвует в cost basis.
+**Manual holdings** (part of P2.9) were done along the way: a wallet of kind `manual`,
+`POST /crypto/holdings` / `DELETE /crypto/holdings/:asset`, a card on the page,
+the purchase price participates in cost basis.
 
-**P2 — сделано.** Импорт выгрузок бирж: чистый парсер `crypto-exchange-csv.ts`
-(Coinbase с преамбулой и конвертациями из заметки, Binance по знаку `Change`,
-Kraken с его тикерами и комиссией в отдельной колонке), незнакомый файл
-отклоняется, а не угадывается; аккаунт становится кошельком вида `exchange`,
-сделки и переводы между своими местами книжутся как односторонние переводы
-(`crypto_leg='move'` вне расчёта лотов), проценты биржи — доход, её комиссии —
-расход; повторный импорт того же файла не пишет ничего (ключ идемпотентности
-в той же колонке, что и хеш транзакции). Bitcoin по xpub/ypub/zpub: деривация
-на `@scure/bip32` (сверено с тестовым вектором BIP-84), обход ветвей получения
-и сдачи с gap limit 20, баланс и история складываются по всем использованным
-адресам, внутренние перемещения между своими адресами не книжутся; колонка
-`address` расширена до 120 символов (заодно чинит давнюю тесноту: 42 символа
-не вмещали ни Solana, ни длинный bech32). Отчёт по приросту капитала:
-`GET /crypto/gains?year=`, каждая продажа против съеденных ею покупок, срок
-владения показан как есть — правила юрисдикции не выдумываются, — плюс выгрузка CSV.
+**P2 — done.** Import of exchange exports: a pure parser `crypto-exchange-csv.ts`
+(Coinbase with a preamble and conversions from the note, Binance by the sign of `Change`,
+Kraken with its tickers and the fee in a separate column), an unknown file is
+rejected rather than guessed; the account becomes a wallet of kind `exchange`,
+trades and transfers between one's own places are booked as one-sided transfers
+(`crypto_leg='move'` outside the lot calculation), exchange interest is income, its fees are
+an expense; re-importing the same file writes nothing (the idempotency key is
+in the same column as the transaction hash). Bitcoin by xpub/ypub/zpub: derivation
+on `@scure/bip32` (checked against a BIP-84 test vector), traversal of the receive
+and change branches with gap limit 20, balance and history are summed over all used
+addresses, internal moves between one's own addresses are not booked; the
+`address` column is widened to 120 characters (which also fixes a long-standing tightness: 42 characters
+held neither Solana nor long bech32). Capital gains report:
+`GET /crypto/gains?year=`, each sale against the purchases it consumed, the holding
+period is shown as is — jurisdiction rules are not made up — plus a CSV export.
 
-Проверка: 3879 unit-тестов зелёные, интеграционный тест на реальной БД
-(`backend/@tests/integration/crypto-swap-sync.spec.ts`, 24 кейса: свап, комиссии,
-парность с картой, баланс-лист, cost basis, импорт Coinbase, обход xpub, отчёт по
-приросту, идемпотентность), e2e investments зелёные.
-Вживую в залогиненном UI не смотрели: расширение браузера не подключено.
+Verification: 3879 unit tests green, an integration test on a real database
+(`backend/@tests/integration/crypto-swap-sync.spec.ts`, 24 cases: swap, fees,
+card pairing, balance sheet, cost basis, Coinbase import, xpub traversal, gains
+report, idempotency), e2e investments green.
+Not checked live in the logged-in UI: the browser extension was not connected.
 
-## 7. Вопросы к Symon
+## 7. Questions for Symon
 
-- Позиционирование: Lumio — «финансы с криптой сбоку» или «ещё и трекер портфеля»?
-  От ответа зависит, делать ли P1.8 (cost basis) вообще.
-- Авто-подтверждение он-чейн строк в Review — приемлемо или нарушает правило «синк
-  всегда ждёт подтверждения»?
-- Ручные холдинги: заводить в существующих `investment_holdings` (тогда крипта живёт
-  в двух местах) или перенести крипто-класс целиком на сторону кошельков?
+- Positioning: is Lumio “finance with crypto on the side” or “also a portfolio tracker”?
+  The answer determines whether to do P1.8 (cost basis) at all.
+- Auto-confirming on-chain rows in Review — is it acceptable, or does it break the rule “a sync
+  always waits for confirmation”?
+- Manual holdings: keep them in the existing `investment_holdings` (then crypto lives
+  in two places) or move the crypto class entirely to the wallet side?

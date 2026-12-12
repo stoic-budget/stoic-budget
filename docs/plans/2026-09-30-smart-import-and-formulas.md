@@ -1,183 +1,185 @@
-# Умный импорт таблиц и перенос формул
+# Smart table import and formula transfer
 
-Дата: 2026-09-30. Статус на 2026-10-01: все пять фаз реализованы и проверены вживую (не закоммичены).
+> User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
-Отклонения от плана по ходу дела:
-- Фаза 2: грамматику формул на клиент не копировали; редактор ходит за предпросмотром и ошибками на `POST /custom-tables/:id/formula-preview`, так что источник истины один.
-- Фаза 3: пересчёт после записи синхронный до 5 000 строк, дальше очередь BullMQ `custom-table-recalc`; при недоступном Redis — синхронно. Бэкфилл старых таблиц — `npm --prefix backend run recalc-tables:dev`.
-- Фаза 4: нарастающий остаток с особой формулой в первой строке (`=D4`, дальше `=F4+D5`) переносится как `PREV([Остаток]) + [Сумма]`.
-- Фаза 5: модуль называется `backend/src/modules/entity-imports/` (папка `modules/import/` уже занята сессиями импорта выписок), роуты `POST /entity-imports/suggest`, `POST /entity-imports` (`{ target, mapping: { role: columnIndex }, rows: string[][], fileName?, dryRun?, options: { currency?, categorize? } }`), `DELETE /entity-imports/:batchId`. Строки приходят сырыми (`string[][]`), разбор чисел/дат/enum-ов делает сервер, поэтому у клиента и AI-подсказки один и тот же контракт. Опций `createMissingCategories/createMissingClients/onDuplicate` нет: категории и клиенты создаются всегда (это то, чего люди ждут от «разнести по приложению»), а дубли всегда пропускаются, известные подписки и бюджеты — обновляются с сохранением прежних значений для undo. Транзакции складываются в один статмент (как при конвертации таблицы), а не через `createManualExpense`. Категории, созданные импортом, при undo остаются — они могли уже пригодиться. Общий `ImportWizard` лежит в `frontend/app/components/import-wizard/`; в выписках отдельной кнопки нет — файл транзакций разносится из диалога импорта таблиц (баннер «Похоже на …»).
+Date: 2026-09-30. Status as of 2026-10-01: all five phases are implemented and verified live (not committed).
 
-Опирается на код на момент написания
-(custom tables после «Fill from Lumio», см. `frontend/app/(main)/custom-tables/sources.ts`
-и `backend/src/modules/custom-tables/sources/`).
+Deviations from the plan along the way:
+- Phase 2: the formula grammar was not copied to the client; the editor calls `POST /custom-tables/:id/formula-preview` for preview and errors, so there is one source of truth.
+- Phase 3: recalculation after a write is synchronous up to 5,000 rows, beyond that the BullMQ queue `custom-table-recalc`; if Redis is unavailable — synchronous. Backfill of old tables — `npm --prefix backend run recalc-tables:dev`.
+- Phase 4: a running balance with a special formula in the first row (`=D4`, then `=F4+D5`) is transferred as `PREV([Balance]) + [Amount]`.
+- Phase 5: the module is called `backend/src/modules/entity-imports/` (the `modules/import/` folder is already taken by statement import sessions), routes `POST /entity-imports/suggest`, `POST /entity-imports` (`{ target, mapping: { role: columnIndex }, rows: string[][], fileName?, dryRun?, options: { currency?, categorize? } }`), `DELETE /entity-imports/:batchId`. Rows arrive raw (`string[][]`), the server does the number/date/enum parsing, so the client and the AI suggestion share the same contract. There are no `createMissingCategories/createMissingClients/onDuplicate` options: categories and clients are always created (that is what people expect from "distribute across the app"), duplicates are always skipped, and known subscriptions and budgets are updated while keeping the previous values for undo. Transactions go into a single statement (as in table conversion), not through `createManualExpense`. Categories created by the import stay on undo — they may already have come in useful. The shared `ImportWizard` lives in `frontend/app/components/import-wizard/`; statements have no separate button — a transactions file is distributed from the table import dialog (a "Looks like …" banner).
 
-## 1. Чего хотят люди
+Based on the code as of the time of writing
+(custom tables after "Fill from Lumio", see `frontend/app/(main)/custom-tables/sources.ts`
+and `backend/src/modules/custom-tables/sources/`).
 
-Сформулировано по тредам Reddit/HN и переведено в критерии приёмки.
+## 1. What people want
 
-| # | Как это звучит у людей | Источник | Критерий «сделано» |
+Formulated from Reddit/HN threads and turned into acceptance criteria.
+
+| # | How people put it | Source | "Done" criterion |
 |---|---|---|---|
-| П1 | «Можно ли импортировать таблицу Excel и сохранить формулы в ячейках?» | r/Notion qzp3fb | Колонка с формулой в xlsx становится формульной колонкой у нас, а не столбцом чисел. |
-| П2 | «В Excel формула на ячейке, в приложении на колонке; считать через строки нельзя» | r/Notion 15to7a4, qxfh75 | Есть итог по колонке, «процент от итога», нарастающий итог и ссылка на предыдущую строку. |
-| П3 | «Итоговая строка, SUM, нужно как в Excel» | r/excel 1d3e5xo, r/Notion qxfh75 | Строка «Итого» из файла распознаётся и превращается в итоги футера, а не в строку данных. |
-| П4 | «Вставил, и оно само сопоставило категории, названные чуть иначе» (похвала) | r/justbudget wt5ben, r/PFtools Unscatter | Заголовки, типы, валюты, проценты, select-значения определяются автоматически; категории матчатся нестрого. |
-| П5 | «Переезжаю с таблицы, хочу перенести историю и категории, а не только транзакции» | r/ynab 11vncvo, r/MonarchMoney 198v1rv | Файл можно разнести по сущностям: транзакции, подписки, счета к оплате, инвойсы, бюджеты; недостающие категории и клиенты создаются. |
-| П6 | «Одна кривая ячейка ломает весь импорт» (наблюдение по коду, у людей звучит как «tedious») | r/personalfinance 12kxadd | Импорт никогда не блокируется целиком: проблемные ячейки помечаются, остальное входит. |
+| P1 | "Can I import an Excel spreadsheet and keep the formulas in the cells?" | r/Notion qzp3fb | A formula column in xlsx becomes a formula column here, not a column of numbers. |
+| P2 | "In Excel a formula is on a cell, in the app it's on a column; you can't calculate across rows" | r/Notion 15to7a4, qxfh75 | There is a column total, "percent of total", a running total and a reference to the previous row. |
+| P3 | "A total row, SUM, need it like in Excel" | r/excel 1d3e5xo, r/Notion qxfh75 | The "Total" row from the file is recognized and turned into footer totals, not a data row. |
+| P4 | "I pasted, and it matched categories named slightly differently by itself" (praise) | r/justbudget wt5ben, r/PFtools Unscatter | Headers, types, currencies, percentages and select values are detected automatically; categories are matched loosely. |
+| P5 | "I'm moving from a spreadsheet and want to bring over history and categories, not just transactions" | r/ynab 11vncvo, r/MonarchMoney 198v1rv | A file can be distributed across entities: transactions, subscriptions, bills to pay, invoices, budgets; missing categories and clients are created. |
+| P6 | "One crooked cell breaks the whole import" (observed in the code; people call it "tedious") | r/personalfinance 12kxadd | The import is never blocked entirely: problem cells are flagged, the rest goes in. |
 
-## 2. Что есть сейчас и что мешает
+## 2. What exists now and what gets in the way
 
-- Читалка `[id]/utils/tabularFileReader.ts`: первая вкладка, `raw:false`, формулы приходят как отформатированные строки, `.f` не читается.
-- Инференс типов `[id]/utils/pasteUtils.ts`: только date/amount/currency/paid; новые колонки только `date|number|boolean|text`, без `config`. `parseNumberCell` отвергает `%`, `$`, буквы.
-- `ImportPreviewDialog` блокирует кнопку при любой ошибке; `handlePasteAdd` молча выходит при `hasErrors`. Бэкенд `batchCreateRows` валидирует пачку целиком, одна ошибка роняет всё; `@ArrayMaxSize` нет.
-- Строка «Итого» не распознаётся нигде во фронтовом импорте. В парсерах выписок есть стоп-слова (`pdf-table.helper.ts`, `bereke-old.parser.ts`), но это бэкенд и `break`, а не пропуск.
-- Движок формул `helpers/formula-evaluator.ts`: `+ - * /`, скобки, `[key]`; без унарного минуса, функций, сравнений; значения не хранятся (`applyFormulaColumns` считает на чтении), поэтому по формуле нельзя фильтровать/сортировать/агрегировать; формула не может ссылаться на формулу; строки видны только по одной.
-- Итоги существуют только как футер (`viewSettings.columns[key].aggregate`, `GET :id/aggregates`), не как данные.
-- AI: `BaseAiHelper.generateJsonContent` есть, но `AiColumnFiller` создаётся без настроек воркспейса (`new AiColumnFiller()` в сервисе), т.е. игнорирует ключи воркспейса. Никакой AI-подсказки маппинга нет.
-- Создание сущностей: у payables/subscriptions/budgets/invoices нет bulk-эндпоинтов; у категорий и клиентов нет `findByName`; транзакции руками создаются только через `POST /statements/manual-expense`; у бюджетов уникальность (category, periodType, goal) на уровне БД.
-- Общего пакета фронт/бэк нет: парсинг чисел продублирован (`pasteParser.parseNumberCell` и `common/utils/number-normalizer.util.ts`).
+- Reader `[id]/utils/tabularFileReader.ts`: first sheet only, `raw:false`, formulas arrive as formatted strings, `.f` is not read.
+- Type inference `[id]/utils/pasteUtils.ts`: only date/amount/currency/paid; new columns only `date|number|boolean|text`, without `config`. `parseNumberCell` rejects `%`, `$`, letters.
+- `ImportPreviewDialog` blocks the button on any error; `handlePasteAdd` silently returns on `hasErrors`. The backend `batchCreateRows` validates the batch as a whole, one error brings down everything; there is no `@ArrayMaxSize`.
+- The "Total" row is not recognized anywhere in the frontend import. The statement parsers have stop words (`pdf-table.helper.ts`, `bereke-old.parser.ts`), but that is the backend and a `break`, not a skip.
+- Formula engine `helpers/formula-evaluator.ts`: `+ - * /`, parentheses, `[key]`; no unary minus, functions or comparisons; values are not stored (`applyFormulaColumns` computes on read), so you cannot filter/sort/aggregate by a formula; a formula cannot reference a formula; rows are visible only one at a time.
+- Totals exist only as a footer (`viewSettings.columns[key].aggregate`, `GET :id/aggregates`), not as data.
+- AI: `BaseAiHelper.generateJsonContent` exists, but `AiColumnFiller` is created without workspace settings (`new AiColumnFiller()` in the service), i.e. it ignores the workspace keys. There is no AI mapping suggestion at all.
+- Entity creation: payables/subscriptions/budgets/invoices have no bulk endpoints; categories and clients have no `findByName`; transactions are created by hand only via `POST /statements/manual-expense`; budgets have (category, periodType, goal) uniqueness at the DB level.
+- There is no shared frontend/backend package: number parsing is duplicated (`pasteParser.parseNumberCell` and `common/utils/number-normalizer.util.ts`).
 
-## 3. Целевая картина
+## 3. Target picture
 
-Файл → **разбор** (все вкладки, формулы, форматы) → **понимание** (заголовок, итоговые строки, типы, кандидаты-сущности) → **предпросмотр** (типы, формулы, проблемные ячейки, выбор цели) → **загрузка** (в таблицу с формулами и итогами, или в сущности приложения с отчётом по строкам) → **связь** (таблица, созданная из сущностей, привязана к ним через `sourceBinding` и обновляется).
+File → **parsing** (all sheets, formulas, formats) → **understanding** (header, total rows, types, candidate entities) → **preview** (types, formulas, problem cells, target choice) → **load** (into a table with formulas and totals, or into app entities with a per-row report) → **link** (a table created from entities is bound to them via `sourceBinding` and refreshes).
 
-Формулы живут в трёх местах, как в Excel: в строке (`[amount] * [rate]`), над колонкой (`SUM([amount])`, `SUMIF(...)`) и по порядку строк (`PREV([balance])`, `RUNNING_SUM([amount])`). Значения формул хранятся, поэтому по ним можно фильтровать и считать итоги.
+Formulas live in three places, as in Excel: in a row (`[amount] * [rate]`), over a column (`SUM([amount])`, `SUMIF(...)`) and along row order (`PREV([balance])`, `RUNNING_SUM([amount])`). Formula values are stored, so you can filter by them and compute totals.
 
-## 4. Фазы
+## 4. Phases
 
-Порядок выбран так, чтобы каждая фаза давала пользователю видимый результат и не ломала предыдущие. Объём: S — до дня, M — 2–3 дня, L — неделя.
+The order is chosen so that each phase gives the user a visible result and does not break the previous ones. Size: S — up to a day, M — 2–3 days, L — a week.
 
-### Фаза 1 — Умный разбор файла (П3, П4, П6) · L
+### Phase 1 — Smart file parsing (P3, P4, P6) · L
 
-**1.1 Читалка с метаданными.** `tabularFileReader.ts`:
-- `xlsx.read(buffer, { type: 'array', cellDates: true, cellFormula: true, cellNF: true })`; обход через `decode_range`/`encode_cell` вместо `sheet_to_json`.
-- Новый результат `TabularWorkbook { sheets: TabularSheet[] }`, `TabularSheet { name, rows: TabularCell[][] }`, `TabularCell { text: string; raw: unknown; kind: 'n'|'s'|'d'|'b'|'e'|'empty'; formula?: string; numFmt?: string }`. Старый `string[][]` остаётся как `toTextMatrix(sheet)` для пасты.
-- Выбор вкладки: если вкладок больше одной, первый шаг диалога — список вкладок с числом строк; по умолчанию вкладка с наибольшим числом «табличных» строк.
-- CSV/TSV: как сейчас, но с определением кодировки (`TextDecoder` utf-8 → fallback windows-1251 при обилии U+FFFD).
+**1.1 A reader with metadata.** `tabularFileReader.ts`:
+- `xlsx.read(buffer, { type: 'array', cellDates: true, cellFormula: true, cellNF: true })`; traversal via `decode_range`/`encode_cell` instead of `sheet_to_json`.
+- New result `TabularWorkbook { sheets: TabularSheet[] }`, `TabularSheet { name, rows: TabularCell[][] }`, `TabularCell { text: string; raw: unknown; kind: 'n'|'s'|'d'|'b'|'e'|'empty'; formula?: string; numFmt?: string }`. The old `string[][]` remains as `toTextMatrix(sheet)` for paste.
+- Sheet selection: if there is more than one sheet, the first dialog step is a list of sheets with row counts; by default the sheet with the largest number of "tabular" rows.
+- CSV/TSV: as now, but with encoding detection (`TextDecoder` utf-8 → fallback to windows-1251 when U+FFFD is abundant).
 
-**1.2 Заголовок.** `detectHeaderRow` сканирует первые 40 строк (как `BaseTabularParser.findHeaderRow`), выбирает строку с максимумом текстовых ячеек, за которой идут преимущественно числа/даты; титульные строки выше отбрасываются. Тест: файл с заголовком «Отчёт за сентябрь» в A1 и шапкой в строке 3.
+**1.2 Header.** `detectHeaderRow` scans the first 40 rows (like `BaseTabularParser.findHeaderRow`), picks the row with the most text cells that is followed mostly by numbers/dates; title rows above it are dropped. Test: a file with the title "Report for September" in A1 and the header in row 3.
 
-**1.3 Классификация строк.** Новый `utils/importRows.ts`: `classifyRows(sheet, headerIndex) → RowKind[]` со значениями `data | total | blank | note`:
-- `total`, если первая непустая текстовая ячейка ∈ стоп-словам (`итого, всего, total, subtotal, grand total, sum, balance, остаток, оборот, celkem, summe, totaal`) и остальные ячейки числовые или пустые; **или** строка содержит формулы-агрегаты (`SUM/AVERAGE/COUNT` по диапазону, накрывающему блок данных выше).
-- Всё после первой `total`-строки без даты/сумм → `note`.
-- В предпросмотре чип «Строка «Итого» найдена и исключена» с действием «Сделать итогами таблицы» (см. 1.5).
+**1.3 Row classification.** New `utils/importRows.ts`: `classifyRows(sheet, headerIndex) → RowKind[]` with the values `data | total | blank | note`:
+- `total` if the first non-empty text cell ∈ the stop words (`итого, всего, total, subtotal, grand total, sum, balance, остаток, оборот, celkem, summe, totaal`) and the remaining cells are numeric or empty; **or** the row contains aggregate formulas (`SUM/AVERAGE/COUNT` over a range covering the data block above).
+- Everything after the first `total` row without a date/amounts → `note`.
+- In the preview, a chip "Total row found and excluded" with the action "Make it table totals" (see 1.5).
 
-**1.4 Инференс типов.** `utils/importTypes.ts`: `inferColumnType(cells, header) → { type, config, confidence }`:
-- `date`: ≥60 % ячеек парсятся (ISO, D.M.Y, M/D/Y, серийные Excel `[15000, 80000]`, `kind:'d'`).
-- `currency`: ≥60 % числовые и (символ/код валюты в ячейках, или `numFmt` с символом, или заголовок из алиасов суммы); `config.currency` — код по большинству, `precision` — по максимуму дробных знаков (0–6).
-- `number` с `format:'percent'`: ≥60 % ячеек с `%` или `numFmt` содержит `%`; значение сохраняется как число процентов (12 для «12%»), как и в существующем формате колонки.
-- `number`: остальное числовое.
-- `boolean`: ru/en списки да/нет/✓/✗ (расширить `PAID_POSITIVE/NEGATIVE`).
-- `select`: ≥10 строк, ≤12 различных значений, каждое ≤40 символов, доля различных ≤0.5; `config.options` с цветами из палитры по кругу.
-- иначе `text`.
-- Парсинг чисел: перенести семантику `normalizeNumberAdvanced` (NBSP, `(100)`→−100, `100-`, «последний разделитель — десятичный») в `pasteParser.parseNumberCell`, снимать символы валют и `%` с захватом. Один набор фикстур гоняется и в vitest, и в jest (копия файла `tabular-number-fixtures.json` в обоих проектах; общий пакет не заводим, см. §7).
+**1.4 Type inference.** `utils/importTypes.ts`: `inferColumnType(cells, header) → { type, config, confidence }`:
+- `date`: ≥60 % of cells parse (ISO, D.M.Y, M/D/Y, Excel serials `[15000, 80000]`, `kind:'d'`).
+- `currency`: ≥60 % numeric and (a currency symbol/code in the cells, or a `numFmt` with a symbol, or a header from the amount aliases); `config.currency` — the majority code, `precision` — from the maximum number of decimal places (0–6).
+- `number` with `format:'percent'`: ≥60 % of cells with `%` or `numFmt` contains `%`; the value is stored as the percent number (12 for "12%"), as in the existing column format.
+- `number`: everything else numeric.
+- `boolean`: ru/en lists of да/нет (yes/no)/✓/✗ (extend `PAID_POSITIVE/NEGATIVE`).
+- `select`: ≥10 rows, ≤12 distinct values, each ≤40 characters, share of distinct values ≤0.5; `config.options` with colors cycled from the palette.
+- otherwise `text`.
+- Number parsing: move the semantics of `normalizeNumberAdvanced` (NBSP, `(100)`→−100, `100-`, "the last separator is the decimal one") into `pasteParser.parseNumberCell`, strip currency symbols and `%` and capture them. One set of fixtures is run in both vitest and jest (a copy of the file `tabular-number-fixtures.json` in both projects; we do not create a shared package, see §7).
 
-**1.5 Создание колонок с конфигом.** `usePasteImport.createNewColumns` шлёт `{ title, type, config }`; для итогов вызывает `PATCH :id/view-settings/columns` с `aggregate` по колонкам, у которых в total-строке была формула (SUM→sum, AVERAGE→avg, MIN/MAX/COUNT соответственно). В `ImportPreviewDialog` для каждой колонки появляется селект типа с инференсом по умолчанию и мини-панель конфига (валюта / процент / варианты select).
+**1.5 Creating columns with a config.** `usePasteImport.createNewColumns` sends `{ title, type, config }`; for totals it calls `PATCH :id/view-settings/columns` with `aggregate` for the columns that had a formula in the total row (SUM→sum, AVERAGE→avg, MIN/MAX/COUNT correspondingly). In `ImportPreviewDialog` each column gets a type select with the inferred default and a mini config panel (currency / percent / select options).
 
-**1.6 Неблокирующий импорт.**
-- Фронт: ошибки не блокируют кнопку; счётчик «N ячеек не распознаны, будут сохранены как текст и подсвечены». Ячейка с ошибкой уходит на сервер как исходная строка.
-- Бэкенд: `BatchCreateCustomTableRowsDto` получает `lenient?: boolean` и `@ArrayMaxSize(1000)`. В lenient-режиме `validateRowsAgainstColumns` не бросает на несоответствии типа, а возвращает `issues: [{ rowNumber, columnKey }]`; сервис пишет строку как есть и ставит стиль ячейки `{ background: <amber fill>, importIssue: true }` в `custom_table_cell_styles`. Ответ: `{ created, rows, issues }`.
-- Фронт после вставки: тост «Добавлено N строк, M ячеек требуют внимания» с кнопкой «Показать» — фильтр-чип в тулбаре по `importIssue` (клиентский список из ответа; после перезагрузки страницы подсветка остаётся через стили).
-- Чанки по 500 строк с прогрессом; undo удаляет все чанки и созданные колонки (сейчас колонки не откатываются).
+**1.6 Non-blocking import.**
+- Frontend: errors do not block the button; a counter "N cells were not recognized, they will be saved as text and highlighted". A cell with an error goes to the server as the original string.
+- Backend: `BatchCreateCustomTableRowsDto` gets `lenient?: boolean` and `@ArrayMaxSize(1000)`. In lenient mode `validateRowsAgainstColumns` does not throw on a type mismatch but returns `issues: [{ rowNumber, columnKey }]`; the service writes the row as is and sets the cell style `{ background: <amber fill>, importIssue: true }` in `custom_table_cell_styles`. Response: `{ created, rows, issues }`.
+- Frontend after insert: a toast "Added N rows, M cells need attention" with a "Show" button — a filter chip in the toolbar by `importIssue` (a client-side list from the response; after a page reload the highlighting remains via the styles).
+- Chunks of 500 rows with progress; undo deletes all chunks and the created columns (currently columns are not rolled back).
 
-**Тесты фазы 1.** vitest: `importRows.test.ts` (итоговая строка по слову и по формуле, заметки после итога), `importTypes.test.ts` (каждый тип, порог 60 %, select-порог), `pasteParser.test.ts` (фикстуры чисел), `tabularFileReader.test.ts` (несколько вкладок, `formula`/`numFmt` в ячейках). jest: `custom-tables-validation.service.spec.ts` (lenient + issues + стили). Ручная проверка: xlsx с титулом, шапкой в третьей строке, колонкой «%», суммами «1 234,50 ₸», строкой «Итого» и вкладкой «Справочник».
+**Phase 1 tests.** vitest: `importRows.test.ts` (total row by word and by formula, notes after the total), `importTypes.test.ts` (each type, the 60 % threshold, the select threshold), `pasteParser.test.ts` (number fixtures), `tabularFileReader.test.ts` (multiple sheets, `formula`/`numFmt` in cells). jest: `custom-tables-validation.service.spec.ts` (lenient + issues + styles). Manual check: an xlsx with a title, the header in the third row, a "%" column, amounts "1 234,50 ₸", a "Total" row and a "Reference" sheet.
 
-### Фаза 2 — Движок формул v2 (П1, основа для П2) · M
+### Phase 2 — Formula engine v2 (P1, groundwork for P2) · M
 
-Файл `helpers/formula-evaluator.ts` переписывается в рекурсивный спуск (проще расширять, чем сортировочную станцию), остаётся без `eval`.
+The file `helpers/formula-evaluator.ts` is rewritten as recursive descent (easier to extend than shunting-yard), still without `eval`.
 
-**Грамматика.** Литералы: числа с дробной частью, `5%` (=0.05), строки в двойных кавычках, `TRUE/FALSE`. Ссылки: `[key]` и `[Заголовок]` (при сохранении заголовок резолвится в ключ, хранится всегда ключ; редактор показывает заголовки). Операторы по убыванию приоритета: унарный `-`, `^`, `* /`, `+ -`, `&` (конкатенация), сравнения `= <> < <= > >=`. Функции (регистронезависимо): `SUM, AVERAGE|AVG, MIN, MAX, COUNT, COUNTA, ROUND, ROUNDUP, ROUNDDOWN, ABS, IF, IFS, AND, OR, NOT, IFERROR, ISBLANK, CONCAT, LEN, LEFT, RIGHT, UPPER, LOWER, TRIM, YEAR, MONTH, DAY, TODAY, DAYS, EOMONTH`. Значения: `number | string | boolean | date | null`.
+**Grammar.** Literals: numbers with a fractional part, `5%` (=0.05), strings in double quotes, `TRUE/FALSE`. References: `[key]` and `[Title]` (on save the title is resolved to the key, the key is always stored; the editor shows titles). Operators in descending precedence: unary `-`, `^`, `* /`, `+ -`, `&` (concatenation), comparisons `= <> < <= > >=`. Functions (case-insensitive): `SUM, AVERAGE|AVG, MIN, MAX, COUNT, COUNTA, ROUND, ROUNDUP, ROUNDDOWN, ABS, IF, IFS, AND, OR, NOT, IFERROR, ISBLANK, CONCAT, LEN, LEFT, RIGHT, UPPER, LOWER, TRIM, YEAR, MONTH, DAY, TODAY, DAYS, EOMONTH`. Values: `number | string | boolean | date | null`.
 
-**Семантика.** Пустая ячейка в арифметике — 0, в `COUNT` не считается, в `ISBLANK` — истина. Ошибка типа или деление на ноль → `null` (как сейчас), но `evaluateFormula` возвращает `{ value, error?: code }`, чтобы ячейка могла показать причину в подсказке. Колонка получает `config.resultType: 'number'|'text'|'boolean'|'date'`, выводится при валидации из типов операндов; `formatCell` рендерит не только числа.
+**Semantics.** An empty cell is 0 in arithmetic, is not counted by `COUNT`, and is true for `ISBLANK`. A type error or division by zero → `null` (as now), but `evaluateFormula` returns `{ value, error?: code }`, so that the cell can show the reason in a tooltip. A column gets `config.resultType: 'number'|'text'|'boolean'|'date'`, inferred during validation from the operand types; `formatCell` renders more than just numbers.
 
-**Формула на формулу.** `validateFormulaConfig` перестаёт исключать формульные колонки из `knownKeys`; строится граф зависимостей, цикл → `COLUMN_FORMULA_CYCLE`. `applyFormulaColumns` считает в топологическом порядке.
+**Formula on formula.** `validateFormulaConfig` stops excluding formula columns from `knownKeys`; a dependency graph is built, a cycle → `COLUMN_FORMULA_CYCLE`. `applyFormulaColumns` computes in topological order.
 
-**Редактор.** `ColumnDialog`: поле формулы с автодополнением `[` → список колонок по заголовкам, `(` → подсказка сигнатуры функции; проверка на клиенте тем же парсером (вынести грамматику в `frontend/app/(main)/custom-tables/[id]/utils/formula/` копией с общими фикстурами, см. §7) и живой пример на первой строке.
+**Editor.** `ColumnDialog`: a formula field with autocomplete `[` → a list of columns by title, `(` → a function signature hint; client-side validation with the same parser (move the grammar into `frontend/app/(main)/custom-tables/[id]/utils/formula/` as a copy with shared fixtures, see §7) and a live example on the first row.
 
-**Тесты.** jest `formula-evaluator.spec.ts`: каждая функция, приоритеты, унарный минус, проценты, строки, сравнения, `IF` с вложением, ошибки арности, цикл; vitest — те же фикстуры через клиентский парсер.
+**Tests.** jest `formula-evaluator.spec.ts`: every function, precedence, unary minus, percentages, strings, comparisons, nested `IF`, arity errors, cycle; vitest — the same fixtures through the client parser.
 
-### Фаза 3 — Итоги, проценты от итога, нарастающие (П2, П3) · L
+### Phase 3 — Totals, percent of total, running totals (P2, P3) · L
 
-**3.1 Хранение значений формул.** Миграция: `custom_table_rows.computed jsonb NOT NULL DEFAULT '{}'`. Сервис `FormulaRecalcService` (новый файл в `custom-tables/`): `recalcTable(tableId, { columns?: keys })` считает все формульные колонки для всех строк в порядке `rowNumber, id`, пишет `computed` пачками по 500 в транзакции, бампает кеш строк. Триггеры: `createRow`, `updateRow`, `batchCreateRows`, `removeRow`, `addColumn/updateColumn/deleteColumn` формульной или зависимой колонки, `refreshFromSource`, `syncFromDataEntry`, `convertToStatement`. Синхронно до 5 000 строк, дальше — BullMQ-задача с флагом `table.viewSettings.recalcPending` и баннером «Пересчёт…» на странице. `applyFormulaColumns` на чтении заменяется на подмешивание `computed` в `data` (одна точка: `loadRowsWithComputed`). Фильтры, сортировка, `aggregateRows`, `groupRows`, экспорт и `convertToStatement` начинают видеть формульные колонки (`buildRowsQuery` — `COALESCE(r.data->key, r.computed->key)`).
+**3.1 Storing formula values.** Migration: `custom_table_rows.computed jsonb NOT NULL DEFAULT '{}'`. Service `FormulaRecalcService` (a new file in `custom-tables/`): `recalcTable(tableId, { columns?: keys })` computes all formula columns for all rows in `rowNumber, id` order, writes `computed` in batches of 500 inside a transaction, and bumps the row cache. Triggers: `createRow`, `updateRow`, `batchCreateRows`, `removeRow`, `addColumn/updateColumn/deleteColumn` of a formula or dependent column, `refreshFromSource`, `syncFromDataEntry`, `convertToStatement`. Synchronous up to 5,000 rows, beyond that a BullMQ job with the `table.viewSettings.recalcPending` flag and a "Recalculating…" banner on the page. `applyFormulaColumns` on read is replaced by merging `computed` into `data` (a single point: `loadRowsWithComputed`). Filters, sorting, `aggregateRows`, `groupRows`, export and `convertToStatement` start seeing formula columns (`buildRowsQuery` — `COALESCE(r.data->key, r.computed->key)`).
 
-**3.2 Агрегаты по колонке в формулах.** В движке функция с единственным аргументом-ссылкой (`SUM([amount])`, `AVERAGE([amount])`, `MIN/MAX/COUNT`) и условные `SUMIF([amount], [category], "Еда")`, `COUNTIF([category], "Еда")`, `SUMIFS(...)` трактуются как **агрегаты по колонке**. Парсер собирает список нужных агрегатов, `FormulaRecalcService` считает их одним SQL-проходом (расширение `aggregateRows`: `sum/avg/min/max/count` + условные через `FILTER (WHERE ...)`) и передаёт в контекст вычисления. Так `[amount] / SUM([amount])` даёт «процент от итога», `SUMIF` — «сколько ушло на категорию» в каждой строке.
+**3.2 Column aggregates in formulas.** In the engine, a function with a single reference argument (`SUM([amount])`, `AVERAGE([amount])`, `MIN/MAX/COUNT`) and the conditional `SUMIF([amount], [category], "Food")`, `COUNTIF([category], "Food")`, `SUMIFS(...)` are treated as **column aggregates**. The parser collects the list of needed aggregates, `FormulaRecalcService` computes them in one SQL pass (an extension of `aggregateRows`: `sum/avg/min/max/count` + conditional ones via `FILTER (WHERE ...)`) and passes them into the evaluation context. So `[amount] / SUM([amount])` gives "percent of total", and `SUMIF` gives "how much went to the category" in every row.
 
-**3.3 Порядок строк.** Функции `ROW()`, `PREV([key])` (значение из предыдущей по `rowNumber` строки, `null` для первой), `RUNNING_SUM([key])`. Считаются только в `FormulaRecalcService` (у него есть весь порядок). Валидация запрещает `PREV` ссылаться на саму себя через цепочку без базы (`[balance] = PREV([balance]) + [amount]` допустимо: для первой строки `PREV` = 0/null → задаётся `config.seed`).
+**3.3 Row order.** Functions `ROW()`, `PREV([key])` (the value from the previous row by `rowNumber`, `null` for the first one), `RUNNING_SUM([key])`. They are computed only in `FormulaRecalcService` (it has the whole order). Validation forbids `PREV` referring to itself through a chain without a base (`[balance] = PREV([balance]) + [amount]` is allowed: for the first row `PREV` = 0/null → set via `config.seed`).
 
-**3.4 Итоговые строки и сводные формулы.** Расширение `viewSettings`:
-- `totals: Record<columnKey, AggregateFn>` — существующие агрегаты футера (переименование поля не требуется, это `columns[key].aggregate`; оставить как есть).
-- `summaries: Array<{ id, title, expression }>` — формулы над агрегатами (`SUM([income]) - SUM([expense])`, `SUM([expense]) / SUM([income])`), считаются тем же движком в «контексте таблицы», выводятся под футером как строка «Сводка». DTO `UpdateCustomTableSummariesDto`, эндпоинт `PATCH :id/view-settings/summaries`, лимит 20. UI: кнопка «+ сводка» в футере, тот же редактор формул.
-- Экспорт xlsx: футер-итоги и сводки пишутся как настоящие формулы Excel (`SUM(B2:B101)`), чтобы файл оставался живым после выгрузки.
+**3.4 Total rows and summary formulas.** Extending `viewSettings`:
+- `totals: Record<columnKey, AggregateFn>` — the existing footer aggregates (no field rename needed, this is `columns[key].aggregate`; leave as is).
+- `summaries: Array<{ id, title, expression }>` — formulas over aggregates (`SUM([income]) - SUM([expense])`, `SUM([expense]) / SUM([income])`), computed by the same engine in "table context", displayed below the footer as a "Summary" row. DTO `UpdateCustomTableSummariesDto`, endpoint `PATCH :id/view-settings/summaries`, limit 20. UI: a "+ summary" button in the footer, the same formula editor.
+- xlsx export: footer totals and summaries are written as real Excel formulas (`SUM(B2:B101)`), so the file stays alive after export.
 
-**Тесты.** jest: `formula-recalc.service.spec.ts` (порядок, `PREV`, `RUNNING_SUM`, агрегаты, `SUMIF`, пересчёт после удаления строки, лимит синхронности), `custom-tables-aggregate` (фильтрация по формульной колонке). e2e (первый для custom tables, Testcontainers как в других модулях): создать таблицу, три формульные колонки, вставить 1 200 строк, проверить `computed`, фильтр по формуле, экспорт с формулами. UI: страница таблицы с колонкой `% от итога` и сводкой.
+**Tests.** jest: `formula-recalc.service.spec.ts` (order, `PREV`, `RUNNING_SUM`, aggregates, `SUMIF`, recalculation after a row is deleted, the synchronous limit), `custom-tables-aggregate` (filtering by a formula column). e2e (the first one for custom tables, Testcontainers as in other modules): create a table, three formula columns, insert 1,200 rows, check `computed`, filter by a formula, export with formulas. UI: a table page with a `% of total` column and a summary.
 
-### Фаза 4 — Перенос формул из Excel (П1) · L
+### Phase 4 — Transferring formulas from Excel (P1) · L
 
-**4.1 Транслятор.** `frontend/app/(main)/custom-tables/[id]/utils/formula/excelTranslator.ts` (без сторонних библиотек: собственный парсер A1-формул того же класса, что движок): вход — формула ячейки, координата ячейки, границы блока данных (строки `data` из 1.3), карта «буква колонки → индекс исходной колонки → ключ/заголовок целевой колонки»; выход — `{ expression, kind: 'row'|'summary'|'unsupported', reason? }`.
+**4.1 Translator.** `frontend/app/(main)/custom-tables/[id]/utils/formula/excelTranslator.ts` (no third-party libraries: our own parser of A1 formulas of the same class as the engine): input — the cell formula, the cell coordinate, the bounds of the data block (the `data` rows from 1.3), a map "column letter → source column index → key/title of the target column"; output — `{ expression, kind: 'row'|'summary'|'unsupported', reason? }`.
 
-Правила:
-- Ссылка на ту же строку → `[Заголовок]`.
-- Ссылка на строку выше на одну (относительная) → `PREV([Заголовок])`; на две и более → unsupported.
-- Диапазон одной колонки, накрывающий блок данных (`B2:B100`, `B:B`, `B$2:B$100`) внутри `SUM/AVERAGE/MIN/MAX/COUNT/SUMIF/COUNTIF` → агрегат по колонке.
-- Абсолютная ссылка на ячейку итоговой строки (`B$101`, где 101 — `total`) → `SUM([Заголовок])` (по формуле в той ячейке, если это агрегат).
-- Функции по белому списку фазы 2; `VLOOKUP/INDEX/MATCH/XLOOKUP` → unsupported с советом «сделайте колонку select или relation»; ссылки на другие листы и именованные диапазоны → unsupported.
-- Формула на ячейке итоговой строки → предложение в `summaries` (3.4).
+Rules:
+- A reference to the same row → `[Title]`.
+- A reference to one row above (relative) → `PREV([Title])`; two or more → unsupported.
+- A single-column range covering the data block (`B2:B100`, `B:B`, `B$2:B$100`) inside `SUM/AVERAGE/MIN/MAX/COUNT/SUMIF/COUNTIF` → column aggregate.
+- An absolute reference to a cell of the total row (`B$101`, where 101 is `total`) → `SUM([Title])` (based on the formula in that cell, if it is an aggregate).
+- Functions from the phase 2 allowlist; `VLOOKUP/INDEX/MATCH/XLOOKUP` → unsupported with the advice "make the column a select or relation"; references to other sheets and named ranges → unsupported.
+- A formula on a cell of the total row → a suggestion in `summaries` (3.4).
 
-**4.2 Колонка становится формульной**, если ≥80 % её `data`-ячеек содержат формулы одной «формы» (формула в относительной записи R1C1 совпадает). Ячейки без формулы в такой колонке перезаписываются вычислением; в предпросмотре предупреждение «3 значения были введены вручную и будут пересчитаны». Если форм несколько или поддержки нет — импортируются значения, колонка получает `config.importedFormula: { excel: '=VLOOKUP(...)', reason }`, в заголовке значок с подсказкой (позже пользователь может вписать формулу сам).
+**4.2 A column becomes a formula column** if ≥80 % of its `data` cells contain formulas of one "shape" (the formula in relative R1C1 notation matches). Cells without a formula in such a column are overwritten by the computation; the preview warns "3 values were entered by hand and will be recalculated". If there are several shapes or no support, the values are imported and the column gets `config.importedFormula: { excel: '=VLOOKUP(...)', reason }`, with an icon and tooltip in the header (the user can enter a formula themselves later).
 
-**4.3 Предпросмотр.** Чип на колонке: тип, «ƒ формула» с переведённым выражением и оригиналом в тултипе, «⚠ не перенесено». В сводке диалога: «Перенесено формул: 4 из 5».
+**4.3 Preview.** A chip on the column: type, "ƒ formula" with the translated expression and the original in a tooltip, "⚠ not transferred". In the dialog summary: "Formulas transferred: 4 of 5".
 
-**Тесты.** vitest `excelTranslator.test.ts`: та же строка, `PREV`, диапазон-агрегат, абсолютная ссылка на итог, проценты (`B2/B$20`), `IF/ROUND`, `VLOOKUP` → unsupported, другой лист → unsupported, форма колонки 80/20. Файлы-фикстуры: «семейный бюджет» (доход, расход, остаток нарастающим, % от дохода, строка Итого), «подписки» (стоимость в год = месяц × 12).
+**Tests.** vitest `excelTranslator.test.ts`: same row, `PREV`, range aggregate, absolute reference to a total, percentages (`B2/B$20`), `IF/ROUND`, `VLOOKUP` → unsupported, another sheet → unsupported, column shape 80/20. Fixture files: "family budget" (income, expense, running balance, % of income, Total row), "subscriptions" (cost per year = month × 12).
 
-### Фаза 5 — Разнести по сущностям (П4, П5) · L
+### Phase 5 — Distributing across entities (P4, P5) · L
 
-**5.1 Модуль `backend/src/modules/imports/`.**
-- `import-suggest.service.ts`, `POST /imports/suggest` `{ headers: string[], samples: string[][] (≤5×30), sheetName? }` → `{ target: 'table'|'transactions'|'payables'|'subscriptions'|'invoices'|'budgets', confidence: 0..1, columns: [{ index, role: string|null, type, config? }], reasons: string[] }`. Сначала детерминированно: алиасы заголовков по целям (расширение `PASTE_FIELD_ALIASES` и `BaseTabularParser.mapColumns` в общий словарь `imports/target-aliases.ts`) + профиль типов (например «есть дата + сумма + контрагент, нет периодичности» → транзакции; «есть периодичность/следующее списание» → подписки; «срок оплаты + статус + поставщик» → payables; «лимит + категория + период» → бюджеты; «номер + клиент + позиции/итог» → инвойсы). Если уверенность < 0.7 и AI доступен — уточнение через `generateJsonContent` (новый `AiImportMapperHelper extends BaseAiHelper`, конфиг через `getAiSettingsForWorkspaceId`, семплы через `redactSensitive`, ответ — тот же JSON-контракт, принимается только если `role` из белого списка). Попутно чинится `AiColumnFiller`: `configureAiClient(await getAiSettingsForWorkspaceId(workspaceId))`.
-- `entity-import.service.ts`, `POST /imports/entities` `{ target, rows: Array<Record<role, value>>, options: { createMissingCategories: boolean, createMissingClients: boolean, onDuplicate: 'skip'|'update' } }` → `{ batchId, created, updated, skipped, failed: [{ index, code, message }] }`. Один адаптер на цель в `imports/targets/*.target.ts` (`fields` с обязательностью, `normalize(row)`, `findExisting(row)`, `create(row)`, `update(existing,row)`), транзакция на пачку по 200, ошибки строк не прерывают пачку.
-- Дедупликация: transactions — ключ manual-expense (`date:merchant:amount:currency`) через `StatementsService.createManualExpense` (пакетно: один статмент-файл на импорт, а не по одному на строку — добавить `createManualExpenses(rows)`); payables — `(vendor, amount, dueDate)`; subscriptions — уникальность `(vendorName, frequency)` уже в БД → `update`/`skip`; budgets — `(categoryId, periodType, goalId)` → `update limit`/`skip`; invoices — `invoiceNumber`, клиент по нормализованному имени (`ClientsService.findOrCreateByName`), позиции: если в файле одна сумма — одна позиция «Импорт».
-- Категории: `CategoriesService.findByNameLoose(workspaceId, name, type)` — вынести токенизированное сравнение из `ClassificationService` в общий helper; нет совпадения → создать (если опция) или оставить пустой и прогнать `ClassificationService` для транзакций.
-- Undo: таблица `import_batches (id, workspace_id, user_id, target, created_ids jsonb, updated_snapshot jsonb, created_at)`; `DELETE /imports/entities/:batchId` откатывает созданное и восстанавливает обновлённое; в UI тост с «Отменить» на 10 минут.
+**5.1 Module `backend/src/modules/imports/`.**
+- `import-suggest.service.ts`, `POST /imports/suggest` `{ headers: string[], samples: string[][] (≤5×30), sheetName? }` → `{ target: 'table'|'transactions'|'payables'|'subscriptions'|'invoices'|'budgets', confidence: 0..1, columns: [{ index, role: string|null, type, config? }], reasons: string[] }`. First deterministically: header aliases per target (an extension of `PASTE_FIELD_ALIASES` and `BaseTabularParser.mapColumns` into a shared dictionary `imports/target-aliases.ts`) + type profile (for example "date + amount + counterparty, no periodicity" → transactions; "periodicity/next charge present" → subscriptions; "due date + status + supplier" → payables; "limit + category + period" → budgets; "number + client + line items/total" → invoices). If confidence is < 0.7 and AI is available — refinement via `generateJsonContent` (new `AiImportMapperHelper extends BaseAiHelper`, config via `getAiSettingsForWorkspaceId`, samples through `redactSensitive`, the answer is the same JSON contract, accepted only if `role` is from the allowlist). `AiColumnFiller` is fixed along the way: `configureAiClient(await getAiSettingsForWorkspaceId(workspaceId))`.
+- `entity-import.service.ts`, `POST /imports/entities` `{ target, rows: Array<Record<role, value>>, options: { createMissingCategories: boolean, createMissingClients: boolean, onDuplicate: 'skip'|'update' } }` → `{ batchId, created, updated, skipped, failed: [{ index, code, message }] }`. One adapter per target in `imports/targets/*.target.ts` (`fields` with required flags, `normalize(row)`, `findExisting(row)`, `create(row)`, `update(existing,row)`), a transaction per batch of 200, row errors do not abort the batch.
+- Deduplication: transactions — the manual-expense key (`date:merchant:amount:currency`) via `StatementsService.createManualExpense` (in batch: one statement file per import, not one per row — add `createManualExpenses(rows)`); payables — `(vendor, amount, dueDate)`; subscriptions — `(vendorName, frequency)` uniqueness is already in the DB → `update`/`skip`; budgets — `(categoryId, periodType, goalId)` → `update limit`/`skip`; invoices — `invoiceNumber`, the client by normalized name (`ClientsService.findOrCreateByName`), line items: if the file has a single amount — a single line item "Import".
+- Categories: `CategoriesService.findByNameLoose(workspaceId, name, type)` — extract the tokenized comparison from `ClassificationService` into a shared helper; no match → create (if the option is set) or leave empty and run `ClassificationService` for transactions.
+- Undo: table `import_batches (id, workspace_id, user_id, target, created_ids jsonb, updated_snapshot jsonb, created_at)`; `DELETE /imports/entities/:batchId` rolls back what was created and restores what was updated; in the UI a toast with "Undo" for 10 minutes.
 
-**5.2 Связь с таблицами.** После импорта в сущности диалог предлагает «Открыть как таблицу»: создаёт таблицу через `POST /custom-tables/from-source` с фильтром на созданные записи (для транзакций — `statementIds` импортного статмента; для остальных — `ids` в фильтрах адаптера, новое поле `SourceFilters.ids`). Так файл, разнесённый по приложению, остаётся доступным как обновляемая таблица.
+**5.2 Link to tables.** After an import into entities the dialog offers "Open as table": it creates a table via `POST /custom-tables/from-source` with a filter on the created records (for transactions — the `statementIds` of the import statement; for the rest — `ids` in the adapter filters, a new field `SourceFilters.ids`). This way a file distributed across the app remains available as a refreshable table.
 
-**5.3 UI.** После чтения файла и перед предпросмотром — карточка «Похоже, это Подписки (92 %)» с выбором цели; для сущностей предпросмотр маппит колонки на поля цели (обязательные помечены), показывает «будет создано / обновлено / пропущено» по dry-run (`POST /imports/entities?dryRun=1`). Точка входа не только в custom tables: кнопка «Импорт из файла» на страницах подписок, payables, бюджетов, инвойсов и в выписках (один общий `ImportWizard` в `frontend/app/components/import/`).
+**5.3 UI.** After the file is read and before the preview — a card "This looks like Subscriptions (92 %)" with a target choice; for entities the preview maps columns to the target's fields (required ones are marked) and shows "will be created / updated / skipped" from a dry run (`POST /imports/entities?dryRun=1`). The entry point is not only in custom tables: an "Import from file" button on the subscriptions, payables, budgets, invoices pages and in statements (one shared `ImportWizard` in `frontend/app/components/import/`).
 
-**Тесты.** jest: `import-suggest.service.spec.ts` (детерминированные профили, AI недоступен → эвристика, отклонение неизвестных ролей), по спеку на адаптер (обязательные поля, дедуп, частичный провал), `entity-import.service.spec.ts` (транзакция, отчёт, undo). e2e: импорт CSV подписок с дублем и неизвестной категорией → 1 создана, 1 обновлена, категория создана, undo возвращает состояние.
+**Tests.** jest: `import-suggest.service.spec.ts` (deterministic profiles, AI unavailable → heuristics, rejection of unknown roles), a spec per adapter (required fields, dedup, partial failure), `entity-import.service.spec.ts` (transaction, report, undo). e2e: import a subscriptions CSV with a duplicate and an unknown category → 1 created, 1 updated, category created, undo restores the state.
 
-## 5. Изменения контрактов и данных
+## 5. Contract and data changes
 
-| Что | Где | Фаза |
+| What | Where | Phase |
 |---|---|---|
-| `BatchCreateCustomTableRowsDto.lenient`, `@ArrayMaxSize(1000)`, ответ `issues` | `dto/batch-create-custom-table-rows.dto.ts`, `batchCreateRows` | 1 |
-| Стиль ячейки `importIssue` | `custom_table_cell_styles` (существует) | 1 |
-| `config.resultType`, формула-на-формулу, коды `COLUMN_FORMULA_CYCLE`, `COLUMN_FORMULA_ARITY` | `formula-evaluator.ts`, `validateFormulaConfig`, `app-error.ts` | 2 |
-| `custom_table_rows.computed jsonb` + миграция; `viewSettings.recalcPending` | `custom-table-row.entity.ts`, `FormulaRecalcService` | 3 |
+| `BatchCreateCustomTableRowsDto.lenient`, `@ArrayMaxSize(1000)`, response `issues` | `dto/batch-create-custom-table-rows.dto.ts`, `batchCreateRows` | 1 |
+| Cell style `importIssue` | `custom_table_cell_styles` (exists) | 1 |
+| `config.resultType`, formula-on-formula, codes `COLUMN_FORMULA_CYCLE`, `COLUMN_FORMULA_ARITY` | `formula-evaluator.ts`, `validateFormulaConfig`, `app-error.ts` | 2 |
+| `custom_table_rows.computed jsonb` + migration; `viewSettings.recalcPending` | `custom-table-row.entity.ts`, `FormulaRecalcService` | 3 |
 | `viewSettings.summaries`, `PATCH :id/view-settings/summaries` | `update-custom-table-view-settings.dto.ts` | 3 |
-| `config.importedFormula` | колонка | 4 |
-| Модуль `imports`, таблица `import_batches`, `SourceFilters.ids` | новое | 5 |
+| `config.importedFormula` | column | 4 |
+| `imports` module, `import_batches` table, `SourceFilters.ids` | new | 5 |
 
-Все миграции — через `npm run migration:*`, добавление колонок с `IF NOT EXISTS`, откат в `down`.
+All migrations go through `npm run migration:*`, columns are added with `IF NOT EXISTS`, rollback in `down`.
 
-## 6. Порядок работ и проверка
+## 6. Order of work and verification
 
-1. Фаза 1 → vitest/jest зелёные, ручной прогон трёх файлов-фикстур через диалог, скриншоты предпросмотра с чипами типов и итоговой строкой.
-2. Фаза 2 → все старые формулы в dev-БД проходят валидацию новым парсером (скрипт `scripts/check-formulas.ts` по всем колонкам `type=formula`), редактор с автодополнением.
-3. Фаза 3 → миграция, `recalcTable` для существующих таблиц однократно при старте (или скрипт), сравнение `computed` с прежним расчётом на чтении, затем удаление `applyFormulaColumns`.
-4. Фаза 4 → фикстуры xlsx с формулами; проверка, что экспорт → импорт нашего же файла даёт ту же таблицу (round-trip).
-5. Фаза 5 → импорт подписок/бюджетов/payables с dev-данными, undo, «Открыть как таблицу» + Refresh.
+1. Phase 1 → vitest/jest green, a manual run of three fixture files through the dialog, screenshots of the preview with type chips and the total row.
+2. Phase 2 → all old formulas in the dev DB pass validation by the new parser (script `scripts/check-formulas.ts` over all `type=formula` columns), the editor with autocomplete.
+3. Phase 3 → migration, `recalcTable` for existing tables once at startup (or a script), comparison of `computed` with the previous on-read calculation, then removal of `applyFormulaColumns`.
+4. Phase 4 → xlsx fixtures with formulas; a check that export → import of our own file gives the same table (round-trip).
+5. Phase 5 → import of subscriptions/budgets/payables with dev data, undo, "Open as table" + Refresh.
 
-Каждая фаза заканчивается `lint:fix` в обоих проектах, `typecheck`, `intlayer build` (новые ключи словаря на 21 локаль; в фазах 1, 4, 5 их около 40, 15 и 60).
+Each phase ends with `lint:fix` in both projects, `typecheck`, `intlayer build` (new dictionary keys for 21 locales; phases 1, 4, 5 have about 40, 15 and 60 of them).
 
-## 7. Решения и допущения
+## 7. Decisions and assumptions
 
-- **Общий пакет не заводим.** Парсер чисел и грамматика формул нужны и на клиенте (мгновенный предпросмотр, валидация в редакторе), и на сервере (истина). Вместо первого monorepo-пакета — две реализации с одним набором JSON-фикстур, прогоняемых в обоих тестраннерах. Если расхождения начнут кусаться, выделение пакета делается отдельной задачей.
-- **Значения формул хранить.** Это единственный способ дать фильтры/сортировку/итоги по формулам и `PREV`/`RUNNING_SUM`; цена — пересчёт при записи, ограниченный 5 000 строками синхронно.
-- **Ссылки на строки не по номеру.** Excel-стиль `B7` из произвольной строки не переносится (кроме «предыдущая строка» и «ячейка итога»): таблица сортируется и фильтруется, номера строк не смысл. Это осознанное расхождение с Excel, в предпросмотре объясняется.
-- **`VLOOKUP` и кросс-листовые ссылки** — вне охвата; вместо них предлагаются select/relation. Формулы сохраняются в `config.importedFormula`, чтобы ничего не потерялось.
-- **Сущности создаются только через сервисы** (не через репозитории напрямую), чтобы сработали аудит, леджер и классификация.
-- **AI только уточняет**, никогда не единственный источник маппинга; без настроенной модели всё работает на эвристиках.
-- Транзакции из файла идут как «manual expense» одним импортным статментом на файл (сейчас `createManualExpense` делает по статменту на строку — это расширяется, не заменяется).
+- **No shared package.** The number parser and the formula grammar are needed both on the client (instant preview, validation in the editor) and on the server (the truth). Instead of a first monorepo package — two implementations with one set of JSON fixtures run in both test runners. If divergence starts to bite, extracting a package is done as a separate task.
+- **Store formula values.** It is the only way to provide filters/sorting/totals over formulas and `PREV`/`RUNNING_SUM`; the price is recalculation on write, capped at 5,000 rows synchronously.
+- **No row references by number.** An Excel-style `B7` from an arbitrary row is not transferred (except "previous row" and "total cell"): the table is sorted and filtered, so row numbers carry no meaning. This is a deliberate divergence from Excel and is explained in the preview.
+- **`VLOOKUP` and cross-sheet references** — out of scope; select/relation are suggested instead. The formulas are saved in `config.importedFormula`, so that nothing is lost.
+- **Entities are created only through services** (not through repositories directly), so that audit, ledger and classification kick in.
+- **AI only refines**, it is never the sole source of the mapping; without a configured model everything works on heuristics.
+- Transactions from a file go in as "manual expense" in one import statement per file (currently `createManualExpense` creates a statement per row — this is extended, not replaced).
 
-## 8. Вне охвата
+## 8. Out of scope
 
-Двусторонняя синхронизация с файлом; именованные диапазоны; сводные таблицы; макросы; массивные формулы; ссылки между таблицами приложения в формулах (есть `relation`, но не в выражениях).
+Two-way sync with the file; named ranges; pivot tables; macros; array formulas; references between app tables in formulas (there is `relation`, but not in expressions).
