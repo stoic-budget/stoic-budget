@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -57,4 +58,32 @@ test('scans scoped and nested packages and skips private ones', t => {
     '@acme/scoped@2.0.0': 'ISC',
     'deep@3.0.0': 'GPL-3.0-only',
   });
+});
+
+/** Runs the check on a throwaway repository whose root tree holds `manifest`. */
+const run = (t, manifest, CI = '') => {
+  // the script runs only when its own path matches argv, which a symlinked tmpdir breaks
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'licenses-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'scripts'));
+  const script = path.join(root, 'scripts', 'check-licenses.mjs');
+  copyFileSync(new URL('./check-licenses.mjs', import.meta.url), script);
+  mkdirSync(path.join(root, 'node_modules'));
+  if (manifest) {
+    mkdirSync(path.join(root, 'node_modules', 'acme'));
+    writeFileSync(path.join(root, 'node_modules', 'acme', 'package.json'), manifest);
+  }
+  return spawnSync(process.execPath, [script], { env: { ...process.env, CI } });
+};
+const acme = license => JSON.stringify({ name: 'acme', version: '1.0.0', license });
+
+test('exits 1 on a refused license and, in CI, on an empty tree', t => {
+  assert.equal(run(t, acme('GPL-3.0-only')).status, 1);
+  const empty = run(t, null, 'true');
+  assert.equal(empty.status, 1);
+  // the other trees are missing here, so look for the root's own line
+  assert.match(String(empty.stderr), /^  \.: /m);
+  assert.equal(run(t, null).status, 0);
+  assert.equal(run(t, acme('MIT')).status, 0);
+  assert.equal(run(t, `\uFEFF${acme('MIT')}`).status, 0);
 });

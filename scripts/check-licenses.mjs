@@ -111,7 +111,8 @@ export function scan(start) {
       const real = realpathSync(dir);
       if (seen.has(real)) continue;
       seen.add(real);
-      const info = JSON.parse(readFileSync(manifest, 'utf8'));
+      // some publishers save package.json with a byte order mark
+      const info = JSON.parse(readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''));
       if (!info.private) packages.set(`${info.name}@${info.version}`, licenseOf(info));
       walk(path.join(dir, 'node_modules'));
     }
@@ -124,13 +125,15 @@ function main() {
   const problems = [];
   for (const tree of TREES) {
     const start = path.join(ROOT, tree);
-    if (!existsSync(path.join(start, 'node_modules'))) {
-      // CI installs every tree; a local push may not have the website installed.
-      if (process.env.CI) problems.push(`${tree}: node_modules is missing`);
+    const packages = scan(start);
+    if (packages.size === 0) {
+      // CI installs every tree. A local push may not have the website installed, and the
+      // Docker dev stack leaves an empty node_modules on the host for each of its volumes.
+      if (process.env.CI) problems.push(`${tree}: node_modules holds no packages`);
       else console.warn(`licenses: skipped ${tree} (not installed)`);
       continue;
     }
-    for (const [name, license] of scan(start)) {
+    for (const [name, license] of packages) {
       if (!isAllowed(license)) problems.push(`${tree}: ${name} (${license})`);
     }
   }
