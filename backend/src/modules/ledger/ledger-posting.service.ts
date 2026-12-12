@@ -19,6 +19,7 @@ import {
 } from '../../entities';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { LedgerAccountsService } from './ledger-accounts.service';
+import { bookedWallet } from './ledger-booked-wallet';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
 import { bookedCurrency, counterpartFallback, factsOf, postingFactsOf } from './ledger-facts';
 import {
@@ -531,10 +532,11 @@ export class LedgerPostingService {
       };
     }
 
-    const currency = await bookedCurrency(this.exchangeRatesService, wallet);
+    const booked = await bookedWallet(this.exchangeRatesService, workspaceId, wallet);
+    const currency = booked.currency;
     const cashAccountId = await this.accountsService.walletCashAccountId(
       workspaceId,
-      { ...wallet, currency },
+      booked,
       currency,
     );
     if (!cashAccountId) {
@@ -542,10 +544,7 @@ export class LedgerPostingService {
     }
     const first = await this.transactionRepository.findOne({
       where: { workspaceId, walletId: wallet.id },
-      select: {
-        id: true,
-        transactionDate: true,
-      },
+      select: { id: true, transactionDate: true },
       order: { transactionDate: 'ASC' },
     });
     const entryDate = toDateOnly(first?.transactionDate ?? wallet.createdAt);
@@ -838,7 +837,8 @@ export class LedgerPostingService {
         select: { id: true, name: true, currency: true },
       });
       if (wallet) {
-        return this.accountsService.walletCashAccountId(tx.workspaceId, wallet, currency);
+        const own = await bookedWallet(this.exchangeRatesService, tx.workspaceId, wallet);
+        return this.accountsService.walletCashAccountId(tx.workspaceId, own, currency);
       }
     }
     if (tx.cryptoWalletId) {

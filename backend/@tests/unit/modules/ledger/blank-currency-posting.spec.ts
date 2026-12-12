@@ -1,3 +1,4 @@
+import { LedgerAccountsService } from '@/modules/ledger/ledger-accounts.service';
 import { LedgerPostingService } from '@/modules/ledger/ledger-posting.service';
 import { LedgerSyncService } from '@/modules/ledger/ledger-sync.service';
 
@@ -122,5 +123,44 @@ describe('ledger base currency suggestion', () => {
 
     const suggestion = query.mock.calls.map(([sql]) => sql).find(sql => sql.includes('GROUP BY'));
     expect(suggestion).toContain(`btrim("currency") <> ''`);
+  });
+});
+
+describe('wallet cash account of a wallet with no currency code (the real accounts service)', () => {
+  const wallet = { id: 'w-1', name: 'Pocket', workspaceId: 'ws-1', currency: ' ' };
+
+  /** The posting service over a real LedgerAccountsService whose one wallet account already exists. */
+  function buildReal() {
+    const { service } = build('');
+    const accountRepository = { findOne: vi.fn(async () => ({ id: 'cash-w1' })) };
+    const accounts = new LedgerAccountsService(accountRepository as never, {} as never, {} as never);
+    vi.spyOn(accounts, 'systemAccountIds').mockResolvedValue({});
+    (service as any).accountsService = accounts;
+    (service as any).walletRepository = { findOne: vi.fn(async () => wallet) };
+    (service as any).transactionRepository = { findOne: vi.fn(async () => null), exists: vi.fn(async () => false), query: vi.fn(async () => []) };
+    return service as any;
+  }
+
+  it('puts the wallet rows and its opening balance on the same cash account', async () => {
+    const service = buildReal();
+    service.reconcileOpening = vi.fn(async () => ({ status: 'posted' }));
+    const row = { workspaceId: 'ws-1', walletId: 'w-1' };
+
+    const rowAccount = await service.cashAccountOf(row, null, WORKSPACE_CURRENCY);
+    const opening = await service.postWalletOpeningBalance(
+      'ws-1',
+      { ...wallet, initialBalance: '50.00', createdAt: new Date('2026-05-02') },
+      BASE,
+      'opening',
+    );
+
+    expect(rowAccount).toBe('cash-w1');
+    expect(opening.cashAccountId).toBe(rowAccount);
+  });
+
+  it('still sends a row in another currency than the wallet to no wallet account', async () => {
+    const service = buildReal();
+
+    expect(await service.cashAccountOf({ workspaceId: 'ws-1', walletId: 'w-1' }, null, 'GBP')).toBeNull();
   });
 });

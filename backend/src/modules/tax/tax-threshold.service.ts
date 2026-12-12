@@ -184,7 +184,7 @@ export class TaxThresholdService {
 
       // A sale with no code is in the workspace currency, not in the jurisdiction's.
       const from = (
-        await ownCurrency(this.exchangeRatesService, workspaceId, sale.currency)
+        await ownCurrency(this.exchangeRatesService, workspaceId, sale.currency, true)
       ).toUpperCase();
       // Never `getRate`: it answers 1 without a rate, and a dollar sale
       // would count as one tenge towards the threshold.

@@ -52,4 +52,33 @@ describe('invoice payment on a bank row with no currency code', () => {
     expect(parts).not.toHaveProperty('noRate');
     expect(dayRate).not.toHaveBeenCalled();
   });
+
+  it('throws when the workspace currency cannot be read, instead of guessing the installation default', async () => {
+    const dayRate = vi.fn(async () => 1.1);
+    setInvoiceDayRate(dayRate);
+    const manager = managerOf('EUR');
+    const workspaceRepo = {
+      find: async () => [],
+      findOne: async () => {
+        throw new Error('db down');
+      },
+    };
+    const failing = {
+      ...manager,
+      getRepository: (entity: { name: string }) =>
+        entity.name === 'Workspace' ? workspaceRepo : manager.getRepository(entity),
+    };
+    const row = {
+      id: 'tx-1',
+      workspaceId: 'ws-1',
+      amount: '12.00',
+      credit: '12.00',
+      currency: ' ',
+      transactionType: 'income',
+      transactionDate: new Date('2026-05-02'),
+    };
+
+    await expect(invoicePartsOf(failing as never, row as never)).rejects.toThrow('db down');
+    expect(dayRate).not.toHaveBeenCalled();
+  });
 });

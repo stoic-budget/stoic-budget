@@ -169,6 +169,7 @@ export async function invoicePartsOf(
       { workspaceCurrency: (id, hard) => loadCurrency(manager.getRepository(Workspace), id, hard) },
       workspaceId,
       row.currency,
+      true,
     )
   ).toUpperCase();
   const sameCurrency = currencies.has(rowCurrency);
