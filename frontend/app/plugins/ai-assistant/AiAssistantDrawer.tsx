@@ -10,6 +10,7 @@ import {
   formatMonthParam,
   parseMonthParam,
 } from '@/app/(main)/dashboard/helpers/dashboard-url-state';
+import ConfirmModal from '@/app/components/ConfirmModal';
 import { useMonthLabel } from '@/app/components/dashboard/use-month-label';
 import {
   DollarSign,
@@ -29,6 +30,7 @@ import { copyText } from '@/app/lib/copy-text';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { tokens } from '@/lib/theme-tokens';
 import { promptTemplates } from './prompt-templates';
+import { useAiDisclosure } from './useAiDisclosure';
 
 const CHATGPT_URL = 'https://chatgpt.com/';
 const MAX_URL_LENGTH = 6000;
@@ -78,6 +80,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
   // Only the dashboard's own month counts: `?month=` means other things on other pages.
   const pickedMonth =
     pathname === DEFAULT_APP_ROUTE ? parseMonthParam(searchParams?.get('month')) : null;
+  const disclosure = useAiDisclosure();
   const month = pickedMonth ? formatMonthParam(pickedMonth) : null;
   const monthLabel = useMonthLabel(pickedMonth ?? new Date(0));
 
@@ -171,8 +174,9 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
 
   const closeDrawer = useCallback(() => {
     setReady(null);
+    disclosure.cancel();
     onClose();
-  }, [onClose]);
+  }, [onClose, disclosure.cancel]);
 
   return (
     <DrawerShell
@@ -215,7 +219,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                 key={card.key}
                 onClick={() => {
                   if (readyPrompt) void handleReadyClick(card.key, readyPrompt);
-                  else if (!isLoading) void handleCardClick(card.key);
+                  else if (!isLoading) disclosure.guard(() => void handleCardClick(card.key));
                 }}
                 sx={{
                   border: '1px solid var(--border-color)',
@@ -283,6 +287,16 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
           })}
         </Box>
       </Box>
+      <ConfirmModal
+        isOpen={disclosure.asking}
+        onClose={disclosure.cancel}
+        onConfirm={disclosure.accept}
+        title={t.disclosure.title.value}
+        message={t.disclosure.message.value}
+        confirmText={t.disclosure.confirm.value}
+        // Above this panel, which the catalogue raises over the dialog layer.
+        zIndex={zIndex && zIndex + 100}
+      />
     </DrawerShell>
   );
 }
