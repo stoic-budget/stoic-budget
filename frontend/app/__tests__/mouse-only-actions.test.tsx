@@ -52,6 +52,7 @@ describe('actions reachable without a mouse', () => {
       name: 'ACME Store',
       rows: [],
       total: -10,
+      totals: [{ currency: '', amount: -10 }],
       unfiled: 0,
       suggested: 0,
       category: null,
