@@ -6,125 +6,76 @@ function createUserRepoMock(users: unknown[]) {
 }
 
 describe('TelegramScheduler.pushInsightDigests', () => {
-  it('pushes only the newly-created warn/critical insights, per connected user', async () => {
+  const row = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    severity: InsightSeverity.WARN,
+    data: { count: 2 },
+    ...extra,
+  });
+  const build = (stored: ReturnType<typeof row>[], users = [{ id: 'user-1', workspaceId: 'ws-1' }]) => {
     const telegramService = {
-      pushInsightDigest: vi.fn(async () => undefined),
-      resolveWorkspaceId: vi.fn(async (u: any) => u.telegramWorkspaceId ?? u.workspaceId ?? null),
-    } as any;
-    const insightsService = {
-      refresh: vi.fn(async () => ({
-        created: 2,
-        updated: 1,
-        total: 3,
-        newInsights: [
-          { id: 'i-1', severity: InsightSeverity.WARN },
-          { id: 'i-2', severity: InsightSeverity.INFO },
-        ],
-      })),
-    } as any;
-    const userRepository = createUserRepoMock([
-      { id: 'user-1', workspaceId: 'workspace-1', telegramChatId: 'chat-1' },
-    ]);
-    const auditService = { createEvent: vi.fn() } as any;
-
+      pushInsightDigest: vi.fn(async (_user: unknown, insights: unknown[]) => insights),
+      resolveWorkspaceId: vi.fn(async (u: any) => u.workspaceId),
+    };
+    const insightsService = { refresh: vi.fn(async () => ({ newInsights: [] })) };
+    const insights = {
+      find: vi.fn(async (_query: any) => stored),
+      update: vi.fn(async (id: string, patch: { data: Record<string, unknown> }) => {
+        Object.assign(stored.find(item => item.id === id) as object, patch);
+      }),
+    };
     const scheduler = new TelegramScheduler(
-      telegramService,
-      insightsService,
-      userRepository,
-      auditService,
+      telegramService as never,
+      insightsService as never,
+      createUserRepoMock(users),
+      {} as never,
+      {} as never,
+      insights as never,
     );
+    return { scheduler, telegramService, insightsService, insights };
+  };
+
+  it('pushes a warning raised before the cron ran, once', async () => {
+    // Created when the Advice page was opened: the cron's own refresh finds nothing new.
+    const { scheduler, telegramService, insights } = build([row('i-1')]);
 
     await scheduler.pushInsightDigests();
+    await scheduler.pushInsightDigests();
 
-    expect(insightsService.refresh).toHaveBeenCalledWith('user-1', 'workspace-1');
     expect(telegramService.pushInsightDigest).toHaveBeenCalledTimes(1);
-    const [, pushedInsights] = telegramService.pushInsightDigest.mock.calls[0];
-    expect(pushedInsights).toEqual([{ id: 'i-1', severity: InsightSeverity.WARN }]);
+    expect(insights.find.mock.calls[0][0].where).toMatchObject({
+      userId: 'user-1',
+      workspaceId: 'ws-1',
+      isDismissed: false,
+    });
+    expect(insights.update).toHaveBeenCalledWith('i-1', {
+      data: { count: 2, telegramSentAt: expect.any(String) },
+    });
   });
 
-  it('skips users with no workspace, since insights are workspace-scoped', async () => {
-    const telegramService = {
-      pushInsightDigest: vi.fn(async () => undefined),
-      resolveWorkspaceId: vi.fn(async (u: any) => u.telegramWorkspaceId ?? u.workspaceId ?? null),
-    } as any;
-    const insightsService = { refresh: vi.fn() } as any;
-    const userRepository = createUserRepoMock([
-      { id: 'user-1', workspaceId: null, telegramChatId: 'chat-1' },
-    ]);
-
-    const scheduler = new TelegramScheduler(
-      telegramService,
-      insightsService,
-      userRepository,
-      { createEvent: vi.fn() } as any,
-    );
+  it('leaves a warning that did not go out for the next run', async () => {
+    const { scheduler, telegramService, insights } = build([row('i-1')]);
+    telegramService.pushInsightDigest.mockResolvedValue([]);
 
     await scheduler.pushInsightDigests();
 
-    expect(insightsService.refresh).not.toHaveBeenCalled();
+    expect(insights.update).not.toHaveBeenCalled();
   });
 
-  it('stays quiet when nothing new crossed the warn/critical bar', async () => {
-    const telegramService = {
-      pushInsightDigest: vi.fn(async () => undefined),
-      resolveWorkspaceId: vi.fn(async (u: any) => u.telegramWorkspaceId ?? u.workspaceId ?? null),
-    } as any;
-    const insightsService = {
-      refresh: vi.fn(async () => ({
-        created: 1,
-        updated: 0,
-        total: 1,
-        newInsights: [{ id: 'i-1', severity: InsightSeverity.INFO }],
-      })),
-    } as any;
-    const userRepository = createUserRepoMock([
-      { id: 'user-1', workspaceId: 'workspace-1', telegramChatId: 'chat-1' },
-    ]);
-
-    const scheduler = new TelegramScheduler(
-      telegramService,
-      insightsService,
-      userRepository,
-      { createEvent: vi.fn() } as any,
+  it('skips users with no workspace, and keeps going after one fails', async () => {
+    const { scheduler, insightsService } = build(
+      [],
+      [
+        { id: 'user-0', workspaceId: null as never },
+        { id: 'user-1', workspaceId: 'ws-1' },
+        { id: 'user-2', workspaceId: 'ws-2' },
+      ],
     );
-
-    await scheduler.pushInsightDigests();
-
-    expect(telegramService.pushInsightDigest).not.toHaveBeenCalled();
-  });
-
-  it('keeps checking other users after one fails', async () => {
-    const telegramService = {
-      pushInsightDigest: vi.fn(async () => undefined),
-      resolveWorkspaceId: vi.fn(async (u: any) => u.telegramWorkspaceId ?? u.workspaceId ?? null),
-    } as any;
-    const insightsService = {
-      refresh: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('boom'))
-        .mockResolvedValueOnce({
-          created: 1,
-          updated: 0,
-          total: 1,
-          newInsights: [{ id: 'i-2', severity: InsightSeverity.CRITICAL }],
-        }),
-    } as any;
-    const userRepository = createUserRepoMock([
-      { id: 'user-1', workspaceId: 'workspace-1', telegramChatId: 'chat-1' },
-      { id: 'user-2', workspaceId: 'workspace-2', telegramChatId: 'chat-2' },
-    ]);
-
-    const scheduler = new TelegramScheduler(
-      telegramService,
-      insightsService,
-      userRepository,
-      { createEvent: vi.fn() } as any,
-    );
+    insightsService.refresh.mockRejectedValueOnce(new Error('boom'));
 
     await scheduler.pushInsightDigests();
 
     expect(insightsService.refresh).toHaveBeenCalledTimes(2);
-    expect(telegramService.pushInsightDigest).toHaveBeenCalledTimes(1);
   });
 });
 

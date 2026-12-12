@@ -78,7 +78,7 @@ describe('StorageService', () => {
         {
           provide: getRepositoryToken(SharedLink),
           useValue: {
-            find: vi.fn(),
+            find: vi.fn().mockResolvedValue([]),
             findOne: vi.fn(),
             count: vi.fn().mockResolvedValue(0),
             create: vi.fn(),

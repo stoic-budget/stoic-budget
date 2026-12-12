@@ -13,6 +13,7 @@ import { User } from '../../entities/user.entity';
 import { MailerService } from '../mailer/mailer.service';
 import { PushService } from '../push/push.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { clipForTelegram, digestText, isTelegramGone, telegramDigest } from './delivery-channels';
 import { notificationUrl } from './notification-url';
 import { getLocalHour, getLocalWeekday, isWithinQuietHours } from './quiet-hours.util';
 
@@ -20,9 +21,6 @@ import { getLocalHour, getLocalWeekday, isWithinQuietHours } from './quiet-hours
 const DIGEST_HOUR = 9;
 const WEEKLY_DIGEST_WEEKDAY = 1; // Monday
 const DIGEST_BATCH_LIMIT = 200;
-
-const digestText = (items: Notification[]) =>
-  items.map(item => `• ${item.title}\n  ${item.message}`).join('\n\n');
 
 @Injectable()
 export class NotificationDeliveryService {
@@ -83,6 +81,10 @@ export class NotificationDeliveryService {
 
   private async sendOne(notification: Notification, user: User, channel: string): Promise<boolean> {
     if (channel === NotificationChannel.EMAIL) {
+      // No mail server for this workspace: no mail will ever go, so none waits.
+      if (!(await this.mailerService.isConfigured(notification.workspaceId))) {
+        return true;
+      }
       return this.mailerService.send({
         to: user.email,
         subject: notification.title,
@@ -96,15 +98,14 @@ export class NotificationDeliveryService {
         // Nothing to retry against until the user links Telegram — drop it.
         return true;
       }
-      await this.telegramService.sendPlainMessage(
-        user.telegramChatId,
-        `${notification.title}\n\n${notification.message}`,
-        user,
-      );
+      const text = clipForTelegram(`${notification.title}\n\n${notification.message}`);
+      await this.sendTelegram(user, text);
       return true;
     }
 
     if (channel === NotificationChannel.PUSH) {
+      // Push off on this server: nothing will ever go, so nothing waits for it.
+      if (!this.pushService.isEnabled()) return true;
       return this.pushService.sendToUser(user.id, {
         title: notification.title,
         body: notification.message,
@@ -114,6 +115,16 @@ export class NotificationDeliveryService {
     }
 
     return true;
+  }
+
+  /** A blocked bot or a missing chat is dropped, not retried for months. */
+  private async sendTelegram(user: User, text: string): Promise<void> {
+    try {
+      await this.telegramService.sendPlainMessage(user.telegramChatId as string, text, user);
+    } catch (error) {
+      if (!isTelegramGone(error)) throw error;
+      this.logger.warn(`Telegram chat of user ${user.id} cannot be written to; dropped`);
+    }
   }
 
   /**
@@ -288,14 +299,19 @@ export class NotificationDeliveryService {
     await attempt(NotificationChannel.EMAIL, items => this.mailDigest(items, user));
     await attempt(NotificationChannel.TELEGRAM, async items => {
       // No chat to send to: nothing will ever go there, so nothing waits for it.
-      if (user.telegramChatId) {
-        await this.telegramService.sendPlainMessage(
-          user.telegramChatId,
-          `${subjectOf(items)}\n\n${digestText(items)}`,
-          user,
-        );
+      if (!user.telegramChatId) return items;
+      const sent: Notification[] = [];
+      for (const message of telegramDigest(subjectOf(items), items)) {
+        try {
+          await this.sendTelegram(user, message.text);
+        } catch (error) {
+          if (sent.length === 0) throw error;
+          this.logger.warn(`Digest for ${user.id} cut short on Telegram: ${String(error)}`);
+          break;
+        }
+        sent.push(...message.items);
       }
-      return items;
+      return sent;
     });
     await attempt(NotificationChannel.PUSH, async items => {
       // Push off on this server: nothing will ever go, so nothing waits for it.

@@ -135,10 +135,20 @@ export class WebhookProcessorService {
    * undefined id returns an arbitrary subscription — another workspace's.
    */
   private async claimBatch(): Promise<WebhookDelivery[]> {
+    // A stale lock is a send whose outcome was never saved: taking it again counts
+    // as an attempt here, so a save that always fails cannot send for good.
     const result = await this.deliveryRepo.query(
       `
+      WITH given_up AS (
+        UPDATE webhook_deliveries
+        SET status = 'exhausted', attempt_count = max_attempts, locked_at = NULL, locked_by = NULL
+        WHERE status = 'processing'
+          AND locked_at < now() - interval '15 minutes'
+          AND attempt_count + 1 >= max_attempts
+      )
       UPDATE webhook_deliveries
-      SET status = 'processing', locked_at = now(), locked_by = $1
+      SET attempt_count = attempt_count + CASE WHEN status = 'processing' THEN 1 ELSE 0 END,
+        status = 'processing', locked_at = now(), locked_by = $1
       WHERE id IN (
         SELECT id FROM webhook_deliveries
         WHERE (
@@ -149,6 +159,7 @@ export class WebhookProcessorService {
         OR (
           status = 'processing'
           AND locked_at < now() - interval '15 minutes'
+          AND attempt_count + 1 < max_attempts
         )
         ORDER BY created_at ASC
         LIMIT $2

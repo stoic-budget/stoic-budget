@@ -35,10 +35,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectRepository(AuthSession)
     private authSessionRepository: Repository<AuthSession>,
   ) {
-    // Prefer dedicated access token secret but fall back to legacy key
-    const jwtSecret =
-      configService.get<string>('JWT_ACCESS_SECRET') ||
-      devDefault(configService.get<string>('JWT_SECRET'), 'JWT_SECRET');
+    // The secret access tokens are signed with (auth.module).
+    const jwtSecret = devDefault(configService.get<string>('JWT_SECRET'), 'JWT_SECRET');
 
     super({
       // Cookie first, Authorization header second. Browsers get the httpOnly

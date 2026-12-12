@@ -1,4 +1,5 @@
 import type { Mock } from 'vitest';
+import { appError } from '@/common/errors/app-error';
 import {
   NotificationDigestMode,
   NotificationPreference,
@@ -9,6 +10,7 @@ import { MailerService } from '@/modules/mailer/mailer.service';
 import { NotificationDeliveryService } from '@/modules/notifications/notification-delivery.service';
 import { PushService } from '@/modules/push/push.service';
 import { TelegramService } from '@/modules/telegram/telegram.service';
+import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
@@ -253,6 +255,71 @@ describe('NotificationDeliveryService', () => {
         expect.anything(),
         expect.objectContaining({ lastDigestAt: expect.any(Date) }),
       );
+    });
+  });
+
+  describe('channels that can never work', () => {
+    it('drops email when the workspace has no mail server', async () => {
+      mailerService.isConfigured.mockResolvedValue(false);
+      mailerService.send.mockResolvedValue(false);
+
+      await expect(service.deliver(notification, user, ['email'])).resolves.toEqual([]);
+      expect(mailerService.send).not.toHaveBeenCalled();
+    });
+
+    it('drops push when the server has no VAPID keys', async () => {
+      const push = (service as any).pushService;
+      push.isEnabled = () => false;
+      push.sendToUser.mockResolvedValue(false);
+
+      await expect(service.deliver(notification, user, ['push'])).resolves.toEqual([]);
+    });
+
+    it.each([
+      'Forbidden: bot was blocked by the user',
+      'Bad Request: chat not found',
+    ])('drops Telegram after "%s"', async reason => {
+      telegramService.sendPlainMessage.mockRejectedValueOnce(
+        new BadRequestException(appError('TELEGRAM_API_ERROR', { reason })),
+      );
+
+      await expect(service.deliver(notification, user, ['telegram'])).resolves.toEqual([]);
+    });
+  });
+
+  describe('a long Telegram digest', () => {
+    const items = Array.from({ length: 120 }, (_, index) => ({
+      ...notification,
+      id: `n${index}`,
+      title: `Notice ${index}`,
+      message: 'A sentence that takes up a fair part of one message. '.repeat(2),
+      pendingChannels: ['telegram'],
+    }));
+    const send = () =>
+      (service as any).sendDigest(items, user, preference({ digestMode: NotificationDigestMode.DAILY }));
+    const cleared = () => notificationRepository.update.mock.calls.flatMap(call => call[0]);
+
+    it('goes out in messages Telegram accepts, with every item in one of them', async () => {
+      await send();
+
+      const texts = telegramService.sendPlainMessage.mock.calls.map(call => call[1] as string);
+      expect(texts.length).toBeGreaterThan(1);
+      expect(Math.max(...texts.map(text => text.length))).toBeLessThanOrEqual(4096);
+      for (const item of items) expect(texts.join('\n')).toContain(`• ${item.title}\n`);
+      expect(cleared()).toHaveLength(items.length);
+    });
+
+    it('does not send again what already went out when a later message fails', async () => {
+      telegramService.sendPlainMessage
+        .mockResolvedValueOnce({ messageId: '1' })
+        .mockRejectedValue(new Error('timeout'));
+
+      await send();
+
+      const first = telegramService.sendPlainMessage.mock.calls[0][1] as string;
+      expect(cleared().length).toBeGreaterThan(0);
+      expect(cleared().length).toBeLessThan(items.length);
+      for (const id of cleared()) expect(first).toContain(`• Notice ${id.slice(1)}\n`);
     });
   });
 });

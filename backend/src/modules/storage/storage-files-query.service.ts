@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTags } from '../../common/utils/tag-privacy.util';
@@ -97,24 +97,16 @@ export class StorageFilesQueryService {
         ? await this.fileStorageService.getStatementsWithFileData(allStatements.map(s => s.id))
         : new Set<string>();
 
+      // One read of the links for the whole list; the grants are already at hand.
+      const grants = new Map(sharedPermissions.map(perm => [perm.statementId, perm]));
+      const sharedLinkCounts = await this.countSharedLinks(allStatements.map(s => s.id));
+
       const enrichedStatements = await Promise.all(
         allStatements.map(async statement => {
           const isOwner = statement.userId === userId;
           const isWorkspacePeer = statement.workspaceId === workspaceId;
-          let permission = null;
-          let sharedLinks = 0;
-
-          try {
-            permission = await this.storageAccess.getUserPermissionForStatement(
-              userId,
-              statement.id,
-            );
-            sharedLinks = await this.sharedLinkRepository.count({
-              where: { statementId: statement.id },
-            });
-          } catch (error) {
-            console.warn('Storage tables may not exist yet:', getErrorMessage(error));
-          }
+          const permission = grants.get(statement.id) ?? null;
+          const sharedLinks = sharedLinkCounts.get(statement.id) ?? 0;
 
           const access = fileAccessOf({
             isUploader: isOwner,
@@ -202,6 +194,23 @@ export class StorageFilesQueryService {
       console.error('Error in getStorageFiles:', error);
       throw error;
     }
+  }
+
+  private async countSharedLinks(statementIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (statementIds.length === 0) return counts;
+    try {
+      const links = await this.sharedLinkRepository.find({
+        where: { statementId: In(statementIds) },
+        select: { statementId: true },
+      });
+      for (const { statementId } of links) {
+        counts.set(statementId, (counts.get(statementId) ?? 0) + 1);
+      }
+    } catch (error) {
+      console.warn('Storage tables may not exist yet:', getErrorMessage(error));
+    }
+    return counts;
   }
 
   /**

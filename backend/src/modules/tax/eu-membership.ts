@@ -40,6 +40,8 @@ const EU_COUNTRIES: ReadonlySet<string> = new Set([
   'SE',
 ]);
 
+export const EU_COUNTRY_CODES: readonly string[] = [...EU_COUNTRIES];
+
 export function isEuCountry(code: string | null | undefined): boolean {
   return code ? EU_COUNTRIES.has(code.toUpperCase()) : false;
 }

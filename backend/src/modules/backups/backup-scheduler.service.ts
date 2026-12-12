@@ -28,7 +28,11 @@ export class BackupSchedulerService {
 
   @Cron('* * * * *')
   async scheduledTick(): Promise<void> {
-    await this.runDueBackups(new Date());
+    const now = new Date();
+    await this.backupsService
+      .failAbandonedRuns(now)
+      .catch(error => this.logger.warn(`Abandoned runs not closed: ${String(error)}`));
+    await this.runDueBackups(now);
   }
 
   async runDueBackups(now: Date): Promise<void> {

@@ -118,6 +118,11 @@ export function fakeStore(connections: FakeConnection[] = []) {
         .filter(row => !query?.where?.workspaceId || row.workspaceId === query.where.workspaceId)
         .map(entityOf),
     ),
+    update: vi.fn(async (where: { id: string }, patch: { status: IntegrationStatus }) => {
+      const row = rows.get(where.id);
+      if (row && row.status !== IntegrationStatus.DISCONNECTED) row.status = patch.status;
+      return { affected: 1 };
+    }),
     create: vi.fn((data: Record<string, unknown>) => ({ id: `int-${nextId++}`, ...data })),
     save: vi.fn(async (entity: Record<string, unknown>) => {
       const id = String(entity.id);

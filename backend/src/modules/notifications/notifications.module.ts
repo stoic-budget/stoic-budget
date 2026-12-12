@@ -35,9 +35,7 @@ import { RuleNotificationListener } from './rule-notification.listener';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
-        const secret =
-          configService.get<string>('JWT_ACCESS_SECRET') ||
-          devDefault(configService.get<string>('JWT_SECRET'), 'JWT_SECRET');
+        const secret = devDefault(configService.get<string>('JWT_SECRET'), 'JWT_SECRET');
         return { secret };
       },
       inject: [ConfigService],

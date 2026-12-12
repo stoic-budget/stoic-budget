@@ -28,3 +28,19 @@ export function deliveredAfterPeriod(
     report.sentAt >= periodEnd(reportType, date)
   );
 }
+
+/** Today as `YYYY-MM-DD` on the user's calendar; UTC when their zone is unset or unknown. */
+export function localDay(timeZone?: string | null, now = new Date()): string {
+  const format = (zone: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+  try {
+    return format(timeZone || 'UTC');
+  } catch {
+    return format('UTC');
+  }
+}

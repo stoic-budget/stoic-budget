@@ -79,8 +79,9 @@ export class StorageSharingController {
   ) {
     const link = await this.storageService.createSharedLink(statementId, user.id, dto);
 
-    // Generate full URL for the shared link
-    const shareUrl = `${process.env.FRONTEND_URL}/shared/${link.token}`;
+    // Without a configured address the link stays a path, never "undefined/shared/…".
+    const base = (process.env.APP_URL || process.env.FRONTEND_URL || '').split(',')[0].trim();
+    const shareUrl = `${base.replace(/\/+$/, '')}/shared/${link.token}`;
 
     return { ...answerLink(link), shareUrl };
   }

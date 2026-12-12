@@ -5,6 +5,7 @@ import {
   sha256Of,
   storedAttachmentPath,
 } from '../transactions/services/transaction-attachment-files';
+import type { KeepFile } from './backup-data.service';
 import { withRestorablePictures } from './backup-file-columns';
 
 const TABLE = 'transaction_attachments';
@@ -21,6 +22,7 @@ const PORTABLE_PREFIX = 'transaction-attachments/';
 export async function collectTransactionAttachmentFiles(
   records: Record<string, unknown>[],
   files: Array<{ path: string; contents: Buffer }>,
+  keep: KeepFile = async file => file,
 ): Promise<Record<string, unknown>[]> {
   const kept: Record<string, unknown>[] = [];
   for (const record of records) {
@@ -29,7 +31,7 @@ export async function collectTransactionAttachmentFiles(
     const contents = await fs.readFile(storedAttachmentPath(stored)).catch(() => null);
     if (!contents) continue;
     const portablePath = `${PORTABLE_PREFIX}${String(record.id)}/${stored}`;
-    files.push({ path: portablePath, contents });
+    files.push(await keep({ path: portablePath, contents }));
     kept.push({ ...record, storedFileName: portablePath });
   }
   return kept;

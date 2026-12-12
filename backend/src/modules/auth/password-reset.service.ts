@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHmac, randomBytes } from 'crypto';
 import { IsNull, LessThan, type Repository } from 'typeorm';
@@ -231,6 +232,7 @@ export class PasswordResetService {
   }
 
   /** Housekeeping so spent and stale grants do not accumulate forever. */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async purgeExpiredTokens(): Promise<void> {
     await this.tokenRepository.delete({ expiresAt: LessThan(new Date()) });
   }
