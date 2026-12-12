@@ -56,7 +56,7 @@
     "echarts-for-react": "^3.0.6",
     "effect": "4.2.1",
     "framer-motion": "^15.0.2",
-    "intlayer": "^9.7.0",
+    "intlayer": "^9.11.0",
     "leaflet": "^1.9.4",
     "next-intlayer": "^9.10.0",
     "next-themes": "^0.4.6",
