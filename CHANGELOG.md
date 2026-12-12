@@ -492,6 +492,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The manual expense amount fits a currency code.** In a currency shown by its code (CHF, KWD) the figure shrinks to leave room for it, instead of the code pushing the first digit out of the panel.
 - **Invoices keep the figures typed.** A recurring invoice made before whole-yen pricing keeps its older pricing in every copy it generates (3 x 333.33 stays 999.99, not 1000). A line price with more than two decimals (KWD 1.234, USD 1.2345) is refused instead of being cut to 1.23. The time-zone pickers always offer UTC.
 - A row with no currency is answered in the workspace's currency by the receipt match picker and by the MCP `get_statement` tool (it was an empty code); a code that is not a currency stays as it is. The received e-invoice panel on a receipt prints its amounts with the shared money formatter in the document's currency, so a yen invoice shows no decimals.
 - The tax page prints each currency in its own digits: a Kuwaiti dinar amount shows its thousandths, a yen amount no decimals. Issued documents (the invoice PDF and the public invoice page) keep two decimals for every currency, so they read the same as the file already sent; the received e-invoice panel on a receipt prints each currency in its own digits.

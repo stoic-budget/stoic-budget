@@ -103,4 +103,14 @@ describe('statement expense drawer helpers', () => {
     expect(mediumValueSize).toBeGreaterThan(longValueSize);
     expect(longValueSize).toBeGreaterThanOrEqual(24);
   });
+
+  it('leaves room for a currency code shown in place of a symbol', () => {
+    const withGlyph = computeManualAmountFontSize('50.00', '€');
+    const withCode = computeManualAmountFontSize('50.00', 'CHF');
+
+    expect(computeManualAmountFontSize('50.00')).toBe(withGlyph);
+    expect(withCode).toBeLessThan(withGlyph);
+    // symbol (3 letters) + gap + digits must fit the 290 px layout
+    expect((3 * 0.72 + 0.35 + 5 * 0.62) * withCode).toBeLessThanOrEqual(290);
+  });
 });

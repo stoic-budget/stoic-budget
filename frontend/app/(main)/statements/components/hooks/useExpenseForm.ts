@@ -137,8 +137,8 @@ export function useExpenseForm({
   const selectedCurrencySymbol = selectedCurrencyItem?.symbol ?? manualDraft.currency;
 
   const manualAmountFontSize = useMemo(
-    () => computeManualAmountFontSize(manualDraft.amount),
-    [manualDraft.amount],
+    () => computeManualAmountFontSize(manualDraft.amount, selectedCurrencySymbol),
+    [manualDraft.amount, selectedCurrencySymbol],
   );
   const flatCategories = useMemo(
     () => flattenStatementCategories(categories, '', locale),

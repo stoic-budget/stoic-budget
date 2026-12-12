@@ -170,16 +170,19 @@ export function hasPositiveManualAmount(value: string, currency?: string): boole
   return (readTypedMoney(value, currency) ?? 0) > 0;
 }
 
-export function computeManualAmountFontSize(value: string): number {
+export function computeManualAmountFontSize(value: string, symbol = ''): number {
   const BASE_FONT_SIZE = 76;
   const MIN_FONT_SIZE = 24;
   const LAYOUT_WIDTH = 290;
   const SYMBOL_WIDTH_UNITS = 1.2;
+  const LETTER_WIDTH_UNITS = 0.72;
   const GAP_WIDTH_UNITS = 0.35;
   const DIGIT_WIDTH_UNITS = 0.62;
 
   const amountText = value.trim().length > 0 ? value.trim() : '0';
-  const widthUnits = SYMBOL_WIDTH_UNITS + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
+  // A one-glyph symbol (€, $) is about 1.2 wide; a code that stands in for a missing symbol (CHF, KWD) is as wide as its letters.
+  const symbolUnits = Math.max(SYMBOL_WIDTH_UNITS, symbol.length * LETTER_WIDTH_UNITS);
+  const widthUnits = symbolUnits + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
   const fittedFontSize = Math.floor(LAYOUT_WIDTH / widthUnits);
 
   return Math.max(MIN_FONT_SIZE, Math.min(BASE_FONT_SIZE, fittedFontSize));
