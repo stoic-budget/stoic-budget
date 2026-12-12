@@ -41,7 +41,7 @@ import type {
   PostInvoiceParams,
   PostingOutcome,
 } from './ledger-posting.types';
-import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
+import { cashHomeOf, earliestOwn, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
   | 'LEDGER_DISABLED'
@@ -414,7 +414,7 @@ export class LedgerPostingService {
       order: { statementDateFrom: 'ASC', createdAt: 'ASC' },
     });
 
-    const earliest = earliestBankStatements(statements);
+    const earliest = await earliestOwn(this.exchangeRatesService, workspaceId, statements);
 
     const openingAccountId = system[LEDGER_ACCOUNT_CODES.OPENING_BALANCE];
     const results: OpeningResult[] = [];

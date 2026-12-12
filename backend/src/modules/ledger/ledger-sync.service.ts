@@ -16,10 +16,9 @@ import {
   WorkspaceKind,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
-import { statementCashKey } from './ledger-accounts.service';
 import { differenceOf, tidy } from './ledger-line-columns';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
-import { noBankStatementRowsSql, walletOwnRowSql } from './moved-rows';
+import { latestStatementsOwnCurrency, noBankStatementRowsSql, walletOwnRowSql } from './moved-rows';
 import { LedgerSyncQueue } from './queue/ledger-sync.queue';
 
 /** Rows per query while draining a workspace. */
@@ -473,16 +472,11 @@ export class LedgerSyncService {
       },
       order: { statementDateTo: 'DESC', createdAt: 'DESC' },
     });
-    const latest = new Map<string, Statement>();
-    for (const statement of statements) {
-      if (statement.balanceEnd === null || statement.balanceEnd === undefined) {
-        continue;
-      }
-      const key = statementCashKey(statement.bankName, statement.accountNumber, statement.currency);
-      if (!latest.has(key)) {
-        latest.set(key, statement);
-      }
-    }
+    const latest = await latestStatementsOwnCurrency(
+      this.workspaceRepository,
+      workspaceId,
+      statements,
+    );
 
     return accounts.map(account => {
       const statement = account.statement_account_key

@@ -1,5 +1,9 @@
 import type { Repository } from 'typeorm';
+import { loadCurrency } from '../../common/utils/workspace-time-zone.util';
 import { Statement } from '../../entities/statement.entity';
+import type { Workspace } from '../../entities/workspace.entity';
+import { ownCurrency } from '../exchange-rates/own-currency';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { Transaction } from '../../entities/transaction.entity';
 import { statementCashKey } from './ledger-accounts.service';
 import type { SkipReason } from './ledger-posting.rules';
@@ -145,4 +149,51 @@ export function earliestBankStatements<
     if (!earliest.has(key)) earliest.set(key, statement);
   }
   return earliest;
+}
+
+/**
+ * The statements with a blank currency code read in the workspace currency, which is the one their
+ * cash account, opening balance and rows are keyed under. Read lazily: nothing is looked up when
+ * every statement carries a code.
+ */
+async function inOwnCurrency<T extends Pick<Statement, 'currency'>>(
+  statements: T[],
+  own: () => Promise<string>,
+): Promise<T[]> {
+  if (!statements.some(statement => !statement.currency?.trim())) return statements;
+  const currency = await own();
+  return statements.map(s => (s.currency?.trim() ? s : { ...s, currency }));
+}
+
+/** `earliestBankStatements` over statements read in the workspace currency (a write: a failed read throws). */
+export async function earliestOwn<
+  T extends Pick<Statement, 'bankName' | 'accountNumber' | 'currency' | 'parsingDetails'>,
+>(
+  rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
+  workspaceId: string,
+  statements: T[],
+): Promise<Map<string, T>> {
+  const own = () => ownCurrency(rates, workspaceId, '', true);
+  return earliestBankStatements(await inOwnCurrency(statements, own));
+}
+
+/** The latest statement with a closing balance per cash account key, blank currency codes read in the workspace currency. */
+export async function latestStatementsOwnCurrency<
+  T extends Pick<Statement, 'bankName' | 'accountNumber' | 'currency' | 'balanceEnd'>,
+>(
+  workspaces: Repository<Workspace>,
+  workspaceId: string,
+  statements: T[],
+): Promise<Map<string, T>> {
+  const rates = {
+    workspaceCurrency: (id: string, hard?: boolean) => loadCurrency(workspaces, id, hard),
+  };
+  const own = () => ownCurrency(rates, workspaceId);
+  const latest = new Map<string, T>();
+  for (const statement of await inOwnCurrency(statements, own)) {
+    if (statement.balanceEnd === null || statement.balanceEnd === undefined) continue;
+    const key = statementCashKey(statement.bankName, statement.accountNumber, statement.currency);
+    if (!latest.has(key)) latest.set(key, statement);
+  }
+  return latest;
 }
