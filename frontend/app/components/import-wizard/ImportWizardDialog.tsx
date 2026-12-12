@@ -19,6 +19,7 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { resolveCurrencyCode } from '@/app/lib/format-money';
 import { formatDate } from '@/app/lib/user-format';
+import { ImportCurrencyField } from './ImportCurrencyField';
 import { ImportProblems } from './ImportProblems';
 import { ImportTargetOptions } from './ImportTargetOptions';
 import { type ImportChoices, type ImportPeriod, initialImportChoices } from './import-choices';
@@ -379,15 +380,11 @@ export function ImportWizardDialog(props: ImportWizardDialogProps): React.JSX.El
                   data-testid="import-wizard-target"
                 />
               </div>
-              <label className="seneca-iw__control">
-                <span className="seneca-iw__label">{t.currencyLabel}</span>
-                <input
-                  className="seneca-iw__input"
-                  value={choices.currency}
-                  maxLength={3}
-                  onChange={event => choose({ currency: event.target.value.toUpperCase() })}
-                />
-              </label>
+              <ImportCurrencyField
+                label={t.currencyLabel}
+                value={choices.currency}
+                onChange={currency => choose({ currency })}
+              />
             </div>
 
             {suggestion && !fixedTarget && (
