@@ -1,535 +1,537 @@
-# Драгоценные металлы в Lumio: исследование спроса и план реализации
+# Precious metals in Lumio: demand research and implementation plan
 
-Дата: 2026-10-04. Автор исследования: Claude (по запросу Symon).
+> User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
-## 0. Что именно исследовалось (уточнение формулировки)
+Date: 2026-10-04. Research author: Claude (at Symon's request).
 
-В запросе было «учет рекдозмемельных металов». Разобрано как два разных вопроса,
-потому что от прочтения зависит вердикт:
+## 0. What exactly was researched (clarifying the wording)
 
-1. **Драгоценные металлы (physical precious metals)** — золото, серебро, платина,
-   палладий в виде монет/слитков/лома. Это реальный розничный актив, который люди
-   держат и хотят видеть в своём капитале. **Основной предмет этого документа.**
-2. **Редкоземельные металлы (rare earths)** — неодим, диспрозий и т.п. Розничного
-   спотового рынка нет: «нет розничного спот-рынка, где можно купить оксид неодима
-   так, как покупают унции золота», а вся розничная экспозиция идёт через акции
-   добытчиков и фонды типа REMX. То есть **для Lumio это не отдельная фича**:
-   REMX и MP Materials уже покрываются существующими классами `stock` / `etf`
-   в `investment_holdings`. Отдельного учёта не требуется — **вердикт: нет**.
+The request said “учет рекдозмемельных металов” (Russian with a garbled word, roughly "accounting for ... metals"; the word resembles "rare-earth"). It was treated as two different questions,
+because the verdict depends on the reading:
 
-Дальше речь только о драгоценных металлах.
+1. **Precious metals (physical precious metals)** — gold, silver, platinum,
+   palladium as coins/bars/scrap. This is a real retail asset that people
+   hold and want to see in their wealth. **The main subject of this document.**
+2. **Rare earth metals (rare earths)** — neodymium, dysprosium and the like. There is no retail
+   spot market: "there is no retail spot market where you can buy neodymium oxide
+   the way you buy ounces of gold", and all retail exposure goes through mining
+   company shares and funds such as REMX. So **for Lumio this is not a separate feature**:
+   REMX and MP Materials are already covered by the existing `stock` / `etf` classes
+   in `investment_holdings`. No separate tracking is required — **verdict: no**.
 
-## 1. Вердикт
+From here on only precious metals are discussed.
 
-**Нужно. Но в узком виде: «унции на входе — доля капитала на выходе», а не каталог нумизматики.**
+## 1. Verdict
 
-Коротко, почему:
+**Needed. But in a narrow form: "ounces in — share of wealth out", not a numismatic catalogue.**
 
-- Спрос воспроизводимо проявляется именно в приложениях нашего класса (учёт капитала
-  и net worth), а не в бюджетниках. В r/MonarchMoney поиск по «gold» даёт **9 отдельных
-  тредов** с буквально одной и той же просьбой: «дайте ввести вес в унциях и считать
-  по споту внутри investments и net worth». В r/ynab (бюджетирование по конвертам)
-  по тому же запросу — **ноль**: все совпадения про кредитку Robinhood Gold.
-  Это ровно граница: у Lumio есть net worth, investments и asset-allocation — значит,
-  запрос попадает в нас.
-- Конкуренты это **не закрыли**. В Monarch пользователи до сих пор выкручиваются
-  тремя способами: писать металл как эквивалент ETF (SIVR/GLD), вести склад в
-  таблице и раз в месяц править manual-asset вручную, либо держать «портфель» на
-  сайте дилера APMEX и подключать APMEX через агрегатор. В Firefly III запрос
-  «добавить драгметаллы как валюты» закрыт с 0 голосов, в Actual Budget таких
-  запросов нет; из self-hosted только Ghostfolio имеет класс commodity.
-  Для нас это пустая ниша в сегменте «многовалютный net worth + self-hosting».
-- Размер аудитории в наших локалях большой, а не маргинальный. Германия (наша
-  ключевая локаль с готовым EÜR-модулем): **38% взрослых владеют физическим
-  инвестиционным золотом** (≈26 млн человек), 55% владеют золотом в какой-то форме
-  (исследование Reisebank/Steinbeis 2026, n=2000); по данным WGC золото —
-  третий по распространённости инвестиционный продукт у немцев после сберсчёта (61%)
-  и акций (46%). США: ~10,8% владеют золотом, ~11,6% серебром (опрос 2020);
-  при этом свежий опрос 2026 года (n=2000, 35–64 года) даёт **38,6% покупавших
-  золото или серебро за последние 12 месяцев**. Турция (наша локаль): рекордный
-  спрос на слитки и монеты — $4 млрд за один квартал.
-- Момент удачный: золото торгуется около **$4 141/oz** (проверено 2026-10-04 через
-  api.goldprice.dev; в EUR ≈ 3 681, в TRY ≈ 203 468). На таком рынке «сколько у меня
-  в металле и какая это доля» — живой вопрос, а не хобби.
-- Стоимость для нас низкая: модель «количество × цена» уже существует
-  (`investment_holdings`), агрегация по классам активов в net worth уже есть
-  (`valueByAssetClass`), а котировки металлов укладываются в уже существующую
-  таблицу `exchange_rates` — у XAU/XAG/XPT/XPD есть коды ISO 4217, и на них
-  автоматически распространяется и ручной курс на воркспейс, и история по дням,
-  и пересчёт в валюту отображения.
+Briefly, why:
 
-**Чего делать не надо:** нумизматический каталог (страна, правитель, монетный двор,
-грейд, фото каждой монеты), собственный магазин/дилерские цены, редкоземельные металлы.
-Сообщество «стэкеров» это уже закрывает десятком бесплатных приложений — в r/Silverbugs
-прямо пишут: «новое приложение для стэка тут постят почти каждый день, и почти все
-бесплатные». Конкурировать там нам нечем и незачем.
+- Demand shows up reproducibly in apps of our class in particular (wealth and net worth
+  tracking), not in budgeting apps. In r/MonarchMoney a search for "gold" gives **9 separate
+  threads** with literally the same request: "let me enter the weight in ounces and value it
+  at spot within investments and net worth". In r/ynab (envelope budgeting)
+  the same query gives **zero**: all matches are about the Robinhood Gold credit card.
+  That is exactly the boundary: Lumio has net worth, investments and asset allocation, so
+  the request lands on us.
+- Competitors have **not solved** it. In Monarch users still get by in
+  three ways: recording metal as an ETF equivalent (SIVR/GLD), keeping the inventory in a
+  spreadsheet and editing a manual asset by hand once a month, or keeping the "portfolio" on
+  the APMEX dealer's site and connecting APMEX through an aggregator. In Firefly III the request
+  "add precious metals as currencies" was closed with 0 votes, in Actual Budget there are no such
+  requests; among self-hosted apps only Ghostfolio has a commodity class.
+  For us this is an empty niche in the "multi-currency net worth + self-hosting" segment.
+- The audience in our locales is large, not marginal. Germany (our
+  key locale with a ready EÜR module): **38% of adults own physical
+  investment gold** (≈26 million people), 55% own gold in some form
+  (Reisebank/Steinbeis 2026 study, n=2000); according to WGC, gold is
+  the third most widespread investment product among Germans after savings accounts (61%)
+  and shares (46%). USA: ~10,8% own gold, ~11,6% silver (2020 survey);
+  meanwhile a fresh 2026 survey (n=2000, ages 35–64) gives **38,6% who bought
+  gold or silver in the last 12 months**. Turkey (our locale): record
+  demand for bars and coins — $4 billion in a single quarter.
+- The timing is good: gold trades around **$4 141/oz** (checked 2026-10-04 via
+  api.goldprice.dev; in EUR ≈ 3 681, in TRY ≈ 203 468). In such a market "how much do I have
+  in metal and what share is that" is a live question, not a hobby.
+- The cost to us is low: the "quantity × price" model already exists
+  (`investment_holdings`), aggregation by asset class in net worth already exists
+  (`valueByAssetClass`), and metal quotes fit into the already existing
+  `exchange_rates` table — XAU/XAG/XPT/XPD have ISO 4217 codes, so they
+  automatically get the manual per-workspace rate, the daily history
+  and conversion into the display currency.
 
-## 2. Доказательная база
+**What not to do:** a numismatic catalogue (country, ruler, mint,
+grade, a photo of every coin), our own shop/dealer prices, rare earth metals.
+The "stacker" community already covers this with a dozen free apps — in r/Silverbugs
+they write outright: "a new stack app gets posted here almost every day, and almost all
+are free". We have nothing to compete with there and no reason to.
 
-### 2.1 Спрос в приложениях нашего класса (r/MonarchMoney)
+## 2. Evidence base
 
-Отдельные треды с одной и той же просьбой (id → суть):
+### 2.1 Demand in apps of our class (r/MonarchMoney)
 
-| id | голоса | что просят |
+Separate threads with the same request (id → gist):
+
+| id | votes | what they ask for |
 |----|--------|-----------|
-| `1w99jhr` | 7 | «покупаю пару унций золота в год; можно ли вводить вес и чтобы он сам считался» |
-| `1oz1d8o` | 12 | «есть ли способ лучше, чем manual asset, который я правлю руками» |
-| `1ppieet` | 6 | «хочу раздел драгметаллов внутри investments и net worth» |
-| `1hr9gi6` | 5 | «хочу «счёт» для золота/серебра: указать унции, цену берите с рынка» |
-| `1gfm2y0` | 0 | «можно добавить золото/серебро по унциям, чтобы шло в net worth» |
-| `1qpyh99` | 1 | «лежит в valuables, но значение не меняется — привяжите к споту» |
-| `1sh89wu` | 1 | «обошёл через investment-тикер, но хочу valuables, привязанный к споту» |
-| `1p6ktj0` | 1 | «есть автоматический учёт золота и серебра? ETF не подтягиваются» |
-| `1flohce` | 3 | **«учёт металлов не в USD; APMEX умеет только USD, другого не нашёл»** |
+| `1w99jhr` | 7 | "I buy a couple of ounces of gold a year; can I enter the weight and have it calculated by itself" |
+| `1oz1d8o` | 12 | "is there a better way than a manual asset that I edit by hand" |
+| `1ppieet` | 6 | "I want a precious metals section within investments and net worth" |
+| `1hr9gi6` | 5 | "I want an 'account' for gold/silver: enter the ounces, take the price from the market" |
+| `1gfm2y0` | 0 | "can you add gold/silver by the ounce so it goes into net worth" |
+| `1qpyh99` | 1 | "it sits in valuables, but the value does not change — tie it to spot" |
+| `1sh89wu` | 1 | "worked around it with an investment ticker, but I want a valuable tied to spot" |
+| `1p6ktj0` | 1 | "is there automatic tracking of gold and silver? ETFs do not get picked up" |
+| `1flohce` | 3 | **"tracking metals not in USD; APMEX only does USD, found nothing else"** |
 
-Последний пункт — прямое попадание в нашу сильную сторону: Lumio мультивалютен
-по построению, у нас 35 локалей и пересчёт по дням.
+The last item is a direct hit on our strength: Lumio is multi-currency
+by design, we have 35 locales and day-by-day conversion.
 
-Для контраста: `r/ynab` + «precious metals» → 2 поста, оба не о металлах;
-`r/ynab` + «gold» → все совпадения про кредитную карту Robinhood Gold.
+For contrast: `r/ynab` + "precious metals" → 2 posts, neither about metals;
+`r/ynab` + "gold" → all matches are about the Robinhood Gold credit card.
 
-### 2.2 Как люди ведут учёт сейчас (r/Silverbugs, тред `1v7owoh`, 52 комментария)
+### 2.2 How people track it now (r/Silverbugs, thread `1v7owoh`, 52 comments)
 
-Это материал для дизайна полей. Повторяющиеся колонки их таблиц:
+This is material for designing the fields. Recurring columns in their spreadsheets:
 
-- дата покупки, продавец/дилер, количество штук, тип (монета гос., раунд, слиток, лом);
-- вес и проба → **чистый вес металла** (ASW/AGW), а не вес изделия;
-- уплаченная сумма с доставкой и налогом → **эффективный спот за унцию**;
-- **премия над спотом** — отдельно от металла («track melt vs premium per item»);
-- **melt value сейчас** и средняя цена за чистую унцию (DCA);
-- **сколько реально даст дилер** = melt минус % («почти никто не ведёт колонку
-  «что мне за это заплатят», а она — самая умная в треде»);
-- **ROI на позицию и сортировка по нему для решения «что продать»**;
-- продажи: частичная продажа уменьшает среднюю цену, подарок заносится как 0.
+- purchase date, seller/dealer, number of pieces, type (government coin, round, bar, scrap);
+- weight and fineness → **net metal weight** (ASW/AGW), not the weight of the item;
+- amount paid including shipping and tax → **effective spot per ounce**;
+- **premium over spot** — separately from the metal ("track melt vs premium per item");
+- **melt value now** and the average price per fine ounce (DCA);
+- **how much a dealer will actually give** = melt minus % ("almost nobody keeps a
+  'what will I be paid for this' column, and it is the smartest one in the thread");
+- **ROI per position and sorting by it to decide "what to sell"**;
+- sales: a partial sale lowers the average price, a gift is entered as 0.
 
-Цитата, которая объясняет, почему это наша фича, а не фича стэкерского приложения:
-пользователь хочет «легко видеть, что у меня есть, и привязать к споту, чтобы знать,
-какой процент моего портфеля — драгметаллы против акций и недвижимости». Этого
-дедицированные приложения не дают принципиально: у них нет остального капитала.
+A quote that explains why this is our feature and not a stacker app's feature:
+the user wants to "easily see what I have and tie it to spot, to know
+what percentage of my portfolio is precious metals versus stocks and real estate".
+Dedicated apps cannot give this in principle: they do not have the rest of the wealth.
 
-Второй вывод из того же сообщества — **приватность**: тред с опросом «как вы
-считаете свой net worth» (`1tsuz4s`) закончился тем, что автора заминусовали и
-зарепортили, а топовые комментарии: «в эпоху утечек от этих приложений только вред»,
-«Excel и блокнот — путь», «если продукт бесплатный — продукт это вы». Для Lumio это
-не проблема, а аргумент: мы self-hosted, данные остаются у пользователя.
+The second takeaway from the same community is **privacy**: a thread polling "how do you
+track your net worth" (`1tsuz4s`) ended with the author being downvoted and
+reported, and the top comments: "in an age of leaks these apps only do harm",
+"Excel and a notebook are the way", "if the product is free, you are the product". For Lumio this
+is not a problem but an argument: we are self-hosted, the data stays with the user.
 
-### 2.3 Состояние конкурентов
+### 2.3 State of the competitors
 
-- **Monarch Money** — нет. Только manual asset с ручным значением и автообновление
-  цен для «распознанных ценных бумаг»; физический металл в valuables руками.
-- **Copilot / Lunch Money** — инвестиции второстепенны, металлов нет.
-- **Firefly III** — нет; issue #11348 «Add precious metals as currencies» закрыт, 0 👍.
-- **Actual Budget** — нет (поиск по gold/precious metal даёт только темы и валюты).
-- **Ghostfolio** — есть класс commodity (и баги вокруг него в 2026: #6826, #7801),
-  то есть для портфельного трекера это уже table stakes.
-- **Дедицированные приложения** (GoldFolio, MyOunces, StackWorth, Stackore,
-  BullionTally, Gold Tracker, MetalMetric, HoldGold) — делают инвентарь и спот,
-  но не знают ни о банках, ни о бюджете, ни об остальном капитале.
+- **Monarch Money** — no. Only a manual asset with a manual value and automatic price
+  updates for "recognised securities"; physical metal goes into valuables by hand.
+- **Copilot / Lunch Money** — investments are secondary, no metals.
+- **Firefly III** — no; issue #11348 "Add precious metals as currencies" closed, 0 👍.
+- **Actual Budget** — no (a search for gold/precious metal only turns up themes and currencies).
+- **Ghostfolio** — has a commodity class (and bugs around it in 2026: #6826, #7801),
+  so for a portfolio tracker this is already table stakes.
+- **Dedicated apps** (GoldFolio, MyOunces, StackWorth, Stackore,
+  BullionTally, Gold Tracker, MetalMetric, HoldGold) — do inventory and spot,
+  but know nothing about banks, budgets or the rest of the wealth.
 
-Наша дифференциация, которой ни у кого нет сразу: **металл как класс актива внутри
-общего капитала + мультивалютность + self-hosting + немецкий налоговый срок владения.**
+Our differentiation, which nobody has all at once: **metal as an asset class within
+total wealth + multi-currency + self-hosting + the German tax holding period.**
 
-### 2.4 Налоговый крючок для DE/ES (у нас уже есть income-tax модуль)
+### 2.4 A tax hook for DE/ES (we already have an income-tax module)
 
-- Германия: инвестиционное золото освобождено от НДС (§ 25c UStG); прибыль от
-  продажи физического золота и серебра **полностью не облагается после года владения**
-  (§ 23 Abs. 1 Nr. 2 EStG), при продаже раньше — личная ставка с границей 1 000 €
-  (§ 23 Abs. 3 S. 5 EStG). Серебро при покупке — 19% НДС.
-- Практический вывод: дата покупки лота в Lumio даёт то, чего не даёт ни один
-  трекер металлов: плашку «не облагается с 14.03.2027» и строку в черновик декларации.
+- Germany: investment gold is exempt from VAT (§ 25c UStG); the profit from
+  selling physical gold and silver is **completely tax-free after one year of holding**
+  (§ 23 Abs. 1 Nr. 2 EStG), when selling earlier — the personal rate with a limit of 1 000 €
+  (§ 23 Abs. 3 S. 5 EStG). Silver on purchase carries 19% VAT.
+- Practical conclusion: the lot's purchase date in Lumio gives what no
+  metals tracker gives: a "tax-free from 14.03.2027" badge and a line in the draft tax return.
 
-## 3. Техническая разведка (что выяснилось в коде и у провайдеров)
+## 3. Technical reconnaissance (what turned up in the code and at the providers)
 
-### 3.1 Что уже есть и переиспользуется
+### 3.1 What already exists and gets reused
 
-- `backend/src/entities/investment-holding.entity.ts` — холдинг `quantity × price`
-  с `asset_class`, `price_source` (manual|auto), `priced_at`; стоимость счёта =
-  сумма холдингов и пишется снапшотом баланса, поэтому net worth и баланс не
-  расходятся. Классы: stock, etf, fund, bond, cash, real_estate, other (крипта
-  намеренно отдельно, в `crypto_wallets`).
-- `net-worth.service.ts::buildAssetClasses` — аллокация по классам берётся из
-  `investmentsService.valueByAssetClass()`; новый класс появится в разрезе
-  автоматически.
-- `exchange_rates` (base, target, rate, rate_date, source, varchar(10) коды) +
-  `workspace_exchange_rates` (ручной курс на воркспейс) — котировка металла
-  ложится сюда как обычная пара `XAU→USD` без новой инфраструктуры, вместе с
-  историей по дням и ручным вводом.
-- Контрибуции в инвестиции уже оформляются как односторонние переводы (phase 2) —
-  покупка металла не должна выглядеть расходом, механика для этого есть.
-- `assertPublicEgressUrl` — обязательный guard для любого внешнего вызова.
+- `backend/src/entities/investment-holding.entity.ts` — a `quantity × price` holding
+  with `asset_class`, `price_source` (manual|auto), `priced_at`; the account value =
+  the sum of holdings and is written as a balance snapshot, so net worth and the balance do not
+  diverge. Classes: stock, etf, fund, bond, cash, real_estate, other (crypto is
+  deliberately separate, in `crypto_wallets`).
+- `net-worth.service.ts::buildAssetClasses` — allocation by class is taken from
+  `investmentsService.valueByAssetClass()`; a new class will appear in the breakdown
+  automatically.
+- `exchange_rates` (base, target, rate, rate_date, source, varchar(10) codes) +
+  `workspace_exchange_rates` (manual per-workspace rate) — a metal quote
+  lands here as an ordinary `XAU→USD` pair with no new infrastructure, together with
+  daily history and manual entry.
+- Investment contributions are already recorded as one-sided transfers (phase 2) —
+  buying metal must not look like an expense, the mechanics for that exist.
+- `assertPublicEgressUrl` — a mandatory guard for any external call.
 
-### 3.2 Источники цен (проверено вживую 2026-10-04)
+### 3.2 Price sources (checked live on 2026-10-04)
 
-| Источник | Ключ | Металлы | Валюты | Проверка |
+| Source | Key | Metals | Currencies | Check |
 |---|---|---|---|---|
-| **`cdn.jsdelivr.net/npm/@fawazahmed0/currency-api`** | **не нужен** | **XAU/XAG/XPT/XPD** | 340 кодов, включая EUR/TRY/PLN/KZT | проверено: `xau` 4137.54, `xag` 60.37, `xpt` 1700.48, `xpd` 1172.49 USD/oz на 2026-10-04; есть база-металл (`/currencies/xau.json` → usd/eur/try) и история по дате (`@2026-09-01`) |
-| `api.goldprice.dev/v1/prices?symbol=XAU-USD-SPOT` | не нужен | **только золото** на free | 31, EUR/TRY отдаёт | 200 OK, `price 4141.52`, `is_stale` в ответе |
-| `metals.dev` | нужен (free, без карты) | XAU/XAG/XPT/XPD + LBMA/LME | есть конвертация | free = **100 запросов/мес** → при одном вызове в сутки ≈31/мес, хватает |
-| `metalpriceapi` | нужен (free) | 4 металла + 150 валют | да | не проверялось вживую |
-| LBMA `prices.lbma.org.uk/json/*.json` | не нужен | официальный фиксинг | USD/GBP/EUR | **закрыт Cloudflare**, из нашей сети не читается |
-| `open.er-api.com` (наш FX-фолбэк) | не нужен | — | XAU отсутствует | проверено: из X-кодов только XAF/XCD/XCG/XDR/XOF/XPF |
+| **`cdn.jsdelivr.net/npm/@fawazahmed0/currency-api`** | **not needed** | **XAU/XAG/XPT/XPD** | 340 codes, including EUR/TRY/PLN/KZT | checked: `xau` 4137.54, `xag` 60.37, `xpt` 1700.48, `xpd` 1172.49 USD/oz on 2026-10-04; has a metal base (`/currencies/xau.json` → usd/eur/try) and history by date (`@2026-09-01`) |
+| `api.goldprice.dev/v1/prices?symbol=XAU-USD-SPOT` | not needed | **gold only** on free | 31, returns EUR/TRY | 200 OK, `price 4141.52`, `is_stale` in the response |
+| `metals.dev` | needed (free, no card) | XAU/XAG/XPT/XPD + LBMA/LME | has conversion | free = **100 requests/month** → with one call a day ≈31/month, enough |
+| `metalpriceapi` | needed (free) | 4 metals + 150 currencies | yes | not checked live |
+| LBMA `prices.lbma.org.uk/json/*.json` | not needed | official fixing | USD/GBP/EUR | **closed by Cloudflare**, cannot be read from our network |
+| `open.er-api.com` (our FX fallback) | not needed | — | XAU missing | checked: of the X codes only XAF/XCD/XCG/XDR/XOF/XPF |
 
-**Вывод по провайдерам: ключ от пользователя не нужен.** Порядок:
+**Conclusion on providers: no key from the user is needed.** The order:
 
-1. **Дефолт — keyless `@fawazahmed0/currency-api` через jsDelivr.** Отдаёт все четыре
-   металла, 340 валют, историю по дате и даже форму «металл как база»
-   (`/currencies/xau.json` → `usd`, `eur`, `try`) — то есть ровно пары для нашей
-   `exchange_rates`. Расхождение с goldprice.dev — 0,1% (4137,54 против 4141,52 USD/oz;
-   TRY 203 297 против 203 468), чего для оценки капитала достаточно.
-   Оговорки, которые надо держать в голове: это **community-датасет на CDN**, а не
-   официальный фиксинг LBMA, у него один мейнтейнер, он может исчезнуть, и для
-   налоговой оценки «по курсу на дату» его авторитетности не хватает. Отсюда и
-   провайдер-интерфейс, а не хардкод. Нужен allowlist `cdn.jsdelivr.net` в egress-guard.
-2. **Фолбэк — ручная цена** (`workspace_exchange_rates`): работает без интернета и
-   без ключей вообще, и уже реализован.
-3. **Опционально, по env-ключу инстанса — `metals.dev`** (обновление раз в 60 с,
-   LBMA/LME-цены) для тех, кому нужна авторитетная котировка. Free-тариф 100 запросов/мес
-   хватает любому инстансу, потому что котировка металла — **общие данные, а не
-   данные пользователя**: один вызов в сутки на все четыре металла ≈31 запрос/мес
-   независимо от числа воркспейсов.
+1. **Default — the keyless `@fawazahmed0/currency-api` via jsDelivr.** Returns all four
+   metals, 340 currencies, history by date and even the "metal as base" form
+   (`/currencies/xau.json` → `usd`, `eur`, `try`) — that is, exactly the pairs for our
+   `exchange_rates`. The difference from goldprice.dev is 0,1% (4137,54 versus 4141,52 USD/oz;
+   TRY 203 297 versus 203 468), which is enough for valuing wealth.
+   Caveats to keep in mind: this is a **community dataset on a CDN**, not the
+   official LBMA fixing, it has a single maintainer, it may disappear, and for
+   a tax valuation "at the rate on the date" it is not authoritative enough. Hence
+   a provider interface rather than a hardcode. `cdn.jsdelivr.net` needs an allowlist entry in the egress guard.
+2. **Fallback — manual price** (`workspace_exchange_rates`): works without internet and
+   without any keys at all, and is already implemented.
+3. **Optionally, via an instance env key — `metals.dev`** (updates every 60 s,
+   LBMA/LME prices) for those who need an authoritative quote. The free tier of 100 requests/month
+   is enough for any instance, because a metal quote is **shared data, not
+   user data**: one call a day for all four metals ≈31 requests/month
+   regardless of the number of workspaces.
 
-### 3.3 Побочная находка: Stooq отвалился, автоцены акций сейчас мертвы
+### 3.3 A side finding: Stooq has dropped out, automatic stock prices are currently dead
 
-`StockPriceService` ходит на `https://stooq.com/q/l/?s=...&f=sd2t2ohlcv&h&e=csv`.
-Проверено с хоста и **из контейнера `finflow-backend` через node fetch — HTTP 404**
-на любой тикер, включая `aapl.us`; на `/q/d/l/` Stooq теперь отдаёт
-proof-of-work-челлендж на JS. Код это молча проглатывает (`logger.warn`, холдинг
-остаётся со старой ценой), поэтому в UI выглядит как «цены просто не обновляются».
-Это **не часть задачи про металлы**, но план ниже вводит ровно ту абстракцию
-(провайдер цен + ручной фолбэк + видимый признак устаревшей цены), которая нужна и
-для акций. Отдельно решаем, чинить ли Stooq (другой эндпоинт/провайдер) — сообщаю,
-не правлю.
+`StockPriceService` calls `https://stooq.com/q/l/?s=...&f=sd2t2ohlcv&h&e=csv`.
+Checked from the host and **from the `finflow-backend` container via node fetch — HTTP 404**
+for any ticker, including `aapl.us`; on `/q/d/l/` Stooq now serves a
+JS proof-of-work challenge. The code swallows this silently (`logger.warn`, the holding
+keeps the old price), so in the UI it looks like "prices just do not update".
+This is **not part of the metals task**, but the plan below introduces exactly the abstraction
+(price provider + manual fallback + a visible stale-price indicator) that stocks need
+too. Whether to fix Stooq (another endpoint/provider) is decided separately — I am reporting it,
+not fixing it.
 
-## 4. План реализации
+## 4. Implementation plan
 
-Принцип: фаза M1 закрывает 9 тредов из §2.1 и ничего не изобретает сверх них.
-M2 — то, что просили стэкеры и чего нет ни у кого. M3 — опционально, по желанию.
+Principle: phase M1 closes the 9 threads from §2.1 and invents nothing beyond them.
+M2 is what stackers asked for and nobody has. M3 is optional, if wanted.
 
-### M1. «Унции на входе — доля капитала на выходе» (ядро)
+### M1. "Ounces in — share of wealth out" (core)
 
-1. **Класс актива.** Добавить `InvestmentAssetClass.METAL = 'metal'`.
-   Миграция: `ALTER TYPE investment_asset_class_enum ADD VALUE IF NOT EXISTS 'metal'`
-   (как в `1786930000000-MoveCryptoToWallets.ts`). → *проверка:* `npm --prefix backend run migration:run:dev`, затем insert холдинга с классом metal.
-2. **Модель лота.** Расширить `investment_holdings` nullable-полями (а не новой
-   таблицей — чтобы оценка счёта, снапшоты баланса, net worth, ATH и аллокация
-   досталась бесплатно):
+1. **Asset class.** Add `InvestmentAssetClass.METAL = 'metal'`.
+   Migration: `ALTER TYPE investment_asset_class_enum ADD VALUE IF NOT EXISTS 'metal'`
+   (as in `1786930000000-MoveCryptoToWallets.ts`). → *check:* `npm --prefix backend run migration:run:dev`, then insert a holding with the metal class.
+2. **Lot model.** Extend `investment_holdings` with nullable fields (rather than a new
+   table, so that account valuation, balance snapshots, net worth, ATH and allocation
+   come for free):
    `metal` (enum XAU/XAG/XPT/XPD), `unit_weight` numeric, `weight_unit`
-   (g | ozt | kg), `purity` numeric(6,5) (0.9167 и т.п.), `acquired_on` date,
-   `cost_total` numeric + `cost_currency`, `counterparty` varchar (дилер).
-   `quantity` = число предметов в лоте; **чистый вес** считается в сервисе
-   (`quantity × unit_weight × purity`, приведённый к ozt) и не хранится, чтобы не
-   было второго источника правды. → *проверка:* unit-тест на 10 крюгеррандов
-   (1 ozt, 0.9167) = 9.167 ozt чистого золота; на 1 кг серебра 999 = 32.1495 ozt.
-3. **Цены.** `MetalPriceService` с интерфейсом провайдера и реализациями:
-   `jsdelivr` (keyless, дефолт, все 4 металла), `manual` (фолбэк, уже есть),
-   опционально `metals.dev` по env-ключу инстанса. **Ключ у конечного пользователя
-   не спрашиваем ни в одном из вариантов.** Котировки пишутся в `exchange_rates` парами
-   `XAU→<валюта>` с `source`, суточный cron, `assertPublicEgressUrl` на каждый вызов,
-   идемпотентность по (base, target, rate_date). Ручной курс пользователя уже
-   перекрывает провайдерский через `workspace_exchange_rates`. → *проверка:* e2e
-   с подменённым fetch (DI-овверайд, как в SimpleFIN из phase 3): после синка
-   в `exchange_rates` ровно одна строка на металл и дату, повторный запуск не
-   плодит дубликатов.
-4. **Запрет металла как валюты транзакций.** XAU/XAG/XPT/XPD не должны попасть в
-   селекторы валют воркспейса/счетов/транзакций — только в котировки.
-   → *проверка:* тест на список валют не содержит X-кодов металлов.
-5. **UI.** Секция «Драгоценные металлы» на `/net-worth` рядом с `InvestmentsCard`:
-   таблица лотов (металл, описание, штук, чистый вес ozt/г, уплачено, melt сейчас,
-   P&L), итоги по металлам и общий итог в валюте воркспейса, плашка «цена от
-   <дата>» когда котировка устаревшая. Диалог добавления лота на нашем
-   `ui/select` + `CustomDatePicker` (никаких `type=date`). Все строки — через
-   intlayer (36 локалей), после правки словаря — ручной `intlayer build`.
-   → *проверка:* рендер-тест секции через `renderWithQuery`, затем живой прогон
-   на стенде (залогиненный UI, светлая и тёмная тема).
-6. **Аллокация и риск.** Лейбл и цвет для класса `metal` в разрезе net worth,
-   маппинг на `RiskLevel`. → *проверка:* в ответе `/net-worth` доля `metal`
-   совпадает с суммой лотов, пересчитанной вручную.
+   (g | ozt | kg), `purity` numeric(6,5) (0.9167 etc.), `acquired_on` date,
+   `cost_total` numeric + `cost_currency`, `counterparty` varchar (dealer).
+   `quantity` = the number of items in the lot; **net weight** is computed in the service
+   (`quantity × unit_weight × purity`, converted to ozt) and not stored, so that there is
+   no second source of truth. → *check:* a unit test with 10 Krugerrands
+   (1 ozt, 0.9167) = 9.167 ozt of fine gold; for 1 kg of 999 silver = 32.1495 ozt.
+3. **Prices.** `MetalPriceService` with a provider interface and implementations:
+   `jsdelivr` (keyless, default, all 4 metals), `manual` (fallback, already exists),
+   optionally `metals.dev` via an instance env key. **The end user is not asked for a
+   key in any of the variants.** Quotes are written to `exchange_rates` as
+   `XAU→<currency>` pairs with a `source`, a daily cron, `assertPublicEgressUrl` on every call,
+   idempotency by (base, target, rate_date). The user's manual rate already
+   overrides the provider one through `workspace_exchange_rates`. → *check:* e2e
+   with a substituted fetch (DI override, as in SimpleFIN from phase 3): after the sync
+   there is exactly one row per metal and date in `exchange_rates`, a repeat run does not
+   breed duplicates.
+4. **Ban metal as a transaction currency.** XAU/XAG/XPT/XPD must not appear in
+   the currency selectors of workspaces/accounts/transactions — only in quotes.
+   → *check:* a test that the currency list contains no metal X codes.
+5. **UI.** A "Precious metals" section on `/net-worth` next to `InvestmentsCard`:
+   a table of lots (metal, description, pieces, net weight ozt/g, paid, melt now,
+   P&L), totals per metal and a grand total in the workspace currency, a "price as of
+   <date>" badge when the quote is stale. The add-lot dialog uses our
+   `ui/select` + `CustomDatePicker` (no `type=date`). All strings go through
+   intlayer (36 locales), after editing the dictionary — a manual `intlayer build`.
+   → *check:* a render test of the section via `renderWithQuery`, then a live run
+   on a stand (logged-in UI, light and dark theme).
+6. **Allocation and risk.** A label and colour for the `metal` class in the net worth breakdown,
+   a mapping to `RiskLevel`. → *check:* in the `/net-worth` response the `metal` share
+   matches the sum of the lots recalculated by hand.
 
-Оценка: ~2–3 дня. Миграция требует метки `db-approved`.
+Estimate: ~2–3 days. The migration requires the `db-approved` label.
 
-#### M1 — сделано 2026-10-04 (не закоммичено)
+#### M1 — done 2026-10-04 (not committed)
 
-Отступление от плана, в плюс: **отдельный `MetalPriceService` не понадобился.**
-В `exchange-rates.service.ts` уже есть публичный фолбэк `getRateFromPublicApi` —
-это ровно `@fawazahmed0/currency-api` через `cdn.jsdelivr.net` (+ зеркало
-`currency-api.pages.dev`), и коды металлов проходят через него без единой правки:
-проверено живьём из контейнера, `XAU→EUR 3676.73`, `XAG→USD 60.36`,
-`XPT→KZT 763346.75`, `XPD→EUR 1041.46` на 2026-10-04, строки легли в
-`exchange_rates` с `source='currency-api'`. Поэтому цена лота берётся через
-`getRateQuote(metal, priceCurrency)`, и ручной курс воркспейса перекрывает
-провайдера бесплатно. Шаг M1.3 свёлся к вызову существующего сервиса.
+A departure from the plan, for the better: **a separate `MetalPriceService` was not needed.**
+`exchange-rates.service.ts` already has a public fallback `getRateFromPublicApi` —
+that is exactly `@fawazahmed0/currency-api` via `cdn.jsdelivr.net` (+ the mirror
+`currency-api.pages.dev`), and metal codes pass through it without a single change:
+checked live from the container, `XAU→EUR 3676.73`, `XAG→USD 60.36`,
+`XPT→KZT 763346.75`, `XPD→EUR 1041.46` on 2026-10-04, the rows landed in
+`exchange_rates` with `source='currency-api'`. So a lot's price is taken via
+`getRateQuote(metal, priceCurrency)`, and the workspace's manual rate overrides the
+provider for free. Step M1.3 came down to calling an existing service.
 
-Второе отступление, мельче: чистый вес не хранится (как и планировали), но
-`quantity` осталась числом **предметов**, а ветка «во сколько единиц упирается
-цена» живёт в одной чистой функции `pricedUnits()` — её зовут и холдинги акций,
-и лоты металла, так что разойтись они не могут.
+A second, smaller departure: net weight is not stored (as planned), but
+`quantity` remained the number of **items**, and the branch "which units the price
+applies to" lives in a single pure function `pricedUnits()` — both stock holdings
+and metal lots call it, so they cannot diverge.
 
-Что лежит в дереве:
+What is in the tree:
 
-- `backend/src/migrations/1786950000000-AddPreciousMetals.ts` — `metal` в enum
-  классов активов, типы `investment_metal_enum` / `metal_weight_unit_enum`,
-  восемь nullable-колонок лота и частичный индекс. **Нужна метка `db-approved`.**
-- `backend/src/entities/investment-holding.entity.ts` — поля лота;
-  `balance-account.entity.ts` — вид счёта `metals`.
-- `backend/src/modules/investments/metal-weight.util.ts` — тройская унция,
-  перевод г/кг/ozt, чистый вес, `pricedUnits()`.
+- `backend/src/migrations/1786950000000-AddPreciousMetals.ts` — `metal` in the asset
+  class enum, types `investment_metal_enum` / `metal_weight_unit_enum`,
+  eight nullable lot columns and a partial index. **Needs the `db-approved` label.**
+- `backend/src/entities/investment-holding.entity.ts` — lot fields;
+  `balance-account.entity.ts` — the `metals` account kind.
+- `backend/src/modules/investments/metal-weight.util.ts` — troy ounce,
+  g/kg/ozt conversion, net weight, `pricedUnits()`.
 - `metals.service.ts` + `metals.controller.ts` + `dto/upsert-metal-lot.dto.ts` —
   `GET /metals`, `POST /metals/lots`, `PATCH /metals/lots/:id`,
-  `DELETE /metals/lots/:id`, `POST /metals/refresh-prices`; счёт «Precious metals»
-  создаётся при первом лоте (как крипто-счёт), снапшот пишется через
+  `DELETE /metals/lots/:id`, `POST /metals/refresh-prices`; the "Precious metals" account
+  is created on the first lot (like the crypto account), the snapshot is written via
   `InvestmentsService.writeSnapshot`.
-- Фронт: `components/MetalsCard.tsx` + `hooks/useMetals.ts`, карточка под
-  инвестициями на `/net-worth`, 17 новых ключей × 36 локалей в `page.content.ts`,
-  `classMetal` в `ASSET_CLASS_KEYS`.
+- Frontend: `components/MetalsCard.tsx` + `hooks/useMetals.ts`, a card below
+  investments on `/net-worth`, 17 new keys × 36 locales in `page.content.ts`,
+  `classMetal` in `ASSET_CLASS_KEYS`.
 
-Чем проверено (всё зелёное):
+What it was verified with (all green):
 
-- unit: `metal-weight.spec.ts` (6) — 10 крюгеррандов = 9.167 ozt, кило 999 =
-  32.1186 ozt, строки из драйвера, лот без веса стоит 0;
-  `metals.service.spec.ts` (8) — цена по фетчу, ручная цена не трогается,
-  итоги по металлу берут самую старую котировку, без курса стоимость 0.
-- e2e `metals.e2e-spec.ts` (7, живая БД + HTTP): лот оценивается по чистому весу,
-  `byAssetClass` в `/reports/net-worth` содержит `metal`, проба 999 отбивается
-  400-м, пересчёт по изменившемуся курсу, ручная цена переживает refresh,
-  чужой воркспейс получает 404, удаление снимает стоимость со сметы.
-  Курс XAU→USD в тесте вводится вручную — сеть не нужна.
-- Фронт: `MetalsCard.test.tsx` (4) + соседние тесты страницы (21 всего).
-- Регрессия M1.4: тест, что XAU/XAG/XPT/XPD не попадают в список валют
-  (ICU их и не отдаёт, но теперь это зафиксировано).
-- Вживую на стенде, залогиненным: лот добавлен через форму, цена подтянулась
-  сама (€3,676.73/ozt, «price from 2026-10-04»), чистый вес 9.167 ozt,
-  стоимость €33,704.59, результат +€3,704.59; в аллокации появился срез Metals.
-  Проверены тёмная и светлая темы и ширина 390px (горизонтального переполнения
-  страницы нет, таблица скроллится внутри себя). Тестовый аккаунт после прогона
-  удалён, осиротевшие e2e-воркспейсы вычищены.
+- unit: `metal-weight.spec.ts` (6) — 10 Krugerrands = 9.167 ozt, a kilo of 999 =
+  32.1186 ozt, strings from the driver, a lot without weight is worth 0;
+  `metals.service.spec.ts` (8) — price by fetch, a manual price is left alone,
+  per-metal totals take the oldest quote, without a rate the value is 0.
+- e2e `metals.e2e-spec.ts` (7, live DB + HTTP): a lot is valued by net weight,
+  `byAssetClass` in `/reports/net-worth` contains `metal`, fineness 999 is rejected
+  with a 400, revaluation on a changed rate, a manual price survives a refresh,
+  another workspace gets 404, deletion removes the value from the estimate.
+  The XAU→USD rate is entered manually in the test — no network needed.
+- Frontend: `MetalsCard.test.tsx` (4) + the neighbouring page tests (21 in total).
+- M1.4 regression: a test that XAU/XAG/XPT/XPD do not get into the currency list
+  (ICU does not return them anyway, but now this is locked down).
+- Live on a stand, logged in: a lot added through the form, the price was fetched
+  by itself (€3,676.73/ozt, "price from 2026-10-04"), net weight 9.167 ozt,
+  value €33,704.59, result +€3,704.59; a Metals slice appeared in the allocation.
+  Dark and light themes and a width of 390px were checked (no horizontal overflow of the
+  page, the table scrolls inside itself). The test account was deleted after the
+  run, orphaned e2e workspaces were cleaned up.
 
-Ловушка прогона (а не баг приложения): пока открыт диалог приветственного тура,
-MUI вешает `aria-hidden="true"` на `div.lumio-shell`, и `getByRole` не видит на
-странице вообще ничего — ни «Add lot», ни давнюю «Add account». Это штатное
-поведение модалки. После клика «Skip for now» обе кнопки находятся по роли, а
-aria-снимок карточки чистый: у каждого поля своё имя, у выбора металла,
-единицы и даты — тоже. То есть сперва закрываем тур, потом ищем по ролям.
+A trap of the run (not an app bug): while the welcome tour dialog is open,
+MUI sets `aria-hidden="true"` on `div.lumio-shell`, and `getByRole` sees nothing
+on the page at all — neither "Add lot" nor the long-standing "Add account". This is standard
+modal behaviour. After clicking "Skip for now" both buttons are found by role, and
+the card's aria snapshot is clean: every field has its own name, and so do the metal,
+unit and date selectors. So close the tour first, then search by role.
 
-### M2. Решения, а не только цифры (то, что просили стэкеры)
+### M2. Decisions, not just figures (what stackers asked for)
 
-1. **Премия над спотом**: на момент покупки (`cost_total` против melt на
-   `acquired_on`) и сейчас; средняя цена за чистую унцию (DCA) по металлу.
-2. **«Сколько даст дилер»**: настраиваемый дисконт к споту на металл (по умолчанию
-   0) → потенциальная цена продажи, колонка ROI и сортировка по ней.
-3. **Продажи**: продажа лота целиком и частично, реализованный P&L, уменьшение
-   средней цены; подарок как продажа за 0. Покупка/продажа связывается с
-   транзакцией как односторонний перевод (механика инвестиционных контрибуций),
-   чтобы покупка металла не считалась расходом месяца.
-4. **Срок владения и налог**: плашка «не облагается с <дата>» для DE
-   (§ 23 EStG, год владения), пометка про 19% НДС на серебро при покупке,
-   прокидывание реализованного результата в черновик декларации income-tax
-   (DE EÜR / ES). Для прочих локалей — только дата, без налоговых утверждений.
-5. **Импорт таблицы стэкера**: CSV через существующий smart import
-   (`entity-imports`) с маппингом в лоты и undo.
+1. **Premium over spot**: at the time of purchase (`cost_total` against melt on
+   `acquired_on`) and now; the average price per fine ounce (DCA) per metal.
+2. **"What a dealer will give"**: a configurable discount to spot per metal (default
+   0) → potential sale price, an ROI column and sorting by it.
+3. **Sales**: selling a lot in full or in part, realised P&L, reducing the
+   average price; a gift as a sale for 0. A purchase/sale is linked to a
+   transaction as a one-sided transfer (the mechanics of investment contributions),
+   so that buying metal does not count as a monthly expense.
+4. **Holding period and tax**: a "tax-free from <date>" badge for DE
+   (§ 23 EStG, one year of holding), a note about 19% VAT on silver at purchase,
+   passing the realised result into the draft income-tax return
+   (DE EÜR / ES). For other locales — only the date, without tax claims.
+5. **Importing a stacker's spreadsheet**: CSV through the existing smart import
+   (`entity-imports`) with mapping into lots and undo.
 
-Оценка: ~3–4 дня. Пункт 4 трогает income-tax — согласовать формулировки,
-юридических утверждений в UI не даём, только срок и ссылку на норму.
+Estimate: ~3–4 days. Item 4 touches income-tax — agree on the wording,
+we make no legal claims in the UI, only the period and a reference to the provision.
 
-#### M2 — сделано 2026-10-05 (не закоммичено)
+#### M2 — done 2026-10-05 (not committed)
 
-Сделано всё, кроме одного пункта, который оказался неверным по сути — см. ниже.
+Everything is done except one item that turned out to be wrong in substance — see below.
 
-- **Премия над спотом** считается по курсу **дня покупки**, а не по сегодняшнему:
-  `getRateQuote(metal, currency, acquiredOn)` ходит в ту же цепочку курсов, что
-  и спот, с мемоизацией на запрос. Проверено на живых данных: 14.03.2026 золото
-  стоило €4383,33/ozt, 9.167 ozt = €40 181,98 мельта, уплачено €41 000 →
-  премия **+€818,02 (2,04%)**. Нет даты покупки или курса на неё — премия `null`,
-  без догадок.
-- **DCA**: `costPerOunce` на лот и средняя на металл (Σcost / Σ fine ozt).
-- **«Что даст дилер»**: дисконт к споту на каждый металл хранится в
-  `workspace_service_settings` под ключом `metals` (миграция не нужна — колонка
-  ключа varchar), `PATCH /metals/settings`. Отсюда `dealerValue` и **ROI,
-  измеренный против цены дилера**, плюс сортировка «ROI: лучшие/худшие сверху».
-- **Продажи**: новая таблица `metal_sales` (миграция `1786960000000`,
-  **нужна метка `db-approved`**), `POST /metals/lots/:id/sell`. Проданные штуки
-  забирают **пропорциональную долю стоимости**, поэтому у остатка не меняется
-  цена за унцию; последняя проданная штука удаляет лот, а продажа остаётся
-  (`lot_id` → NULL). Выручка 0 — это подарок. Проверено вживую: лот за €41 000
-  после продажи 4 из 10 превратился в «уплачено €24 600» + продажу с базой
-  €16 400, сумма сходится копейка в копейку.
-- **Срок владения §23 EStG**: `taxFreeFrom` = дата покупки + год, **только если
-  воркспейс платит налоги в Германии** (`workspace.taxJurisdiction.code === 'DE'`);
-  рядом — пометка про 19% НДС на серебро. Никаких налоговых советов, только дата
-  и норма.
-- **Импорт таблицы стэкера**: цель `metals` в мастере импорта (алиасы на
-  металл/единицы/пробу на нескольких языках). Проба `999` трактуется как
-  тысячная доля и превращается в `0.999` — буквальное прочтение завысило бы лот
-  в тысячу раз. Счёт создаётся **до** транзакции импорта, цены подтягиваются
-  **после** коммита: сервис металлов пишет через свои репозитории и не должен
-  входить в чужую транзакцию. Undo импорта удаляет лоты (`kind: 'metal_lot'`).
+- **Premium over spot** is calculated at the rate of the **purchase day**, not today's:
+  `getRateQuote(metal, currency, acquiredOn)` goes into the same rate chain
+  as spot, with per-request memoisation. Checked on live data: on 14.03.2026 gold
+  cost €4383,33/ozt, 9.167 ozt = €40 181,98 of melt, €41 000 paid →
+  premium **+€818,02 (2,04%)**. No purchase date or no rate for it — the premium is `null`,
+  no guessing.
+- **DCA**: `costPerOunce` per lot and an average per metal (Σcost / Σ fine ozt).
+- **"What a dealer will give"**: the discount to spot for each metal is stored in
+  `workspace_service_settings` under the `metals` key (no migration needed — the key
+  column is varchar), `PATCH /metals/settings`. From this come `dealerValue` and **ROI
+  measured against the dealer price**, plus sorting "ROI: best/worst first".
+- **Sales**: a new table `metal_sales` (migration `1786960000000`,
+  **needs the `db-approved` label**), `POST /metals/lots/:id/sell`. Sold pieces
+  take a **proportional share of the cost**, so the remainder's price per ounce does
+  not change; the last piece sold deletes the lot, while the sale stays
+  (`lot_id` → NULL). Proceeds of 0 mean a gift. Checked live: a lot for €41 000,
+  after selling 4 out of 10, turned into "paid €24 600" + a sale with a basis of
+  €16 400, the sum matches to the cent.
+- **§23 EStG holding period**: `taxFreeFrom` = purchase date + a year, **only if
+  the workspace pays taxes in Germany** (`workspace.taxJurisdiction.code === 'DE'`);
+  next to it — a note about 19% VAT on silver. No tax advice, only the date
+  and the provision.
+- **Importing a stacker's spreadsheet**: a `metals` target in the import wizard (aliases for
+  metal/units/fineness in several languages). A fineness of `999` is treated as
+  parts per thousand and becomes `0.999` — a literal reading would inflate the lot
+  a thousandfold. The account is created **before** the import transaction, prices are fetched
+  **after** the commit: the metals service writes through its own repositories and must not
+  join someone else's transaction. Undoing the import deletes the lots (`kind: 'metal_lot'`).
 
-**Чего сознательно не сделал: реализованный результат не прокидывается в
-черновик декларации.** Модуль income-tax у нас считает EÜR (прибыль бизнеса) и
-ES, а частная продажа металла по § 23 EStG идёт в **Anlage SO**, которой в
-модуле нет. Засунуть её в EÜR означало бы выдать заведомо неверную декларацию.
-Правильный путь — отдельная поддержка Anlage SO; это не вопрос пары строк, и
-решать его надо отдельно.
+**What I deliberately did not do: the realised result is not passed into the
+draft tax return.** Our income-tax module computes EÜR (business profit) and
+ES, while a private sale of metal under § 23 EStG goes into **Anlage SO**, which the
+module does not have. Stuffing it into EÜR would mean producing a knowingly wrong return.
+The right way is separate Anlage SO support; it is not a matter of a couple of lines, and
+it has to be decided separately.
 
-Проверено (всё зелёное): 18 unit на сервис металлов, 4 unit на цель импорта,
-13 e2e (продажа частями и целиком, дисконт, запрет продать больше, чем есть,
-покупка как односторонний перевод на счёт металлов, изоляция воркспейсов),
-10 тестов карточки. Вживую на стенде с немецкой юрисдикцией: плашки §23 на обоих
-лотах, заметка про НДС на серебро, премия +2,04%, смена дисконта 5% → 12%
-меняет «даст дилер» €19 305,08 → €17 882,60 и ROI, продажа 4 монет завела
-секцию «Sales» с результатом −€2 900. Мобильная ширина 390px — без переполнения.
+Verified (all green): 18 unit tests for the metals service, 4 unit for the import target,
+13 e2e (partial and full sale, discount, the ban on selling more than there is,
+a purchase as a one-sided transfer to the metals account, workspace isolation),
+10 card tests. Live on a stand with the German jurisdiction: §23 badges on both
+lots, the note about VAT on silver, premium +2,04%, changing the discount 5% → 12%
+changes "dealer will give" €19 305,08 → €17 882,60 and the ROI, selling 4 coins created
+a "Sales" section with a result of −€2 900. Mobile width 390px — no overflow.
 
-Живой прогон нашёл и один дефект, который тут же починен: при вводе количества
-больше, чем в лоте, диалог считал вес и результат от доли > 1 (кнопка была
-заблокирована, но числа врали). Теперь вместо них показывается допустимый
-диапазон; на это есть тест.
+The live run also found one defect, fixed right away: when entering a quantity
+larger than the lot holds, the dialog computed weight and result from a share > 1 (the button was
+disabled, but the numbers lied). Now the allowed range is shown
+instead; there is a test for this.
 
-**Ловушка окружения:** `npx intlayer build` в dev-режиме уходит в watch и падает
-по памяти (exit 134) **после** того, как уже записал словари. CI это не ломает —
-там `NODE_ENV=production`, и сборка выходит с кодом 0. Для ручной пересборки:
+**Environment trap:** `npx intlayer build` in dev mode goes into watch and crashes
+out of memory (exit 134) **after** it has already written the dictionaries. This does not break CI —
+there `NODE_ENV=production`, and the build exits with code 0. For a manual rebuild:
 `NODE_ENV=production npx intlayer build`.
 
-### M3. Опционально (делать только по запросу)
+### M3. Optional (do only on request)
 
-- Фото лота и место хранения («сейф», «банковская ячейка»), страховая стоимость —
-  переиспользовать существующий uploads/receipts storage.
-- Привязка чека покупки к лоту (у нас уже есть сопоставление чеков и банковских строк).
-- Серия net worth в унциях, а не только в деньгах («сколько я стою в золоте») —
-  дешёвый, но заметный трюк, спрашивают в сообществе.
+- Lot photo and storage location ("safe", "bank deposit box"), insured value —
+  reuse the existing uploads/receipts storage.
+- Linking a purchase receipt to a lot (we already have matching of receipts and bank rows).
+- A net worth series in ounces, not only in money ("how much am I worth in gold") —
+  a cheap but noticeable trick, asked for in the community.
 
-#### M3 — сделано 2026-10-05 (не закоммичено)
+#### M3 — done 2026-10-05 (not committed)
 
-Все три пункта, плюс две дыры, которые нашёл живой прогон.
+All three items, plus two holes found by the live run.
 
-- **Фото лота, место хранения, страховая сумма.** Миграция `1786970000000`
-  (**нужна метка `db-approved`**) добавляет `photo_file`, `storage_location`,
-  `insured_value`, `insured_currency`, `receipt_id`. Загрузка —
-  `POST /metals/lots/:id/photo` (multer, только JPEG/PNG/WebP, 4 МБ, имя —
-  свежий uuid), файл лежит в `uploads/metal-photos` и раздаётся статикой тем же
-  приёмом, что обложки целей: картинка публична, ссылка на неё — нет.
-  SVG отбивается: он бы выполнялся как наш же first-party скрипт.
-- **Чек покупки.** `GET /metals/receipt-options` отдаёт чеки воркспейса,
-  `PATCH /metals/lots/:id { receiptId }` привязывает — и принимает **только**
-  чек того же воркспейса, иначе 404. В карточке чек виден как
-  «продавец · дата · сумма».
-- **Net worth в унциях.** `GET /reports/net-worth?denominate=XAU` добавляет блок
-  `denominated`: та же кривая, но каждая точка поделена на спот **своего дня**, а
-  не сегодняшнего. День без котировки просто выпадает; если котировок нет совсем,
-  блока нет, и UI говорит об этом вместо того, чтобы молча показать деньги.
-  В шапке страницы — переключатель «EUR | In ounces of gold».
-- Всё это живёт в диалоге лота (клик по названию): фото, где лежит, на сколько
-  застраховано, какой чек. Форма добавления осталась короткой.
+- **Lot photo, storage location, insured sum.** Migration `1786970000000`
+  (**needs the `db-approved` label**) adds `photo_file`, `storage_location`,
+  `insured_value`, `insured_currency`, `receipt_id`. Upload is
+  `POST /metals/lots/:id/photo` (multer, JPEG/PNG/WebP only, 4 MB, the name is
+  a fresh uuid), the file lives in `uploads/metal-photos` and is served statically the same
+  way as goal covers: the picture is public, the link to it is not.
+  SVG is rejected: it would execute as our own first-party script.
+- **Purchase receipt.** `GET /metals/receipt-options` returns the workspace's receipts,
+  `PATCH /metals/lots/:id { receiptId }` links one — and accepts **only**
+  a receipt from the same workspace, otherwise 404. In the card the receipt is shown as
+  "vendor · date · amount".
+- **Net worth in ounces.** `GET /reports/net-worth?denominate=XAU` adds a
+  `denominated` block: the same curve, but each point divided by the spot of **its own day**, not
+  today's. A day without a quote simply drops out; if there are no quotes at all,
+  there is no block, and the UI says so instead of silently showing money.
+  In the page header — an "EUR | In ounces of gold" switch.
+- All of this lives in the lot dialog (click on the name): photo, where it is stored, how much
+  it is insured for, which receipt. The add form stayed short.
 
-**Что нашёл живой прогон (и чего не поймали тесты):**
+**What the live run found (and the tests did not catch):**
 
-1. `import path from 'node:path'` компилируется (в tsconfig включён
-   `allowSyntheticDefaultImports`, но **нет** `esModuleInterop`), а в рантайме
-   `path` оказывается `undefined` — дев-бэкенд упал на первой же загрузке фото.
-   Jest этого не поймал: у него другой транспайлер, и e2e на фото прошёл зелёным.
-   Лечение — конвенция проекта: `import * as path from 'node:path'`.
-2. Удаление лота (и продажа «до нуля») оставляло файл фото сиротой в
-   `uploads/metal-photos`. Теперь файл уходит вместе с лотом; на это есть тест,
-   включая проверку, что **частичная** продажа фото не трогает.
+1. `import path from 'node:path'` compiles (tsconfig has
+   `allowSyntheticDefaultImports` on, but **no** `esModuleInterop`), while at runtime
+   `path` turns out to be `undefined` — the dev backend crashed on the very first photo upload.
+   Jest did not catch this: it has a different transpiler, and the photo e2e passed green.
+   The fix is the project convention: `import * as path from 'node:path'`.
+2. Deleting a lot (and selling it "down to zero") left the photo file orphaned in
+   `uploads/metal-photos`. Now the file goes together with the lot; there is a test for this,
+   including a check that a **partial** sale leaves the photo alone.
 
-Проверено: 23 unit на сервис металлов, 3 на денотацию net worth, 4 на импорт,
-18 e2e (включая загрузку фото, отказ SVG, чужой чек, унции), 18 тестов карточки.
-Вживую: фото загрузилось и появилось миниатюрой в строке, «Bank vault 12» и
-страховая сумма сохранились, чек «Degussa · 2026-03-14 · €41 000» привязался,
-переключатель показал **9.17 ozt** вместо €33 868,56 — ровно чистый вес лота,
-потому что весь капитал этого воркспейса и есть то золото. Файл фото после
-удаления лота исчез с диска.
+Verified: 23 unit tests for the metals service, 3 for net worth denomination, 4 for import,
+18 e2e (including photo upload, SVG refusal, someone else's receipt, ounces), 18 card tests.
+Live: the photo uploaded and appeared as a thumbnail in the row, "Bank vault 12" and
+the insured sum were saved, the receipt "Degussa · 2026-03-14 · €41 000" was linked,
+the switch showed **9.17 ozt** instead of €33 868,56 — exactly the lot's net weight,
+because all of this workspace's wealth is that gold. The photo file disappeared from disk after
+the lot was deleted.
 
-### Предусловия Anlage SO — сделано 2026-10-05 (не закоммичено)
+### Anlage SO prerequisites — done 2026-10-05 (not committed)
 
-Решения Symon: крипту включаем, атрибуция — **на человека**, номера Zeilen пока
-не ставим. Сама форма ещё не написана; это то, без чего её нельзя написать честно.
+Symon's decisions: crypto is included, attribution is **per person**, no Zeilen numbers
+for now. The form itself is not written yet; this is what it cannot be written honestly without.
 
-**1. Дата покупки и владелец на продаже.** Миграция `1786980000000`
-(**нужна метка `db-approved`**): `investment_holdings.owner_user_id`,
-`metal_sales.acquired_on`, `metal_sales.owner_user_id`. Дата покупки
-**копируется** на продажу, а не читается по ссылке: лот, проданный целиком,
-удаляется, а срок владения по § 23 должен пережить его.
+**1. Purchase date and owner on a sale.** Migration `1786980000000`
+(**needs the `db-approved` label**): `investment_holdings.owner_user_id`,
+`metal_sales.acquired_on`, `metal_sales.owner_user_id`. The purchase date is
+**copied** onto the sale, not read by reference: a lot sold in full is
+deleted, and the § 23 holding period has to outlive it.
 
-Бэкофилл сделан по двум правилам: дату берём у лота, пока он жив; владельца
-ставим **только там, где в воркспейсе ровно один участник** — приписать продажу
-одного человека другому хуже, чем оставить вопрос без ответа. Проверено на живой
-базе: в одиночном воркспейсе поля заполнились, в воркспейсе с двумя участниками
-`UPDATE 0` и владелец остался пустым. Гард закреплён тестом на SQL миграции.
+The backfill follows two rules: the date is taken from the lot while it is alive; the owner
+is set **only where the workspace has exactly one member** — attributing one person's sale
+to another is worse than leaving the question unanswered. Checked on a live
+database: in a single-member workspace the fields were filled, in a workspace with two members
+`UPDATE 0` and the owner stayed empty. The guard is pinned by a test on the migration SQL.
 
-Владелец нового лота — тот, кто его завёл; сменить можно только на участника
-этого воркспейса (иначе 404). Если владельца назначили позже, его получают и
-прошлые продажи этого лота, **у которых владельца ещё не было** — иначе они
-застревали бы неатрибутированными навсегда, и починить их было бы нечем.
+The owner of a new lot is whoever created it; it can be changed only to a member
+of this workspace (otherwise 404). If an owner is assigned later, past sales of this lot
+**that did not yet have an owner** get it too — otherwise they
+would be stuck unattributed forever, with nothing to fix them with.
 
-**2. Крипта: неполная база теперь видна построчно.** Раньше продажа без
-покупки за спиной просто **не попадала** в отчёт (`disposals`), а флаг
-`incomplete` висел на активе целиком — то есть самая опасная для декларации
-строка была невидима. Теперь `Disposal` несёт `uncoveredAmount`,
-`uncoveredProceeds` и `costIncomplete`, а продажа, которую не покрывает ни одна
-покупка, **тоже попадает в список** (с `acquiredOn: null`, `heldDays: null` и
-нулевой прибылью — считать её с нулевой стоимостью было бы выдумкой).
-Старый тест, фиксировавший прежнее поведение, переписан на новое.
+**2. Crypto: an incomplete cost basis is now visible row by row.** Previously a sale with no
+purchase behind it simply **did not get into** the report (`disposals`), and the
+`incomplete` flag hung on the asset as a whole — so the row most dangerous for a
+tax return was invisible. Now `Disposal` carries `uncoveredAmount`,
+`uncoveredProceeds` and `costIncomplete`, and a sale that no purchase
+covers **is listed too** (with `acquiredOn: null`, `heldDays: null` and
+zero gain — counting it with a zero cost would be an invention).
+The old test that pinned the previous behaviour was rewritten for the new one.
 
-Добавлен `disposalsByOwner()` и `GET /crypto/gains/by-owner`: тот же FIFO, но
-**по каждому человеку отдельно**. Это прямое следствие решения «год человека»:
-сводить продажи двух участников в одну очередь FIFO значит ставить чужую
-стоимость в чью-то декларацию. Страница портфеля продолжает считать по
-воркспейсу — это разные вопросы, и ответы у них разные.
+Added `disposalsByOwner()` and `GET /crypto/gains/by-owner`: the same FIFO, but
+**for each person separately**. This follows directly from the "a person's year" decision:
+merging two members' sales into one FIFO queue means putting someone else's
+cost into somebody's tax return. The portfolio page keeps calculating per
+workspace — these are different questions, and they have different answers.
 
-В UI: строка с непокрытой базой помечена «Purchase unknown», под таблицей —
-пояснение, пустые даты показываются как «—» (до этого отрисовалось бы
-`Invalid Date`), а в CSV добавлены колонки `uncoveredAmount` / `uncoveredProceeds`.
+In the UI: a row with an uncovered basis is marked "Purchase unknown", with an
+explanation below the table, empty dates are shown as "—" (before this, `Invalid Date`
+would have been rendered), and the `uncoveredAmount` / `uncoveredProceeds` columns were added to the CSV.
 
-**3. Валюта по дате события.** Это была настоящая ошибка в M2: стоимость лота и
-выручка от продажи конвертировались по **сегодняшнему** курсу. Теперь что
-уплачено — по курсу дня покупки, что выручено — по курсу дня продажи, а текущая
-стоимость металла — по сегодняшнему. Для DE это по-прежнему правило
-`transaction_date` из `fx-rules.ts`, то есть наше допущение, а не норма страны, —
-так и помечено в модуле.
+**3. Currency by event date.** This was a real bug in M2: a lot's cost and
+a sale's proceeds were converted at **today's** rate. Now what was
+paid is at the purchase day's rate, what was received is at the sale day's rate, and the current
+value of the metal is at today's. For DE this is still the
+`transaction_date` rule from `fx-rules.ts`, that is, our assumption and not the country's norm —
+and it is marked as such in the module.
 
-Проверено: 27 unit на сервис металлов (включая конвертацию по датам и перенос
-владельца), 168 на крипту, 4 на SQL миграции, 20 e2e, 48 фронтовых. Вживую:
-бэкофилл на реальных строках и его отказ гадать в воркспейсе с двумя
-участниками; выбор владельца в диалоге лота показал обоих участников и сохранился.
+Verified: 27 unit tests for the metals service (including date-based conversion and owner
+carry-over), 168 for crypto, 4 for the migration SQL, 20 e2e, 48 frontend. Live:
+the backfill on real rows and its refusal to guess in a workspace with two
+members; the owner picker in the lot dialog showed both members and saved.
 
-Что осталось незакрытым осознанно: у продажи нельзя сменить владельца напрямую
-(только через лот, пока он жив) — когда появится сам отчёт § 23, ему понадобится
-способ атрибутировать «ничьи» строки вручную.
+What deliberately remains open: a sale's owner cannot be changed directly
+(only through the lot, while it is alive) — when the § 23 report itself appears, it will need
+a way to attribute "ownerless" rows by hand.
 
-### Что сознательно вне плана
+### What is deliberately out of scope
 
-Нумизматический каталог и грейдинг; собственные дилерские цены и маркетплейс;
-редкоземельные металлы (покрыты классами stock/etf); металлы как валюта транзакций;
-«цифровое золото» и vaulted-сервисы (отдельная интеграционная история).
+Numismatic catalogue and grading; our own dealer prices and a marketplace;
+rare earth metals (covered by the stock/etf classes); metals as a transaction currency;
+"digital gold" and vaulted services (a separate integration story).
 
-## 5. Открытые вопросы к Symon
+## 5. Open questions for Symon
 
-1. Единица по умолчанию: граммы (DE/TR/KZ привыкли к граммам) или тройские унции
-   (англоязычный рынок и все котировки)? Предложение: хранить ozt, показывать
-   по локали, в вводе давать и то и другое.
-2. Снято исследованием: keyless-источник на все 4 металла есть, ключ у пользователя
-   не нужен. Остаётся решение инстанса: оставить ли опциональный `METALS_API_KEY`
-   (metals.dev) в env для тех, кому нужен официальный фиксинг, или не вводить его
-   вовсе до первого запроса.
-3. Чинить ли Stooq в рамках этой задачи или отдельной (сейчас автоцены акций мертвы)?
-4. M2.4 (налоговый срок) — делаем сразу или ждём отдельного решения по income-tax?
+1. Default unit: grams (DE/TR/KZ are used to grams) or troy ounces
+   (the English-speaking market and all quotes)? Proposal: store ozt, display
+   by locale, offer both on input.
+2. Resolved by the research: there is a keyless source for all 4 metals, no key is needed from the
+   user. An instance decision remains: whether to keep an optional `METALS_API_KEY`
+   (metals.dev) in env for those who need the official fixing, or not to introduce it
+   at all until the first request.
+3. Fix Stooq as part of this task or a separate one (automatic stock prices are dead right now)?
+4. M2.4 (tax holding period) — do it right away or wait for a separate decision on income-tax?
 
-## Источники
+## Sources
 
-- r/MonarchMoney (через Arctic Shift archive): треды `1w99jhr`, `1oz1d8o`, `1ppieet`,
+- r/MonarchMoney (via the Arctic Shift archive): threads `1w99jhr`, `1oz1d8o`, `1ppieet`,
   `1hr9gi6`, `1gfm2y0`, `1qpyh99`, `1sh89wu`, `1p6ktj0`, `1flohce`.
-- r/Silverbugs: `1v7owoh` (52 комм., поля таблиц), `1tsuz4s` (приватность),
-  плюс ~20 тредов «как вы ведёте учёт стэка» за последние месяцы.
-- Reisebank/Steinbeis Goldinvestments 2026 (n=2000): 38% взрослых немцев владеют
-  физическим инвестиционным золотом, 55% — золотом в любой форме.
-- WGC retail insights: 43% немецких розничных инвесторов когда-либо покупали золото,
-  28% владеют сейчас; золото — 3-й по популярности продукт после сберсчёта (61%)
-  и акций (46%). WGC Gold Demand Trends Q1 2026: Турция, рекорд $4 млрд в слитках и монетах.
-- Опросы США: 10,8% владеют золотом / 11,6% серебром (2020); 12% / 14,7% (2019);
-  38,6% американцев 35–64 покупали золото или серебро за последние 12 месяцев (2026, n=2000).
-- GitHub: `firefly-iii/firefly-iii#11348` (закрыт, 0 👍), `ghostfolio/ghostfolio#6826`,
-  `#7801` (баги класса commodity), поиск по `actualbudget/actual` — запросов нет.
-- Провайдеры цен: `@fawazahmed0/currency-api` через cdn.jsdelivr.net (проверено, keyless,
-  4 металла + история), api.goldprice.dev (проверено), metals.dev/pricing (free 100 req/мес),
-  metalpriceapi, LBMA (закрыт Cloudflare).
-- Германия, налоги: § 25c UStG (НДС на инвестиционное золото), § 23 Abs. 1 Nr. 2 и
-  Abs. 3 S. 5 EStG (год владения, граница 1 000 €), 19% НДС на серебро.
+- r/Silverbugs: `1v7owoh` (52 comments, spreadsheet fields), `1tsuz4s` (privacy),
+  plus ~20 "how do you track your stack" threads from recent months.
+- Reisebank/Steinbeis Goldinvestments 2026 (n=2000): 38% of adult Germans own
+  physical investment gold, 55% gold in any form.
+- WGC retail insights: 43% of German retail investors have ever bought gold,
+  28% own it now; gold is the 3rd most popular product after savings accounts (61%)
+  and shares (46%). WGC Gold Demand Trends Q1 2026: Turkey, a record $4 billion in bars and coins.
+- US surveys: 10,8% own gold / 11,6% silver (2020); 12% / 14,7% (2019);
+  38,6% of Americans aged 35–64 bought gold or silver in the last 12 months (2026, n=2000).
+- GitHub: `firefly-iii/firefly-iii#11348` (closed, 0 👍), `ghostfolio/ghostfolio#6826`,
+  `#7801` (commodity class bugs), a search of `actualbudget/actual` — no requests.
+- Price providers: `@fawazahmed0/currency-api` via cdn.jsdelivr.net (checked, keyless,
+  4 metals + history), api.goldprice.dev (checked), metals.dev/pricing (free 100 req/month),
+  metalpriceapi, LBMA (closed by Cloudflare).
+- Germany, taxes: § 25c UStG (VAT on investment gold), § 23 Abs. 1 Nr. 2 and
+  Abs. 3 S. 5 EStG (one year of holding, limit of 1 000 €), 19% VAT on silver.

@@ -1,284 +1,286 @@
-# Страница Net worth: конкуренты, запросы пользователей, наши разрывы — исследование и план
+# The Net worth page: competitors, user requests, our gaps — research and plan
 
-Дата: 2026-10-02. Статус: исследование + аудит кода. Код не менялся, ничего не реализовано.
+> User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
-## 1. Резюме
+Date: 2026-10-02. Status: research + code audit. No code changed, nothing implemented.
 
-Наша страница net worth считает **правильную величину правильным способом**: она берёт данные самого баланса (`balance_accounts` + `balance_snapshots`), а не заводит параллельное понятие активов; каждая точка кривой конвертируется по курсу **своего дня**, а валюты без курса честно выносятся в предупреждение `missingRates`. Ни один из изученных конкурентов этого не делает — большинство пересчитывает всю историю по сегодняшнему курсу, и для мультивалютного пользователя это тихо врёт. Это наш главный актив на этой странице, и его стоит защищать.
+## 1. Summary
 
-Дальше начинаются проблемы, и первые две — не про фичи, а про то, что **кривая не является правдой**:
+Our net worth page computes **the right quantity in the right way**: it takes data from the balance sheet itself (`balance_accounts` + `balance_snapshots`) instead of introducing a parallel notion of assets; every point of the curve is converted at the rate of **its own day**, and currencies without a rate are honestly surfaced in a `missingRates` warning. None of the competitors studied does this — most recalculate the whole history at today's rate, and for a multi-currency user that is a quiet lie. This is our main asset on this page, and it is worth protecting.
 
-1. **Серия всегда состоит из 13 точек, независимо от периода** ([net-worth.service.ts:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93)). На «All» с пятью годами истории это одна точка на пять месяцев: провалы и пики просто исчезают, а разница «текущее минус первое» считается по этим же огрублённым точкам. На «30D» — точка раз в 2.3 дня. Ровно на это (сэмплинг на длинных периодах) громче всего жалуются в r/MonarchMoney, и у нас это хуже, чем у них.
-2. **Историю нельзя ни посмотреть, ни поправить, ни импортировать.** Есть только `PUT /reports/balance/snapshot` — записать одно значение на одну дату ([balance.controller.ts:60](../../backend/src/modules/balance/balance.controller.ts#L60)). Нет списка истории счёта, нет удаления точки, нет импорта истории файлом. Второй по размеру кластер жалоб на Reddit — именно про это: один сбой синка, один перевод, одна миграция — и выброс в графике остаётся навсегда. У Monarch на это есть ответ («скачай CSV истории балансов, поправь, залей обратно»), у нас — нет.
+Then the problems start, and the first two are not about features but about the fact that **the curve is not true**:
 
-Третья проблема — не про данные, а про язык. План счетов по умолчанию **корпоративный, казахстанско-российского образца**: «I. Внеоборотные активы», «II. Оборотные активы», «III. Денежные средства» и ровно **одна** строка обязательств — «II. Заёмный капитал» ([balance-default-accounts.ts](../../backend/src/modules/balance/balance-default-accounts.ts)). Это видно на скриншоте: «Asset allocation: III. Cash 77.48%, I. Non-current assets 17.52%, II. Current assets 5%». Частный пользователь не мыслит такими категориями; все конкуренты режут на Cash / Investments / Retirement / Real estate / Vehicles и Credit cards / Loans / Mortgage. Ипотеку, автокредит и карты у нас придётся заводить руками внутри «Заёмного капитала».
+1. **The series always has 13 points, whatever the period** ([net-worth.service.ts:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93)). On "All" with five years of history that is one point per five months: dips and peaks simply disappear, and the "current minus first" difference is computed from the same coarsened points. On "30D" it is a point every 2.3 days. This very thing (sampling on long periods) is what gets the loudest complaints in r/MonarchMoney, and ours is worse than theirs.
+2. **History can be neither viewed, nor fixed, nor imported.** There is only `PUT /reports/balance/snapshot` — write one value for one date ([balance.controller.ts:60](../../backend/src/modules/balance/balance.controller.ts#L60)). There is no list of an account's history, no deleting a point, no importing history from a file. The second largest cluster of complaints on Reddit is about exactly this: one sync failure, one transfer, one migration — and the spike stays in the chart forever. Monarch has an answer to it ("download the balance history CSV, fix it, upload it back"), we do not.
 
-Чего пользователи хотят сильнее всего (по силе реакции на Reddit, см. §4): произвольный диапазон дат (248 апвоутов, «мой запрос №1» — 88), разрез активы/обязательства как у Mint (169), возможность починить историю (десятки постов «как убрать этот горб»), проекция вперёд (сторонние проекции поверх Monarch набирают 199 и 132), вехи («дошёл до $1M» — доминирующий жанр в FIRE-сабах). Отдельно: **all-time high, который у нас уже есть в main, сообщество встретило холодно** — 87 «бессмысленно», 75 «не хочу видеть, что я на 20% ниже пика», 41 «дайте выключить». Это аргумент сделать его переключаемым, а не раскатывать дальше.
+The third problem is not about data but about language. The default chart of accounts is **corporate, in the Kazakh-Russian style**: “I. Non-current assets”, “II. Current assets”, “III. Cash” and exactly **one** liability line — “II. Borrowed capital” ([balance-default-accounts.ts](../../backend/src/modules/balance/balance-default-accounts.ts)). This shows on the screenshot: "Asset allocation: III. Cash 77.48%, I. Non-current assets 17.52%, II. Current assets 5%". A private user does not think in such categories; all competitors slice into Cash / Investments / Retirement / Real estate / Vehicles and Credit cards / Loans / Mortgage. With us, a mortgage, a car loan and cards have to be created by hand inside "Borrowed capital".
 
-Важная оговорка про состояние кода: ветка `feat/smart-import-formulas-entity-imports`, на которой стоит стенд с вашего скриншота, **отстала от `origin/main`**. В main уже есть диапазоны 180d/3y, all-time high, разрез по классам активов и карточка инвестиций; на стенде их нет. Весь аудит ниже — по `origin/main`, номера строк оттуда.
+What users want most (by strength of reaction on Reddit, see §4): an arbitrary date range (248 upvotes, "my number 1 request" — 88), an assets/liabilities split like in Mint (169), the ability to repair history (dozens of "how do I remove this bump" posts), a forward projection (third-party projections on top of Monarch get 199 and 132), milestones ("hit $1M" is the dominant genre in FIRE subs). Separately: **the all-time high, which we already have in main, got a cold reception from the community** — 87 "pointless", 75 "don't want to see that I'm 20% below the peak", 41 "let me turn it off". That is an argument for making it switchable rather than rolling it out further.
 
-## 2. Метод и источники
+An important caveat about the state of the code: the `feat/smart-import-formulas-entity-imports` branch, on which the stand from your screenshot runs, **has fallen behind `origin/main`**. main already has the 180d/3y ranges, the all-time high, the split by asset class and the investments card; the stand does not have them. The whole audit below is against `origin/main`, line numbers are from there.
 
-Reddit напрямую недоступен (блокируется и в WebFetch, и во встроенном браузере; pullpush запрещает агентский доступ) — данные из архива Arctic Shift, дальше ручная выборка и чтение постов и комментариев. Веб-поиск — по продуктовым страницам, справкам и обзорам конкурентов.
+## 2. Method and sources
 
-| Источник | Постов выгружено | Релевантных | Окно |
+Reddit is not reachable directly (blocked both in WebFetch and in the built-in browser; pullpush forbids agent access) — the data comes from the Arctic Shift archive, followed by manual sampling and reading of posts and comments. Web search covered competitors' product pages, help centres and reviews.
+
+| Source | Posts downloaded | Relevant | Window |
 |---|---|---|---|
-| r/MonarchMoney (поиск «net worth») | 100 | 100 | 2026-04 – 2026-09 |
-| r/MonarchMoney (сплошной срез) | 600 | 25 | 2026-08 – 2026-09 |
-| r/copilotmoney (поиск «net worth») | 39 | 39 | 2024-01 – 2026-10 |
-| r/copilotmoney (сплошной срез) | 600 | 6 | 2025-12 – 2026-08 |
+| r/MonarchMoney (search "net worth") | 100 | 100 | 2026-04 – 2026-09 |
+| r/MonarchMoney (unfiltered slice) | 600 | 25 | 2026-08 – 2026-09 |
+| r/copilotmoney (search "net worth") | 39 | 39 | 2024-01 – 2026-10 |
+| r/copilotmoney (unfiltered slice) | 600 | 6 | 2025-12 – 2026-08 |
 | r/ynab | 600 | 8 | 2026-07 – 2026-09 |
 | r/financialindependence | 500 | 46 | 2026-06 – 2026-10 |
 | r/Fire | 500 | 25 | 2026-09 – 2026-10 |
 | r/FIREyFemmes | 300 | 18 | 2026-07 – 2026-09 |
 | r/Bogleheads | 500 | 16 | 2026-09 – 2026-10 |
 | r/ProjectionLab | 298 | 298 | 2026-04 – 2026-10 |
-| r/selfhosted | 500 | 0 | последние 500 постов |
-| **Итого** | **4 537** | **581** | |
-| Комментарии | 7 тредов прочитаны целиком (53 / 38 / 32 / 27 / 12 / 9 / 2) | | |
+| r/selfhosted | 500 | 0 | last 500 posts |
+| **Total** | **4 537** | **581** | |
+| Comments | 7 threads read in full (53 / 38 / 32 / 27 / 12 / 9 / 2) | | |
 
-Сабреддита Kubera не существует как сообщества продукта (`r/kubera` — это манхва), поэтому по Kubera, Empower, Wealthfolio, ProjectionLab, getquin и Finanzfluss Copilot данные из продуктовых страниц, справок и обзоров.
+Kubera has no subreddit as a product community (`r/kubera` is a manhwa), so for Kubera, Empower, Wealthfolio, ProjectionLab, getquin and Finanzfluss Copilot the data comes from product pages, help centres and reviews.
 
-Ограничения: выборка смещена в сторону США (Monarch/Copilot/Empower — американские продукты), европейские и казахстанские пользователи в ней почти не представлены. Живьём в залогиненном UI страницу я не открывал — только скриншот от вас и код.
+Limitations: the sample leans towards the US (Monarch/Copilot/Empower are American products), European and Kazakh users are barely represented in it. I did not open the page live in a logged-in UI — only your screenshot and the code.
 
-## 3. Что у нас есть сейчас (аудит по `origin/main`)
+## 3. What we have now (audit against `origin/main`)
 
-**Бэкенд** — `GET /reports/net-worth?range=`:
+**Backend** — `GET /reports/net-worth?range=`:
 
-| Что | Где | Замечание |
+| What | Where | Note |
 |---|---|---|
-| Диапазоны 30d / 90d / 180d / 1y / 3y / 5y / all | [net-worth.service.ts:75](../../backend/src/modules/net-worth/net-worth.service.ts#L75) | пресетов больше, чем у Monarch (там 5), но произвольного нет |
-| Серия из 13 точек на любой диапазон | [net-worth.service.ts:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93) | главный дефект, см. §6 G2 |
-| Протяжка последнего снапшота вперёд | [net-worth.service.ts:531](../../backend/src/modules/net-worth/net-worth.service.ts#L531) | счёт держит последнее введённое значение — корректно |
-| Конвертация по курсу каждого дня + `missingRates` | [net-worth.service.ts:175](../../backend/src/modules/net-worth/net-worth.service.ts#L175) | преимущество над всеми конкурентами |
-| Изменение за период и % | [net-worth.service.ts:245](../../backend/src/modules/net-worth/net-worth.service.ts#L245) | `%` скрывается, если старт ≤ 0 — правильно |
-| All-time high по 37 точкам всей истории | [net-worth.service.ts:269](../../backend/src/modules/net-worth/net-worth.service.ts#L269) | выключить нельзя |
-| Разрез по секциям баланса | `buildBreakdown` | секции корпоративные, см. §6 G1 |
-| Разрез по классам активов (инвестиции + cash + other) | [net-worth.service.ts:340](../../backend/src/modules/net-worth/net-worth.service.ts#L340) | считается **по сегодняшней цене**, истории классов нет |
-| Риск / роль капитала по строкам активов, доля рискового | `byRisk`, `byRole`, `riskyPercent` | нет аналога ни у кого из конкурентов |
-| Касса как производная от кошельков или выписок | [balance.service.ts:303](../../backend/src/modules/balance/balance.service.ts#L303) | running sum `credit − debit`, без фильтра по типу операции |
-| Снапшот инвестиционного счёта пишется при обновлении цен | [investments.service.ts:359](../../backend/src/modules/investments/investments.service.ts#L359) | **крона нет** — история настолько плотная, насколько часто жмут кнопку |
+| Ranges 30d / 90d / 180d / 1y / 3y / 5y / all | [net-worth.service.ts:75](../../backend/src/modules/net-worth/net-worth.service.ts#L75) | more presets than Monarch (it has 5), but no arbitrary one |
+| A series of 13 points for any range | [net-worth.service.ts:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93) | the main defect, see §6 G2 |
+| The last snapshot is carried forward | [net-worth.service.ts:531](../../backend/src/modules/net-worth/net-worth.service.ts#L531) | an account keeps the last value entered — correct |
+| Conversion at each day's rate + `missingRates` | [net-worth.service.ts:175](../../backend/src/modules/net-worth/net-worth.service.ts#L175) | an advantage over all competitors |
+| Change over the period and % | [net-worth.service.ts:245](../../backend/src/modules/net-worth/net-worth.service.ts#L245) | `%` is hidden if the start is ≤ 0 — correct |
+| All-time high over 37 points of the whole history | [net-worth.service.ts:269](../../backend/src/modules/net-worth/net-worth.service.ts#L269) | cannot be turned off |
+| Split by balance sheet sections | `buildBreakdown` | the sections are corporate, see §6 G1 |
+| Split by asset class (investments + cash + other) | [net-worth.service.ts:340](../../backend/src/modules/net-worth/net-worth.service.ts#L340) | computed **at today's price**, no history of classes |
+| Risk / capital role per asset line, share of risky | `byRisk`, `byRole`, `riskyPercent` | no competitor has an equivalent |
+| Cash derived from wallets or statements | [balance.service.ts:303](../../backend/src/modules/balance/balance.service.ts#L303) | running sum `credit − debit`, no filter by transaction type |
+| The investment account snapshot is written when prices are refreshed | [investments.service.ts:359](../../backend/src/modules/investments/investments.service.ts#L359) | **no cron** — history is only as dense as how often the button is pressed |
 
-**Фронтенд** — `/net-worth`: большая цифра, дельта за период, строка ATH, предупреждение о валютах без курса, area-график (Recharts, тултип по точке, ось Y скрыта с авто-доменом — [NetWorthArea.tsx:51](../../frontend/app/components/charts/NetWorthArea.tsx#L51)), сегодняшние «Активы» и «Обязательства» числами, карточка Allocation (секции баланса), карточка Asset classes, карточка Investments (холдинги, добавление, обновление цен), карточка Risk (селекты риск/роль по каждой строке активов). Период живёт в `useState` (`frontend/app/(main)/net-worth/hooks/useNetWorth.ts:104`) — не в URL, ссылкой не поделиться, при возврате на страницу сбрасывается.
+**Frontend** — `/net-worth`: a big number, the delta for the period, an ATH line, a warning about currencies without a rate, an area chart (Recharts, per-point tooltip, Y axis hidden with an auto domain — [NetWorthArea.tsx:51](../../frontend/app/components/charts/NetWorthArea.tsx#L51)), today's "Assets" and "Liabilities" as numbers, an Allocation card (balance sheet sections), an Asset classes card, an Investments card (holdings, adding, refreshing prices), a Risk card (risk/role selects on every asset line). The period lives in `useState` (`frontend/app/(main)/net-worth/hooks/useNetWorth.ts:104`) — not in the URL, cannot be shared as a link, resets when you come back to the page.
 
-Чего на странице нет вообще: фильтра по счетам, флага «не учитывать в net worth», разреза активы/обязательства на графике, объяснения «что изменилось», проекции, целей и вех, экспорта, произвольного диапазона.
+What the page lacks altogether: an account filter, a "do not count in net worth" flag, an assets/liabilities split on the chart, an explanation of "what changed", a projection, goals and milestones, export, an arbitrary range.
 
-## 4. Что просят пользователи
+## 4. What users ask for
 
-Темы отсортированы по силе реакции (апвоуты / комментарии), в скобках — примеры.
+Topics are sorted by strength of reaction (upvotes / comments), examples in brackets.
 
-**1. Произвольный диапазон дат и промежуточные пресеты — самый громкий запрос.**
-«It's once again time for my semi-annual post requesting additional date range options on the net worth chart» — 248/50, автор просит это годами и ни разу не получил ответа. Топ-комментарий: «This is my number 1 request» (88). «With many users beginning to have multi-year histories, having custom cutoffs for 18 months, 2 years, or whatever is important» (46). «I imported Mint data going back to 2008» (21). Отдельно просят «1D» (13) и «сохранять вид по умолчанию». У Copilot то же самое: «Can we get All Time for graphs» (19), «Have the devs stated why the stats only go back 1 year?» (13), «Net worth chart for > 1Y?».
+**1. An arbitrary date range and intermediate presets — the loudest request.**
+“It's once again time for my semi-annual post requesting additional date range options on the net worth chart” — 248/50, the author has been asking for years and never got an answer. Top comment: “This is my number 1 request” (88). “With many users beginning to have multi-year histories, having custom cutoffs for 18 months, 2 years, or whatever is important” (46). “I imported Mint data going back to 2008” (21). People separately ask for "1D" (13) and to "save the default view". Copilot has the same: “Can we get All Time for graphs” (19), “Have the devs stated why the stats only go back 1 year?” (13), “Net worth chart for > 1Y?”.
 
-**2. Разрез активы/обязательства (ностальгия по Mint).**
-«Anyone else miss Mint's net worth history chart?» — 169/32. Суть в комментарии с 41 апвоутом: «график имел разбивку на плюс и минус (зелёное/красное) — видно, когда ты нёс больше долга или имел больше активов, а не только чистую разницу».
+**2. An assets/liabilities split (nostalgia for Mint).**
+“Anyone else miss Mint's net worth history chart?” — 169/32. The substance is in a comment with 41 upvotes: "the chart had a breakdown into plus and minus (green/red) — you could see when you carried more debt or had more assets, not just the net difference".
 
-**3. Починить историю и завезти её при переезде.**
-Кластер из десятков постов: «Anyway to fix this bump in my net worth history?» (перевод между счетами задвоился), «Any way to fix dip in investment account balance» (401k на один день отдал 0 — 8/16), «Having trouble removing old net worth data points» (15/21), «Net Worth Graph Issue» — удалил и перезавёл кредит, график упал на 54%, «Networth graph needs to be editable», «Manually backfill history», «Almost perfect, just missing historical account balance import», «401K provider changed and now lost over a year of copilot history» (9/13), «если перейти с Simplifi на Monarch, как сохранить историю net worth» (двумя разными людьми за месяц). Рабочий ответ сообщества: «Download the balance spreadsheet, fix the dates and balances and then upload the new saved spreadsheet» (36).
+**3. Repairing history and bringing it along when moving.**
+A cluster of dozens of posts: “Anyway to fix this bump in my net worth history?” (a transfer between accounts got doubled), “Any way to fix dip in investment account balance” (a 401k returned 0 for one day — 8/16), “Having trouble removing old net worth data points” (15/21), “Net Worth Graph Issue” — deleted and re-created a loan, the chart dropped by 54%, “Networth graph needs to be editable”, “Manually backfill history”, “Almost perfect, just missing historical account balance import”, “401K provider changed and now lost over a year of copilot history” (9/13), "if I move from Simplifi to Monarch, how do I keep my net worth history" (from two different people within a month). The community's working answer: “Download the balance spreadsheet, fix the dates and balances and then upload the new saved spreadsheet” (36).
 
-**4. Проекция вперёд.**
-«I built a free net worth projection tool that syncs with Monarch» — 199/57. «I built a FIRE planning engine on top of Monarch — the plan updates itself from real data» — 132/87. То есть люди готовы писать и ставить сторонние инструменты, лишь бы к фактической кривой пристыковался прогноз. Плюс «Projected Net Worth» в r/copilotmoney.
+**4. A forward projection.**
+“I built a free net worth projection tool that syncs with Monarch” — 199/57. “I built a FIRE planning engine on top of Monarch — the plan updates itself from real data” — 132/87. That is, people are prepared to write and install third-party tools just to get a forecast attached to the actual curve. Plus “Projected Net Worth” in r/copilotmoney.
 
-**5. Вехи и эмоция.**
-Доминирующий жанр постов в FIRE-сабах: «Two Year Update: I crossed $1M net worth today!!!» (453/66), «31M just hit $1 Million Today» (162), «Just hit $1m milestone!!» (229), «Networth hit 500k yesterday» (78), «Hit 100k in investments yesterday!» (61), «When did your Net Worth break the "ceiling"?». Обратная сторона той же эмоции: «How did you train yourself to stop looking at your net worth tracker every day? I'm in the "boring middle"» — то есть продукт должен уметь быть **спокойным**, а не подначивать.
+**5. Milestones and emotion.**
+The dominant genre of posts in FIRE subs: “Two Year Update: I crossed $1M net worth today!!!” (453/66), “31M just hit $1 Million Today” (162), “Just hit $1m milestone!!” (229), “Networth hit 500k yesterday” (78), “Hit 100k in investments yesterday!” (61), “When did your Net Worth break the "ceiling"?”. The flip side of the same emotion: “How did you train yourself to stop looking at your net worth tracker every day? I'm in the "boring middle"” — so the product has to be able to be **calm**, not egging people on.
 
-**6. «Что именно изменилось».**
-«Самое больное в нынешнем UI net worth — понять, что изменилось за последний день-два, когда случился большой провал. Можно предположить, что это инвестиции, но иногда нет, и раскапывать слишком долго. Хотелось бы видеть изменение по всем частям net worth сразу». Этого нет ни у кого — значит, это возможность.
+**6. "What exactly changed".**
+"The most painful thing in the current net worth UI is understanding what changed over the last day or two when a big dip happened. You can assume it's investments, but sometimes it isn't, and digging takes too long. I'd like to see the change across all parts of net worth at once". Nobody has this — so it is an opportunity.
 
-**7. Взносы против рыночного роста.**
-«Saved $0 in the last 2 years, NW is up by $1M» (79/53) — человеку важно, что рост не его заслуга. r/Bogleheads: «How are you calculating your actual return against the index when you deposit every month?» (16/61). Wealthfolio продаёт ровно это: «separate portfolio gains from other asset changes».
+**7. Contributions versus market growth.**
+“Saved $0 in the last 2 years, NW is up by $1M” (79/53) — it matters to the person that the growth is not their doing. r/Bogleheads: “How are you calculating your actual return against the index when you deposit every month?” (16/61). Wealthfolio sells exactly this: “separate portfolio gains from other asset changes”.
 
-**8. Что считать чем.**
-«How do you categorize your emergency fund and short term cash — Cash or Investments?» — фонды денежного рынка тянутся как инвестиции и раздувают портфель. «Reflect current value of defined benefit pension plan in net worth». «Company Equity Tracker: Net Worth?» — опционы в net worth надо показывать после налога, иначе «irrationally excited»; человек вручную завёл отдельный счёт с −40%. «Home equity calculation» — дом минус ипотека одной строкой.
+**8. What counts as what.**
+“How do you categorize your emergency fund and short term cash — Cash or Investments?” — money market funds are pulled in as investments and inflate the portfolio. “Reflect current value of defined benefit pension plan in net worth”. “Company Equity Tracker: Net Worth?” — options have to be shown in net worth after tax, otherwise “irrationally excited”; the person created a separate account with −40% by hand. “Home equity calculation” — house minus mortgage in one line.
 
-**9. Мелочи интерфейса, которые бесят.**
-«Please add scrubbing behavior on the spending chart, just like the net worth chart» (31) — на мобильном водить пальцем по графику. «Can we get a net worth widget?» (48). «Please also allow the axis to be $0 like Empower does. It puts things into an important perspective» (11). «Percent Swings vs Value Swing» (16) и «Net worth amount change instead of percentage?» — переключатель абсолют/процент. «Smooth my net worth chart» (22/12).
+**9. Small interface things that annoy.**
+“Please add scrubbing behavior on the spending chart, just like the net worth chart” (31) — dragging a finger across the chart on mobile. “Can we get a net worth widget?” (48). “Please also allow the axis to be $0 like Empower does. It puts things into an important perspective” (11). “Percent Swings vs Value Swing” (16) and “Net worth amount change instead of percentage?” — an absolute/percent switch. “Smooth my net worth chart” (22/12).
 
-**10. All-time high — спорно.**
-Пост «Show Our All-Time-High Net Worth» (90/38) собрал почти единодушно отрицательные комментарии: «I feel like this has almost no purpose except curiosity» (87), «i'd hate to see my all time high and be 20% away from it» (75), «в твоём же графике предыдущий ATH был вчера, а позапрошлый — позавчера» (71), «no thanks, market has its ups and downs» (48), «I want to be able to turn this off if it becomes a thing» (41). И отдельно: «Before this please let me choose time frames between 1 year and all time» (13) — люди предпочли бы, чтобы вместо ATH сделали диапазоны.
+**10. All-time high — contentious.**
+The post “Show Our All-Time-High Net Worth” (90/38) collected almost unanimously negative comments: “I feel like this has almost no purpose except curiosity” (87), “i'd hate to see my all time high and be 20% away from it” (75), "in your own chart the previous ATH was yesterday, and the one before that the day before yesterday" (71), “no thanks, market has its ups and downs” (48), “I want to be able to turn this off if it becomes a thing” (41). And separately: “Before this please let me choose time frames between 1 year and all time” (13) — people would rather have ranges built instead of the ATH.
 
-## 5. Что умеют конкуренты
+## 5. What competitors can do
 
 | | Monarch | Copilot | Empower | Kubera | Wealthfolio | Ghostfolio | **Lumio (main)** |
 |---|---|---|---|---|---|---|---|
-| Произвольный диапазон | ✗ (5 пресетов) | ✗ | ✓ точные даты | ✓ | ✓ | частично | ✗ (7 пресетов) |
-| Разрез активы/обязательства на графике | ✓ Breakdown | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Правка истории балансов | ✓ (web, 90 дней) | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ |
-| Импорт истории файлом | ✓ CSV | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ |
-| Фильтр по счетам / исключение | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| Проекция net worth | ✗ | ✗ | ✓ Monte Carlo | ✓ Fast Forward | ✓ Monte Carlo | базовая | ✗ (есть cash-прогноз на другой странице) |
-| Взносы vs рыночный рост | ✗ | ✗ | частично | ✓ IRR | ✓ явно | ✓ | ✗ |
-| TWR / IRR, сравнение с индексом | ✗ | ✗ | ✓ You Index | ✓ IRR vs S&P/тикеры | ✓ TWR+MWR | ✓ | ✗ |
-| Классы активов | ✓ группы | ✓ | ✓ | ✓ | ✓ класс/сектор/гео | ✓ класс/сектор/гео | ✓ (только на сегодня) |
-| Мультивалюта по курсу дня | ✗ | ✗ | ✗ | ✓ мультивалюта | ✓ | ✓ | **✓ + явное предупреждение о пробелах в курсах** |
-| Недвижимость/авто автооценкой | ✓ адрес/VIN | ✗ | ✗ | ✓ Zillow/Redfin | ✗ | ✗ | ✗ |
-| Виджет на домашний экран | ✗ | ✓ | ✗ | ✗ | — | — | ✗ |
-| Риск/роль капитала по строкам | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | **✓** |
+| Arbitrary range | ✗ (5 presets) | ✗ | ✓ exact dates | ✓ | ✓ | partial | ✗ (7 presets) |
+| Assets/liabilities split on the chart | ✓ Breakdown | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Editing balance history | ✓ (web, 90 days) | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ |
+| Importing history from a file | ✓ CSV | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ |
+| Account filter / exclusion | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Net worth projection | ✗ | ✗ | ✓ Monte Carlo | ✓ Fast Forward | ✓ Monte Carlo | basic | ✗ (there is a cash forecast on another page) |
+| Contributions vs market growth | ✗ | ✗ | partial | ✓ IRR | ✓ explicit | ✓ | ✗ |
+| TWR / IRR, index comparison | ✗ | ✗ | ✓ You Index | ✓ IRR vs S&P/tickers | ✓ TWR+MWR | ✓ | ✗ |
+| Asset classes | ✓ groups | ✓ | ✓ | ✓ | ✓ class/sector/geo | ✓ class/sector/geo | ✓ (today only) |
+| Multi-currency at the day's rate | ✗ | ✗ | ✗ | ✓ multi-currency | ✓ | ✓ | **✓ + an explicit warning about rate gaps** |
+| Automatic valuation of real estate/cars | ✓ address/VIN | ✗ | ✗ | ✓ Zillow/Redfin | ✗ | ✗ | ✗ |
+| Home screen widget | ✗ | ✓ | ✗ | ✗ | — | — | ✗ |
+| Risk/capital role per line | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | **✓** |
 
-Сжато по каждому:
+Briefly on each:
 
-- **Monarch Money** — лидер по «где мои деньги сейчас». Net worth живёт на странице Accounts: линия (Performance) и столбики активы-вверх/обязательства-вниз (Breakdown), пресеты 1M/3M/6M/1Y/All. Главная дыра — отсутствие произвольного диапазона, и это их самая известная непочиненная боль. Зато есть редактирование истории балансов и выгрузка/загрузка CSV истории, плюс импорт данных Mint — именно это держит мигрантов.
-- **Copilot Money** — красивая витрина для Apple-экосистемы, виджет на домашнем экране, но история коротка (жалобы «статистика только за год»), ручного бэкфилла нет.
-- **Empower Personal Dashboard** — бесплатный эталон именно по графику: произвольные даты, выбор счетов, база оси от нуля, дневная детализация за 90 дней, Monte-Carlo пенсионный планировщик. Платит за это рекламой своих управляющих.
-- **Kubera** ($249/год) — «всё остальное»: недвижимость через Zillow/Redfin, авто, крипто-кошельки, private equity, домены, коллекционное. IRR с бенчмарком к S&P/тикерам, «Fast Forward» — проекция net worth в сегодняшних деньгах с инфляцией и налогами, передача доступа бенефициару. Ноль бюджетирования.
-- **Wealthfolio** — локальный опенсорс-десктоп, но по метрикам самый взрослый: TWR и MWR/IRR, явное отделение взносов и изъятий от рыночного результата, произвольные диапазоны, аллокация по классу/сектору/географии, ребалансировка.
-- **Ghostfolio** — self-hosted трекер портфеля: аллокация, дивиденды, доходность; это не про долги и не про бюджет.
-- **ProjectionLab** — чистое планирование сценариев и Monte Carlo поверх введённых вручную данных; люди соединяют его с Monarch самодельными мостами.
-- **Firefly III / Actual Budget** — self-hosted соседи: у первого двойная запись и net worth как побочный виджет, у второго конверты; визуализация net worth у обоих слабая.
-- **getquin / Finanzfluss Copilot** — европейские, мультивалютные, сильны по подключению брокеров (Trade Republic, Scalable, DEGIRO), но это трекеры портфеля, а не баланса домохозяйства.
+- **Monarch Money** — the leader on "where is my money now". Net worth lives on the Accounts page: a line (Performance) and assets-up/liabilities-down bars (Breakdown), presets 1M/3M/6M/1Y/All. The main hole is the lack of an arbitrary range, and it is their best-known unfixed pain. But there is balance history editing and history CSV download/upload, plus Mint data import — that is what holds the migrants.
+- **Copilot Money** — a pretty showcase for the Apple ecosystem, a home screen widget, but the history is short (complaints "stats only go back a year"), no manual backfill.
+- **Empower Personal Dashboard** — the free benchmark precisely for the chart: arbitrary dates, account selection, a zero-based axis, daily detail for 90 days, a Monte Carlo retirement planner. It pays for this with ads for its own advisers.
+- **Kubera** ($249/year) — "everything else": real estate via Zillow/Redfin, cars, crypto wallets, private equity, domains, collectibles. IRR with a benchmark against S&P/tickers, "Fast Forward" — a net worth projection in today's money with inflation and taxes, handing access to a beneficiary. Zero budgeting.
+- **Wealthfolio** — a local open source desktop app, but the most mature on metrics: TWR and MWR/IRR, an explicit separation of contributions and withdrawals from market performance, arbitrary ranges, allocation by class/sector/geography, rebalancing.
+- **Ghostfolio** — a self-hosted portfolio tracker: allocation, dividends, returns; it is not about debts or budgets.
+- **ProjectionLab** — pure scenario planning and Monte Carlo over manually entered data; people connect it to Monarch with home-made bridges.
+- **Firefly III / Actual Budget** — self-hosted neighbours: the former has double-entry bookkeeping and net worth as a side widget, the latter envelopes; net worth visualisation is weak in both.
+- **getquin / Finanzfluss Copilot** — European, multi-currency, strong at connecting brokers (Trade Republic, Scalable, DEGIRO), but these are portfolio trackers, not a household balance sheet.
 
-## 6. Карта разрывов
+## 6. Gap map
 
-Severity: **A** — кривая показывает неправду или её нельзя починить; **B** — пользователь не понимает или не может сделать то, что умеют все; **C** — упущенная возможность отличиться.
+Severity: **A** — the curve shows something untrue or cannot be repaired; **B** — the user does not understand or cannot do what everyone else can; **C** — a missed opportunity to stand out.
 
-| # | Разрыв | Sev | Чем подтверждается | Цена |
+| # | Gap | Sev | Evidence | Cost |
 |---|---|---|---|---|
-| G1 | План счетов корпоративный: «I. Внеоборотные активы», одна строка обязательств | B | [balance-default-accounts.ts](../../backend/src/modules/balance/balance-default-accounts.ts), ваш скриншот | M |
-| G2 | 13 точек на любой период — пики и провалы теряются | A | [:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93); «sampling is really bad on longer timeframes» | M |
-| G3 | Нет произвольного диапазона, YTD, 1D; период не в URL | B | 248/50 + 88 | S |
-| G4 | Нет разреза активы/обязательства на графике | B | 169/32 | S |
-| G5 | Историю нельзя посмотреть/удалить/импортировать | A | [balance.controller.ts:60](../../backend/src/modules/balance/balance.controller.ts#L60); кластер «как убрать горб» | M |
-| G6 | Цены инвестиций обновляются только по кнопке, крона нет, бэкфилла истории цен нет | A | [investments.service.ts:359](../../backend/src/modules/investments/investments.service.ts#L359), в контроллере только `POST /refresh-prices` | M |
-| G7 | Переводы между кошельками могут давать ложный провал/горб | A (под проверку) | `credit − debit` без фильтра по типу, [balance.service.ts:334](../../backend/src/modules/balance/balance.service.ts#L334); «Net worth dips when transferring between accounts» | S |
-| G8 | Нет объяснения «что изменилось за период» | C | топ-жалоба без решения у конкурентов | L |
-| G9 | Нет разделения «взносы vs переоценка/курс» | C | 79/53; 16/61; Wealthfolio продаёт это | L |
-| G10 | Нет проекции на самой странице | C | 199/57, 132/87 | L |
-| G11 | Нет вех и целевой линии | C | весь жанр постов «hit $1M» | S |
-| G12 | ATH нельзя выключить | B | 87 / 75 / 41 против | XS |
-| G13 | Нет фильтра по счетам и флага «не учитывать» | B | есть у всех; кейс с опционами | S |
-| G14 | Ось Y скрыта, авто-домен, нет базы от нуля, нет переключателя %/абсолют | B | 11 + 16 | S |
-| G15 | Нет экспорта net worth (у баланса экспорт есть) и нет дайджеста | C | запросы виджета (48) | S |
-| G16 | Классы активов считаются по сегодняшней цене — истории классов нет | B | [:340](../../backend/src/modules/net-worth/net-worth.service.ts#L340) | M |
+| G1 | Corporate chart of accounts: “I. Non-current assets”, one liability line | B | [balance-default-accounts.ts](../../backend/src/modules/balance/balance-default-accounts.ts), your screenshot | M |
+| G2 | 13 points for any period — peaks and dips are lost | A | [:93](../../backend/src/modules/net-worth/net-worth.service.ts#L93); “sampling is really bad on longer timeframes” | M |
+| G3 | No arbitrary range, YTD, 1D; period not in the URL | B | 248/50 + 88 | S |
+| G4 | No assets/liabilities split on the chart | B | 169/32 | S |
+| G5 | History cannot be viewed/deleted/imported | A | [balance.controller.ts:60](../../backend/src/modules/balance/balance.controller.ts#L60); the "how to remove the bump" cluster | M |
+| G6 | Investment prices refresh only on a button, no cron, no price history backfill | A | [investments.service.ts:359](../../backend/src/modules/investments/investments.service.ts#L359), the controller has only `POST /refresh-prices` | M |
+| G7 | Transfers between wallets may produce a false dip/bump | A (to be checked) | `credit − debit` with no filter by type, [balance.service.ts:334](../../backend/src/modules/balance/balance.service.ts#L334); “Net worth dips when transferring between accounts” | S |
+| G8 | No explanation of "what changed over the period" | C | a top complaint that competitors have not solved | L |
+| G9 | No split into "contributions vs revaluation/exchange rate" | C | 79/53; 16/61; Wealthfolio sells this | L |
+| G10 | No projection on the page itself | C | 199/57, 132/87 | L |
+| G11 | No milestones or target line | C | the whole "hit $1M" genre of posts | S |
+| G12 | ATH cannot be turned off | B | 87 / 75 / 41 against | XS |
+| G13 | No account filter or "do not count" flag | B | everyone has it; the options case | S |
+| G14 | Y axis hidden, auto domain, no zero base, no %/absolute switch | B | 11 + 16 | S |
+| G15 | No net worth export (the balance sheet has export) and no digest | C | widget requests (48) | S |
+| G16 | Asset classes are computed at today's price — no history of classes | B | [:340](../../backend/src/modules/net-worth/net-worth.service.ts#L340) | M |
 
-## 6a. Статус: фаза 0 сделана (ветка `feat/net-worth-truth`, не запушена)
+## 6a. Status: phase 0 done (branch `feat/net-worth-truth`, not pushed)
 
-Работа шла в отдельном worktree от `origin/main` (в общем дереве 201 чужой изменённый файл). Проверки: бэкендные юнит-тесты — 16 упавших сьютов / 133 теста, ровно столько же на чистом `origin/main` (это тесты, которым нужен настоящий Postgres, и сьюты, которым не хватает зависимостей в dev-образе); моих новых — 33 зелёных, ни одного нового падения. Фронтовые тесты `reports/` — 21 падение и на моей ветке, и на main, мои 4 новых зелёные. e2e `net-worth-truth` — 5 из 5 против настоящей базы.
+The work was done in a separate worktree off `origin/main` (the shared tree has 201 changed files that are not mine). Checks: backend unit tests — 16 failed suites / 133 tests, exactly as many as on a clean `origin/main` (these are tests that need a real Postgres, and suites missing dependencies in the dev image); my new ones — 33 green, not a single new failure. Frontend `reports/` tests — 21 failures both on my branch and on main, my 4 new ones green. e2e `net-worth-truth` — 5 of 5 against a real database.
 
-| # | Что сделано | Коммит |
+| # | What was done | Commit |
 |---|---|---|
-| G2 | Серия считается **посуточно**, на провод прореживается с сохранением экстремумов (мин и макс каждого бакета, ≤200 точек). Однодневный провал виден на пятилетнем графике; изменение за период берётся по реальным первому и последнему дню окна; all-time high — настоящий пик с датой, а не лучшая из 37 выборок | `c7b4456c` |
-| — | Предпосылка к G2: `getRateCurve` — одна кривая курса на валюту вместо запроса курса на каждый день (иначе посуточный расчёт = тысячи обращений); ручные курсы воркспейса сохраняют приоритет, последний день по-прежнему идёт через `getRateQuote` | `b36889a2` |
-| G7 | Обе ноги перевода считаются с того дня, когда деньги ушли. Провал «на сутки деньги нигде» исчез. Возмещения (`reimbursement`) намеренно оставлены с двумя датами — там деньги действительно были вне счёта | `1119fc61` |
-| G5 | История баланса стала объектом: `GET /reports/balance/accounts/:id/history`, `DELETE .../history/:date` (идемпотентно), `POST .../history` — импорт CSV/XLSX (заголовки на en/ru, Excel-даты, `1 234,56`, UTF-8). Обе записи под аудитом, автовычисляемая строка по-прежнему не редактируется | `164700f7` |
-| G5 (UI) | Часы рядом с редактируемой строкой баланса открывают историю: список дней, удаление дня, импорт файлом. Удаление обновляет и лист, и график net worth | `b3106615` |
-| G6 | Ежедневный крон переоценки холдингов: раньше цены двигались только по нажатию кнопки. Снапшот теперь может быть написан системой, а не «пользователем, которого там не было» — в аудите стоит `system` | `4728c8e4` |
-| — | e2e против настоящего Postgres на все четыре утверждения фазы; снятие выравнивания переводов роняет тест | `f0411989` |
+| G2 | The series is computed **day by day**, thinned for the wire keeping the extremes (min and max of each bucket, ≤200 points). A one-day dip is visible on a five-year chart; the change over the period is taken from the real first and last day of the window; the all-time high is the real peak with its date, not the best of 37 samples | `c7b4456c` |
+| — | A prerequisite for G2: `getRateCurve` — one rate curve per currency instead of a rate query for every day (otherwise the daily calculation = thousands of calls); manual workspace rates keep priority, the last day still goes through `getRateQuote` | `b36889a2` |
+| G7 | Both legs of a transfer are counted from the day the money left. The "money is nowhere for a day" dip is gone. Reimbursements (`reimbursement`) are deliberately left with two dates — there the money really was outside the account | `1119fc61` |
+| G5 | Balance history became an object: `GET /reports/balance/accounts/:id/history`, `DELETE .../history/:date` (idempotent), `POST .../history` — CSV/XLSX import (headers in en/ru, Excel dates, `1 234,56`, UTF-8). Both writes are audited, the auto-computed line is still not editable | `164700f7` |
+| G5 (UI) | A clock next to an editable balance line opens its history: the list of days, deleting a day, importing a file. Deleting updates both the sheet and the net worth chart | `b3106615` |
+| G6 | A daily holdings revaluation cron: before, prices moved only on a button press. A snapshot can now be written by the system rather than by "a user who was not there" — the audit shows `system` | `4728c8e4` |
+| — | e2e against a real Postgres for all four claims of the phase; removing the transfer alignment makes the test fail | `f0411989` |
 
-**Что из фазы 0 сознательно не сделано.**
+**What was deliberately not done from phase 0.**
 
-- **Бэкфилл истории цен инвестиций** (часть G6) и **разрез по классам активов на дату** (G16). У холдинга нет ни даты покупки, ни истории количества — только текущие `quantity` и `price`. Посчитать стоимость портфеля на прошлую дату можно только предположив, что сегодняшнее количество было и пять лет назад; это не бэкфилл, а выдумка, и именно такие числа потом невозможно объяснить. Честный бэкфилл требует истории лотов (покупки/продажи по датам) — это отдельная работа уровня фазы 2, и до неё ручной путь уже есть: импорт истории значений инвестиционного счёта файлом (G5).
+- **Backfill of investment price history** (part of G6) and **the split by asset class as of a date** (G16). A holding has neither a purchase date nor a quantity history — only the current `quantity` and `price`. The value of the portfolio on a past date can only be computed by assuming today's quantity was there five years ago too; that is not a backfill but an invention, and it is exactly such numbers that cannot be explained later. An honest backfill needs a lot history (buys/sells by date) — separate work at the level of phase 2, and until then there is already a manual way: importing the investment account's value history from a file (G5).
 
-**Замеченное попутно, не трогал:** `frontend/app/(main)/reports/components/BalanceAccountRow.tsx` — мёртвый дубль: `BalanceSheet.tsx` рисует строки сам, из этого файла импортируются только типы.
+**Noticed along the way, not touched:** `frontend/app/(main)/reports/components/BalanceAccountRow.tsx` is a dead duplicate: `BalanceSheet.tsx` draws the rows itself, only types are imported from this file.
 
-## 6b. Статус: фаза 1 (ветка `feat/net-worth-truth`, та же)
+## 6b. Status: phase 1 (branch `feat/net-worth-truth`, the same)
 
-Решение по §9.1 принято: личный план счетов делаем пресетом для Home-профиля, существующим воркспейсам — переход по кнопке.
+The §9.1 question is decided: the personal chart of accounts is a preset for the Home profile, existing workspaces switch with a button.
 
-| # | Что сделано | Коммит |
+| # | What was done | Commit |
 |---|---|---|
-| G1 | **Личный план счетов** для Home-профиля: Деньги / Инвестиции / Пенсионные накопления / Недвижимость / Транспорт / Прочее имущество и Кредитные карты / Кредиты / Ипотека / Прочие долги. Разделы — листья, значение вводится прямо в них. Business-профиль остаётся на бухгалтерском плане. Коды `ASSET_CASH` и `ASSET_INVESTMENTS` сохранены: по ним ищут касса и инвестиционные счета | `ac230031` |
-| G1 | Домохозяйству, уже заведённому по бухгалтерскому плану, предлагается переход: ничего со значением не удаляется, бухгалтерская строка сохраняет имя и всю историю и уезжает под ближайший личный раздел, пустые заголовки убираются. Повторный запуск ничего не делает. Баннер появляется только там, где применим | `ac230031`, `f2ead184` |
-| G3 | **Произвольный диапазон дат** (запрос №1 у пользователей), пресеты 1D и YTD, окно **в адресной строке** — ссылкой можно поделиться, при возврате на страницу не сбрасывается | `99053c49`, `37d1f796` |
-| G4 | **Переключатель «Величина / Активы и долги»**: активы вверх от оси, долги вниз. Серия несёт обе стороны каждого дня | `99053c49`, `37d1f796` |
-| G14 | Видимая ось Y с компактными делениями и переключатель «шкала от нуля» | `dc24bfce` |
-| G12 | **ATH выключается и по умолчанию выключен**, выбор запоминается на устройстве | `dc24bfce` |
+| G1 | **A personal chart of accounts** for the Home profile: Cash / Investments / Retirement / Real estate / Vehicles / Other assets and Credit cards / Loans / Mortgage / Other debt. The sections are leaves, the value is entered straight into them. The Business profile stays on the accounting chart. The codes `ASSET_CASH` and `ASSET_INVESTMENTS` are kept: cash and investment accounts are looked up by them | `ac230031` |
+| G1 | A household already set up on the accounting chart is offered the switch: nothing with a value is deleted, an accounting line keeps its name and whole history and moves under the nearest personal section, empty headings are removed. Running it again does nothing. The banner appears only where it applies | `ac230031`, `f2ead184` |
+| G3 | **An arbitrary date range** (users' request #1), 1D and YTD presets, the window **in the address bar** — it can be shared as a link and does not reset when you come back to the page | `99053c49`, `37d1f796` |
+| G4 | **A "Value / Assets and debt" switch**: assets up from the axis, debts down. The series carries both sides of every day | `99053c49`, `37d1f796` |
+| G14 | A visible Y axis with compact ticks and an "Axis from zero" switch | `dc24bfce` |
+| G12 | **The ATH can be switched off and is off by default**, the choice is remembered on the device | `dc24bfce` |
 
-| G13 | **Фильтр по счетам**: меню «Счета» убирает строку со всей страницы разом — с кривой, из итогов, из разреза, из риска и из классов активов вместе с её холдингами. Выбор в адресной строке | `3a7a72a0`, `ef45a2c3` |
+| G13 | **An account filter**: the "Accounts" menu removes a line from the whole page at once — from the curve, the totals, the split, risk and asset classes together with its holdings. The choice is in the address bar | `3a7a72a0`, `ef45a2c3` |
 
-Фильтр представления (`?exclude=<ids>`) работает поверх постоянной настройки **Count in net worth** в форме счёта (`wallets.includeInNetWorth`, по умолчанию `true`, в том числе для существующих счетов). Выключенный счёт исключается из всех расчётов net worth **за всю историю**, а не только со дня переключения: кривая пересчитывается по текущей настройке. Список счетов и страница счёта показывают «Not in net worth», страница net worth — число исключённых счетов со ссылкой на Accounts ([AccountFormDrawer.tsx](../../frontend/app/(main)/accounts/components/AccountFormDrawer.tsx), [computed-lines.ts](../../backend/src/modules/net-worth/computed-lines.ts)).
+The view filter (`?exclude=<ids>`) works on top of the persistent **Count in net worth** setting in the account form (`wallets.includeInNetWorth`, `true` by default, including for existing accounts). A switched-off account is excluded from all net worth calculations **for the whole history**, not only from the day it was switched: the curve is recalculated with the current setting. The account list and the account page show "Not in net worth", the net worth page shows the number of excluded accounts with a link to Accounts ([AccountFormDrawer.tsx](../../frontend/app/(main)/accounts/components/AccountFormDrawer.tsx), [computed-lines.ts](../../backend/src/modules/net-worth/computed-lines.ts)).
 
-Настройка действует и на Net worth / Balances дашборда и остальные потребители общего сервиса net worth, но не на собственный баланс счёта, cash flow, бюджеты, отчёты, бухгалтерский баланс и прогноз. Она исключает только деньги или долг счёта: инвестиции, крипто, металлы и недвижимость живут отдельными строками баланса и исключаются фильтром страницы, а не переключателем брокерского счёта.
+The setting also applies to the dashboard's Net worth / Balances and the other consumers of the shared net worth service, but not to the account's own balance, cash flow, budgets, reports, the accounting balance sheet or the forecast. It excludes only the account's money or debt: investments, crypto, metals and real estate live in separate balance lines and are excluded with the page filter, not with the brokerage account's switch.
 
-**Фаза 1 закрыта.** Из §7 не делался только переключатель «₸ / %» — он из того же ряда, что и остальные мелочи, но ни один из прочитанных тредов его не требовал так, как остальное.
+**Phase 1 is closed.** The only thing from §7 not done is the "₸ / %" switch — it belongs with the other small things, but none of the threads read demanded it the way they did the rest.
 
-## 6c. Статус: фаза 2 (ветка `feat/net-worth-truth`, та же)
+## 6c. Status: phase 2 (branch `feat/net-worth-truth`, the same)
 
-| # | Что сделано | Коммит |
+| # | What was done | Commit |
 |---|---|---|
-| G8 | **«Что изменило»** — водопад за окно, в двух разрезах сразу: какая строка двигалась и что именно двигало — деньги, рынок или курс. Раскладка без остатка: для строки стоимостью `A` в своей валюте по курсу `R` выполняется `A₁R₁ − A₀R₀ = (A₁−A₀)·R₀ + A₁·(R₁−R₀)` — первое слагаемое «что сделала строка», второе «что сделал курс» | `5019a01e`, `f35bf4d9` |
-| G9 | **Взносы против роста**: деньги, заведённые на инвестиционный счёт, опознаются по привязанным contribution-транзакциям и считаются перемещением, а не доходом. Внутренний перевод схлопывается (ушёл из кассы, пришёл на счёт), поэтому «Деньги» — это то, что пришло извне | `5019a01e` |
-| G11 | **Ближайшая веха** и дата, к которой её достигнет нынешний темп. Лестница 1, 2, 5 × 10ⁿ — попадает в числа, которые люди называют (100k, 200k, 500k, 1M), в любой валюте. Падающему графику дата не рисуется | `124b87cc` |
-| — | **Норма сбережений** из той же арифметики: пришло за период против того, что осталось. Доход считается днём поступления по курсу того дня; перевод между учитываемыми счетами или возмещение доходом не считается. Доход на счёт, исключённый из net worth, не учитывается; перевод с него на учитываемый счёт считается доходом, обратный перевод уменьшает только оставшееся. Это правило страницы net worth; savings KPI дашборда и cash flow в Reports сохраняют все счета, поэтому ставки могут различаться. Ноль дохода → ставки нет (а не «0 %»); перерасход → отрицательная ставка | `4cbf3e5a`; [net-worth-attribution.ts](../../backend/src/modules/net-worth/net-worth-attribution.ts) |
+| G8 | **"What changed it"** — a waterfall for the window, in two cuts at once: which line moved and what exactly moved it — money, market or exchange rate. A decomposition with no remainder: for a line worth `A` in its own currency at rate `R`, `A₁R₁ − A₀R₀ = (A₁−A₀)·R₀ + A₁·(R₁−R₀)` — the first term is "what the line did", the second "what the rate did" | `5019a01e`, `f35bf4d9` |
+| G9 | **Contributions versus growth**: money put into an investment account is recognised by the linked contribution transactions and counted as a move, not as income. An internal transfer collapses (left cash, arrived in the account), so "Money" is what came from outside | `5019a01e` |
+| G11 | **The nearest milestone** and the date by which the current pace will reach it. A 1, 2, 5 × 10ⁿ ladder — it lands on the numbers people name (100k, 200k, 500k, 1M), in any currency. A falling chart gets no date | `124b87cc` |
+| — | **Savings rate** from the same arithmetic: what came in over the period against what stayed. Income is counted on the day it arrives at that day's rate; a transfer between counted accounts or a reimbursement is not counted as income. Income into an account excluded from net worth is not counted; a transfer from it to a counted account counts as income, the reverse transfer only reduces what stayed. This is the net worth page's rule; the dashboard savings KPI and the cash flow in Reports keep all accounts, so the rates may differ. Zero income → no rate (not "0 %"); overspending → a negative rate | `4cbf3e5a`; [net-worth-attribution.ts](../../backend/src/modules/net-worth/net-worth-attribution.ts) |
 
-**Чего в фазе 2 нет:** целевой линии из модуля целей и уведомления о пересечении вехи. Уведомление — это хранимое «о какой вехе уже сообщили», ежедневная задача и идемпотентность; отдельный заход, не довесок к показу.
+**What phase 2 does not have:** a target line from the goals module and a notification on crossing a milestone. The notification means a stored "which milestone has already been reported", a daily job and idempotency; a separate pass, not an add-on to the display.
 
-**Проверки (итоговые).** Бэкенд `tsc` чист; юнит-тесты — 16 сьютов / 133 теста красные, ровно столько же на чистом `origin/main` (им нужен настоящий Postgres либо не хватает зависимостей в dev-образе), 3630 зелёных против 3576 на main, то есть **54 новых зелёных и ни одного нового падения**; e2e `net-worth-truth` — 8 из 8 против настоящей базы; фронтовый `tsc` чист, Biome и ESLint без ошибок; фронтовые тесты net-worth и reports — те же предсуществующие падения, что и на main, новых зелёных 21. Ключевые тесты проверены мутацией: равномерная выборка вместо сохранения экстремумов роняет 4 из 5 кейсов «однодневный провал»; снятие выравнивания переводов роняет e2e; «взнос = перемещение» роняется, если считать всё движение деньгами. **В залогиненном UI вживую ничего из этого не открывалось.**
+**Checks (final).** Backend `tsc` clean; unit tests — 16 suites / 133 tests red, exactly as many as on a clean `origin/main` (they need a real Postgres or are missing dependencies in the dev image), 3630 green against 3576 on main, that is **54 new green and not a single new failure**; e2e `net-worth-truth` — 8 of 8 against a real database; frontend `tsc` clean, Biome and ESLint without errors; frontend net-worth and reports tests — the same pre-existing failures as on main, 21 new green. The key tests were checked by mutation: even sampling instead of keeping the extremes fails 4 of the 5 "one-day dip" cases; removing the transfer alignment fails the e2e; "contribution = move" fails if all movement is counted as money. **None of this was opened live in a logged-in UI.**
 
-## 6d. Проверка вживую (2026-10-03)
+## 6d. Live check (2026-10-03)
 
-Страница наконец открыта в залогиненном UI — отдельный стенд из worktree (копия dev-базы, демо-аккаунт, 127.0.0.1:3042, чтобы куки не перебили сессию на :3002). Всё, что делалось, работает: посуточная кривая с видимым однодневным провалом, диапазоны 1D…All, переключатель «Величина / Активы и долги», фильтр «Счета», произвольный диапазон, видимая ось Y, чипы «Шкала от нуля» и «Показать максимум», строка вехи, предупреждение о валюте без курса, карточка «Что изменило» со сходящимися строками.
+The page was finally opened in a logged-in UI — a separate stand from the worktree (a copy of the dev database, a demo account, 127.0.0.1:3042, so that cookies would not clobber the session on :3002). Everything that was built works: the daily curve with a visible one-day dip, the ranges 1D…All, the "Value / Assets and debt" switch, the "Accounts" filter, the arbitrary range, the visible Y axis, the "Axis from zero" and "Show the all-time high" chips, the milestone line, the warning about a currency without a rate, the "What changed it" card with lines that add up.
 
-Нашлось четыре вещи, которых не видели ни типы, ни тесты (починено в `329ad22a`):
+Four things turned up that neither types nor tests had seen (fixed in `329ad22a`):
 
-1. **Весь прирост списывался на «Курс»**, если на начало окна курса ещё не было: `rate(from)` возвращает 0, и формула относила всё к курсовой разнице. Курсу теперь приписывается только движение между двумя *известными* курсами; когда один конец неизвестен, это переоценка.
-2. **Переход на личный план счетов ничего не переименовывал.** Коды, общие для обоих планов, только перевешивались под новый раздел, поэтому на личном балансе оставались «III. Cash» и «Retained earnings (uncovered loss)» — то есть ровно та бухгалтерская лексика, ради избавления от которой всё и делалось. Теперь общие коды получают личные названия и порядок.
-3. **Уставный и добавочный капитал** оставались на домашнем балансе. Пустые — убираются, с введённым значением — остаются.
-4. **«Balance difference» висело на домашнем балансе всегда**: у домохозяйства нет уравновешивающей стороны, и разница активов и долгов — это и есть net worth, а не несошедшаяся книга. В ответ `/reports/balance/sheet` добавлен `profile`, предупреждение осталось только там, где баланс обязан сходиться.
+1. **The whole gain was put down to "Exchange rate"** if there was no rate yet at the start of the window: `rate(from)` returns 0, and the formula assigned everything to the rate difference. The rate is now credited only with movement between two *known* rates; when one end is unknown, it is revaluation.
+2. **Switching to the personal chart of accounts renamed nothing.** Codes shared by both charts were only re-hung under the new section, so the personal balance sheet still had “III. Cash” and “Retained earnings (uncovered loss)” — that is, exactly the accounting vocabulary all of this was done to get rid of. Now the shared codes get personal names and order.
+3. **Authorized and additional capital** stayed on the home balance sheet. Empty ones are removed, ones with an entered value stay.
+4. **"Balance difference" always hung on the home balance sheet**: a household has no balancing side, and the difference between assets and debts is net worth, not books that fail to balance. `profile` was added to the `/reports/balance/sheet` response, the warning stayed only where the balance sheet has to balance.
 
-И одна давняя: **MUI красит `ToggleButton` почти чёрным независимо от палитры**, поэтому все подписи диапазонов были невидимы на тёмном фоне. Это было и до меня — просто никто не открывал страницу в тёмной теме с этим компонентом.
+And one long-standing one: **MUI paints `ToggleButton` almost black regardless of the palette**, so all range labels were invisible on a dark background. This was there before me — nobody had simply opened the page in the dark theme with this component.
 
-Отдельно, не про код: **диск забит под ноль** (меньше 1 ГБ свободно). 89.6 ГБ занимает том `lumio_frontend_next` — dev-кэш `.next` основного стенда, 70 ГБ — build cache docker. Из-за этого фронтовый `tsc` падает с `Aborted (core dumped)`; бэкенд проверяется нормально (`tsc` 0, 73 теста зелёные). Стенд за собой свёрнут.
+Separately, not about code: **the disk is full to the brim** (less than 1 GB free). 89.6 GB is taken by the `lumio_frontend_next` volume — the `.next` dev cache of the main stand, 70 GB by the docker build cache. Because of this the frontend `tsc` dies with `Aborted (core dumped)`; the backend checks fine (`tsc` 0, 73 tests green). The stand I started has been torn down.
 
-## 7. План
+## 7. Plan
 
-Принцип порядка: сначала перестать врать (фаза 0), потом — говорить на языке пользователя (фаза 1), потом — объяснять (фаза 2), потом — смотреть вперёд (фаза 3). Фазы 2 и 3 бессмысленны, если не сделаны 0 и 1: прогноз поверх кривой из 13 точек с невычищаемыми выбросами — это красивая ложь.
+The ordering principle: first stop lying (phase 0), then speak the user's language (phase 1), then explain (phase 2), then look ahead (phase 3). Phases 2 and 3 are pointless unless 0 and 1 are done: a forecast on top of a 13-point curve with spikes that cannot be cleared out is a pretty lie.
 
-### Фаза 0 — кривая должна быть правдой
+### Phase 0 — the curve has to be true
 
-1. **Нормальное разрешение серии.** Строить серию по дням (или по неделям для длинных диапазонов) и прореживать для отрисовки, сохраняя экстремумы: бакет → `min`, `max`, последняя точка. Количество точек — от диапазона, не константа.
-   *verify:* юнит-тест на 5-летней истории с одним однодневным провалом −30% — провал виден на `all`; снапшот-тест на объём ответа (ответ не должен раздуться на порядок).
-2. **История балансов как объект.** `GET /reports/balance/accounts/:id/history`, `DELETE` точки, импорт/экспорт истории CSV (та же механика, что у Monarch: выгрузил — поправил — залил). Всё под аудитом, как остальные правки баланса.
-   *verify:* e2e — залить CSV на 3 года, увидеть кривую `all`; удалить точку-выброс; убедиться, что аудит записал обе операции и что чужой воркспейс не виден.
-3. **Ежедневное обновление цен инвестиций + бэкфилл.** Крон раз в сутки (с учётом того, что Stooq отдаёт историю) и бэкфилл истории цен при добавлении холдинга, чтобы кривая не начиналась с даты первого клика.
-   *verify:* добавить холдинг с датой покупки год назад → в серии `1y` он даёт ненулевой вклад с правильной динамикой.
-4. **Проверить переводы.** Репро-тест: перевод между двумя кошельками, ноги на соседних датах → насколько провалилась кривая. Если провал есть — исключить парные переводы из `getCashSeries` (механизм парности уже есть с фазы 0 «доверия к данным»).
-   *verify:* тест «перевод не меняет net worth ни в один из дней».
-5. **Классы активов с историей** (следствие п.1 и п.3): считать `byAssetClass` на дату, а не только на сегодня.
-   *verify:* тест — продажа холдинга месяц назад меняет разрез на дату месяц назад.
+1. **Proper series resolution.** Build the series by day (or by week for long ranges) and thin it for drawing while keeping the extremes: bucket → `min`, `max`, last point. The number of points depends on the range, not a constant.
+   *verify:* a unit test on 5 years of history with one one-day dip of −30% — the dip is visible on `all`; a snapshot test on the response size (the response must not grow by an order of magnitude).
+2. **Balance history as an object.** `GET /reports/balance/accounts/:id/history`, `DELETE` of a point, CSV history import/export (the same mechanics as Monarch: download — fix — upload). All audited, like other balance edits.
+   *verify:* e2e — upload a 3-year CSV, see the `all` curve; delete an outlier point; make sure the audit recorded both operations and that another workspace is not visible.
+3. **Daily investment price refresh + backfill.** A cron once a day (bearing in mind that Stooq serves history) and a price history backfill when a holding is added, so the curve does not start at the date of the first click.
+   *verify:* add a holding with a purchase date a year ago → in the `1y` series it makes a non-zero contribution with the correct dynamics.
+4. **Check transfers.** A repro test: a transfer between two wallets, legs on adjacent dates → how far the curve dipped. If there is a dip, exclude paired transfers from `getCashSeries` (the pairing mechanism already exists since phase 0 of "data trust").
+   *verify:* a test "a transfer does not change net worth on any of the days".
+5. **Asset classes with history** (follows from items 1 and 3): compute `byAssetClass` as of a date, not only for today.
+   *verify:* a test — selling a holding a month ago changes the split as of a month ago.
 
-### Фаза 1 — страница на языке пользователя
+### Phase 1 — the page in the user's language
 
-6. **Личный план счетов для Home-профиля.** Пресет: Cash / Investments / Retirement / Real estate / Vehicles / Other assets и Credit cards / Loans / Mortgage / Other debt. Business-профиль оставить на текущем корпоративном плане. Для существующих воркспейсов — миграция по выбору пользователя, не автоматом.
-   *verify:* на новом Home-воркспейсе карточка Allocation читается без бухгалтерского словаря; на Business-воркспейсе ничего не поменялось; баланс по-прежнему сходится.
-7. **Переключатель Performance | Breakdown**: линия чистой величины ↔ столбики активы вверх / обязательства вниз.
-   *verify:* на данных с долгом видно период, когда долг рос.
-8. **Диапазоны:** произвольные даты, YTD, 1D; период и режим графика — в URL.
-   *verify:* ссылка со стенда открывается у другого пользователя в том же виде.
-9. **Фильтр по строкам баланса + постоянный переключатель Count in net worth** в форме счёта.
-   *verify:* выключенный счёт пропадает из всех чисел net worth за всю историю, включая ATH и разрезы, но сохраняется в собственном балансе и Reports; фильтр страницы работает поверх настройки.
-10. **Ось и единицы:** видимая ось Y, переключатель «от нуля / авто», переключатель «₸ / %».
-    *verify:* визуальный тест в светлой и тёмной теме + на 390px.
-11. **ATH — выключаемый, по умолчанию выключён** (или перенести в тултип точки максимума).
-    *verify:* настройка переживает перезагрузку; при выключении строка исчезает.
+6. **A personal chart of accounts for the Home profile.** Preset: Cash / Investments / Retirement / Real estate / Vehicles / Other assets and Credit cards / Loans / Mortgage / Other debt. Keep the Business profile on the current corporate chart. For existing workspaces — a migration at the user's choice, not automatic.
+   *verify:* on a new Home workspace the Allocation card reads without accounting vocabulary; nothing changed on a Business workspace; the balance sheet still balances.
+7. **A Performance | Breakdown switch**: the net value line ↔ assets-up / liabilities-down bars.
+   *verify:* on data with debt you can see a period when the debt grew.
+8. **Ranges:** arbitrary dates, YTD, 1D; the period and chart mode go in the URL.
+   *verify:* a link from the stand opens for another user in the same view.
+9. **A filter by balance lines + a persistent Count in net worth switch** in the account form.
+   *verify:* a switched-off account disappears from all net worth numbers for the whole history, including the ATH and the splits, but stays in its own balance and in Reports; the page filter works on top of the setting.
+10. **Axis and units:** a visible Y axis, a "from zero / auto" switch, a "₸ / %" switch.
+    *verify:* a visual test in light and dark theme + at 390px.
+11. **ATH — switchable, off by default** (or move it into the tooltip of the maximum point).
+    *verify:* the setting survives a reload; when off, the line disappears.
 
-### Фаза 2 — объяснять (наш дифференциатор)
+### Phase 2 — explaining (our differentiator)
 
-12. **Водопад «что изменило net worth за период»**: по строкам баланса, с разделением на «деньги» (взносы, погашения, расходы) и «переоценку» (цены активов, курс валют). Отдельной строкой — вклад FX, потому что у нас мультивалюта по курсу дня, и без этого скачок курса читается как заработок.
-    *verify:* сумма строк водопада равна `change` до копейки; тест на воркспейсе с двумя валютами.
-13. **Вехи и цель.** Ближайший круглый рубеж на графике + линия цели из модуля целей (включая FIRE-число как частный случай) + «при текущем темпе — к дате Y».
-    *verify:* пересечение вехи порождает уведомление ровно один раз (идемпотентность).
-14. **Норма сбережений за период** рядом с кривой — из того же водопада (деньги/доход).
+12. **A "what changed net worth over the period" waterfall**: by balance lines, split into "money" (contributions, repayments, spending) and "revaluation" (asset prices, exchange rates). The FX contribution on its own line, because we are multi-currency at the day's rate, and without it a rate jump reads as earnings.
+    *verify:* the sum of the waterfall lines equals `change` to the penny; a test on a workspace with two currencies.
+13. **Milestones and a goal.** The nearest round threshold on the chart + a target line from the goals module (including the FIRE number as a special case) + "at the current pace — by date Y".
+    *verify:* crossing a milestone produces a notification exactly once (idempotency).
+14. **Savings rate for the period** next to the curve — from the same waterfall (money/income).
 
-### Фаза 3 — вперёд
+### Phase 3 — forward
 
-15. **Проекция на графике:** пунктир вперёд, три сценария, на базе уже существующего forecast-движка плюс ожидаемая доходность по классам активов.
-16. **IRR/XIRR по инвестициям и сравнение с индексом** — закрывает запрос Bogleheads «как считать свою доходность при ежемесячных довнесениях».
-17. **Экспорт net worth (CSV/PDF)** и месячный дайджест через уже имеющиеся push/Telegram — наш реалистичный ответ на запрос виджета.
+15. **A projection on the chart:** a dashed line forward, three scenarios, on top of the existing forecast engine plus an expected return per asset class.
+16. **IRR/XIRR for investments and an index comparison** — covers the Bogleheads request "how to compute my return with monthly top-ups".
+17. **Net worth export (CSV/PDF)** and a monthly digest through the push/Telegram we already have — our realistic answer to the widget request.
 
-Оценка порядка величин: фаза 0 — основная инженерная работа (серия, история, крон); фаза 1 — в основном UI плюс одна миграция плана счетов; фаза 2 — самая ценная и самая дорогая по продумыванию (водопад требует общей модели «откуда взялось изменение»); фаза 3 — надстройка.
+Order-of-magnitude estimate: phase 0 is the main engineering work (series, history, cron); phase 1 is mostly UI plus one chart of accounts migration; phase 2 is the most valuable and the most expensive to think through (the waterfall needs a common model of "where the change came from"); phase 3 is an add-on.
 
-## 8. Чего сознательно не делаем
+## 8. What we deliberately do not do
 
-- **Автооценка недвижимости и авто (Zillow/Redfin/VIN)** — покрытия для Казахстана и ЕС нет, а полумера хуже отсутствия.
-- **Сравнение с другими пользователями / перцентили по возрасту** — требует сбора и агрегации чужих финансовых данных; для self-hosted продукта это и технически бессмысленно, и репутационно опасно.
-- **Dead-man switch / передача доступа бенефициару** (фича Kubera) — отдельный большой разговор про право и ответственность, не сейчас.
-- **Daily-push «твой net worth сегодня»** — прямо противоречит запросу «как перестать смотреть на трекер каждый день». Дайджест — месячный.
+- **Automatic valuation of real estate and cars (Zillow/Redfin/VIN)** — there is no coverage for Kazakhstan and the EU, and a half measure is worse than nothing.
+- **Comparison with other users / percentiles by age** — requires collecting and aggregating other people's financial data; for a self-hosted product this is both technically meaningless and reputationally dangerous.
+- **A dead man's switch / handing access to a beneficiary** (a Kubera feature) — a separate big conversation about law and liability, not now.
+- **A daily push "your net worth today"** — directly contradicts the request "how to stop looking at the tracker every day". The digest is monthly.
 
-## 9. Открытые вопросы
+## 9. Open questions
 
-1. **План счетов.** Делаем личный пресет дефолтом для Home-профиля и предлагаем миграцию существующим воркспейсам — или оставляем корпоративный как единственный, а личные категории пользователь строит сам? От этого зависит объём фазы 1.
-2. **Хранение истории.** Считать серию на лету с прореживанием (дешевле по месту, дороже по CPU на каждый запрос) или материализовать дневные снапшоты net worth в отдельную таблицу (быстрее, но нужен пересчёт при правке прошлого)?
-3. **ATH.** Выключать по умолчанию, оставлять включённым или убирать совсем? Сообщество Monarch было против, но у нас другая аудитория.
-4. **Ожидаемая доходность для проекции** — задаёт пользователь, берём из истории воркспейса или зашиваем консервативные дефолты по классам?
-5. **FX в водопаде.** Показывать курсовую переоценку отдельной строкой всегда или только когда она превышает порог? Для KZT это будет самая большая строка в иные месяцы.
-6. **Приоритет относительно остального.** Эта страница сейчас — витрина, на которую, судя по вашему скриншоту, вы заходите; но фаза 0 пересекается с модулем баланса и инвестиций. Делать её целиком или взять из фазы 0 только пункты 1 и 4 (разрешение серии и переводы), а историю балансов отложить?
+1. **Chart of accounts.** Do we make the personal preset the default for the Home profile and offer existing workspaces a migration — or keep the corporate one as the only one, with users building personal categories themselves? The scope of phase 1 depends on this.
+2. **Storing history.** Compute the series on the fly with thinning (cheaper on space, more CPU on every request) or materialise daily net worth snapshots into a separate table (faster, but needs recalculation when the past is edited)?
+3. **ATH.** Off by default, left on, or removed altogether? The Monarch community was against it, but our audience is different.
+4. **Expected return for the projection** — set by the user, taken from workspace history, or hard-coded conservative defaults per class?
+5. **FX in the waterfall.** Show the rate revaluation as a separate line always, or only when it exceeds a threshold? For KZT it will be the biggest line in some months.
+6. **Priority relative to the rest.** This page is currently a showcase which, judging by your screenshot, you visit; but phase 0 overlaps with the balance and investments modules. Do it in full, or take only items 1 and 4 from phase 0 (series resolution and transfers) and postpone balance history?

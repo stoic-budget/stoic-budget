@@ -1,14 +1,14 @@
-# Отображение заголовков в результате парсинга выписок
+# Displaying headers in statement parsing results
 
-## Обзор
+## Overview
 
-Реализована функциональность извлечения и отображения заголовков банковских выписок в результатах парсинга. Система автоматически определяет заголовки, период, номер счета и другую ключевую информацию из выписок и отображает их в удобном для пользователя формате.
+Functionality has been implemented for extracting bank statement headers and displaying them in parsing results. The system automatically detects headers, the period, the account number and other key information in statements and shows them in a user-friendly format.
 
-## Архитектура
+## Architecture
 
-### Backend компоненты
+### Backend components
 
-#### 1. Расширенные интерфейсы DTO
+#### 1. Extended DTO interfaces
 
 **Enhanced ExtractedMetadata** (`interfaces/enhanced-parsed-statement.interface.ts`):
 ```typescript
@@ -52,17 +52,17 @@ export interface ParsedStatementMetadata {
 
 #### 2. MetadataExtractionService
 
-Основной сервис для извлечения метаданных из выписок:
+The main service for extracting metadata from statements:
 
-- **Извлечение заголовков**: Определяет заголовки из первых строк документа
-- **Определение языка**: Автоматически определяет язык выписки (RU, EN, KK)
-- **Извлечение периода**: Находит даты начала и конца периода
-- **Определение реквизитов**: Извлекает номер счета, банк, валюту
-- **Форматирование отображения**: Создает удобное представление для UI
+- **Header extraction**: Detects headers from the first lines of the document
+- **Language detection**: Automatically detects the statement language (RU, EN, KK)
+- **Period extraction**: Finds the start and end dates of the period
+- **Account details detection**: Extracts the account number, bank, currency
+- **Display formatting**: Creates a convenient representation for the UI
 
 #### 3. StatementProcessingService
 
-Интегрирован с `MetadataExtractionService` для извлечения заголовков в процессе парсинга:
+Integrated with `MetadataExtractionService` to extract headers during parsing:
 
 ```typescript
 // Extract enhanced metadata from raw text
@@ -76,18 +76,18 @@ const displayInfo = this.metadataExtractionService.createDisplayInfo(extractedMe
 const enhancedMetadata = this.metadataExtractionService.convertToParsedStatementMetadata(extractedMetadata);
 ```
 
-### Frontend компоненты
+### Frontend components
 
 #### 1. Statement Edit Page (`/statements/[id]/edit/page.tsx`)
 
-Добавлено отображение извлеченных заголовков:
+Added display of the extracted headers:
 
 ```typescript
 {/* Extracted Headers Display */}
 {statement?.parsingDetails?.metadataExtracted?.headerDisplay && (
   <Box sx={{ mt: 2, p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
     <Typography variant="h6" sx={{ mb: 2 }}>
-      Заголовок выписки
+      Statement header
     </Typography>
     
     <Grid container spacing={2}>
@@ -98,33 +98,33 @@ const enhancedMetadata = this.metadataExtractionService.convertToParsedStatement
 )}
 ```
 
-## Функциональность
+## Functionality
 
-### 1. Извлечение заголовков
+### 1. Header extraction
 
-Система извлекает следующие типы заголовков:
+The system extracts the following types of headers:
 
-- **Название документа**: "Банковская выписка", "Bank Statement", etc.
-- **Подзаголовок**: Период или дополнительная информация
-- **Наименование банка**: Из различных паттернов названий
-- **Номер счета**: IBAN, расчетный счет, и другие форматы
-- **Период**: Начальная и конечная даты
-- **Валюта**: ISO коды и символы валют
+- **Document title**: "Банковская выписка" (Russian for "bank statement"), "Bank Statement", etc.
+- **Subtitle**: The period or additional information
+- **Bank name**: From various name patterns
+- **Account number**: IBAN, current account, and other formats
+- **Period**: Start and end dates
+- **Currency**: ISO codes and currency symbols
 
-### 2. Поддерживаемые языки
+### 2. Supported languages
 
-- **Русский**: Выписка, Счет, Период, Тенге и т.д.
-- **Английский**: Statement, Account, Period, USD и т.д.
-- **Казахский**: Шот, Кезең, Тенге и т.д.
+- **Russian**: Выписка (statement), Счет (account), Период (period), Тенге (tenge), etc.
+- **English**: Statement, Account, Period, USD, etc.
+- **Kazakh**: Шот (account), Кезең (period), Тенге (tenge), etc.
 
-### 3. Форматирование для отображения
+### 3. Formatting for display
 
-- **Маскировка счетов**: `****5678` для безопасности
-- **Форматирование периодов**: `01.01.2024 - 31.01.2024`
-- **Символы валют**: ₽, $, €, ₤, ¥, ₸
-- **Локализованные форматы дат**
+- **Account masking**: `****5678` for security
+- **Period formatting**: `01.01.2024 - 31.01.2024`
+- **Currency symbols**: ₽, $, €, ₤, ¥, ₸
+- **Localized date formats**
 
-## Использование
+## Usage
 
 ### Backend
 
@@ -142,20 +142,20 @@ const statementMetadata = metadataExtraction.convertToParsedStatementMetadata(me
 
 ### Frontend
 
-Отображение заголовков происходит автоматически в странице редактирования выписки. Данные доступны в:
+Headers are displayed automatically on the statement edit page. The data is available in:
 
 ```typescript
 statement?.parsingDetails?.metadataExtracted?.headerDisplay
 ```
 
-## Тестирование
+## Testing
 
-### Unit тесты
+### Unit tests
 
-- `metadata-extraction.service.spec.ts`: Тестирование основного сервиса
-- `statement-processing-headers-integration.spec.ts`: Тесты интеграции
+- `metadata-extraction.service.spec.ts`: Testing of the main service
+- `statement-processing-headers-integration.spec.ts`: Integration tests
 
-### Пример теста
+### Test example
 
 ```typescript
 it('should extract basic metadata from Russian statement header', async () => {
@@ -175,9 +175,9 @@ it('should extract basic metadata from Russian statement header', async () => {
 });
 ```
 
-## Расширение
+## Extending
 
-### Добавление новых паттернов
+### Adding new patterns
 
 ```typescript
 service.addCustomPattern({
@@ -189,7 +189,7 @@ service.addCustomPattern({
 });
 ```
 
-### Добавление банковских профилей
+### Adding bank profiles
 
 ```typescript
 service.addInstitutionProfile({
@@ -201,34 +201,34 @@ service.addInstitutionProfile({
 });
 ```
 
-## Конфигурация
+## Configuration
 
-Сервис поддерживает различные режимы извлечения:
+The service supports several extraction modes:
 
-- **regex**: Использование регулярных выражений
-- **heuristic**: Эвристический анализ
-- **ml**: Машинное обучение (в разработке)
-- **hybrid**: Комбинированный подход (по умолчанию)
+- **regex**: Using regular expressions
+- **heuristic**: Heuristic analysis
+- **ml**: Machine learning (in development)
+- **hybrid**: Combined approach (default)
 
-## Метрики качества
+## Quality metrics
 
-- **Точность извлечения заголовка**: >97%
-- **Точность определения периода**: >99%
-- **Точность определения счета**: >95%
-- **Уровень confidence**: 0.3 - 1.0
+- **Header extraction accuracy**: >97%
+- **Period detection accuracy**: >99%
+- **Account detection accuracy**: >95%
+- **Confidence level**: 0.3 - 1.0
 
-## Будущие улучшения
+## Future improvements
 
-1. **ML-модель**: Интеграция модели машинного обучения для улучшения точности
-2. **Мультиязычность**: Расширение поддержки дополнительных языков
-3. **Адаптивные паттерны**: Самообучение на основе пользовательских данных
-4. **Валидация**: Дополнительная проверка извлеченных данных
-5. **Кастомизация**: Возможность настройки паттернов для конкретных банков
+1. **ML model**: Integrating a machine learning model to improve accuracy
+2. **Multilingual support**: Adding support for more languages
+3. **Adaptive patterns**: Self-learning from user data
+4. **Validation**: Additional checking of the extracted data
+5. **Customization**: The ability to tune patterns for specific banks
 
-## Безопасность
+## Security
 
-- **Маскировка данных**: Счета автоматически маскируются в отображении
-- **Валидация**: Все извлеченные данные проходят валидацию
-- **Логирование**: Все ошибки извлечения логируются для анализа
+- **Data masking**: Accounts are automatically masked in the display
+- **Validation**: All extracted data is validated
+- **Logging**: All extraction errors are logged for analysis
 
-Эта функциональность значительно улучшает пользовательский опыт, предоставляя мгновенную визуальную обратную связь о корректности распознавания выписок.
+This functionality significantly improves the user experience by giving immediate visual feedback on whether statements were recognized correctly.

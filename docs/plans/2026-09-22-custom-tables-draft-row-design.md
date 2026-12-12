@@ -1,104 +1,104 @@
-# Строка-черновик в custom-tables
+# Draft row in custom-tables
 
-Дата: 2026-09-22
+Date: 2026-09-22
 
-## Проблема
+## Problem
 
-Кнопка «+» в гриде отправляла `POST /custom-tables/{id}/rows` с телом `{ data: {} }`.
-Бэкенд в `createRow` проверял обязательные колонки без флага `partial`, поэтому в
-таблице с любой колонкой `isRequired` пустая строка не создавалась никогда: летел
-`COLUMN_REQUIRED_VALUE` и 400. Тост показывал generic «Failed to add row», так что
-причина из UI не читалась.
+The "+" button in the grid sent `POST /custom-tables/{id}/rows` with the body `{ data: {} }`.
+On the backend, `createRow` checked required columns without the `partial` flag, so in
+a table with any `isRequired` column an empty row could never be created: it threw
+`COLUMN_REQUIRED_VALUE` and a 400. The toast showed a generic "Failed to add row", so the
+reason could not be read from the UI.
 
-## Решение
+## Solution
 
-«+» больше не пишет на сервер. Строка живёт локально как черновик и уходит на
-сервер одним POST, когда заполнены все обязательные колонки.
+"+" no longer writes to the server. The row lives locally as a draft and goes to the
+server in a single POST once all required columns are filled.
 
-### Где живёт черновик
+### Where the draft lives
 
-Отдельного стора нет. Черновик — обычная строка в существующем `rows` с
-`id = 'temp-<n>'`. Ветки `startsWith('temp-')` уже написаны по всему коду (правка
-ячейки, правка из дровера, стиль строки, удаление, массовое удаление) и держат
-такие строки вне сети — они начинают работать сами собой.
+There is no separate store. A draft is an ordinary row in the existing `rows` with
+`id = 'temp-<n>'`. The `startsWith('temp-')` branches are already written throughout the code (cell
+edit, edit from the drawer, row style, delete, bulk delete) and keep
+such rows off the network — they start working on their own.
 
-- `createRow` добавляет `{ id: temp, rowNumber: rows.length + 1, data: {}, styles: null }`
-  и возвращает её. Тоста на «+» нет — сохранять пока нечего.
-- Temp-id из счётчика в `useRef`, не из `Date.now()`: два быстрых клика дали бы
-  одинаковый id.
+- `createRow` adds `{ id: temp, rowNumber: rows.length + 1, data: {}, styles: null }`
+  and returns it. There is no toast on "+" — there is nothing to save yet.
+- The temp id comes from a counter in `useRef`, not from `Date.now()`: two quick clicks would give
+  the same id.
 
-### Когда уходит POST
+### When the POST is sent
 
-`promoteDraftRow` вызывается из temp-ветки `updateCellFromGrid` и
-`updateRowFromDrawer` сразу после локального патча.
+`promoteDraftRow` is called from the temp branch of `updateCellFromGrid` and
+`updateRowFromDrawer` right after the local patch.
 
-- Условие: все колонки с `isRequired` непустые по правилу бэкенда
-  (`isBlankCellValue`: null/undefined, пустой массив, строка из пробелов).
-- Обязательных колонок в таблице нет → запись по первому непустому значению.
-- `POST { data: <все накопленные значения> }`, затем temp-строка заменяется на
-  месте: серверные `id` и `rowNumber`, позиция в списке сохраняется,
-  дёргается `refreshStats`.
-- Готовность считается по всем колонкам таблицы, а не по видимым.
+- Condition: all `isRequired` columns are non-empty by the backend's rule
+  (`isBlankCellValue`: null/undefined, an empty array, a whitespace-only string).
+- No required columns in the table → written on the first non-empty value.
+- `POST { data: <all accumulated values> }`, then the temp row is replaced
+  in place: server `id` and `rowNumber`, the position in the list is preserved,
+  `refreshStats` is triggered.
+- Readiness is computed over all columns of the table, not over the visible ones.
 
-### Ошибки
+### Errors
 
-POST упал (например, дубль в unique-колонке) — строка остаётся черновиком,
-показывается ошибка, следующая правка ячейки пробует снова. Данные не теряются.
-От двойной записи при быстрых правках защищает ref-множество id, которые сейчас
-в полёте.
+The POST failed (for example, a duplicate in a unique column) — the row stays a draft,
+an error is shown, and the next cell edit tries again. No data is lost.
+A ref set of the ids currently in flight protects against a double write during
+quick edits.
 
-### Визуал
+### Visuals
 
-- `buildRowNumberColumn`: для temp-строк маркер вместо номера + подсказка.
-- `renderDataCell`: temp-строка + `isRequired` + пустое значение → мягкая рамка,
-  подмешанная в существующий `cellStyle`.
-- `MobileTableView`: тот же маркер вместо `#{rowNumber}`.
-- `isRequired` добавляется опциональным полем в базовый `CustomTableColumn`
-  (грид типизирован им, а не `CustomTablePageColumn`).
+- `buildRowNumberColumn`: for temp rows, a marker instead of the number + a tooltip.
+- `renderDataCell`: temp row + `isRequired` + empty value → a soft border,
+  mixed into the existing `cellStyle`.
+- `MobileTableView`: the same marker instead of `#{rowNumber}`.
+- `isRequired` is added as an optional field to the base `CustomTableColumn`
+  (the grid is typed with it, not with `CustomTablePageColumn`).
 
-## Найдено по дороге: разбор ответа на создание строки
+## Found along the way: parsing the row-creation response
 
-`extractPayload` в `rowActionHelpers.ts` разворачивал конверт правилом
-`d.data ?? d.item ?? data`. Эндпоинт `POST /rows` конверта не имеет (глобального
-transform-интерцептора в приложении нет) и отдаёт саму сущность строки, у которой
-есть собственное поле `data` со значениями ячеек. Правило забирало именно его,
-`getCreatedRowResponse` не находил `id` и подставлял `temp-${Date.now()}`.
+`extractPayload` in `rowActionHelpers.ts` unwrapped the envelope with the rule
+`d.data ?? d.item ?? data`. The `POST /rows` endpoint has no envelope (there is no global
+transform interceptor in the app) and returns the row entity itself, which
+has its own `data` field with the cell values. The rule picked exactly that,
+`getCreatedRowResponse` found no `id` and substituted `temp-${Date.now()}`.
 
-До черновиков это означало, что добавленная строка никогда не получала серверный
-id: все последующие правки её ячеек уходили в temp-ветку и молча не сохранялись
-до перезагрузки страницы. Для черновиков это блокирующая ошибка — промоушен
-опирается на серверный id.
+Before drafts, this meant that an added row never got a server
+id: all later edits of its cells went into the temp branch and were silently not saved
+until the page was reloaded. For drafts this is a blocking bug — promotion
+relies on the server id.
 
-Исправлено: конверт разворачивается только тогда, когда снаружи лежит не строка
-(нет ни `id`, ни `rowNumber`). Плюс `parseCreateRowResponse` теперь возвращает
-`null`, если серверного id в ответе нет, — вместо того чтобы выдавать строку с
-временным id за сохранённую.
+Fixed: the envelope is unwrapped only when the outer object is not a row
+(it has neither `id` nor `rowNumber`). Plus `parseCreateRowResponse` now returns
+`null` if the response has no server id — instead of passing off a row with a
+temporary id as saved.
 
-## Известные ограничения
+## Known limitations
 
-- Черновик нигде не персистится: перезагрузка страницы, смена фильтра,
-  сортировки или вкладки его теряют. Об этом и говорит маркер.
-- Если обязательная колонка скрыта в текущем виде, заполнить её в гриде негде
-  и черновик останется черновиком. Спецкейса на это нет.
+- The draft is not persisted anywhere: reloading the page, changing the filter,
+  the sorting or the tab loses it. That is what the marker says.
+- If a required column is hidden in the current view, there is nowhere in the grid to fill it
+  and the draft stays a draft. There is no special case for this.
 
-## Отвергнутые варианты
+## Rejected options
 
-- **Послабление на бэкенде** (разрешить создание пустой строки, если `data`
-  пустой). Сделано временно и откатывается: строка с пустой обязательной
-  колонкой оставалась в базе навсегда, а дырка открывалась и для остальных
-  клиентов API.
-- **Явная кнопка сохранения на строке-черновике.** Предсказуемо, но ломает
-  спредшит-логику: все остальные правки в гриде сохраняются сами.
-- **Запись по уходу фокуса со строки.** Ближе к Excel, но «уход фокуса» в гриде
-  ловится ненадёжно (дропдауны, датапикеры, скролл), и при незаполненной
-  обязательной колонке всё равно нужно решать, что делать.
+- **A relaxation on the backend** (allow creating an empty row if `data`
+  is empty). Done temporarily and being rolled back: a row with an empty required
+  column stayed in the database forever, and the hole also opened for other
+  API clients.
+- **An explicit save button on the draft row.** Predictable, but breaks
+  spreadsheet logic: all other edits in the grid save themselves.
+- **Writing when focus leaves the row.** Closer to Excel, but "focus leaving" in the grid
+  is caught unreliably (dropdowns, datepickers, scrolling), and with an unfilled
+  required column you still have to decide what to do.
 
-## Затронутый код
+## Affected code
 
-- `frontend/app/(main)/custom-tables/[id]/hooks/useRowActions.ts` — живой путь.
-- `frontend/app/(main)/custom-tables/[id]/hooks/useRowMutations.ts` — пока не
-  подключённая вторая ветка, держим в том же поведении.
+- `frontend/app/(main)/custom-tables/[id]/hooks/useRowActions.ts` — the live path.
+- `frontend/app/(main)/custom-tables/[id]/hooks/useRowMutations.ts` — a second branch that is not
+  wired up yet, kept in the same behaviour.
 - `frontend/app/(main)/custom-tables/[id]/utils/columnDefinitions.tsx`,
-  `components/MobileTableView.tsx` — визуал.
+  `components/MobileTableView.tsx` — visuals.
 - `frontend/app/(main)/custom-tables/[id]/utils/stylingUtils.ts` — `isRequired`.
-- `backend/src/modules/custom-tables/custom-tables.service.ts` — откат послабления.
+- `backend/src/modules/custom-tables/custom-tables.service.ts` — rollback of the relaxation.

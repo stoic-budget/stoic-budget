@@ -1,18 +1,18 @@
-# Docker инструкции для Stoic Budget
+# Docker instructions for Stoic Budget
 
-Все команды выполняются из корня репозитория и требуют Docker Compose v2 (`docker compose`).
+All commands are run from the repository root and require Docker Compose v2 (`docker compose`).
 
-## Быстрый запуск в Docker
+## Quick start in Docker
 
-### 1. Настройка переменных окружения
+### 1. Setting up environment variables
 
-Сгенерируйте `.env`, `backend/.env` и `frontend/.env.local` со случайными секретами (уже заданные значения не перезаписываются):
+Generate `.env`, `backend/.env` and `frontend/.env.local` with random secrets (values already set are not overwritten):
 
 ```bash
-npm run setup:env   # или: make setup
+npm run setup:env   # or: make setup
 ```
 
-Compose не стартует без этих переменных в корневом `.env`:
+Compose will not start without these variables in the root `.env`:
 
 ```bash
 POSTGRES_USER=stoic_budget
@@ -22,200 +22,200 @@ JWT_REFRESH_SECRET=<openssl rand -base64 32>
 INTEGRATIONS_ENCRYPTION_KEY=<openssl rand -base64 32>
 ```
 
-Интеграции (SMTP, AI, S3/WebDAV/IMAP, Telegram) настраиваются в UI; env-переменные для них — только fallback.
+Integrations (SMTP, AI, S3/WebDAV/IMAP, Telegram) are configured in the UI; the env variables for them are only a fallback.
 
-### 2. Запуск всех сервисов
+### 2. Starting all services
 
 ```bash
-# Готовые образы из GHCR (IMAGE_TAG в .env фиксирует версию)
+# Prebuilt images from GHCR (IMAGE_TAG in .env pins the version)
 docker compose pull
 docker compose up -d
 
-# Или локальная сборка
+# Or a local build
 docker compose up -d --build
 
-# Просмотр логов
+# View logs
 docker compose logs -f
 
-# Остановка
+# Stop
 docker compose down
 ```
 
-### 3. Доступ к приложению
+### 3. Accessing the application
 
 - Frontend: http://localhost:3000 (`FRONTEND_PORT`)
 - Backend API: http://localhost:3001/api/v1 (`BACKEND_PORT`)
-- PostgreSQL: 127.0.0.1:`POSTGRES_PORT` (5434 в сгенерированном `.env`, 5432 по умолчанию в compose)
+- PostgreSQL: 127.0.0.1:`POSTGRES_PORT` (5434 in the generated `.env`, 5432 by default in compose)
 - Redis: 127.0.0.1:`REDIS_PORT` (6379)
 
-PostgreSQL и Redis доступны только с localhost.
+PostgreSQL and Redis are reachable only from localhost.
 
-## Режимы запуска
+## Run modes
 
-### Production режим
+### Production mode
 
 ```bash
 docker compose up -d
 ```
 
-### Development режим (с hot-reload)
+### Development mode (with hot reload)
 
 ```bash
-npm run setup:dev:docker   # env, сборка, ожидание готовности backend, demo-пользователь
-# или вручную:
+npm run setup:dev:docker   # env, build, wait for the backend to be ready, demo user
+# or manually:
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
-В development режиме код монтируется в контейнеры, изменения применяются без пересборки. `node_modules` лежат в именованных volumes; при изменении `package-lock.json` контейнер сам переустановит зависимости при следующем старте.
+In development mode the code is mounted into the containers, and changes apply without rebuilding. `node_modules` live in named volumes; when `package-lock.json` changes, the container reinstalls the dependencies itself on the next start.
 
-### Карты чеков (опционально)
+### Receipt maps (optional)
 
 ```bash
-# OSM-выгрузка региона (по умолчанию Казахстан)
+# OSM extract of the region (Kazakhstan by default)
 echo 'MAP_PBF_URL=https://download.geofabrik.de/europe/switzerland-latest.osm.pbf' >> .env
 docker compose --profile maps --profile geocoder up -d
 ```
 
-После этого задайте backend `TILESERVER_URL=http://tileserver:8080` и `GEOCODER_URL=http://nominatim:8080` и перезапустите его. Первый импорт занимает от минут до часов и несколько ГБ диска.
+Then set the backend's `TILESERVER_URL=http://tileserver:8080` and `GEOCODER_URL=http://nominatim:8080` and restart it. The first import takes from minutes to hours and several GB of disk.
 
-## Управление контейнерами
+## Managing containers
 
-### Просмотр статуса
+### Viewing status
 
 ```bash
 docker compose ps
 ```
 
-### Просмотр логов
+### Viewing logs
 
 ```bash
-# Все сервисы
+# All services
 docker compose logs -f
 
-# Конкретный сервис
+# A specific service
 docker compose logs -f backend
 docker compose logs -f frontend
 ```
 
-### Перезапуск сервиса
+### Restarting a service
 
 ```bash
 docker compose restart backend
 docker compose restart frontend
 ```
 
-### Остановка и удаление
+### Stopping and removing
 
 ```bash
-# Остановка
+# Stop
 docker compose stop
 
-# Остановка и удаление контейнеров
+# Stop and remove containers
 docker compose down
 
-# Остановка и удаление с volumes (удалит данные БД!)
+# Stop and remove with volumes (deletes the DB data!)
 docker compose down -v
 ```
 
-## Работа с базой данных
+## Working with the database
 
-Сервисы называются `postgres`, `redis`, `backend`, `frontend`; команды ниже обращаются к ним через `docker compose exec <сервис>`.
+The services are named `postgres`, `redis`, `backend`, `frontend`; the commands below reach them via `docker compose exec <service>`.
 
-### Подключение к PostgreSQL
+### Connecting to PostgreSQL
 
 ```bash
 make db-shell
-# или
+# or
 docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}"
 ```
 
-### Выполнение миграций
+### Running migrations
 
-Миграции выполняются автоматически при запуске backend (`RUN_MIGRATIONS`, включено по умолчанию). В dev-контейнере их можно прогнать вручную:
+Migrations run automatically when the backend starts (`RUN_MIGRATIONS`, enabled by default). In the dev container they can be run manually:
 
 ```bash
 make migrate
 ```
 
-В production-образе нет npm, поэтому `make migrate` работает только с dev-контейнером.
+The production image has no npm, so `make migrate` works only with the dev container.
 
-### Бэкап базы данных
+### Database backup
 
 ```bash
 make db-backup
 ```
 
-### Восстановление базы данных
+### Database restore
 
 ```bash
 make db-restore file=backup.sql
 ```
 
-## Пересборка контейнеров
+## Rebuilding containers
 
 ```bash
-# Пересборка всех сервисов
+# Rebuild all services
 docker compose build --no-cache
 
-# Пересборка конкретного сервиса
+# Rebuild a specific service
 docker compose build --no-cache backend
 docker compose build --no-cache frontend
 
-# Пересборка и перезапуск
+# Rebuild and restart
 docker compose up -d --build
 ```
 
-## Переменные окружения
+## Environment variables
 
-Переменные окружения можно задать:
+Environment variables can be set:
 
-1. **Через .env файл** (рекомендуется): корневой `.env` читается compose и передаётся backend.
+1. **Via a .env file** (recommended): the root `.env` is read by compose and passed to the backend.
 
-2. **Через docker-compose.yml**:
+2. **Via docker-compose.yml**:
    ```yaml
    environment:
      - JWT_SECRET=${JWT_SECRET}
    ```
 
-3. **Через командную строку** (остальные обязательные переменные тоже должны быть заданы):
+3. **Via the command line** (the other required variables must also be set):
    ```bash
    JWT_SECRET=secret docker compose up
    ```
 
 ## Troubleshooting
 
-### Проблема: Контейнер не запускается
+### Problem: A container does not start
 
 ```bash
-# Проверьте логи
+# Check the logs
 docker compose logs backend
 
-# Проверьте статус
+# Check the status
 docker compose ps
 
-# Пересоберите контейнер
+# Rebuild the container
 docker compose build --no-cache backend
 docker compose up -d backend
 ```
 
-Частая причина — не задана обязательная переменная: compose сообщает `... is required`, backend в production падает с `Missing required environment variable`.
+A common cause is a required variable that is not set: compose reports `... is required`, the backend in production fails with `Missing required environment variable`.
 
-### Проблема: База данных не подключается
+### Problem: The database does not connect
 
 ```bash
-# Проверьте, что PostgreSQL запущен
+# Check that PostgreSQL is running
 docker compose ps postgres
 
-# Проверьте логи PostgreSQL
+# Check the PostgreSQL logs
 docker compose logs postgres
 
-# Проверьте подключение
+# Check the connection
 docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}" -c "SELECT 1;"
 ```
 
-### Проблема: Порты заняты
+### Problem: Ports are in use
 
-Поменяйте порт в `.env`, править `docker-compose.yml` не нужно:
+Change the port in `.env`, there is no need to edit `docker-compose.yml`:
 
 ```bash
 BACKEND_PORT=3002
@@ -224,45 +224,45 @@ POSTGRES_PORT=5435
 REDIS_PORT=6380
 ```
 
-### Проблема: Изменения в коде не применяются
+### Problem: Code changes are not applied
 
-В production режиме нужно пересобрать контейнер:
+In production mode you need to rebuild the container:
 
 ```bash
 docker compose up -d --build
 ```
 
-В development режиме изменения применяются автоматически.
+In development mode changes apply automatically.
 
-### Проблема: После логина сразу выкидывает на страницу входа
+### Problem: Right after login you are thrown back to the sign-in page
 
-Сессия хранится в cookies. Проверьте, что `CORS_ORIGINS` (или `FRONTEND_URL`) совпадает с адресом frontend, а при frontend и API на разных доменах задан `AUTH_COOKIE_SAMESITE=none` и включён HTTPS.
+The session is stored in cookies. Check that `CORS_ORIGINS` (or `FRONTEND_URL`) matches the frontend address, and that when the frontend and API are on different domains, `AUTH_COOKIE_SAMESITE=none` is set and HTTPS is enabled.
 
-### Очистка Docker
+### Cleaning up Docker
 
 ```bash
-# Удалить все остановленные контейнеры
+# Remove all stopped containers
 docker container prune
 
-# Удалить неиспользуемые образы
+# Remove unused images
 docker image prune
 
-# Полная очистка (осторожно!)
+# Full cleanup (careful!)
 docker system prune -a --volumes
 ```
 
-## Production развёртывание
+## Production deployment
 
-Для production:
+For production:
 
-1. Используйте готовые образы `ghcr.io/stoic-budget/stoic-budget-backend` и `stoic-budget-frontend` с фиксированным `IMAGE_TAG`
-2. Настройте HTTPS через reverse proxy (nginx, Caddy, Traefik)
-3. Задайте `CORS_ORIGINS` (или `FRONTEND_URL`); без него backend не стартует
-4. Используйте внешнюю БД (не в Docker)
-5. Для мониторинга задайте `METRICS_AUTH_TOKEN` и собирайте `/api/v1/metrics` своим коллектором (`Authorization: Bearer <token>`)
-6. Используйте секреты из secure vault
+1. Use the prebuilt images `ghcr.io/stoic-budget/stoic-budget-backend` and `stoic-budget-frontend` with a pinned `IMAGE_TAG`
+2. Set up HTTPS through a reverse proxy (nginx, Caddy, Traefik)
+3. Set `CORS_ORIGINS` (or `FRONTEND_URL`); without it the backend does not start
+4. Use an external database (not in Docker)
+5. For monitoring, set `METRICS_AUTH_TOKEN` and scrape `/api/v1/metrics` with your own collector (`Authorization: Bearer <token>`)
+6. Use secrets from a secure vault
 
-Backend доверяет одному прокси и считает rate limit по IP клиента, поэтому прокси должен передавать `X-Forwarded-For` и `X-Forwarded-Proto`. Пример с nginx:
+The backend trusts one proxy and rate-limits by client IP, so the proxy must pass `X-Forwarded-For` and `X-Forwarded-Proto`. Example with nginx:
 
 ```nginx
 upstream backend {
@@ -293,26 +293,26 @@ server {
 
 ## Health Checks
 
-PostgreSQL и Redis проверяются healthcheck-ами в compose; production-образы backend и frontend содержат собственный `HEALTHCHECK`.
+PostgreSQL and Redis are checked by healthchecks in compose; the backend and frontend production images contain their own `HEALTHCHECK`.
 
 ```bash
 curl http://localhost:3001/api/v1/health         # liveness
-curl http://localhost:3001/api/v1/health/ready   # проверка БД и Redis, 503 при ошибке
+curl http://localhost:3001/api/v1/health/ready   # DB and Redis check, 503 on error
 curl http://localhost:3000
 ```
 
 ## Volumes
 
-Данные сохраняются в volumes:
+Data is persisted in volumes:
 
-- `postgres_data` - данные PostgreSQL
-- `redis_data` - данные Redis
-- `backend_uploads` - загруженные файлы
-- `map_data`, `nominatim_data` - тайлы и база геокодера (профили `maps`/`geocoder`)
+- `postgres_data` - PostgreSQL data
+- `redis_data` - Redis data
+- `backend_uploads` - uploaded files
+- `map_data`, `nominatim_data` - tiles and the geocoder database (`maps`/`geocoder` profiles)
 
-В dev-режиме: `postgres_dev_data`, `redis_dev_data`, `backend_node_modules`, `frontend_node_modules`, `frontend_next`.
+In dev mode: `postgres_dev_data`, `redis_dev_data`, `backend_node_modules`, `frontend_node_modules`, `frontend_next`.
 
-Для просмотра volumes (имя получает префикс проекта compose, обычно имя каталога):
+To view volumes (the name gets the compose project prefix, usually the directory name):
 
 ```bash
 docker volume ls --filter name=postgres_data

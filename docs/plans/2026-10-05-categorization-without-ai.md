@@ -1,82 +1,82 @@
-# Авто-категоризация без ИИ и без затрат: аудит, сравнение с рынком, план
+# Auto-categorization without AI and at no cost: audit, market comparison, plan
 
-Дата: 2026-10-05. Статус: исследование + план, код не менялся.
-Повод: авто-категоризация в Lumio фактически выключена, потому что давала неверные срабатывания.
-Вопрос: можно ли сделать нормальное определение категории без ИИ и без денежных затрат.
+Date: 2026-10-05. Status: research + plan, no code changed.
+Trigger: auto-categorization in Lumio is effectively switched off because it produced wrong matches.
+Question: can decent category detection be done without AI and without spending money.
 
-## 1. Вывод
+## 1. Conclusion
 
-**Да, можно — но «нормально» нужно определить честно.**
+**Yes, it can — but "decent" has to be defined honestly.**
 
-Детерминированный движок способен уверенно закрывать *подмножество* строк и
-**отказываться** от остальных. Правильная цель не «100 % строк с категорией», а:
+A deterministic engine can confidently cover a *subset* of rows and
+**refuse** the rest. The right goal is not "100 % of rows with a category" but:
 
-- **precision ≥ 98 %** среди авто-проставленных категорий,
-- **recall 40–75 %** в зависимости от источника данных (см. §7: с MCC от банка — верх диапазона, из PDF/CSV без кодов — низ),
-- всё остальное → «Uncategorized» + очередь Review, которая у нас уже есть.
+- **precision ≥ 98 %** among automatically assigned categories,
+- **recall 40–75 %** depending on the data source (see §7: with MCC from the bank — the top of the range, from PDF/CSV without codes — the bottom),
+- everything else → "Uncategorized" + the Review queue, which we already have.
 
-Главный аргумент в пользу «без ИИ»: **у лидера по удовлетворённости категоризацией (YNAB) никакого ИИ
-нет** — это история по payee плюс правило «2 из 3». А те, кто вкрутил ИИ (Monarch, Copilot),
-собирают ровно те жалобы, из-за которых мы свою категоризацию и выключили (§5).
+The main argument for "without AI": **the leader in categorization satisfaction (YNAB) has no AI
+at all** — it is history by payee plus a "2 out of 3" rule. And those who bolted on AI (Monarch, Copilot)
+collect exactly the complaints that made us switch our own categorization off (§5).
 
-Второй аргумент: **мы сейчас выбрасываем бесплатные детерминированные сигналы** — MCC/SIC,
-ISO 20022 `BkTxCd`, категорию из QIF и из CSV-экспортов (§7). Это не «сделать ИИ дешевле»,
-это «перестать терять то, что банк уже прислал».
+The second argument: **we are currently throwing away free deterministic signals** — MCC/SIC,
+ISO 20022 `BkTxCd`, the category from QIF and from CSV exports (§7). This is not "making AI cheaper",
+it is "stop losing what the bank has already sent".
 
-Чего детерминированный движок не сделает никогда — в §10. Там же показано, что ИИ эти кейсы тоже не решает.
+What a deterministic engine will never do is in §10. It is also shown there that AI does not solve those cases either.
 
-## 2. Что в коде сейчас
+## 2. What is in the code now
 
-Цепочка существует и описана: `manual → rule → keyword → learned → history → ai → default`
-(`transactions.category_source`, `category_reason`, фаза 0.3 от 2026-10-01).
-Точка входа — `ClassificationService.classifyTransaction`, авто-часть — `autoClassifyCategory`
+The chain exists and is documented: `manual → rule → keyword → learned → history → ai → default`
+(`transactions.category_source`, `category_reason`, phase 0.3 of 2026-10-01).
+The entry point is `ClassificationService.classifyTransaction`, the auto part is `autoClassifyCategory`
 (`backend/src/modules/classification/services/classification.service.ts:275`).
 
-Что из этого реально работает без ИИ:
+What of this actually works without AI:
 
-| Шаг | Где | Что делает | Состояние |
+| Step | Where | What it does | State |
 |---|---|---|---|
-| rule | `:511` `getClassificationRules` | правила пользователя + **12 зашитых шаблонов Kaspi/RU** | шаблоны вредны вне KZ (§3.3) |
-| keyword | `:695` `matchWorkspaceCategories` | сопоставляет **имя категории** с текстом дескриптора | генератор ложных срабатываний (§3.1) |
-| keyword | `:301` зашитые regex | 22 паттерна на русском (`зарплат`, `аренд`, `налог`…) | работает только для RU/KZ B2B |
-| learned | `:1111` `matchByLearnedPatterns` | Жаккар по сырому тексту, порог 0.7, **`take: 100`** | почти не срабатывает (§3.2) |
-| history | `:402` `findCategoryByHistory` | **точное равенство** `counterparty_name` | почти не срабатывает (§3.2) |
-| ai | `classifyTransactionsBatch` | внешняя LLM | требует ключа; у self-hosted обычно нет |
+| rule | `:511` `getClassificationRules` | user rules + **12 hard-coded Kaspi/RU templates** | templates are harmful outside KZ (§3.3) |
+| keyword | `:695` `matchWorkspaceCategories` | matches the **category name** against the descriptor text | a generator of false positives (§3.1) |
+| keyword | `:301` hard-coded regex | 22 patterns in Russian (`зарплат` salary, `аренд` rent, `налог` tax…) | works only for RU/KZ B2B |
+| learned | `:1111` `matchByLearnedPatterns` | Jaccard on raw text, threshold 0.7, **`take: 100`** | almost never fires (§3.2) |
+| history | `:402` `findCategoryByHistory` | **exact equality** of `counterparty_name` | almost never fires (§3.2) |
+| ai | `classifyTransactionsBatch` | external LLM | requires a key; self-hosted usually has none |
 
-Что выключено сознательно и правильно:
+What is switched off deliberately and correctly:
 
-- **Скан чека больше не угадывает категорию.** В `receipt-statement.service.ts` убран fallback
-  «взять первую включённую расходную категорию»: он подшивал несвязанные сканы под случайную
-  категорию, а Review показывал это так, будто категорию выбрал человек. (Изменение в дереве, не закоммичено.)
-- **Ничего не считается, пока человек не подтвердил** (`is_verified`, `counted-transactions.util.ts`).
-  Это правильная страховка, но она же и прячет проблему: неверные категории не видны в отчётах,
-  зато очередь Review растёт.
+- **A receipt scan no longer guesses the category.** In `receipt-statement.service.ts` the fallback
+  "take the first enabled expense category" was removed: it filed unrelated scans under a random
+  category, and Review showed it as if a human had chosen the category. (The change is in the tree, not committed.)
+- **Nothing is counted until a human has confirmed it** (`is_verified`, `counted-transactions.util.ts`).
+  This is the right safeguard, but it also hides the problem: wrong categories are not visible in reports,
+  while the Review queue grows.
 
-Чего нет вообще:
+What is missing altogether:
 
-- нормализации дескриптора (`SQ *BLUE BOTTLE 8821` → `blue bottle`) — её делает только LLM в `ai-category-classifier.helper.ts`, заполняя `vendor_normalized`;
-- использования MCC / SIC / `BkTxCd` / категории из QIF и CSV (§7);
-- справочника брендов (план есть: `docs/plans/2026-10-03-brand-detection-and-logos.md`, не реализован);
-- переопределения на уровне мерчанта («для этого payee всегда X» / «никогда не угадывай»);
-- массовой переклассификации и «применить правило к прошлому»;
-- **любых измерений**: нет золотого набора, нет метрики precision/recall. Фичу выключили по ощущениям,
-  потому что измерить было нечем.
+- descriptor normalization (`SQ *BLUE BOTTLE 8821` → `blue bottle`) — only the LLM does it, in `ai-category-classifier.helper.ts`, filling `vendor_normalized`;
+- use of MCC / SIC / `BkTxCd` / the category from QIF and CSV (§7);
+- a brand directory (there is a plan: `docs/plans/2026-10-03-brand-detection-and-logos.md`, not implemented);
+- a merchant-level override ("always X for this payee" / "never guess");
+- bulk reclassification and "apply the rule to the past";
+- **any measurement**: no golden set, no precision/recall metric. The feature was switched off on gut feeling,
+  because there was nothing to measure with.
 
-Дублирование: у чеков свой независимый словарь ключевых слов
-(`receipts/services/receipt-category.service.ts:17` и `:80`), ru/en/kk, не связанный с цепочкой выше.
+Duplication: receipts have their own independent keyword dictionary
+(`receipts/services/receipt-category.service.ts:17` and `:80`), ru/en/kk, not connected to the chain above.
 
-## 3. Дефекты, воспроизведённые на нашем же коде
+## 3. Defects reproduced on our own code
 
-Функции `tokenizeForCategoryMatch`/`categoryWordsMatch` (`:952`) и `calculateTextSimilarity` (`:1278`)
-скопированы дословно в отдельный скрипт и прогнаны по реальному списку системных категорий из dev-БД
-(`Advertising, …, Rent, Sales, Services, Taxes, Travel, Vehicle expenses`) и по типичным дескрипторам.
+The functions `tokenizeForCategoryMatch`/`categoryWordsMatch` (`:952`) and `calculateTextSimilarity` (`:1278`)
+were copied verbatim into a separate script and run against the real list of system categories from the dev DB
+(`Advertising, …, Rent, Sales, Services, Taxes, Travel, Vehicle expenses`) and against typical descriptors.
 
-### 3.1 Шаг «keyword» уверенно врёт
+### 3.1 The "keyword" step lies confidently
 
 ```
 HIT   ENTERPRISE RENT-A-CAR 4471  -> Advertising, Insurance, Maintenance and repairs,
                                      Materials, Meals and entertainment, Payroll,
-                                     Rent, Sales, Taxes, Travel        (10 категорий!)
+                                     Rent, Sales, Taxes, Travel        (10 categories!)
 HIT   DELTA INTERNET DELTA.COM    -> Interest, Interest income
 HIT   TRANSFERWISE SERVICES LTD   -> Services
 HIT   SALESFORCE.COM INC          -> Sales
@@ -86,21 +86,21 @@ HIT   MATERIALSCIENCE GMBH        -> Materials
 HIT   PAYPAL *TAXESFREE           -> Taxes
 ```
 
-Две причины, обе в `categoryWordsMatch`:
+Two causes, both in `categoryWordsMatch`:
 
-1. `categoryWord.includes(searchWord)` — **токен из одной буквы матчит почти любую категорию**.
-   `RENT-A-CAR` токенизируется в `rent a car`; токен `a` содержится в `advertising`, `payroll`, `taxes`… Длина токена поиска нигде не проверяется (проверяется только длина слова категории, `>= 3`).
-2. Сравнение по префиксу в 4 символа: `travel`↔`travelodge`, `rent`↔`rentokil`, `sales`↔`salesforce`,
+1. `categoryWord.includes(searchWord)` — **a one-letter token matches almost any category**.
+   `RENT-A-CAR` is tokenized into `rent a car`; the token `a` is contained in `advertising`, `payroll`, `taxes`… The length of the search token is never checked (only the length of the category word is, `>= 3`).
+2. Comparison by a 4-character prefix: `travel`↔`travelodge`, `rent`↔`rentokil`, `sales`↔`salesforce`,
    `materials`↔`materialscience`.
 
-Побеждает первая подошедшая категория в порядке выборки — то есть результат ещё и недетерминирован
-относительно порядка категорий в БД.
+The first matching category in fetch order wins — so the result is also non-deterministic
+with respect to the order of categories in the DB.
 
-Это ровно тот класс ошибок, на который жалуются у Monarch («Delta Internet Delta.com» → Internet, §5).
+This is exactly the class of errors people complain about in Monarch ("Delta Internet Delta.com" → Internet, §5).
 
-### 3.2 Шаги «learned» и «history» почти не срабатывают
+### 3.2 The "learned" and "history" steps almost never fire
 
-Жаккар по сырому тексту при пороге 0.7:
+Jaccard on raw text with a 0.7 threshold:
 
 ```
 0.67  silent | sq *blue bottle coffee 8821 …   VS   sq *blue bottle coffee 9113 …
@@ -109,295 +109,295 @@ HIT   PAYPAL *TAXESFREE           -> Taxes
 0.50  silent | оплата услуг по договору 17 …   VS   оплата услуг по договору 42 …
 ```
 
-Тот же магазин во второй раз **не узнаётся**, потому что номер терминала/заказа меняет один токен из трёх.
-Зато две разные транзакции с одинаковой канцелярской шапкой («оплата услуг по договору…») при более
-длинной шапке легко перевалят порог и дадут **чужую** категорию.
+The same shop is **not recognized** the second time, because the terminal/order number changes one token out of three.
+Meanwhile two different transactions with the same boilerplate header ("оплата услуг по договору…", meaning "payment for services under agreement…") with a longer
+header will easily pass the threshold and give **someone else's** category.
 
-`findCategoryByHistory` сравнивает `counterparty_name` **на точное равенство** — для карточных
-дескрипторов это почти никогда не истина.
+`findCategoryByHistory` compares `counterparty_name` **for exact equality** — for card
+descriptors this is almost never true.
 
-Итог: слой обучения молчит там, где должен срабатывать, и срабатывает там, где не должен. Добавить
-нормализацию дескриптора — и обе проблемы исчезают *без* смены алгоритма.
+Bottom line: the learning layer is silent where it should fire and fires where it should not. Add
+descriptor normalization — and both problems disappear *without* changing the algorithm.
 
-### 3.3 Зашитые шаблоны Kaspi создают русские категории в любом воркспейсе
+### 3.3 Hard-coded Kaspi templates create Russian categories in any workspace
 
-`getClassificationRules` (`:511`) для каждого из 12 шаблонов вызывает `ensureCategory` с литеральной
-русской строкой: `'Платежи Kaspi Red'`, `'Зарплаты сотрудникам'`, `'Аренда'`, `'Комиссии Kaspi'`…
-`ensureCategory` создаёт отсутствующую категорию (`source = 'parsing'`). То есть первый же импорт в
-немецком или испанском воркспейсе засеивает его русскими категориями, даже если ни одно правило не сработает.
-Плюс 12 запросов `ensureCategory` на каждый вызов классификации.
+`getClassificationRules` (`:511`) calls `ensureCategory` for each of the 12 templates with a literal
+Russian string: `'Платежи Kaspi Red'` (Kaspi Red payments), `'Зарплаты сотрудникам'` (employee salaries), `'Аренда'` (rent), `'Комиссии Kaspi'` (Kaspi fees)…
+`ensureCategory` creates a missing category (`source = 'parsing'`). That is, the very first import into
+a German or Spanish workspace seeds it with Russian categories, even if no rule fires.
+Plus 12 `ensureCategory` queries on every classification call.
 
-## 4. На что жалуются пользователи похожих приложений
+## 4. What users of similar apps complain about
 
-Данные: архив Arctic Shift (reddit.com из этой среды недоступен, см. `reddit-research-recipe`),
-HN Algolia, GitHub. Проверено 700 постов r/MonarchMoney и 600 постов r/ynab за 2025–2026.
+Data: the Arctic Shift archive (reddit.com is not reachable from this environment, see `reddit-research-recipe`),
+HN Algolia, GitHub. Checked 700 posts of r/MonarchMoney and 600 posts of r/ynab from 2025–2026.
 
-**Т1. ИИ-переименование мерчанта ломает правила.** `Merchant Renaming — Is this ever getting fixed?`
-(44↑/28 комм., 2026-08). Цитаты: «rules became USELESS with their garbage AI renaming merchants»;
-«I had transactions being changed from "Fidelity" to "Wells Fargo"»; регистрация ACEP → переименована в
-«Enterprise» (пользователь едва не оспорил транзакцию в банке). Рабочий обход, найденный сообществом:
-**строить правила только по сырому полю Original Statement**, потому что нормализованное имя нестабильно.
+**T1. AI merchant renaming breaks rules.** `Merchant Renaming — Is this ever getting fixed?`
+(44↑/28 comments, 2026-08). Quotes: “rules became USELESS with their garbage AI renaming merchants”;
+“I had transactions being changed from "Fidelity" to "Wells Fargo"”; an ACEP registration → renamed to
+"Enterprise" (the user almost disputed the transaction with the bank). The working workaround found by the community:
+**build rules only on the raw Original Statement field**, because the normalized name is unstable.
 
-**Т2. ИИ-категоризация, которую нельзя выключить.** `Automatic categorization keeps getting worse`
-(118↑/53). «This AI slop that can't be turned off… I already set up rules myself so why are you bypassing
-that for your shitty inaccurate AI»; «one investment transaction categorized as "rent"»; «Home Depot
-charge was assigned to Apple (cuz I used my watch)»; «Delta Internet Delta.com» → Internet.
-Побочный эффект: «constant budget overage notifications because the transactions are categorized wrong».
+**T2. AI categorization that cannot be turned off.** `Automatic categorization keeps getting worse`
+(118↑/53). “This AI slop that can't be turned off… I already set up rules myself so why are you bypassing
+that for your shitty inaccurate AI”; “one investment transaction categorized as "rent"”; “Home Depot
+charge was assigned to Apple (cuz I used my watch)”; “Delta Internet Delta.com” → Internet.
+A side effect: “constant budget overage notifications because the transactions are categorized wrong”.
 
-**Т3. Одно разовое исключение портит категорию payee навсегда.** Официальный пост YNAB
-`[Update] We're adjusting how auto-categorization works` (372↑/66, 2026-08): раньше категория payee
-= последняя использованная, из-за чего одна покупка подарочной карты в продуктовом переводила весь
-payee в «Gifts». Новое правило: **категория по умолчанию меняется, только если 2 из 3 последних
-транзакций согласны**. Топ-комментарий (196↑): «I very, very much prefer this».
+**T3. One one-off exception spoils a payee's category forever.** YNAB's official post
+`[Update] We're adjusting how auto-categorization works` (372↑/66, 2026-08): previously a payee's category
+= the last one used, so a single gift card purchase at a grocery store moved the whole
+payee to "Gifts". The new rule: **the default category changes only if 2 of the last 3
+transactions agree**. Top comment (196↑): “I very, very much prefer this”.
 
-**Т4. Нет ручки «не угадывай».** `Is it possible to disable auto-categorization?` (r/CopilotMoney):
-нельзя; пользователь идёт на костыли через смарт-фильтры. Пользователь там же формулирует потолок
-любой автоматики: «I categorize based on intention, not on simple things like name. A coffee shop might
+**T4. There is no "don't guess" knob.** `Is it possible to disable auto-categorization?` (r/CopilotMoney):
+you cannot; the user resorts to hacks via smart filters. The user there also states the ceiling
+of any automation: “I categorize based on intention, not on simple things like name. A coffee shop might
 be a personal drink, a drink with friends, a networking chat… There's no way I would expect Copilot to
-tell which is which».
+tell which is which”.
 
-**Т5. Переводы между своими счетами считаются тратами.** `App keeps categorizing random charges as
-internal transfers instead of regular transactions`. У нас это уже закрыто парностью переводов (фаза 0.1).
+**T5. Transfers between own accounts are counted as spending.** `App keeps categorizing random charges as
+internal transfers instead of regular transactions`. We have already closed this with transfer pairing (phase 0.1).
 
-**Т6. Правила не применяются к прошлому / не перезапускаются.** `Create a rule without updating past
-transactions?`, и у Monarch: изменение merchant вручную **не** перезапускает правила.
+**T6. Rules are not applied to the past / are not re-run.** `Create a rule without updating past
+transactions?`, and in Monarch: changing the merchant by hand does **not** re-run the rules.
 
-**Т7. Усталость от ручной разборки.** HN: «I usually quit after a few months because keeping everything
-categorized and up to date feels like work, not help». HN же формулирует требование к продукту:
-«Intelligent categorization from "STBCKS3134" to "Starbucks [Dining]"» — то есть **нормализация
-дескриптора это и есть задача**, а не побочная деталь.
+**T7. Fatigue from manual sorting.** HN: “I usually quit after a few months because keeping everything
+categorized and up to date feels like work, not help”. HN also states the product requirement:
+“Intelligent categorization from "STBCKS3134" to "Starbucks [Dining]"” — that is, **descriptor
+normalization is the task itself**, not a side detail.
 
-## 5. Как устроено у тех, у кого это не горит
+## 5. How it works for those where it isn't on fire
 
-| Продукт | Движок категоризации | ИИ | Жалобы |
+| Product | Categorization engine | AI | Complaints |
 |---|---|---|---|
-| **YNAB** | история по payee + правило «2 из 3»; в `Manage Payees` три режима: авто / всегда моя категория / не категоризировать | нет | Т3 закрыт официально, пост собрал 372↑ одобрения |
-| **Copilot** | (1) категория от агрегатора, отображённая в их список; (2) обучение на правках пользователя, применяется **только при высокой уверенности** и помечается звёздочкой в чипе; (3) правила по имени | «Intelligence», не LLM | Т4: нет выключателя |
-| **Monarch** | ИИ-переименование + ИИ-категоризация | да | Т1, Т2 — самые злые треды в сабреддите |
-| **Actual Budget** | только правила | нет | PR «Add Transaction Categorization with an ML Model» (#7657) и issue «integrate with a categorization API» (#4449) — оба закрыты, не влиты |
-| **Digits** (профильная ML-команда) | своя модель | да | их собственный заявленный потолок — **93,5 %** accuracy |
+| **YNAB** | history by payee + the "2 out of 3" rule; `Manage Payees` has three modes: auto / always my category / do not categorize | no | T3 officially closed, the post got 372↑ of approval |
+| **Copilot** | (1) the category from the aggregator, mapped to their list; (2) learning from user corrections, applied **only at high confidence** and marked with an asterisk in the chip; (3) rules by name | "Intelligence", not an LLM | T4: no off switch |
+| **Monarch** | AI renaming + AI categorization | yes | T1, T2 — the angriest threads on the subreddit |
+| **Actual Budget** | rules only | no | PR "Add Transaction Categorization with an ML Model" (#7657) and issue "integrate with a categorization API" (#4449) — both closed, not merged |
+| **Digits** (a specialized ML team) | own model | yes | their own stated ceiling is **93,5 %** accuracy |
 
-Выводы, которые отсюда следуют для нас:
+Conclusions that follow for us:
 
-1. Ни один признанно-хорошо-работающий движок не строится на LLM. YNAB — вообще на одном payee-history.
-2. Самый ценный бесплатный сигнал — **категория/код от источника данных** (Copilot ставит его первым шагом).
-3. Нормализованное имя мерчанта **нельзя** делать базой для правил. Правила — по сырой строке.
-4. Автоматика обязана уметь молчать и показывать, **почему** она так решила. 93,5 % у профильной ML-команды
-   означает: 1 ошибка на 15 строк даже у лучших — значит нужен не «более умный угадыватель», а отказ от угадывания
-   при низкой уверенности.
+1. Not a single engine acknowledged to work well is built on an LLM. YNAB runs on payee history alone.
+2. The most valuable free signal is **the category/code from the data source** (Copilot makes it the first step).
+3. The normalized merchant name **must not** be made the basis for rules. Rules go by the raw string.
+4. Automation must be able to stay silent and show **why** it decided that way. 93,5 % at a specialized ML team
+   means: 1 error per 15 rows even for the best — so what is needed is not a "smarter guesser" but a refusal to guess
+   at low confidence.
 
-## 6. Карта дыр: мы против рынка
+## 6. Gap map: us against the market
 
-| Что | Рынок | Lumio сейчас | Дыра |
+| What | Market | Lumio now | Gap |
 |---|---|---|---|
-| сырой дескриптор неизменяем и доступен для правил | YNAB, Monarch (Original Statement) | `counterparty_name`/`payment_purpose` сырые, но `vendor_normalized` пишет LLM | формально ок, но нет гарантии «правила только по сырому» |
-| нормализация дескриптора → ключ payee | все | **нет** (только LLM) | **главная дыра**, из-за неё молчат learned и history |
-| категория/код от источника (MCC, BkTxCd, QIF `L`, CSV Category) | Copilot, Monarch, Actual (QIF) | **выбрасывается при парсинге** | **вторая главная дыра** |
-| справочник брендов | у всех через платные API | нет (есть план на NSI) | закрывается бесплатно |
-| история по payee | YNAB (2 из 3) | Жаккар по сырому тексту, `take: 100` | срабатывает редко и наугад |
-| защита от разового исключения | YNAB «2 из 3» | есть, в виде `ESTABLISHED_OCCURRENCES = 2` | ок |
-| режим payee «всегда X / не угадывай» | YNAB | нет | нужно |
-| провенанс «почему эта категория» | Copilot (звёздочка) | `category_source` + `category_reason`, показывается в Review и в карточке | **ок, лучше рынка** |
-| выключатели ИИ | требуют (Т2, Т4) | есть на уровне воркспейса | **ок** |
-| применить правило к прошлому / массовая переклассификация | требуют (Т6) | `POST /classification/bulk` есть, UI и «apply to past» нет | частично |
-| измеримость (golden set, precision) | — | **нет** | нужно, иначе нечем принять работу |
+| raw descriptor is immutable and available to rules | YNAB, Monarch (Original Statement) | `counterparty_name`/`payment_purpose` are raw, but `vendor_normalized` is written by the LLM | formally ok, but no guarantee of "rules on raw only" |
+| descriptor normalization → payee key | everyone | **none** (LLM only) | **the main gap**, it is why learned and history are silent |
+| category/code from the source (MCC, BkTxCd, QIF `L`, CSV Category) | Copilot, Monarch, Actual (QIF) | **thrown away during parsing** | **the second main gap** |
+| brand directory | everyone, via paid APIs | none (there is a plan on NSI) | can be closed for free |
+| history by payee | YNAB (2 out of 3) | Jaccard on raw text, `take: 100` | fires rarely and at random |
+| protection against a one-off exception | YNAB "2 out of 3" | present, as `ESTABLISHED_OCCURRENCES = 2` | ok |
+| payee mode "always X / don't guess" | YNAB | none | needed |
+| provenance "why this category" | Copilot (asterisk) | `category_source` + `category_reason`, shown in Review and in the card | **ok, better than the market** |
+| AI off switches | demanded (T2, T4) | present at workspace level | **ok** |
+| apply a rule to the past / bulk reclassification | demanded (T6) | `POST /classification/bulk` exists, no UI and no "apply to past" | partial |
+| measurability (golden set, precision) | — | **none** | needed, otherwise there is nothing to accept the work with |
 
-## 7. Бесплатные детерминированные сигналы, которые мы сейчас выбрасываем
+## 7. Free deterministic signals we are currently throwing away
 
-Проверено по коду парсеров (`backend/src/modules/parsing/parsers/statement-formats.util.ts`):
+Checked against the parser code (`backend/src/modules/parsing/parsers/statement-formats.util.ts`):
 
-| Формат | Что в файле есть | Что мы берём | Что теряем |
+| Format | What the file contains | What we take | What we lose |
 |---|---|---|---|
-| **OFX** (`parseOfx`, `:62`) | `NAME`, `MEMO`, `TRNTYPE`, **`SIC`** | name, memo, FITID | **`SIC`** (отраслевой код мерчанта), `TRNTYPE` (`FEE`, `INT`, `DIV`, `XFER`, `ATM`…) |
-| **QIF** (`parseQif`, `:147`) | `P`, `M`, **`L` = категория из приложения-источника** | P, M, N | **`L` целиком.** Это экспорт из другого бюджетника — там категория уже проставлена человеком |
-| **camt.053** (`parseCamt053`, `:217`) | `RmtInf`, `Cdtr/Nm`, **`BkTxCd` (Domn/Fmly/SubFmly)**, `Purp/Cd`, у карточных — `MCRD` + детали карты | имя, назначение, ссылка | **`BkTxCd`** (ISO 20022: домен/семейство/подсемейство — комиссия, проценты, карта, зарплата, налог), **`Purp/Cd`** (ISO ExternalPurpose: `SALA`, `TAXS`, `RENT`, `INSU`…) |
-| **MT940** | `:61:` код типа операции (`NTRF`, `NCHG`, `NINT`, `NDIV`…), `:86:` структурированные подполя | дата/сумма/описание | коды типа операции |
-| **CSV-пресеты** (`csv-presets.ts`) | у N26, Monzo, Revolut есть колонка Category/Type | тип маппинга не содержит `category` вовсе | **категорию из экспорта банка** |
-| **SimpleFIN** (`simplefin.provider.ts`) | `description`, `payee`, `memo` | всё | ничего (MCC там нет — честно) |
-| **Enable Banking** (есть на неслитой ветке) | `merchant_category_code` (ISO 18245), `bank_transaction_code` (ISO 20022) — оба опциональные | — | **MCC и BkTxCd** |
+| **OFX** (`parseOfx`, `:62`) | `NAME`, `MEMO`, `TRNTYPE`, **`SIC`** | name, memo, FITID | **`SIC`** (the merchant's industry code), `TRNTYPE` (`FEE`, `INT`, `DIV`, `XFER`, `ATM`…) |
+| **QIF** (`parseQif`, `:147`) | `P`, `M`, **`L` = category from the source app** | P, M, N | **All of `L`.** This is an export from another budgeting app — the category there has already been set by a human |
+| **camt.053** (`parseCamt053`, `:217`) | `RmtInf`, `Cdtr/Nm`, **`BkTxCd` (Domn/Fmly/SubFmly)**, `Purp/Cd`, for cards — `MCRD` + card details | name, purpose, reference | **`BkTxCd`** (ISO 20022: domain/family/subfamily — fee, interest, card, salary, tax), **`Purp/Cd`** (ISO ExternalPurpose: `SALA`, `TAXS`, `RENT`, `INSU`…) |
+| **MT940** | `:61:` transaction type code (`NTRF`, `NCHG`, `NINT`, `NDIV`…), `:86:` structured subfields | date/amount/description | transaction type codes |
+| **CSV presets** (`csv-presets.ts`) | N26, Monzo, Revolut have a Category/Type column | the mapping type contains no `category` at all | **the category from the bank export** |
+| **SimpleFIN** (`simplefin.provider.ts`) | `description`, `payee`, `memo` | everything | nothing (there is no MCC there — honestly) |
+| **Enable Banking** (on an unmerged branch) | `merchant_category_code` (ISO 18245), `bank_transaction_code` (ISO 20022) — both optional | — | **MCC and BkTxCd** |
 
-Справочники для расшифровки — публичные стандарты, не вендорские данные:
-ISO 18245 (MCC, ~1000 строк), ISO 20022 ExternalPurposeCode и BankTransactionCode (ExternalCodeSets,
-публикуются ISO 20022 как бесплатный Excel/JSON), SIC-коды. Всё это статические таблицы на десятки
-килобайт в репозитории. Ноль сетевых вызовов, ноль денег.
+The reference tables for decoding are public standards, not vendor data:
+ISO 18245 (MCC, ~1000 rows), ISO 20022 ExternalPurposeCode and BankTransactionCode (ExternalCodeSets,
+published by ISO 20022 as free Excel/JSON), SIC codes. All of these are static tables of tens of
+kilobytes in the repository. Zero network calls, zero money.
 
-Отдельно: `openenrichment` (CC0, ~550 мерчантов) даёт готовые `transaction_text_examples` — это
-бесплатный тестовый материал для очистителя дескрипторов.
+Separately: `openenrichment` (CC0, ~550 merchants) provides ready-made `transaction_text_examples` — this is
+free test material for the descriptor cleaner.
 
-## 8. Архитектура: слои, по убыванию точности
+## 8. Architecture: layers, in order of decreasing precision
 
-Принцип: **каждый слой либо отвечает уверенно, либо молчит**. Первый ответивший побеждает,
-`category_source` записывает, кто именно ответил. Ни один слой не создаёт категорий.
+The principle: **each layer either answers confidently or stays silent**. The first to answer wins,
+`category_source` records who exactly answered. No layer creates categories.
 
 ```
-L0  сырая строка неизменяема; все правила и обучение матчатся по ней
-L1  manual          — человек поставил руками                       (есть)
-L2  rule            — правило пользователя по сырой строке           (есть, вычистить шаблоны)
-L3  payee override  — «для этого payee всегда X» / «не угадывай»      (новое)
-L4  source code     — MCC / SIC / BkTxCd / Purp / QIF L / CSV Category (новое, §7)
-L5  payee history   — ключ payee + правило «2 из 3»                   (переписать L-learned/L-history)
-L6  brand index     — NSI: бренд → OSM-тег → категория                (план от 2026-10-03)
-L7  structural      — перевод/комиссия/подписка/чек/счёт              (частично есть)
---  abstain         — Uncategorized + Review                          (есть)
+L0  the raw string is immutable; all rules and learning match against it
+L1  manual          — a human set it by hand                       (exists)
+L2  rule            — user rule on the raw string                  (exists, clean out templates)
+L3  payee override  — "always X for this payee" / "don't guess"      (new)
+L4  source code     — MCC / SIC / BkTxCd / Purp / QIF L / CSV Category (new, §7)
+L5  payee history   — payee key + the "2 out of 3" rule            (rewrite L-learned/L-history)
+L6  brand index     — NSI: brand → OSM tag → category              (plan of 2026-10-03)
+L7  structural      — transfer/fee/subscription/receipt/invoice    (partly exists)
+--  abstain         — Uncategorized + Review                       (exists)
 ```
 
-Ключевой новый примитив — **нормализатор дескриптора** (`descriptor-normalizer.ts`, чистый модуль):
+The key new primitive is the **descriptor normalizer** (`descriptor-normalizer.ts`, a pure module):
 
 ```
-вход:  "SQ *BLUE BOTTLE COFFEE 8821  OAKLAND CA   AUTH 004512"
-выход: { payeeKey: "blue bottle coffee",
+in:    "SQ *BLUE BOTTLE COFFEE 8821  OAKLAND CA   AUTH 004512"
+out:   { payeeKey: "blue bottle coffee",
          acquirer: "square",
          location: "oakland ca",
          stripped: ["8821", "auth 004512"] }
 ```
 
-Что он снимает (всё — таблицами, не эвристиками «на глаз»):
-префиксы эквайеров и платёжных посредников (`SQ *`, `TST*`, `SP `, `PAYPAL *`, `IZ *`, `SumUp`, `Zettle`,
-`PP*`, `WPY*`), хвосты «город/страна», номера терминалов/заказов/договоров, даты, маски карт, коды
-авторизации, `//`-разделители банков, многократные пробелы, регистр, диакритику.
-`payeeKey` — то, на чём строятся L5 и L6; он **никогда не показывается вместо сырой строки** и
-**никогда не используется в правилах пользователя** (урок Т1).
+What it strips (all by tables, not by "eyeball" heuristics):
+acquirer and payment intermediary prefixes (`SQ *`, `TST*`, `SP `, `PAYPAL *`, `IZ *`, `SumUp`, `Zettle`,
+`PP*`, `WPY*`), "city/country" tails, terminal/order/agreement numbers, dates, card masks, authorization
+codes, banks' `//` separators, repeated spaces, case, diacritics.
+`payeeKey` is what L5 and L6 are built on; it is **never shown instead of the raw string** and
+**never used in user rules** (the lesson of T1).
 
-## 9. План реализации
+## 9. Implementation plan
 
-Пять фаз. Каждая самостоятельна и проверяема; после F0 можно остановиться и уже получить пользу.
+Five phases. Each is self-contained and verifiable; after F0 you can stop and already have gained something.
 
-### F0. Измеримость и обезвреживание (обязательно первым)
+### F0. Measurability and defusing (first, mandatory)
 
-Без этого нельзя ни принять работу, ни доказать, что стало лучше.
+Without this you can neither accept the work nor prove that things got better.
 
-1. **Золотой набор.** `backend/@tests/golden/categorization/*.jsonl`: ≥ 300 строк
+1. **Golden set.** `backend/@tests/golden/categorization/*.jsonl`: ≥ 300 rows
    (`rawDescription`, `amount`, `currency`, `countryHint`, `expectedCategory | "unknown"`).
-   Источники: обезличенные строки из наших же парсерных фикстур, `transaction_text_examples`
-   из openenrichment (CC0), синтетика по форматам эквайеров. Отдельный раздел — **ловушки из §3**
-   (`ENTERPRISE RENT-A-CAR`, `SALESFORCE`, `TRAVELODGE`, `RENTOKIL`, `DELTA INTERNET`) с
-   ожидаемым `unknown`.
-   → Проверка: `npm --prefix backend run test:golden` по образцу `parsing.golden.spec.ts`
-   печатает precision / recall / abstain. Baseline фиксируется в файле.
-2. **Чинить `categoryWordsMatch`** (`:952`): требовать длину токена поиска ≥ 4 и **полное равенство
-   токена**, убрать `includes` и префиксное сравнение. Либо — предпочтительно — **удалить шаг
-   `matchWorkspaceCategories` целиком**: после F2 он не нужен, а его вклад в precision отрицательный.
-   → Проверка: все 5 ловушек из п. 1 дают `unknown`; precision на baseline не падает.
-3. **Убрать зашитые Kaspi/RU-шаблоны** из `getClassificationRules` (`:511`) и regex-блок (`:301`)
-   из кода в данные: `bank-profile`/локаль воркспейса (у нас уже есть `bank-profile.service.ts`).
-   Ни один шаблон больше не вызывает `ensureCategory` — правило без существующей категории просто не грузится.
-   → Проверка: e2e — импорт в воркспейс с английскими категориями не создаёт ни одной категории
-   с `source = 'parsing'`; дев-БД: `select count(*) from categories where source='parsing'` не растёт.
-4. **Склеить словарь чеков с общей цепочкой**: `receipt-category.service.ts` перестаёт иметь свои
-   таблицы (`:17`, `:80`) и зовёт тот же движок.
-   → Проверка: существующие unit-тесты чеков зелёные, дубля словарей в репозитории нет (`grep`).
+   Sources: anonymized rows from our own parser fixtures, `transaction_text_examples`
+   from openenrichment (CC0), synthetic data following acquirer formats. A separate section — **the traps from §3**
+   (`ENTERPRISE RENT-A-CAR`, `SALESFORCE`, `TRAVELODGE`, `RENTOKIL`, `DELTA INTERNET`) with
+   expected `unknown`.
+   → Check: `npm --prefix backend run test:golden`, modelled on `parsing.golden.spec.ts`,
+   prints precision / recall / abstain. The baseline is recorded in a file.
+2. **Fix `categoryWordsMatch`** (`:952`): require a search token length ≥ 4 and **full token
+   equality**, remove `includes` and the prefix comparison. Or — preferably — **delete the
+   `matchWorkspaceCategories` step entirely**: after F2 it is not needed, and its contribution to precision is negative.
+   → Check: all 5 traps from item 1 give `unknown`; precision on the baseline does not drop.
+3. **Remove the hard-coded Kaspi/RU templates** from `getClassificationRules` (`:511`) and the regex block (`:301`),
+   moving them from code into data: `bank-profile`/the workspace locale (we already have `bank-profile.service.ts`).
+   No template calls `ensureCategory` any more — a rule without an existing category simply does not load.
+   → Check: e2e — an import into a workspace with English categories creates no category
+   with `source = 'parsing'`; dev DB: `select count(*) from categories where source='parsing'` does not grow.
+4. **Merge the receipt dictionary with the common chain**: `receipt-category.service.ts` stops having its own
+   tables (`:17`, `:80`) and calls the same engine.
+   → Check: the existing receipt unit tests are green, no duplicate dictionaries in the repository (`grep`).
 
-Объём: ~1,5 дня. Риск низкий, миграций нет.
+Size: ~1,5 days. Low risk, no migrations.
 
-### F1. Нормализатор дескриптора
+### F1. Descriptor normalizer
 
-1. `backend/src/modules/classification/descriptor/descriptor-normalizer.ts` — чистый модуль без
-   зависимостей от Nest и БД, таблицы префиксов/суффиксов рядом в `descriptor-rules.ts`.
-2. Колонки `transactions.payee_key` (varchar, индекс) и `transactions.raw_description`
-   (если сырой строки где-то нет — проверить, что все парсеры её сохраняют). **Нужна метка `db-approved`.**
-   Заполнение при импорте; существующие данные не трогаем (как и в прошлый раз — без бэкфилла,
-   решение Symon'а от 2026-10-04), но `payee_key` считается на лету для старых строк в момент чтения истории.
-3. `vendor_normalized` остаётся отдельным полем LLM — мы его не трогаем и на него не опираемся.
-   → Проверка: unit-таблица «вход → payeeKey» на ≥ 60 строках, включая `transaction_text_examples`;
-   метрика «одинаковый магазин дважды даёт одинаковый ключ» на золотом наборе ≥ 95 %;
-   отдельный тест, что `payeeKey` **не** попадает ни в одно пользовательское правило.
+1. `backend/src/modules/classification/descriptor/descriptor-normalizer.ts` — a pure module with no
+   dependencies on Nest or the DB, prefix/suffix tables next to it in `descriptor-rules.ts`.
+2. Columns `transactions.payee_key` (varchar, index) and `transactions.raw_description`
+   (if the raw string is missing somewhere — check that all parsers keep it). **Needs the `db-approved` label.**
+   Filled on import; existing data is not touched (as last time — no backfill,
+   Symon's decision of 2026-10-04), but `payee_key` is computed on the fly for old rows at the moment history is read.
+3. `vendor_normalized` remains a separate LLM field — we do not touch it and do not rely on it.
+   → Check: a unit table "input → payeeKey" on ≥ 60 rows, including `transaction_text_examples`;
+   the metric "the same shop twice gives the same key" on the golden set ≥ 95 %;
+   a separate test that `payeeKey` does **not** end up in any user rule.
 
-Объём: ~2 дня. Одна миграция.
+Size: ~2 days. One migration.
 
-### F2. Сигналы от источника (L4)
+### F2. Signals from the source (L4)
 
-1. Парсеры перестают выбрасывать: `parseOfx` → `SIC`, `TRNTYPE`; `parseQif` → `L`;
-   `parseCamt053` → `BkTxCd` (Domn/Fmly/SubFmly), `Purp/Cd`, `MrchntCtgyCd` где банк его даёт;
-   MT940 → код из `:61:`. Складываются в `ParsedTransaction.sourceCodes` и далее в
+1. Parsers stop throwing away: `parseOfx` → `SIC`, `TRNTYPE`; `parseQif` → `L`;
+   `parseCamt053` → `BkTxCd` (Domn/Fmly/SubFmly), `Purp/Cd`, `MrchntCtgyCd` where the bank provides it;
+   MT940 → the code from `:61:`. They are collected into `ParsedTransaction.sourceCodes` and then into
    `transactions.source_codes jsonb` (**`db-approved`**).
-2. `csv-presets.ts`: в union типов маппинга добавить `'category'`; прописать колонку Category
-   у N26 и Monzo, Type у Revolut.
-3. Справочники `backend/src/modules/classification/codes/`: `mcc.json` (ISO 18245),
-   `iso20022-purpose.json`, `iso20022-btc.json`, `sic.json` — каждый отображается в **наш семантический
-   тип категории**, а не в имя категории, и потом сопоставляется с категориями воркспейса по
-   `category.type`/иконке (имена у пользователя могут быть любые и на любом языке).
-4. Категория из QIF/CSV = категория **человека из другого приложения**: ставим её как
-   `category_source = 'source'` и, если имя не совпало ни с одной существующей, кладём в Review
-   как предложение «создать категорию X» — но **не создаём молча**.
-   → Проверка: golden-набор пополняется 3 файлами (OFX с `SIC`, QIF с `L`, camt.053 с `BkTxCd`);
-   e2e импорта проверяет `category_source='source'` и что ни одна категория не создана без подтверждения.
+2. `csv-presets.ts`: add `'category'` to the union of mapping types; specify the Category column
+   for N26 and Monzo, Type for Revolut.
+3. Reference tables `backend/src/modules/classification/codes/`: `mcc.json` (ISO 18245),
+   `iso20022-purpose.json`, `iso20022-btc.json`, `sic.json` — each maps to **our semantic
+   category type**, not to a category name, and is then matched with the workspace categories by
+   `category.type`/icon (the user's names can be anything and in any language).
+4. A category from QIF/CSV = a category set by a **human in another app**: we set it as
+   `category_source = 'source'` and, if the name matches no existing one, put it in Review
+   as a suggestion "create category X" — but **do not create it silently**.
+   → Check: the golden set is extended with 3 files (OFX with `SIC`, QIF with `L`, camt.053 with `BkTxCd`);
+   an import e2e checks `category_source='source'` and that no category was created without confirmation.
 
-Объём: ~3 дня. Одна миграция. **Самая высокая отдача на единицу работы.**
+Size: ~3 days. One migration. **The highest return per unit of work.**
 
-### F3. История по payee (L5) и переопределения (L3)
+### F3. History by payee (L5) and overrides (L3)
 
-1. Выбросить Жаккар (`:1278`) и `take: 100` (`:1131`). Вместо `category_learning` «как есть» —
-   агрегат по `(workspace_id, payee_key, category_id)` с счётчиком и датой последней транзакции
-   (материализованная таблица `payee_category_stats`, **`db-approved`**).
-2. Правило YNAB: категория payee по умолчанию меняется, только когда **2 из 3 последних** транзакций
-   этого payee согласны; при < 3 транзакциях — последняя. Существующий
-   `ESTABLISHED_OCCURRENCES = 2` ложится сюда естественно.
-3. `findCategoryByHistory` (`:402`) матчится по `payee_key`, а не по точному `counterparty_name`.
-4. Таблица `payee_overrides`: режим `auto | always:<categoryId> | never` (три режима YNAB), UI —
-   в карточке транзакции и в новом экране «Мерчанты».
-   → Проверка: unit на правиле «2 из 3» (включая кейс YNAB с подарочной картой в продуктовом);
-   на золотом наборе recall шага history вырастает с ~0 до ≥ 40 % при precision ≥ 99 %;
-   e2e: `never` для payee → строка приходит в Review без категории.
+1. Throw out Jaccard (`:1278`) and `take: 100` (`:1131`). Instead of `category_learning` "as is" —
+   an aggregate over `(workspace_id, payee_key, category_id)` with a counter and the date of the last transaction
+   (materialized table `payee_category_stats`, **`db-approved`**).
+2. The YNAB rule: a payee's default category changes only when **2 of the last 3** transactions
+   of that payee agree; with < 3 transactions — the latest one. The existing
+   `ESTABLISHED_OCCURRENCES = 2` fits here naturally.
+3. `findCategoryByHistory` (`:402`) matches by `payee_key`, not by exact `counterparty_name`.
+4. Table `payee_overrides`: mode `auto | always:<categoryId> | never` (YNAB's three modes), UI —
+   in the transaction card and on a new "Merchants" screen.
+   → Check: unit tests for the "2 out of 3" rule (including the YNAB case with a gift card at a grocery store);
+   on the golden set, the recall of the history step rises from ~0 to ≥ 40 % at precision ≥ 99 %;
+   e2e: `never` for a payee → the row arrives in Review without a category.
 
-Объём: ~3 дня. Одна-две миграции.
+Size: ~3 days. One or two migrations.
 
-### F4. Справочник брендов (L6) и доведение
+### F4. Brand directory (L6) and finishing
 
-1. Реализовать `docs/plans/2026-10-03-brand-detection-and-logos.md` (таблицы `brands`/`brand_names`,
-   скрипт сборки индекса из NSI, матч по границам токенов, фильтр по стране).
-2. **Новое по сравнению с тем планом:** OSM-тег бренда (`shop=supermarket`, `amenity=fuel`,
-   `amenity=pharmacy`, `amenity=cafe`…) — это **готовая таксономия**. Таблица `osm_tag → наш тип категории`
-   на ~120 строк закрывает merchant → category для всех сетевых брендов бесплатно и офлайн.
-3. «Применить к прошлому» для правил и переопределений поверх существующего `POST /classification/bulk`
-   (идемпотентно, с аудитом и откатом — инфраструктура `modules/audit/rollback` уже есть),
-   плюс предпросмотр «затронет N строк» (у нас уже есть `POST /categorization-rules/test`).
-   → Проверка: precision ≥ 98 % среди авто-применённых на золотом наборе, ноль матчей из списка
-   ложных срабатываний NSI (§3 того плана); «применить к прошлому» дважды не меняет результат.
+1. Implement `docs/plans/2026-10-03-brand-detection-and-logos.md` (tables `brands`/`brand_names`,
+   a script to build the index from NSI, matching on token boundaries, a country filter).
+2. **New compared with that plan:** the brand's OSM tag (`shop=supermarket`, `amenity=fuel`,
+   `amenity=pharmacy`, `amenity=cafe`…) is a **ready-made taxonomy**. A table `osm_tag → our category type`
+   of ~120 rows covers merchant → category for all chain brands for free and offline.
+3. "Apply to the past" for rules and overrides on top of the existing `POST /classification/bulk`
+   (idempotent, with audit and rollback — the `modules/audit/rollback` infrastructure already exists),
+   plus a preview "will affect N rows" (we already have `POST /categorization-rules/test`).
+   → Check: precision ≥ 98 % among auto-applied on the golden set, zero matches from the list of
+   NSI false positives (§3 of that plan); "apply to the past" run twice does not change the result.
 
-Объём: ~4 дня (из них 3 — по уже написанному плану). Одна миграция.
+Size: ~4 days (3 of them follow the already written plan). One migration.
 
-### Порядок и критерий приёмки
+### Order and acceptance criterion
 
-F0 → F2 → F1 → F3 → F4 тоже допустим (F2 не зависит от нормализатора), но F0 строго первая.
-Фича включается обратно только когда на золотом наборе: **precision ≥ 98 %, abstain честно
-показывается в Review, и ни один тест из списка ловушек §3 не даёт категорию.**
+F0 → F2 → F1 → F3 → F4 is also acceptable (F2 does not depend on the normalizer), but F0 is strictly first.
+The feature is switched back on only when, on the golden set: **precision ≥ 98 %, abstain is honestly
+shown in Review, and no test from the §3 trap list yields a category.**
 
-## 10. Чего это не решит (и ИИ тоже не решает)
+## 10. What this will not solve (and AI does not solve either)
 
-1. **Независимые кафе, мастерские, частники.** Их нет ни в NSI, ни в MCC-разрезе (MCC скажет
-   «ресторан», но не какой). Закрывается только гео-путём для чеков (`captureLocation` + Nominatim
-   `/reverse`), и только там, где есть координаты.
-2. **Категория по намерению.** «Кофе с клиентом» против «кофе себе» — одна и та же строка.
-   Это принципиально нерешаемо без ввода человека (цитата пользователя Copilot, Т4). Правильный ответ
-   продукта — быстрый разбор в Review и теги, а не более умный угадыватель.
-3. **Маркетплейсы.** Amazon/Wildberries одной строкой на корзину из пяти категорий. Решается только
-   чеком/письмом о заказе (у нас есть IMAP и Gmail-чеки) либо сплитом вручную.
-4. **Свободный текст назначения платежа в B2B** на флективных языках. Правила возьмут частотные формы
-   («аренда», «зарплата», «налог»), остальное — в Review. Это ровно то, что сейчас делают зашитые
-   regex — их нужно не удалить, а вынести в данные и включать по локали/банк-профилю.
-5. **Потолок точности.** Профильная ML-команда (Digits) заявляет 93,5 %. Детерминированный движок с
-   правом молчать даст меньше покрытия, но выше точность — а именно точность определяет доверие:
-   одна ошибка в бюджете порождает ложный алерт «перерасход» (Т2).
+1. **Independent cafés, workshops, sole traders.** They are neither in NSI nor in the MCC breakdown (MCC will say
+   "restaurant", but not which one). Covered only by the geo path for receipts (`captureLocation` + Nominatim
+   `/reverse`), and only where there are coordinates.
+2. **Category by intention.** "Coffee with a client" versus "coffee for myself" is one and the same line.
+   This is fundamentally unsolvable without human input (the Copilot user's quote, T4). The product's right
+   answer is fast sorting in Review and tags, not a smarter guesser.
+3. **Marketplaces.** Amazon/Wildberries as a single line for a basket from five categories. Solved only
+   by a receipt/order e-mail (we have IMAP and Gmail receipts) or by a manual split.
+4. **Free-text payment purpose in B2B** in inflected languages. Rules will catch the frequent forms
+   (“аренда” rent, “зарплата” salary, “налог” tax), the rest goes to Review. This is exactly what the hard-coded
+   regexes do now — they should not be deleted but moved into data and enabled by locale/bank profile.
+5. **The precision ceiling.** A specialized ML team (Digits) claims 93,5 %. A deterministic engine with
+   the right to stay silent will give less coverage but higher precision — and precision is what determines trust:
+   one error in a budget produces a false "overspent" alert (T2).
 
-## 11. Ловушки
+## 11. Traps
 
-- **Нельзя строить правила пользователя по нормализованному имени.** Это дословно убило правила у
-  Monarch (Т1). Правила — только по сырой строке; `payee_key` — внутренний ключ движка.
-- **Нельзя молча создавать категории.** Сейчас `ensureCategory` это делает (§3.3). Любой новый слой
-  обязан выбирать только из существующих категорий воркспейса.
-- **Нельзя сравнивать имена категорий с текстом транзакции.** Имя категории — произвольная строка
-  пользователя на любом языке; §3.1 показывает, во что это превращается.
-- **MCC не универсален.** SimpleFIN его не отдаёт, у Enable Banking он опционален, в camt.053 зависит
-  от банка. Поэтому L4 — не фундамент, а слой: без него должны работать L5/L6.
-- **Порядок категорий в выборке влиял на результат** — любой новый матчер обязан быть детерминированным
-  (явный приоритет, а не «первая подошедшая из `findAll`»).
-- Миграции требуют метки `db-approved` (их в плане 4).
-- Жаккар/Левенштейн (`string-similarity.util.ts`) после F3 остаются только у сопоставления чеков —
-  не тащить их в категоризацию обратно.
+- **Do not build user rules on the normalized name.** This literally killed rules in
+  Monarch (T1). Rules go only on the raw string; `payee_key` is the engine's internal key.
+- **Do not create categories silently.** `ensureCategory` currently does that (§3.3). Any new layer
+  must choose only from the existing categories of the workspace.
+- **Do not compare category names with transaction text.** A category name is an arbitrary string
+  from the user in any language; §3.1 shows what that turns into.
+- **MCC is not universal.** SimpleFIN does not return it, in Enable Banking it is optional, in camt.053 it depends
+  on the bank. So L4 is not a foundation but a layer: L5/L6 must work without it.
+- **The order of categories in the query affected the result** — any new matcher must be deterministic
+  (explicit priority, not "the first match from `findAll`").
+- Migrations require the `db-approved` label (there are 4 of them in the plan).
+- After F3, Jaccard/Levenshtein (`string-similarity.util.ts`) remain only in receipt matching —
+  do not drag them back into categorization.
 
-## 12. Источники
+## 12. Sources
 
-Reddit (архив Arctic Shift, проверено 2026-10-05):
+Reddit (Arctic Shift archive, checked 2026-10-05):
 - [r/MonarchMoney — Automatic categorization keeps getting worse (118↑/53)](https://www.reddit.com/r/MonarchMoney/comments/1tch4tb/)
 - [r/MonarchMoney — Merchant Renaming: Is this ever getting fixed? (44↑/28)](https://www.reddit.com/r/MonarchMoney/comments/1vi1ad3/)
 - [r/MonarchMoney — categorization is significantly worse](https://www.reddit.com/r/MonarchMoney/comments/1wi7eir/)
@@ -408,19 +408,19 @@ Reddit (архив Arctic Shift, проверено 2026-10-05):
 - [r/CopilotMoney — App keeps categorizing random charges as internal transfers](https://www.reddit.com/r/CopilotMoney/comments/1httncb/)
 
 Hacker News:
-- [«Intelligent categorization from STBCKS3134 to Starbucks [Dining]»](https://news.ycombinator.com/item?id=6606855)
-- [Digits: 93,5 % accuracy в категоризации транзакций](https://news.ycombinator.com/item?id=43337351)
-- [beancount-import: decision-tree классификатор, обучающийся по ходу](https://news.ycombinator.com/item?id=20120787)
+- [“Intelligent categorization from STBCKS3134 to Starbucks [Dining]”](https://news.ycombinator.com/item?id=6606855)
+- [Digits: 93,5 % accuracy in transaction categorization](https://news.ycombinator.com/item?id=43337351)
+- [beancount-import: a decision-tree classifier that learns as it goes](https://news.ycombinator.com/item?id=20120787)
 
 GitHub:
-- [actualbudget/actual#7657 — Add Transaction Categorization with an ML Model (закрыт)](https://github.com/actualbudget/actual/pull/7657)
-- [actualbudget/actual#4449 — integrate with a categorization API (закрыт)](https://github.com/actualbudget/actual/issues/4449)
+- [actualbudget/actual#7657 — Add Transaction Categorization with an ML Model (closed)](https://github.com/actualbudget/actual/pull/7657)
+- [actualbudget/actual#4449 — integrate with a categorization API (closed)](https://github.com/actualbudget/actual/issues/4449)
 
-Стандарты и данные:
-- ISO 18245 (MCC) — [обзор](https://en.wikipedia.org/wiki/Merchant_category_code); ISO 20022 External Code Sets (BankTransactionCode, ExternalPurposeCode)
+Standards and data:
+- ISO 18245 (MCC) — [overview](https://en.wikipedia.org/wiki/Merchant_category_code); ISO 20022 External Code Sets (BankTransactionCode, ExternalPurposeCode)
 - [Enable Banking API reference](https://enablebanking.com/docs/api/reference/) — `merchant_category_code`, `bank_transaction_code`
 - [osmlab/name-suggestion-index](https://github.com/osmlab/name-suggestion-index) (BSD-3)
 
-Внутренние:
+Internal:
 - `docs/plans/2026-10-01-user-expectations-2026-research-plan.md` (§F0 Categorization trust)
 - `docs/plans/2026-10-03-brand-detection-and-logos.md`

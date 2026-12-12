@@ -1696,21 +1696,21 @@ export function ConflictReviewTable({
 // Create frontend/app/statements/[id]/import-preview/page.content.ts
 import { t } from 'intlayer';
 
+// `ru` values are left out of this sample.
 export default {
-  title: t({ en: 'Import Preview', ru: 'Предпросмотр импорта', kk: 'Импортты алдын ала қарау' }),
-  loading: t({ en: 'Loading preview...', ru: 'Загрузка...', kk: 'Жүктеу...' }),
+  title: t({ en: 'Import Preview', kk: 'Импортты алдын ала қарау' }),
+  loading: t({ en: 'Loading preview...', kk: 'Жүктеу...' }),
   summary: {
-    total: t({ en: 'Total Transactions', ru: 'Всего транзакций', kk: 'Барлығы транзакциялар' }),
-    new: t({ en: 'New', ru: 'Новые', kk: 'Жаңа' }),
-    matched: t({ en: 'Duplicates Skipped', ru: 'Дубликаты пропущены', kk: 'Қайталанғандар өткізілді' }),
-    conflicts: t({ en: 'Conflicts', ru: 'Конфликты', kk: 'Қақтығыстар' }),
+    total: t({ en: 'Total Transactions', kk: 'Барлығы транзакциялар' }),
+    new: t({ en: 'New', kk: 'Жаңа' }),
+    matched: t({ en: 'Duplicates Skipped', kk: 'Қайталанғандар өткізілді' }),
+    conflicts: t({ en: 'Conflicts', kk: 'Қақтығыстар' }),
   },
   noConflicts: t({
     en: 'No conflicts detected. Import will proceed automatically.',
-    ru: 'Конфликтов не обнаружено. Импорт будет выполнен автоматически.',
     kk: 'Қақтығыстар табылмады. Импорт автоматты түрде жүзеге асырылады.',
   }),
-  backToStatement: t({ en: 'Back to Statement', ru: 'Назад к выписке', kk: 'Үзіндіге оралу' }),
+  backToStatement: t({ en: 'Back to Statement', kk: 'Үзіндіге оралу' }),
 };
 ```
 

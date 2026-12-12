@@ -7,7 +7,7 @@
 - Submit blocking: hard block (submit button disabled when uncategorized transactions exist)
 - Execution point: during initial parsing (synchronous)
 - Learning scope: workspace-wide (`workspaceId` on learning records)
-- AI failure behavior: silent fallback to `Без категории`
+- AI failure behavior: silent fallback to `Uncategorized`
 - AI request strategy: classify in batches (multiple transactions per prompt)
 
 ## Goals
@@ -24,7 +24,7 @@
 1. Parse statement into transactions.
 2. For each transaction, run `ClassificationService.classifyTransaction(...)`.
 3. Save transaction.
-4. Fallback category can become `Без категории`.
+4. Fallback category can become `Uncategorized`.
 
 ### Target Flow
 
@@ -120,7 +120,7 @@ In `backend/src/modules/classification/services/classification.service.ts`, add 
 - `classifyTransactionsBatch(...)` returning `Map<transactionIndex, categoryId>`.
 - Split transactions by type (`INCOME`/`EXPENSE`) so AI receives only relevant category set.
 - Use workspace categories from `CategoriesService.findAll(workspaceId, type)`.
-- Exclude disabled categories and `Без категории` from AI candidate list.
+- Exclude disabled categories and `Uncategorized` from AI candidate list.
 
 ### 3.3 Learning write path
 
@@ -139,7 +139,7 @@ Order remains:
 2. system templates/patterns
 3. learned patterns/history
 4. AI batch result
-5. `Без категории` fallback
+5. `Uncategorized` fallback
 
 ## Phase 4: Parsing Pipeline Hook
 

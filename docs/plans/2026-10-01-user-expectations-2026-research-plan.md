@@ -1,312 +1,312 @@
-# Ожидания пользователей финансовых приложений в 2026 и план для Lumio
+# What users of finance apps expect in 2026 and the plan for Lumio
 
-Дата: 2026-10-01. Статус: исследование + план, ничего не реализовано.
+Date: 2026-10-01. Status: research + plan, nothing implemented.
 
-## 1. Резюме
+## 1. Summary
 
-Главные боли пользователей в 2026 году не про «ещё одну фичу», а про **доверие и усилие**: сломанная синхронизация, ИИ-категоризация, которая портит данные и которую нельзя выключить, дубли и переводы, посчитанные как расходы, усталость от ручной разборки транзакций, подписки с растущей ценой, тиры и реклама внутри оплаченного продукта, постоянная смена UI. Параллельно рынок (Monarch, YNAB, Copilot, Actual, Sure) за год стандартизировал набор: ИИ-ассистент поверх данных, MCP-доступ для внешних агентов, скан чеков с разбивкой по позициям, прогноз кэшфлоу со сценариями, цели с гибким фондированием, публичный roadmap и release notes.
+The main user pains in 2026 are not about “one more feature” but about **trust and effort**: broken sync, AI categorization that spoils data and cannot be turned off, duplicates and transfers counted as expenses, fatigue from sorting transactions by hand, subscriptions with rising prices, tiers and ads inside a paid product, constant UI changes. In parallel, over the year the market (Monarch, YNAB, Copilot, Actual, Sure) has standardised a set: an AI assistant on top of the data, MCP access for external agents, receipt scanning with a line-item breakdown, cash flow forecasting with scenarios, goals with flexible funding, a public roadmap and release notes.
 
-У Lumio сильная база: импорт файлов, OCR чеков, правила + ИИ + обучение, дедуп, подписки, цели, бюджеты, инвойсы, леджер, VAT/подоходный налог, MCP-сервер, локальная LLM, 21 локаль, self-hosting. Дыры ровно там, где у людей болит сильнее всего: нет сопоставления переводов между счетами, нет «входящей очереди» с быстрой разборкой, нет rollover в бюджетах, нет прогноза кэшфлоу, нет инвестиций вне крипты, нет push/offline, нет захвата расходов через Telegram, нет варианта банковской синхронизации даже как опции, и интерфейс показывает 16 разделов всем сразу.
+Lumio has a strong base: file import, receipt OCR, rules + AI + learning, dedup, subscriptions, goals, budgets, invoices, ledger, VAT/income tax, an MCP server, a local LLM, 21 locales, self-hosting. The holes are exactly where people hurt most: there is no matching of transfers between accounts, no “inbox queue” with quick triage, no rollover in budgets, no cash flow forecast, no investments outside crypto, no push/offline, no expense capture via Telegram, no bank sync even as an option, and the interface shows 16 sections to everyone at once.
 
-План ниже разбит на четыре фазы. Фаза 0 (3–4 недели) закрывает «доверие к данным» и ничего не ломает в позиционировании. Фаза 1 (6–8 недель) снимает усталость от ручной работы. Фаза 2 (8–10 недель) добавляет планирование вперёд. Фаза 3 (по решению) открывает опциональную синхронизацию с банками и мобильный слой.
+The plan below is split into four phases. Phase 0 (3–4 weeks) closes “trust in the data” and breaks nothing in the positioning. Phase 1 (6–8 weeks) removes the fatigue of manual work. Phase 2 (8–10 weeks) adds forward planning. Phase 3 (by decision) opens optional bank sync and a mobile layer.
 
-## 2. Метод и источники
+## 2. Method and sources
 
-Reddit напрямую закрыт для инструментов (WebFetch, встроенный браузер), Pullpush прямо запрещает агентский доступ. Данные взяты из архива Arctic Shift (публичный API), затем вручную отобраны треды и прочитаны топовые комментарии.
+Reddit is directly closed to tools (WebFetch, the built-in browser), and Pullpush explicitly forbids agent access. The data was taken from the Arctic Shift archive (public API), then threads were selected by hand and the top comments read.
 
-| Источник | Объём |
+| Source | Volume |
 |---|---|
-| Посты за 12 месяцев (окт 2025 – сен 2026) | 11 356 постов: r/ynab 4000, r/MonarchMoney 3000, r/budget 2000, r/copilotmoney 684, r/smallbusiness 500, r/Bookkeeping 300, r/personalfinance 300, r/selfhosted 233, r/eupersonalfinance 162, r/povertyfinance 100, r/UKPersonalFinance 57, r/Fire 20 |
-| Треды с прочитанными комментариями | 21 тред (топ-комментарии по score) |
-| GitHub issues по +1 | actualbudget/actual, firefly-iii/firefly-iii, we-promise/sure (топ-40 каждого) |
-| Hacker News 2025–2026 | 40 тредов о personal finance apps, 5 прочитаны |
-| Прочее | Trustpilot Monarch, release notes Monarch/YNAB/Actual 2026, обзоры «что рекомендует Reddit», EU-обзоры, провайдеры open banking |
+| Posts over 12 months (Oct 2025 – Sep 2026) | 11,356 posts: r/ynab 4000, r/MonarchMoney 3000, r/budget 2000, r/copilotmoney 684, r/smallbusiness 500, r/Bookkeeping 300, r/personalfinance 300, r/selfhosted 233, r/eupersonalfinance 162, r/povertyfinance 100, r/UKPersonalFinance 57, r/Fire 20 |
+| Threads with comments read | 21 threads (top comments by score) |
+| GitHub issues by +1 | actualbudget/actual, firefly-iii/firefly-iii, we-promise/sure (top 40 of each) |
+| Hacker News 2025–2026 | 40 threads about personal finance apps, 5 read |
+| Other | Trustpilot Monarch, Monarch/YNAB/Actual 2026 release notes, “what Reddit recommends” reviews, EU reviews, open banking providers |
 
-Ограничения. r/actualbudget в архиве отсутствует (покрыт GitHub issues). Поиск по r/personalfinance частично упёрся в таймауты API. r/ynab и r/MonarchMoney — самые громкие сообщества, поэтому часть тем (тиры, реклама) там перепредставлена. Ссылки на посты ниже — на reddit.com, читать через браузер.
+Limitations. r/actualbudget is missing from the archive (covered by GitHub issues). Search over r/personalfinance partly ran into API timeouts. r/ynab and r/MonarchMoney are the loudest communities, so some themes (tiers, ads) are over-represented there. The post links below are to reddit.com; read them in a browser.
 
-Сырые данные: `scratchpad/posts.jsonl` (временная папка сессии), скрипт сбора `collect_reddit.sh`.
+Raw data: `scratchpad/posts.jsonl` (the session's temporary folder), collection script `collect_reddit.sh`.
 
-## 3. Что болит у пользователей в 2026 (ранжировано)
+## 3. What hurts users in 2026 (ranked)
 
-### 3.1 Синхронизация с банком ненадёжна, а без неё приложение «не живёт»
+### 3.1 Bank sync is unreliable, and without it the app “doesn't live”
 
-Самая частая тема во всех сообществах, при этом никто не доволен ни одним провайдером.
+The most frequent theme in all communities, and nobody is happy with any provider.
 
-- «Account syncing is the product» — семья уходит из Monarch из-за отвалов, топ-ответ: все сидят на Plaid/MX/Finicity, бежать некуда. [r/MonarchMoney, 143↑/72 комм.](https://www.reddit.com/r/MonarchMoney/comments/1vujxdx/account_syncing_is_the_product/)
-- Trustpilot Monarch (2.3★): «accounts disconnect every 3–4 weeks», «transactions missing and never recorded», «silent failures of incorrect data».
-- Copilot: мелкие банки и кредитные союзы отваливаются, нужен ручной reconnect.
-- UK: «Importing via Open Banking needs servers… even Actual Budget can no longer provide import as no one is prepared to provide it for free». GoCardless Bank Account Data закрыт для новых аккаунтов. [r/UKPersonalFinance, 47↑/92](https://www.reddit.com/r/UKPersonalFinance/comments/1sww8oq/alternatives_to_emma_budgeting_app/)
-- HN: «the moat that I can't cross is the integration with my bank accounts»; Plaid pay-as-you-go ≈ $0.30/подключение/мес, SimpleFIN Bridge $15/год, Enable Banking бесплатен в «restricted production» для своих счетов.
-- Положительный пример: Monarch «switch provider without starting over» — выбор провайдера на уровне аккаунта. [181↑/47](https://www.reddit.com/r/MonarchMoney/comments/1wsfbv1/now_live_get_the_best_connection_for_your_bank/)
+- “Account syncing is the product” — a family leaves Monarch because of dropouts; the top reply: everyone sits on Plaid/MX/Finicity, there is nowhere to run. [r/MonarchMoney, 143↑/72 comments](https://www.reddit.com/r/MonarchMoney/comments/1vujxdx/account_syncing_is_the_product/)
+- Trustpilot Monarch (2.3★): “accounts disconnect every 3–4 weeks”, “transactions missing and never recorded”, “silent failures of incorrect data”.
+- Copilot: small banks and credit unions drop off, a manual reconnect is needed.
+- UK: “Importing via Open Banking needs servers… even Actual Budget can no longer provide import as no one is prepared to provide it for free”. GoCardless Bank Account Data is closed to new accounts. [r/UKPersonalFinance, 47↑/92](https://www.reddit.com/r/UKPersonalFinance/comments/1sww8oq/alternatives_to_emma_budgeting_app/)
+- HN: “the moat that I can't cross is the integration with my bank accounts”; Plaid pay-as-you-go ≈ $0.30/connection/month, SimpleFIN Bridge $15/year, Enable Banking is free in “restricted production” for your own accounts.
+- A positive example: Monarch “switch provider without starting over” — the provider is chosen at account level. [181↑/47](https://www.reddit.com/r/MonarchMoney/comments/1wsfbv1/now_live_get_the_best_connection_for_your_bank/)
 
-Lumio: банковских API нет по дизайну (README «What Lumio is NOT»). Это осознанная позиция, но она должна быть компенсирована лучшим в классе файловым импортом и, как минимум, обсуждена опциональная «bring your own provider» синхронизация (раздел 6, фаза 3).
+Lumio: no banking APIs by design (README “What Lumio is NOT”). This is a deliberate position, but it has to be compensated by best-in-class file import and, at a minimum, by discussing optional “bring your own provider” sync (section 6, phase 3).
 
-### 3.2 ИИ-категоризация и переименование мерчантов портят данные, и их нельзя выключить
+### 3.2 AI categorization and merchant renaming spoil data, and cannot be turned off
 
-- «Automatic categorization keeps getting worse… AI slop that can't be turned off. I already set up rules myself so why are you bypassing them». [r/MonarchMoney, 118↑/53](https://www.reddit.com/r/MonarchMoney/comments/1tch4tb/automatic_categorization_keeps_getting_worse/)
-- «McDonald's Los Angeles CA» переименован в «Los Angeles CA»; просят опцию отключить переименование и всегда хранить оригинальную строку. [90↑/62](https://www.reddit.com/r/MonarchMoney/comments/1uq0hl4/why_is_merchant_renaming_so_bad_option_to_disable/)
-- YNAB публично поменял алгоритм: одно разовое исключение больше не переопределяет категорию payee, нужно 2 из 3 последних транзакций. [372↑/66](https://www.reddit.com/r/ynab/comments/1vrt3ac/update_were_adjusting_how_autocategorization_works/)
-- Copilot: правила нельзя увидеть и отредактировать в UI, только через поддержку.
-- Ожидание: правила детерминированы и первичны, ИИ — fallback, виден ответ «почему так категоризовано», есть глобальный выключатель, оригинал мерчанта сохраняется.
+- “Automatic categorization keeps getting worse… AI slop that can't be turned off. I already set up rules myself so why are you bypassing them”. [r/MonarchMoney, 118↑/53](https://www.reddit.com/r/MonarchMoney/comments/1tch4tb/automatic_categorization_keeps_getting_worse/)
+- “McDonald's Los Angeles CA” renamed to “Los Angeles CA”; people ask for an option to disable renaming and always keep the original string. [90↑/62](https://www.reddit.com/r/MonarchMoney/comments/1uq0hl4/why_is_merchant_renaming_so_bad_option_to_disable/)
+- YNAB publicly changed its algorithm: a single one-off exception no longer overrides the payee's category, 2 of the last 3 transactions are needed. [372↑/66](https://www.reddit.com/r/ynab/comments/1vrt3ac/update_were_adjusting_how_autocategorization_works/)
+- Copilot: rules cannot be seen or edited in the UI, only through support.
+- Expectation: rules are deterministic and primary, AI is a fallback, the answer to “why was it categorized this way” is visible, there is a global off switch, the original merchant is kept.
 
-Lumio: есть правила, ИИ-классификатор, обучение по мерчанту (`category-learning`), эмбеддинги. Нет: явного порядка приоритетов в UI, объяснения «почему», глобального переключателя ИИ на категоризацию, защиты обучения от разовых исключений, массовой переклассификации (TODO в `backend/src/modules/classification/services/classification.service.ts:658`).
+Lumio: has rules, an AI classifier, per-merchant learning (`category-learning`), embeddings. Missing: an explicit priority order in the UI, a “why” explanation, a global AI switch for categorization, protection of learning against one-off exceptions, bulk reclassification (TODO in `backend/src/modules/classification/services/classification.service.ts:658`).
 
-### 3.3 Дубли и переводы между своими счетами считаются расходами
+### 3.3 Duplicates and transfers between own accounts are counted as expenses
 
-- Monarch: «duplicate transaction bug with shared cards», отдельный пост продакта об исчезающих правках и дублях. [100↑/47](https://www.reddit.com/r/MonarchMoney/comments/1uqy1ey/disappearing_edits_and_duplicate_transactions/)
-- Dollarwise «double or triple counts expenditures… counts everything leaving an account as expenditure». [r/povertyfinance, 43↑](https://www.reddit.com/r/povertyfinance/comments/1t1j7j7/if_you_are_here_please_dont_fall_into_trash/)
-- YNAB: перевод на брокерский счёт показан как трата, отчёт «income vs expense» бесполезен. [311↑/79](https://www.reddit.com/r/ynab/comments/1t3orb1/thank_you_ynab_for_this_extremely_unhelpful_chart/)
-- Sure issues: «Expenses doubling (transfers to a credit account counted as expenses)», «Treat investment contributions as transfers». Firefly: «Money Transfer Fees».
-- YNAB: «pair transactions for reimbursements» (я заплатил, партнёр вернул половину). [32↑/45](https://www.reddit.com/r/ynab/comments/1q49vl9/wishlist_of_features_for_2026/)
+- Monarch: “duplicate transaction bug with shared cards”, a separate product post about disappearing edits and duplicates. [100↑/47](https://www.reddit.com/r/MonarchMoney/comments/1uqy1ey/disappearing_edits_and_duplicate_transactions/)
+- Dollarwise “double or triple counts expenditures… counts everything leaving an account as expenditure”. [r/povertyfinance, 43↑](https://www.reddit.com/r/povertyfinance/comments/1t1j7j7/if_you_are_here_please_dont_fall_into_trash/)
+- YNAB: a transfer to a brokerage account is shown as spending, the “income vs expense” report is useless. [311↑/79](https://www.reddit.com/r/ynab/comments/1t3orb1/thank_you_ynab_for_this_extremely_unhelpful_chart/)
+- Sure issues: “Expenses doubling (transfers to a credit account counted as expenses)”, “Treat investment contributions as transfers”. Firefly: “Money Transfer Fees”.
+- YNAB: “pair transactions for reimbursements” (I paid, my partner returned half). [32↑/45](https://www.reddit.com/r/ynab/comments/1q49vl9/wishlist_of_features_for_2026/)
 
-Lumio: дедуп по fingerprint и между выписками есть. Нет парного сопоставления переводов между счетами (поиск по `transfer` в `modules/transactions` пуст), нет связки «расход ↔ возмещение».
+Lumio: fingerprint and cross-statement dedup exist. Missing: pair matching of transfers between accounts (a search for `transfer` in `modules/transactions` comes up empty), no “expense ↔ reimbursement” link.
 
-### 3.4 Усталость от ручной разборки: «keeping everything categorized feels like work»
+### 3.4 Fatigue from manual triage: “keeping everything categorized feels like work”
 
-- HN: «I usually quit after a few months because keeping everything categorized and up to date feels like work, not help… the only features that mattered were reliable import, simple rules, and a clean mobile UI».
-- r/ynab «You ever just… let yourself go?» — 151 неразобранная транзакция, выгорание после 17 лет. Лайфхаки из комментариев: сортировать по payee и массово назначать, в отпуске всё в одну категорию «Vacation». [209↑/72](https://www.reddit.com/r/ynab/comments/1u2hcnr/you_ever_justlet_yourself_go/)
-- r/personalfinance: «the ones that expect constant manual input tend to get abandoned». [27↑/113](https://www.reddit.com/r/personalfinance/comments/1v6d2jj/if_you_actually_stuck_with_a_budgeting_app_what/)
-- Ответ рынка: YNAB Card Mode (свайп approve/skip), bulk-select на экране approve. [157↑/77](https://www.reddit.com/r/ynab/comments/1wivgst/introducing_card_mode_an_additional_way_to_review/)
+- HN: “I usually quit after a few months because keeping everything categorized and up to date feels like work, not help… the only features that mattered were reliable import, simple rules, and a clean mobile UI”.
+- r/ynab “You ever just… let yourself go?” — 151 unsorted transactions, burnout after 17 years. Life hacks from the comments: sort by payee and assign in bulk, on vacation put everything into one “Vacation” category. [209↑/72](https://www.reddit.com/r/ynab/comments/1u2hcnr/you_ever_justlet_yourself_go/)
+- r/personalfinance: “the ones that expect constant manual input tend to get abandoned”. [27↑/113](https://www.reddit.com/r/personalfinance/comments/1v6d2jj/if_you_actually_stuck_with_a_budgeting_app_what/)
+- The market's answer: YNAB Card Mode (swipe to approve/skip), bulk select on the approve screen. [157↑/77](https://www.reddit.com/r/ynab/comments/1wivgst/introducing_card_mode_an_additional_way_to_review/)
 
-Lumio: стадии statement/receipt на сервере есть («Needs review»). Нет единого inbox-а с клавиатурной/свайп-разборкой, массовых действий по payee, auto-approve по уверенности и дайджеста «N ждут разбора».
+Lumio: statement/receipt stages exist on the server (“Needs review”). Missing: a single inbox with keyboard/swipe triage, bulk actions by payee, confidence-based auto-approve and an “N waiting for review” digest.
 
-### 3.5 Чеки, сплиты и семейные покупки
+### 3.5 Receipts, splits and family purchases
 
-- «Pour one out for all of those trying to split and categorize your spouse's Target and Walmart purchases». Amazon разбивает заказ на 3 списания. [202↑/30](https://www.reddit.com/r/ynab/comments/1uk9tdx/its_the_end_of_the_month/)
-- Monarch Receipt Scanner: фото → матч к транзакции → разбивка по позициям на категории. Copilot переделал split на web.
-- r/Bookkeeping: инвойсы, вставленные в тело письма, а не вложением. [12↑](https://www.reddit.com/r/Bookkeeping/comments/1tdz2c2/best_way_to_extract_invoices_embedded_in_email/)
-- r/selfhosted: ищут tool, который из чека вытащит позиции и посчитает расходы на продукты по категориям (29↑).
+- “Pour one out for all of those trying to split and categorize your spouse's Target and Walmart purchases”. Amazon splits one order into 3 charges. [202↑/30](https://www.reddit.com/r/ynab/comments/1uk9tdx/its_the_end_of_the_month/)
+- Monarch Receipt Scanner: photo → match to a transaction → line-item breakdown into categories. Copilot redid split on the web.
+- r/Bookkeeping: invoices pasted into the body of an email rather than attached. [12↑](https://www.reddit.com/r/Bookkeeping/comments/1tdz2c2/best_way_to_extract_invoices_embedded_in_email/)
+- r/selfhosted: people look for a tool that pulls line items out of a receipt and calculates grocery spending by category (29↑).
 
-Lumio: чеки с позициями, GPS, Gmail/IMAP, `receipt.transactionId`. Нужно проверить, что матч чека к транзакции и авто-сплит по категориям позиций работают end-to-end, и что HTML-тело письма парсится как чек.
+Lumio: receipts with line items, GPS, Gmail/IMAP, `receipt.transactionId`. Need to verify that receipt-to-transaction matching and auto-split by line-item category work end to end, and that an HTML email body is parsed as a receipt.
 
-### 3.6 Подписки, годовые счета и рост цен
+### 3.6 Subscriptions, annual bills and price increases
 
-- «Budgeting yearly subscriptions is maddening» — цена растёт каждый год, люди держат «bills buffer» и надбавку 5–10%. [200↑/47](https://www.reddit.com/r/ynab/comments/1tddcxi/budgeting_yearly_subscriptions_is_maddening/)
-- Monarch recurring: «so bad even for identical monthly charges», просят выключить назойливые предложения «review as recurring». [86↑](https://www.reddit.com/r/MonarchMoney/comments/1vtntd8/how_is_the_recurring_merchants_feature_so_bad/), [89↑/52](https://www.reddit.com/r/MonarchMoney/comments/1v5eibr/can_recurring_just_be_turned_off/)
-- «Стоимость подписки за одно использование» зашла лучше, чем «отмените Netflix». [r/budget, 191↑](https://www.reddit.com/r/budget/comments/1uepobi/instead_of_monthly_price_i_worked_out_what_each/)
-- Бизнес: «paid for the same software twice» — два человека продлили одну подписку разными способами. [r/Bookkeeping, 109↑](https://www.reddit.com/r/Bookkeeping/comments/1of1x8l/boss_said_we_need_to_communicate_more_after_we/)
-- Нерегулярные крупные счета ломают месячный бюджет; UK-ответ — «pots» и ежемесячное накопление. [r/budget, 106↑/84](https://www.reddit.com/r/budget/comments/1wghyuv/how_do_you_budget_for_the_huge_expenses_that_only/), [r/UKPF](https://www.reddit.com/r/UKPersonalFinance/comments/1rnws4f/how_do_people_deal_with_bills_that_all_fall_on/)
-- Хотят календарь предстоящих списаний. [r/ynab, 60↑/34](https://www.reddit.com/r/ynab/comments/1shkqxe/calendar_feature/)
+- “Budgeting yearly subscriptions is maddening” — the price rises every year, people keep a “bills buffer” and add 5–10% on top. [200↑/47](https://www.reddit.com/r/ynab/comments/1tddcxi/budgeting_yearly_subscriptions_is_maddening/)
+- Monarch recurring: “so bad even for identical monthly charges”, people ask to turn off the nagging “review as recurring” suggestions. [86↑](https://www.reddit.com/r/MonarchMoney/comments/1vtntd8/how_is_the_recurring_merchants_feature_so_bad/), [89↑/52](https://www.reddit.com/r/MonarchMoney/comments/1v5eibr/can_recurring_just_be_turned_off/)
+- “Cost of a subscription per use” went down better than “cancel Netflix”. [r/budget, 191↑](https://www.reddit.com/r/budget/comments/1uepobi/instead_of_monthly_price_i_worked_out_what_each/)
+- Business: “paid for the same software twice” — two people renewed one subscription in different ways. [r/Bookkeeping, 109↑](https://www.reddit.com/r/Bookkeeping/comments/1of1x8l/boss_said_we_need_to_communicate_more_after_we/)
+- Irregular large bills break a monthly budget; the UK answer is “pots” and saving every month. [r/budget, 106↑/84](https://www.reddit.com/r/budget/comments/1wghyuv/how_do_you_budget_for_the_huge_expenses_that_only/), [r/UKPF](https://www.reddit.com/r/UKPersonalFinance/comments/1rnws4f/how_do_people_deal_with_bills_that_all_fall_on/)
+- People want a calendar of upcoming charges. [r/ynab, 60↑/34](https://www.reddit.com/r/ynab/comments/1shkqxe/calendar_feature/)
 
-Lumio: детекция подписок и статус `price_changed` есть. Нет: уведомления о дельте и годовом эффекте, детекции дублей подписок, «стоимости за использование», накопительного («sinking fund») бюджета, календаря списаний, выключателя подсказок.
+Lumio: subscription detection and the `price_changed` status exist. Missing: notifications about the delta and the annual effect, duplicate subscription detection, “cost per use”, an accumulating (“sinking fund”) budget, a charge calendar, a switch for suggestions.
 
-### 3.7 Механика бюджета
+### 3.7 Budget mechanics
 
-- Rollover перерасхода в следующий месяц — «my only complaint». [57↑/67](https://www.reddit.com/r/ynab/comments/1pzrlz0/my_only_complaint_with_ynab_is_the_inability_to/); Sure issue «carry overspend forward».
-- Цель типа «пополнять по X до Y, при тратах начинать снова» — самый популярный пункт wishlist (65↑ в комментариях).
-- Подкатегории/подцели. [155↑/66](https://www.reddit.com/r/ynab/comments/1pjga6j/feature_request_subcategories/)
-- «Vacation mode», категория-«буфер», предупреждение, что операция уведёт счёт в минус.
+- Rollover of overspending into the next month — “my only complaint”. [57↑/67](https://www.reddit.com/r/ynab/comments/1pzrlz0/my_only_complaint_with_ynab_is_the_inability_to/); Sure issue “carry overspend forward”.
+- A goal of the type “refill by X up to Y, start again after spending” — the most popular wishlist item (65↑ in comments).
+- Subcategories/sub-goals. [155↑/66](https://www.reddit.com/r/ynab/comments/1pjga6j/feature_request_subcategories/)
+- “Vacation mode”, a “buffer” category, a warning that an operation will take the account negative.
 
-Lumio: лимиты по категории на период с алертами 80/100%, цели с планом. Нет rollover, нет «refill up to» цели, подкатегории в сущности есть (`category.parentId`), но в бюджетах не используются.
+Lumio: category limits per period with 80/100% alerts, goals with a plan. Missing: rollover, a “refill up to” goal; subcategories exist in the entity (`category.parentId`) but are not used in budgets.
 
-### 3.8 Планирование вперёд: прогноз, пенсия, net worth
+### 3.8 Forward planning: forecast, retirement, net worth
 
-- «I would love to see what my expenses would look like next month at current trajectory». [29↑/62](https://www.reddit.com/r/ynab/comments/1p10yz0/i_love_some_ynab_but_i_would_love_to_see_what_my/)
-- Monarch: Forecasting со сценариями, пенсионное планирование как core-ожидание (360↑/56), пользователи сами пишут net worth projection и FIRE-движки поверх данных (199↑, 132↑). Self-hosted: Ignidash (ProjectionLab alternative, 159↑), Wealthfolio (789↑), Assets.
-- Net worth: диапазоны дат между 1Y и All (248↑/50), all-time-high (90↑/38), «Mint-style история».
-- UK: «model my known future cashflows and play with scenarios» перед пенсией.
+- “I would love to see what my expenses would look like next month at current trajectory”. [29↑/62](https://www.reddit.com/r/ynab/comments/1p10yz0/i_love_some_ynab_but_i_would_love_to_see_what_my/)
+- Monarch: Forecasting with scenarios, retirement planning as a core expectation (360↑/56), users write their own net worth projections and FIRE engines on top of the data (199↑, 132↑). Self-hosted: Ignidash (ProjectionLab alternative, 159↑), Wealthfolio (789↑), Assets.
+- Net worth: date ranges between 1Y and All (248↑/50), all-time high (90↑/38), “Mint-style history”.
+- UK: “model my known future cashflows and play with scenarios” before retirement.
 
-Lumio: net worth по balance-счетам, тренды и «commitments» на дашборде, план цели. Нет прогноза кэшфлоу, сценариев, инвестиций вне крипты, диапазонов/ATH на графике net worth.
+Lumio: net worth over balance accounts, trends and “commitments” on the dashboard, a goal plan. Missing: cash flow forecast, scenarios, investments outside crypto, ranges/ATH on the net worth chart.
 
-### 3.9 Партнёр/семья
+### 3.9 Partner/family
 
-- «Wife approved finance app»: партнёр перегружен Actual; работающие ответы — ежемесячная «финансовая встреча» с 10–15 транзакциями на разбор, и Telegram-бот, куда жена пересылает чеки и скриншоты (42↑). [r/selfhosted, 132↑/84](https://www.reddit.com/r/selfhosted/comments/1uv0pze/)
-- r/personalfinance: «app I can use with my wife, both phones synced». Monarch family sharing даёт дубли по общим картам.
+- “Wife approved finance app”: the partner is overwhelmed by Actual; the answers that work are a monthly “money meeting” with 10–15 transactions to go through, and a Telegram bot the wife forwards receipts and screenshots to (42↑). [r/selfhosted, 132↑/84](https://www.reddit.com/r/selfhosted/comments/1uv0pze/)
+- r/personalfinance: “app I can use with my wife, both phones synced”. Monarch family sharing produces duplicates on shared cards.
 
-Lumio: воркспейсы, роли, инвайты есть. Telegram только отдаёт отчёты, не принимает расходы. Нет «простого режима» для второго участника.
+Lumio: workspaces, roles, invites exist. Telegram only sends reports, it does not accept expenses. No “simple mode” for the second member.
 
-### 3.10 Доверие: тиры, реклама, UI-чехарда, прозрачность
+### 3.10 Trust: tiers, ads, UI churn, transparency
 
-- YNAB: реклама книги/мерча внутри оплаченного приложения, увольнения, T&C — крупнейшие треды года (683↑/307, 421↑, 406↑, 240↑, 221↑). [пример](https://www.reddit.com/r/ynab/comments/1tx8296/between_firing_half_their_marketing_staff_the_ad/)
-- Monarch Plus за $299: «withholding features for more money» (460↑/174), «upsell ad in the middle of transaction view» (362↑/68), «It should be Home and Business, not Core and Plus» (212↑). [1](https://www.reddit.com/r/MonarchMoney/comments/1sr0abo/withholding_features_for_more_money/), [2](https://www.reddit.com/r/MonarchMoney/comments/1sray6s/upsell_ad_in_the_middle_of_transaction_view/), [3](https://www.reddit.com/r/MonarchMoney/comments/1stkav9/it_shouldnt_be_core_and_plus_it_should_be_home/)
-- YNAB UI: «stop needlessly changing the UI», рутинное действие «Clear» спрятано за «Show more», просят отключить анимации. [205↑/128](https://www.reddit.com/r/ynab/comments/1uvq4ec/when_will_ynab_stop_needlessly_changing_the_ui/)
-- Что ценят: подробные release notes (194↑), публичный roadmap (182↑), активность команды в сообществе.
-- Copilot: год без заметных фич → отток.
+- YNAB: ads for a book/merch inside a paid app, layoffs, T&C — the biggest threads of the year (683↑/307, 421↑, 406↑, 240↑, 221↑). [example](https://www.reddit.com/r/ynab/comments/1tx8296/between_firing_half_their_marketing_staff_the_ad/)
+- Monarch Plus at $299: “withholding features for more money” (460↑/174), “upsell ad in the middle of transaction view” (362↑/68), “It should be Home and Business, not Core and Plus” (212↑). [1](https://www.reddit.com/r/MonarchMoney/comments/1sr0abo/withholding_features_for_more_money/), [2](https://www.reddit.com/r/MonarchMoney/comments/1sray6s/upsell_ad_in_the_middle_of_transaction_view/), [3](https://www.reddit.com/r/MonarchMoney/comments/1stkav9/it_shouldnt_be_core_and_plus_it_should_be_home/)
+- YNAB UI: “stop needlessly changing the UI”, the routine “Clear” action is hidden behind “Show more”, people ask to turn off animations. [205↑/128](https://www.reddit.com/r/ynab/comments/1uvq4ec/when_will_ynab_stop_needlessly_changing_the_ui/)
+- What people value: detailed release notes (194↑), a public roadmap (182↑), the team being active in the community.
+- Copilot: a year without noticeable features → churn.
 
-Для self-hosted OSS это преимущество по умолчанию, но его надо проговаривать: changelog в приложении, roadmap, принципы стабильности UI.
+For self-hosted OSS this is an advantage by default, but it has to be spelled out: an in-app changelog, a roadmap, UI stability principles.
 
-### 3.11 Приватность, local-first, ИИ с доступом к деньгам
+### 3.11 Privacy, local-first, AI with access to money
 
-- HN за год: волна «local-first», «E2E encrypted», «no cloud», «MCP server only», «no AI features, just an MCP server» финансовых приложений.
-- Monarch MCP + Claude: восторг (142↑/90, 107↑/81) и беспокойство («AI guessing numbers», «can't undo changes»), затем MCP поставлен на паузу (271↑/71). Copilot запустил MCP, появился неофициальный MCP. [1](https://www.reddit.com/r/MonarchMoney/comments/1u3yv9u/i_have_claude_connected_to_my_account/), [2](https://www.reddit.com/r/MonarchMoney/comments/1vsrcyg/mcp_update_still_paused/)
-- r/personalfinance: «budgeting app that does not sell data?». r/selfhosted жёстко отвергает «vibe-coded» финансовые приложения после ревью кода аутентификации (Monize, 204 комм.).
+- HN over the year: a wave of “local-first”, “E2E encrypted”, “no cloud”, “MCP server only”, “no AI features, just an MCP server” finance apps.
+- Monarch MCP + Claude: delight (142↑/90, 107↑/81) and worry (“AI guessing numbers”, “can't undo changes”), then MCP was paused (271↑/71). Copilot launched MCP, an unofficial MCP appeared. [1](https://www.reddit.com/r/MonarchMoney/comments/1u3yv9u/i_have_claude_connected_to_my_account/), [2](https://www.reddit.com/r/MonarchMoney/comments/1vsrcyg/mcp_update_still_paused/)
+- r/personalfinance: “budgeting app that does not sell data?”. r/selfhosted harshly rejects “vibe-coded” finance apps after reviewing authentication code (Monize, 204 comments).
 
-Lumio: MCP-сервер, локальная LLM в браузере, egress guard, шифрование секретов, экспорт/удаление аккаунта. Нужно: документированный MCP со scopes read/write, аудит действий ИИ с откатом, «ИИ не выдумывает цифры» как явное свойство, публичная страница security posture.
+Lumio: MCP server, local LLM in the browser, egress guard, secret encryption, account export/deletion. Needed: documented MCP with read/write scopes, an audit of AI actions with rollback, “AI does not make up numbers” as an explicit property, a public security posture page.
 
-### 3.12 Отчёты
+### 3.12 Reports
 
-- «Analytics are lacking… I'd appreciate Sankeys» (38↑), «Sankey diagram plz» (31↑), Actual Sankey feedback (11 +1). Monarch добавил treemap и cash flow home. Виджеты сравнения доходов (112↑). Фильтры «select all/none» (35↑). Исключение переводов и инвестиций из income vs expense.
+- “Analytics are lacking… I'd appreciate Sankeys” (38↑), “Sankey diagram plz” (31↑), Actual Sankey feedback (11 +1). Monarch added a treemap and cash flow home. Income comparison widgets (112↑). “Select all/none” filters (35↑). Excluding transfers and investments from income vs expense.
 
-Lumio: отчёты, spend-over-time, Sankey есть для целей (plan-vs-actual). Нет Sankey по кэшфлоу, treemap, сравнения периодов, тумблера «без переводов».
+Lumio: reports, spend-over-time, Sankey exists for goals (plan-vs-actual). Missing: cash flow Sankey, treemap, period comparison, a “without transfers” toggle.
 
-### 3.13 Малый бизнес и бухгалтерия
+### 3.13 Small business and bookkeeping
 
-- QuickBooks: рост цен на 30%/год, Desktop умирает, ищут альтернативы (Wave, Zoho, GnuCash). [40↑/73](https://www.reddit.com/r/smallbusiness/comments/1usxd7g/i_need_to_change_my_bookkeeping_software/)
-- Сверка банка 3 часа/мес → bank feeds + правила + матч к инвойсам/счетам. [19↑/32](https://www.reddit.com/r/Bookkeeping/comments/1rli6vj/reducing_bank_reconciliation_time_from_3_hours_to/)
-- «Revenue up, bank account empty» — AR aging, cash vs accrual, runway. [38↑/82](https://www.reddit.com/r/smallbusiness/comments/1sl6m0a/how_does_revenue_keep_going_up_but_my_bank/)
-- «Recurring vendors mess my cash flow», «how many subscriptions to run a business», двойные оплаты.
-- Пятничный админ занимает 3,5 часа вместо «часа»: сбор данных из CRM/инвойсов/банка.
+- QuickBooks: prices up 30%/year, Desktop is dying, people look for alternatives (Wave, Zoho, GnuCash). [40↑/73](https://www.reddit.com/r/smallbusiness/comments/1usxd7g/i_need_to_change_my_bookkeeping_software/)
+- Bank reconciliation 3 hours/month → bank feeds + rules + matching to invoices/bills. [19↑/32](https://www.reddit.com/r/Bookkeeping/comments/1rli6vj/reducing_bank_reconciliation_time_from_3_hours_to/)
+- “Revenue up, bank account empty” — AR aging, cash vs accrual, runway. [38↑/82](https://www.reddit.com/r/smallbusiness/comments/1sl6m0a/how_does_revenue_keep_going_up_but_my_bank/)
+- “Recurring vendors mess my cash flow”, “how many subscriptions to run a business”, double payments.
+- Friday admin takes 3.5 hours instead of “an hour”: collecting data from the CRM/invoices/bank.
 
-Lumio: инвойсы, payables/receivables, VAT, леджер. Нет экрана сверки (строка выписки ↔ инвойс/счёт), AR aging, runway, детекции дублей payables.
+Lumio: invoices, payables/receivables, VAT, ledger. Missing: a reconciliation screen (statement row ↔ invoice/bill), AR aging, runway, duplicate payables detection.
 
-### 3.14 Простота и мобильность
+### 3.14 Simplicity and mobile
 
-- «almost all budgeting apps are super complicated», «beginner free simple». Firefly: «painful to maintain», Actual: «fast, clean, intuitive». Actual на мобильном — только PWA, у Firefly нет официального приложения, Copilot без Android.
-- Ответ Monarch на тиры: разделить Home и Business.
+- “almost all budgeting apps are super complicated”, “beginner free simple”. Firefly: “painful to maintain”, Actual: “fast, clean, intuitive”. Actual on mobile is PWA only, Firefly has no official app, Copilot has no Android.
+- Monarch's answer on tiers: split Home and Business.
 
-Lumio: 16 пунктов навигации для всех, нет service worker/offline/push, `electron/` пуст.
+Lumio: 16 navigation items for everyone, no service worker/offline/push, `electron/` is empty.
 
-## 4. Куда идёт рынок (релизы 2026)
+## 4. Where the market is going (2026 releases)
 
-| Игрок | Что выпустил за год |
+| Player | What it shipped over the year |
 |---|---|
-| Monarch | AI Assistant с weekly recap, Contextual Insights, Goals 3.0 (гибкое фондирование, spend from goals, avalanche/snowball), Forecasting со сценариями, Receipt Scanner с line items и email forwarding, treemap/cash flow reports, equity compensation, выбор провайдера синка, MCP (beta → пауза), SOC 2 Type II, тир Plus $299 |
-| YNAB | Plan Reset, Card Mode, CSV-конвертер в file import, авто-категоризация «2 из 3», матч платежей по кредитке, Hide Amounts, редизайн редактора транзакций; параллельно — реклама внутри, рост цены |
-| Copilot | Web-приложение, Money Assistant (beta), MCP (beta), 2FA, split на web; жалобы на темп |
-| Actual | Age of Money/Payee Locations stable, провайдеры SimpleFIN/Enable Banking/Akahu/Pluggy, SSRF-защита синка, плагины фронтенда (feedback) |
-| Sure (форк Maybe) | SimpleFIN/Enable Banking/SnapTrade, запросы: rollover, курсы вручную, sub-accounts, несколько ledger на пользователя |
-| Indie/HN | local-first, E2E, MCP-only, «forecast instead of track», no-subscription |
+| Monarch | AI Assistant with weekly recap, Contextual Insights, Goals 3.0 (flexible funding, spend from goals, avalanche/snowball), Forecasting with scenarios, Receipt Scanner with line items and email forwarding, treemap/cash flow reports, equity compensation, choice of sync provider, MCP (beta → pause), SOC 2 Type II, Plus tier $299 |
+| YNAB | Plan Reset, Card Mode, CSV converter in file import, “2 of 3” auto-categorization, credit card payment matching, Hide Amounts, transaction editor redesign; in parallel — in-app ads, price increase |
+| Copilot | Web app, Money Assistant (beta), MCP (beta), 2FA, split on the web; complaints about the pace |
+| Actual | Age of Money/Payee Locations stable, SimpleFIN/Enable Banking/Akahu/Pluggy providers, SSRF protection for sync, frontend plugins (feedback) |
+| Sure (Maybe fork) | SimpleFIN/Enable Banking/SnapTrade, requests: rollover, manual exchange rates, sub-accounts, several ledgers per user |
+| Indie/HN | local-first, E2E, MCP-only, “forecast instead of track”, no-subscription |
 
-## 5. Карта «ожидание → Lumio → действие»
+## 5. Map “expectation → Lumio → action”
 
-| # | Ожидание | Lumio сейчас | Действие (фаза) |
+| # | Expectation | Lumio today | Action (phase) |
 |---|---|---|---|
-| 1 | Переводы между счетами не являются расходом | нет парного матча | Transfer pairing (F0) |
-| 2 | Правила первичны, ИИ выключаем, видно «почему» | есть компоненты, нет порядка/объяснения/выключателя | Categorization trust (F0) |
-| 3 | Оригинал мерчанта сохраняется | проверить `transaction.rawDescription`‑аналог | F0 |
-| 4 | Нет тихих дублей, правки не исчезают | дедуп есть | Регрессионные тесты + UI «почему дубликат» (F0) |
-| 5 | Changelog, roadmap, стабильный UI | нет in-app changelog | F0 (дёшево) |
-| 6 | Быстрая разборка очереди, bulk по payee, auto-approve | стадии есть, inbox нет | Review inbox (F1) |
-| 7 | Чек → транзакция → сплит по позициям | частично | Receipt match + auto-split (F1) |
-| 8 | Telegram-захват расходов/чеков | только отчёты | Telegram inbound (F1) |
-| 9 | Подписки: дельта цены, дубли, календарь, cost per use, тишина | `price_changed` есть | Subscriptions 2.0 (F1) |
-| 10 | Rollover, «refill up to», подкатегории в бюджете | нет | Budget mechanics (F1) |
-| 11 | Простой режим / Home vs Business | 16 разделов всем | Workspace profile (F1) |
-| 12 | Прогноз кэшфлоу 30/90/365, safe-to-spend, сценарии | commitments horizon | Forecast (F2) |
-| 13 | Инвестиции и пенсионные счета в net worth, диапазоны, ATH | только крипта | Investments v1 (F2) |
-| 14 | Sankey/treemap, сравнение периодов, «без переводов» | частично | Reports (F2) |
-| 15 | MCP со scopes, аудит ИИ, undo | MCP есть, scopes/аудит нет | MCP/AI trust (F2) |
-| 16 | Сверка банка, AR aging, runway, дубли payables | инвойсы/payables есть | SMB pack (F2) |
-| 17 | Опциональная синхронизация с банком | нет по дизайну | Provider plugin (F3, решение владельца) |
-| 18 | PWA offline + push, мобильный захват | нет SW | Mobile layer (F3) |
-| 19 | Мультивалюта: исходная валюта + база, курсы вручную | FX есть | Аудит, точечные фиксы (F3) |
-| 20 | Форматы OFX/QIF/CAMT.053/MT940 | нет | Import formats (F3) |
+| 1 | Transfers between accounts are not an expense | no pair matching | Transfer pairing (F0) |
+| 2 | Rules are primary, AI can be turned off, “why” is visible | components exist, no order/explanation/switch | Categorization trust (F0) |
+| 3 | The original merchant is kept | check for a `transaction.rawDescription` equivalent | F0 |
+| 4 | No silent duplicates, edits do not disappear | dedup exists | Regression tests + “why a duplicate” UI (F0) |
+| 5 | Changelog, roadmap, stable UI | no in-app changelog | F0 (cheap) |
+| 6 | Fast queue triage, bulk by payee, auto-approve | stages exist, no inbox | Review inbox (F1) |
+| 7 | Receipt → transaction → split by line items | partial | Receipt match + auto-split (F1) |
+| 8 | Telegram capture of expenses/receipts | reports only | Telegram inbound (F1) |
+| 9 | Subscriptions: price delta, duplicates, calendar, cost per use, quiet | `price_changed` exists | Subscriptions 2.0 (F1) |
+| 10 | Rollover, “refill up to”, subcategories in budgets | none | Budget mechanics (F1) |
+| 11 | Simple mode / Home vs Business | 16 sections for everyone | Workspace profile (F1) |
+| 12 | Cash flow forecast 30/90/365, safe-to-spend, scenarios | commitments horizon | Forecast (F2) |
+| 13 | Investments and retirement accounts in net worth, ranges, ATH | crypto only | Investments v1 (F2) |
+| 14 | Sankey/treemap, period comparison, “without transfers” | partial | Reports (F2) |
+| 15 | MCP with scopes, AI audit, undo | MCP exists, no scopes/audit | MCP/AI trust (F2) |
+| 16 | Bank reconciliation, AR aging, runway, duplicate payables | invoices/payables exist | SMB pack (F2) |
+| 17 | Optional bank sync | none by design | Provider plugin (F3, owner's decision) |
+| 18 | PWA offline + push, mobile capture | no SW | Mobile layer (F3) |
+| 19 | Multi-currency: original currency + base, manual rates | FX exists | Audit, targeted fixes (F3) |
+| 20 | OFX/QIF/CAMT.053/MT940 formats | none | Import formats (F3) |
 
-## 6. План по фазам
+## 6. Plan by phase
 
-Оценки: S ≤ 3 дня, M ≤ 2 недели, L > 2 недель. Каждый пункт: зачем (ссылка на раздел 3), что, где, как проверить. Домены с правилами в `.claude/rules/*` (security, database, idempotency, api-standards) обязательны для всех пунктов.
+Estimates: S ≤ 3 days, M ≤ 2 weeks, L > 2 weeks. Each item: why (reference to section 3), what, where, how to verify. Domains with rules in `.claude/rules/*` (security, database, idempotency, api-standards) are mandatory for all items.
 
-### Фаза 0. Доверие к данным (3–4 недели)
+### Phase 0. Trust in the data (3–4 weeks)
 
-**0.1 Сопоставление переводов между счетами (M).** Боль 3.3.
-Что: сервис, который по workspace ищет пары транзакций противоположного знака с равной суммой (для разных валют — по курсу дня ± 2%) в окне ±3 дня на разных счетах/выписках и помечает их `transferPairId`; тип → `transfer`; исключение из расходов/доходов во всех агрегатах (dashboard, reports, budgets, insights); ручное «связать/развязать» в UI транзакции; плата за перевод (разница сумм) — отдельная строка категории «Fees» (Firefly-кейс).
-Где: `backend/src/modules/transactions/services/` (новый `transfer-pairing.service.ts`), миграция колонки, фильтры в `dashboard.service.ts`, `reports`, `budgets`, `insights`; UI в `frontend/app/(main)/statements/transactions`.
-Проверка: unit на пары (одинаковая валюта, FX, окно дат, отказ при трёх кандидатах), e2e: две выписки с переводом → спенд не растёт; отчёт income vs expense не меняется от перевода на брокерский счёт.
+**0.1 Matching transfers between accounts (M).** Pain 3.3.
+What: a service that, per workspace, looks for pairs of transactions of opposite sign with equal amounts (for different currencies — at the day's rate ± 2%) within a ±3 day window on different accounts/statements and marks them with `transferPairId`; type → `transfer`; exclusion from expense/income in all aggregates (dashboard, reports, budgets, insights); manual “link/unlink” in the transaction UI; the transfer fee (difference in amounts) is a separate row in the “Fees” category (the Firefly case).
+Where: `backend/src/modules/transactions/services/` (new `transfer-pairing.service.ts`), column migration, filters in `dashboard.service.ts`, `reports`, `budgets`, `insights`; UI in `frontend/app/(main)/statements/transactions`.
+Verification: unit on pairs (same currency, FX, date window, refusal when there are three candidates), e2e: two statements with a transfer → spend does not grow; the income vs expense report is unchanged by a transfer to a brokerage account.
 
-**0.2 Связка «расход ↔ возмещение» (S).** Боль 3.3.
-Что: `reimbursementOfId` на транзакции, в отчётах показывать нетто; UI «отметить как возврат за…».
-Проверка: unit + e2e на нетто в spend-over-time.
+**0.2 “Expense ↔ reimbursement” link (S).** Pain 3.3.
+What: `reimbursementOfId` on the transaction, show net in reports; UI “mark as a refund for…”.
+Verification: unit + e2e on net in spend-over-time.
 
-**0.3 Прозрачная категоризация (M).** Боль 3.2.
-Что: (а) фиксированный порядок: ручная категория > правило > обучение по мерчанту > ИИ, порядок показан в настройках; (б) на транзакции поле `categorySource` + «почему» (какое правило/какой прецедент); (в) переключатели на уровне workspace: «ИИ-категоризация», «ИИ-переименование мерчанта», «обучение»; (г) обучение по мерчанту принимает новую категорию только при 2 из 3 последних подтверждений (правило YNAB); (д) `rawDescription` всегда сохраняется и показывается по hover; (е) массовая переклассификация — закрыть TODO в `classification.service.ts:658` с идемпотентностью и аудитом.
-Где: `backend/src/modules/classification/`, `entities/category-learning.entity.ts`, `entities/transaction.entity.ts`, настройки workspace.
-Проверка: unit: разовое исключение не меняет дефолт; правило побеждает ИИ; выключенный ИИ не вызывается (мок клиента). UI-тест: «почему» отображается.
+**0.3 Transparent categorization (M).** Pain 3.2.
+What: (a) a fixed order: manual category > rule > per-merchant learning > AI, the order is shown in settings; (b) on a transaction, a `categorySource` field + “why” (which rule/which precedent); (c) workspace-level switches: “AI categorization”, “AI merchant renaming”, “learning”; (d) per-merchant learning accepts a new category only with 2 of the last 3 confirmations (YNAB's rule); (e) `rawDescription` is always kept and shown on hover; (f) bulk reclassification — close the TODO in `classification.service.ts:658` with idempotency and audit.
+Where: `backend/src/modules/classification/`, `entities/category-learning.entity.ts`, `entities/transaction.entity.ts`, workspace settings.
+Verification: unit: a one-off exception does not change the default; a rule beats AI; disabled AI is not called (client mock). UI test: “why” is displayed.
 
-**0.4 Регрессии дублей (S).** Боль 3.3.
-Что: golden-кейсы: Amazon split-shipment (3 списания на один заказ не схлопываются), повторная загрузка той же выписки (схлопываются), одинаковые суммы в один день на разных картах (не схлопываются). В UI дубликатов показывать причину (fingerprint/cross-statement/confidence).
-Где: `backend/src/modules/parsing/services/intelligent-deduplication.service.ts`, `transactions/services/cross-statement-deduplication.service.ts`, `frontend/app/transactions/duplicates/`.
+**0.4 Duplicate regressions (S).** Pain 3.3.
+What: golden cases: Amazon split shipment (3 charges for one order are not collapsed), re-uploading the same statement (collapsed), equal amounts on one day on different cards (not collapsed). In the duplicates UI show the reason (fingerprint/cross-statement/confidence).
+Where: `backend/src/modules/parsing/services/intelligent-deduplication.service.ts`, `transactions/services/cross-statement-deduplication.service.ts`, `frontend/app/transactions/duplicates/`.
 
-**0.5 Changelog и принципы (S).** Боль 3.10.
-Что: `CHANGELOG.md` + страница «Что нового» в приложении (markdown из репо), публичный roadmap как `docs/ROADMAP.md`; документ «UI stability principles»: рутинные действия не прячутся за дополнительный тап, есть «reduce motion/density» настройка, никаких upsell-блоков.
-Где: `website/`, `frontend/app/settings`.
+**0.5 Changelog and principles (S).** Pain 3.10.
+What: `CHANGELOG.md` + a “What's new” page in the app (markdown from the repo), a public roadmap as `docs/ROADMAP.md`; a “UI stability principles” document: routine actions are not hidden behind an extra tap, there is a “reduce motion/density” setting, no upsell blocks.
+Where: `website/`, `frontend/app/settings`.
 
-### Фаза 1. Меньше ручной работы (6–8 недель)
+### Phase 1. Less manual work (6–8 weeks)
 
-**1.1 Review inbox (L).** Боль 3.4.
-Что: единая очередь «Needs review» (транзакции без категории/с низкой уверенностью, чеки без суммы, подозрения на дубли, предложенные подписки), клавиатурная разборка (j/k, цифры для категорий, Enter approve), на мобильном — карточки со свайпом (аналог Card Mode), bulk по payee («все 7-Eleven → Fast food»), «режим отпуска» (всё за даты X–Y → категория), auto-approve при `categorySource ∈ {rule, manual-learning≥N}` и уверенность ≥ порога, еженедельный дайджест «N ждут разбора» (уже есть digest-инфраструктура).
-Где: новая страница `frontend/app/(main)/review`, бэкенд `statements/stage` + новый endpoint списка очереди, `notifications` digest.
-Проверка: e2e: 20 транзакций разбираются с клавиатуры без мыши; дайджест содержит счётчик.
+**1.1 Review inbox (L).** Pain 3.4.
+What: a single “Needs review” queue (transactions without a category/with low confidence, receipts without an amount, suspected duplicates, suggested subscriptions), keyboard triage (j/k, digits for categories, Enter to approve), on mobile — swipe cards (a Card Mode analogue), bulk by payee (“all 7-Eleven → Fast food”), “vacation mode” (everything for dates X–Y → category), auto-approve when `categorySource ∈ {rule, manual-learning≥N}` and confidence ≥ threshold, a weekly “N waiting for review” digest (digest infrastructure already exists).
+Where: new page `frontend/app/(main)/review`, backend `statements/stage` + a new queue list endpoint, `notifications` digest.
+Verification: e2e: 20 transactions are triaged from the keyboard without a mouse; the digest contains the counter.
 
-**1.2 Чек → транзакция → сплит (M).** Боль 3.5.
-Что: автоматический матч чека к транзакции (сумма ± 1%, дата ± 3 дня, мерчант по нормализованному имени), при наличии позиций — предложение split по категориям позиций одним кликом; матч нескольких списаний Amazon к одному заказу из письма; парсинг HTML-тела письма как чека (не только вложений) в Gmail/IMAP.
-Где: `modules/receipts/services/receipt-processor.service.ts`, `receipt-category.service.ts`, `transactions/dto/split-transaction.dto.ts`, `modules/gmail`, `open-protocol-integrations` (IMAP).
-Проверка: golden-тесты на 5 форматах писем; e2e «чек Target с 3 категориями → 3 сплита».
+**1.2 Receipt → transaction → split (M).** Pain 3.5.
+What: automatic matching of a receipt to a transaction (amount ± 1%, date ± 3 days, merchant by normalised name); when there are line items — a suggestion to split by line-item categories in one click; matching several Amazon charges to one order from an email; parsing the HTML body of an email as a receipt (not only attachments) in Gmail/IMAP.
+Where: `modules/receipts/services/receipt-processor.service.ts`, `receipt-category.service.ts`, `transactions/dto/split-transaction.dto.ts`, `modules/gmail`, `open-protocol-integrations` (IMAP).
+Verification: golden tests on 5 email formats; e2e “Target receipt with 3 categories → 3 splits”.
 
-**1.3 Telegram inbound (M).** Боль 3.9.
-Что: бот принимает фото чека, PDF, текст «кофе 4.50» и пересланный скриншот; создаёт receipt/manual expense в Needs review с привязкой к пользователю workspace; ответ с распознанной суммой и кнопками «ок/категория/удалить». Это же даёт «простой режим» для партнёра.
-Где: `backend/src/modules/telegram/` (сейчас только команды отчётов), переиспользовать `receipts` pipeline и `data-entry`.
-Проверка: интеграционный тест с моком Telegram API; идемпотентность по `message_id`.
+**1.3 Telegram inbound (M).** Pain 3.9.
+What: the bot accepts a receipt photo, a PDF, the text “coffee 4.50” and a forwarded screenshot; creates a receipt/manual expense in Needs review bound to the workspace user; replies with the recognised amount and “ok/category/delete” buttons. This also gives the partner a “simple mode”.
+Where: `backend/src/modules/telegram/` (currently only report commands), reuse the `receipts` pipeline and `data-entry`.
+Verification: integration test with a Telegram API mock; idempotency by `message_id`.
 
-**1.4 Subscriptions 2.0 (M).** Боль 3.6.
-Что: уведомление о смене цены с дельтой и годовым эффектом; детекция дублей (один вендор, два источника оплаты / два члена workspace); «стоимость за использование» (ручной счётчик использований или привязка к тегу); календарь предстоящих списаний (месяц/неделя) с payables и инвойсами; тумблер «не предлагать recurring»; рекомендация sinking fund: годовой счёт → ежемесячное накопление в бюджете.
-Где: `modules/subscriptions`, `notifications`, новая страница календаря (или вкладка в `subscriptions`).
+**1.4 Subscriptions 2.0 (M).** Pain 3.6.
+What: price change notification with the delta and annual effect; duplicate detection (one vendor, two payment sources / two workspace members); “cost per use” (a manual use counter or a link to a tag); a calendar of upcoming charges (month/week) with payables and invoices; a “don't suggest recurring” toggle; a sinking fund recommendation: annual bill → monthly saving in the budget.
+Where: `modules/subscriptions`, `notifications`, a new calendar page (or a tab in `subscriptions`).
 
-**1.5 Механика бюджета (M).** Боль 3.7.
-Что: опция rollover (перенос недоиспользованного/перерасхода) per budget; тип цели «refill up to Y по X в период»; бюджет на родительскую категорию агрегирует детей (`category.parentId` уже есть); предупреждение «операция уведёт счёт в минус» при ручном вводе.
-Где: `entities/budget.entity.ts`, `modules/budgets`, `modules/goals/goal-plan.service.ts`.
-Проверка: unit на rollover по месяцам, на refill-цель после траты.
+**1.5 Budget mechanics (M).** Pain 3.7.
+What: a rollover option (carry over underspend/overspend) per budget; a goal type “refill up to Y by X per period”; a budget on a parent category aggregates its children (`category.parentId` already exists); a warning “this operation will take the account negative” on manual entry.
+Where: `entities/budget.entity.ts`, `modules/budgets`, `modules/goals/goal-plan.service.ts`.
+Verification: unit on rollover by month, on a refill goal after spending.
 
-**1.6 Профиль workspace: Home / Business (M).** Боль 3.14, 3.10.
-Что: при создании workspace выбирается профиль; Home скрывает invoices, payables, ledger, tax, custom tables, roi; Business показывает всё; переключение в настройках без потери данных; в онбординге для Home — 5 экранов максимум.
-Где: `frontend/app/components/navigation/helpers/navigation-config.ts` (уже есть флаг `experimental`), `entities/workspace.entity.ts`.
+**1.6 Workspace profile: Home / Business (M).** Pain 3.14, 3.10.
+What: a profile is chosen when creating a workspace; Home hides invoices, payables, ledger, tax, custom tables, roi; Business shows everything; switching in settings without data loss; 5 screens at most in onboarding for Home.
+Where: `frontend/app/components/navigation/helpers/navigation-config.ts` (there is already an `experimental` flag), `entities/workspace.entity.ts`.
 
-### Фаза 2. Планирование вперёд (8–10 недель)
+### Phase 2. Forward planning (8–10 weeks)
 
-**2.1 Прогноз кэшфлоу (L).** Боль 3.8.
-Что: проекция баланса на 30/90/365 дней из подписок, payables/receivables, инвойсов, целей, бюджетов и средних по категориям; «safe to spend до зарплаты»; сценарии («если уберу X», «если доход −20%»); минимум-баланс и дата кассового разрыва; для бизнеса — runway.
-Где: новый модуль `forecast` (чистая функция над данными, чтобы тестировать без БД), виджет на dashboard, страница в `budgets` или отдельная.
-Проверка: unit на детерминированные сценарии; snapshot-тесты.
+**2.1 Cash flow forecast (L).** Pain 3.8.
+What: a balance projection for 30/90/365 days from subscriptions, payables/receivables, invoices, goals, budgets and category averages; “safe to spend until payday”; scenarios (“if I remove X”, “if income drops 20%”); minimum balance and the date of the cash gap; for business — runway.
+Where: a new `forecast` module (a pure function over data, so it can be tested without a DB), a dashboard widget, a page in `budgets` or a separate one.
+Verification: unit on deterministic scenarios; snapshot tests.
 
-**2.2 Investments v1 (L).** Боль 3.8.
-Что: счета типа investment/retirement с ручными позициями (тикер, количество, цена) и ручными/импортированными оценками; цены из бесплатного источника с кэшем и egress guard; взносы на такие счета = переводы; net worth: диапазоны 1M/3M/6M/1Y/3Y/5Y/All, ATH с датой, разбивка по классам активов. Без брокерских API.
-Где: `modules/balance`, `modules/net-worth`, расширение `balance-account.entity.ts`.
+**2.2 Investments v1 (L).** Pain 3.8.
+What: investment/retirement accounts with manual positions (ticker, quantity, price) and manual/imported valuations; prices from a free source with a cache and egress guard; contributions to such accounts = transfers; net worth: ranges 1M/3M/6M/1Y/3Y/5Y/All, ATH with date, breakdown by asset class. No brokerage APIs.
+Where: `modules/balance`, `modules/net-worth`, extension of `balance-account.entity.ts`.
 
-**2.3 Отчёты (M).** Боль 3.12.
-Что: Sankey кэшфлоу (доход → категории → подкатегории), treemap, сравнение периодов, тумблер «исключить переводы и инвестиции», фильтры select all/none, экспорт.
-Где: `modules/reports`, `frontend/app/(main)/reports`; переиспользовать Sankey из goals.
+**2.3 Reports (M).** Pain 3.12.
+What: cash flow Sankey (income → categories → subcategories), treemap, period comparison, an “exclude transfers and investments” toggle, select all/none filters, export.
+Where: `modules/reports`, `frontend/app/(main)/reports`; reuse the Sankey from goals.
 
-**2.4 MCP и ИИ как доверенный агент (M).** Боль 3.11.
-Что: API-ключи и MCP со scopes (`read:transactions`, `write:categories`, ...), каждое действие ИИ/MCP — событие аудита с откатом (`modules/audit/rollback` уже есть), документация MCP на сайте с примерами Claude Code/Desktop, страница security posture (threat model, что шифруется, что уходит наружу, как отключить ИИ целиком). Принцип в чате: цифры только из tool-результатов, никаких оценок «на глаз».
-Где: `modules/api-keys`, `mcp-server/`, `modules/audit`, `website/`.
+**2.4 MCP and AI as a trusted agent (M).** Pain 3.11.
+What: API keys and MCP with scopes (`read:transactions`, `write:categories`, ...), every AI/MCP action is an audit event with rollback (`modules/audit/rollback` already exists), MCP documentation on the site with Claude Code/Desktop examples, a security posture page (threat model, what is encrypted, what leaves the server, how to disable AI entirely). A principle in chat: numbers only from tool results, no eyeballed estimates.
+Where: `modules/api-keys`, `mcp-server/`, `modules/audit`, `website/`.
 
-**2.5 SMB pack (L).** Боль 3.13.
-Что: экран сверки: строки выписки ↔ инвойсы/payables с авто-матчем по сумме/дате/контрагенту и ручным подтверждением; AR/AP aging (0–30/31–60/61–90/90+); напоминания должникам по инвойсам (dunning) с шаблонами; детекция дублей payables (один контрагент, сумма, ±7 дней); отчёт «бизнес-подписки» по вендорам.
-Где: `modules/invoices`, `modules/payables`, `modules/ledger`, новая страница `statements/reconcile`.
+**2.5 SMB pack (L).** Pain 3.13.
+What: a reconciliation screen: statement rows ↔ invoices/payables with auto-match by amount/date/counterparty and manual confirmation; AR/AP aging (0–30/31–60/61–90/90+); reminders to invoice debtors (dunning) with templates; duplicate payables detection (same counterparty, amount, ±7 days); a “business subscriptions” report by vendor.
+Where: `modules/invoices`, `modules/payables`, `modules/ledger`, new page `statements/reconcile`.
 
-### Фаза 3. По решению владельца
+### Phase 3. By the owner's decision
 
-**3.1 Опциональная синхронизация с банком через провайдер пользователя (L).** Боль 3.1.
-Это противоречит текущему README. Предлагаемая формулировка: «Lumio не держит собственную интеграцию с банками; вы можете подключить свой аккаунт провайдера». Интерфейс `BankSyncProvider` с первой реализацией SimpleFIN (открытый протокол, $15/год, Северная Америка, уже стандарт для Actual/Sure) и второй Enable Banking (EU/UK, бесплатный restricted production на свои счета, ключи пользователя). Импорт идёт через существующий `import` pipeline как «виртуальная выписка», значит дедуп/правила/стадии переиспользуются. Выбор провайдера на уровне счёта (как в Monarch). Обязательно: SSRF-защита (Actual получил такой баг), ключи в encrypted settings, отключаемость.
-Где: новый `modules/bank-sync`, `modules/import`.
+**3.1 Optional bank sync through the user's provider (L).** Pain 3.1.
+This contradicts the current README. Proposed wording: “Lumio does not run its own bank integration; you can connect your own provider account”. A `BankSyncProvider` interface with a first implementation SimpleFIN (open protocol, $15/year, North America, already the standard for Actual/Sure) and a second one Enable Banking (EU/UK, free restricted production for your own accounts, the user's keys). Import goes through the existing `import` pipeline as a “virtual statement”, so dedup/rules/stages are reused. The provider is chosen at account level (as in Monarch). Mandatory: SSRF protection (Actual had such a bug), keys in encrypted settings, the ability to turn it off.
+Where: new `modules/bank-sync`, `modules/import`.
 
-**3.2 Мобильный слой (M).** Боль 3.14.
-Что: service worker с кэшем app shell и офлайн-очередью для ручного расхода и фото чека (синхронизация при появлении сети); Web Push для алертов бюджета, price change, «N ждут разбора»; ярлык «добавить расход» на домашнем экране. Нативная обёртка (Capacitor) — только если PWA не хватит.
-Где: `frontend/app/manifest.ts` (там же комментарий «add a worker only once there is a real offline story»), `modules/notifications` (новый канал `push`).
+**3.2 Mobile layer (M).** Pain 3.14.
+What: a service worker with an app shell cache and an offline queue for manual expenses and receipt photos (synced when the network appears); Web Push for budget alerts, price change, “N waiting for review”; an “add expense” home screen shortcut. A native wrapper (Capacitor) — only if the PWA is not enough.
+Where: `frontend/app/manifest.ts` (there is a comment there: “add a worker only once there is a real offline story”), `modules/notifications` (a new `push` channel).
 
-**3.3 Форматы импорта (M).** Боль 3.1 (для тех, кто без синка).
-Что: парсеры OFX/QFX, QIF, CAMT.053, MT940; пресеты CSV для 20 популярных банков EU/UK/US с автоопределением по заголовкам; «переслать выписку на адрес import@…» через IMAP.
-Где: `modules/parsing/parsers/`.
+**3.3 Import formats (M).** Pain 3.1 (for those without sync).
+What: OFX/QFX, QIF, CAMT.053, MT940 parsers; CSV presets for 20 popular EU/UK/US banks with auto-detection by headers; “forward a statement to an import@… address” via IMAP.
+Where: `modules/parsing/parsers/`.
 
-**3.4 Мультивалюта (S).** 
-Аудит: исходная сумма/валюта хранится на транзакции и видна в UI; базовая валюта workspace для роллапов; ручная правка курса; отсутствие курса не конвертирует по 1.0 молча (баг Sure). Точечные фиксы.
+**3.4 Multi-currency (S).** 
+Audit: the original amount/currency is stored on the transaction and visible in the UI; the workspace base currency for roll-ups; manual rate correction; a missing rate does not silently convert at 1.0 (a Sure bug). Targeted fixes.
 
-## 7. Чего не делать (анти-паттерны из жалоб)
+## 7. What not to do (anti-patterns from the complaints)
 
-- Не включать ИИ-переименование мерчантов по умолчанию и не терять исходную строку.
-- Не делать recurring/insight-подсказки, которые нельзя выключить.
-- Не прятать рутинные действия (approve, clear, категория) за дополнительный тап ради «чистоты».
-- Не менять расположение базовых элементов без release notes и периода «старый вид».
-- Не вводить тиры «фичи за дополнительную плату» и любые upsell-блоки внутри рабочих экранов.
-- Не считать переводы/инвестиции расходом ни в одном отчёте «по умолчанию».
-- Не давать ИИ писать в данные без аудита и отката.
+- Do not enable AI merchant renaming by default and do not lose the original string.
+- Do not make recurring/insight suggestions that cannot be turned off.
+- Do not hide routine actions (approve, clear, category) behind an extra tap for the sake of “cleanliness”.
+- Do not change the placement of basic elements without release notes and an “old view” period.
+- Do not introduce “features for an extra fee” tiers or any upsell blocks inside working screens.
+- Do not count transfers/investments as expenses in any report “by default”.
+- Do not let AI write to the data without audit and rollback.
 
-## 8. Открытые вопросы для владельца
+## 8. Open questions for the owner
 
-1. Позиционирование: остаёмся «файлы и чеки» или допускаем опциональный bank sync через провайдер пользователя (фаза 3.1)? От этого зависит приоритет 3.3.
-2. Целевой сегмент фазы 1: Home-профиль (пары, self-hosted энтузиасты) или Business (фрилансеры/микробизнес)? План сделан так, что фаза 0–1 полезны обоим, фаза 2.5 — только бизнесу.
-3. Регионы: сейчас нативные парсеры KZ/IL. Если цель EU/UK, формат-пак (3.3) и Enable Banking важнее SimpleFIN.
-4. Инвестиции: достаточно ли ручных позиций + цен (2.2), или нужна брокерская интеграция (не рекомендую до фазы 3).
+1. Positioning: do we stay “files and receipts” or allow optional bank sync through the user's provider (phase 3.1)? The priority of 3.3 depends on this.
+2. Target segment of phase 1: the Home profile (couples, self-hosted enthusiasts) or Business (freelancers/micro-business)? The plan is built so that phases 0–1 are useful to both, phase 2.5 only to business.
+3. Regions: the native parsers are currently KZ/IL. If the target is EU/UK, the format pack (3.3) and Enable Banking matter more than SimpleFIN.
+4. Investments: are manual positions + prices enough (2.2), or is a brokerage integration needed (I do not recommend it before phase 3)?
 
-## 9. Источники
+## 9. Sources
 
-Reddit (через архив Arctic Shift, ссылки на оригиналы в тексте), GitHub issues: [actualbudget/actual](https://github.com/actualbudget/actual/issues), [firefly-iii/firefly-iii](https://github.com/firefly-iii/firefly-iii/issues), [we-promise/sure](https://github.com/we-promise/sure/issues). Hacker News: [Ask HN: What frustrates you most about personal finance apps?](https://news.ycombinator.com/item?id=46566663), [Trackm thread о провайдерах](https://news.ycombinator.com/item?id=47406569), [Cadence Money: no AI, just MCP](https://news.ycombinator.com/item?id=49097110). Релизы: [Monarch Winter Release](https://www.monarch.com/blog/winter-release), [Monarch release notes 2026](https://releasebot.io/updates/monarch), [YNAB What's New](https://www.ynab.com/whats-new), [Actual 26.8.0](https://actualbudget.org/blog/release-26.8.0/). Обзоры и отзывы: [Trustpilot Monarch](https://www.trustpilot.com/review/www.monarchmoney.com), [Budget apps Reddit recommends 2026](https://getfinny.app/blog/best-budget-apps-reddit-recommends-2026), [Best budgeting apps Europe 2026](https://getfinny.app/blog/best-budgeting-apps-europe-2026), [Free & indie open banking APIs 2026](https://www.openbankingtracker.com/guides/free-open-banking-apis), [GoCardless alternatives when signups are disabled](https://dev.to/johnfrandsen/gocardless-bank-account-data-alternatives-what-to-use-when-signups-are-disabled-326d), [Copilot review 2026](https://pocketclear.app/blog/copilot-money-review-2026.html), [Firefly III review](https://www.expensesorted.com/blog/147_firefly_iii).
+Reddit (via the Arctic Shift archive, links to the originals are in the text), GitHub issues: [actualbudget/actual](https://github.com/actualbudget/actual/issues), [firefly-iii/firefly-iii](https://github.com/firefly-iii/firefly-iii/issues), [we-promise/sure](https://github.com/we-promise/sure/issues). Hacker News: [Ask HN: What frustrates you most about personal finance apps?](https://news.ycombinator.com/item?id=46566663), [Trackm thread about providers](https://news.ycombinator.com/item?id=47406569), [Cadence Money: no AI, just MCP](https://news.ycombinator.com/item?id=49097110). Releases: [Monarch Winter Release](https://www.monarch.com/blog/winter-release), [Monarch release notes 2026](https://releasebot.io/updates/monarch), [YNAB What's New](https://www.ynab.com/whats-new), [Actual 26.8.0](https://actualbudget.org/blog/release-26.8.0/). Reviews and feedback: [Trustpilot Monarch](https://www.trustpilot.com/review/www.monarchmoney.com), [Budget apps Reddit recommends 2026](https://getfinny.app/blog/best-budget-apps-reddit-recommends-2026), [Best budgeting apps Europe 2026](https://getfinny.app/blog/best-budgeting-apps-europe-2026), [Free & indie open banking APIs 2026](https://www.openbankingtracker.com/guides/free-open-banking-apis), [GoCardless alternatives when signups are disabled](https://dev.to/johnfrandsen/gocardless-bank-account-data-alternatives-what-to-use-when-signups-are-disabled-326d), [Copilot review 2026](https://pocketclear.app/blog/copilot-money-review-2026.html), [Firefly III review](https://www.expensesorted.com/blog/147_firefly_iii).

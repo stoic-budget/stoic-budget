@@ -1,11 +1,11 @@
 # Policy-as-Code (OPA/Rego)
 
-Этот каталог содержит политики OPA/Rego, которые исполняются в CI через `conftest`.
+This directory holds the OPA/Rego policies that CI runs with `conftest`.
 
-Локальный запуск (пример):
+Running them locally (example):
 
 ```bash
-# Compose-файлы
+# Compose files
 docker run --rm -v "$PWD":/project -w /project openpolicyagent/conftest:v0.56.0 \
   test -p infra/policy/docker-compose docker-compose.yml docker-compose.dev.yml
 
@@ -14,5 +14,5 @@ docker run --rm -v "$PWD":/project -w /project openpolicyagent/conftest:v0.56.0 
   test -p infra/policy/github-actions .github/workflows/*.yml
 ```
 
-Обе проверки запускаются и в CI, и в CD.
+Both checks run in CI and in CD.
 

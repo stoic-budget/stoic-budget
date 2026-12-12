@@ -1,112 +1,112 @@
-Ниже план реализации Dashboard как первого экрана. Я пишу так, чтобы ты мог сразу раздать таски себе или разработчику.
+Below is the implementation plan for the Dashboard as the first screen. I am writing it so that you can hand out tasks to yourself or a developer right away.
 
-0) Цель и правило Dashboard
+0) Dashboard goal and rule
 
-Цель: за 10 секунд ответить пользователю:
-	•	что происходит
-	•	что требует действий
-	•	куда проваливаемся кликом
+Goal: answer the user within 10 seconds:
+	•	what is happening
+	•	what requires action
+	•	where a click takes us
 
-Правило: каждая карточка и блок ведёт в конкретный экран с фильтром.
+Rule: every card and block leads to a specific screen with a filter.
 
 ⸻
 
-1) Определить “источники правды” (данные)
+1) Define the “sources of truth” (data)
 
-Сейчас у тебя есть сущности типа:
-	•	Statements (выписки/PDF)
-	•	Receipts (чеки из Gmail + pdf/attachments)
-	•	Operations/Transactions (строки операций)
+You currently have entities such as:
+	•	Statements (statements/PDF)
+	•	Receipts (receipts from Gmail + pdf/attachments)
+	•	Operations/Transactions (operation rows)
 	•	Work queue statuses (Submit / Approve / Pay)
 	•	Categories / Merchants / Counterparties
 	•	Tables (export tables)
-	•	Payments (если делаешь Pay как отдельную сущность)
+	•	Payments (if you make Pay a separate entity)
 
-Нужно утвердить: какие KPI считаются по “transactions”, а какие по “documents”.
+Need to settle: which KPIs are calculated from “transactions” and which from “documents”.
 
 ⸻
 
-2) Состав Dashboard: блоки и метрики
+2) Dashboard composition: blocks and metrics
 
-A) Верхний ряд: Summary cards (4–6 штук)
+A) Top row: Summary cards (4–6 of them)
 
-Минимальный набор:
-	1.	Total expense (за период)
-	2.	Total income (за период)
+Minimum set:
+	1.	Total expense (for the period)
+	2.	Total income (for the period)
 	3.	Net flow (income - expense)
 	4.	Transactions count
 	5.	Unapproved cash count
-	6.	Pay: pending / overdue count (если Pay включен)
+	6.	Pay: pending / overdue count (if Pay is enabled)
 
-Период: переключатель 7d / 30d / 90d (как в Reports).
+Period: 7d / 30d / 90d switch (as in Reports).
 
-Клики:
-	•	Expense → Spend over time с фильтром type=Expense + период
+Clicks:
+	•	Expense → Spend over time filtered by type=Expense + period
 	•	Unapproved cash → Unapproved cash
 	•	Pay pending → Pay (status=pending)
 	•	Overdue → Pay (status=overdue)
 
 ⸻
 
-B) Action required (самый важный блок)
+B) Action required (the most important block)
 
-Список “что сделать”, максимум 5 строк:
-	•	N statements need review (есть parsing warnings / flagged rows)
+A “what to do” list, 5 rows at most:
+	•	N statements need review (there are parsing warnings / flagged rows)
 	•	N receipts missing category
-	•	N duplicates found (если есть логика дублей)
+	•	N duplicates found (if duplicate logic exists)
 	•	N unapproved cash items
 	•	N pay items overdue / due soon
 
-Каждая строка = ссылка на экран с готовым фильтром.
+Each row = a link to a screen with a ready-made filter.
 
 ⸻
 
-C) Cash flow график
+C) Cash flow chart
 
-Простой график по дням/неделям:
+A simple chart by day/week:
 	•	income line
 	•	expense line
-Опционально: stacked bars по категориям, но позже.
+Optional: stacked bars by category, but later.
 
-Клик по точке/бару → список операций в этот день с фильтром.
-
-⸻
-
-D) Top blocks (2 колонки)
-	1.	Top spenders (top 5) за период
-	2.	Top categories (top 5) за период
-
-Каждый элемент кликабельный → Statements/Operations список с фильтром merchant/category.
+Click on a point/bar → list of that day's operations with a filter.
 
 ⸻
 
-E) Recent activity (лента)
+D) Top blocks (2 columns)
+	1.	Top spenders (top 5) for the period
+	2.	Top categories (top 5) for the period
 
-Последние 10 событий:
+Every item is clickable → Statements/Operations list filtered by merchant/category.
+
+⸻
+
+E) Recent activity (feed)
+
+Last 10 events:
 	•	uploaded statement
 	•	parsed completed
 	•	export table created
 	•	category changed
 	•	payment created/paid
 
-Это можно брать из audit log, но в “человеческом” виде.
+This can be taken from the audit log, but in a “human” form.
 
 ⸻
 
-3) Логика периодов и таймзоны
-	•	Везде единая таймзона: workspace timezone (или user).
-	•	Период считаем по transaction date, не upload date (кроме блока “uploads trend”).
+3) Period and time zone logic
+	•	One time zone everywhere: workspace timezone (or user).
+	•	The period is based on transaction date, not upload date (except for the “uploads trend” block).
 
 ⸻
 
-4) Backend: 1 агрегирующий endpoint
+4) Backend: 1 aggregating endpoint
 
-Сделай один endpoint, который отдаёт всё для Dashboard за выбранный период.
+Build one endpoint that returns everything the Dashboard needs for the selected period.
 
-Пример:
+Example:
 GET /api/dashboard?workspaceId=...&range=30d
 
-Ответ:
+Response:
 	•	summary: totals, counts
 	•	actions: array {type, count, linkParams}
 	•	timeseries: [{date, income, expense}]
@@ -114,14 +114,14 @@ GET /api/dashboard?workspaceId=...&range=30d
 	•	topCategories: [{id, name, amount}]
 	•	recentActivity: [{type, title, ts, meta}]
 
-Плюс: кеширование на 30–60 секунд или по key (workspace + range).
+Plus: caching for 30–60 seconds or by key (workspace + range).
 
 ⸻
 
-5) SQL/вычисления (что посчитать)
+5) SQL/calculations (what to compute)
 
 Summary
-	•	sum(expense), sum(income) по transactions
+	•	sum(expense), sum(income) over transactions
 	•	count(transactions)
 	•	count(unapproved_cash)
 	•	count(payments pending/overdue)
@@ -129,14 +129,14 @@ Summary
 Actions
 	•	statements_with_warnings: count(statement where parsingWarnings>0 and status in reviewable)
 	•	transactions_without_category: count(transactions where category_id is null)
-	•	duplicates: count(duplicate groups) или count(items flagged duplicate)
+	•	duplicates: count(duplicate groups) or count(items flagged duplicate)
 	•	unapproved_cash: count
 	•	pay_overdue: count(payments where dueDate < today and status != paid)
 	•	pay_due_soon: count(payments where dueDate between today..today+7)
 
 Timeseries
 
-group by day (если 7/30) или week (если 90)
+group by day (if 7/30) or week (if 90)
 	•	income sum
 	•	expense sum
 
@@ -146,15 +146,15 @@ group by merchant_id / category_id order by sum desc limit 5
 
 Activity
 
-Если есть audit log: нормализовать события в “feed”
-Если нет: собрать из последних изменений в statement/receipt/transaction/payment.
+If there is an audit log: normalise events into a “feed”
+If not: assemble it from the latest changes in statement/receipt/transaction/payment.
 
 ⸻
 
-6) Frontend: компоненты и UX
+6) Frontend: components and UX
 
 Layout
-	•	Header: range switch + workspace selector (если нужно)
+	•	Header: range switch + workspace selector (if needed)
 	•	Grid:
 	•	Row1: SummaryCards
 	•	Row2: ActionRequired (left) + QuickActions (right)
@@ -163,22 +163,22 @@ Layout
 	•	Row5: RecentActivity
 
 Loading states
-	•	skeleton на cards
+	•	skeleton for cards
 	•	chart placeholder
 	•	empty state (“Upload your first statement”)
 
-Empty state (важно)
+Empty state (important)
 
-Если данных нет:
-	•	большой CTA “Upload statement”
-	•	маленькие пункты “Connect Gmail”, “Connect Google Drive”
-	•	показать “как это работает” 3 шага
+If there is no data:
+	•	a large “Upload statement” CTA
+	•	small items “Connect Gmail”, “Connect Google Drive”
+	•	show “how it works” in 3 steps
 
 ⸻
 
-7) Навигация и фильтры (чтобы всё вело куда надо)
+7) Navigation and filters (so that everything leads where it should)
 
-Определи единый формат query params:
+Define a single query params format:
 	•	type=expense|income
 	•	range=30d
 	•	categoryId=...
@@ -187,42 +187,42 @@ Empty state (важно)
 	•	needsReview=true
 	•	missingCategory=true
 
-Dashboard формирует ссылки через эти параметры.
+The Dashboard builds links from these parameters.
 
 ⸻
 
-8) Роли (если планируешь)
+8) Roles (if you plan them)
 
-MVP можно без ролей, но заложи:
-	•	owner: видеть всё
-	•	accountant: видеть review/approve/pay
-	•	member: только submit
+The MVP can do without roles, but leave room for:
+	•	owner: sees everything
+	•	accountant: sees review/approve/pay
+	•	member: submit only
 
 ⸻
 
-9) План работ по этапам (по-честному MVP)
+9) Work plan by stage (an honest MVP)
 
-Этап 1 (быстро, 2–4 дня)
+Stage 1 (fast, 2–4 days)
 	•	summary cards
 	•	action required
 	•	timeseries chart
 	•	backend endpoint
 
-Этап 2
+Stage 2
 	•	top merchants/categories
 	•	recent activity
-	•	нормальные empty states
+	•	proper empty states
 
-Этап 3
-	•	“Due soon / overdue” если Pay готов
-	•	smart insights (аномалии, всплески)
+Stage 3
+	•	“Due soon / overdue” if Pay is ready
+	•	smart insights (anomalies, spikes)
 
 ⸻
 
-10) Тест-кейсы
-	•	пустой workspace
-	•	только statements без categories
-	•	multi-currency (если есть)
-	•	timezone edge (переход дня)
-	•	большое количество операций (пагинация не ломает агрегаты)
-	•	дедупы (если включены)
+10) Test cases
+	•	empty workspace
+	•	statements only, without categories
+	•	multi-currency (if present)
+	•	timezone edge (day rollover)
+	•	large number of operations (pagination does not break aggregates)
+	•	dedup (if enabled)

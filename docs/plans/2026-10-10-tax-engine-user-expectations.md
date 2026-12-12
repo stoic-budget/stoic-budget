@@ -1,377 +1,377 @@
-# Налоговый движок vs ожидания пользователей — исследование и план (2026-10-10)
+# Tax engine vs user expectations — research and plan (2026-10-10)
 
-Вопрос: насколько налоговая часть Lumio (НДС-движок `modules/tax`, черновик декларации `modules/income-tax`,
-прилегающие crypto/metals/invoices) соответствует тому, что ждут люди, пользующиеся другими финансовыми
-приложениями, и что улучшать.
+Question: how well does the tax part of Lumio (the VAT engine `modules/tax`, the return draft `modules/income-tax`,
+the adjacent crypto/metals/invoices) match what people who use other finance apps expect,
+and what should be improved.
 
-## 0. Вердикт в двух абзацах
+## 0. The verdict in two paragraphs
 
-**Ядро сделано лучше, чем у большинства конкурентов, по тем двум вещам, за которые конкурентов ругают сильнее всего:**
-(1) прослеживаемость — каждая строка черновика раскрывается в список транзакций, есть completeness-score, только
-подтверждённые пользователем маппинги, дисклеймер; (2) пересчёт валюты по курсу дня транзакции + налоговые
-FX-правила (NBP для PL, Banca d'Italia для IT) — ровно то, за что ругают Ghostfolio и Firefly III. Плюс
-self-hosted без подписки бьёт в 2-ю и 5-ю по силе причину ухода (ценовые ловушки и потеря доступа к своим данным).
+**The core is done better than at most competitors on the two things competitors get criticised for hardest:**
+(1) traceability — every line of the draft expands into a list of transactions, there is a completeness score, only
+user-confirmed mappings, a disclaimer; (2) currency conversion at the rate of the transaction date + tax
+FX rules (NBP for PL, Banca d'Italia for IT) — exactly what Ghostfolio and Firefly III are criticised for. On top of that,
+self-hosted with no subscription hits the 2nd and 5th strongest reasons for leaving (pricing traps and loss of access to one's own data).
 
-**Но то, о чём люди просят чаще всего, у нас либо отсутствует, либо спрятано в бизнес-профиль:** «пакет к
-налоговой» (транзакции + все чеки/документы за год одним архивом), пометка «вычитаемое» + отчёт за налоговый год,
-«откладывать X % на налоги». Никто в соцсетях не просит приложение *посчитать налог* — просят подготовить
-проверяемые цифры и документы для себя или бухгалтера. Дополнительно в коде есть 4 дефекта корректности,
-которые подрывают главное преимущество (доверие к цифрам), — их чинить первыми (§5).
+**But what people ask for most often is either missing here or hidden inside the business profile:** a "pack for
+the tax office" (transactions + all receipts/documents for the year in one archive), a "deductible" mark + a tax year report,
+"set aside X % for taxes". Nobody on social media asks an app to *calculate the tax* — they ask it to prepare
+verifiable figures and documents for themselves or their accountant. In addition, the code has 4 correctness defects
+that undermine the main advantage (trust in the figures) — fix those first (§5).
 
-## 1. Метод и насколько доверять
+## 1. Method and how far to trust it
 
-| Источник | Что получилось | Ограничения |
+| Source | What came out | Limitations |
 |---|---|---|
-| Код | Инвентаризация `modules/tax`, `modules/income-tax`, crypto/metals/invoices/receipts, навигация; ключевые дефекты перепроверены руками | — |
-| Reddit | Arctic Shift весь день отдавал Cloudflare 522 (их GitHub #77/#78). Обход через Wayback CDX: ~44 треда r/MonarchMoney, ~44 r/ynab, 17 r/selfhosted (тела + комментарии); r/QuickBooks, r/Bookkeeping — только заголовки для подсчёта | **Нет данных** по r/Finanzen, r/germany, r/Selbststaendig, испанским, польским, r/tax, r/CryptoTax, r/actualbudget, r/FireflyIII, r/personalfinance. Апвоуты — на дату снапшота (нижняя граница) |
-| HN | 7 тредов целиком + ~40 поисков | По EU-налоговым приложениям почти пусто |
+| Code | Inventory of `modules/tax`, `modules/income-tax`, crypto/metals/invoices/receipts, navigation; key defects re-checked by hand | — |
+| Reddit | Arctic Shift returned Cloudflare 522 all day (their GitHub #77/#78). Workaround via Wayback CDX: ~44 r/MonarchMoney threads, ~44 r/ynab, 17 r/selfhosted (bodies + comments); r/QuickBooks, r/Bookkeeping — titles only, for counting | **No data** on r/Finanzen, r/germany, r/Selbststaendig, Spanish, Polish, r/tax, r/CryptoTax, r/actualbudget, r/FireflyIII, r/personalfinance. Upvotes are as of the snapshot date (a lower bound) |
+| HN | 7 threads in full + ~40 searches | Almost nothing on EU tax apps |
 | GitHub | 13 issues: actualbudget/actual, firefly-iii, ghostfolio, ezbookkeeping, sure | — |
-| Отзывы | Trustpilot/рейтинги по 23 продуктам (Accountable, Kontist, sevDesk, Lexware Office, Norman, Finom, Holded, Quipu, Declarando, TaxDown, inFakt, ifirma, wFirma, Taxfix, WISO, ELSTER, QB Solopreneur, Keeper, Found, Hurdlr, Koinly, Blockpit, CoinTracking), test.de, форумы | Счёт «6 из 16» — по последним 15–25 негативным отзывам, вручную. Цитаты через пересказ WebFetch — перед публичным цитированием перепроверить. Capterra/G2/App Store/Monarch help — 403/429 |
+| Reviews | Trustpilot/ratings for 23 products (Accountable, Kontist, sevDesk, Lexware Office, Norman, Finom, Holded, Quipu, Declarando, TaxDown, inFakt, ifirma, wFirma, Taxfix, WISO, ELSTER, QB Solopreneur, Keeper, Found, Hurdlr, Koinly, Blockpit, CoinTracking), test.de, forums | The "6 of 16" counts are from the last 15–25 negative reviews, by hand. Quotes come through WebFetch retellings — re-check before quoting publicly. Capterra/G2/App Store/Monarch help — 403/429 |
 
-Сырые отчёты агентов (со всеми ссылками) лежали в scratchpad сессии: `tax-research-reddit.md`,
-`tax-research-reviews.md`, скрипты в `tax/` (`fetch.py` перезапускается как есть, когда Arctic Shift оживёт).
+The agents' raw reports (with all the links) were in the session scratchpad: `tax-research-reddit.md`,
+`tax-research-reviews.md`, scripts in `tax/` (`fetch.py` can be rerun as is once Arctic Shift comes back).
 
-## 2. Что люди ждут и на что жалуются (по силе доказательств)
+## 2. What people expect and complain about (by strength of evidence)
 
-1. **Чеки/документы, привязанные к транзакциям, и выгрузка их к налоговой.** Самый сильный сигнал.
-   actual#530 (206 👍, топ всех налоговых issues): «tax receipts, invoices… download .zip of all attachments related
-   to tax tagged transactions for period»; дубли #3628, #8575 («tax-support package»). Monarch 1gtjiga — «seems odd
-   that we can't export these files». YNAB 18xkte2 — нет фото чеков = «essential feature». Monarch уже сделал скан
-   чеков (дек. 2025) — сам скан больше не отличие, отличие — связка чек ↔ пометка ↔ выгрузка.
-2. **Неверные налоговые цифры убивают доверие; нужна прослеживаемость «откуда число».** Koinly 6/16 негативных
-   («$25K profit vs actual ~$6K»), TaxDown 6/13 (письма от AEAT), sevDesk ~9/20 (НДС не туда, «no correction
-   mechanism», ошибки DATEV), WISO насчитал возврат 391 €, пришло 52 €; Stiftung Warentest 2026 завалил две
-   программы за ошибки расчёта (точность = 45 % оценки).
-3. **Пометка «вычитаемое» + отчёт/выгрузка за налоговый год.** Monarch 1isqqu5 — люди городят группы
-   «Health (Tax Deductible)», «Charity (Tax Exempt)»; actual#1898 Flags (15 👍); firefly#10963 — мейнтейнер:
-   «do this in excel». Налоговый год не с января: actual#2743 (Индия, 11 👍), #3222 (UK 6 апр., AU 1 июля).
-   CSV-экспорт #3272 и PDF #2047 — по 20 👍.
-4. **Ценовые ловушки и навязанные миграции — главная причина ухода после ошибок.** Taxfix ~14/20, Blockpit
-   ~9/20 (+136 % за год), sevDesk «Abofalle», inFakt «400 % podwyżki», QB Self-Employed → Solopreneur
-   (26 тредов, правила и квартальные оценки не перенеслись).
-5. **Потеря доступа к своим налоговым записям.** Quipu блокирует при заявке на отмену, Declarando не отдаёт
-   PDF инвойсов, ELSTER удаляет аккаунт с истёкшим сертификатом, Accointing закрыт (янв. 2024), у Kontist
-   бухгалтерия ушла вместе с закрытым счётом.
-6. **«Откладывать % на налоги» и квартальные авансы.** YNAB 1jbe13f (32 комм.: «30 %… just in case», «I do
-   40 %», «saved $8700… only owed $4267»), Monarch 1ae4q7k («quarterly budgeting would be a lifesaver»),
-   firefly#1992 — мейнтейнер: «tricky fit». Флагман Kontist и Found, но мало отзывов; Kontist ругают за
-   неточный резерв — **любое число с подписью «налог» воспринимается как обязательство приложения**.
-7. **Передача бухгалтеру ломается часто.** sevDesk: DATEV-экспорт с «immense Fehler», пользователь судился и
-   выиграл; доступ для Steuerprüfer сломан 3+ мес. Accountable: в DATEV пропадают проводки. Lexware молча
-   убрал SKR03 (авг. 2026). Работающий DATEV явно хвалят.
-8. **Подача прямо в ELSTER / AEAT / e-PIT — самая сильная похвала в DE.** «Kein Steuerberater mehr benötigt»
-   (Accountable), прямую UStVA у Lexware хвалят; Taxfix минусуют за отсутствие НДС.
-9. **Доверие и ответственность: «приложение готовит, человек решает».** HN 50004396 (окт. 2026): «A CPA's
-   mistake costs you less than your own LLM's mistake»; люди используют LLM, чтобы *перепроверить* бухгалтера, а
-   не чтобы подать. Гарантия Accountable (500 € / до 10 к €) — аргумент продажи; в PL негатив = спор «кто
-   платит штраф» (inFakt, 28 500 zł).
-10. **Мультивалюта: курс дня транзакции + ручная фиксация курса.** ghostfolio#2449 (10 👍, «next to useless…
-    keep the rate locked»), firefly#12455 (конвертирует по now()). Monarch: перепод декларации из-за конвертации
-    PayPal + дублей.
-11. **Инвестиции/крипта: самое сложное, недоверие к инструментам.** Koinly считает облагаемыми
-    германские продажи после года владения; Blockpit — стейкинг гросс, дубли после миграции; Ghostfolio с
-    сент. 2026 ведёт налоговый бэклог (#7946, #7897: FIFO/среднее, лоты, withholding, годовой отчёт).
-12. **Слабые сигналы:** пробег (QB «never worked properly»), home office («can't be automated»),
-    разбивка sales tax по позициям (ynab 1i0r69w: «No. Sales tax is part of the purchase cost», 50↑ — нужно
-    только бизнесу, где НДС к вычету).
+1. **Receipts/documents attached to transactions, and exporting them for the tax office.** The strongest signal.
+   actual#530 (206 👍, top of all tax issues): “tax receipts, invoices… download .zip of all attachments related
+   to tax tagged transactions for period”; duplicates #3628, #8575 (“tax-support package”). Monarch 1gtjiga — “seems odd
+   that we can't export these files”. YNAB 18xkte2 — no receipt photos = “essential feature”. Monarch has already shipped receipt
+   scanning (Dec. 2025) — scanning itself is no longer a differentiator, the differentiator is the chain receipt ↔ mark ↔ export.
+2. **Wrong tax figures kill trust; "where does this number come from" traceability is needed.** Koinly 6/16 negative
+   (“$25K profit vs actual ~$6K”), TaxDown 6/13 (letters from AEAT), sevDesk ~9/20 (VAT in the wrong place, “no correction
+   mechanism”, DATEV errors), WISO calculated a refund of €391, €52 arrived; Stiftung Warentest 2026 failed two
+   programs for calculation errors (accuracy = 45 % of the score).
+3. **A "deductible" mark + a report/export for the tax year.** Monarch 1isqqu5 — people cobble together groups like
+   “Health (Tax Deductible)”, “Charity (Tax Exempt)”; actual#1898 Flags (15 👍); firefly#10963 — the maintainer:
+   “do this in excel”. A tax year that does not start in January: actual#2743 (India, 11 👍), #3222 (UK 6 April, AU 1 July).
+   CSV export #3272 and PDF #2047 — 20 👍 each.
+4. **Pricing traps and forced migrations are the main reason for leaving after errors.** Taxfix ~14/20, Blockpit
+   ~9/20 (+136 % in a year), sevDesk “Abofalle”, inFakt “400 % podwyżki”, QB Self-Employed → Solopreneur
+   (26 threads, rules and quarterly estimates did not carry over).
+5. **Losing access to one's own tax records.** Quipu blocks you when you request cancellation, Declarando does not hand over
+   invoice PDFs, ELSTER deletes an account with an expired certificate, Accointing was shut down (Jan. 2024), at Kontist
+   the bookkeeping went away with the closed account.
+6. **"Set aside a % for taxes" and quarterly prepayments.** YNAB 1jbe13f (32 comments: “30 %… just in case”, “I do
+   40 %”, “saved $8700… only owed $4267”), Monarch 1ae4q7k (“quarterly budgeting would be a lifesaver”),
+   firefly#1992 — the maintainer: “tricky fit”. A flagship of Kontist and Found, but with few reviews; Kontist is criticised for
+   an inaccurate reserve — **any number labelled "tax" is read as the app's commitment**.
+7. **The hand-over to the accountant often breaks.** sevDesk: DATEV export with “immense Fehler”, a user sued and
+   won; Steuerprüfer access broken for 3+ months. Accountable: entries go missing in DATEV. Lexware silently
+   removed SKR03 (Aug. 2026). A working DATEV is explicitly praised.
+8. **Filing straight into ELSTER / AEAT / e-PIT is the strongest praise in DE.** “Kein Steuerberater mehr benötigt”
+   (Accountable), direct UStVA at Lexware is praised; Taxfix is marked down for lacking VAT.
+9. **Trust and liability: "the app prepares, the human decides".** HN 50004396 (Oct. 2026): “A CPA's
+   mistake costs you less than your own LLM's mistake”; people use an LLM to *double-check* their accountant, not
+   to file. Accountable's guarantee (€500 / up to €10k) is a selling point; in PL the negativity is the argument over "who
+   pays the fine" (inFakt, 28,500 zł).
+10. **Multi-currency: the rate of the transaction date + manually locking a rate.** ghostfolio#2449 (10 👍, “next to useless…
+    keep the rate locked”), firefly#12455 (converts at now()). Monarch: an overstated return because of PayPal
+    conversion + duplicates.
+11. **Investments/crypto: the hardest part, distrust of the tools.** Koinly treats German sales after
+    a year of holding as taxable; Blockpit — staking gross, duplicates after migration; Ghostfolio has kept a tax
+    backlog since Sept. 2026 (#7946, #7897: FIFO/average, lots, withholding, annual report).
+12. **Weak signals:** mileage (QB “never worked properly”), home office (“can't be automated”),
+    splitting sales tax by line item (ynab 1i0r69w: “No. Sales tax is part of the purchase cost”, 50↑ — only
+    a business that can reclaim VAT needs it).
 
-**Что люди спокойно делают в приложении:** тегают и суммируют вычеты, откладывают процент, хранят чеки, шлют
-бухгалтеру CSV за год. **Что отдают бухгалтеру:** саму декларацию/EÜR, структуру бизнеса, OSS/мульти-страны,
-зарплату. Базовая линия по частным лицам: в PL e-PIT обработал 14,8 млн деклараций за 2025 (5,9 млн —
-автопринятие), в ES AEAT даёт бесплатный предзаполненный черновик → личная декларация ценна только там, где
-предзаполнение не достаёт: бизнес, зарубежный доход, крипта, инвестиции.
+**What people are comfortable doing in an app:** tagging and totalling deductions, setting aside a percentage, storing receipts, sending
+the accountant a CSV for the year. **What they leave to the accountant:** the return/EÜR itself, business structure, OSS/multiple countries,
+payroll. The baseline for private individuals: in PL e-PIT processed 14.8 million returns for 2025 (5.9 million
+auto-accepted), in ES AEAT provides a free pre-filled draft → a personal return is valuable only where
+pre-filling does not reach: business, foreign income, crypto, investments.
 
-## 3. Карта: ожидание → у нас
+## 3. Map: expectation → what we have
 
-| # | Ожидание | У нас | Статус |
+| # | Expectation | What we have | Status |
 |---|---|---|---|
-| 1 | Чеки к транзакциям + архив за год | Чеки/документы есть, привязка есть; **выгрузки «пакетом» нет** (ни ZIP, ни по пометке/периоду) | ❌ главный разрыв |
-| 2 | Прослеживаемость цифр | Строка черновика → список транзакций (`DraftStep.tsx:141-157, 250-264`), completeness-score, только подтверждённые маппинги | ✅ сильная сторона |
-| 2 | Исправление ошибок | Смена категории/суммы **не пересчитывает НДС** (единственный `resolve` при создании/сплите, `transactions.service.ts:685`) | ⚠️ дефект |
-| 3 | Пометка «вычитаемое» + годовой отчёт | Нет флага; декларация — только `businessOnly` (`navigation-config.ts:131-137`), для Home-профиля налоговой части фактически нет | ❌ |
-| 3 | Налоговый год не с января | Только календарный | ❌ (для наших стран кроме GB — не критично) |
-| 3 | CSV-экспорт | НДС-декларация и EÜR — только PDF/XLSX | ⚠️ |
-| 4–5 | Без ловушек, свои данные навсегда | Self-hosted, бэкапы, нет подписки | ✅ надо *показывать* в UI/README |
-| 6 | Резерв на налоги / авансы | Нет; set-aside есть только у подписок и целей; forecast видит налог лишь как прошлую трату | ❌ |
-| 6 | Дедлайны и напоминания | `filingPeriod` засижен для 31 страны, **нигде не используется**; `filing-info` — только 2025 | ⚠️ |
-| 7 | Экспорт для Steuerberater (DATEV/SKR03), роль бухгалтера | Нет; роли owner/admin/member/viewer | ❌ |
-| 8 | Подача в ELSTER/AEAT/e-PIT | Нет (только текст «подавайте через …») | ❌ осознанно |
-| 9 | «Готовлю, не подаю», дисклеймер | Версионированный дисклеймер, finalize = снапшот | ✅ |
-| 9 | Зафиксированные данные не меняются | `taxLocked` блокирует правку, **но не удаление** (`transactions.service.ts:903`; проверка лока есть только в `:225` и `:550`) | ⚠️ дефект |
-| 10 | Курс дня транзакции, ручной курс | Курс своего дня + ручной курс воркспейса + налоговые FX-правила | ✅ лучше рынка |
-| 11 | Крипта/металлы в налогах | FIFO по владельцу, `taxFreeFrom` для металлов DE — **в декларацию не идут** (нет Anlage SO); фронт зовёт `/crypto/gains`, не `/by-owner` | ⚠️ |
-| — | Reverse charge / OSS | Логика есть, но **недостижима**: `counterpartyCountry`/`VatId` никто не пишет, `isReverseCharge` жёстко `false` (`jurisdiction-adoption.service.ts:108`), в DTO поля нет. OSS отсутствует | ⚠️ мёртвый код |
-| — | Kleinunternehmer / не плательщик НДС | Нет переключателя: выбор страны (в т.ч. в Home-онбординге) включает стандартную ставку на все категоризированные расходы | ⚠️ дефект |
-| — | EÜR учитывает НДС | Строки Vorsteuer / USt-Zahllast отсутствуют, суммы берутся брутто, `taxAmount` движка не используется | ⚠️ для регелбестойерных DE — неверная EÜR |
-| 12 | Пробег, home office | Home office (DE) есть; пробега нет | ✅ / не нужно |
+| 1 | Receipts on transactions + yearly archive | Receipts/documents exist, attaching exists; **no "pack" export** (neither ZIP nor by mark/period) | ❌ main gap |
+| 2 | Traceability of figures | Draft line → list of transactions (`DraftStep.tsx:141-157, 250-264`), completeness score, only confirmed mappings | ✅ a strength |
+| 2 | Fixing mistakes | Changing category/amount **does not recalculate VAT** (the only `resolve` is on create/split, `transactions.service.ts:685`) | ⚠️ defect |
+| 3 | "Deductible" mark + annual report | No flag; the return is `businessOnly` only (`navigation-config.ts:131-137`), a Home profile effectively has no tax part | ❌ |
+| 3 | Tax year not starting in January | Calendar year only | ❌ (not critical for our countries except GB) |
+| 3 | CSV export | VAT return and EÜR — PDF/XLSX only | ⚠️ |
+| 4–5 | No traps, your data forever | Self-hosted, backups, no subscription | ✅ needs to be *shown* in the UI/README |
+| 6 | Tax reserve / prepayments | None; set-aside exists only for subscriptions and goals; forecast sees tax only as past spending | ❌ |
+| 6 | Deadlines and reminders | `filingPeriod` is seeded for 31 countries, **used nowhere**; `filing-info` — 2025 only | ⚠️ |
+| 7 | Export for a Steuerberater (DATEV/SKR03), accountant role | None; roles are owner/admin/member/viewer | ❌ |
+| 8 | Filing to ELSTER/AEAT/e-PIT | None (only the text "file via …") | ❌ deliberate |
+| 9 | "I prepare, I don't file", disclaimer | Versioned disclaimer, finalize = snapshot | ✅ |
+| 9 | Locked data does not change | `taxLocked` blocks editing, **but not deletion** (`transactions.service.ts:903`; the lock is checked only at `:225` and `:550`) | ⚠️ defect |
+| 10 | Rate of the transaction date, manual rate | Rate of its own day + manual workspace rate + tax FX rules | ✅ better than the market |
+| 11 | Crypto/metals in taxes | FIFO per owner, `taxFreeFrom` for DE metals — **do not reach the return** (no Anlage SO); the frontend calls `/crypto/gains`, not `/by-owner` | ⚠️ |
+| — | Reverse charge / OSS | The logic exists but is **unreachable**: nobody writes `counterpartyCountry`/`VatId`, `isReverseCharge` is hard-coded `false` (`jurisdiction-adoption.service.ts:108`), the DTO has no field. No OSS | ⚠️ dead code |
+| — | Kleinunternehmer / not a VAT payer | No switch: choosing a country (including in Home onboarding) turns on the standard rate for all categorised expenses | ⚠️ defect |
+| — | EÜR accounts for VAT | No Vorsteuer / USt-Zahllast lines, amounts are taken gross, the engine's `taxAmount` is not used | ⚠️ wrong EÜR for regelbesteuerte DE |
+| 12 | Mileage, home office | Home office (DE) exists; no mileage | ✅ / not needed |
 
-## 4. Где мы реально сильнее рынка (сохранить и показать)
+## 4. Where we really are ahead of the market (keep and show it)
 
-- **Прослеживаемость**: строка → транзакции, completeness-score с причинами. Это прямой ответ на теме №2 —
-  то, чего нет у sevDesk («no correction mechanism»), Koinly, WISO.
-- **FX по дате + налоговые FX-правила + `getRateOrNull`** (не подставляем 1 молча). Ghostfolio/Firefly здесь
-  проигрывают.
-- **Только подтверждённые маппинги, дисклеймер, finalize без подачи** — правильная позиция по ответственности
-  (тема №9), и юридически аккуратнее «ИИ подаст за вас».
-- **Self-hosted + бэкапы** против тем №4–5. Сейчас это нигде не сказано в налоговом разделе.
-- **Ниша среди self-hosted пустая**: Firefly III отказывается от налоговых фич, Actual не делает, Ghostfolio
-  только начал и только про инвестиции.
+- **Traceability**: line → transactions, completeness score with reasons. A direct answer to topic #2 —
+  what sevDesk (“no correction mechanism”), Koinly and WISO lack.
+- **FX by date + tax FX rules + `getRateOrNull`** (we do not silently substitute 1). Ghostfolio/Firefly
+  lose here.
+- **Only confirmed mappings, disclaimer, finalize without filing** — the right position on liability
+  (topic #9), and legally more careful than "AI will file for you".
+- **Self-hosted + backups** against topics #4–5. Right now this is not said anywhere in the tax section.
+- **The niche among self-hosted apps is empty**: Firefly III refuses tax features, Actual does not do them, Ghostfolio
+  has only just started and only for investments.
 
-## 5. План
+## 5. Plan
 
-### T0 — корректность (дефекты, без новых фич)
+### T0 — correctness (defects, no new features)
 
-1. **Лок поданной декларации блокирует удаление**: `remove()` + массовые удаления/корзина/удаление выписки
-   целиком/merge, если затрагивают `taxLocked`-транзакции → 409 с объяснением «reopen return first».
-   Проверка: e2e «filed → delete → 409».
-2. **Пересчёт НДС при смене категории/суммы/даты/валюты** на незалоченных транзакциях (тот же
-   `TaxAssignmentService.resolve`). Явно заданная пользователем ставка (`taxSource = manual`) не трогается.
-   Проверка: unit + e2e «сменил категорию → другая ставка».
-3. **Статус плательщика НДС** у воркспейса: `registered | small_business (Kleinunternehmer/освобождён) |
-   not_applicable`. Home-профиль по умолчанию `not_applicable` → движок не начисляет input-VAT на бытовые
-   расходы. DE `small_business` уже есть как чекбокс в профиле income-tax — переиспользовать, а не заводить второй.
-   Нужна миграция (db-approved).
-4. **Reverse charge — решить**: либо сделать достижимым (страна/VAT ID контрагента на payee — у нас уже есть
-   сущность payees — + `isReverseCharge` в DTO ставки), либо скрыть код и формулировку в инвойсах. Висящая
-   полу-логика — риск неверной декларации. Рекомендация: через payees, это малой кровью.
-5. **EÜR + НДС для регелбестойерных DE**: добавить строки «vereinnahmte USt» / «gezahlte Vorsteuer» /
-   «USt-Zahllast an FA» из `taxAmount` движка (номера Zeilen — только после верификации, как и раньше).
-6. **Гейтинг**: Home скрывает декларацию только в навигации; вкладка «Tax return» в отчётах и настройки
-   налога видны всем. Сделать одинаково (либо всё видно по статусу НДС из п.3, либо всё за профилем).
+1. **The lock of a filed return blocks deletion**: `remove()` + bulk deletes/trash/deleting a whole
+   statement/merge, if they touch `taxLocked` transactions → 409 explaining "reopen return first".
+   Check: e2e “filed → delete → 409”.
+2. **VAT recalculation on a change of category/amount/date/currency** on unlocked transactions (the same
+   `TaxAssignmentService.resolve`). A rate set explicitly by the user (`taxSource = manual`) is not touched.
+   Check: unit + e2e "changed category → different rate".
+3. **VAT payer status** on the workspace: `registered | small_business (Kleinunternehmer/exempt) |
+   not_applicable`. A Home profile defaults to `not_applicable` → the engine does not charge input VAT on household
+   expenses. DE `small_business` already exists as a checkbox in the income-tax profile — reuse it instead of creating a second one.
+   Needs a migration (db-approved).
+4. **Reverse charge — decide**: either make it reachable (counterparty country/VAT ID on the payee — we already have
+   a payees entity — + `isReverseCharge` in the rate DTO), or hide the code and the wording in invoices. The hanging
+   half-logic is a risk of a wrong return. Recommendation: through payees, it costs little.
+5. **EÜR + VAT for regelbesteuerte DE**: add the lines “vereinnahmte USt” / “gezahlte Vorsteuer” /
+   “USt-Zahllast an FA” from the engine's `taxAmount` (Zeilen numbers — only after verification, as before).
+6. **Gating**: Home hides the return only in navigation; the "Tax return" tab in reports and the tax
+   settings are visible to everyone. Make it consistent (either everything visible by the VAT status from item 3, or everything behind the profile).
 
-### T1 — самый частый запрос, дёшево
+### T1 — the most frequent request, cheap
 
-7. **«Налоговый пакет» за период** (ответ на actual#530, 206 👍): ZIP = CSV транзакций (с категорией,
-   строкой декларации, ставкой/суммой НДС, курсом) + PDF-сводка + все прикреплённые чеки/документы,
-   именованные `YYYY-MM-DD_контрагент_сумма`. Фильтры: период, «только помеченные», «только строки декларации».
-   Доступен **и для Home-профиля**. CSV-экспорт НДС-декларации и EÜR — сюда же.
-8. **Пометка «налогово значимо»** на категории (наследуется транзакцией, переопределяется на транзакции) +
-   годовой отчёт по помеченным для Home-профиля (медицина, пожертвования, Handwerkerleistungen и т.п. —
-   без номеров строк, просто суммы и документы). Это даёт частному пользователю налоговую ценность, не
-   притворяясь декларацией.
-9. **Показывать «данные ваши»** в налоговом разделе: одна строка + ссылка на бэкап/экспорт.
+7. **"Tax pack" for a period** (answer to actual#530, 206 👍): ZIP = CSV of transactions (with category,
+   return line, VAT rate/amount, exchange rate) + PDF summary + all attached receipts/documents,
+   named `YYYY-MM-DD_counterparty_amount`. Filters: period, "marked only", "return lines only".
+   Available **for the Home profile too**. CSV export of the VAT return and EÜR goes here as well.
+8. **A "tax relevant" mark** on a category (inherited by the transaction, overridable on the transaction) +
+   an annual report of marked items for the Home profile (medical, donations, Handwerkerleistungen etc. —
+   no line numbers, just amounts and documents). This gives a private user tax value without
+   pretending to be a return.
+9. **Show "the data is yours"** in the tax section: one line + a link to backup/export.
 
-### T2 — резерв и сроки
+### T2 — reserve and deadlines
 
-10. **Налоговый резерв**: НДС — точное число из движка (собранный минус уплаченный за текущий период — тут
-    у нас преимущество, это не оценка); подоходный — % от входящих бизнес-доходов, процент задаёт
-    пользователь (подсказка из оценки черновика, где она есть). Вычитается в safe-to-spend/forecast.
-    Подпись — «отложено по вашему правилу», не «вы должны» (тема №6: Kontist отвечает за свои цифры).
-11. **Сроки**: задействовать засиженный `filingPeriod` (пресеты месяц/квартал, напоминание за N дней через
-    существующие notifications, идемпотентно); продлить `filing-info` на 2026 (нужна верификация, как в
-    прошлых проходах — по 2–3 страны за прогон).
-12. **DE тариф 2025** для оценки EÜR (сейчас только 2026 → для 2025 оценки нет). Только с верифицированными
-    параметрами.
+10. **Tax reserve**: VAT — the exact number from the engine (collected minus paid for the current period — here
+    we have an advantage, it is not an estimate); income tax — a % of incoming business income, the percentage set
+    by the user (a hint from the draft's estimate where there is one). Subtracted in safe-to-spend/forecast.
+    The label is "set aside by your rule", not "you owe" (topic #6: Kontist answers for its own figures).
+11. **Deadlines**: put the seeded `filingPeriod` to use (month/quarter presets, a reminder N days ahead through
+    the existing notifications, idempotent); extend `filing-info` to 2026 (needs verification, as in
+    previous passes — 2–3 countries per run).
+12. **DE 2025 tariff** for the EÜR estimate (currently 2026 only → no estimate for 2025). Only with verified
+    parameters.
 
-### T3 — крупное, нужны решения
+### T3 — large, need decisions
 
-13. **Экспорт для Steuerberater**: DATEV-формат (Buchungsstapel CSV) с SKR03/SKR04 + read-only роль
-    «бухгалтер» с правом экспорта. Здесь конкуренты теряют доверие → делать только с golden-тестами на
-    формат, иначе не делать.
-14. **Anlage SO** из disposals (крипта по владельцу + металлы) — предусловия уже сделаны (см. memory
-    precious-metals). **Внимание**: по данным агента, проект BMF (нач. сент. 2026) — крипта, купленная с
-    01.01.2027, облагается 25 % без годичного срока; решение кабинета ожидалось 14.10.2026, не закон.
-    Не хардкодить срок владения для крипты без даты покупки в правиле. Перепроверить перед стартом.
-15. **Подача UStVA через ELSTER (ERiC)** — сильнейшая похвала в DE, но сертификация ERiC, ответственность и
-    поддержка версий. Рекомендация: не сейчас; сначала T0–T2 и пакет для бухгалтера.
+13. **Export for a Steuerberater**: DATEV format (Buchungsstapel CSV) with SKR03/SKR04 + a read-only
+    "accountant" role with export rights. This is where competitors lose trust → do it only with golden tests on
+    the format, otherwise don't.
+14. **Anlage SO** from disposals (crypto per owner + metals) — the prerequisites are already done (see memory
+    precious-metals). **Note**: according to the agent's data, a BMF draft (early Sept. 2026) — crypto bought from
+    01.01.2027 is taxed at 25 % with no one-year period; a cabinet decision was expected on 14.10.2026, it is not law.
+    Do not hard-code a holding period for crypto in a rule that ignores the purchase date. Re-check before starting.
+15. **Filing the UStVA through ELSTER (ERiC)** — the strongest praise in DE, but ERiC certification, liability and
+    version support. Recommendation: not now; T0–T2 and the accountant pack first.
 
-### Чего не делать (сигнал слабый или против нас)
+### What not to do (the signal is weak or against us)
 
-- «ИИ посчитает/подаст ваш налог» — люди хотят проверяемые цифры, а ИИ-only поддержку и ИИ-категоризацию без
-  ручного override ругают.
-- Личные декларации PL/ES для наёмных — государственное предзаполнение бесплатно и лучше.
-- Разбивка НДС по позициям чека для частных лиц, журнал пробега — слабый спрос.
+- "AI will calculate/file your tax" — people want verifiable figures, and they criticise AI-only support and AI categorisation without a
+  manual override.
+- Personal PL/ES returns for employees — the government pre-fill is free and better.
+- Splitting VAT by receipt line item for private individuals, a mileage log — weak demand.
 
-## 6. Открытые вопросы к Symon
+## 6. Open questions for Symon
 
-1. Статус плательщика НДС (T0.3): для Home по умолчанию «не применяется» — согласен? Это меняет поведение
-   существующих Home-воркспейсов с выбранной страной (сейчас у них считается input-VAT).
-2. Reverse charge: доделать через payees или убрать до появления спроса?
-3. Налоговая часть для Home-профиля: делаем «пометка + пакет + годовой отчёт» (T1.7–8) или Home остаётся
-   без налогов совсем?
-4. DATEV/SKR (T3.13) — есть ли реальные пользователи-фрилансеры в DE, ради которых это стоит делать?
-5. Повторить Reddit-проход по r/Finanzen, r/Selbststaendig, испанским/польским сабам и r/CryptoTax, когда
-   Arctic Shift поднимется — сейчас по EU есть только отзывы, без форумной речи.
+1. VAT payer status (T0.3): "not applicable" by default for Home — do you agree? It changes the behaviour of
+   existing Home workspaces with a chosen country (input VAT is currently computed for them).
+2. Reverse charge: finish it through payees or remove it until there is demand?
+3. The tax part for the Home profile: do we build "mark + pack + annual report" (T1.7–8), or does Home stay
+   with no taxes at all?
+4. DATEV/SKR (T3.13) — are there real freelancer users in DE who would make this worth doing?
+5. Repeat the Reddit pass over r/Finanzen, r/Selbststaendig, Spanish and Polish subs and r/CryptoTax once
+   Arctic Shift is back — for the EU we currently have only reviews, no forum voice.
 
-## 7. Сделано 2026-10-10 (T0 + T1 + резерв), не закоммичено
+## 7. Done 2026-10-10 (T0 + T1 + reserve), not committed
 
-Решения Symon: Home → «не плательщик НДС»; reverse charge доделан через контрагентов; объём T0 + T1 + резерв.
+Symon's decisions: Home → "not a VAT payer"; reverse charge finished through counterparties; scope T0 + T1 + reserve.
 
-**Найдено по ходу (хуже, чем в §3):** `TaxReturnsService.computeTotals` и `TaxThresholdService` фильтровали
-`taxAmount: Not(null)` — TypeORM превращает это в `tax_amount != NULL`, что не совпадает ни с одной строкой.
-НДС-декларация всегда была пустой, подача ничего не блокировала, порог регистрации всегда 0, а ежедневный
-крон не находил ни одного воркспейса (`taxJurisdictionId: Not(null)`). Юнит-тесты на моках этого не видели;
-теперь `Not(IsNull())`, юнит-тесты проверяют форму where, e2e — живую базу. Плюс декларация конвертировала
-через `getRate` (молча 1 без курса) → `getRateOrNull`, строки без курса в `missingRates`, подача с ними
-отклоняется (`TAX_RETURN_MISSING_RATES`).
+**Found along the way (worse than in §3):** `TaxReturnsService.computeTotals` and `TaxThresholdService` filtered on
+`taxAmount: Not(null)` — TypeORM turns that into `tax_amount != NULL`, which matches no row at all.
+The VAT return was always empty, filing locked nothing, the registration threshold was always 0, and the daily
+cron found not a single workspace (`taxJurisdictionId: Not(null)`). Mock-based unit tests did not see it;
+now it is `Not(IsNull())`, the unit tests check the shape of the where, the e2e checks a live database. Also the return converted
+through `getRate` (silently 1 when there is no rate) → `getRateOrNull`, rows without a rate go into `missingRates`, filing with them
+is rejected (`TAX_RETURN_MISSING_RATES`).
 
 T0:
-- Миграция `1787100000000-AddVatStatusAndTaxRelevance` (**нужна метка db-approved**): `workspaces.vat_status`
-  (Home → not_registered, DE Kleinunternehmer из профиля → small_business, остальные registered; у не-плательщиков
-  чистится НДС на незалоченных строках), `categories.tax_relevant`, `transactions.tax_relevant` (NULL = как
-  категория), `payees.country_code` / `vat_id`.
-- `TaxAssignmentService.resolve`: не плательщик → ничего не начисляется (даже ручная ставка); страна/VAT ID
-  берутся с транзакции, иначе с контрагента (по payeeId или по ключу дескриптора). `reassess(scope)` —
-  пересчёт незалоченных строк, пишет только изменившиеся.
-- `TransactionTaxSubscriber` (beforeUpdate на save()): смена категории/суммы/даты/типа/контрагента →
-  пересчёт. Пути через `update()` зовут `reassess` сами: смена контрагента у строки, категория скана из чека,
-  конвертация custom-table в выписку (раньше такие строки вообще не получали НДС).
-- Лок поданной декларации: удаление строки, корзина/удаление выписки, replace-переобработка, повторная
-  конвертация таблицы, unsplit → 409 `TAX_LOCKED`; merge-переобработка оставляет залоченные строки.
-- Reverse charge: `isReverseCharge` в DTO ставок; при выборе страны ЕС рядом со стандартной ставкой
-  появляется двойник `<CODE>_RC` (для инвойсов в ЕС B2B). Ловушка: `manager.save(plainObject)` пишет `id`
-  обратно в объект — копировать объект перед повторным использованием, иначе двойник перезаписал стандартную ставку.
-- `PUT /tax/settings/vat-status`, `POST /tax/settings/reassess`; профиль → home ставит not_registered.
-- EÜR: у плательщика НДС строки идут нетто, НДС — в `vat_received` / новые `input_vat_paid`,
-  `vat_paid_to_office`, `vat_refunded` (номера строк NULL — не проверены). `RulePack.vatLines`.
-  Для PL/ES НДС просто не попадает в доход/расход.
-- CSV-экспорт НДС-декларации и черновика декларации о доходах.
+- Migration `1787100000000-AddVatStatusAndTaxRelevance` (**needs the db-approved label**): `workspaces.vat_status`
+  (Home → not_registered, DE Kleinunternehmer from the profile → small_business, the rest registered; non-payers
+  get VAT cleared on unlocked rows), `categories.tax_relevant`, `transactions.tax_relevant` (NULL = same as the
+  category), `payees.country_code` / `vat_id`.
+- `TaxAssignmentService.resolve`: non-payer → nothing is charged (not even a manual rate); country/VAT ID
+  are taken from the transaction, otherwise from the counterparty (by payeeId or by descriptor key). `reassess(scope)` —
+  recalculation of unlocked rows, writes only the ones that changed.
+- `TransactionTaxSubscriber` (beforeUpdate on save()): a change of category/amount/date/type/counterparty →
+  recalculation. Paths through `update()` call `reassess` themselves: changing a row's counterparty, a scan category from a receipt,
+  converting a custom table into a statement (before, such rows got no VAT at all).
+- Lock of a filed return: deleting a row, trash/deleting a statement, replace reprocessing, repeated
+  table conversion, unsplit → 409 `TAX_LOCKED`; merge reprocessing leaves locked rows alone.
+- Reverse charge: `isReverseCharge` in the rate DTO; when an EU country is chosen, a twin `<CODE>_RC` appears next to the standard rate
+  (for EU B2B invoices). Trap: `manager.save(plainObject)` writes `id`
+  back into the object — copy the object before reusing it, otherwise the twin overwrote the standard rate.
+- `PUT /tax/settings/vat-status`, `POST /tax/settings/reassess`; profile → home sets not_registered.
+- EÜR: for a VAT payer the lines are net, VAT goes into `vat_received` / the new `input_vat_paid`,
+  `vat_paid_to_office`, `vat_refunded` (line numbers NULL — not verified). `RulePack.vatLines`.
+  For PL/ES VAT simply does not land in income/expense.
+- CSV export of the VAT return and of the income tax return draft.
 
-T1 + резерв:
-- `GET /tax/year-report?year=` и `GET /tax/pack?from&to&scope=relevant|all` (модуль `tax-pack`): ZIP =
-  transactions.csv + summary.csv + README + documents/ (вложения, файлы чеков, сканы) + statements/
-  (PDF-выписки на много строк). Чужие приватные строки не попадают.
-- Резерв: `GET/PUT /tax/settings/reserve`, `GET /tax/settings/reserve/amount` = НДС за год (нетто) +
-  % от заработанного − налоговые платежи года (категория, по умолчанию «Taxes»). Вычитается из safe-to-spend
+T1 + reserve:
+- `GET /tax/year-report?year=` and `GET /tax/pack?from&to&scope=relevant|all` (module `tax-pack`): ZIP =
+  transactions.csv + summary.csv + README + documents/ (attachments, receipt files, scans) + statements/
+  (PDF statements covering many rows). Other users' private rows are not included.
+- Reserve: `GET/PUT /tax/settings/reserve`, `GET /tax/settings/reserve/amount` = VAT for the year (net) +
+  % of earnings − the year's tax payments (a category, "Taxes" by default). Subtracted from safe-to-spend
   (`ForecastResponse.taxReserve`).
-- UI: секция «Статус по НДС» в настройках воркспейса (статус, пересчёт, резерв); вкладка «Налоговый год» в
-  отчётах для всех профилей (резерв, выбор значимых категорий, отказ от строки, скачивание пакета); вкладка
-  НДС-декларации только у плательщиков; CSV-кнопки; поля «Страна / VAT ID» у контрагентов; «Отложено на
-  налоги» в прогнозе.
+- UI: a "VAT status" section in workspace settings (status, recalculation, reserve); a "Tax year" tab in
+  reports for all profiles (reserve, choosing relevant categories, excluding a row, downloading the pack); the
+  VAT return tab for payers only; CSV buttons; "Country / VAT ID" fields on counterparties; "Set aside for
+  tax" in the forecast.
 
-Тесты: backend unit (tax 169, затронутые модули 900+), e2e `tax-engine-expectations` (16) + соседние сюиты
-(tax-jurisdiction, payees, income-tax, transactions, statements, workspaces, forecast, receipts — зелёные на
-чистой базе `finflow_e2e_tax`), frontend vitest для новых компонентов.
+Tests: backend unit (tax 169, affected modules 900+), e2e `tax-engine-expectations` (16) + neighbouring suites
+(tax-jurisdiction, payees, income-tax, transactions, statements, workspaces, forecast, receipts — green on
+a clean database `finflow_e2e_tax`), frontend vitest for the new components.
 
-Найдено живым прогоном: платёж в Finanzamt (категория «Taxes») получал 19 % «входного НДС». Теперь категория
-налоговых платежей (настройка резерва, по умолчанию «Taxes», с подкатегориями) не облагается; смена этой
-категории пересчитывает строки. Живой прогон (одноразовый аккаунт на dev, Playwright): статус НДС, резерв
-1 741 € = 741 НДС + 1 500 (30 % от 5 000 нетто) − 500 уплачено, ZIP с чеком под именем
-`documents/2026-03-10_Acme Sp. z o.o._119_EUR.png`, CSV НДС-декларации, reverse charge через VAT ID
-контрагента (налог 0, условный 22,61), «Отложено на налоги» в прогнозе, Home → вкладка НДС пропала, 390px
-без горизонтального скролла.
+Found by a live run: a payment to the Finanzamt (category "Taxes") got 19 % "input VAT". Now the tax
+payment category (reserve setting, "Taxes" by default, with subcategories) is not taxed; changing that
+category recalculates the rows. Live run (a throwaway account on dev, Playwright): VAT status, reserve
+€1,741 = 741 VAT + 1,500 (30 % of 5,000 net) − 500 paid, ZIP with a receipt named
+`documents/2026-03-10_Acme Sp. z o.o._119_EUR.png`, CSV of the VAT return, reverse charge through the counterparty's
+VAT ID (tax 0, notional 22.61), "Set aside for tax" in the forecast, Home → the VAT tab is gone, 390px
+with no horizontal scroll.
 
-Не сделано: OSS/IOSS, номера строк EÜR для новых строк, порог регистрации по-прежнему через `getRate`
-(молча 1 без курса), DATEV/роль бухгалтера/ELSTER (T3), сроки подачи и напоминания (T2).
+Not done: OSS/IOSS, EÜR line numbers for the new lines, the registration threshold still goes through `getRate`
+(silently 1 without a rate), DATEV/accountant role/ELSTER (T3), filing deadlines and reminders (T2).
 
-### Блок 1 после ревизии (2026-10-10, не закоммичено)
+### Block 1 after review (2026-10-10, not committed)
 
-- Лок поданной декларации теперь держит и категорию, и «учтённость»: смена контрагента не меняет категорию
-  залоченной строки, синхронизация категории из чека пропускает такие строки, привязка чека к банковской
-  строке и повторное подтверждение скана отказывают (409), автоматическая пометка дубликатов их пропускает,
-  ручное слияние дубликатов отказывает, удаление категории с залоченными строками — 409 (`ON DELETE SET NULL`
-  иначе стёр бы её). В слиянии заодно master берётся по первому id, как обещает API (раньше — порядок из базы).
-- Порог регистрации: `getRateOrNull` + `missingRateCurrencies`; оборот считается по всем категоризированным
-  доходам (нетто, если НДС начислен, иначе вся сумма) без зарплаты/займов/переводов/налоговых возвратов.
-  **Регрессия, которую исправил:** после статуса НДС у не-плательщиков НДС не начисляется, и старый подсчёт
-  (только строки с `taxNetAmount`) давал им вечный 0 — ровно тем, для кого порог существует. Порог и алерты
-  теперь только для бизнеса не-плательщика (у плательщика и Home — `null`); индикатор переехал на вкладку
-  «Налоговый год» (`TaxThresholdCard`), ссылка уведомления ведёт туда.
-- Миграция `1787110000000-AddReverseChargeTwinRates` (**db-approved**): RC-двойники стандартных ставок для
-  уже существующих воркспейсов ЕС (только добавляет строки; down удаляет неиспользуемые).
-- Счётчики без согласования числа: строки вида «Метка: {{count}}» (контрагенты, статус НДС, резерв, ошибки
-  TAX_LOCKED / TAX_RETURN_MISSING_RATES), 35 локалей.
-- Проверено: unit 829, e2e 120 (в т.ч. `tax-engine-expectations` 20/20, мутационная проверка защиты
-  контрагента), живой прогон порога.
+- The lock of a filed return now also holds the category and whether a row "counts": changing the counterparty does not change the category
+  of a locked row, category sync from a receipt skips such rows, attaching a receipt to a bank
+  row and re-confirming a scan are refused (409), automatic duplicate marking skips them,
+  manual duplicate merge is refused, deleting a category with locked rows is a 409 (`ON DELETE SET NULL`
+  would otherwise wipe it). Along the way the merge now takes the master by the first id, as the API promises (before — database order).
+- Registration threshold: `getRateOrNull` + `missingRateCurrencies`; turnover is counted over all categorised
+  income (net if VAT was charged, otherwise the full amount) without salary/loans/transfers/tax refunds.
+  **The regression this fixed:** after VAT status was introduced, non-payers are charged no VAT, and the old count
+  (only rows with `taxNetAmount`) gave them a permanent 0 — exactly the people the threshold exists for. Threshold and alerts
+  are now only for a non-payer business (`null` for a payer and for Home); the indicator moved to the
+  "Tax year" tab (`TaxThresholdCard`), the notification link leads there.
+- Migration `1787110000000-AddReverseChargeTwinRates` (**db-approved**): RC twins of the standard rates for
+  already existing EU workspaces (only adds rows; down removes the unused ones).
+- Counters without number agreement: strings of the form "Label: {{count}}" (counterparties, VAT status, reserve, errors
+  TAX_LOCKED / TAX_RETURN_MISSING_RATES), 35 locales.
+- Verified: unit 829, e2e 120 (incl. `tax-engine-expectations` 20/20, a mutation check of the counterparty
+  guard), a live run of the threshold.
 
-### Сроки и напоминания (2026-10-10, не закоммичено)
+### Deadlines and reminders (2026-10-10, not committed)
 
-Исследование: 3 агента по группам стран + проверка тарифа; сырые JSON с источниками и пометками «unsure» —
-`docs/plans/tax-deadlines-2026-10-10/`. Правило: в код идёт только подтверждённое на официальном источнике.
+Research: 3 agents over country groups + a tariff check; raw JSON with sources and "unsure" notes —
+`docs/plans/tax-deadlines-2026-10-10/`. Rule: only what is confirmed by an official source goes into the code.
 
-- `modules/tax/vat-deadlines.ts`: сроки периодической декларации по НДС для 26 стран (`VAT_DEADLINE_RULES`,
-  у каждой — источник). Модель: N месяцев после периода + день / последний день / последний рабочий день /
-  +N дней, исключения по месяцу (ES Q4, IT июль/Q2, PT июнь, SE июнь/ноябрь, DK июнь, RO ноябрь),
-  перенос с выходных только где это закон. **Не включены:** FR (день CA3 индивидуален; CA12 отменяется с
-  2027), IE (2/4/6-месячные периоды), LU («до 15-го» не ясно), SI (20-е для внутри-ЕС, иначе последний
-  рабочий день). Где перенос не подтверждён (BE, NL, CY) — без переноса: напоминание раньше, не позже.
-  **HR с 2026 — последний день следующего месяца (NN 151/2025), не 20-е.**
-- Частота подачи и продление (DE Dauerfristverlängerung) — настройка воркспейса (`/tax/settings/vat-filing`,
-  без миграции, `workspace_service_settings`); вкладка НДС показывает ближайшие сроки и пресеты месяцев.
-- Модуль `tax-reminders`: `GET /tax/deadlines`, крон 07:00 — НДС за 7 и 1 день и на следующий день после
-  пропуска; декларация о доходах за 30/7/1 день (только бизнес-профиль). Каждое напоминание один раз
-  (ключи в `workspace_service_settings.tax_reminders`). Уведомления `tax.deadline.upcoming|overdue`, тексты
-  на 35 языках, ссылки: НДС → вкладка НДС, доходы → /tax-declaration.
-- Декларация о доходах за 2026 год (`filing-info.ts`): 24 страны, построены от записей 2025 (портал, формы
-  по типам); срок хранения сдвигается на год только где он задан в годах. Не включены ES/FR/BE (календарь
-  2027 не опубликован), LU (два официальных источника расходятся), GB (налоговый год не календарный).
-- Тариф § 32a EStG 2025 (BGBl. 2024 I Nr. 449, сверено с BMF UPTAB25) → оценка налога для EÜR 2025.
-- Ограничения: государственные праздники не учитываются (только выходные); «сдано» = подано/финализировано в
-  Lumio — поданное в обход приложения напоминания не остановит, пока период не выпадет из окна.
+- `modules/tax/vat-deadlines.ts`: periodic VAT return deadlines for 26 countries (`VAT_DEADLINE_RULES`,
+  each with its source). Model: N months after the period + day / last day / last business day /
+  +N days, per-month exceptions (ES Q4, IT July/Q2, PT June, SE June/November, DK June, RO November),
+  weekend shifting only where it is law. **Not included:** FR (the CA3 day is individual; CA12 is abolished from
+  2027), IE (2/4/6-month periods), LU ("before the 15th" is unclear), SI (the 20th for intra-EU, otherwise the last
+  business day). Where the shift is not confirmed (BE, NL, CY) there is no shift: the reminder comes earlier, not later.
+  **HR from 2026 is the last day of the following month (NN 151/2025), not the 20th.**
+- Filing frequency and extension (DE Dauerfristverlängerung) — a workspace setting (`/tax/settings/vat-filing`,
+  no migration, `workspace_service_settings`); the VAT tab shows the nearest deadlines and month presets.
+- Module `tax-reminders`: `GET /tax/deadlines`, cron at 07:00 — VAT 7 and 1 days ahead and on the day after a
+  miss; income tax return 30/7/1 days ahead (business profile only). Each reminder once
+  (keys in `workspace_service_settings.tax_reminders`). Notifications `tax.deadline.upcoming|overdue`, texts
+  in 35 languages, links: VAT → VAT tab, income → /tax-declaration.
+- Income tax return for 2026 (`filing-info.ts`): 24 countries, built from the 2025 entries (portal, forms
+  by type); the retention period shifts by a year only where it is given in years. Not included: ES/FR/BE (the 2027
+  calendar is not published), LU (two official sources disagree), GB (the tax year is not the calendar year).
+- § 32a EStG 2025 tariff (BGBl. 2024 I Nr. 449, checked against BMF UPTAB25) → tax estimate for EÜR 2025.
+- Limitations: public holidays are not considered (weekends only); "filed" = filed/finalised in
+  Lumio — a return filed outside the app will not stop the reminders until the period drops out of the window.
 
-### DATEV и роль «бухгалтер» (2026-10-10, не закоммичено)
+### DATEV and the "accountant" role (2026-10-10, not committed)
 
-Исследование: формат EXTF Buchungsstapel (developer.datev.de, официальный образец, программа проверки DATEV,
-таблица налоговых ключей 2026) и счета SKR 03/04 по PDF DATEV «Gültig für 2026» — `docs/plans/datev-2026-10-10/`.
+Research: the EXTF Buchungsstapel format (developer.datev.de, the official sample, the DATEV checking program,
+the 2026 tax key table) and SKR 03/04 accounts from the DATEV PDFs “Gültig für 2026” — `docs/plans/datev-2026-10-10/`.
 
-- Модуль `datev`: `GET/PUT /tax/datev/settings` (план счетов, Beraternummer, Mandantennummer, банковский счёт,
-  категория → счёт; `workspace_service_settings.datev`, без миграции), `GET /tax/datev/mapping?year=` (подсказки
-  из 64 проверенных счетов), `GET /tax/datev/preview|export?from&to`. Файл: Windows-1252, CRLF, заголовок
-  EXTF 700/21/Buchungsstapel/13 (31 поле), 125 колонок как в образце DATEV, не festgeschrieben (0).
-- Проводка: Konto = банк (1200/1800), Gegenkonto = счёт категории, S при поступлении / H при списании.
-  Налоговые ключи 2026: 401/402 Vorsteuer, 101/102 USt, 506/507 reverse charge (EU-услуги); на
-  автоматических счетах (AV/AM: 8400, 3400…) ключа нет, а расхождение ставки попадает в «issues».
-  Не плательщик НДС → без ключей. Выгружаются только подтверждённые сопоставления; иностранная валюта и
-  строки без категории/счёта — в отчёте предпросмотра. Один файл — в пределах календарного года.
-- Роль `accountant`: всё читает + `REPORT_EXPORT`, ничего не меняет (authz-таблица, тесты). Налоговый
-  пакет теперь требует `REPORT_EXPORT` (просмотрщик видит, но не уносит файлы).
-- UI: карточка «Экспорт DATEV» на вкладке «Налоговый год» (только бизнес DE/AT), роль в участниках, 35 языков.
-- Не проверено/не сделано: запуск официальной программы проверки DATEV (WinForms, на Linux не запускается) —
-  файл проверяется в тестах по её XML-описанию полей и regex портала; иностранная валюта (поля Kurs/Basis-
-  Umsatz), Beleglink, отдельные банковские счета по кошелькам, финансовый год не с января.
+- Module `datev`: `GET/PUT /tax/datev/settings` (chart of accounts, Beraternummer, Mandantennummer, bank account,
+  category → account; `workspace_service_settings.datev`, no migration), `GET /tax/datev/mapping?year=` (suggestions
+  from 64 verified accounts), `GET /tax/datev/preview|export?from&to`. File: Windows-1252, CRLF, header
+  EXTF 700/21/Buchungsstapel/13 (31 fields), 125 columns as in the DATEV sample, not festgeschrieben (0).
+- Posting: Konto = bank (1200/1800), Gegenkonto = the category's account, S for money in / H for money out.
+  2026 tax keys: 401/402 Vorsteuer, 101/102 USt, 506/507 reverse charge (EU services); on
+  automatic accounts (AV/AM: 8400, 3400…) there is no key, and a rate mismatch goes into "issues".
+  Not a VAT payer → no keys. Only confirmed mappings are exported; foreign currency and
+  rows without a category/account are in the preview report. One file stays within a calendar year.
+- Role `accountant`: reads everything + `REPORT_EXPORT`, changes nothing (authz table, tests). The tax
+  pack now requires `REPORT_EXPORT` (a viewer sees but cannot take the files away).
+- UI: a "DATEV export" card on the "Tax year" tab (DE/AT business only), the role in members, 35 languages.
+- Not verified/not done: running the official DATEV checking program (WinForms, does not run on Linux) —
+  the file is checked in tests against its XML field description and the portal's regexes; foreign currency (the Kurs/Basis-
+  Umsatz fields), Beleglink, separate bank accounts per wallet, a financial year not starting in January.
 
-Найдено живым прогоном, не исправлено: категории процентов («Interest income», «Interest») получают ставку
-НДС по умолчанию (19 %), хотя проценты освобождены от НДС — у плательщика это завышает НДС/вычет в
-декларации. Лечится правилом налога на эти категории (0 %/освобождение) при выборе юрисдикции.
+Found by a live run, not fixed: interest categories ("Interest income", "Interest") get the default VAT
+rate (19 %), although interest is VAT-exempt — for a payer this overstates VAT/deduction in the
+return. Cured by a tax rule on these categories (0 %/exempt) when a jurisdiction is chosen.
 
-### Доделки (2026-10-11, не закоммичено)
+### Finishing touches (2026-10-11, not committed)
 
-- НДС не начисляется по умолчанию на системные категории вне НДС: проценты (Interest income / Interest),
-  зарплата и выплаты сотрудникам (Payroll / Benefits and compensation), страхование (кроме ОАЭ, где общее
-  страхование облагается). Правило пользователя по категории по-прежнему главнее. Миграция
-  `1787120000000-ClearVatOnExemptSystemCategories` (**db-approved**) снимает такой НДС с незалоченных строк,
-  если он пришёл по умолчанию (не правило и не ручная ставка).
-- DATEV: строки в иностранной валюте пересчитываются в евро по курсу своего дня (без курса — в отчёт
-  «не попали»), исходная сумма — в Buchungstext; поля Kurs/Basis-Umsatz не используются (их семантика не
-  подтверждена). Банковский счёт DATEV — для каждого номера счёта выписки (IBAN), иначе основной.
-- Сроки: «Подано вне Lumio» (`PUT /tax/deadlines/filed-elsewhere`) — останавливает напоминания и баннер, ничего
-  не блокирует.
-- EÜR 2025: подтверждены по бланку BMF и внесены строки 18/141, 57/185, 58/186, 60/183, 62 (164/174),
-  63 (165/175) — пустых номеров не осталось, кроме строки «не относится к форме».
+- VAT is not charged by default on system categories outside VAT: interest (Interest income / Interest),
+  salary and payments to employees (Payroll / Benefits and compensation), insurance (except in the UAE, where general
+  insurance is taxable). A user's category rule still takes precedence. Migration
+  `1787120000000-ClearVatOnExemptSystemCategories` (**db-approved**) removes such VAT from unlocked rows,
+  if it came by default (not a rule and not a manual rate).
+- DATEV: foreign-currency rows are converted to euros at the rate of their day (with no rate they go into the "not
+  included" report), the original amount goes into Buchungstext; the Kurs/Basis-Umsatz fields are not used (their semantics are
+  not confirmed). A DATEV bank account per statement account number (IBAN), otherwise the main one.
+- Deadlines: "Filed outside Lumio" (`PUT /tax/deadlines/filed-elsewhere`) — stops reminders and the banner, locks
+  nothing.
+- EÜR 2025: confirmed against the BMF form and entered lines 18/141, 57/185, 58/186, 60/183, 62 (164/174),
+  63 (165/175) — no empty numbers left except the "not part of the form" line.
 
-Осознанно не сделано: праздники при переносе сроков (нужны проверенные календари), Beleglink (работает только
-внутри DMS DATEV), финансовый год не с января в DATEV (год даты не задокументирован DATEV), FR/IE/LU/SI сроки,
-ES/FR/BE/LU календарь 2027, запуск официальной программы проверки DATEV (только Windows).
+Deliberately not done: holidays in deadline shifting (needs verified calendars), Beleglink (works only
+inside DATEV DMS), a non-January financial year in DATEV (DATEV does not document the year of the date), FR/IE/LU/SI deadlines,
+the ES/FR/BE/LU 2027 calendar, running the official DATEV checking program (Windows only).
 
-### Справочники обновляются сами (2026-10-11, не закоммичено)
+### Reference data updates itself (2026-10-11, not committed)
 
-Вопрос «придётся ли каждый год обновлять данные по странам». Сделано три вещи.
+The question "will the country data have to be updated every year". Three things were done.
 
-**1. Сроки деклараций о доходах — правила, а не даты** (`income-tax/filing-info.ts`, `STATUTORY_RULES`):
-- 24 страны с 2026 налогового года считаются по правилу закона: «31 июля следующего года», «последний день февраля через год» и т. п.
-- Опубликованные даты 2025 года остаются как были. Если запись с датами на год есть, она важнее правила.
-- Перенос с выходных и праздников стоит только там, где исследование подтвердило его именно для подоходной декларации: DE, CZ, HR, IT, SE, LT. Открытие подачи переносится в EE и GR. Остальные страны получают дату из закона: в худшем случае на день-два раньше, но не позже.
-- Тест сверяет правила с 24 датами, посчитанными вручную на 2026 год, и все они совпадают. Для LV добавлен срок higher_rate_income.
-- Исправлена старая ошибка: при переносе на 2026 год `following()` тащил даты 2025 года для сотрудников (IT 730, DK, FI). Теперь для таких случаев `deadlines: []`, а интерфейс пишет «срок не проверен».
-- У `FilingInfo` появились поля `basis` (`published` или `statute`) и `checkedAt`. Карточка показывает, откуда взяты даты и когда их проверяли.
-- Без правила остаются ES, FR, BE, LU и GB: у них календарь каждый год задаётся отдельным приказом.
+**1. Income tax return deadlines are rules, not dates** (`income-tax/filing-info.ts`, `STATUTORY_RULES`):
+- 24 countries are computed from the statutory rule from tax year 2026: "31 July of the following year", "the last day of February a year later" and the like.
+- The published 2025 dates stay as they were. If there is an entry with dates for a year, it takes precedence over the rule.
+- Shifting from weekends and holidays is applied only where research confirmed it specifically for the income tax return: DE, CZ, HR, IT, SE, LT. The opening of filing is shifted in EE and GR. Other countries get the date from the law: at worst a day or two earlier, but never later.
+- A test checks the rules against 24 dates worked out by hand for 2026, and all of them match. A higher_rate_income deadline was added for LV.
+- An old bug is fixed: when carrying over to 2026, `following()` dragged the 2025 dates along for employees (IT 730, DK, FI). Now such cases get `deadlines: []`, and the interface says "deadline not verified".
+- `FilingInfo` got the fields `basis` (`published` or `statute`) and `checkedAt`. The card shows where the dates come from and when they were checked.
+- ES, FR, BE, LU and GB remain without a rule: their calendar is set each year by a separate order.
 
-**2. Внешние справочники** (`modules/reference-data/`, таблица `reference_data`, миграция `1787130000000`):
-- **Праздники — OpenHolidays.** Это открытые данные, а не государственный источник. Берутся только общенациональные праздники. Покрыты 23 страны; CY, DK, FI, GR, GB, AE и KZ не покрыты, у них пропускаются только выходные. Недостающий год подкачивается при первом запросе, раз в неделю cron перечитывает текущий год и два следующих. После сбоя повторный запрос не раньше чем через час. Праздники используются в сроках НДС (сдвиг вперёд и lastBusinessDay) и в сроках подоходной декларации.
-- **Ставки НДС ЕС — TEDB.** Это SOAP-сервис Еврокомиссии, ему нужен заголовок SOAPAction, Греция в нём называется EL. Запрос охватывает период с «два года назад» по «год вперёд», поэтому объявленные изменения видны заранее. Региональные ставки отбрасываются: category REGION и стандартные ставки с комментарием «VAT - <территория>», например Канары.
-  - `OfficialVatRatesService` сравнивает ставки воркспейса с официальными и находит три вида расхождений: `standard_changed`, `reduced_missing`, `reduced_unlisted`.
-  - «Применить» для стандартной ставки создаёт новую версию с даты изменения (`TaxRatesService.startNewVersion`), включая RC-двойника, и пересчитывает неподанные строки с этой даты. Для пропущенной пониженной ставки «Применить» её добавляет. Расхождение можно скрыть и вернуть.
-  - Раз в неделю cron проверяет ставки и один раз шлёт уведомление `tax.rates.official_changed` (тексты на 35 языках).
-  - **Реальная находка при первой сверке:** в Австрии с 01.07.2026 действует ставка 4,9% на продукты, а у нас её не было. Остальные отличия по всем 27 странам оказались региональными или узкими: GR 4%, IE 4,8% нет в TEDB, MT 12% там помечена как parking.
-- **VIES.** Номер проверяется, когда у контрагента сохраняют страну или VAT ID, и по кнопке «Проверить снова». Статус хранится в `payees.vat_id_status` (`valid`, `invalid` или null), там же лежат имя из реестра и время проверки.
-  - Reverse charge не применяется, если VIES ответил «недействителен». Если реестр не ответил (Германия часто недоступна), номер принимается как есть.
-  - Каждый день в 06:00 cron заново спрашивает номера, по которым ответа не было. Если статус меняется, строки пересчитываются.
-- Сеть подменяется через провайдер `REFERENCE_FETCH`. В e2e по умолчанию сети нет: `referenceFetch.handler` в `e2e-app.ts`. Флаг `REFERENCE_DATA_OFFLINE=true` полностью отключает внешние запросы на инстансе.
+**2. External reference data** (`modules/reference-data/`, table `reference_data`, migration `1787130000000`):
+- **Holidays — OpenHolidays.** This is open data, not a government source. Only nationwide holidays are taken. 23 countries are covered; CY, DK, FI, GR, GB, AE and KZ are not, for them only weekends are skipped. A missing year is fetched on the first request, a weekly cron re-reads the current year and the next two. After a failure the request is retried no sooner than an hour later. Holidays are used in VAT deadlines (forward shift and lastBusinessDay) and in income tax return deadlines.
+- **EU VAT rates — TEDB.** This is the European Commission's SOAP service, it needs a SOAPAction header, and Greece is called EL there. The query covers the period from "two years ago" to "a year ahead", so announced changes are visible in advance. Regional rates are dropped: category REGION and standard rates with the comment "VAT - <territory>", for example the Canary Islands.
+  - `OfficialVatRatesService` compares the workspace's rates with the official ones and finds three kinds of discrepancy: `standard_changed`, `reduced_missing`, `reduced_unlisted`.
+  - "Apply" for a standard rate creates a new version from the date of the change (`TaxRatesService.startNewVersion`), including the RC twin, and recalculates unfiled rows from that date. For a missed reduced rate "Apply" adds it. A discrepancy can be hidden and brought back.
+  - A weekly cron checks the rates and sends a `tax.rates.official_changed` notification once (texts in 35 languages).
+  - **A real finding on the first reconciliation:** Austria has had a 4.9% rate on food since 01.07.2026, and we did not have it. The other differences across all 27 countries turned out to be regional or narrow: GR 4%, IE 4.8% is not in TEDB, MT 12% is marked there as parking.
+- **VIES.** A number is checked when a country or VAT ID is saved on a counterparty, and on the "Check again" button. The status is stored in `payees.vat_id_status` (`valid`, `invalid` or null), along with the name from the register and the time of the check.
+  - Reverse charge is not applied if VIES answered "invalid". If the register did not answer (Germany is often unavailable), the number is accepted as is.
+  - Every day at 06:00 a cron asks again about numbers that got no answer. If the status changes, the rows are recalculated.
+- The network is swapped out through the `REFERENCE_FETCH` provider. In e2e there is no network by default: `referenceFetch.handler` in `e2e-app.ts`. The `REFERENCE_DATA_OFFLINE=true` flag turns off external requests on the instance entirely.
 
-**3. Свежесть данных:** `basis` и `checkedAt` есть в `FilingInfo` и `TaxDeadline`. Под баннерами сроков НДС стоит подпись, по какой редакции закона и с какой даты рассчитаны сроки.
+**3. Data freshness:** `basis` and `checkedAt` exist in `FilingInfo` and `TaxDeadline`. Under the VAT deadline banners there is a note saying by which version of the law, and as of what date, the deadlines were computed.
 
-Не сделано (пункт 4 плана): ежегодная перепроверка запланированным агентом с PR. Нужно решение, где его запускать.
+Not done (item 4 of the plan): a yearly re-check by a scheduled agent that opens a PR. Needs a decision on where to run it.
 
-**Австрия 4,9% (2026-10-11, не закоммичено):**
-- Ставка `AT_REDUCED_4_9` (с 01.07.2026) добавлена во встроенный список ставок.
-- Миграция `1787140000000-AddAustrianFoodRate` добавляет её в справочник и в существующие австрийские пространства, у которых её ещё нет. Код тот же, что даёт кнопка «Применить», поэтому дублей не будет. Требуется `db-approved`: теперь таких миграций пять.
+**Austria 4.9% (2026-10-11, not committed):**
+- The rate `AT_REDUCED_4_9` (from 01.07.2026) was added to the built-in rate list.
+- Migration `1787140000000-AddAustrianFoodRate` adds it to the reference table and to existing Austrian workspaces that do not have it yet. It is the same code the "Apply" button uses, so there will be no duplicates. `db-approved` is required: there are now five such migrations.

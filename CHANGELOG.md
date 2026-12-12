@@ -208,7 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Send the bot a photo of a receipt** (or an image as a file): it goes through the same scan
   pipeline as the in-app camera, lands in the review inbox, and the bot answers with the vendor,
   the amount and a delete button. PDFs still go to statement import.
-- **Type an expense**: "coffee 4.50", "taxi 15 EUR", "такси 1500 тг" books a manual expense dated
+- **Type an expense**: "coffee 4.50", "taxi 15 EUR", "taxi 1500 KZT" books a manual expense dated
   today, unreviewed and uncategorised on purpose, so the category is picked in the review inbox.
   The reply carries a delete button. `/help` explains both.
 
@@ -623,7 +623,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   
 - **Documentation**
   - `DOCUMENT_VIEWER.md` - English technical documentation
-  - `ПРОСМОТР_ДОКУМЕНТА_ТРАНЗАКЦИЙ.md` - Russian user guide
+  - `PROSMOTR_DOKUMENTA_TRANZAKTSIY.md` (name transliterated) - Russian user guide
   - `TESTING_DOCUMENT_VIEWER.md` - Comprehensive testing guide
 
 ### Changed
@@ -641,7 +641,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `frontend/app/components/TransactionDocumentViewer.tsx` - Main document viewer component
 - `frontend/app/statements/[id]/view/page.tsx` - Document view page wrapper
 - `docs/DOCUMENT_VIEWER.md` - English documentation
-- `docs/ПРОСМОТР_ДОКУМЕНТА_ТРАНЗАКЦИЙ.md` - Russian documentation
+- `docs/PROSMOTR_DOKUMENTA_TRANZAKTSIY.md` (name transliterated) - Russian documentation
 - `docs/TESTING_DOCUMENT_VIEWER.md` - Testing guide
 
 #### Modified Files

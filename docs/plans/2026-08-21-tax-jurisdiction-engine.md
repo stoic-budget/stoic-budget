@@ -1,137 +1,137 @@
-# Налоговый движок с юрисдикциями (вариант C)
+# Tax engine with jurisdictions (option C)
 
-Ветка: `feat/tax-engine` (worktree `/home/symonb/Projects/lumio-tax-engine`, от main @ 7fbd2021)
+Branch: `feat/tax-engine` (worktree `/home/symonb/Projects/lumio-tax-engine`, from main @ 7fbd2021)
 
-## Цель
+## Goal
 
-Workspace выбирает налоговую юрисдикцию → система сама подставляет ставку на каждую
-транзакцию, считает сумму налога, формирует декларацию за период и следит за порогом
-регистрации.
+A workspace picks a tax jurisdiction → the system itself applies the rate to every
+transaction, calculates the tax amount, produces the return for a period and watches the
+registration threshold.
 
-## Что уже есть в коде (не строим заново)
+## What is already in the code (not rebuilding it)
 
-| Есть | Файл |
+| Exists | File |
 |---|---|
 | `tax_rates` — per-workspace, `rate`, `isDefault`, `isEnabled` | `backend/src/entities/tax-rate.entity.ts` |
 | CRUD + permissions (`CATEGORY_*`) | `backend/src/modules/tax-rates/tax-rates.controller.ts` |
 | `Transaction.taxRateId` (FK) + `Transaction.taxDetected` | `backend/src/entities/transaction.entity.ts:98-135` |
-| Резолв ставки при ручном расходе (явная → `isDefault`) | `backend/src/modules/statements/statements.service.ts:361-384` |
-| Сидинг при создании workspace | `backend/src/modules/workspaces/workspaces.service.ts:101,792` |
-| `Receipt.taxAmount` из парсера | `backend/src/modules/receipts/services/receipt-processor.service.ts:95` |
-| Исторический курс валют `getRate(from,to,date)` | `backend/src/modules/exchange-rates/exchange-rates.service.ts:31` |
-| UI выбора ставки | `frontend/app/(main)/statements/components/CreateExpenseDrawer.tsx:1066` |
+| Rate resolution for a manual expense (explicit → `isDefault`) | `backend/src/modules/statements/statements.service.ts:361-384` |
+| Seeding on workspace creation | `backend/src/modules/workspaces/workspaces.service.ts:101,792` |
+| `Receipt.taxAmount` from the parser | `backend/src/modules/receipts/services/receipt-processor.service.ts:95` |
+| Historical exchange rate `getRate(from,to,date)` | `backend/src/modules/exchange-rates/exchange-rates.service.ts:31` |
+| Rate picker UI | `frontend/app/(main)/statements/components/CreateExpenseDrawer.tsx:1066` |
 
-**Чего нет:** юрисдикции, историчности ставок, правил, вычисления суммы налога (ставка
-хранится и нигде не применяется), декларации, порога.
+**What is missing:** jurisdictions, rate history, rules, tax amount calculation (the rate
+is stored and applied nowhere), returns, the threshold.
 
-## Три решения, которые определяют всё остальное
+## Three decisions that determine everything else
 
 ### 1. Gross vs net
 
-Банковская выписка даёт **gross** (налог внутри суммы). Чек — тоже. Ручной ввод может
-быть любым. Поэтому у ставки флаг `is_inclusive`:
+A bank statement gives **gross** (tax inside the amount). So does a receipt. Manual entry
+can be either. Hence the rate has an `is_inclusive` flag:
 
 ```
 inclusive:  tax = gross × rate / (100 + rate);  net = gross − tax
 exclusive:  tax = net × rate / 100;             gross = net + tax
 ```
 
-### 2. Инвариант округления
+### 2. The rounding invariant
 
-`net + tax === gross` обязан выполняться **после** округления. Единственный способ:
-округлить одну величину и вывести вторую вычитанием. Никогда не округлять обе независимо
-— на 12% и сумме 100.00 это даёт расхождение в копейку, которое накапливается по декларации.
+`net + tax === gross` must hold **after** rounding. The only way:
+round one value and derive the other by subtraction. Never round both independently
+— at 12% and an amount of 100.00 this gives a one-cent discrepancy that accumulates across the return.
 
-В проекте **нет** decimal-библиотеки и нет money-утилиты (`backend/src/common/utils` пуст
-на этот счёт), суммы — `decimal(15,2)` в БД и `number` в JS. Для налогов float
-неприемлем. Фаза 3 вводит `backend/src/common/utils/money.util.ts` на целых минорных
-единицах (копейки как `number`, безопасно до 2^53). Новая зависимость не нужна.
+The project has **no** decimal library and no money utility (`backend/src/common/utils` has
+nothing for this), amounts are `decimal(15,2)` in the DB and `number` in JS. Float is
+unacceptable for taxes. Phase 3 introduces `backend/src/common/utils/money.util.ts` on integer minor
+units (cents as `number`, safe up to 2^53). No new dependency is needed.
 
-### 3. Налог хранится, а не вычисляется на лету
+### 3. Tax is stored, not computed on the fly
 
-В варианте A я предлагал вычислять. Для compliance-движка — наоборот: сумма налога
-фиксируется в момент проведения. Изменение ставки задним числом **не должно**
-переписывать уже поданную декларацию. Поэтому `transactions.tax_amount` — хранимая
-колонка, а `tax_rate_id` указывает на **конкретную версию** ставки.
+In option A I proposed computing it. For a compliance engine it is the opposite: the tax
+amount is fixed at the moment of posting. A retroactive rate change **must not**
+rewrite an already filed return. So `transactions.tax_amount` is a stored
+column, and `tax_rate_id` points to a **specific version** of the rate.
 
 ---
 
-## Модель данных
+## Data model
 
-### Справочник (глобальный, не workspace-scoped)
+### Reference tables (global, not workspace-scoped)
 
-Исключение из правила изоляции `.claude/rules/security.md` — это reference data, читается
-всеми, пишется только миграцией. Записать это исключение в правило явно.
+An exception to the isolation rule in `.claude/rules/security.md` — this is reference data, read
+by everyone, written only by migration. State this exception explicitly in the rule.
 
 **`tax_jurisdictions`**
 
-| Колонка | Тип | Смысл |
+| Column | Type | Meaning |
 |---|---|---|
 | `id` | uuid PK | |
 | `code` | varchar(2) UNIQUE | ISO-3166 alpha-2 (`KZ`, `DE`) |
 | `name` | varchar(120) | |
-| `tax_name` | varchar(40) | «НДС», «USt», «VAT» — для UI |
-| `currency` | varchar(3) | валюта декларации |
+| `tax_name` | varchar(40) | “НДС” (Russian for VAT), "USt", "VAT" — for the UI |
+| `currency` | varchar(3) | return currency |
 | `scheme` | enum | `vat` \| `gst` \| `sales_tax` \| `none` |
-| `is_eu` | bool | нужен для reverse charge |
+| `is_eu` | bool | needed for reverse charge |
 | `registration_threshold` | decimal(15,2) null | |
 | `threshold_period` | enum null | `calendar_year` \| `rolling_12m` |
 | `filing_period` | enum | `monthly` \| `quarterly` \| `annual` |
 
-**`tax_jurisdiction_rates`** — эталонные ставки с историей
+**`tax_jurisdiction_rates`** — reference rates with history
 
 `id`, `jurisdiction_id` FK, `code` varchar(40) (`KZ_STANDARD`), `name`, `rate` decimal(5,2),
 `kind` enum (`standard`\|`reduced`\|`zero`\|`exempt`), `valid_from` date, `valid_to` date null.
 
-Пример строк: `KZ_STANDARD` 12% с `1900-01-01` по `2025-12-31`, и 16% с `2026-01-01`.
-Ровно ради этого нужна историчность — иначе декларация за 2025 пересчитается по ставке 2026.
+Sample rows: `KZ_STANDARD` 12% from `1900-01-01` to `2025-12-31`, and 16% from `2026-01-01`.
+This is exactly why history is needed — otherwise the 2025 return would be recalculated at the 2026 rate.
 
 ### Workspace-scoped
 
-**`workspaces`** — одна колонка: `tax_jurisdiction_id` uuid null FK.
+**`workspaces`** — one column: `tax_jurisdiction_id` uuid null FK.
 
-Не `varchar(2)` — FK даёт целостность и убирает джойн по строке.
+Not `varchar(2)` — an FK gives integrity and removes the join on a string.
 
-**`tax_rates`** (существующая, расширяем):
+**`tax_rates`** (existing, extending):
 
-| Добавить | Зачем |
+| Add | Why |
 |---|---|
-| `jurisdiction_id` uuid null FK | откуда пришла ставка |
-| `code` varchar(40) null | **стабильный идентификатор поверх версий** |
+| `jurisdiction_id` uuid null FK | where the rate came from |
+| `code` varchar(40) null | **stable identifier across versions** |
 | `kind` enum default `standard` | |
 | `valid_from` date default `1900-01-01` | |
 | `valid_to` date null | |
 | `is_inclusive` bool default `true` | gross/net |
 | `is_reverse_charge` bool default `false` | |
 
-Уникальность: `UNIQUE (workspace_id, code, valid_from) WHERE code IS NOT NULL` —
-частичный индекс, чтобы ручные ставки без `code` не ломались.
+Uniqueness: `UNIQUE (workspace_id, code, valid_from) WHERE code IS NOT NULL` —
+a partial index, so that manual rates without `code` do not break.
 
-`is_default` остаётся, но резолвится **на дату**: `is_default = true AND valid_from <= :date
-AND (valid_to IS NULL OR valid_to >= :date)`. Существующая проверка «сбросить чужой
-is_default» в `tax-rates.service.ts:38` должна учитывать пересечение периодов, а не просто
-занулять всё.
+`is_default` stays, but is resolved **as of a date**: `is_default = true AND valid_from <= :date
+AND (valid_to IS NULL OR valid_to >= :date)`. The existing "reset the other
+is_default" check in `tax-rates.service.ts:38` has to account for overlapping periods rather than just
+zeroing everything.
 
-**`tax_rules`** — категория → ставка
+**`tax_rules`** — category → rate
 
 `id`, `workspace_id`, `category_id` uuid null FK, `tax_rate_code` varchar(40),
 `priority` int default 0, `direction` enum (`expense`\|`income`\|`both`),
 `counterparty_type` enum (`b2b`\|`b2c`\|`any`), `counterparty_country` varchar(2) null,
 `is_enabled` bool.
 
-Резолв: все включённые правила workspace, отфильтровать по совпадению, взять
-`ORDER BY priority DESC, category_id NULLS LAST` — первое. Правило без `category_id` =
-fallback для всего.
+Resolution: take all enabled rules of the workspace, filter by match, take
+`ORDER BY priority DESC, category_id NULLS LAST` — the first one. A rule without `category_id` =
+fallback for everything.
 
-**`transactions`** — добавить:
+**`transactions`** — add:
 
 `tax_amount` decimal(15,2) null, `tax_net_amount` decimal(15,2) null,
 `tax_source` enum (`manual`\|`rule`\|`default`\|`parsed`) null,
-`tax_rule_id` uuid null FK (провенанс — почему выбрана эта ставка),
+`tax_rule_id` uuid null FK (provenance — why this rate was chosen),
 `tax_reverse_charge` bool default false,
-`tax_locked` bool default false (транзакция попала в поданную декларацию).
+`tax_locked` bool default false (the transaction is part of a filed return).
 
-**`tax_returns`** — декларация
+**`tax_returns`** — the return
 
 `id`, `workspace_id`, `jurisdiction_id`, `period_start` date, `period_end` date,
 `status` enum (`draft`\|`filed`\|`locked`), `output_tax`/`input_tax`/`net_payable` decimal(15,2),
@@ -140,82 +140,82 @@ fallback для всего.
 
 `UNIQUE (workspace_id, jurisdiction_id, period_start, period_end)`.
 
-`snapshot` — построчная выгрузка на момент подачи. Без неё «декларация от 3 марта» через
-полгода покажет другие цифры, и это провал аудита.
+`snapshot` — a line-by-line export as of the moment of filing. Without it "the return of 3 March"
+would show different figures six months later, and that is an audit failure.
 
 ---
 
-## Структура модулей
+## Module structure
 
-Существующий `modules/tax-rates/` переименовать в `modules/tax/` — консолидация владения.
-Правки импортов механические: `statements.service.ts`, `statements/services/receipt-statement.service.ts`,
+Rename the existing `modules/tax-rates/` to `modules/tax/` — consolidating ownership.
+The import edits are mechanical: `statements.service.ts`, `statements/services/receipt-statement.service.ts`,
 `transactions.service.ts`, `workspaces.module.ts`, `app.module.ts`.
 
 ```
 backend/src/modules/tax/
   tax.module.ts
   jurisdictions.controller.ts        GET /tax/jurisdictions, GET /tax/jurisdictions/:code/rates
-  jurisdictions.service.ts           read-only, кэш в память (справочник не меняется в рантайме)
-  tax-rates.controller.ts            существующий, без изменений API
+  jurisdictions.service.ts           read-only, in-memory cache (reference data does not change at runtime)
+  tax-rates.controller.ts            existing, no API changes
   tax-rates.service.ts               + resolveForDate(), + adoptFromJurisdiction()
-  tax-rules.controller.ts            CRUD правил
+  tax-rules.controller.ts            rules CRUD
   tax-rules.service.ts               extends WorkspaceCrudBaseService
-  tax-calculation.service.ts         ЯДРО — чистые функции, без БД
-  tax-assignment.service.ts          применяет правила к транзакции, пишет tax_* колонки
+  tax-calculation.service.ts         THE CORE — pure functions, no DB
+  tax-assignment.service.ts          applies rules to a transaction, writes the tax_* columns
   tax-returns.controller.ts          GET/POST /tax/returns, POST /tax/returns/:id/file
-  tax-returns.service.ts             агрегация + snapshot + lock
-  tax-threshold.service.ts           мониторинг порога → notifications
-  jurisdictions.seed.ts              данные для миграции
+  tax-returns.service.ts             aggregation + snapshot + lock
+  tax-threshold.service.ts           threshold monitoring → notifications
+  jurisdictions.seed.ts              data for the migration
 ```
 
-`tax-calculation.service.ts` не трогает БД вообще — вход/выход чистые объекты. Это то, что
-покроется unit-тестами на 100%, всё остальное — интеграция.
+`tax-calculation.service.ts` does not touch the DB at all — input/output are plain objects. This is what
+gets 100% unit test coverage, everything else is integration.
 
-Декларацию **не** класть в `reports.service.ts` — там уже 1500+ строк и другая
-ответственность (произвольные отчёты по транзакциям). Декларация — отдельный домен со
-своим жизненным циклом (draft → filed → locked).
+Do **not** put the return into `reports.service.ts` — it is already 1500+ lines with a different
+responsibility (ad hoc reports over transactions). The return is a separate domain with
+its own lifecycle (draft → filed → locked).
 
 ---
 
-## Фазы
+## Phases
 
-Каждая фаза — отдельный коммит, зелёный `typecheck` + `test` на выходе.
+Each phase is a separate commit, with green `typecheck` + `test` at the end.
 
-### Фаза 0 — консолидация модуля
+### Phase 0 — module consolidation
 
-- `git mv backend/src/modules/tax-rates backend/src/modules/tax`, переименовать
-  `TaxRatesModule` → `TaxModule`, починить импорты.
-- **Verify:** `npm --prefix backend run typecheck` и `test:e2e` зелёные, диффа в поведении нет.
+- `git mv backend/src/modules/tax-rates backend/src/modules/tax`, rename
+  `TaxRatesModule` → `TaxModule`, fix imports.
+- **Verify:** `npm --prefix backend run typecheck` and `test:e2e` green, no difference in behaviour.
 
-### Фаза 1 — справочник юрисдикций
+### Phase 1 — jurisdiction reference data
 
-- Сущности `TaxJurisdiction`, `TaxJurisdictionRate`.
-- Миграция `AddTaxJurisdictions` + сид. Стартовый набор — только те страны, где есть
-  пользователи: `KZ`, `DE`, `PL`, `US`, `GB`, `AE`. Расширять по запросу, не выдумывать 190 стран.
-- `jurisdictions.service.ts` + read-only контроллер.
-- **Verify:** `GET /tax/jurisdictions` возвращает 6 стран; `GET /tax/jurisdictions/KZ/rates?date=2026-06-01`
-  возвращает 16%, а с `date=2025-06-01` — 12%.
+- Entities `TaxJurisdiction`, `TaxJurisdictionRate`.
+- Migration `AddTaxJurisdictions` + seed. The starting set is only the countries where there are
+  users: `KZ`, `DE`, `PL`, `US`, `GB`, `AE`. Extend on request, do not make up 190 countries.
+- `jurisdictions.service.ts` + a read-only controller.
+- **Verify:** `GET /tax/jurisdictions` returns 6 countries; `GET /tax/jurisdictions/KZ/rates?date=2026-06-01`
+  returns 16%, and with `date=2025-06-01` — 12%.
 
-### Фаза 2 — привязка к workspace + принятие ставок
+### Phase 2 — binding to a workspace + adopting rates
 
-- Миграция: `workspaces.tax_jurisdiction_id`, расширение `tax_rates`.
-- Бэкфилл: существующим `tax_rates` проставить `valid_from = '1900-01-01'`, `is_inclusive = true`,
-  `code = NULL` (остаются ручными). Ничего не ломается.
-- ~~`PATCH /workspaces/:id` принимает `taxJurisdictionId`~~ → **сделано иначе:** отдельный
-  `PUT /tax/settings/jurisdiction` в tax-модуле (permission `WORKSPACE_SETTINGS_MANAGE`).
-  Причина: у смены юрисдикции крупный побочный эффект (принятие и закрытие ставок), а
-  общий audit-diff воркспейса его не фиксирует. Плюс `GET /tax/settings` и
+- Migration: `workspaces.tax_jurisdiction_id`, extension of `tax_rates`.
+- Backfill: set `valid_from = '1900-01-01'`, `is_inclusive = true`,
+  `code = NULL` on existing `tax_rates` (they stay manual). Nothing breaks.
+- ~~`PATCH /workspaces/:id` accepts `taxJurisdictionId`~~ → **done differently:** a separate
+  `PUT /tax/settings/jurisdiction` in the tax module (permission `WORKSPACE_SETTINGS_MANAGE`).
+  Reason: changing the jurisdiction has a large side effect (adopting and closing rates), and
+  the general workspace audit diff does not record it. Plus `GET /tax/settings` and
   `GET /tax/settings/rates?date=`.
-- `adoptFromJurisdiction(workspaceId, jurisdictionId)`: копирует эталонные ставки в
-  `tax_rates` workspace'а со всеми версиями. Идемпотентно по `(workspace_id, code, valid_from)`.
-- `createDefaultTaxRates` получает необязательный `jurisdictionId`; при его наличии сеет из
-  справочника вместо «Tax exempt (0%)».
-- **Смена юрисдикции у живого workspace:** старые ставки не удалять, закрыть `valid_to =
-  вчера`, новые открыть с сегодня. Транзакции прошлого сохраняют свои ставки.
-- **Verify:** тест — workspace с KZ получает 4 строки ставок; смена на DE не осиротила
-  ни одной транзакции (`SELECT count(*) FROM transactions t LEFT JOIN tax_rates r ON ... WHERE r.id IS NULL` = 0).
+- `adoptFromJurisdiction(workspaceId, jurisdictionId)`: copies the reference rates into the
+  workspace's `tax_rates` with all versions. Idempotent by `(workspace_id, code, valid_from)`.
+- `createDefaultTaxRates` gets an optional `jurisdictionId`; when present, it seeds from
+  the reference data instead of "Tax exempt (0%)".
+- **Changing the jurisdiction of a live workspace:** do not delete old rates, close them with `valid_to =
+  yesterday`, open new ones from today. Past transactions keep their rates.
+- **Verify:** test — a workspace with KZ gets 4 rate rows; switching to DE orphaned
+  no transaction (`SELECT count(*) FROM transactions t LEFT JOIN tax_rates r ON ... WHERE r.id IS NULL` = 0).
 
-### Фаза 3 — ядро вычисления
+### Phase 3 — calculation core
 
 - `backend/src/common/utils/money.util.ts`: `toMinor`, `fromMinor`, `roundHalfUp`.
 - `tax-calculation.service.ts`:
@@ -223,157 +223,157 @@ backend/src/modules/tax/
   computeTax(input: { grossMinor?: number; netMinor?: number; rate: number;
                       isInclusive: boolean; reverseCharge: boolean }): TaxBreakdown
   ```
-  Возвращает `{ netMinor, taxMinor, grossMinor, notionalTaxMinor }`. Инвариант
-  `net + tax === gross` — через вычитание, не через двойное округление.
-  `reverseCharge` → `taxMinor = 0`, но `notionalTaxMinor` заполнен (нужен в декларации
-  с обеих сторон).
-- Миграция: `tax_*` колонки в `transactions`.
-- **Verify:** unit-тест `tax-calculation.service.spec.ts` — таблица кейсов, включая
-  «100.00 @ 12% inclusive → net 89.29 + tax 10.71 = 100.00» и ставку 0, и отрицательную
-  сумму (возврат покупки), и reverse charge.
+  Returns `{ netMinor, taxMinor, grossMinor, notionalTaxMinor }`. The invariant
+  `net + tax === gross` — by subtraction, not by rounding twice.
+  `reverseCharge` → `taxMinor = 0`, but `notionalTaxMinor` is filled in (needed in the return
+  on both sides).
+- Migration: `tax_*` columns in `transactions`.
+- **Verify:** unit test `tax-calculation.service.spec.ts` — a table of cases, including
+  "100.00 @ 12% inclusive → net 89.29 + tax 10.71 = 100.00" and rate 0, and a negative
+  amount (purchase refund), and reverse charge.
 
-### Фаза 4 — движок правил и авто-назначение
+### Phase 4 — rules engine and auto-assignment
 
 - `tax_rules` + CRUD.
 - `tax-assignment.service.ts`:
   ```
   resolve(tx) → { rate, rule, source }
-    1. tx.taxRateId задан явно      → source='manual', выход
-    2. подходящее tax_rule          → source='rule'
-    3. is_default на дату tx        → source='default'
-    4. ничего                       → tax_amount = null
+    1. tx.taxRateId set explicitly  → source='manual', exit
+    2. matching tax_rule            → source='rule'
+    3. is_default as of tx date     → source='default'
+    4. nothing                      → tax_amount = null
   ```
-  Дата резолва — **дата транзакции**, не сегодня.
-- **Исключения (обязательно, иначе движок испортит данные):** переводы между
-  счетами, зарплата, погашение кредита не облагаются. Фильтр по
-  `transaction.transactionNature` / типу категории — поля уже есть в сущности.
-- Точки подключения — **все подключены**: ручной расход (`statements.service.ts`),
-  чеки (`receipt-statement.service.ts`), парсинг выписок
-  (`statement-processing.service.ts`) и разбиение (`transactions.service.ts`).
-- **Разбиение оказалось не «ещё одной проводкой».** Копировать налог в части нельзя —
-  он умножился бы на их число. Части пересчитываются каждая от своей суммы **после**
-  переопределения категории, поскольку часть, перенесённая в другую категорию, может
-  попасть под другое правило. Ручную ставку части наследуют, авто-назначенную —
-  выводят заново. Разбиение строки с `tax_locked = true` запрещено: пересчёт изменил бы
-  уже поданные цифры.
-- Сумма налога частей может отличаться от доналоговой на ~копейку на часть. Это
-  неизбежно: каждая часть — самостоятельная строка, и её `net + tax` обязан сходиться
-  с её собственной суммой. Раскладывать родительский налог по частям означало бы
-  сломать это равенство построчно — худший размен.
-- Транзакции с `tax_locked = true` пропускаются.
-- **Verify:** e2e — создать правило «категория食品 → reduced», завести расход,
-  проверить `tax_amount`; завести перевод между счетами — `tax_amount` остался null.
+  The resolution date is the **transaction date**, not today.
+- **Exclusions (mandatory, otherwise the engine will corrupt data):** transfers between
+  accounts, salary and loan repayments are not taxed. Filter by
+  `transaction.transactionNature` / category type — the fields are already in the entity.
+- Integration points — **all wired up**: manual expense (`statements.service.ts`),
+  receipts (`receipt-statement.service.ts`), statement parsing
+  (`statement-processing.service.ts`) and splitting (`transactions.service.ts`).
+- **Splitting turned out not to be "just another posting".** Tax must not be copied into the parts —
+  it would be multiplied by their number. Each part is recalculated from its own amount **after**
+  the category override, since a part moved to another category may
+  fall under a different rule. Parts inherit a manual rate, and derive an auto-assigned one
+  anew. Splitting a row with `tax_locked = true` is forbidden: recalculation would change
+  already filed figures.
+- The total tax of the parts may differ from the pre-tax one by ~a cent per part. This is
+  unavoidable: each part is a standalone row, and its `net + tax` has to add up
+  to its own amount. Distributing the parent tax across the parts would mean
+  breaking that equality row by row — a worse trade-off.
+- Transactions with `tax_locked = true` are skipped.
+- **Verify:** e2e — create a rule "category食品 → reduced", create an expense,
+  check `tax_amount`; create a transfer between accounts — `tax_amount` stayed null.
 
-### Фаза 5 — reverse charge ✅
+### Phase 5 — reverse charge ✅
 
-- Нужен контрагент со страной. `vendor_normalized` есть, страны нет. Добавить
-  `transactions.counterparty_country` varchar(2) null и `counterparty_vat_id` varchar(32) null;
-  заполнять из парсера чеков/выписок где доступно, иначе — вручную.
-- Правило срабатывает когда: юрисдикция workspace `is_eu`, страна контрагента `is_eu`,
-  страны разные, `counterparty_type = b2b` (наличие VAT ID).
-- Результат: ставка 0, `tax_reverse_charge = true`, `notionalTax` идёт в декларацию
-  **и в output, и в input** (взаимозачёт).
-- **Verify:** unit — DE workspace, поставщик PL с VAT ID, 1000 EUR @ 19% →
-  `taxAmount = 0`, в декларации `+190` output и `+190` input, `net_payable` не изменился.
+- Needs a counterparty with a country. `vendor_normalized` exists, the country does not. Add
+  `transactions.counterparty_country` varchar(2) null and `counterparty_vat_id` varchar(32) null;
+  fill them from the receipt/statement parser where available, otherwise by hand.
+- The rule fires when: the workspace jurisdiction `is_eu`, the counterparty country `is_eu`,
+  the countries differ, `counterparty_type = b2b` (a VAT ID is present).
+- Result: rate 0, `tax_reverse_charge = true`, `notionalTax` goes into the return
+  **both in output and in input** (they offset).
+- **Verify:** unit — DE workspace, a PL supplier with a VAT ID, 1000 EUR @ 19% →
+  `taxAmount = 0`, in the return `+190` output and `+190` input, `net_payable` unchanged.
 
-> Риск: без надёжного источника страны и VAT ID контрагента фаза даёт мало пользы.
-> Если поле некому заполнять — фазу отложить, движок от этого не страдает.
+> Risk: without a reliable source for the counterparty's country and VAT ID the phase is of little use.
+> If there is nothing to fill the field with, postpone the phase; the engine does not suffer from that.
 
-### Фаза 6 — декларация ✅
+### Phase 6 — the return ✅
 
-> Отклонения от плана: статусов два (`draft` | `filed`), а не три — «filed» и «locked»
-> означали бы одно и то же, подача и есть блокировка. Экспорт PDF/XLSX не сделан.
-> Reverse-charge строки пока дают ноль в обе стороны: `netPayable` от этого верен (записи
-> взаимно гасятся), но валовые output/input занижены — для корректного отражения нужна
-> сохранённая notional-сумма, а это фаза 5.
+> Deviations from the plan: there are two statuses (`draft` | `filed`), not three — "filed" and "locked"
+> would mean the same thing, filing is the lock. PDF/XLSX export is not done.
+> Reverse-charge rows currently give zero on both sides: `netPayable` is correct because of that (the entries
+> cancel each other out), but gross output/input are understated — reporting them correctly needs
+> a stored notional amount, and that is phase 5.
 
 
-- `tax_returns` + сервис.
-- Агрегация за период: `output_tax` = налог по доходным транзакциям, `input_tax` = по
-  расходным, `net_payable = output − input`.
-- **Мультивалютность:** транзакции в валюте ≠ валюты юрисдикции конвертируются
-  `exchangeRatesService.getRate(txCurrency, jurisdictionCurrency, tx.date)` — по курсу
-  **на дату транзакции**, не на сегодня. API уже есть.
-- `POST /tax/returns/:id/file` → `status = filed`, пишет `snapshot` jsonb,
-  проставляет `tax_locked = true` всем вошедшим транзакциям, в одной транзакции БД.
-- Экспорт PDF/XLSX — переиспользовать `reports/report-document.util.ts`.
-- **Verify:** e2e — период с транзакциями в KZT и USD, декларация в KZT сходится с
-  ручным расчётом; после `file` попытка изменить ставку у вошедшей транзакции → 409.
+- `tax_returns` + service.
+- Aggregation over the period: `output_tax` = tax on income transactions, `input_tax` = on
+  expense ones, `net_payable = output − input`.
+- **Multi-currency:** transactions in a currency ≠ the jurisdiction currency are converted with
+  `exchangeRatesService.getRate(txCurrency, jurisdictionCurrency, tx.date)` — at the rate
+  **on the transaction date**, not today's. The API already exists.
+- `POST /tax/returns/:id/file` → `status = filed`, writes a `snapshot` jsonb,
+  sets `tax_locked = true` on all included transactions, in one DB transaction.
+- PDF/XLSX export — reuse `reports/report-document.util.ts`.
+- **Verify:** e2e — a period with transactions in KZT and USD, the return in KZT matches the
+  manual calculation; after `file`, an attempt to change the rate of an included transaction → 409.
 
-### Фаза 7 — порог регистрации ✅
+### Phase 7 — registration threshold ✅
 
-- `tax-threshold.service.ts`: сумма облагаемого оборота за `threshold_period`,
-  сравнение с `registration_threshold`.
-- Уведомления на 80% и 100% через существующий `notifications` модуль. Идемпотентность —
-  по `.claude/rules/idempotency.md`, чтобы не слать одно и то же каждый прогон.
-- Хук — на существующий крон (`exchange-rates-sync.service.ts` как образец).
-- **Verify:** unit — оборот 79% порога молчит, 81% шлёт одно уведомление, повторный
-  прогон второе не шлёт.
+- `tax-threshold.service.ts`: the total taxable turnover over `threshold_period`,
+  compared with `registration_threshold`.
+- Notifications at 80% and 100% through the existing `notifications` module. Idempotency —
+  per `.claude/rules/idempotency.md`, so the same thing is not sent on every run.
+- Hook — into the existing cron (`exchange-rates-sync.service.ts` as the model).
+- **Verify:** unit — turnover at 79% of the threshold stays silent, 81% sends one notification, a repeat
+  run does not send a second one.
 
-### Фаза 8 — фронтенд ✅
+### Phase 8 — frontend ✅
 
-1. `frontend/app/settings/workspace/page.tsx` — селект юрисдикции + предпросмотр ставок,
-   которые будут приняты. Предупреждение при смене на живом workspace.
-2. Новая страница `frontend/app/settings/tax/` — таблица ставок (с колонкой периода
-   действия) и правил.
-3. `CreateExpenseDrawer.tsx:1066` — рядом с выбором ставки показывать разбивку
-   net/tax/gross. Сейчас ставка выбирается «вслепую».
-4. Декларация — `frontend/app/(main)/reports/` новая вкладка.
-5. Локализация через intlayer (`*.content.ts` рядом со страницей — как в
+1. `frontend/app/settings/workspace/page.tsx` — a jurisdiction select + a preview of the rates
+   that will be adopted. A warning when changing it on a live workspace.
+2. A new page `frontend/app/settings/tax/` — a table of rates (with a validity period
+   column) and rules.
+3. `CreateExpenseDrawer.tsx:1066` — show the net/tax/gross breakdown next to the rate
+   picker. Right now the rate is picked "blind".
+4. The return — a new tab in `frontend/app/(main)/reports/`.
+5. Localisation via intlayer (`*.content.ts` next to the page — as in
    `settings/workspace/page.content.ts`).
-- **Verify:** `npm --prefix frontend run lint:fix` — **Biome И ESLint оба** (см. CLAUDE.md),
-  `type-check`, ручная проверка через preview.
+- **Verify:** `npm --prefix frontend run lint:fix` — **both Biome AND ESLint** (see CLAUDE.md),
+  `type-check`, manual check via preview.
 
 ---
 
-## Порядок миграций
+## Migration order
 
 ```
-1786050000000-AddTaxJurisdictions          фаза 1  (справочник + сид)
-1786060000000-AddWorkspaceTaxJurisdiction  фаза 2  (workspaces + tax_rates)
-1786070000000-AddTransactionTaxColumns     фаза 3
-1786080000000-CreateTaxRules               фаза 4
-1786090000000-AddCounterpartyTaxFields     фаза 5
-1786100000000-CreateTaxReturns             фаза 6
+1786050000000-AddTaxJurisdictions          phase 1  (reference data + seed)
+1786060000000-AddWorkspaceTaxJurisdiction  phase 2  (workspaces + tax_rates)
+1786070000000-AddTransactionTaxColumns     phase 3
+1786080000000-CreateTaxRules               phase 4
+1786090000000-AddCounterpartyTaxFields     phase 5
+1786100000000-CreateTaxReturns             phase 6
 ```
 
-Все — через `npm run migration:generate`, накат только `npm run migration:run` (лок).
-Каждая обратима: `down()` дропает добавленное, справочник — truncate.
+All via `npm run migration:generate`, apply only with `npm run migration:run` (lock).
+Each is reversible: `down()` drops what was added, reference tables are truncated.
 
-## Открытые вопросы
+## Open questions
 
-1. **Кто ведёт справочник ставок.** Ставки меняются законом (KZ 12→16% с 2026). Правка
-   миграцией = релиз на каждое изменение. Альтернатива — админский эндпоинт. Пока
-   миграция; вынести в админку когда стран станет > 10.
-2. **US sales tax не влезает в эту модель.** Там ставка зависит от штата и округа
-   покупателя, а не от юрисдикции продавца, и это не VAT (нет входящего зачёта).
-   Предлагаю `scheme = 'sales_tax'` в фазе 1 завести, но движок под него не строить —
-   иначе фаза 4 удваивается. Решить до фазы 4.
-3. **Ретроактивная смена ставки.** Если пользователь исправил ставку задним числом,
-   пересчитывать незалоченные транзакции автоматически или показывать «пересчитать N
-   транзакций?» Склоняюсь ко второму — тихий пересчёт денег пугает.
+1. **Who maintains the rate reference data.** Rates are changed by law (KZ 12→16% from 2026). Editing
+   by migration = a release for every change. The alternative is an admin endpoint. For now
+   migrations; move it to the admin panel once there are > 10 countries.
+2. **US sales tax does not fit this model.** There the rate depends on the buyer's state and county,
+   not on the seller's jurisdiction, and it is not VAT (no input credit).
+   I suggest adding `scheme = 'sales_tax'` in phase 1 but not building the engine for it —
+   otherwise phase 4 doubles. Decide before phase 4.
+3. **Retroactive rate changes.** If the user fixed a rate retroactively,
+   recalculate unlocked transactions automatically or show "recalculate N
+   transactions?" I lean towards the latter — a silent recalculation of money is scary.
 
-## Оценка
+## Estimate
 
-Фазы 0–4 (движок работает, налог считается) — основной объём.
-Фазы 6–8 — примерно столько же.
-Фазы 5 и 7 — небольшие, и обе можно отложить без ущерба для остального.
+Phases 0–4 (the engine works, tax is calculated) — the bulk of the work.
+Phases 6–8 — about the same again.
+Phases 5 and 7 are small, and both can be postponed without harm to the rest.
 
-Минимально полезный срез: **0 → 1 → 2 → 3 → 4 → 8(частично)**. Декларация без него
-бессмысленна, а он без декларации уже даёт пользу.
+Minimum useful slice: **0 → 1 → 2 → 3 → 4 → 8 (partially)**. The return is meaningless
+without it, while it already brings value without the return.
 
 
 ---
 
-## Итог по варианту C
+## Outcome for option C
 
-Закрыто: фазы 0–8. Движок замкнут от выбора страны до подачи декларации с блокировкой
-транзакций.
+Closed: phases 0–8. The engine is complete end to end, from choosing a country to filing a return with
+transaction locking.
 
-**Осталось за рамками:** прямой прогон UI в браузере ни разу не удался —
-`NEXT_PUBLIC_API_URL` не инлайнится в клиентский бандл при запуске dev-сервера через
-превью-харнесс; вместо этого поведение закрыто компонентными тестами.
+**Left out of scope:** a direct UI run in the browser never succeeded once —
+`NEXT_PUBLIC_API_URL` is not inlined into the client bundle when the dev server is started through
+the preview harness; instead the behaviour is covered by component tests.
 
-**Требует внимания перед продом:** ставки в `jurisdictions.seed.ts` и тексты дисклеймеров
-должны быть проверены бухгалтером и юристом; `NEXT_PUBLIC_SUPPORT_EMAIL` задан в `.env.example`
-(`peterbaikob12@proton.me`) — проверьте написание адреса перед выкаткой.
+**Needs attention before production:** the rates in `jurisdictions.seed.ts` and the disclaimer texts
+must be checked by an accountant and a lawyer; `NEXT_PUBLIC_SUPPORT_EMAIL` is set in `.env.example`
+(`peterbaikob12@proton.me`) — check the spelling of the address before rollout.
