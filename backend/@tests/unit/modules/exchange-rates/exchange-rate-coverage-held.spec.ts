@@ -62,3 +62,27 @@ describe('a currency that has rows and an earlier held item', () => {
     expect(found.firstMissingDay).toBe('2026-01-15');
   });
 });
+
+describe('rows with no currency code', () => {
+  it('are in the workspace currency and name no currency without a rate', async () => {
+    const rows = {
+      select: () => rows,
+      addSelect: () => rows,
+      setParameter: () => rows,
+      where: () => rows,
+      andWhere: () => rows,
+      groupBy: () => rows,
+      getRawMany: async () => [
+        { currency: '', rows: '2', firstDay: '2026-02-10' },
+        { currency: ' ', rows: '1', firstDay: '2026-02-11' },
+      ],
+    };
+    const found = await currencyCoverage(
+      { createQueryBuilder: () => rows, manager: { query: async () => [] } } as never,
+      { getRateQuote: async () => null },
+      { workspaceId: 'ws-1', target: 'EUR', sinceDays: 365, today: '2026-03-29', normalize: code => code },
+    );
+
+    expect(found).toEqual([]);
+  });
+});

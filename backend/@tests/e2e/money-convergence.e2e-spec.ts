@@ -715,6 +715,65 @@ describe('Money screens converge (e2e)', () => {
     expect(dashboard.snapshot.totalBalance).toBe(2983.59);
   });
 
+  // A row with no currency code is in the workspace currency (not the installation's USD): one on
+  // an account and one on none, 100 and 50 EUR in a EUR workspace, read alike by every balance.
+  describe('rows with no currency code', () => {
+    const blankEmail = `money-blank-${Date.now()}@example.com`;
+    let blank: Awaited<ReturnType<typeof seedFlowsFixture>>;
+
+    beforeAll(async () => {
+      blank = await seedFlowsFixture(app, dataSource, blankEmail);
+      await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [
+        blank.owner.workspaceId,
+      ]);
+      const [wallet] = await dataSource.query(
+        'SELECT id FROM wallets WHERE workspace_id = $1 LIMIT 1',
+        [blank.owner.workspaceId],
+      );
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, credit, currency, wallet_id, is_verified)
+         VALUES (now()::date - 1, 'Example Employer', 'Blank', 'income', $1, 100, 100, '', $2, true),
+                (now()::date - 1, 'Example Employer', 'Blank', 'income', $1, 50, 50, '', NULL, true)`,
+        [blank.owner.workspaceId, wallet.id],
+      );
+    });
+
+    afterAll(async () => {
+      await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [
+        blank.owner.workspaceId,
+      ]);
+      await deleteUserByEmail(dataSource, blankEmail);
+    });
+
+    it('count in the workspace currency on the accounts, the sheet, net worth and the dashboard', async () => {
+      const [walletSummary, balanceSheet, netWorth, dashboard] = await Promise.all([
+        blank.get('/wallets/summary'),
+        blank.get('/reports/balance/sheet'),
+        blank.get('/reports/net-worth?range=90d'),
+        blank.get('/dashboard'),
+      ]);
+      expect(walletSummary.assets).toBe(150);
+      expect(balanceSheet.assets.total).toBe(150);
+      expect(netWorth.current).toBe(150);
+      expect(netWorth.series[netWorth.series.length - 1].value).toBe(150);
+      expect(dashboard.snapshot.totalBalance).toBe(150);
+      for (const named of [
+        walletSummary.unconverted,
+        balanceSheet.missingRates,
+        netWorth.missingRates,
+        dashboard.snapshot.missingRates,
+        netWorth.missing,
+        balanceSheet.missing,
+      ]) {
+        expect(named ?? []).not.toContain('');
+        expect(JSON.stringify(named ?? [])).not.toContain('"currency":""');
+      }
+      expect(walletSummary.unconverted).toEqual([]);
+    });
+  });
+
   // The figures outside the reports read the same definition: a refund lowers spending instead of
   // counting as income, and a row with no debit or credit side counts its amount.
   describe('outside the reports', () => {

@@ -91,7 +91,7 @@ export async function currencyCoverage(
   const { workspaceId, target, sinceDays, normalize, today } = input;
   const since = localMidnight(today);
   since.setDate(since.getDate() - sinceDays);
-  const rows = await transactionRepository
+  const counted = await transactionRepository
     .createQueryBuilder('t')
     .select('UPPER(t.currency)', 'currency')
     .addSelect('COUNT(*) FILTER (WHERE t.transactionDate >= :since)', 'rows')
@@ -102,6 +102,18 @@ export async function currencyCoverage(
     .andWhere('t.currency IS NOT NULL')
     .groupBy('UPPER(t.currency)')
     .getRawMany<{ currency: string; rows: string; firstDay: string }>();
+  // A row with no code is in the workspace currency, which needs no rate.
+  const rows: typeof counted = [];
+  for (const row of counted) {
+    const currency = row.currency?.trim() ? row.currency : target;
+    const same = rows.find(item => item.currency === currency);
+    if (!same) {
+      rows.push({ ...row, currency });
+      continue;
+    }
+    same.rows = String(Number(same.rows) + Number(row.rows));
+    if (row.firstDay < same.firstDay) same.firstDay = row.firstDay;
+  }
   const held: Array<{ currency: string | null; day: string | null }> =
     await transactionRepository.manager.query(HELD_CURRENCIES_SQL, [workspaceId]);
   const byCode = new Map(rows.map(row => [normalize(row.currency), row]));
