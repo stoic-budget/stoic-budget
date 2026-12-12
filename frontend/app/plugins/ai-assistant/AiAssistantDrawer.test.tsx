@@ -74,6 +74,33 @@ describe('AiAssistantDrawer', () => {
     expect(openWindow).not.toHaveBeenCalled();
   });
 
+  it('draws the warning above a panel the catalogue raised over the dialog layer', async () => {
+    auth.seen = {};
+    render(<AiAssistantDrawer isOpen onClose={vi.fn()} zIndex={1400} />);
+
+    clickCard();
+    await screen.findByText('Your data will leave the app');
+
+    const layer = (selector: string) =>
+      Number(getComputedStyle(document.querySelector(selector) as Element).zIndex);
+    expect(layer('.MuiDialog-root')).toBeGreaterThan(layer('.MuiDrawer-root'));
+  });
+
+  it('forgets the waiting prompt when the panel is closed', async () => {
+    auth.seen = {};
+    const onClose = vi.fn();
+    render(<AiAssistantDrawer isOpen onClose={onClose} />);
+    clickCard();
+    await screen.findByText('Your data will leave the app');
+
+    // The dialog covers the panel for a pointer; its backdrop's handler is what is called.
+    fireEvent.click(document.querySelector('.MuiDrawer-root .MuiBackdrop-root') as Element);
+
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('Your data will leave the app')).toBeNull());
+    expect(buildPrompt).not.toHaveBeenCalled();
+  });
+
   it('offers the goals and subscriptions prompts next to the others', () => {
     open();
 
