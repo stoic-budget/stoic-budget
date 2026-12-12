@@ -78,7 +78,7 @@
     "@scure/base": "^2.4.0",
     "@scure/bip32": "^2.4.0",
     "@simplewebauthn/server": "^14.2.0",
-    "@smithy/node-http-handler": "^4.6.1",
+    "@smithy/node-http-handler": "^4.14.2",
     "adm-zip": "^0.6.1",
     "archiver": "^8.0.0",
     "bcrypt": "^6.0.0",
