@@ -1,10 +1,10 @@
 import type { Repository } from 'typeorm';
 import { loadCurrency } from '../../common/utils/workspace-time-zone.util';
 import { Statement } from '../../entities/statement.entity';
-import type { Workspace } from '../../entities/workspace.entity';
-import { ownCurrency } from '../exchange-rates/own-currency';
-import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { Transaction } from '../../entities/transaction.entity';
+import type { Workspace } from '../../entities/workspace.entity';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { statementCashKey } from './ledger-accounts.service';
 import type { SkipReason } from './ledger-posting.rules';
 
