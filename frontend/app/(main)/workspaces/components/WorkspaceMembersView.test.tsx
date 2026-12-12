@@ -42,7 +42,7 @@ const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
 // Roots are unmounted after each test, so MUI transition timers cannot fire once jsdom is gone.
 const roots: Root[] = [];
 const mountRoot = (container: HTMLElement) => {
-  const root = mountRoot(container);
+  const root = createRoot(container);
   roots.push(root);
   return root;
 };
