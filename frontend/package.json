@@ -63,7 +63,7 @@
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "react": "^19.3.1",
-    "react-colorful": "^5.6.1",
+    "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.1",
     "react-intlayer": "^9.7.0",
