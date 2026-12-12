@@ -29,6 +29,7 @@ vi.mock('@/app/i18n', async () => {
     useLocale: () => ({ locale: 'en' }),
     useIntlayer: () =>
       autoDictionary({
+        typeLabel: value('Type'),
         typeChecking: value('Checking'),
         typeCreditCard: value('Credit card'),
         typeLoan: value('Loan'),
@@ -51,25 +52,30 @@ const drawer = (type: WalletType, editing: boolean) =>
     />,
   );
 
+const pickType = (name: string) => {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 describe('AccountFormDrawer', () => {
   it('warns that a loan turned into an everyday account loses its loan terms', () => {
     drawer('loan', true);
     expect(screen.queryByText('Saving deletes the loan terms')).toBeNull();
 
     // From one debt type to another the terms stay.
-    fireEvent.click(screen.getByRole('radio', { name: 'Credit card' }));
+    pickType('Credit card');
     expect(screen.queryByText('Saving deletes the loan terms')).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Checking' }));
+    pickType('Checking');
     expect(screen.getByRole('note')).toHaveTextContent('Saving deletes the loan terms');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Loan' }));
+    pickType('Loan');
     expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('says nothing for a new account or one that never was a debt', () => {
     drawer('loan', false);
-    fireEvent.click(screen.getByRole('radio', { name: 'Checking' }));
+    pickType('Checking');
     expect(screen.queryByRole('note')).toBeNull();
   });
 

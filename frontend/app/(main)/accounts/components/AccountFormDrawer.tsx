@@ -9,9 +9,9 @@ import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDra
 import { useWorkspaceMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { Select } from '@/app/components/ui/select';
 import { useCurrencyPickerState } from '@/app/hooks/useCurrencyPickerState';
+import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer } from '@/app/i18n';
 import type { WalletType } from '@/app/lib/contracts';
-import { tokens } from '@/lib/theme-tokens';
 import { ACCOUNT_TYPES, isDebtType } from '../account-types';
 import { type AccountForm, limitRefused, openingRefused } from '../hooks/useAccounts';
 import { AccountSideDrawer, Field } from './AccountSideDrawer';
@@ -32,7 +32,7 @@ interface AccountFormDrawerProps {
   onDelete?: () => void;
 }
 
-/** Seven quiet tiles: the type decides where the account is listed and whether it is a debt. */
+/** One field with a list: the type decides where the account is listed and whether it is a debt. */
 function TypePicker({
   value,
   onChange,
@@ -42,48 +42,29 @@ function TypePicker({
 }): React.JSX.Element {
   const t = useIntlayer('accountsPage');
   const { types } = useAccountLabels();
+  const isMobile = useIsMobile();
   return (
-    <Field label={t.typeLabel}>
-      <div
-        role="radiogroup"
-        aria-label={t.typeLabel.value}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))',
-          gap: 8,
-        }}
-      >
-        {ACCOUNT_TYPES.map(({ type, icon: Icon }) => {
-          const selected = type === value;
-          return (
-            // biome-ignore lint/a11y/useSemanticElements: a tile with an icon, not a bare radio
-            <button
-              key={type}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChange(type)}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-                gap: 6,
-                padding: '10px 12px',
-                borderRadius: tokens.radius.sm,
-                border: `1px solid ${selected ? 'var(--primary)' : 'var(--border)'}`,
-                background: selected ? 'var(--primary-50)' : 'transparent',
-                color: 'var(--foreground)',
-                fontSize: 13,
-                textAlign: 'left',
-                cursor: 'pointer',
-              }}
-            >
+    <Field id="account-type" label={t.typeLabel}>
+      <Select
+        id="account-type"
+        size="small"
+        fullWidth
+        value={value}
+        inputProps={{ 'aria-label': t.typeLabel.value }}
+        options={ACCOUNT_TYPES.map(({ type, icon: Icon }) => ({
+          value: type,
+          // The phone's own picker takes text only.
+          label: isMobile ? (
+            types[type]
+          ) : (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Icon size={18} aria-hidden />
               {types[type]}
-            </button>
-          );
-        })}
-      </div>
+            </span>
+          ),
+        }))}
+        onChange={type => onChange(type as WalletType)}
+      />
     </Field>
   );
 }
