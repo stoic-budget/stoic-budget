@@ -1,15 +1,14 @@
 // Fails when any installed dependency is under a license outside ALLOWED.
 // Run: npm run licenses:check. It runs in CI, in `npm test` and before a push.
 //
-// Each package tree (root, backend, frontend, website) is read with
-// license-checker-rseidelsohn. SPDX expressions are evaluated: `A OR B` passes
-// if either side is allowed, `A AND B` only if both are. A license the checker
-// had to guess (`MIT*`) counts as that license; a custom or missing license
-// never passes.
-import { existsSync } from 'node:fs';
+// Each package tree (root, backend, frontend, website) is read from its
+// node_modules: the `license` field of every package.json. SPDX expressions are
+// evaluated: `A OR B` passes if either side is allowed, `A AND B` only if both
+// are. A trailing `*` is ignored. A custom or missing license never passes, unless
+// UNDECLARED names it.
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { init } from 'license-checker-rseidelsohn';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TREES = ['.', 'backend', 'frontend', 'website'];
@@ -37,9 +36,13 @@ export const ALLOWED = new Set([
   'PSF-2.0',
   // caniuse-lite, the browser data behind browserslist
   'CC-BY-4.0',
-  // the SPDX license data this checker itself reads (spdx-exceptions, spdx-ranges)
-  'CC-BY-3.0',
 ]);
+
+/** Packages that declare no license in package.json, read by hand from their files. */
+const UNDECLARED = {
+  'pause@0.0.1': 'MIT', // Readme.md
+  'require-like@0.1.2': 'MIT', // License
+};
 
 const tokenize = expression =>
   expression
@@ -80,17 +83,44 @@ export function isAllowed(expression) {
   return tokens.length > 0 && anyOf() && position >= tokens.length;
 }
 
-const licensesOf = info =>
-  Array.isArray(info.licenses) ? info.licenses.join(' OR ') : (info.licenses ?? 'UNKNOWN');
+/** The license a package.json declares, including the old object and array forms. */
+export function licenseOf({ name, version, license, licenses }) {
+  const declared = [license ?? licenses ?? []]
+    .flat()
+    .map(entry => (typeof entry === 'string' ? entry : entry?.type))
+    .filter(Boolean);
+  return declared.join(' OR ') || (UNDECLARED[`${name}@${version}`] ?? 'UNKNOWN');
+}
 
-const scan = start =>
-  new Promise((resolve, reject) => {
-    init({ start, excludePrivatePackages: true }, (error, packages) =>
-      error ? reject(error) : resolve(packages),
-    );
-  });
+const readDir = dir => (existsSync(dir) ? readdirSync(dir) : []);
 
-async function main() {
+/** Every package under `start/node_modules`, nested ones included, as name@version. */
+export function scan(start) {
+  const packages = new Map();
+  const seen = new Set();
+  const walk = modules => {
+    for (const entry of readDir(modules)) {
+      if (entry.startsWith('.')) continue;
+      const dir = path.join(modules, entry);
+      if (entry.startsWith('@')) {
+        walk(dir);
+        continue;
+      }
+      const manifest = path.join(dir, 'package.json');
+      if (!existsSync(manifest)) continue;
+      const real = realpathSync(dir);
+      if (seen.has(real)) continue;
+      seen.add(real);
+      const info = JSON.parse(readFileSync(manifest, 'utf8'));
+      if (!info.private) packages.set(`${info.name}@${info.version}`, licenseOf(info));
+      walk(path.join(dir, 'node_modules'));
+    }
+  };
+  walk(path.join(start, 'node_modules'));
+  return packages;
+}
+
+function main() {
   const problems = [];
   for (const tree of TREES) {
     const start = path.join(ROOT, tree);
@@ -100,9 +130,7 @@ async function main() {
       else console.warn(`licenses: skipped ${tree} (not installed)`);
       continue;
     }
-    const packages = await scan(start);
-    for (const [name, info] of Object.entries(packages)) {
-      const license = licensesOf(info);
+    for (const [name, license] of scan(start)) {
       if (!isAllowed(license)) problems.push(`${tree}: ${name} (${license})`);
     }
   }
@@ -121,5 +149,5 @@ async function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await main();
+  main();
 }
