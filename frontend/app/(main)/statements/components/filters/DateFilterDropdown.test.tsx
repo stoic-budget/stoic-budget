@@ -66,4 +66,31 @@ describe('DateFilterDropdown', () => {
       }),
     );
   });
+
+  it('keeps the date box dark-safe and rounded', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <DateFilterDropdown
+          open={true}
+          onOpenChange={() => undefined}
+          presets={[]}
+          modes={[{ value: 'after', label: 'After' }]}
+          value={{ mode: 'after', date: '2026-03-17' }}
+          onChange={() => undefined}
+          onApply={() => undefined}
+          onReset={() => undefined}
+          trigger={<button type="button">Date</button>}
+          applyLabel="Apply"
+          resetLabel="Reset"
+        />,
+      );
+    });
+
+    const box = container.querySelector<HTMLElement>('[data-testid="date-range-picker"]');
+    expect(box?.style.background).toBe('var(--surface-soft)');
+    expect(box?.style.borderRadius).toBe('12px');
+  });
 });

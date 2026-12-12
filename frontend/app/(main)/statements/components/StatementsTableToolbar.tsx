@@ -53,6 +53,10 @@ export function StatementsTableToolbar({
   onSelectDetectedDuplicates,
   onColumnsOpen,
 }: Props): React.JSX.Element {
+  // Nothing to pick from. A selection keeps the button alive, so it can be reset
+  // when another filter leaves no rows.
+  const nothingToPick = fromOptions.length === 0 && draftFilters.from.length === 0;
+
   return (
     <div className="seneca-stmt-list-view__table-toolbar">
       <div
@@ -73,7 +77,7 @@ export function StatementsTableToolbar({
           onApply={onApplyFrom}
           onReset={onResetFrom}
           trigger={
-            <StatementsToolbarButton>
+            <StatementsToolbarButton disabled={nothingToPick}>
               {draftFilters.from.length > 0
                 ? `${labels.from} (${draftFilters.from.length})`
                 : labels.from}
