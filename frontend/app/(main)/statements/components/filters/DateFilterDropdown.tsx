@@ -165,7 +165,8 @@ export function DateFilterDropdown({
               style={{
                 marginTop: 12,
                 border: '1px solid var(--border-color)',
-                background: 'rgba(249,250,251,0.6)',
+                borderRadius: tokens.radius.md,
+                background: 'var(--surface-soft)',
                 padding: 12,
                 display: 'flex',
                 flexDirection: 'column',

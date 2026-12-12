@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { useIntlayer } from '@/app/i18n';
 import { localToday } from '@/app/lib/local-today';
+import { tokens } from '@/lib/theme-tokens';
 import { AmountBoundInput } from './AmountBoundInput';
 import { FilterOptionRow } from './FilterOptionRow';
 import type {
@@ -78,7 +79,8 @@ export function DateFilterScreen({
             sx={{
               border: '1px solid',
               borderColor: 'divider',
-              bgcolor: 'rgba(249,250,251,0.6)',
+              borderRadius: tokens.radius.md,
+              bgcolor: 'var(--surface-soft)',
               px: 1.5,
               py: 1.5,
             }}

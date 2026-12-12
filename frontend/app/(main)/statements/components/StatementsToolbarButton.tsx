@@ -25,11 +25,23 @@ export const TOOLBAR_BUTTON_STYLE: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const DISABLED_STYLE: React.CSSProperties = {
+  background: 'var(--surface-soft)',
+  color: 'var(--text-muted)',
+  opacity: 0.6,
+  cursor: 'default',
+};
+
 export const StatementsToolbarButton = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement>
 >(({ children, style, ...props }, ref) => (
-  <button ref={ref} type="button" style={{ ...TOOLBAR_BUTTON_STYLE, ...style }} {...props}>
+  <button
+    ref={ref}
+    type="button"
+    style={{ ...TOOLBAR_BUTTON_STYLE, ...(props.disabled ? DISABLED_STYLE : null), ...style }}
+    {...props}
+  >
     {children}
   </button>
 ));
