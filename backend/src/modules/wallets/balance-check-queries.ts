@@ -6,6 +6,7 @@ import type { Transaction } from '../../entities/transaction.entity';
 import type { Wallet } from '../../entities/wallet.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import {
   addDays,
   BOOKED_LATER_WINDOW_DAYS,
@@ -35,8 +36,9 @@ async function sumInAccountCurrency(
   rows: Array<{ currency: string; date: string | Date; net: string; count: string }>,
 ): Promise<{ count: number; amount: number | null }> {
   const target = normalizeCurrencyCode(wallet.currency);
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const own = rows.map(row => ({
-    currency: normalizeCurrencyCode(row.currency),
+    currency: normalizeCurrencyCode(row.currency) || blank,
     date: toDateOnly(row.date) as string,
     net: Number(row.net) || 0,
     count: Number(row.count) || 0,
@@ -117,8 +119,9 @@ export async function unconvertedUpTo(
     .groupBy('t.currency')
     .addGroupBy('t.transactionDate')
     .getRawMany<{ currency: string; date: string | Date }>();
+  const blank = await ownCurrency(exchangeRates, scope.workspaceId);
   const needed = rows.map(row => ({
-    currency: normalizeCurrencyCode(row.currency),
+    currency: normalizeCurrencyCode(row.currency) || blank,
     date: toDateOnly(row.date) as string,
   }));
   const converter = await CurrencyConverter.load(

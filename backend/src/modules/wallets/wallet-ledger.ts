@@ -4,6 +4,7 @@ import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Transaction } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 
 /** A row booked in its account's own currency, by column name over `t` and `w`. */
 const SAME_CURRENCY_SQL = (row: string) => `UPPER(TRIM(${row}.currency)) = UPPER(TRIM(w.currency))`;
@@ -83,12 +84,14 @@ export async function walletLedgers(
       count: string;
     }>();
 
+  // A row with no currency code is in the workspace's own.
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   for (const wallet of wallets) {
     const target = normalizeCurrencyCode(wallet.currency);
     const own = rows
       .filter(row => row.walletId === wallet.id)
       .map(row => ({
-        currency: normalizeCurrencyCode(row.currency),
+        currency: normalizeCurrencyCode(row.currency) || blank,
         date: toDateOnly(row.date) as string,
         net: Number(row.net) || 0,
         count: Number(row.count) || 0,
@@ -168,11 +171,13 @@ export async function runningBalances(
 
   const running = new Map(own.map(row => [row.id, Number(row.running) || 0]));
   const targets = new Map(own.map(row => [row.id, normalizeCurrencyCode(row.currency)]));
+  const blank = await ownCurrency(exchangeRates, workspaceId);
+  const codeOf = (row: { currency: string }) => normalizeCurrencyCode(row.currency) || blank;
   const converters = new Map<string, CurrencyConverter>();
   for (const target of new Set(targets.values())) {
     const needed = foreign
       .filter(row => targets.get(row.id) === target)
-      .map(row => ({ currency: normalizeCurrencyCode(row.currency), date: row.date }));
+      .map(row => ({ currency: codeOf(row), date: row.date }));
     converters.set(
       target,
       await CurrencyConverter.load(exchangeRates, target, needed, workspaceId),
@@ -185,17 +190,10 @@ export async function runningBalances(
     if (!converter) {
       continue;
     }
-    if (
-      Number(row.net) !== 0 &&
-      !converter.hasRate(normalizeCurrencyCode(row.currency), row.date)
-    ) {
+    if (Number(row.net) !== 0 && !converter.hasRate(codeOf(row), row.date)) {
       unknown.add(row.id);
     }
-    const converted = converter.convert(
-      Number(row.net) || 0,
-      normalizeCurrencyCode(row.currency),
-      row.date,
-    );
+    const converted = converter.convert(Number(row.net) || 0, codeOf(row), row.date);
     running.set(row.id, (running.get(row.id) ?? 0) + converted);
   }
   return new Map(

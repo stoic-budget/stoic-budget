@@ -3,7 +3,7 @@ import type { ExchangeRatesService } from './exchange-rates.service';
 
 /**
  * The currency a money row is in: the code it carries, else the workspace's own. The installation
- * default answers only when the workspace's currency cannot be read.
+ * default answers only when the workspace's currency cannot be read, or a test double has no lookup.
  */
 export async function ownCurrency(
   rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
@@ -14,6 +14,6 @@ export async function ownCurrency(
 ): Promise<string> {
   return (
     currencyOrOwn(given, '') ||
-    ((await rates.workspaceCurrency(workspaceId, strict)) ?? appDefaultCurrency())
+    ((await rates.workspaceCurrency?.(workspaceId, strict)) ?? appDefaultCurrency())
   );
 }

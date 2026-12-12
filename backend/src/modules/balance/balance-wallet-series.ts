@@ -8,6 +8,7 @@ import {
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { toDateOnly } from '../wallets/wallet-ledger';
 import { negateSeries, sumSeries } from './balance-cash-series';
 import { alignTransferLegs, type CashMovement, loadTransferLegs } from './balance-transfer-legs';
@@ -128,10 +129,11 @@ async function walletSeriesByGroup<W extends SeriesWallet>(
 
   // Rows and transfer legs alike in their account's currency, so a leg's
   // correction moves exactly what its row added, on the same day.
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const booked = [...rows, ...transferLegs].map(row => ({
     walletId: row.walletId,
     date: toDateOnly(row.date) as string,
-    currency: normalizeCurrencyCode(row.currency),
+    currency: normalizeCurrencyCode(row.currency) || blank,
     amount: toNumber(row.credit) - toNumber(row.debit),
   }));
   const converted = await inAccountCurrency(
