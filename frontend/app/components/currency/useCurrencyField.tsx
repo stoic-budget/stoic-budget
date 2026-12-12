@@ -30,7 +30,7 @@ export function useCurrencyField({ value, onChange, disabled, noneLabel }: Curre
   };
 
   return {
-    display: picker.selectedCurrencyItem?.label ?? value,
+    display: picker.selectedCurrencyItem?.label ?? (value || (noneLabel ?? '')),
     inputProps: {
       readOnly: true,
       'aria-haspopup': 'dialog' as const,

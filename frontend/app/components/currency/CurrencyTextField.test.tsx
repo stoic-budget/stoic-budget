@@ -41,6 +41,13 @@ describe('CurrencyTextField', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Any' })).toBeNull());
   });
 
+  // A label resting inside an empty field slides up on mousedown and swallows the click.
+  it('keeps the label up and names the empty choice when there is no currency', () => {
+    render(<CurrencyTextField label="Currency" value="" noneLabel="Any" onChange={vi.fn()} />);
+    expect(screen.getByText('Currency', { selector: 'label' })).toHaveAttribute('data-shrink', 'true');
+    expect(field()).toHaveValue('Any');
+  });
+
   it('does not open while disabled', () => {
     render(<CurrencyTextField label="Currency" value="USD" disabled onChange={vi.fn()} />);
     fireEvent.click(field());

@@ -28,7 +28,9 @@ export function CurrencyTextField({
         size="small"
         disabled={disabled}
         value={field.display}
-        slotProps={{ htmlInput: field.inputProps }}
+        // Always up: a label resting inside an empty field moves under the pointer
+        // on mousedown and the click never reaches the input.
+        slotProps={{ htmlInput: field.inputProps, inputLabel: { shrink: true } }}
       />
       {field.drawer}
     </>
