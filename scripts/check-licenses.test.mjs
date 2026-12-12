@@ -79,7 +79,10 @@ const acme = license => JSON.stringify({ name: 'acme', version: '1.0.0', license
 
 test('exits 1 on a refused license and, in CI, on an empty tree', t => {
   assert.equal(run(t, acme('GPL-3.0-only')).status, 1);
-  assert.equal(run(t, null, 'true').status, 1);
+  const empty = run(t, null, 'true');
+  assert.equal(empty.status, 1);
+  // the other trees are missing here, so look for the root's own line
+  assert.match(String(empty.stderr), /^  \.: /m);
   assert.equal(run(t, null).status, 0);
   assert.equal(run(t, acme('MIT')).status, 0);
   assert.equal(run(t, `\uFEFF${acme('MIT')}`).status, 0);
