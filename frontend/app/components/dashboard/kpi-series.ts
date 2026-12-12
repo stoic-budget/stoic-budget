@@ -1,25 +1,6 @@
 import type { DashboardData } from '@/app/hooks/useDashboard';
 import { type KnownFlowDay, knownFlow } from '@/app/lib/known-flow';
 
-const SPARK_POINTS = 10;
-
-export function sparkSeries(data: DashboardData): {
-  income?: number[];
-  expense?: number[];
-  net?: number[];
-} {
-  // The month's last days are still ahead in the month we are in; their zeros are not a fall.
-  const points = elapsedDays(data).slice(-SPARK_POINTS);
-  if (points.length < 2) {
-    return {};
-  }
-  return {
-    income: points.map(p => p.income),
-    expense: points.map(p => p.expense),
-    net: points.map(p => p.income - p.expense),
-  };
-}
-
 /** The month so far: days after today carry nothing yet and would thin every average. */
 export function elapsedDays(data: DashboardData): KnownFlowDay[] {
   // The reader's calendar day: in UTC it is still yesterday for a while after midnight east of it.

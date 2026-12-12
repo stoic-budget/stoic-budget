@@ -18,10 +18,9 @@ import { CryptoPortfolioCard } from './CryptoPortfolioCard';
 import { computeNet, computeSavingsRate, signTone } from './dashboard-stats.util';
 import { GettingStartedCard } from './GettingStartedCard';
 import { GoalsProgressCard } from './GoalsProgressCard';
-import { biggestDay, elapsedDays, sparkSeries } from './kpi-series';
+import { biggestDay, elapsedDays } from './kpi-series';
 import { MoneyOwedCard } from './MoneyOwedCard';
 import { MonthCloseCard } from './MonthCloseCard';
-import { biggestDay, elapsedDays, runningTotals } from './month-days';
 import { OverviewLayout } from './OverviewLayout';
 import { optInSections } from './opt-in-sections';
 import type { KpiSectionId } from './overview-layout';
@@ -31,6 +30,7 @@ import { SafeToSpendTile } from './SafeToSpendTile';
 import { SpentTile } from './SpentTile';
 import { TopPayeesCard } from './TopPayeesCard';
 import { CardLink, DashboardCard, KpiCard } from './ui';
+import { tileLine } from './tile-line';
 import { unratedKpiTiles } from './unrated-kpi-tiles';
 import { useShownMonth } from './use-period-label';
 import { WorkspaceActivityCard } from './WorkspaceActivityCard';
@@ -123,18 +123,8 @@ function kpiTiles({
 
   // How the total came about.
   const days = elapsedDays(data);
-  // The tile's line: the figure as it built up, with each day under the pointer.
-  const line = (pick: Parameters<typeof runningTotals>[1], format = formatExact) => {
-    const totals = runningTotals(days, pick);
-    return {
-      points: totals.map(day => day.total),
-      hints: totals.map(day => (
-        <>
-          {formatDay(day.date)} · <PrivateAmount>{format(day.total)}</PrivateAmount>
-        </>
-      )),
-    };
-  };
+  const line = (pick: (point: (typeof days)[number]) => number, format = formatExact) =>
+    tileLine(days, pick, format, formatDay);
   const perDay = (total: number) => formatAmount(days.length > 0 ? total / days.length : 0);
   // The day stays readable in privacy mode; only its amount is redacted.
   const dayLine = (best: { date: string; amount: number } | null) =>
