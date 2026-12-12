@@ -7,6 +7,8 @@ import { walletItem } from '@/app/test/fixtures/contracts';
 import { accountToForm, emptyAccountForm } from '../hooks/useAccounts';
 import { AccountFormDrawer } from './AccountFormDrawer';
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('@/app/hooks/useIsMobile', () => ({ useIsMobile: () => phone.on }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
   useWorkspaceMembers: () => [],
@@ -117,5 +119,25 @@ describe('AccountFormDrawer', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(save);
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ openingBalance: '1 500' }));
+  });
+
+  it('draws each type with its icon in the list', () => {
+    drawer('checking', false);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(7);
+    expect(options.every(option => option.querySelector('svg'))).toBe(true);
+  });
+
+  it('leaves the list to the phone, as plain text', () => {
+    phone.on = true;
+    drawer('checking', false);
+    const select = screen.getByRole('combobox', { name: 'Type' });
+
+    expect(select.tagName).toBe('SELECT');
+    expect(select.querySelectorAll('option')).toHaveLength(7);
+    expect(select.querySelector('option *')).toBeNull();
+    phone.on = false;
   });
 });
