@@ -1,7 +1,6 @@
 'use client';
 
 import MuiButton from '@mui/material/Button';
-import { useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { Checkbox } from '@/app/components/ui/checkbox';
@@ -50,13 +49,6 @@ export function AppImportDialog({
   const picker = useCurrencyPickerState(state.currency);
   const { setCurrencyDrawerOpen, setCurrencySearch } = picker;
   const openCurrency = () => setCurrencyDrawerOpen(true);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setCurrencyDrawerOpen(false);
-      setCurrencySearch('');
-    }
-  }, [isOpen, setCurrencyDrawerOpen, setCurrencySearch]);
 
   const footer = result ? (
     <ModalFooter>

@@ -127,12 +127,16 @@ describe('AppImportDialog', () => {
 
     const field = screen.getByRole('textbox', { name: 'currency' });
     expect(field).toHaveAttribute('readonly');
-    fireEvent.click(field);
+    fireEvent.keyDown(field, { key: 'Enter' });
     const [euro] = await screen.findAllByRole('button', { name: /EUR/ });
     fireEvent.click(euro);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /EUR/ })).toBeNull());
 
     await waitFor(() => expect(run.mock.calls.at(-1)?.[1]).toMatchObject({ currency: 'EUR' }));
     expect((field as HTMLInputElement).value).toContain('EUR');
+
+    fireEvent.click(field);
+    expect(await screen.findAllByRole('button', { name: /USD/ })).not.toHaveLength(0);
   });
 });
 
