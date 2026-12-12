@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getQueryClient } from '@/app/lib/query-client';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -39,7 +39,23 @@ import WorkspaceMembersView from './WorkspaceMembersView';
 
 const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
 
+// Roots are unmounted after each test, so MUI transition timers cannot fire once jsdom is gone.
+const roots: Root[] = [];
+const mountRoot = (container: HTMLElement) => {
+  const root = mountRoot(container);
+  roots.push(root);
+  return root;
+};
+
 describe('WorkspaceMembersView', () => {
+  afterEach(async () => {
+    await act(async () => {
+      for (const root of roots.splice(0)) {
+        root.unmount();
+      }
+    });
+  });
+
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     apiGet.mockReset();
@@ -92,7 +108,7 @@ describe('WorkspaceMembersView', () => {
 
   it('renders member controls and pending invitation note', async () => {
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
 
     await act(async () => {
       root.render(<WorkspaceMembersView />);
@@ -132,7 +148,7 @@ describe('WorkspaceMembersView', () => {
       },
     });
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
 
     await act(async () => {
       root.render(<WorkspaceMembersView />);
@@ -150,7 +166,7 @@ describe('WorkspaceMembersView', () => {
 
   it('says what the chosen role can do in the invite form', async () => {
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
 
     await act(async () => {
       root.render(<WorkspaceMembersView />);
@@ -175,7 +191,7 @@ describe('WorkspaceMembersView', () => {
 
   it('counts only the toggles a member actually carries', async () => {
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
 
     await act(async () => {
       root.render(<WorkspaceMembersView />);
@@ -194,7 +210,7 @@ describe('WorkspaceMembersView', () => {
   it('sends the whole toggle set when one is flipped', async () => {
     apiPatch.mockResolvedValue({ data: {} });
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
 
     await act(async () => {
       root.render(<WorkspaceMembersView />);
@@ -240,7 +256,7 @@ describe('WorkspaceMembersView', () => {
     const key = queryKeys.workspaceMembers('ws-1');
     getQueryClient().setQueryData(key, []);
     const container = document.createElement('div');
-    const root = createRoot(container);
+    const root = mountRoot(container);
     await act(async () => {
       root.render(<WorkspaceMembersView />);
     });
