@@ -1041,7 +1041,8 @@ export class SubscriptionsService {
       pastDue,
       this.subscriptionRepository,
       this.chargeRepository,
-      today,
+      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
+      new Date(),
       this.logger,
     );
   }
