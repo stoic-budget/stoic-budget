@@ -39,7 +39,7 @@ function ThresholdField({
       <Typography
         variant="body2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
         }}
       >
         {tx(['processingCard', 'thresholdLabel'])}
@@ -117,7 +117,7 @@ function ProcessingSwitch({
         <Typography
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['processingCard', entry.label])}
@@ -154,7 +154,7 @@ export function ProcessingSection({ tx, processing }: Props) {
           <Typography
             variant="subtitle1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             {tx(['processingCard', 'title'])}
@@ -174,7 +174,7 @@ export function ProcessingSection({ tx, processing }: Props) {
               <Typography
                 variant="body2"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {tx(['processingCard', 'orderLabel'])}
@@ -211,7 +211,7 @@ export function ProcessingSection({ tx, processing }: Props) {
               <Typography
                 variant="body2"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {tx(['processingCard', 'duplicatesLabel'])}

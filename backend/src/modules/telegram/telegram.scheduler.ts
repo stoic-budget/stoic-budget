@@ -3,13 +3,14 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
-import { InsightSeverity } from '../../entities/insight.entity';
+import { Insight } from '../../entities/insight.entity';
 import { ReportType, TelegramReport } from '../../entities/telegram-report.entity';
 import { User } from '../../entities/user.entity';
 import { AuditService } from '../audit/audit.service';
 import { InsightsService } from '../insights/insights.service';
 import { deliveredAfterPeriod } from './report-period';
 import { TelegramService } from './telegram.service';
+import { markSentToTelegram, unsentUrgentInsights } from './urgent-insights';
 
 @Injectable()
 export class TelegramScheduler {
@@ -23,6 +24,8 @@ export class TelegramScheduler {
     private readonly auditService: AuditService,
     @InjectRepository(TelegramReport)
     private readonly reportRepository: Repository<TelegramReport>,
+    @InjectRepository(Insight)
+    private readonly insightRepository: Repository<Insight>,
   ) {}
 
   /** Sent once per period: a restart or a second instance does not send it twice. */
@@ -149,8 +152,8 @@ export class TelegramScheduler {
   }
 
   /**
-   * Refreshes each connected user's insights and pushes only the ones that
-   * are newly created and urgent (warn/critical) — the same 80/20-style
+   * Refreshes each connected user's insights and pushes only the urgent
+   * (warn/critical) ones it has not carried yet — the same 80/20-style
    * warnings and category/savings-rate signals the Advice/Alerts pages show,
    * now reaching a channel the user doesn't have to remember to open.
    *
@@ -168,15 +171,12 @@ export class TelegramScheduler {
         if (!workspaceId) {
           continue;
         }
-        const { newInsights } = await this.insightsService.refresh(user.id, workspaceId);
-        const urgent = newInsights.filter(
-          insight =>
-            insight.severity === InsightSeverity.WARN ||
-            insight.severity === InsightSeverity.CRITICAL,
-        );
+        await this.insightsService.refresh(user.id, workspaceId);
+        const urgent = await unsentUrgentInsights(this.insightRepository, user.id, workspaceId);
 
         if (urgent.length > 0) {
-          await this.telegramService.pushInsightDigest(user, urgent);
+          const sent = await this.telegramService.pushInsightDigest(user, urgent);
+          await markSentToTelegram(this.insightRepository, sent);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

@@ -28,6 +28,14 @@ define wait_for_users_table
 	done
 endef
 
+# `migrate-revert` and `migrate-generate` need npm and src/, which only the dev image has.
+define require_dev_backend
+	@if [ "$$($(DOCKER_EXEC_BACKEND) printenv NODE_ENV 2>/dev/null)" != "development" ]; then \
+		echo "❌ This target needs the dev stack: make dev"; \
+		exit 1; \
+	fi
+endef
+
 ##@ General
 
 help: ## Display this help message
@@ -141,19 +149,25 @@ db-start: ## Start only PostgreSQL and Redis
 
 migrate: ## Run database migrations
 	@echo "🔄 Running migrations..."
-	@$(DOCKER_EXEC_BACKEND) npm run migration:run
+	@if [ "$$($(DOCKER_EXEC_BACKEND) printenv NODE_ENV 2>/dev/null)" = "development" ]; then \
+		$(DOCKER_EXEC_BACKEND) npm run migration:run; \
+	else \
+		$(DOCKER_EXEC_BACKEND) node scripts/run-migrations-with-lock.js; \
+	fi
 	@echo "✅ Migrations complete!"
 
-migrate-revert: ## Revert last migration
+migrate-revert: ## Revert last migration (dev stack only)
+	$(require_dev_backend)
 	@echo "⏪ Reverting last migration..."
 	@$(DOCKER_EXEC_BACKEND) npm run migration:revert
 	@echo "✅ Migration reverted!"
 
-migrate-generate: ## Generate a new migration (usage: make migrate-generate name=MigrationName)
+migrate-generate: ## Generate a new migration, dev stack only (usage: make migrate-generate name=MigrationName)
 	@if [ -z "$(name)" ]; then \
 		echo "❌ Error: Migration name required. Usage: make migrate-generate name=MigrationName"; \
 		exit 1; \
 	fi
+	$(require_dev_backend)
 	@echo "📝 Generating migration: $(name)..."
 	@$(DOCKER_EXEC_BACKEND) npm run migration:generate -- $(name)
 	@echo "✅ Migration generated!"
@@ -252,8 +266,8 @@ test-e2e: ## Run end-to-end tests
 
 lint: ## Lint and fix code
 	@echo "🔍 Linting code (Biome)..."
-	@cd backend && npm run lint
-	@cd frontend && npm run lint
+	@cd backend && npm run lint:fix
+	@cd frontend && npm run lint:fix
 	@echo "✅ Linting complete!"
 
 lint-check: ## Check linting without fixing
@@ -270,8 +284,8 @@ format: ## Format code with Biome
 
 type-check: ## Run TypeScript type checking
 	@echo "🔍 Type checking..."
-	@cd backend && npm run build
-	@cd frontend && npm run type-check || echo "No type-check script"
+	@cd backend && npm run typecheck
+	@cd frontend && npm run type-check
 	@echo "✅ Type checking complete!"
 
 ##@ Build

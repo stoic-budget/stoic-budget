@@ -65,7 +65,7 @@ function DrillDownHeader({
       }}
     >
       <div>
-        <h4 style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>
+        <h4 style={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>
           {selectedRow.merchant} - {labels.drillDown}
         </h4>
         <p style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
@@ -115,8 +115,6 @@ function DrillDownTable({
           style={{
             textAlign: 'left',
             fontSize: 12,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             color: 'var(--muted-foreground)',
           }}
         >

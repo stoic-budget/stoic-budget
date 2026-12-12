@@ -38,7 +38,10 @@ export function useListColumns(labels: ListLabels, onDelete: (item: TableListIte
         accessorFn: row => row.source,
         header: labels.columns.source,
         size: 150,
-        meta: { skeleton: { shape: 'rounded', width: 57, height: 20, radius: '999px' } },
+        meta: {
+          hideOnPhone: true,
+          skeleton: { shape: 'rounded', width: 57, height: 20, radius: '999px' },
+        },
         cell: ({ row }) => {
           const kind = row.original.sourceBinding?.kind as SourceKind | undefined;
           let label = row.original.source;
@@ -55,6 +58,7 @@ export function useListColumns(labels: ListLabels, onDelete: (item: TableListIte
         accessorFn: row => row.category?.name ?? '',
         header: labels.columns.category,
         size: 160,
+        meta: { hideOnPhone: true },
         cell: ({ row }) => (row.original.category ? categoryName(row.original.category.name) : '—'),
       },
       {
@@ -67,6 +71,7 @@ export function useListColumns(labels: ListLabels, onDelete: (item: TableListIte
           align: 'end',
           className: 'seneca-grid__cell--numeric',
           skeleton: { shape: 'text', width: 16 },
+          phoneWidth: 72,
         },
         cell: ({ row }) => (row.original.rowsCount === undefined ? '…' : row.original.rowsCount),
       },
@@ -76,6 +81,7 @@ export function useListColumns(labels: ListLabels, onDelete: (item: TableListIte
         header: labels.columns.updated,
         size: 130,
         sortFn: 'datetime',
+        meta: { hideOnPhone: true },
         cell: ({ row }) => formatStoredDate(new Date(row.original.updatedAt)),
       },
       {
@@ -84,7 +90,12 @@ export function useListColumns(labels: ListLabels, onDelete: (item: TableListIte
         size: 110,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: 'end', label: labels.actions.rowActions, skeleton: { shape: 'none' } },
+        meta: {
+          align: 'end',
+          label: labels.actions.rowActions,
+          skeleton: { shape: 'none' },
+          phoneWidth: 84,
+        },
         cell: ({ row }) => (
           <span className="seneca-ct__list-actions">
             <Button

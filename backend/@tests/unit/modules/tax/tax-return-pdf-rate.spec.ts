@@ -1,11 +1,14 @@
 import { buildTaxReturnPdf, type TaxReturnDocumentInput } from '@/modules/tax/tax-return-document';
 
 const printed = vi.hoisted(() => [] as unknown[]);
+vi.mock('pdfmake/build/vfs_fonts', () => ({ default: {} }));
 vi.mock('pdfmake/build/pdfmake', () => ({
   default: {
+    addVirtualFileSystem: () => undefined,
+    setUrlAccessPolicy: () => undefined,
     createPdf: (definition: unknown) => {
       printed.push(definition);
-      return { getBuffer: (done: (bytes: Uint8Array) => void) => done(new Uint8Array()) };
+      return { getBuffer: async () => new Uint8Array() };
     },
   },
 }));

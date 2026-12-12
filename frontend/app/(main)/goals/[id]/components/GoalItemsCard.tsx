@@ -129,7 +129,7 @@ export function GoalItemsCard({
                     variant="body2"
                     noWrap
                     sx={{
-                      fontWeight: 600,
+                      fontWeight: 500,
                     }}
                   >
                     {item.name}
@@ -144,7 +144,7 @@ export function GoalItemsCard({
                     variant="body2"
                     className={PRIVATE_CLASS}
                     sx={{
-                      fontWeight: 600,
+                      fontWeight: 500,
                     }}
                   >
                     {formatMoney(item.actualAmount ?? item.estimatedAmount, item.currency, locale)}
@@ -208,7 +208,7 @@ export function GoalItemsCard({
           <MissingRatesBanner missing={summary.missing} />
 
           {summary.unallocated === null ? null : summary.unallocated < 0 ? (
-            <Typography variant="body2" color="error" sx={{ mt: 1, fontWeight: 600 }}>
+            <Typography variant="body2" color="error" sx={{ mt: 1, fontWeight: 500 }}>
               {fillTemplateNodes(t.itemsOverTarget.value, { amount: money(-summary.unallocated) })}
             </Typography>
           ) : summary.unallocated > 0 ? (

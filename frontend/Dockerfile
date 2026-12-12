@@ -2,7 +2,7 @@
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
 # --- Deps: node_modules keyed only by the lockfile ---
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS deps
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS deps
 
 # Not /app: the project has an app/ folder, and with the root at /app Vite reads
 # an absolute /app/lib/x as root-relative, resolving lib/ files into app/lib/.
@@ -13,8 +13,6 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY package*.json ./
 COPY tsconfig.json ./
 COPY next.config.* ./
-COPY tailwind.config.* ./
-COPY postcss.config.* ./
 COPY intlayer.config.* ./
 # postinstall runs it after intlayer build
 COPY scripts/build-locale-packs.mjs ./scripts/
@@ -36,18 +34,12 @@ CMD ["sh", "scripts/dev-entrypoint.sh", "npm", "run", "dev"]
 # --- Build stage ---
 FROM deps AS builder
 
-WORKDIR /build
-COPY --from=deps /frontend/node_modules ./node_modules
-
 # Copy source code
 COPY . .
 
 # Set build-time environment variables
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
-
-ARG NEXT_PUBLIC_APP_URL
-ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 
 # Product name (APP_NAME in the root .env); the UI and its translations bake it in
 ARG NEXT_PUBLIC_APP_NAME
@@ -60,7 +52,7 @@ ENV API_PROXY_TARGET=${API_PROXY_TARGET}
 RUN npm run build
 
 # Production stage (standalone output)
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS runner
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runner
 
 WORKDIR /app
 
@@ -82,9 +74,9 @@ RUN addgroup -S app && adduser -S app -G app && chown app:app /app
 # vinext standalone output: server.js, the build (static files are served from
 # dist/client, public/ included) and the minimal runtime node_modules. Its own
 # public/ copy is never read, so it stays out of the image.
-COPY --chown=app:app --from=builder /build/dist/standalone/server.js /build/dist/standalone/package.json ./
-COPY --chown=app:app --from=builder /build/dist/standalone/dist ./dist
-COPY --chown=app:app --from=builder /build/dist/standalone/node_modules ./node_modules
+COPY --chown=app:app --from=builder /frontend/dist/standalone/server.js /frontend/dist/standalone/package.json ./
+COPY --chown=app:app --from=builder /frontend/dist/standalone/dist ./dist
+COPY --chown=app:app --from=builder /frontend/dist/standalone/node_modules ./node_modules
 
 USER app
 

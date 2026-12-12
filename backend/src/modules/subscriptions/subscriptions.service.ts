@@ -77,7 +77,7 @@ import {
 } from '../tax/tax-assignment.service';
 import * as calendar from './charge-calendar.util';
 import { CurrencyTotals } from './currency-totals';
-import { advancePastDue, chargeArrived } from './missed-charge';
+import { chargeArrived, rollForward } from './missed-charge';
 import {
   chargesInMonth,
   isPastMonth,
@@ -1036,16 +1036,15 @@ export class SubscriptionsService {
     // A past version keeps the charge dates it was copied with.
     const pastDue = await chargeDayReached(this.subscriptionRepository);
 
-    for (const sub of pastDue) {
-      // Flags a charge missing only once its due date has had a cycle to arrive.
-      if (await advancePastDue(sub, this.chargeRepository)) {
-        await this.subscriptionRepository.save(sub);
-      }
-    }
-
-    if (pastDue.length > 0) {
-      this.logger.log(`Updated nextChargeDate for ${pastDue.length} past-due subscription(s)`);
-    }
+    // Flags a charge missing only once its due date has had a cycle to arrive.
+    await rollForward(
+      pastDue,
+      this.subscriptionRepository,
+      this.chargeRepository,
+      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
+      new Date(),
+      this.logger,
+    );
   }
 
   /**

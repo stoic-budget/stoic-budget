@@ -29,7 +29,6 @@ describe('CategoriesService', () => {
   const workspaceMemberRepository = createRepoMock<WorkspaceMember>();
   const transactionRepository = createRepoMock<Transaction>();
   const statementRepository = createRepoMock<Statement>();
-  const cacheManager = { get: vi.fn(), set: vi.fn(), del: vi.fn() };
   const auditService = { createEvent: vi.fn() } as unknown as AuditService;
 
   let service: CategoriesService;
@@ -42,7 +41,6 @@ describe('CategoriesService', () => {
       workspaceMemberRepository as any,
       transactionRepository as any,
       statementRepository as any,
-      cacheManager as any,
       auditService as any,
     );
   });

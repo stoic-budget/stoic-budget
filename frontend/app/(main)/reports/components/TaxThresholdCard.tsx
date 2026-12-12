@@ -42,7 +42,7 @@ export function TaxThresholdCard(): React.ReactElement | null {
       data-attention="tax:threshold"
       sx={{ borderRadius: tokens.radius.lg, border: '1px solid', borderColor: 'divider', p: 2 }}
     >
-      <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
         {t.registrationThreshold.value}
       </Typography>
       <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5 }}>

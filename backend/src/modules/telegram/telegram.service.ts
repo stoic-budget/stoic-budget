@@ -30,6 +30,8 @@ import { NetWorthService } from '../net-worth/net-worth.service';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
+import { localDay } from './report-period';
+import { sendEach } from './send-each';
 import { callBotApi, type TelegramButtonHandler } from './telegram-bot-api';
 import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
@@ -234,13 +236,13 @@ export class TelegramService {
 
     switch (dto.reportType) {
       case ReportType.DAILY: {
-        const date = dto.date || this.formatDateOnly(new Date());
+        const date = dto.date || localDay(user.timeZone);
         return this.handleDailyReport(user, workspaceId, chatId, date);
       }
       case ReportType.MONTHLY: {
-        const now = new Date();
-        const year = dto.year || now.getUTCFullYear();
-        const month = dto.month || now.getUTCMonth() + 1;
+        const [thisYear, thisMonth] = localDay(user.timeZone).split('-').map(Number);
+        const year = dto.year || thisYear;
+        const month = dto.month || thisMonth;
         return this.handleMonthlyReport(user, workspaceId, chatId, year, month);
       }
       default:
@@ -266,30 +268,24 @@ export class TelegramService {
    * tomorrow does not page the user again, but one that reappears after
    * being dismissed does.
    */
-  async pushInsightDigest(user: User, insights: Insight[]): Promise<void> {
-    if (!user.telegramChatId || insights.length === 0) {
-      return;
-    }
-    if (!(await this.isEnabled(user))) {
-      return;
+  async pushInsightDigest(user: User, insights: Insight[]): Promise<Insight[]> {
+    const chatId = user.telegramChatId;
+    if (!chatId || insights.length === 0 || !(await this.isEnabled(user))) {
+      return [];
     }
 
-    const locale = user.locale || 'en';
-    const header = renderTelegramMessage(locale, 'insight_digest_header');
-
-    for (const insight of insights) {
+    const header = renderTelegramMessage(user.locale || 'en', 'insight_digest_header');
+    return sendEach(insights, async insight => {
       try {
-        await this.sendMessage(
-          user.telegramChatId,
-          `${header}\n\n${insight.title}\n${insight.message}`,
-          user,
-        );
+        await this.sendMessage(chatId, `${header}\n\n${insight.title}\n${insight.message}`, user);
+        return true;
       } catch (error: unknown) {
         this.logger.warn(
           `Failed to push insight digest to user ${user.id}: ${getErrorMessage(error)}`,
         );
+        return false;
       }
-    }
+    });
   }
 
   private async handleDailyReport(user: User, workspaceId: string, chatId: string, date: string) {
@@ -811,7 +807,9 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: await clockToday(this.workspaceMemberRepository, workspaceId),
+          date: user.timeZone
+            ? localDay(user.timeZone)
+            : await clockToday(this.workspaceMemberRepository, workspaceId),
           description: text.slice(0, 500),
         },
         files: [],
@@ -943,14 +941,14 @@ export class TelegramService {
 
     try {
       if (arg === 'monthly') {
-        const now = new Date();
+        const [year, month] = localDay(user.timeZone).split('-').map(Number);
         await this.sendReport(
           user,
           {
             reportType: ReportType.MONTHLY,
             chatId,
-            year: now.getUTCFullYear(),
-            month: now.getUTCMonth() + 1,
+            year,
+            month,
           },
           workspaceId,
         );
@@ -970,7 +968,7 @@ export class TelegramService {
           {
             reportType: ReportType.DAILY,
             chatId,
-            date: this.formatDateOnly(new Date()),
+            date: localDay(user.timeZone),
           },
           workspaceId,
         );

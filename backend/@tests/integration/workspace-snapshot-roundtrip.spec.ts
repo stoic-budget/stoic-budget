@@ -629,6 +629,60 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
     expect(cards).toEqual([{ name: 'ACME Card', credit_limit: '5000.00' }]);
   });
 
+  // One insert per table binds a value for every column of every row, and Postgres
+  // takes 65,535 of them: about 800 transactions were enough to fail the restore.
+  it('restores a workspace with more rows than one statement can carry', async () => {
+    const ROWS = 1_000;
+    const bigId = await insert('workspaces', { name: 'Many Rows Ltd', currency: 'EUR' });
+    await insert('workspace_members', { workspace_id: bigId, user_id: user.id, role: 'owner' });
+    const file = writeDocument('many-rows.pdf', '%PDF-1.4 many rows');
+    const statement = await insert('statements', {
+      workspace_id: bigId,
+      user_id: user.id,
+      file_name: 'many-rows.pdf',
+      file_path: file.path,
+      file_type: 'pdf',
+      file_size: 18,
+      file_hash: file.sha,
+      bank_name: 'other',
+      currency: 'EUR',
+      status: 'completed',
+    });
+    await sql(
+      `INSERT INTO transactions
+         (id, workspace_id, statement_id, transaction_date, counterparty_name, payment_purpose,
+          currency, transaction_type, amount, debit, is_verified)
+       SELECT gen_random_uuid(), $1, $2, DATE '2026-10-01', 'ACME Store', 'Row ' || n,
+              'EUR', 'expense', n, n, true
+       FROM generate_series(1, $3::int) AS n`,
+      [bigId, statement, ROWS],
+    );
+
+    // Each row points at the one before it, so chunks of the restore hold rows whose
+    // parent comes in a later chunk (primary keys are random, so are the chunks).
+    await sql(
+      `UPDATE transactions t SET duplicate_of_id = p.prev
+         FROM (SELECT id, lag(id) OVER (ORDER BY amount) AS prev
+                 FROM transactions WHERE workspace_id = $1) p
+        WHERE t.id = p.id AND p.prev IS NOT NULL`,
+      [bigId],
+    );
+
+    const copy = await roundTrip(bigId, 'Many rows copy');
+
+    const [{ rows, total }] = await sql(
+      'SELECT COUNT(*)::int AS rows, SUM(amount)::int AS total FROM transactions WHERE workspace_id = $1',
+      [copy.id],
+    );
+    expect(rows).toBe(ROWS);
+    expect(total).toBe((ROWS * (ROWS + 1)) / 2);
+    const [{ linked }] = await sql(
+      'SELECT COUNT(duplicate_of_id)::int AS linked FROM transactions WHERE workspace_id = $1',
+      [copy.id],
+    );
+    expect(linked).toBe(ROWS - 1);
+  });
+
   it('accounts for every table that has no workspace column', () => {
     const unaccounted = dataSource.entityMetadatas
       .filter(metadata => !metadata.columns.some(column => column.propertyName === 'workspaceId'))

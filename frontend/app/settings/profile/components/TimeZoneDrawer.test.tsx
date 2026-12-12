@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import { TimeZoneDrawer } from './TimeZoneDrawer';
 
 vi.mock('@/app/i18n', () => ({ useIntlayer: () => ({ noResults: { value: 'No results' } }) }));
@@ -25,8 +26,8 @@ describe('TimeZoneDrawer', () => {
     // MUI's `primary.light` fill under `primary.main` text was unreadable in the dark theme.
     const selected = screen.getByRole('button', { name: /UTC/ });
     expect(selected).toHaveStyle({
-      backgroundColor: 'var(--primary-50)',
-      color: 'var(--foreground)',
+      backgroundColor: tokenColor('--primary-50'),
+      color: tokenColor('--foreground'),
     });
     expect(selected).toHaveAttribute('aria-pressed', 'true');
   });

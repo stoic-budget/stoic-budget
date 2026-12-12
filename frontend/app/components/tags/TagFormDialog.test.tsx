@@ -2,8 +2,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageTag } from '@/app/lib/contracts';
+import { getQueryClient } from '@/app/lib/query-client';
 import { apiResponse } from '@/app/test/api-response';
-import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper';
+import { renderWithQuery } from '@/app/test/query-wrapper';
 import '@/app/components/dashboard/test-setup';
 import { TagFormDialog } from './TagFormDialog';
 
@@ -79,7 +80,7 @@ describe('TagFormDialog', () => {
   });
 
   it('refreshes the document lists after a rename, since their rows carry tag names', async () => {
-    const client = createTestQueryClient();
+    const client = getQueryClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     renderWithQuery(<TagFormDialog open tag={tripTag} onClose={vi.fn()} />, { client });
 
@@ -89,6 +90,7 @@ describe('TagFormDialog', () => {
     await waitFor(() => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['statements'] });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['receipt-documents'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] });
     });
   });
 

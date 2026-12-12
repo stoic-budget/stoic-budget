@@ -1018,7 +1018,7 @@ describe('StatementsListItem', () => {
     ) as HTMLDivElement | null;
     expect(desktopContainer?.textContent).toContain('Software');
     expect(desktopContainer?.textContent).toContain('SaaS');
-    expect(desktopContainer?.querySelector('[data-testid="LocalOfferIcon"]')).not.toBeNull();
+    expect(desktopContainer?.querySelector('[data-icon="tag"]')).not.toBeNull();
     // Like the category, the tag opens its row of the By tag report on the statement's month.
     expect(
       desktopContainer?.querySelector('a[href="/reports?tab=cash-flow&month=2026-01&focus=tag%3Asaas"]')

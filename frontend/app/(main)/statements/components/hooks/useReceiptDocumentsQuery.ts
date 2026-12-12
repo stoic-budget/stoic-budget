@@ -7,12 +7,8 @@ import { receiptDocumentsApi } from '@/app/lib/api';
 import { fetchAllPages } from '@/app/lib/fetch-all-pages';
 import { queryKeys } from '@/app/lib/query-keys';
 import { hasReceiptAmount, type ReceiptDocument } from '../receipt-document-mapping';
+import { useReceiptArrivals } from './useReceiptArrivals';
 
-/**
- * Each poll reads every receipt, so it runs twice a minute: an upload refreshes
- * the list itself, this only brings in receipts that arrive by e-mail or bot.
- */
-const POLL_INTERVAL_MS = 30_000;
 /** The most the server answers in one request. */
 const RECEIPTS_PER_REQUEST = 100;
 
@@ -50,8 +46,9 @@ export function useReceiptDocumentsQuery({
     [receiptStatus],
   );
 
-  return useQuery({
-    queryKey: queryKeys.receiptDocuments({ workspaceId, params }),
+  const listKey = queryKeys.receiptDocuments({ workspaceId, params });
+  const list = useQuery({
+    queryKey: listKey,
     // Сырой список кладётся в кэш нефильтрованным, поэтому смена receiptStatus
     // меняет только select и не вызывает повторный запрос.
     // Once per id: a receipt arriving between two requests shifts the pages.
@@ -69,9 +66,16 @@ export function useReceiptDocumentsQuery({
         }),
       ),
     enabled: enabled && Boolean(workspaceId),
-    refetchInterval: POLL_INTERVAL_MS,
     select: selectByAmount,
   });
+  useReceiptArrivals({
+    workspaceId,
+    params,
+    enabled: enabled && Boolean(workspaceId),
+    listKey,
+    refetch: list.refetch,
+  });
+  return list;
 }
 
 const uniqueById = (receipts: ReceiptDocument[]): ReceiptDocument[] => [

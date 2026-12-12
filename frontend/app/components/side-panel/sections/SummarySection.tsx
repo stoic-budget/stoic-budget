@@ -67,7 +67,7 @@ export function SummaryItemComponent({ item }: { item: SummaryItem }) {
             className={item.format === 'currency' ? PRIVATE_CLASS : undefined}
             style={{
               fontSize: 18,
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               marginTop: 4,
               marginBottom: 0,

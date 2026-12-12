@@ -49,6 +49,23 @@ describe('WebhookProcessorService', () => {
     expect((service as any).buildSignature(secret, payload)).toBe(expected);
   });
 
+  // Postgres refuses a NUL byte in text: the save threw, the row stayed
+  // `processing`, and the receiver got the same event every 15 minutes for good.
+  it('stores an answer with NUL bytes without them', async () => {
+    mockDeliveryRepo.query.mockResolvedValue([[{ id: 'd1' }], 1]);
+    mockDeliveryRepo.find.mockResolvedValue([delivery('d1', 'sub-a')]);
+    mockSubRepo.findOne.mockResolvedValue(
+      subscription('sub-a', 'https://a.example/hook', 'secret-a-0123456789'),
+    );
+    post.mockResolvedValue({ status: 200, body: 'o\u0000k\u0000' });
+
+    await service.tick();
+
+    expect(mockDeliveryRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ status: WebhookDeliveryStatus.SUCCESS, lastResponseBody: 'ok' }),
+    );
+  });
+
   it('should compute correct exponential backoff', () => {
     // attempt 1 → 30s, attempt 2 → 300s (5min), attempt 3 → 3000s (50min)
     expect((service as any).backoffMs(1)).toBe(30_000);

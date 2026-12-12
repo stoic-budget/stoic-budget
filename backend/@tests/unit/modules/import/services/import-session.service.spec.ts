@@ -615,6 +615,30 @@ describe('ImportSessionService', () => {
       );
     });
 
+    it('keeps a committed import successful when saving the session afterwards fails', async () => {
+      importSessionRepository.findOne.mockResolvedValue(mockSession);
+      fingerprintService.generateFingerprint.mockReturnValue('fingerprint-1');
+      queryRunner.manager.create.mockReturnValue({ id: 'tx-1' } as Transaction);
+      queryRunner.manager.save.mockResolvedValue({ id: 'tx-1' } as Transaction);
+      importSessionRepository.update.mockImplementation(async (_where, patch: any) => {
+        if (patch.status === ImportSessionStatus.COMPLETED) throw new Error('connection lost');
+        return { affected: 1 } as any;
+      });
+
+      const result = await service.processImport(
+        'session-1',
+        [mockParsedTransaction],
+        ImportSessionMode.COMMIT,
+      );
+
+      expect(result.status).toBe(ImportSessionStatus.COMPLETED);
+      expect(queryRunner.rollbackTransaction).not.toHaveBeenCalled();
+      expect(importSessionRepository.update).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ status: ImportSessionStatus.FAILED }),
+      );
+    });
+
     it('persists a within-batch fingerprint collision as isDuplicate=true instead of a plain insert (regression)', async () => {
       const sessionWithBatchDuplicate: ImportSession = {
         ...mockSession,

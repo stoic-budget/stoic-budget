@@ -22,7 +22,7 @@ export function ReconcileSkeleton({
 }): React.JSX.Element {
   const t = useIntlayer('reconcilePage');
   const title = (text: React.ReactNode) => (
-    <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
+    <Typography variant="subtitle1" sx={{ fontWeight: 500, mb: 1.5 }}>
       {text}
     </Typography>
   );

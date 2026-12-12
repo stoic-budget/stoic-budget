@@ -96,13 +96,13 @@ export function EntryDetail({
               </TableRow>
             ))}
             <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>
+              <TableCell sx={{ fontWeight: 500 }}>
                 {t.totalsLabel} ({entry.baseCurrency})
               </TableCell>
-              <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 600 }}>
+              <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 500 }}>
                 {entry.totals.baseDebit}
               </TableCell>
-              <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 600 }}>
+              <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 500 }}>
                 {entry.totals.baseCredit}
               </TableCell>
             </TableRow>

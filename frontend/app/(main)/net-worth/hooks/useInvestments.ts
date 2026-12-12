@@ -59,6 +59,7 @@ export function useInvestments() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.investments(workspaceId) }),
       queryClient.invalidateQueries({ queryKey: ['net-worth', workspaceId] }),
+      queryClient.invalidateQueries({ queryKey: ['balance-sheet', workspaceId] }),
     ]);
   }, [queryClient, workspaceId]);
 

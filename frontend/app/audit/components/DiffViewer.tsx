@@ -45,7 +45,7 @@ function DiffPatchView({ diff }: { diff: Extract<AuditEventDiff, unknown[]> }): 
               variant="body2"
               style={{ color: 'var(--foreground)' }}
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               {op.op.toUpperCase()} {op.path}
@@ -119,8 +119,7 @@ function DiffObjectView({
           gridTemplateColumns: 'repeat(3, 1fr)',
           bgcolor: 'var(--muted)',
           fontSize: 12,
-          fontWeight: 600,
-          textTransform: 'uppercase',
+          fontWeight: 500,
           color: 'var(--muted-foreground)',
         }}
       >

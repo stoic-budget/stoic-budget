@@ -1,6 +1,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getQueryClient } from '@/app/lib/query-client';
+import { queryKeys } from '@/app/lib/query-keys';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
@@ -230,5 +232,36 @@ describe('WorkspaceMembersView', () => {
         canShareFiles: false,
       },
     });
+  });
+
+  it('marks the member lists elsewhere stale after a member is removed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    apiDelete.mockResolvedValue({ data: {} });
+    const key = queryKeys.workspaceMembers('ws-1');
+    getQueryClient().setQueryData(key, []);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<WorkspaceMembersView />);
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    const trigger = container.querySelector<HTMLButtonElement>('.members-row-actions');
+    await act(async () => {
+      trigger?.click();
+      await flushPromises();
+    });
+    const remove = Array.from(document.querySelectorAll('li')).find(
+      item => item.textContent === 'Remove from workspace',
+    );
+    await act(async () => {
+      remove?.click();
+      await flushPromises();
+    });
+
+    expect(apiDelete).toHaveBeenCalled();
+    expect(getQueryClient().getQueryState(key)?.isInvalidated).toBe(true);
   });
 });

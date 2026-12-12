@@ -19,3 +19,5 @@ a55e73ce1c14b8ef09908d31446ce48fd302f33e:backend/@tests/unit/modules/auth/oidc-a
 2093fde11c0e05036c66a0de78a959522b1dccdd:backend/@tests/unit/modules/auth/passkey-notice.service.spec.ts:generic-api-key:119
 # A made-up wrong account password in the SMTP settings e2e test; no secret.
 27137d79cd0e37190832a7b9c7bb734c6a7036f9:backend/@tests/e2e/smtp-settings-password.e2e-spec.ts:generic-api-key:45
+# The expected S3 object name (a file name, not a key) in the auto-backup test; no secret.
+75de822e6d921cd1d03e66c5e2cf8eb28ffd956d:backend/@tests/unit/modules/open-protocol-integrations/s3-auto-backup.spec.ts:generic-api-key:108

@@ -92,8 +92,8 @@ export const BulkUpdateRequestBody = Schema.Struct({
 export type BulkUpdateRequestBody = Wire<typeof BulkUpdateRequestBody>;
 
 /**
- * `POST /transactions/bulk-delete`. Capped at the 1000 rows the statement edit
- * page loads at once, so "select all" there always fits in one request.
+ * `POST /transactions/bulk-delete`. A longer selection (the statement edit
+ * page) is sent in several requests.
  */
 export const BulkDeleteTransactionsBody = Schema.Struct({
   ids: Schema.Array(Schema.String.check(Schema.isUUID())).check(

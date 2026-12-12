@@ -85,7 +85,7 @@ function CandidateLabel(props: { candidate: PaymentCandidate; locale: string }):
         component="div"
         variant="body2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           overflowWrap: 'anywhere',
         }}
       >
@@ -279,7 +279,7 @@ export function PaymentLog(props: {
       <Typography
         variant="body2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           mb: 0.5,
         }}
       >

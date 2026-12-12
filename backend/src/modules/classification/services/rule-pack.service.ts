@@ -1,7 +1,5 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Cache } from 'cache-manager';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
@@ -92,7 +90,6 @@ export class RulePackService {
     private readonly ruleRepository: Repository<CategorizationRule>,
     private readonly ruleApplication: RuleApplicationService,
     private readonly auditService: AuditService,
-    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
   private get manager() {
@@ -191,7 +188,7 @@ export class RulePackService {
     createMissing: boolean;
   }): Promise<RulePackImportResult> {
     const { workspaceId, userId, pack } = input;
-    const { created, madeCategory } = await this.manager.transaction(async manager => {
+    const created = await this.manager.transaction(async manager => {
       // One import at a time per workspace: two in flight (a double click, a
       // retry) would each find the pack's rules missing and make them twice.
       await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
@@ -202,7 +199,7 @@ export class RulePackService {
       const wanted = plan(pack, ids, input.createMissing, existing)
         .filter(item => item.outcome === 'create')
         .map(({ rule, resolved }) => ({ rule, missing: resolved.missing }));
-      const madeCategory = await createMissing(manager, { workspaceId, userId, ids, wanted });
+      await createMissing(manager, { workspaceId, userId, ids, wanted });
       const folders = await foldersByName(
         manager,
         workspaceId,
@@ -235,13 +232,8 @@ export class RulePackService {
           lastMatchedAt: null,
         });
       });
-      return { created: await manager.save(rules), madeCategory };
+      return manager.save(rules);
     });
-    if (madeCategory) {
-      await this.cacheManager.del(`categories:${workspaceId}:all`);
-      await this.cacheManager.del(`categories:${workspaceId}:income`);
-      await this.cacheManager.del(`categories:${workspaceId}:expense`);
-    }
     if (created.length > 0) {
       await this.auditService.createBatchEvents(
         created.map(rule => ({

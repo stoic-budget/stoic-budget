@@ -2,12 +2,13 @@
 import toast from 'react-hot-toast';
 import { Copy } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
+import { copyText } from '@/app/lib/copy-text';
 
 /** A copy icon in the corner of a code block. */
 export function CopyButton({ text }: { text: string }) {
   const t = useIntlayer('mcpServerDrawer');
   const handle = () => {
-    void navigator.clipboard.writeText(text).then(() => toast.success(t.copied.value));
+    void copyText(text, () => toast.success(t.copied.value));
   };
   return (
     <button

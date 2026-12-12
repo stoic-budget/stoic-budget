@@ -225,15 +225,14 @@ export function ProtocolIntegrationPage({
         >
           <Stack spacing={2}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 650 }}>
+              <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 500 }}>
                 {t.status}
               </Typography>
               <Typography
                 sx={{
                   color: connected ? c.success : c.ink600,
                   fontSize: 13,
-                  fontWeight: 650,
-                  textTransform: 'uppercase',
+                  fontWeight: 500,
                 }}
               >
                 {connected ? t.configured : t.notConfigured}
@@ -263,7 +262,7 @@ export function ProtocolIntegrationPage({
                 flexWrap: 'wrap',
               }}
             >
-              <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 650 }}>
+              <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 500 }}>
                 {t.connection}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -293,7 +292,7 @@ export function ProtocolIntegrationPage({
             >
               {fields.map(field => (
                 <label key={field.name} style={{ display: 'grid', gap: 6 }}>
-                  <Typography sx={{ color: c.ink700, fontSize: 13, fontWeight: 600 }}>
+                  <Typography sx={{ color: c.ink700, fontSize: 13, fontWeight: 500 }}>
                     {field.label}
                   </Typography>
                   {field.type === 'checkbox' ? (
@@ -384,7 +383,7 @@ export function ProtocolIntegrationPage({
                   flexWrap: 'wrap',
                 }}
               >
-                <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 650 }}>
+                <Typography sx={{ color: c.ink900, fontSize: 18, fontWeight: 500 }}>
                   {t.actions}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -428,7 +427,7 @@ export function ProtocolIntegrationPage({
                       }}
                     >
                       <Stack spacing={0.25}>
-                        <Typography sx={{ color: c.ink900, fontSize: 14, fontWeight: 600 }}>
+                        <Typography sx={{ color: c.ink900, fontSize: 14, fontWeight: 500 }}>
                           {file.name}
                         </Typography>
                         <Typography sx={{ color: c.ink500, fontSize: 12 }}>
@@ -492,7 +491,7 @@ function buttonStyle(color: string, background: string, border?: string): React.
     borderRadius: tokens.radius.md,
     padding: '6px 14px',
     fontSize: 13,
-    fontWeight: 650,
+    fontWeight: 500,
     color,
     background,
     cursor: 'pointer',

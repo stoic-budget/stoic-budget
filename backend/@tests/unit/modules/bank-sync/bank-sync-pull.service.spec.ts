@@ -247,6 +247,50 @@ describe('BankSyncPullService', () => {
     expect(result.accounts).toEqual([]);
   });
 
+  it('keeps what the user changed while the provider was answering', async () => {
+    const h = harness({ accounts: [remoteAccount()] });
+    const row = h.store.rows.get('c1') as NonNullable<ReturnType<typeof h.store.rows.get>>;
+    h.provider.fetchAccounts = vi.fn(async () => {
+      row.config = connectionConfig({
+        label: 'Renamed',
+        accounts: [accountConfig({ walletId: 'wallet-2', enabled: false })],
+      });
+      return [remoteAccount()];
+    }) as never;
+
+    await h.pull.sync(user, workspaceId, 'c1');
+
+    expect(row.config).toMatchObject({
+      label: 'Renamed',
+      accounts: [{ walletId: 'wallet-2', enabled: false, health: 'never_synced' }],
+    });
+  });
+
+  it.each([
+    ['succeeds', async () => [remoteAccount()]],
+    [
+      'is rejected',
+      async () => {
+        throw new BankSyncAuthError('revoked');
+      },
+    ],
+  ])('does not bring a disconnected connection back when the pull %s', async (_name, answer) => {
+    const h = harness({ accounts: [remoteAccount()] });
+    const row = h.store.rows.get('c1') as NonNullable<ReturnType<typeof h.store.rows.get>>;
+    const disconnected = connectionConfig({ accounts: [] });
+    h.provider.fetchAccounts = vi.fn(async () => {
+      row.status = IntegrationStatus.DISCONNECTED;
+      row.config = disconnected;
+      return answer();
+    }) as never;
+
+    await h.pull.sync(user, workspaceId, 'c1').catch(() => undefined);
+
+    expect(h.store.settingsRepository.save).not.toHaveBeenCalled();
+    expect(h.store.rows.get('c1')?.status).toBe(IntegrationStatus.DISCONNECTED);
+    expect(h.store.rows.get('c1')?.config).toBe(disconnected);
+  });
+
   it('flips the connection to needs-reauth when the credential is rejected', async () => {
     const h = harness({
       claim: (() => {

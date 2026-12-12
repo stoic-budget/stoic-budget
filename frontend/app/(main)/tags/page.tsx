@@ -6,16 +6,9 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { DataGrid, type GridColumnDef, useDataGrid } from '@/app/components/data-grid';
-import { MoreHorizontal, Pencil, Plus, Tag, Trash2 } from '@/app/components/icons';
+import { Plus, Tag } from '@/app/components/icons';
 import { TagFormDialog } from '@/app/components/tags/TagFormDialog';
 import { Button } from '@/app/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/app/components/ui/dropdown-menu';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { useTags } from '@/app/hooks/useTags';
@@ -23,69 +16,14 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import type { TagListItem } from '@/app/lib/contracts';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDate } from '@/app/lib/user-format-store';
+import { TagActionsMenu, type TagLabels, type TagRowActions } from './components/TagActionsMenu';
 import { TagNameCell } from './components/TagNameCell';
-
-interface TagLabels {
-  name: string;
-  description: string;
-  date: string;
-  usage: string;
-  notUsed: string;
-  usesOne: string;
-  usesMany: string;
-  menu: string;
-  edit: string;
-  delete: string;
-  search: string;
-}
-
-interface TagRowActions {
-  onEdit: (tag: TagListItem) => void;
-  onDelete: (tag: TagListItem) => void;
-}
 
 const formatUses = (labels: TagLabels, count: number): string =>
   (count === 1 ? labels.usesOne : labels.usesMany).replace('{count}', String(count));
-
-function TagActionsMenu({
-  tag,
-  labels,
-  actions,
-}: {
-  tag: TagListItem;
-  labels: TagLabels;
-  actions: TagRowActions;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="seneca-tags__menu"
-          aria-label={`${labels.menu}: ${tag.name}`}
-        >
-          <MoreHorizontal size={16} aria-hidden />
-        </button>
-      </DropdownMenuTrigger>
-      {/* MUI Menu walks its children for focus; a Fragment would hide them, so the items are an array. */}
-      <DropdownMenuContent align="end">
-        {[
-          <DropdownMenuItem key="edit" onSelect={() => actions.onEdit(tag)}>
-            <Pencil size={14} aria-hidden />
-            {labels.edit}
-          </DropdownMenuItem>,
-          <DropdownMenuSeparator key="separator" />,
-          <DropdownMenuItem key="delete" onSelect={() => actions.onDelete(tag)}>
-            <Trash2 size={14} aria-hidden />
-            {labels.delete}
-          </DropdownMenuItem>,
-        ]}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function useTagColumns(options: {
   labels: TagLabels;
@@ -123,6 +61,7 @@ function useTagColumns(options: {
         header: labels.description,
         size: 360,
         enableSorting: false,
+        meta: { hideOnPhone: true },
         cell: ({ row }) => <span className="seneca-tags__note">{row.original.description}</span>,
       },
       {
@@ -131,6 +70,7 @@ function useTagColumns(options: {
         header: labels.date,
         sortFn: 'text',
         size: 160,
+        meta: { hideOnPhone: true },
         cell: ({ row }) => (
           <span className="seneca-tags__activity">
             {row.original.tagDate ? formatStoredDate(parseISO(row.original.tagDate)) : '—'}
@@ -143,6 +83,7 @@ function useTagColumns(options: {
         header: labels.usage,
         sortFn: 'basic',
         size: 160,
+        meta: { phoneWidth: 96 },
         cell: ({ row }) =>
           row.original.usageCount > 0 ? (
             <span className="seneca-tags__activity">
@@ -158,7 +99,12 @@ function useTagColumns(options: {
         size: 64,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: 'end', label: labels.menu, skeleton: { shape: 'text', width: 18 } },
+        meta: {
+          align: 'end',
+          label: labels.menu,
+          skeleton: { shape: 'text', width: 18 },
+          phoneWidth: 48,
+        },
         cell: ({ row }) => <TagActionsMenu tag={row.original} labels={labels} actions={actions} />,
       },
     ],
@@ -209,9 +155,8 @@ export default function TagsPage() {
       await apiClient.delete(`/tags/${deleteTarget.id}`);
       toast.success(t.toasts.deleted.value);
       await queryClient.invalidateQueries({ queryKey: queryKeys.tags(workspaceId) });
-      // Document rows carry tag names: the deleted tag leaves them too.
-      void queryClient.invalidateQueries({ queryKey: ['statements'] });
-      void queryClient.invalidateQueries({ queryKey: ['receipt-documents'] });
+      // Document and transaction rows carry tag names: the deleted tag leaves them too.
+      invalidateFinancialData();
       setDeleteTarget(null);
     })()
       .catch(async error => {
@@ -277,6 +222,7 @@ export default function TagsPage() {
             caption={t.title.value}
             loading={tagsQuery.isPending}
             skeletonRows={6}
+            fitPhone
             emptyState={<p className="seneca-tags__none">{t.noMatches}</p>}
           />
         )}

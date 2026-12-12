@@ -17,6 +17,7 @@ import { DemoNotice } from '@/app/components/demo/DemoNotice';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import {
   BANK_SYNC_BASE,
   type BankSyncConnection,
@@ -85,7 +86,7 @@ export function SwitchFeedDialog({
         return {
           tone: 'ok',
           text: syncFrom
-            ? t.switchDoneFrom.value.replace('{date}', new Date(syncFrom).toLocaleDateString())
+            ? t.switchDoneFrom.value.replace('{date}', formatStoredDate(syncFrom))
             : t.switchDone.value,
         };
       },
@@ -94,7 +95,7 @@ export function SwitchFeedDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>{t.switchFeedTitle}</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16, fontWeight: 500 }}>{t.switchFeedTitle}</DialogTitle>
       <DialogContent>
         <DemoNotice />
         <Stack spacing={2} data-testid="bank-sync-switch-dialog">

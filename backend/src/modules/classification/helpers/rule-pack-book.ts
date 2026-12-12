@@ -107,9 +107,8 @@ export async function createMissing(
     ids: Record<RefKind, Map<string, string>>;
     wanted: Array<{ rule: PackRule; missing: MissingName[] }>;
   },
-): Promise<boolean> {
+): Promise<void> {
   const { workspaceId, userId, ids } = input;
-  let madeCategory = false;
   for (const { rule, missing } of input.wanted) {
     for (const { kind, name } of missing) {
       const key = nameKey(name);
@@ -129,7 +128,6 @@ export async function createMissing(
           }),
         );
         ids.category.set(key, category.id);
-        madeCategory = true;
       } else if (kind === 'tag') {
         const tag = await manager.save(
           manager.create(Tag, { workspaceId, userId, name: name.trim() }),
@@ -140,7 +138,6 @@ export async function createMissing(
       }
     }
   }
-  return madeCategory;
 }
 
 /** The folders the rules go in by name: the workspace's own of that name, else a new one. */

@@ -26,6 +26,22 @@ describe('imapBatch (#679)', () => {
   });
 });
 
+describe('a message that always fails', () => {
+  const cursor = { uidValidity: '7', lastUid: 60, retry: [31, 40] };
+
+  it('is tried again beside the new mail instead of holding it back', () => {
+    // 40 was deleted from the mailbox meanwhile.
+    const searched = uids.filter(uid => uid !== 40);
+    expect(imapBatch(searched, settings(cursor), 7n, 5)).toEqual([31, 61, 62, 63, 64, 65]);
+  });
+
+  it('takes only a few of many failed ones at once', () => {
+    const retry = uids.slice(0, 25);
+    const batch = imapBatch(uids, settings({ uidValidity: '7', lastUid: 60, retry }), 7n, 50);
+    expect(batch).toEqual([...retry.slice(0, 10), ...uids.slice(60, 110)]);
+  });
+});
+
 describe('keptImapCursor', () => {
   const stored = { id: 's-1', config: { host: 'imap.example.com', mailbox: 'INBOX', imapCursor: { uidValidity: '7', lastUid: 500 } } } as unknown as OpenProtocolSettings;
 

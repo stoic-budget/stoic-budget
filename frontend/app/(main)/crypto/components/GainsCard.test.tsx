@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoGains } from '../hooks/useCrypto';
 import { GainsCard } from './GainsCard';
 
@@ -247,11 +248,11 @@ describe('GainsCard', () => {
     const zeroCells = screen.getAllByText('€0');
     expect(zeroCells.length).toBeGreaterThan(0);
     for (const cell of zeroCells) {
-      expect(cell).toHaveStyle({ color: 'var(--muted-foreground)' });
-      expect(cell).not.toHaveStyle({ color: 'var(--money-up)' });
+      expect(cell).toHaveStyle({ color: tokenColor('--muted-foreground') });
+      expect(cell).not.toHaveStyle({ color: tokenColor('--money-up') });
     }
     expect(screen.queryByText('+€0')).not.toBeInTheDocument();
-    expect(screen.getByText('€-10')).toHaveStyle({ color: 'var(--money-down)' });
+    expect(screen.getByText('€-10')).toHaveStyle({ color: tokenColor('--money-down') });
   });
 
   it('hides rows with nothing covered behind a link', () => {
@@ -332,7 +333,7 @@ describe('GainsCard', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     const note = screen.getByText('Some coins arrived without a purchase behind them');
     expect(note).toHaveClass('seneca-crypto-attention');
-    expect(note).not.toHaveStyle({ color: 'var(--ff-dash-critical)' });
+    expect(note).not.toHaveStyle({ color: tokenColor('--ff-dash-critical') });
   });
 
   it('says a sale with no price for its day has none, instead of €0 (#692)', () => {

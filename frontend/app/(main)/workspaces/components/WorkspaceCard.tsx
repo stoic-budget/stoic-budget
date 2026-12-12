@@ -1,12 +1,11 @@
 'use client';
 
-import StarIcon from '@mui/icons-material/Star';
-import StarBorderIcon from '@mui/icons-material/StarBorder';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import { alpha } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Star, StarBorder } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
 import { PLAIN_BACKGROUND } from '../constants';
@@ -133,7 +132,7 @@ export function WorkspaceCard({ workspace, onClick, onFavoriteToggle }: Workspac
             sx={{
               m: 0,
               fontSize: 15,
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -173,7 +172,7 @@ export function WorkspaceCard({ workspace, onClick, onFavoriteToggle }: Workspac
         }}
         aria-label={(isFavorite ? favorite.remove : favorite.add).value}
       >
-        {isFavorite ? <StarIcon sx={{ fontSize: 18 }} /> : <StarBorderIcon sx={{ fontSize: 18 }} />}
+        {isFavorite ? <Star size={18} /> : <StarBorder size={18} />}
       </IconButton>
     </Box>
   );

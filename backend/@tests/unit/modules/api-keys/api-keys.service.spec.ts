@@ -78,4 +78,28 @@ describe('ApiKeysService audit events', () => {
       key: expect.stringMatching(/^lum_/),
     });
   });
+
+  describe('lastUsedAt', () => {
+    const rawKey = `lum_${'a'.repeat(64)}`;
+
+    it('does not leave a rejected write unhandled', async () => {
+      repo.findOne.mockResolvedValue({ id: 'key-1', lastUsedAt: null, expiresAt: null });
+      const write = Promise.reject(new Error('connection terminated'));
+      write.catch(() => undefined);
+      const caught = vi.spyOn(write, 'catch');
+      repo.update.mockReturnValueOnce(write);
+
+      await expect(service.validate(rawKey)).resolves.toMatchObject({ id: 'key-1' });
+
+      expect(caught).toHaveBeenCalled();
+    });
+
+    it('is not rewritten on every request', async () => {
+      repo.findOne.mockResolvedValue({ id: 'key-1', lastUsedAt: new Date(), expiresAt: null });
+
+      await service.validate(rawKey);
+
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -31,15 +31,17 @@ export class BackupDestinationService {
     >,
     fileName: string,
     contents: Buffer,
+    onRemoved?: (files: string[]) => void,
   ): Promise<string> {
     if (configuration.destinationKind === BackupDestinationKind.LOCAL) {
       const local = this.localDestination();
       const directory = this.localDirectory(configuration);
       const stored = await local.put(directory, fileName, contents);
-      await local.retainNewest(directory, configuration.retentionCount);
+      const removed = await local.retainNewest(directory, configuration.retentionCount);
+      onRemoved?.(removed);
       return stored;
     }
-    return this.storeNextcloud(configuration, fileName, contents);
+    return this.storeNextcloud(configuration, fileName, contents, onRemoved);
   }
 
   async load(configuration: BackupConfiguration, destinationFile: string): Promise<Buffer> {
@@ -67,6 +69,7 @@ export class BackupDestinationService {
     configuration: Pick<BackupConfiguration, 'destinationPath' | 'retentionCount' | 'workspaceId'>,
     fileName: string,
     contents: Buffer,
+    onRemoved?: (files: string[]) => void,
   ): Promise<string> {
     const { client, rootPath } = await this.nextcloudClient(configuration.workspaceId);
     const directory = this.remoteDirectory(
@@ -79,7 +82,8 @@ export class BackupDestinationService {
     const partialFile = `${destinationFile}.partial`;
     await client.putFileContents(partialFile, contents, { overwrite: true });
     await client.moveFile(partialFile, destinationFile, { overwrite: false });
-    await this.retainNextcloud(client, directory, configuration.retentionCount);
+    const removed = await this.retainNextcloud(client, directory, configuration.retentionCount);
+    onRemoved?.(removed);
     return destinationFile;
   }
 
@@ -87,13 +91,14 @@ export class BackupDestinationService {
     client: WebDAVClient,
     directory: string,
     keep: number,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const entries = await client.getDirectoryContents(directory);
     const snapshots = entries
       .filter(entry => entry.type === 'file' && isBackupFileName(entry.filename))
       .sort((a, b) => a.filename.localeCompare(b.filename));
     const stale = snapshots.slice(0, Math.max(0, snapshots.length - keep));
     await Promise.all(stale.map(entry => client.deleteFile(entry.filename)));
+    return stale.map(entry => entry.filename);
   }
 
   private localDestination(): LocalBackupDestinationService {

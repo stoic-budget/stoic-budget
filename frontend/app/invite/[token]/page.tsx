@@ -141,7 +141,7 @@ export default function AcceptInvitePage() {
         // ignore localStorage update issues
       });
 
-      window.location.href = '/settings/workspace';
+      window.location.href = '/workspaces/overview';
     })()
       .catch(async err => {
         setAcceptError(getApiErrorMessage(err, t.errors.acceptFailed.value));
@@ -183,7 +183,7 @@ export default function AcceptInvitePage() {
               <Typography
                 variant="h5"
                 sx={{
-                  fontWeight: 700,
+                  fontWeight: 500,
                 }}
               >
                 {t.title}
@@ -271,7 +271,7 @@ export default function AcceptInvitePage() {
                 <Button
                   variant="contained"
                   onClick={() => {
-                    window.location.href = '/settings/workspace';
+                    window.location.href = '/workspaces/overview';
                   }}
                 >
                   {t.actions.goToApp}

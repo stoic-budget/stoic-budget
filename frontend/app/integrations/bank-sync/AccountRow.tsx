@@ -6,6 +6,7 @@ import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-am
 import { useIntlayer } from '@/app/i18n';
 import { minorUnitsOf } from '@/app/lib/currency';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
+import { formatStoredDate, formatStoredFixed } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import {
   type BankSyncAccount,
@@ -51,7 +52,7 @@ export function AccountRow({
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 650, color: 'text.primary' }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
           {account.name}
           {account.org ? (
             <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', ml: 1 }}>
@@ -64,10 +65,7 @@ export function AccountRow({
             <>
               {t.balance.value}:{' '}
               <PrivateAmount>
-                {account.balance.toLocaleString(undefined, {
-                  minimumFractionDigits: minorUnitsOf(account.currency),
-                  maximumFractionDigits: minorUnitsOf(account.currency),
-                })}{' '}
+                {formatStoredFixed(account.balance, minorUnitsOf(account.currency))}{' '}
                 {account.currency}
               </PrivateAmount>
             </>
@@ -75,14 +73,13 @@ export function AccountRow({
             account.currency
           )}
           {' · '}
-          {t.lastSync}:{' '}
-          {account.lastSyncAt ? new Date(account.lastSyncAt).toLocaleDateString() : t.never}
+          {t.lastSync}: {account.lastSyncAt ? formatStoredDate(account.lastSyncAt) : t.never}
         </Typography>
 
         {health ? (
           <Typography
             data-testid={`bank-sync-health-${account.id}`}
-            sx={{ fontSize: 12, color: 'warning.main', fontWeight: 650 }}
+            sx={{ fontSize: 12, color: 'warning.main', fontWeight: 500 }}
           >
             {health === 'stale' ? t.healthStale : null}
             {health === 'incomplete'

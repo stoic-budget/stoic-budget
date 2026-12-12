@@ -39,7 +39,7 @@ export function ForecastUpcomingHeader({
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.upcoming}

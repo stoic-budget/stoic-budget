@@ -3,7 +3,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TagListItem } from '@/app/lib/contracts';
 import { apiResponse } from '@/app/test/api-response';
-import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper';
+import { getQueryClient } from '@/app/lib/query-client';
+import { renderWithQuery } from '@/app/test/query-wrapper';
 import '@/app/components/dashboard/test-setup';
 import TagsPage from './page';
 
@@ -55,7 +56,7 @@ describe('TagsPage', () => {
     // Each name carries the tag icon, not a dot.
     for (const name of [trip.name, unused.name]) {
       const cell = screen.getByText(name).parentElement;
-      expect(cell?.querySelector('[data-testid="LocalOfferIcon"]')).not.toBeNull();
+      expect(cell?.querySelector('[data-icon="tag"]')).not.toBeNull();
     }
   });
 
@@ -84,7 +85,7 @@ describe('TagsPage', () => {
 
   it('refreshes the document lists after deleting a tag', async () => {
     serve([trip]);
-    const client = createTestQueryClient();
+    const client = getQueryClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     renderWithQuery(<TagsPage />, { client });
 
@@ -95,6 +96,7 @@ describe('TagsPage', () => {
     await waitFor(() => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['statements'] });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['receipt-documents'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] });
     });
   });
 

@@ -38,7 +38,7 @@ export class LocalBackupDestinationService {
       .map(entry => path.posix.join(directory, entry));
   }
 
-  async retainNewest(directory: string, keep: number): Promise<void> {
+  async retainNewest(directory: string, keep: number): Promise<string[]> {
     if (!Number.isInteger(keep) || keep < 1) {
       throw new Error('backup retention must be at least one');
     }
@@ -47,6 +47,7 @@ export class LocalBackupDestinationService {
     await Promise.all(
       stale.map(snapshot => fs.rm(this.resolveRelativeFile(snapshot), { force: true })),
     );
+    return stale;
   }
 
   private resolveDirectory(directory: string): string {

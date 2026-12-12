@@ -105,9 +105,7 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
         tokenVersion?: number;
         sessionId?: string;
       }>(token, {
-        secret:
-          this.configService.get<string>('JWT_ACCESS_SECRET') ||
-          this.configService.get<string>('JWT_SECRET'),
+        secret: this.configService.get<string>('JWT_SECRET'),
       });
 
       const userId = payload.sub;

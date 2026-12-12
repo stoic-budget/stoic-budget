@@ -1,6 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate } from '../common/wire';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 import { ReconciliationResponse } from './ledger';
 
 /** `GET /reconciliation/ageing`: the ageing part of `GET /reconciliation`, in the workspace currency. */

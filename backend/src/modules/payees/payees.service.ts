@@ -30,7 +30,7 @@ import { Transaction, TransactionCategorySource } from '../../entities/transacti
 import { AuditService } from '../audit/audit.service';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import { ClassificationService } from '../classification/services/classification.service';
-import { ViesService } from '../reference-data/vies.service';
+import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
@@ -63,7 +63,6 @@ export type PayeeView = {
 
 /** Numbers VIES could not answer for are asked again after this long. */
 const VIES_RETRY_AFTER_MS = 20 * 60 * 60 * 1000;
-const VIES_RETRY_BATCH = 100;
 
 const DEFAULT_LIMIT = 50;
 
@@ -365,14 +364,15 @@ export class PayeesService {
     const payees = await this.payeeRepository.find({
       where: {
         vatId: Not(IsNull()),
-        countryCode: Not(IsNull()),
+        // Others are never answered and would fill the batch every day.
+        countryCode: In(VIES_COUNTRIES),
         vatIdStatus: IsNull(),
         vatIdCheckedAt: Or(IsNull(), LessThan(new Date(now.getTime() - VIES_RETRY_AFTER_MS))),
         // A past version keeps the answers it was copied with.
         workspace: STANDARD_WORKSPACE,
       },
       order: { vatIdCheckedAt: { direction: 'ASC', nulls: 'FIRST' } },
-      take: VIES_RETRY_BATCH,
+      take: 100, // one day's batch
     });
     let answered = 0;
     for (const payee of payees) {

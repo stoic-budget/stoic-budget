@@ -369,7 +369,7 @@ export function ReviewInboxView({ state }: Props) {
             component="span"
             noWrap
             title={title}
-            sx={{ fontWeight: 600, fontSize: 15, color: 'var(--foreground)' }}
+            sx={{ fontWeight: 500, fontSize: 15, color: 'var(--foreground)' }}
           >
             {title}
           </Typography>

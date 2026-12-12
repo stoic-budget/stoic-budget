@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import { ModalFooter, ModalShell } from './modal-shell';
 
 describe('ModalShell', () => {
@@ -70,7 +71,8 @@ describe('ModalShell', () => {
     const [quiet, loud] = [...container.querySelectorAll('button')];
     expect(quiet?.className).toContain('MuiButton-text');
     expect(quiet?.className).not.toContain('MuiButton-contained');
-    expect(getComputedStyle(quiet as Element).color).toBe('var(--money-down)');
+    const moneyDown = tokenColor('--money-down');
+    expect(getComputedStyle(quiet as Element).color).toBe(moneyDown);
     expect(loud?.className).toContain('MuiButton-contained');
     expect(loud?.className).toContain('MuiButton-colorError');
 

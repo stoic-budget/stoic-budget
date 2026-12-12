@@ -66,7 +66,7 @@ npm run setup:dev:docker   # env, сборка, ожидание готовно�
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
-В development режиме код монтируется в контейнеры, изменения применяются без пересборки. `node_modules` и `.next` лежат в именованных volumes; при изменении `package-lock.json` контейнер сам выполнит `npm ci` при следующем старте.
+В development режиме код монтируется в контейнеры, изменения применяются без пересборки. `node_modules` лежат в именованных volumes; при изменении `package-lock.json` контейнер сам переустановит зависимости при следующем старте.
 
 ### Карты чеков (опционально)
 

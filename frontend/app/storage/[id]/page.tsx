@@ -16,6 +16,7 @@ import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/Snapshot
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage, getApiErrorStatus } from '@/app/lib/api-error';
+import { copyText } from '@/app/lib/copy-text';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
@@ -283,7 +284,7 @@ export default function FileDetailsPage() {
         label={getAvailabilityLabel(status)}
         size="small"
         title={getAvailabilityTooltip(status)}
-        sx={{ borderRadius: tokens.radius.sm, fontSize: 12, fontWeight: 600, ...chipSx }}
+        sx={{ borderRadius: tokens.radius.sm, fontSize: 12, fontWeight: 500, ...chipSx }}
       />
     );
   };
@@ -297,7 +298,7 @@ export default function FileDetailsPage() {
       <Box className="container-shared" sx={{ px: 2, py: 6 }}>
         <Box sx={{ border: '1px solid var(--border-color)', bgcolor: 'background.paper', p: 3 }}>
           <Typography
-            style={{ fontSize: 16, fontWeight: 600, color: 'var(--foreground)', marginBottom: 8 }}
+            style={{ fontSize: 16, fontWeight: 500, color: 'var(--foreground)', marginBottom: 8 }}
           >
             {t.notFound}
           </Typography>
@@ -313,7 +314,7 @@ export default function FileDetailsPage() {
               px: 1.5,
               py: 1,
               fontSize: 14,
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               bgcolor: 'transparent',
               cursor: 'pointer',
@@ -377,7 +378,7 @@ export default function FileDetailsPage() {
                 component="h1"
                 style={{
                   fontSize: 20,
-                  fontWeight: 700,
+                  fontWeight: 500,
                   color: 'var(--foreground)',
                   wordBreak: 'break-all',
                 }}
@@ -392,7 +393,7 @@ export default function FileDetailsPage() {
                 sx={{
                   borderRadius: tokens.radius.sm,
                   fontSize: 12,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   bgcolor: 'rgba(var(--primary-rgb),0.1)',
                   color: 'primary.main',
                   border: '1px solid rgba(var(--primary-rgb),0.2)',
@@ -404,7 +405,7 @@ export default function FileDetailsPage() {
                 sx={{
                   borderRadius: tokens.radius.sm,
                   fontSize: 12,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   bgcolor: 'var(--color-success-soft-bg)',
                   color: 'var(--color-success-soft-text)',
                   border: '1px solid var(--color-success-soft-border)',
@@ -424,7 +425,7 @@ export default function FileDetailsPage() {
                 sx={{
                   borderRadius: tokens.radius.sm,
                   fontSize: 12,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   bgcolor: 'var(--muted)',
                   color: 'var(--foreground)',
                   border: '1px solid var(--border-color)',
@@ -459,7 +460,7 @@ export default function FileDetailsPage() {
                 px: 2,
                 py: 1,
                 fontSize: 14,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: '#fff',
                 cursor: 'pointer',
                 border: 'none',
@@ -496,16 +497,14 @@ export default function FileDetailsPage() {
             >
               <Typography
                 style={{
-                  fontSize: 11,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
+                  fontSize: 12,
                   color: 'var(--muted-foreground)',
                 }}
               >
                 {card.label}
               </Typography>
               <Typography
-                style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}
+                style={{ marginTop: 4, fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}
               >
                 {card.value}
               </Typography>
@@ -528,14 +527,14 @@ export default function FileDetailsPage() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 1,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'var(--foreground)',
               }}
             >
               <RefreshCcw
                 style={{ width: 16, height: 16, color: 'var(--color-primary, #168118)' }}
               />
-              <Typography style={{ fontWeight: 600, color: 'var(--foreground)' }}>
+              <Typography style={{ fontWeight: 500, color: 'var(--foreground)' }}>
                 {t.preview.title}
               </Typography>
             </Box>
@@ -554,7 +553,7 @@ export default function FileDetailsPage() {
                   px: 1.5,
                   py: 0.75,
                   fontSize: 12,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   color: 'var(--foreground)',
                   cursor: 'pointer',
                   '&:hover': { bgcolor: 'var(--muted)' },
@@ -582,7 +581,7 @@ export default function FileDetailsPage() {
                     px: 1.5,
                     py: 0.75,
                     fontSize: 12,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: 'var(--foreground)',
                     cursor: 'pointer',
                     '&:hover': { bgcolor: 'var(--muted)' },
@@ -647,7 +646,7 @@ export default function FileDetailsPage() {
                     px: 2,
                     py: 1,
                     fontSize: 14,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: '#fff',
                     cursor: 'pointer',
                     border: 'none',
@@ -722,7 +721,7 @@ export default function FileDetailsPage() {
                   px: 2,
                   py: 1,
                   fontSize: 14,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   cursor: 'pointer',
                   border: 'none',
                   bgcolor: isActive ? 'primary.main' : 'var(--muted)',
@@ -753,7 +752,7 @@ export default function FileDetailsPage() {
                   gap: 1,
                 }}
               >
-                <Typography style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+                <Typography style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
                   {t.tabs.links.value}
                 </Typography>
                 {canShare && (
@@ -770,7 +769,7 @@ export default function FileDetailsPage() {
                         px: 1.5,
                         py: 1,
                         fontSize: 14,
-                        fontWeight: 600,
+                        fontWeight: 500,
                         color: '#fff',
                         cursor: 'pointer',
                         border: 'none',
@@ -827,7 +826,7 @@ export default function FileDetailsPage() {
                               alignItems: 'center',
                               gap: 1,
                               fontSize: 14,
-                              fontWeight: 600,
+                              fontWeight: 500,
                               color: 'var(--foreground)',
                             }}
                           >
@@ -837,7 +836,7 @@ export default function FileDetailsPage() {
                               sx={{
                                 borderRadius: tokens.radius.sm,
                                 fontSize: 12,
-                                fontWeight: 600,
+                                fontWeight: 500,
                                 bgcolor: 'var(--color-info-soft-bg)',
                                 color: 'var(--color-info-soft-text)',
                               }}
@@ -848,7 +847,7 @@ export default function FileDetailsPage() {
                               sx={{
                                 borderRadius: tokens.radius.sm,
                                 fontSize: 12,
-                                fontWeight: 600,
+                                fontWeight: 500,
                                 ...(link.status === 'active'
                                   ? {
                                       bgcolor: 'var(--color-success-soft-bg)',
@@ -864,7 +863,7 @@ export default function FileDetailsPage() {
                                 sx={{
                                   borderRadius: tokens.radius.sm,
                                   fontSize: 12,
-                                  fontWeight: 600,
+                                  fontWeight: 500,
                                   bgcolor: 'var(--muted)',
                                   color: 'var(--foreground)',
                                 }}
@@ -888,10 +887,9 @@ export default function FileDetailsPage() {
                           <Box
                             component="button"
                             type="button"
-                            onClick={() => {
-                              const shareUrl = `${window.location.origin}/shared/${link.token}`;
-                              navigator.clipboard.writeText(shareUrl).catch(() => undefined);
-                            }}
+                            onClick={() =>
+                              void copyText(`${window.location.origin}/shared/${link.token}`)
+                            }
                             sx={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -901,7 +899,7 @@ export default function FileDetailsPage() {
                               px: 1.5,
                               py: 0.75,
                               fontSize: 12,
-                              fontWeight: 600,
+                              fontWeight: 500,
                               color: 'var(--foreground)',
                               cursor: 'pointer',
                               '&:hover': { bgcolor: 'var(--muted)' },
@@ -923,7 +921,7 @@ export default function FileDetailsPage() {
                                 px: 1.5,
                                 py: 0.75,
                                 fontSize: 12,
-                                fontWeight: 600,
+                                fontWeight: 500,
                                 color: 'var(--foreground)',
                                 cursor: 'pointer',
                                 '&:hover': { bgcolor: 'var(--muted)' },

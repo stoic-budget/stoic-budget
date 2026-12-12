@@ -14,6 +14,7 @@ import {
 import React, { useState } from 'react';
 import { Copy, Trash2 } from '@/app/components/icons';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { copyText } from '@/app/lib/copy-text';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import api from '../lib/api';
@@ -209,9 +210,10 @@ interface CopyArgs {
   setCopied: (v: string | null) => void;
 }
 async function copyTokenToClipboard({ token, setCopied }: CopyArgs): Promise<void> {
-  await navigator.clipboard.writeText(`${window.location.origin}/shared/${token}`);
-  setCopied(token);
-  setTimeout(() => setCopied(null), 2000);
+  await copyText(`${window.location.origin}/shared/${token}`, () => {
+    setCopied(token);
+    setTimeout(() => setCopied(null), 2000);
+  });
 }
 
 interface DeleteArgs {

@@ -17,7 +17,6 @@ import {
 } from '@mui/material';
 import dynamic from 'next/dynamic';
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
-
 import { Pencil, Plus, Trash2 } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
@@ -30,18 +29,11 @@ import {
   PRIVATE_CLASS,
   PrivateAmount,
 } from '@/app/components/ui/private-amount';
+import { RowButton } from '@/app/components/ui/row-button';
 import { VendorIcon } from '@/app/components/VendorIcon';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { blobOf } from '@/app/lib/blob-of';
-import {
-  AlarmClock,
-  Calendar,
-  Copy,
-  PiggyBank,
-  Repeat,
-  TrendingUp,
-} from '@/app/lib/category-line-icons';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import type {
@@ -298,7 +290,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
         {[
           {
             label: t.kpiMonthlyCost.value,
-            icon: Repeat,
             value: (
               <PrivateAmount>
                 {props.summary.totalMonthlyCost === null
@@ -309,7 +300,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiForecast.value,
-            icon: Calendar,
             // The money that leaves first; how many charges that is, under it.
             value: (
               <PrivateAmount>
@@ -329,7 +319,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiPriceChanges.value,
-            icon: TrendingUp,
             value: String(props.summary.priceChangeCount),
             // What the changes cost over a year, signed, on a quiet line of its own.
             detail: props.summary.priceChangeYearlyEffect ? (
@@ -347,19 +336,16 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiDuplicates.value,
-            icon: Copy,
             value: String(props.summary.duplicateCount ?? 0),
             accent: props.summary.duplicateCount ? 'warning.main' : undefined,
           },
           {
             label: t.kpiReviewsOverdue.value,
-            icon: AlarmClock,
             value: String(props.summary.overdueReviewCount),
             accent: props.summary.overdueReviewCount > 0 ? 'error.main' : undefined,
           },
           {
             label: t.realizedAnnualSavings.value,
-            icon: PiggyBank,
             value: (
               <PrivateAmount>
                 {props.summary.realizedAnnualSavings === null
@@ -368,15 +354,8 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
               </PrivateAmount>
             ),
           },
-        ].map(({ label, icon: Icon, value, accent, detail }) => (
-          // Its own stacking context, so the icon sits under the text.
-          <Card key={label} variant="outlined" sx={{ position: 'relative', isolation: 'isolate' }}>
-            {/* The dashboard tile's faint icon, smaller: these cards are half as tall. */}
-            <Icon
-              className="seneca-dashboard__stat-icon"
-              aria-hidden="true"
-              style={{ width: 64, height: 64 }}
-            />
+        ].map(({ label, value, accent, detail }) => (
+          <Card key={label} variant="outlined">
             <CardContent sx={{ py: 1.75, '&:last-child': { pb: 1.75 } }}>
               <Typography
                 variant="caption"
@@ -585,11 +564,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
                           vendorDomain={subscription.vendorDomain}
                         />
                         <Box>
-                          <Typography
-                            sx={{
-                              fontWeight: 600,
-                            }}
-                          >
+                          <Typography component={RowButton} sx={{ fontWeight: 500 }}>
                             {subscription.vendorName}
                           </Typography>
                           <Typography

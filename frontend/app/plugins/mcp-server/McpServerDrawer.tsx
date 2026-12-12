@@ -10,7 +10,6 @@ import {
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
-import toast from 'react-hot-toast';
 import { Lock, Plus, Trash2 } from '@/app/components/icons';
 import { PanelBackTitle } from '@/app/components/panels/panel-ui';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
@@ -21,6 +20,7 @@ import type { ApiKeyScope } from '@/app/lib/contracts';
 import { tokens } from '@/lib/theme-tokens';
 import { PluginOffBanner } from '../components/PluginOffBanner';
 import { CopyButton } from './CopyButton';
+import { copyAndClose } from './copy-and-close';
 import { McpConnectedApps } from './McpConnectedApps';
 import { McpStatus } from './McpStatus';
 import {
@@ -42,12 +42,12 @@ interface McpServerDrawerProps {
 
 const sectionLabelStyle = {
   fontSize: 13,
-  fontWeight: 600,
+  fontWeight: 500,
   color: 'var(--text-secondary)',
   mb: 1.5,
 };
 
-const stepLabelStyle = { fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 };
+const stepLabelStyle = { fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 };
 
 const codeBlockStyle = {
   background: 'var(--muted)',
@@ -161,7 +161,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                     background: 'var(--primary-fill)',
                     color: tokens.color.primaryContrast,
                     fontSize: 12,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     cursor: 'pointer',
                   }}
                 >
@@ -266,7 +266,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                       background: 'var(--primary-fill)',
                       color: tokens.color.primaryContrast,
                       fontSize: 12,
-                      fontWeight: 600,
+                      fontWeight: 500,
                       cursor: keyName.trim() ? 'pointer' : 'not-allowed',
                       opacity: keyName.trim() ? 1 : 0.5,
                       whiteSpace: 'nowrap',
@@ -321,7 +321,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                     }}
                   >
                     <Box>
-                      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{key.name}</Typography>
+                      <Typography sx={{ fontSize: 13, fontWeight: 500 }}>{key.name}</Typography>
                       <Typography
                         sx={{
                           fontSize: 11,
@@ -362,7 +362,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
 
       {/* New key dialog — shown only once */}
       <Dialog open={Boolean(newKey)} onClose={clearNewKey} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t.saveKeyTitle}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 500 }}>{t.saveKeyTitle}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 13, color: 'var(--text-secondary)', mb: 2 }}>
             {t.saveKeyHint}
@@ -380,12 +380,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
             variant="contained"
-            onClick={() => {
-              void navigator.clipboard.writeText(newKey?.key ?? '').then(() => {
-                toast.success(t.copiedToClipboard.value);
-                clearNewKey();
-              });
-            }}
+            onClick={() => copyAndClose(newKey?.key ?? '', t.copiedToClipboard.value, clearNewKey)}
           >
             {t.copyAndClose}
           </Button>
@@ -399,7 +394,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>{t.revokeTitle}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 500 }}>{t.revokeTitle}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             {t.revokeHint}

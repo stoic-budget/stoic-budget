@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const LoanMethod = Schema.Literals(['annuity', 'linear', 'interest_only']);
 export type LoanMethod = Wire<typeof LoanMethod>;

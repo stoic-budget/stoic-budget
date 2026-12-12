@@ -68,7 +68,7 @@ function Monogram({ asset, size }: { asset: string; size: number }): React.JSX.E
         justifyContent: 'center',
         color: 'var(--muted-foreground)',
         fontSize: size * 0.6,
-        fontWeight: 600,
+        fontWeight: 500,
         lineHeight: 1,
       }}
     >

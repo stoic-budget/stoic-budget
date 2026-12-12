@@ -88,7 +88,7 @@ export function ReceiptHeaderActions({
             px: 1.5,
             height: 32,
             fontSize: 14,
-            fontWeight: 600,
+            fontWeight: 500,
             color: 'var(--primary)',
           }}
         >

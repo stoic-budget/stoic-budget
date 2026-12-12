@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoHolding } from '../hooks/useCrypto';
 import { HoldingsTable } from './HoldingsTable';
 
@@ -129,7 +130,7 @@ describe('HoldingsTable', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
     expect(screen.getByText('25%')).toBeInTheDocument();
     // −0.07% is noise: the figure keeps the text colour.
-    expect(screen.getByText('€-0.1')).not.toHaveStyle({ color: 'var(--money-down)' });
+    expect(screen.getByText('€-0.1')).not.toHaveStyle({ color: tokenColor('--money-down') });
   });
 
   it('gives no shares while one holding has no value: the rest are not the whole', () => {

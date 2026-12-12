@@ -132,7 +132,7 @@ export function StoicClassifyList({
       <Typography
         variant="subtitle2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
         }}
       >
         {t.classifyTitle.value}

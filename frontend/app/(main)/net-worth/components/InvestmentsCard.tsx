@@ -133,7 +133,7 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
             <Typography
               variant="subtitle1"
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 flex: 1,
               }}
             >

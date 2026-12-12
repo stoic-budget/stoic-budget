@@ -65,7 +65,7 @@
     gap: $seneca-space-2;
     margin: 0;
     font-size: $seneca-font-size-xl;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     line-height: $seneca-line-height-tight;
     color: $seneca-color-text-primary;
 
@@ -111,7 +111,7 @@
     background-color: $seneca-color-surface;
     font: inherit;
     font-size: $seneca-font-size-xl;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     color: inherit;
 
     &:focus-visible {
@@ -610,7 +610,7 @@
 
   &__footer-value {
     font-variant-numeric: tabular-nums;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     color: $seneca-color-text-primary;
 
     @include dark {
@@ -670,7 +670,7 @@
   &__groups-title {
     margin: 0 0 $seneca-space-2;
     font-size: $seneca-font-size-sm;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
   }
 
   &__groups-hint,
@@ -854,6 +854,9 @@
     cursor: help;
 
     &--warning {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       color: $seneca-color-warning;
     }
   }
@@ -879,9 +882,7 @@
 
   &__map-head {
     font-size: $seneca-font-size-xs;
-    font-weight: $seneca-font-weight-semibold;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: $seneca-font-weight-medium;
     color: $seneca-color-ink-500;
   }
 
@@ -934,7 +935,7 @@
       top: 0;
       background-color: $seneca-color-ink-50;
       font-size: $seneca-font-size-xs;
-      font-weight: $seneca-font-weight-semibold;
+      font-weight: $seneca-font-weight-medium;
       color: $seneca-color-ink-500;
 
       @include dark {
@@ -1120,7 +1121,7 @@
   &__section-title {
     margin: 0;
     font-size: $seneca-font-size-sm;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     color: $seneca-color-ink-600;
 
     @include dark {
@@ -1516,7 +1517,7 @@
   }
 
   &__summary-value {
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     font-variant-numeric: tabular-nums;
   }
 

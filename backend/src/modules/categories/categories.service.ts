@@ -1,16 +1,13 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Cache } from 'cache-manager';
 import type { FindOptionsWhere, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
@@ -45,7 +42,6 @@ export class CategoriesService {
     private readonly transactionRepository: Repository<Transaction>,
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
-    @Inject(CACHE_MANAGER) private cacheManager: Cache,
     private readonly auditService: AuditService,
     private readonly eventEmitter?: EventEmitter2,
   ) {}
@@ -119,7 +115,6 @@ export class CategoriesService {
     });
 
     const saved = await this.categoryRepository.save(category);
-    await this.invalidateCache(workspaceId);
 
     // Audit: track category creation.
     await this.auditService.createEvent({
@@ -153,13 +148,9 @@ export class CategoriesService {
       where.type = type;
     }
 
-    const cacheKey = `categories:${workspaceId}:${type || 'all'}`;
-    const cached = await this.cacheManager.get<Category[]>(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const categories = await this.categoryRepository.find({
+    // Not cached: imports, loan interest rows and undo write categories too, and a list this
+    // small is not worth keeping in step with all of them.
+    return this.categoryRepository.find({
       where,
       relations: {
         children: true,
@@ -167,9 +158,6 @@ export class CategoriesService {
       },
       order: { name: 'ASC' },
     });
-
-    await this.cacheManager.set(cacheKey, categories, 3600000); // 1 hour
-    return categories;
   }
 
   /** The parent comes from the request: another workspace's category is "not found". */
@@ -309,7 +297,6 @@ export class CategoriesService {
     );
     Object.assign(category, changes);
     const saved = await this.categoryRepository.save(category);
-    await this.invalidateCache(workspaceId);
     const after = this.snapshotCategory(saved);
 
     const parentChanged = before.parentId !== saved.parentId;
@@ -361,7 +348,6 @@ export class CategoriesService {
     });
 
     await this.categoryRepository.remove(category);
-    await this.invalidateCache(workspaceId);
 
     // Audit: track category deletion for potential rollback.
     await this.auditService.createEvent({
@@ -412,12 +398,5 @@ export class CategoriesService {
         await this.categoryRepository.save(category);
       }
     }
-    await this.invalidateCache(workspaceId);
-  }
-
-  private async invalidateCache(workspaceId: string): Promise<void> {
-    await this.cacheManager.del(`categories:${workspaceId}:all`);
-    await this.cacheManager.del(`categories:${workspaceId}:${CategoryType.INCOME}`);
-    await this.cacheManager.del(`categories:${workspaceId}:${CategoryType.EXPENSE}`);
   }
 }

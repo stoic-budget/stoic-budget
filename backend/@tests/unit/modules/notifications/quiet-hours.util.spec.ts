@@ -1,4 +1,4 @@
-import { getLocalHour, isWithinQuietHours } from '@/modules/notifications/quiet-hours.util';
+import { getLocalHour, getLocalWeekday, isWithinQuietHours } from '@/modules/notifications/quiet-hours.util';
 
 describe('isWithinQuietHours', () => {
   it('is off when either bound is missing', () => {
@@ -45,5 +45,21 @@ describe('getLocalHour', () => {
   it('normalises midnight to 0', () => {
     const midnight = new Date(Date.UTC(2026, 7, 21, 0, 5));
     expect(getLocalHour(midnight, 'UTC')).toBe(0);
+  });
+});
+
+describe('getLocalWeekday', () => {
+  // Monday 00:10 UTC: still Sunday afternoon in Los Angeles, already Monday in Tokyo.
+  const mondayJustAfterMidnightUtc = new Date('2026-06-01T00:10:00Z');
+
+  it('reads the weekday in the user\'s time zone, not in UTC', () => {
+    expect(getLocalWeekday(mondayJustAfterMidnightUtc, 'America/Los_Angeles')).toBe(0);
+    expect(getLocalWeekday(mondayJustAfterMidnightUtc, 'Asia/Tokyo')).toBe(1);
+  });
+
+  it('falls back to the server clock for an unknown or missing time zone', () => {
+    const serverDay = mondayJustAfterMidnightUtc.getDay();
+    expect(getLocalWeekday(mondayJustAfterMidnightUtc, null)).toBe(serverDay);
+    expect(getLocalWeekday(mondayJustAfterMidnightUtc, 'Not/AZone')).toBe(serverDay);
   });
 });

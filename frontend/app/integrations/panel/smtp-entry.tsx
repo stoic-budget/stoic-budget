@@ -1,4 +1,4 @@
-import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
+import { AtSign } from '@/app/components/icons';
 import { APP_NAME } from '@/app/lib/brand';
 import type { ConfigField } from '../open-protocol-page';
 import type { CatalogText, IntegrationEntry } from './integration-catalog';
@@ -18,7 +18,7 @@ export function smtpIntegrationEntry(t: CatalogText): IntegrationEntry {
     badge: 'Open protocol',
     category: 'email',
     recommended: true,
-    icon: <AlternateEmailOutlinedIcon sx={{ fontSize: 22 }} aria-hidden="true" />,
+    icon: <AtSign size={22} aria-hidden="true" />,
     statusPath: '/settings/email/smtp',
     docsUrl: 'https://datatracker.ietf.org/doc/html/rfc5321',
     detail: {
@@ -30,7 +30,7 @@ export function smtpIntegrationEntry(t: CatalogText): IntegrationEntry {
         settingsPath: '/settings/email/smtp',
         settingsMethod: 'put',
         disconnectPath: '/settings/email/smtp',
-        icon: <AlternateEmailOutlinedIcon sx={{ fontSize: 24 }} aria-hidden="true" />,
+        icon: <AtSign size={24} aria-hidden="true" />,
         workflow: `${smtp.workflow.value} ${smtp.passwordConfirm.value}`,
         fields: smtpFields(t.fields),
       },

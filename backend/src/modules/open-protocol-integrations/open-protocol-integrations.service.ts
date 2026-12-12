@@ -1,13 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {
-  GetObjectCommand,
-  HeadBucketCommand,
-  ListObjectsV2Command,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
@@ -26,7 +20,6 @@ import {
 import { decryptText, encryptText } from '../../common/utils/encryption.util';
 import { validateFile } from '../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
-import { buildContentDisposition } from '../../common/utils/http-file.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import {
   ActorType,
@@ -51,6 +44,14 @@ import { ReceiptDuplicateService } from '../receipts/services/receipt-duplicate.
 import { StatementsService } from '../statements/statements.service';
 import { keptImapCursor, openImapBatch } from './imap-cursor';
 import { disconnectProtocol } from './protocol-disconnect';
+import {
+  type CopySource,
+  copyToS3,
+  copyToWebdav,
+  listS3Objects,
+  putS3Copy,
+  remoteKey,
+} from './remote-copies';
 
 type ProtocolStatusResponse = {
   connected: boolean;
@@ -314,15 +315,9 @@ export class OpenProtocolIntegrationsService {
 
   async listS3Files(workspaceId: string): Promise<{ files: ProtocolFile[] }> {
     const { client, config } = await this.createS3Client(workspaceId);
-    const response = await client.send(
-      new ListObjectsV2Command({
-        Bucket: config.bucket,
-        Prefix: config.prefix || undefined,
-        MaxKeys: Number(process.env.S3_LIST_LIMIT ?? 100),
-      }),
-    );
+    const objects = await listS3Objects(client, config.bucket, config.prefix);
 
-    const files = (response.Contents || [])
+    const files = objects
       .filter(item => item.Key && !item.Key.endsWith('/'))
       .map(item => ({
         id: item.Key || '',
@@ -368,29 +363,7 @@ export class OpenProtocolIntegrationsService {
   async syncS3(user: User, workspaceId: string): Promise<{ ok: true; uploaded: number }> {
     const { client, config } = await this.createS3Client(workspaceId);
     const statements = await this.getSyncStatements(workspaceId);
-    let uploaded = 0;
-
-    for (const statement of statements) {
-      try {
-        const file = await this.fileStorageService.getStatementFileStream(statement);
-        const buffer = await this.streamToBuffer(file.stream);
-        const key = this.joinRemotePath(config.prefix, file.fileName);
-        await client.send(
-          new PutObjectCommand({
-            Bucket: config.bucket,
-            Key: key,
-            Body: buffer,
-            ContentType: file.mimeType,
-            ContentDisposition: buildContentDisposition('attachment', file.fileName),
-          }),
-        );
-        uploaded += 1;
-      } catch (error) {
-        this.logger.warn(
-          `S3 sync skipped statement ${statement.id}: ${this.getErrorMessage(error)}`,
-        );
-      }
-    }
+    const uploaded = await copyToS3(client, config, statements, this.copySource('S3'));
 
     await this.auditProtocolSync(user, workspaceId, IntegrationProvider.S3_COMPATIBLE, uploaded);
     return { ok: true, uploaded };
@@ -411,23 +384,15 @@ export class OpenProtocolIntegrationsService {
       return;
     }
     await assertPublicEgressUrl(config.endpoint);
-    const statement = await this.statementRepository.findOne({ where: { id: statementId } });
+    const statement = await this.statementRepository.findOne({
+      where: { id: statementId, workspaceId },
+    });
     if (!statement) {
       return;
     }
     const { client } = this.createS3ClientFromConfig(config);
     const file = await this.fileStorageService.getStatementFileStream(statement);
-    const buffer = await this.streamToBuffer(file.stream);
-    const key = this.joinRemotePath(config.prefix, file.fileName);
-    await client.send(
-      new PutObjectCommand({
-        Bucket: config.bucket,
-        Key: key,
-        Body: buffer,
-        ContentType: file.mimeType,
-        ContentDisposition: buildContentDisposition('attachment', file.fileName),
-      }),
-    );
+    await putS3Copy(client, config.bucket, remoteKey(config.prefix, statement), file);
   }
 
   async listWebdavFiles(workspaceId: string): Promise<{ files: ProtocolFile[] }> {
@@ -479,22 +444,8 @@ export class OpenProtocolIntegrationsService {
   async syncWebdav(user: User, workspaceId: string): Promise<{ ok: true; uploaded: number }> {
     const { client, config } = await this.createWebdavClient(workspaceId);
     const statements = await this.getSyncStatements(workspaceId);
-    let uploaded = 0;
-
-    for (const statement of statements) {
-      try {
-        const file = await this.fileStorageService.getStatementFileStream(statement);
-        const buffer = await this.streamToBuffer(file.stream);
-        await client.putFileContents(this.joinRemotePath(config.rootPath, file.fileName), buffer, {
-          overwrite: false,
-        });
-        uploaded += 1;
-      } catch (error) {
-        this.logger.warn(
-          `WebDAV sync skipped statement ${statement.id}: ${this.getErrorMessage(error)}`,
-        );
-      }
-    }
+    const source = this.copySource('WebDAV');
+    const uploaded = await copyToWebdav(client, config.rootPath, statements, source);
 
     await this.auditProtocolSync(user, workspaceId, IntegrationProvider.WEBDAV, uploaded);
     return { ok: true, uploaded };
@@ -744,8 +695,24 @@ export class OpenProtocolIntegrationsService {
       buffer: Buffer.alloc(0),
     } as Express.Multer.File;
 
-    validateFile(upload);
-    return this.statementsService.create(user, workspaceId, upload);
+    try {
+      validateFile(upload);
+      return await this.statementsService.create(user, workspaceId, upload);
+    } catch (error) {
+      // Refused (wrong type, already imported): nothing else will ever remove it.
+      await fs.promises.unlink(filePath).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private copySource(label: string): CopySource {
+    return {
+      load: statement => this.fileStorageService.getStatementFileStream(statement),
+      skipped: (statement, error) =>
+        this.logger.warn(
+          `${label} sync skipped statement ${statement.id}: ${this.getErrorMessage(error)}`,
+        ),
+    };
   }
 
   private async getSyncStatements(workspaceId: string): Promise<Statement[]> {
@@ -1206,14 +1173,6 @@ export class OpenProtocolIntegrationsService {
     }
   }
 
-  private async streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    return Buffer.concat(chunks);
-  }
-
   private async bodyToBuffer(body: unknown): Promise<Buffer> {
     if (!body) {
       return Buffer.alloc(0);
@@ -1229,12 +1188,6 @@ export class OpenProtocolIntegrationsService {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
     return Buffer.concat(chunks);
-  }
-
-  private joinRemotePath(prefix: string, fileName: string): string {
-    const safeName = path.posix.basename(fileName);
-    const normalizedPrefix = prefix.replace(/^\/+|\/+$/g, '');
-    return normalizedPrefix ? `${normalizedPrefix}/${safeName}` : safeName;
   }
 
   private async auditProtocolSync(

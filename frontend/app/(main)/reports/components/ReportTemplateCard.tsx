@@ -5,6 +5,7 @@ import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import type { LucideIcon } from '@/app/components/icons';
+import { RowButton } from '@/app/components/ui/row-button';
 import { tokens } from '@/lib/theme-tokens';
 
 export interface ReportTemplate {
@@ -52,7 +53,7 @@ export function ReportTemplateCard({
         flexDirection: 'column',
         gap: 1.5,
         transition: 'border-color 0.2s',
-        '&:hover': {
+        '&:hover, &:has(:focus-visible)': {
           borderColor: 'var(--primary)',
         },
       }}
@@ -75,9 +76,10 @@ export function ReportTemplateCard({
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography
+            component={RowButton}
             variant="body2"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               lineHeight: 1.3,
             }}
@@ -102,7 +104,7 @@ export function ReportTemplateCard({
               color: 'var(--muted-foreground)',
               px: 1,
               py: 0.25,
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 500,
               textTransform: 'uppercase',
               borderRadius: tokens.radius.xs,

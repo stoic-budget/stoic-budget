@@ -8,11 +8,12 @@ import NextLink from 'next/link';
 import type React from 'react';
 import { useOverviewHrefMarker, useOverviewMonth } from '@/app/components/dashboard/overview-month';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
-import { formatMoney } from '@/app/lib/format-money';
 import { tokens } from '@/lib/theme-tokens';
+import { formatGoalDate } from '../[id]/components/goal-dates';
 import type { Goal } from '../hooks/useGoals';
 import { GoalAccountNote } from './GoalAccountNote';
 import { GoalCoverThumb } from './GoalCoverThumb';
+import { CENTS_BELOW, formatGoalMoney } from './goal-money';
 
 interface GoalCardProps {
   goal: Goal;
@@ -28,7 +29,17 @@ interface GoalCardProps {
 }
 
 export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps) {
-  const money = (value: number) => formatMoney(value, goal.currency, locale);
+  const money = (value: number) => formatGoalMoney(value, goal.currency, locale);
+  // In whole units what is saved rounds down and what is left up: together they still make the goal.
+  const inCents = goal.targetAmount < CENTS_BELOW;
+  const saved =
+    goal.currentAmount === null
+      ? null
+      : inCents
+        ? goal.currentAmount
+        : Math.floor(goal.currentAmount);
+  const left =
+    goal.remaining === null ? null : inCents ? goal.remaining : Math.ceil(goal.remaining);
   // On the dashboard the goal opens on the month in view, as the card shows it.
   const shown = useOverviewMonth();
   const href = useOverviewHrefMarker()(
@@ -57,7 +68,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
               variant="body1"
               noWrap
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 display: 'block',
               }}
             >
@@ -65,7 +76,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             </Link>
             {goal.targetDate && (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {goal.targetDate}
+                {formatGoalDate(goal.targetDate, locale)}
               </Typography>
             )}
           </Box>
@@ -73,12 +84,10 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         <Typography
           variant="body1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
-          <PrivateAmount>
-            {goal.currentAmount === null ? '—' : money(goal.currentAmount)}
-          </PrivateAmount>{' '}
+          <PrivateAmount>{saved === null ? '—' : money(saved)}</PrivateAmount>{' '}
           <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
             / <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
           </Typography>
@@ -117,10 +126,9 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
               labels.reached
             ) : (
               <>
-                <PrivateAmount>
-                  {goal.remaining === null ? '—' : money(goal.remaining)}
-                </PrivateAmount>{' '}
-                {labels.remaining} · {goal.percent === null ? '—' : `${goal.percent}%`}
+                <PrivateAmount>{left === null ? '—' : money(left)}</PrivateAmount>{' '}
+                {labels.remaining} · {/* Down, not to the nearest: 99.9% is not a reached goal. */}
+                {goal.percent === null ? '—' : `${Math.min(99, Math.floor(goal.percent))}%`}
               </>
             )}
           </Typography>

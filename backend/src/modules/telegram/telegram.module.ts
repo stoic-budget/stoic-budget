@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdempotencyKey } from '../../entities/idempotency-key.entity';
+import { Insight } from '../../entities/insight.entity';
 import { NotificationPreference } from '../../entities/notification-preference.entity';
 import { TelegramReport } from '../../entities/telegram-report.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -33,6 +34,7 @@ import { TelegramWebhookGuard } from './telegram-webhook.guard';
       WorkspaceMember,
       Transaction,
       IdempotencyKey,
+      Insight,
       NotificationPreference,
     ]),
     ApplicationSettingsModule,
