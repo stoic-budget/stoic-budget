@@ -55,6 +55,7 @@ export function TaxThresholdCard(): React.ReactElement | null {
       </Typography>
       {status.percentUsed === null ? null : (
         <LinearProgress
+          aria-label={t.registrationThreshold.value}
           variant="determinate"
           value={Math.min(100, status.percentUsed)}
           color={

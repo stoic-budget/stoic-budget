@@ -623,7 +623,7 @@
     background: none;
     font: inherit;
     font-size: $seneca-font-size-sm;
-    color: $seneca-color-ink-500;
+    color: var(--text-muted);
     cursor: pointer;
 
     &:hover {

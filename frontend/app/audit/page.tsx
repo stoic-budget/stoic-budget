@@ -42,6 +42,9 @@ export default function AuditPage() {
     <div className="audit-page">
       {/* Header */}
       <div className="audit-page__head">
+        <div className="seneca-page-title">
+          <h1 className="seneca-page-title__heading">{t.pageTitle}</h1>
+        </div>
         <button
           type="button"
           onClick={() => toast(t.exportComingSoon.value)}

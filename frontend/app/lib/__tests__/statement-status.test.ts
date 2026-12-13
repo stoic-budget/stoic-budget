@@ -73,6 +73,13 @@ describe('statement status helpers', () => {
     expect(getStatementDisplayMerchant({ parsingDetails: null }, 'Kaspi')).toBe('Kaspi');
   });
 
+  it('does not take the bare word "Bank" for a name', () => {
+    const header = { parsingDetails: { metadataExtracted: { institution: 'Bank' } } };
+    expect(getStatementDisplayMerchant({ ...header, bankName: 'other' }, 'Other bank')).toBe(
+      'Other bank',
+    );
+  });
+
   it('names a statement of a bank no parser knows by the bank name taught for it', () => {
     const taught = { parsingDetails: { metadataExtracted: { institution: 'Northwind Mutual' } } };
     expect(getStatementDisplayMerchant({ ...taught, bankName: 'other' }, 'Other')).toBe(

@@ -9,6 +9,7 @@ import { useIntlayer } from '@/app/i18n';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import type { PayablesSummary } from '@/app/lib/payables-api';
+import { type PluralForms, plural } from '@/app/lib/plural';
 import { getSummaryCardItems } from './payables-utils';
 
 /** An overview shows whole units; cents only where they are a real part of the figure. */
@@ -24,7 +25,8 @@ interface PayableSummaryCardsProps {
     overdue: string;
     dueThisWeek: string;
     paidTotal: string;
-    itemsSuffix: string;
+    /** "{{count}} items" in the language's plural forms. */
+    itemsCount: PluralForms;
     /** "In {currency}, converted from {currencies}": under the cards when bills were converted. */
     convertedNote: string;
   };
@@ -45,7 +47,7 @@ function PayableSummaryCards({
     : CARD_KEYS.map(key => ({ key, value: 0, count: 0 }));
   const items = cards.map(item => ({
     ...item,
-    label: labels[item.key as keyof typeof labels],
+    label: labels[item.key as 'toPay' | 'overdue' | 'dueThisWeek' | 'paidTotal'],
   }));
   const converted = summary?.convertedCurrencies ?? [];
   const unbookedText = useIntlayer('payablesUnbooked');
@@ -84,7 +86,7 @@ function PayableSummaryCards({
                 {loading ? (
                   <Skeleton variant="text" width={56} />
                 ) : (
-                  `${item.count} ${labels.itemsSuffix}`
+                  plural(locale, item.count, labels.itemsCount)
                 )}
                 {item.key === 'paidTotal' && unbooked > 0 && (
                   <span className="seneca-payable-summary__unbooked">

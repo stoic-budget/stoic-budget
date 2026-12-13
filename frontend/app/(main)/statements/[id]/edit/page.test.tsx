@@ -9,6 +9,7 @@ import {
   receiptRecord,
   transactionItem,
 } from '@/app/test/fixtures/contracts';
+import { setDemoStatusForTests } from '@/app/hooks/useDemoStatus';
 import { tokenColor } from '@/app/test/theme-tokens';
 import EditStatementPage from './page';
 
@@ -154,7 +155,9 @@ vi.mock('@/app/i18n', () => {
       confirmAll: token('Confirm all'),
       confirmAllDone: token('Confirmed {count} rows'),
       confirmAllFailed: token('Could not confirm the rows'),
-      confirmAllUncategorized: token('{count} rows still need a category'),
+      confirmAllUncategorizedOne: token('{{count}} row still needs a category'),
+      confirmAllUncategorizedFew: token('{{count}} rows still need a category'),
+      confirmAllUncategorizedMany: token('{{count}} rows still need a category'),
       createdTransactions: token('Transactions created'),
       enterManuallyHint: token('Enter manually if it was not detected'),
       errors: token('Errors'),
@@ -868,6 +871,20 @@ describe('EditStatementPage locale', () => {
       String(target).startsWith('/transactions?statement_id=statement-1'),
     );
     expect(rowLoads.length).toBeGreaterThan(1);
+  });
+
+  it('does not ask a read-only demo for suggestions', async () => {
+    setDemoStatusForTests({ enabled: true, account: null });
+    extraRows.value = courierRows();
+    await renderPage();
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(
+      apiPost.mock.calls.some(([target]) => String(target).includes('/suggestions')),
+    ).toBe(false);
+    setDemoStatusForTests(null);
   });
 
   it('does not ask for suggestions when every row has a category', async () => {

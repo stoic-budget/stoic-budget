@@ -275,6 +275,34 @@ describe('statement-upload helpers', () => {
     sessionStorage.clear();
   });
 
+  describe('a file that was uploaded before', () => {
+    const upload = async (count: number, alreadyFiled: string[]) => {
+      apiMocks.post.mockResolvedValue({ data: { data: [], alreadyFiled } });
+      const onUploadSuccess = vi.fn();
+      await uploadReceiptScanFiles({
+        files: Array.from(
+          { length: count },
+          (_, index) => new File(['rows'], `rows-${index}.csv`, { type: 'text/csv' }),
+        ),
+        labels: { ...labels, alreadyUploaded: 'This file is already uploaded' },
+        onUploadSuccess,
+        refreshAfterCreate: vi.fn().mockResolvedValue(undefined),
+      });
+      return onUploadSuccess.mock.calls.map(([message]) => message);
+    };
+
+    it('says so instead of "processing started"', async () => {
+      expect(await upload(1, ['statement-1'])).toEqual(['This file is already uploaded']);
+    });
+
+    it('says both when only some of the files are new', async () => {
+      expect(await upload(2, ['statement-1'])).toEqual([
+        labels.uploadedProcessing,
+        'This file is already uploaded',
+      ]);
+    });
+  });
+
   describe('asking for the shop later', () => {
     const scan = (deviceLocationRequest: Promise<{ latitude: number; longitude: number; accuracy: number } | null> | null) =>
       uploadScanDrawerFiles({

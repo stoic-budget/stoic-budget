@@ -200,16 +200,17 @@
       display: contents;
     }
 
-    // Half a phone's width: side by side the values ran out of the tile.
+    // A quarter row or half a phone: side by side the values ran out of the tile
+    // or broke in two ("amount · date").
     dt,
     dd {
-      @container (max-width: 210px) {
+      @container (max-width: 270px) {
         grid-column: 1 / -1;
       }
     }
 
     dd {
-      @container (max-width: 210px) {
+      @container (max-width: 270px) {
         margin-bottom: 2px;
       }
     }

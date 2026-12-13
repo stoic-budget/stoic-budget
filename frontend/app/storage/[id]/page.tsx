@@ -1,8 +1,8 @@
 'use client';
-import { resolveBankLogo } from '@bank-logos';
 import { Box, Chip, Typography } from '@mui/material';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { getBankDisplayName } from '@/app/(main)/statements/components/statement-state';
 import {
   ArrowLeft,
   ExternalLink,
@@ -33,14 +33,6 @@ import { FileDownloadButton } from './FileDownloadButton';
 type FileDetails = StorageFileDetails;
 type FileAvailability = FileDetails['fileAvailability'];
 type FileAvailabilityStatus = FileAvailability['status'];
-
-const getBankDisplayName = (bankName: string): string => {
-  const resolved = resolveBankLogo(bankName);
-  if (!resolved) {
-    return bankName;
-  }
-  return resolved.key !== 'other' ? resolved.displayName : bankName;
-};
 
 /**
  * File details page with transactions, sharing, and permissions

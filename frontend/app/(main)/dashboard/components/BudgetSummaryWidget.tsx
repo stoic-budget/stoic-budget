@@ -168,6 +168,7 @@ export function BudgetSummaryWidget({
                 </div>
                 <div className="seneca-dashboard__budget-bar" data-tone={tone}>
                   <LinearProgress
+                    aria-label={b.category ? categoryName(b.category.name) : b.name}
                     variant="determinate"
                     value={Math.min(b.percentUsed ?? 0, 100)}
                     sx={{

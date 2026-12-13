@@ -99,6 +99,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         <Box sx={{ height: 8, my: 1.5 }} />
       ) : (
         <LinearProgress
+          aria-label={goal.name}
           variant="determinate"
           // The bar stops at full even when the goal is overshot; the numbers
           // above it still show the real amount.

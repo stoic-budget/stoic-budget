@@ -115,7 +115,6 @@ export default function EditStatementPage(): React.JSX.Element {
 
   const { confirming, confirmAll } = useConfirmStatement(statementId, LoadData, {
     done: labels.confirmAllDone?.value,
-    uncategorized: labels.confirmAllUncategorized?.value,
     failed: labels.confirmAllFailed?.value,
   });
 

@@ -10,8 +10,7 @@ const content = vi.hoisted(() => ({
   subtitle: 'Banks currently supported for statement parsing',
   parserStatus: 'Parser is active',
   comingSoon: 'More banks are coming soon',
-  formatsLabel: 'Supported format',
-  pdfStatements: 'PDF statements',
+  formatsLabel: 'Supported formats',
 }));
 
 vi.mock('@/app/i18n', () => ({
@@ -71,9 +70,12 @@ describe('SupportedBanksPage', () => {
     }
   });
 
-  it('names the format once, not on every card', async () => {
+  it('names every format an upload takes, once and not on every card', async () => {
     const container = await renderPage();
 
-    expect(container.textContent?.split(content.pdfStatements)).toHaveLength(2);
+    expect(container.textContent?.split(content.formatsLabel)).toHaveLength(2);
+    for (const format of ['PDF', 'CSV', 'Excel', 'OFX', 'QIF', 'CAMT.053', 'MT940']) {
+      expect(container.textContent).toContain(format);
+    }
   });
 });

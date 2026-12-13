@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
+import { plural } from '@/app/lib/plural';
 import { checkContract } from '@/app/lib/query-fn-schema';
 
-type ConfirmLabels = { done: string; uncategorized: string; failed: string };
+type ConfirmLabels = { done: string; failed: string };
 
 /**
  * Confirms every categorised row of the statement in one go (Review would ask
@@ -18,6 +20,8 @@ export function useConfirmStatement(
   labels: ConfirmLabels,
 ): { confirming: boolean; confirmAll: () => Promise<void> } {
   const [confirming, setConfirming] = useState(false);
+  const { locale } = useLocale();
+  const texts = useIntlayer('statementEditPage').labels;
 
   const confirmAll = async (): Promise<void> => {
     setConfirming(true);
@@ -30,7 +34,13 @@ export function useConfirmStatement(
       );
       toast.success(labels.done.replace('{count}', String(approved)));
       if (uncategorized > 0) {
-        toast.error(labels.uncategorized.replace('{count}', String(uncategorized)));
+        toast.error(
+          plural(locale, uncategorized, {
+            one: texts.confirmAllUncategorizedOne.value,
+            few: texts.confirmAllUncategorizedFew.value,
+            many: texts.confirmAllUncategorizedMany.value,
+          }),
+        );
       }
       // Confirmed rows start counting in every figure.
       invalidateFinancialData();

@@ -40,6 +40,12 @@ describe('GoalCard', () => {
     expect(text).toContain('€12.60 to go');
   });
 
+  it('names the progress bar after the goal', () => {
+    show();
+
+    expect(screen.getByRole('progressbar', { name: 'Studio camera' })).toBeInTheDocument();
+  });
+
   it('writes the target date as the reader does', () => {
     show();
 

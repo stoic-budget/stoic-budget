@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isDemoInstance } from '@/app/hooks/useDemoStatus';
 import apiClient from '@/app/lib/api';
 import { checkContract } from '@/app/lib/query-fn-schema';
 import type { Transaction } from '../editHelpers';
@@ -21,7 +22,8 @@ export function useResuggest(
   const waiting = transactions.some(needsCategory);
 
   useEffect(() => {
-    if (!(statementId && waiting) || askedFor.current === statementId) {
+    // A read-only demo refuses the write.
+    if (!(statementId && waiting) || isDemoInstance() || askedFor.current === statementId) {
       return;
     }
     askedFor.current = statementId;
