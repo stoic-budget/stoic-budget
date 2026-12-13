@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CategoryItem, CategoryUsageCounts } from '@/app/lib/contracts';
+import type {
+  CategorizationRule,
+  CategoryItem,
+  CategoryUsageCounts,
+} from '@/app/lib/contracts';
 import { apiResponse } from '@/app/test/api-response';
-import { categoryItem } from '@/app/test/fixtures/contracts';
+import { budgetItem, categoryItem, categoryRef } from '@/app/test/fixtures/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import '@/app/components/dashboard/test-setup';
 import CategoriesPage from './page';
@@ -32,9 +36,18 @@ const systemCategory = categoryItem({
 });
 const customCategory = categoryItem({ id: 'cat-custom', name: 'Garden Supplies' });
 
-function serve(categories: CategoryItem[], usage: CategoryUsageCounts = {}) {
+function serve(
+  categories: CategoryItem[],
+  usage: CategoryUsageCounts = {},
+  around: { budgets?: unknown[]; rules?: CategorizationRule[] } = {},
+) {
   api.get.mockImplementation((url: string) => {
     if (url === '/categories') return Promise.resolve(apiResponse(categories));
+    if (url === '/budgets') return Promise.resolve(apiResponse(around.budgets ?? []));
+    if (url === '/categorization-rules') {
+      const rules = around.rules ?? [];
+      return Promise.resolve(apiResponse({ data: rules, total: rules.length }));
+    }
     if (url === '/categories/usage/counts') return Promise.resolve(apiResponse(usage));
     const usageOne = /^\/categories\/(.+)\/usage-count$/.exec(url);
     if (usageOne) {
@@ -128,6 +141,38 @@ describe('CategoriesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/categories/${customCategory.id}`));
+  });
+
+  // #1359 / #1362: the dialog said only that rows lose their category, then the budget was gone too.
+  it('names the budgets and counts the rules a delete takes along', async () => {
+    const garden = categoryRef({ id: customCategory.id, name: customCategory.name });
+    serve([customCategory], {}, {
+      budgets: [budgetItem({ id: 'budget-1', name: 'Garden', category: garden })],
+      rules: [
+        {
+          id: 'rule-1',
+          name: 'Seeds are garden',
+          description: null,
+          conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'ACME Seeds' }],
+          matchMode: 'all',
+          result: { categoryId: customCategory.id },
+          priority: 0,
+          isActive: true,
+          groupId: null,
+          matchCount: 0,
+          lastMatchedAt: null,
+          createdAt: '2026-09-01T10:00:00.000Z',
+          updatedAt: '2026-09-01T10:00:00.000Z',
+        },
+      ],
+    });
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(customCategory.name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    expect(await screen.findByText(/Its budgets go with it: Garden\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Rules that file into it: 1\./)).toBeInTheDocument();
   });
 
   it('asks before disabling a category that is in use', async () => {

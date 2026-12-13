@@ -21,6 +21,7 @@ import { RuleGroupsController } from './rule-groups.controller';
 import { RulePacksController } from './rule-packs.controller';
 import { ClassificationService } from './services/classification.service';
 import { RuleApplicationService } from './services/rule-application.service';
+import { RuleCategoryRemovalListener } from './services/rule-category-removal.listener';
 import { RuleGroupsService } from './services/rule-groups.service';
 import { RuleHealthService } from './services/rule-health.service';
 import { RuleNotifyService } from './services/rule-notify.service';
@@ -74,6 +75,7 @@ import { StatementSuggestionsService } from './suggestions/statement-suggestions
     StatementSuggestionsService,
     PayeeLearningService,
     PayeeLearningSubscriber,
+    RuleCategoryRemovalListener,
   ],
   exports: [ClassificationService, RuleHealthService],
 })

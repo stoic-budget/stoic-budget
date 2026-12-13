@@ -13,6 +13,7 @@ import type { Category } from './category-labels';
 import { CategoryDisableMessage } from './components/CategoryDisableMessage';
 import { useCategoriesPage } from './hooks/useCategoriesPage';
 import { useCategoryColumns } from './hooks/useCategoryColumns';
+import { useCategoryDeleteImpact } from './hooks/useCategoryDeleteImpact';
 
 export default function CategoriesPage() {
   const { locale } = useLocale();
@@ -38,6 +39,7 @@ export default function CategoriesPage() {
   } = useCategoriesPage();
 
   const categories = categoriesQuery.data ?? [];
+  const deleteImpact = useCategoryDeleteImpact(deleteTarget?.id ?? null);
   const query = search.trim().toLowerCase();
   const visible = query
     ? categories.filter(category =>
@@ -119,6 +121,10 @@ export default function CategoriesPage() {
               <strong>{getCategoryDisplayName(deleteTarget, locale)}</strong>
               {'. '}
               {t.deleteMessage}
+              {deleteImpact.budgetNames.length > 0 &&
+                ` ${t.deleteBudgets.value.replace('{{names}}', deleteImpact.budgetNames.join(', '))}`}
+              {deleteImpact.ruleCount > 0 &&
+                ` ${t.deleteRules.value.replace('{{count}}', String(deleteImpact.ruleCount))}`}
             </>
           ) : null
         }
