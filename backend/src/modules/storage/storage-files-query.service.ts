@@ -245,6 +245,7 @@ export class StorageFilesQueryService {
         category: true,
         branch: true,
         wallet: true,
+        payee: true,
       },
     });
 
