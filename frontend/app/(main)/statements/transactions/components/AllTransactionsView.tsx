@@ -18,8 +18,11 @@ import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { AS_OF_PARAM } from '@/app/lib/as-of-month';
+import type { PayPeriodContext } from '@/app/lib/contracts';
 import { formatMoney, resolveCurrencyCode } from '@/app/lib/format-money';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -47,11 +50,11 @@ import { OverviewPies } from './OverviewPies';
 import { PaymentTypeFilter } from './PaymentTypeFilter';
 import { TransactionFiltersBar } from './TransactionFiltersBar';
 
-function spanOf(period: Period): FilterSpan {
+function spanOf(period: Period, payPeriod?: PayPeriodContext): FilterSpan {
   if (period.kind === 'all') {
     return { kind: 'allTime' };
   }
-  const { from, to } = monthBounds(period.month);
+  const { from, to } = monthBounds(period.month, payPeriod);
   return { kind: 'between', from: new Date(`${from}T00:00:00`), to: new Date(`${to}T00:00:00`) };
 }
 
@@ -72,6 +75,7 @@ export function AllTransactionsView(): React.JSX.Element {
   const workspaceId = useWorkspaceId();
   const { currentWorkspace } = useWorkspace();
   const currency = resolveCurrencyCode(currentWorkspace?.currency);
+  const { context: payPeriod } = usePayPeriods();
   const period = periodFromParams(searchParams);
   const filters = filtersFromParams(searchParams);
   const periodKey = `${period.kind === 'all' ? 'all' : period.month}:${filtersKey(filters)}`;
@@ -110,13 +114,16 @@ export function AllTransactionsView(): React.JSX.Element {
   );
   const rows = list.data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
+  // The pies in the currency their figures are in: a kept answer may still be the old one's.
   const formatAmount = (value: number) =>
-    formatMoney(value, currency, locale, { fractionDigits: 0 });
+    formatMoney(value, overview.data?.currency ?? currency, locale, { fractionDigits: 0 });
 
   const goTo = (next: { month?: string; all?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete('month');
     params.delete('all');
+    // A period picked here leaves the dashboard's month: the strip stops naming it.
+    params.delete(AS_OF_PARAM);
     if (next.all) {
       params.set('all', '1');
     } else if (next.month) {
@@ -172,7 +179,7 @@ export function AllTransactionsView(): React.JSX.Element {
   return (
     <div className="seneca-all-tx">
       <header className="seneca-all-tx__header">
-        <TransactionsPageTitle page="all" span={spanOf(period)} extras={[]} />
+        <TransactionsPageTitle page="all" span={spanOf(period, payPeriod)} extras={[]} />
       </header>
 
       <OverviewPies
@@ -211,7 +218,7 @@ export function AllTransactionsView(): React.JSX.Element {
             <h2 className="seneca-all-tx__card-title">
               {summarize(
                 { all: t.allTransactions.value, some: t.transactions.value },
-                spanOf(period),
+                spanOf(period, payPeriod),
                 [],
               )}
             </h2>

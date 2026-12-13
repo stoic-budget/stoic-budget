@@ -28,6 +28,7 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
 }));
 vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => ({ context: undefined }) }));
 vi.mock('@/app/hooks/useTags', () => ({
   useTags: () => ({ data: [{ id: tagId, name: 'Holiday', color: null, usageCount: 1 }] }),
 }));

@@ -1,7 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
+import type { PayPeriodContext } from '@/app/lib/contracts';
 import { resolveCurrencyCode } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -10,8 +12,11 @@ import { filtersToQuery, type TransactionFilters } from './transaction-filters';
 
 export const PAGE_SIZE = 50;
 
-function periodParams(period: Period): { from?: string; to?: string } {
-  return period.kind === 'month' ? monthBounds(period.month) : {};
+function periodParams(
+  period: Period,
+  payPeriod?: PayPeriodContext,
+): { from?: string; to?: string } {
+  return period.kind === 'month' ? monthBounds(period.month, payPeriod) : {};
 }
 
 /**
@@ -21,7 +26,7 @@ function periodParams(period: Period): { from?: string; to?: string } {
  */
 export function useAllTransactions(period: Period, page: number, filters: TransactionFilters) {
   const workspaceId = useWorkspaceId();
-  const { from, to } = periodParams(period);
+  const { from, to } = periodParams(period, usePayPeriods().context);
   const params = {
     startDate: from,
     endDate: to,
@@ -45,7 +50,7 @@ export function useAllTransactions(period: Period, page: number, filters: Transa
 export function useTransactionsOverview(period: Period) {
   const workspaceId = useWorkspaceId();
   const { currentWorkspace } = useWorkspace();
-  const { from, to } = periodParams(period);
+  const { from, to } = periodParams(period, usePayPeriods().context);
   const params = {
     dateFrom: from,
     dateTo: to,
