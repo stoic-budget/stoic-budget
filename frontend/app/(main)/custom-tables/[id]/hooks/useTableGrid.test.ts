@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const get = vi.fn();
@@ -29,6 +29,20 @@ describe('useTableGrid', () => {
     rerender();
     rerender();
     expect(result.current.loadRows).toBe(first);
+  });
+
+  // #1392: the header said "0 rows" after a saved row and "2 rows" after deleting one of two.
+  it('counts rows added or deleted on the page without a reload', async () => {
+    const row = (n: number) => ({ id: `r${n}`, rowNumber: n, data: {}, sourceKey: null });
+    get.mockResolvedValue({ data: { items: [row(1), row(2)], meta: { total: 2 } } });
+    const { result } = renderHook(() => useTableGrid(params));
+    await waitFor(() => expect(result.current.total).toBe(2));
+
+    act(() => result.current.setRows(rows => rows.filter(r => r.id !== 'r1')));
+    expect(result.current.total).toBe(1);
+
+    act(() => result.current.setRows(rows => [...rows, ...[row(3), row(4)].map(r => ({ ...r }))]));
+    expect(result.current.total).toBe(3);
   });
 
   it('settles instead of re-rendering forever', async () => {
