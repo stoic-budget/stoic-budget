@@ -69,6 +69,7 @@ describe('ReportSchedules', () => {
         isActive: true,
         lastRunAt: null,
         nextRunAt: '2026-10-20T08:00:00.000Z',
+        timeZone: 'UTC',
         lastError: null,
         createdAt: '2026-10-01T08:00:00.000Z',
       },
@@ -82,19 +83,23 @@ describe('ReportSchedules', () => {
 
   // #1394: "06:00 your time" was 06:00 UTC for anyone on time zone "Auto".
   it('names UTC as the hour and next run of a schedule when the time zone is Auto', async () => {
+    // The browser is elsewhere: "Auto" still means UTC on the server, not the browser's zone.
+    const browserZone = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo';
     auth.timeZone = null;
-    schedules.rows = [row('2027-01-01T06:00:00.000Z')];
+    schedules.rows = [row('2027-01-01T06:00:00.000Z', 'UTC')];
     const { ReportSchedules } = await import('./ReportSchedules');
     render(<ReportSchedules templates={templates} />);
 
     expect(screen.getByText(/06:00 \(UTC\)/)).toBeInTheDocument();
     expect(await screen.findByText(/6:00.*UTC/)).toBeInTheDocument();
+    process.env.TZ = browserZone;
     schedules.rows = [];
   });
 
   it('names the zone set in the profile', async () => {
     auth.timeZone = 'Europe/Berlin';
-    schedules.rows = [row('2027-01-01T05:00:00.000Z')];
+    schedules.rows = [row('2027-01-01T05:00:00.000Z', 'Europe/Berlin')];
     const { ReportSchedules } = await import('./ReportSchedules');
     render(<ReportSchedules templates={templates} />);
 
@@ -104,9 +109,22 @@ describe('ReportSchedules', () => {
     auth.timeZone = null;
     schedules.rows = [];
   });
+
+  it("shows a schedule another member made at 06:00 in that member's zone, not the viewer's", async () => {
+    auth.timeZone = 'Europe/Berlin';
+    // 11:00 UTC in January is 06:00 in New York, where its creator is.
+    schedules.rows = [row('2027-01-01T11:00:00.000Z', 'America/New_York')];
+    const { ReportSchedules } = await import('./ReportSchedules');
+    render(<ReportSchedules templates={templates} />);
+
+    expect(await screen.findByText(/6:00.*(GMT-5|EST|UTC-5)/)).toBeInTheDocument();
+    expect(screen.queryByText(/12:00/)).toBeNull();
+    auth.timeZone = null;
+    schedules.rows = [];
+  });
 });
 
-function row(nextRunAt: string) {
+function row(nextRunAt: string, timeZone: string) {
   return {
     id: 's2',
     templateId: 'pnl',
@@ -116,6 +134,7 @@ function row(nextRunAt: string) {
     isActive: true,
     lastRunAt: null,
     nextRunAt,
+    timeZone,
     lastError: null,
   };
 }

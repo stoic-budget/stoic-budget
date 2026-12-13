@@ -35,6 +35,7 @@ import { applyOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
+import { USER_TIME_ZONE_CHANGED } from './user-events';
 import { USER_PROFILE_SELECT } from './user-selects';
 
 /** How many pages the page-hint map may name; see markPageHintsSeen. */
@@ -304,6 +305,10 @@ export class UsersService {
     applyMyPreferences(user, dto);
     const saved = await this.userRepository.save(user);
     await recordPreferencesChanged(this.auditService, this.logger, before, saved);
+    if (before.timeZone !== saved.timeZone) {
+      // Awaited: the schedules' next runs move before the answer goes back.
+      await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, { userId: saved.id });
+    }
     return saved;
   }
 

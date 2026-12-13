@@ -33,6 +33,8 @@ export const ReportScheduleItem = Schema.Struct({
   isActive: Schema.Boolean,
   lastRunAt: Schema.NullOr(Timestamp),
   nextRunAt: Timestamp,
+  /** The zone it is sent in: its creator's profile zone, UTC when they keep "Auto". */
+  timeZone: Schema.String,
   lastError: Schema.NullOr(Schema.String),
   createdAt: Timestamp,
 });

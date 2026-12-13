@@ -31,6 +31,8 @@ interface ReportScheduleRow {
   recipients: string[];
   isActive: boolean;
   nextRunAt: string;
+  /** Its creator's zone, which it is sent in; not necessarily the viewer's. */
+  timeZone: string;
   lastRunAt: string | null;
   lastError: string | null;
 }
@@ -68,7 +70,7 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
   const { locale } = useLocale();
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
-  // The zone the server sends in, named, so "06:00" says whose 06:00 it is (#1394).
+  // The zone a schedule made here is sent in, named, so "06:00" says whose 06:00 it is (#1394).
   const zone = scheduleTimeZone(useAuth().user?.timeZone);
 
   // Null until the first answer: the list shows bars, not "no schedules".
@@ -273,7 +275,7 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
               <Typography variant="caption" sx={{ color: 'var(--muted-foreground)' }}>
                 {row.recipients.join(', ')} — {text('scheduleNextRun', 'next run')}{' '}
                 {new Date(row.nextRunAt).toLocaleString(locale, {
-                  timeZone: zone,
+                  timeZone: row.timeZone,
                   timeZoneName: 'short',
                 })}
               </Typography>
