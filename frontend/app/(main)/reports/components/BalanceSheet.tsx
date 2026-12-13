@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
@@ -20,6 +20,7 @@ import { localizeBalanceAccountName } from '@/app/lib/balance-account-names';
 import type { BalanceAccountNode } from '@/app/lib/contracts';
 import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { formatMoney, moneyOrDash } from '@/app/lib/format-money';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
@@ -67,7 +68,6 @@ function BalanceSheet(): React.JSX.Element {
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
 
   const workspaceId = useWorkspaceId();
-  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'now' | 'date'>('now');
   const [selectedDate, setSelectedDate] = useState<string>(toDateInputValue(new Date()));
@@ -107,10 +107,6 @@ function BalanceSheet(): React.JSX.Element {
     () => (sheetQuery.data ? editableValuesOf(sheetQuery.data) : {}),
     [sheetQuery.data],
   );
-
-  const loadSheet = useCallback((): void => {
-    void queryClient.invalidateQueries({ queryKey: ['balance-sheet', workspaceId] });
-  }, [queryClient, workspaceId]);
 
   // Значения в полях и раскрытые секции выводятся из пришедшего отчёта:
   // редактируемые суммы перезаписываются целиком, раскрытые секции сохраняют
@@ -177,7 +173,8 @@ function BalanceSheet(): React.JSX.Element {
         } satisfies ContractInput<'UpdateBalanceSnapshotBody'>);
 
         setSaveHint(text('balanceSaved', 'Balance saved'));
-        loadSheet();
+        // A balance moves net worth, the dashboard and the accounts too (#1371).
+        invalidateFinancialData();
       })()
         .catch(async (err: unknown) => {
           setError(getApiErrorMessage(err, t.errors.loadReport.value));
@@ -187,7 +184,7 @@ function BalanceSheet(): React.JSX.Element {
           setSavingAccountId(null);
         });
     },
-    [editableValues, effectiveDate, loadSheet, loadedValues, sheet?.currency, t, text],
+    [editableValues, effectiveDate, loadedValues, sheet?.currency, t, text],
   );
 
   const downloadExport = useCallback(
@@ -439,7 +436,7 @@ function BalanceSheet(): React.JSX.Element {
             </Box>
           )}
 
-          <button type="button" onClick={loadSheet} style={textButtonStyle}>
+          <button type="button" onClick={invalidateFinancialData} style={textButtonStyle}>
             {text('refresh', 'Refresh')}
           </button>
         </Box>
