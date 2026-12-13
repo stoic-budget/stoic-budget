@@ -12,11 +12,13 @@ import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2 } from '@/app/components/icons';
+import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { tokens } from '@/lib/theme-tokens';
 import { SCHEDULE_ROW_SX, ScheduleRowsSkeleton } from './ReportSchedulesSkeleton';
+import { scheduleTimeZone } from './schedule-zone';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 type Format = 'pdf' | 'excel' | 'csv';
@@ -66,6 +68,8 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
   const { locale } = useLocale();
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string, fallback: string): string => labels[key]?.value ?? fallback;
+  // The zone the server sends in, named, so "06:00" says whose 06:00 it is (#1394).
+  const zone = scheduleTimeZone(useAuth().user?.timeZone);
 
   // Null until the first answer: the list shows bars, not "no schedules".
   const [rows, setRows] = useState<ReportScheduleRow[] | null>(null);
@@ -159,8 +163,8 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
         <Typography variant="body2" sx={{ mb: 2.5, color: 'var(--muted-foreground)' }}>
           {text(
             'scheduleNewSubtitle',
-            'Delivered by email at 06:00 your time, covering the last completed period',
-          )}
+            'Delivered by email at 06:00 ({zone}), covering the last completed period',
+          ).replace('{zone}', zone)}
         </Typography>
 
         <Box
@@ -268,7 +272,10 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
               </Typography>
               <Typography variant="caption" sx={{ color: 'var(--muted-foreground)' }}>
                 {row.recipients.join(', ')} — {text('scheduleNextRun', 'next run')}{' '}
-                {new Date(row.nextRunAt).toLocaleString()}
+                {new Date(row.nextRunAt).toLocaleString(locale, {
+                  timeZone: zone,
+                  timeZoneName: 'short',
+                })}
               </Typography>
               {row.lastError && (
                 <Typography

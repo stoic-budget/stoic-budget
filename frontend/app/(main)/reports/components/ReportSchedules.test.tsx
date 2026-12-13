@@ -7,6 +7,9 @@ vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: 'de' }),
 }));
 
+const auth = vi.hoisted(() => ({ timeZone: null as string | null }));
+vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => ({ user: { timeZone: auth.timeZone } }) }));
+
 const schedules = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('@/app/lib/query-fn-schema', () => ({
   apiQueryDecoded: vi.fn(async () => schedules.rows),
@@ -76,4 +79,43 @@ describe('ReportSchedules', () => {
     expect(await screen.findByRole('switch', { name: 'Active' })).toBeChecked();
     schedules.rows = [];
   });
+
+  // #1394: "06:00 your time" was 06:00 UTC for anyone on time zone "Auto".
+  it('names UTC as the hour and next run of a schedule when the time zone is Auto', async () => {
+    auth.timeZone = null;
+    schedules.rows = [row('2027-01-01T06:00:00.000Z')];
+    const { ReportSchedules } = await import('./ReportSchedules');
+    render(<ReportSchedules templates={templates} />);
+
+    expect(screen.getByText(/06:00 \(UTC\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/6:00.*UTC/)).toBeInTheDocument();
+    schedules.rows = [];
+  });
+
+  it('names the zone set in the profile', async () => {
+    auth.timeZone = 'Europe/Berlin';
+    schedules.rows = [row('2027-01-01T05:00:00.000Z')];
+    const { ReportSchedules } = await import('./ReportSchedules');
+    render(<ReportSchedules templates={templates} />);
+
+    expect(screen.getByText(/06:00 \(Europe\/Berlin\)/)).toBeInTheDocument();
+    // 05:00 UTC is 06:00 in Berlin in January.
+    expect(await screen.findByText(/6:00.*(GMT\+1|MEZ|CET)/)).toBeInTheDocument();
+    auth.timeZone = null;
+    schedules.rows = [];
+  });
 });
+
+function row(nextRunAt: string) {
+  return {
+    id: 's2',
+    templateId: 'pnl',
+    format: 'pdf',
+    cadence: 'daily',
+    recipients: ['member-1@example.com'],
+    isActive: true,
+    lastRunAt: null,
+    nextRunAt,
+    lastError: null,
+  };
+}
