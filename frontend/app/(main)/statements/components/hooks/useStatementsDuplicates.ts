@@ -27,6 +27,7 @@ interface StatementForDuplicates {
   sender?: string;
   parsedData?: { vendor?: string };
   parsingDetails?: StatementParsingDetails | null;
+  totalTransactions?: number;
 }
 
 interface UseStatementsDuplicatesParams {
@@ -46,7 +47,7 @@ interface UseStatementsDuplicatesReturn {
   duplicateMetaById: Map<string, DuplicateMeta>;
 }
 
-function buildDuplicateGroupsFromStatements(
+export function buildDuplicateGroupsFromStatements(
   displayStatements: StatementForDuplicates[],
   duplicateOverrides: Record<string, DuplicateOverride>,
   scanningLabel: string,
@@ -69,7 +70,9 @@ function buildDuplicateGroupsFromStatements(
     }
 
     const isZeroAmount = amountLabel === '-' || amountLabel === '0' || amountLabel === '0.00';
-    if (isZeroAmount || isProcessingReceipt || statement.status === 'processing') {
+    // A statement with no rows repeats nothing: two different empty files are not one twice.
+    const isEmpty = !isReceipt && statement.totalTransactions === 0;
+    if (isZeroAmount || isEmpty || isProcessingReceipt || statement.status === 'processing') {
       continue;
     }
 
