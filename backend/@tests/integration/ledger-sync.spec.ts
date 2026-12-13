@@ -583,6 +583,86 @@ describe('ledger sync (real Postgres)', () => {
       expect(await walletRecon(mirror)).toMatchObject({ ledgerBalance: '-10.00', difference: '0.00' });
     });
 
+    it('books a manual expense on a bank-mirrored wallet to the same cash account as its statement rows', async () => {
+      const wallets = dataSource.getRepository(Wallet);
+      const bank = (
+        await wallets.save(
+          wallets.create({ userId, workspaceId, name: 'Example Bank Business', currency: 'EUR', initialBalance: 0 }),
+        )
+      ).id;
+      const statements = dataSource.getRepository(Statement);
+      const fields = {
+        userId,
+        workspaceId,
+        walletId: bank,
+        fileSize: 1,
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: 'EUR',
+      };
+      const bankStatement = await statements.save(
+        statements.create({
+          ...fields,
+          fileName: 'example-bank-june.pdf',
+          filePath: '/tmp/example-bank-june.pdf',
+          fileType: FileType.PDF,
+          fileHash: randomUUID(),
+          accountNumber: 'DE00 3333 9012',
+          statementDateFrom: new Date('2026-06-01T00:00:00'),
+          statementDateTo: new Date('2026-06-30T00:00:00'),
+        }),
+      );
+      const manual = await statements.save(
+        statements.create({
+          ...fields,
+          fileName: 'manual-expense-acme.png',
+          filePath: '/tmp/manual-expense-acme.png',
+          fileType: FileType.IMAGE,
+          fileHash: randomUUID(),
+          parsingDetails: { detectedBy: 'manual-expense' },
+        }),
+      );
+      const statementRow = await insertTransaction({
+        amount: 80,
+        debit: 80,
+        walletId: bank,
+        statementId: bankStatement.id,
+      });
+      const typedRow = await insertTransaction({
+        amount: 6,
+        debit: 6,
+        walletId: bank,
+        statementId: manual.id,
+      });
+      // A row on no statement at all still books to the wallet's own account.
+      await insertTransaction({ amount: 4, debit: 4, walletId: bank, statementId: null });
+
+      await sync.syncWorkspace(workspaceId);
+
+      const cashAccountOf = async (transactionId: string) =>
+        (
+          await query<{ code: string }>(
+            `SELECT a."code" FROM "journal_entries" e
+               JOIN "journal_lines" l ON l."entry_id" = e."id"
+               JOIN "ledger_accounts" a ON a."id" = l."account_id"
+               JOIN "ledger_accounts" p ON p."id" = a."parent_id"
+              WHERE e."source_transaction_id" = $1 AND e."status" = 'posted'
+                AND e."reversal_of_id" IS NULL AND p."code" = 'ASSET_CASH'`,
+            [transactionId],
+          )
+        ).map(row => row.code);
+      const statementCash = await cashAccountOf(statementRow);
+
+      expect(statementCash).toHaveLength(1);
+      expect(await cashAccountOf(typedRow)).toEqual(statementCash);
+      // The wallet's own account holds only that row, and expects only that row.
+      expect(await walletRecon(bank)).toMatchObject({
+        ledgerBalance: '-4.00',
+        statementBalance: '-4.00',
+        difference: '0.00',
+      });
+    });
+
     it('books the other openings when one lacks a rate, and retries that one later', async () => {
       const wallets = dataSource.getRepository(Wallet);
       const euro = (
