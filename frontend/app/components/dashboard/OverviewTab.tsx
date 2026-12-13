@@ -164,7 +164,6 @@ function kpiTiles({
       <SpentTile
         month={shownMonth}
         leftLabel={labels.leftToSpend}
-        spentValue={formatAmount(expense)}
         label={labels.spent}
         lead
         value={spinner || formatAmount(expense)}

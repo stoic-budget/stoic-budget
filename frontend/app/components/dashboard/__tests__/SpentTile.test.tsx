@@ -1,40 +1,97 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectRateLink } from '@/app/test/rate-link';
 import { SpentTile } from '../SpentTile';
+import type { LeftToSpend } from '../use-left-to-spend';
+
+const left = vi.hoisted(() => ({ value: null as LeftToSpend | null }));
 
 vi.mock('@/app/i18n', () => ({
-  useIntlayer: () => ({ leftToSpendNoRate: { value: 'No rate for' } }),
+  useIntlayer: () => ({
+    leftToSpendNoRate: { value: 'No rate for' },
+    spentInBudgetsLabel: { value: 'Spent in budgets' },
+  }),
   useLocale: () => ({ locale: 'en' }),
 }));
 vi.mock('../use-left-to-spend', () => ({
-  useLeftToSpend: () => ({
-    loaded: true,
-    left: {
-      budgeted: true,
-      currency: 'EUR',
-      allowed: null,
-      spent: null,
-      left: null,
-      unconverted: ['XTS'],
-    },
-  }),
+  useLeftToSpend: () => ({ loaded: true, left: left.value }),
 }));
 
+const unrated: LeftToSpend = {
+  month: '2026-09',
+  budgeted: true,
+  currency: 'EUR',
+  allowed: null,
+  spent: null,
+  left: null,
+  unconverted: ['XTS'],
+};
+
+const renderTile = () =>
+  render(
+    <SpentTile
+      month="2026-09"
+      label="Spent"
+      leftLabel="Left"
+      value="€130"
+      href="/statements"
+      details={[
+        { label: 'Avg per day', value: '€4' },
+        { label: 'Biggest day', value: '€60', plain: true },
+      ]}
+    />,
+  );
+
 describe('SpentTile', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 8, 12, 10));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('leads to the rates page while a currency has no rate', () => {
-    render(
-      <SpentTile
-        month="2026-09"
-        label="Spent"
-        leftLabel="Left"
-        value="€5"
-        spentValue="€5"
-        href="/statements"
-      />,
-    );
+    left.value = unrated;
+    renderTile();
 
     expectRateLink();
+  });
+
+  it("names today, not the budget period's last day still ahead, as the day a rate is needed", () => {
+    left.value = { ...unrated, missing: [{ currency: 'XTS', firstDay: '2026-09-30' }] };
+    renderTile();
+
+    expectRateLink('2026-09-12');
+  });
+
+  it('keeps a past day a rate is missing for', () => {
+    left.value = { ...unrated, missing: [{ currency: 'XTS', firstDay: '2026-09-03' }] };
+    renderTile();
+
+    expectRateLink('2026-09-03');
+  });
+
+  it('shows only figures about the budgets once a budget covers the month', () => {
+    left.value = { ...unrated, allowed: 200, spent: 80, left: 120, unconverted: [] };
+    renderTile();
+
+    expect(screen.getByText('Spent in budgets')).toBeInTheDocument();
+    expect(screen.getByText(/^€80(\.00)?$/)).toBeInTheDocument();
+    // All spending (the €130, its average and biggest day) is not about the budgets.
+    expect(screen.queryByText('€130')).not.toBeInTheDocument();
+    expect(screen.queryByText('Avg per day')).not.toBeInTheDocument();
+    expect(screen.queryByText('Biggest day')).not.toBeInTheDocument();
+  });
+
+  it('stays the spending tile while no budget covers the month', () => {
+    left.value = { ...unrated, budgeted: false, unconverted: [] };
+    renderTile();
+
+    expect(screen.getByText('€130')).toBeInTheDocument();
+    expect(screen.getByText('Avg per day')).toBeInTheDocument();
+    expect(screen.queryByText('Spent in budgets')).not.toBeInTheDocument();
   });
 });

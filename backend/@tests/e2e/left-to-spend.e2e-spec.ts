@@ -191,6 +191,8 @@ describe('Left to spend (e2e)', () => {
       spent: null,
       left: null,
       unconverted: ['ZZE'],
+      // Asked at the limit's period end; the tile's link brings a day ahead back to today.
+      missing: [{ currency: 'ZZE', firstDay: `${month()}-${String(daysInMonth()).padStart(2, '0')}` }],
     });
   });
 });
