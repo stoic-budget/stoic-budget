@@ -693,8 +693,8 @@ export class DashboardService {
       .createQueryBuilder('t')
       .leftJoin('t.statement', 's')
       .leftJoin('t.category', 'c')
-      .leftJoin('t.wallet', 'tw')
-      .leftJoin('s.wallet', 'sw');
+      .leftJoin('t.wallet', 'tw', 'tw.workspaceId = t.workspaceId')
+      .leftJoin('s.wallet', 'sw', 'sw.workspaceId = t.workspaceId');
 
     this.applyActiveStatementTransactionFilters(query, workspaceId, since, endDate);
 

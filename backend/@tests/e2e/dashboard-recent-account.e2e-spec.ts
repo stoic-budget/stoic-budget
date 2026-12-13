@@ -15,16 +15,26 @@ describe('Dashboard recent transactions account (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   const email = `dashboard-recent-account-${Date.now()}@example.com`;
+  const strangerEmail = `dashboard-recent-stranger-${Date.now()}@example.com`;
   const ACCOUNT = 'ACME Business';
+  const MOVED_TO = 'ACME Savings';
   let owner: E2eAccount;
   let statementId: string;
 
   const as = (req: request.Test) =>
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
-  const recentAccount = async (): Promise<string> => {
+  const recentAccounts = async (): Promise<string[]> => {
     const res = await as(request(server()).get('/dashboard?range=month')).expect(200);
-    return (res.body.recentTransactions as Array<{ account: string }>)[0]?.account ?? '';
+    return (res.body.recentTransactions as Array<{ account: string }>).map(row => row.account);
+  };
+  const addWallet = async (name: string): Promise<string> => {
+    const [wallet] = await dataSource.query(
+      `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
+       SELECT user_id, workspace_id, $2, 'USD', 0 FROM statements WHERE id = $1 RETURNING id`,
+      [statementId, name],
+    );
+    return wallet.id;
   };
 
   beforeAll(async () => {
@@ -59,25 +69,45 @@ describe('Dashboard recent transactions account (e2e)', () => {
   afterAll(async () => {
     if (dataSource) {
       await deleteUserByEmail(dataSource, email);
+      await deleteUserByEmail(dataSource, strangerEmail);
     }
     await app.close();
   });
 
-  it('never masks a placeholder account number into "•••• nown"', async () => {
-    expect(await recentAccount()).not.toContain('nown');
+  it('never masks a placeholder account number into "•••• nown": the bank stands alone', async () => {
+    expect(await recentAccounts()).toEqual(['Bank']);
   });
 
   it('names the account the statement was attached to', async () => {
-    const [wallet] = await dataSource.query(
-      `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
-       SELECT user_id, workspace_id, $2, 'USD', 0 FROM statements WHERE id = $1 RETURNING id`,
-      [statementId, ACCOUNT],
-    );
     await dataSource.query('UPDATE statements SET wallet_id = $2 WHERE id = $1', [
       statementId,
-      wallet.id,
+      await addWallet(ACCOUNT),
     ]);
 
-    expect(await recentAccount()).toBe(ACCOUNT);
+    expect(await recentAccounts()).toEqual([ACCOUNT]);
+  });
+
+  it("never names another workspace's account, even when a row points at it", async () => {
+    const stranger = await registerAccount(app, strangerEmail, 'Member Two');
+    const [foreign] = await dataSource.query(
+      `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
+       SELECT owner_id, id, 'Other Workspace Wallet', 'USD', 0 FROM workspaces WHERE id = $1 RETURNING id`,
+      [stranger.workspaceId],
+    );
+    await dataSource.query('UPDATE transactions SET wallet_id = $2 WHERE statement_id = $1', [
+      statementId,
+      foreign.id,
+    ]);
+
+    expect(await recentAccounts()).toEqual([ACCOUNT]);
+  });
+
+  it("names the row's own account when it was moved out of the statement's", async () => {
+    await dataSource.query('UPDATE transactions SET wallet_id = $2 WHERE statement_id = $1', [
+      statementId,
+      await addWallet(MOVED_TO),
+    ]);
+
+    expect(await recentAccounts()).toEqual([MOVED_TO]);
   });
 });
