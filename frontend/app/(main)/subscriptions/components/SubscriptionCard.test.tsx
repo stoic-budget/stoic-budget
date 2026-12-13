@@ -4,7 +4,7 @@ import type { SubscriptionItem } from '../hooks/useSubscriptionsPage';
 import { normalizeSubscription } from '../hooks/useSubscriptionsPage';
 import { categoryRef, subscriptionRow } from '@/app/test/fixtures/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
-import { monthlySetAsideOf, SubscriptionCard } from './SubscriptionCard';
+import { SubscriptionCard } from './SubscriptionCard';
 
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 vi.mock('@/app/i18n', async importOriginal => ({
@@ -21,6 +21,8 @@ const base: SubscriptionItem = {
   frequency: 'annual',
   nextChargeDate: '2027-03-01',
   lastChargeDate: '2026-03-01',
+  // What the server counts: the charge over the months left to it (#1367).
+  monthlySetAside: 60,
 };
 
 const renderCard = (overrides: Partial<SubscriptionItem> = {}, props: Record<string, unknown> = {}) => {
@@ -68,7 +70,7 @@ describe('SubscriptionCard', () => {
     const { onUse, onSinkingFund } = renderCard();
 
     // The amount is its own element (hidden in privacy mode), so the name may gain a space.
-    fireEvent.click(screen.getByRole('button', { name: /Set aside 20 USD ?\/month/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Set aside 60 USD ?\/month/ }));
     expect(onSinkingFund).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Used it' }));
     expect(onUse).toHaveBeenCalledTimes(1);
@@ -92,6 +94,7 @@ describe('SubscriptionCard', () => {
         },
         usageCount: 4,
         costPerUse: 5.5,
+        monthlySetAside: null,
       },
       { duplicate: true },
     );
@@ -108,6 +111,7 @@ describe('SubscriptionCard', () => {
     renderCard({
       frequency: 'monthly',
       amount: 22,
+      monthlySetAside: null,
       riskStatus: 'price_changed',
       detectionMeta: {
         priceChange: { previous: 20, current: 22, delta: 2, yearlyDelta: 24, detectedAt: '2026-09-01' },
@@ -118,10 +122,10 @@ describe('SubscriptionCard', () => {
     expect(hidden).toEqual(['22 USD', '20 USD', '22 USD', '2 USD', '24 USD']);
   });
 
-  it('computes the monthly set-aside only for quarterly and annual plans', () => {
-    expect(monthlySetAsideOf(base)).toBe(20);
-    expect(monthlySetAsideOf({ ...base, frequency: 'quarterly', amount: 90 })).toBe(30);
-    expect(monthlySetAsideOf({ ...base, frequency: 'monthly' })).toBeNull();
+  it('offers no set-aside where the server sends none', () => {
+    renderCard({ monthlySetAside: null });
+
+    expect(screen.queryByRole('button', { name: /Set aside/ })).not.toBeInTheDocument();
   });
 
   it("names a system category in the reader's language", () => {

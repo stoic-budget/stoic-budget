@@ -87,16 +87,20 @@ import {
 } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
 import { moveStatus, realizedSavings, recordCancellation } from './realized-savings';
+import { sinkingFunds } from './sinking-funds';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
 import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
-  costPerUse,
   describePriceChange,
   findDuplicateGroups,
   monthlyCost,
   monthlySetAside,
+  type SetAsideClock,
+  SINKING_FUND_FREQUENCIES,
+  sinkingGoals,
+  withFigures,
 } from './subscription-insights.util';
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
 import { chargeDayReached, chargingSoon } from './subscription-sweep';
@@ -116,13 +120,6 @@ export interface ChargeCalendarRow {
   amounts: (number | null)[];
   kind: 'subscription' | 'payable' | 'invoice';
 }
-
-/** Charges far enough apart to save up for: a fund for each is a savings goal. */
-const SINKING_FUND_FREQUENCIES = [
-  SubscriptionFrequency.QUARTERLY,
-  SubscriptionFrequency.SEMIANNUAL,
-  SubscriptionFrequency.ANNUAL,
-];
 
 @Injectable()
 export class SubscriptionsService {
@@ -221,7 +218,7 @@ export class SubscriptionsService {
   async findAll(
     workspaceId: string,
     status?: SubscriptionStatus,
-  ): Promise<Array<Subscription & { costPerUse: number | null }>> {
+  ): Promise<Array<ReturnType<typeof withFigures<Subscription>>>> {
     const where: Record<string, unknown> = { workspaceId };
     if (status) where.status = status;
     const rows = await this.subscriptionRepository.find({
@@ -231,7 +228,8 @@ export class SubscriptionsService {
       },
       order: { status: 'ASC', nextChargeDate: 'ASC' },
     });
-    return rows.map(row => Object.assign(row, { costPerUse: costPerUse(row) }));
+    const clock = await this.setAsideClock(workspaceId, rows);
+    return rows.map(row => withFigures(row, clock));
   }
 
   async findOne(id: string, workspaceId: string): Promise<Subscription> {
@@ -855,47 +853,28 @@ export class SubscriptionsService {
   async recordUsage(
     id: string,
     workspaceId: string,
-  ): Promise<Subscription & { costPerUse: number | null }> {
+  ): Promise<ReturnType<typeof withFigures<Subscription>>> {
     const subscription = await this.findOne(id, workspaceId);
     const now = new Date();
     subscription.usageCount = (subscription.usageCount ?? 0) + 1;
     subscription.usageSince = subscription.usageSince ?? now;
     subscription.lastUsedAt = now;
     const saved = await this.subscriptionRepository.save(subscription);
-    return Object.assign(saved, { costPerUse: costPerUse(saved, now) });
+    return withFigures(saved, await this.setAsideClock(workspaceId, [saved]), now);
+  }
+
+  /** Today in the workspace, its month rule and the rows' sinking-fund goals: the goal plan's terms. */
+  private async setAsideClock(workspaceId: string, rows: Subscription[]): Promise<SetAsideClock> {
+    const now = await clockDate(this.workspaceRepository, workspaceId);
+    const goals = await sinkingGoals(this.goalsService, workspaceId, rows);
+    return { now, payPeriod: await this.payPeriods?.contextFor(workspaceId), goals };
   }
 
   /** Quarterly and annual charges with the monthly amount that covers the next one by its date. */
-  async getSinkingFunds(workspaceId: string): Promise<
-    Array<{
-      subscriptionId: string;
-      vendorName: string;
-      amount: number;
-      currency: string;
-      frequency: SubscriptionFrequency;
-      nextChargeDate: Date | null;
-      monthlySetAside: number;
-      goalId: string | null;
-    }>
-  > {
-    const subs = await this.subscriptionRepository.find({
-      where: {
-        workspaceId,
-        status: SubscriptionStatus.ACTIVE,
-        frequency: In(SINKING_FUND_FREQUENCIES),
-      },
-      order: { nextChargeDate: 'ASC' },
-    });
-    return subs.map(sub => ({
-      subscriptionId: sub.id,
-      vendorName: sub.vendorName,
-      amount: Number(sub.amount),
-      currency: sub.currency,
-      frequency: sub.frequency,
-      nextChargeDate: sub.nextChargeDate,
-      monthlySetAside: monthlySetAside(Number(sub.amount), sub.nextChargeDate),
-      goalId: sub.sinkingGoalId,
-    }));
+  async getSinkingFunds(workspaceId: string) {
+    return sinkingFunds(this.subscriptionRepository, workspaceId, rows =>
+      this.setAsideClock(workspaceId, rows),
+    );
   }
 
   /**
@@ -907,12 +886,13 @@ export class SubscriptionsService {
     id: string,
     workspaceId: string,
     userId: string,
-  ): Promise<{ goalId: string; monthlySetAside: number; created: boolean }> {
+  ): Promise<{ goalId: string; monthlySetAside: number | null; created: boolean }> {
     const subscription = await this.findOne(id, workspaceId);
     if (!SINKING_FUND_FREQUENCIES.includes(subscription.frequency)) {
       throw new BadRequestException(appError('SUBSCRIPTION_SINKING_FUND_CADENCE'));
     }
-    const setAside = monthlySetAside(Number(subscription.amount), subscription.nextChargeDate);
+    const clock = await this.setAsideClock(workspaceId, [subscription]);
+    const setAside = monthlySetAside(subscription, clock);
     if (subscription.sinkingGoalId) {
       return { goalId: subscription.sinkingGoalId, monthlySetAside: setAside, created: false };
     }

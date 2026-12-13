@@ -21,14 +21,6 @@ interface SubscriptionCardProps {
   duplicate?: boolean;
 }
 
-/** What to put aside each month so a quarterly or annual charge does not land as a surprise. */
-export function monthlySetAsideOf(subscription: SubscriptionItem): number | null {
-  if (subscription.frequency === 'annual') return subscription.amount / 12;
-  if (subscription.frequency === 'semiannual') return subscription.amount / 6;
-  if (subscription.frequency === 'quarterly') return subscription.amount / 3;
-  return null;
-}
-
 const STATUS_COLORS: Record<string, 'warning' | 'success' | 'default' | 'error'> = {
   detected: 'warning',
   active: 'success',
@@ -81,7 +73,8 @@ export function SubscriptionCard({
   const formatAmount = (amount: number, currency: string) =>
     `${formatWholeNumber(amount)} ${currency}`;
   const priceChange = priceChangeOf(subscription);
-  const setAside = monthlySetAsideOf(subscription);
+  // The server's figure, counted as the savings goal it creates counts months.
+  const setAside = subscription.monthlySetAside;
   const fill = (template: string, values: Record<string, string>) =>
     Object.entries(values).reduce(
       (text, [key, value]) => text.replaceAll(`{{${key}}}`, value),

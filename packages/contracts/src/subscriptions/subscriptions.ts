@@ -53,6 +53,11 @@ export const SubscriptionItem = Schema.Struct({
   updatedAt: Timestamp,
   /** Monthly cost over the taps since the counter started; null until the first tap. */
   costPerUse: Schema.NullOr(Schema.Number),
+  /**
+   * What to put aside each month so a quarterly, half-yearly or annual charge
+   * is covered by its date, as its savings goal counts it; null for the rest.
+   */
+  monthlySetAside: Schema.NullOr(Schema.Number),
 });
 export type SubscriptionItem = Wire<typeof SubscriptionItem>;
 
@@ -213,7 +218,9 @@ export type SubscriptionChargeCandidates = Wire<typeof SubscriptionChargeCandida
 
 /** `GET /subscriptions/:id`: the subscription with its charges and decisions. */
 export const SubscriptionDetail = Schema.Struct({
-  subscription: SubscriptionItem.mapFields(Struct.omit(['category', 'costPerUse'])),
+  subscription: SubscriptionItem.mapFields(
+    Struct.omit(['category', 'costPerUse', 'monthlySetAside']),
+  ),
   charges: Schema.Array(SubscriptionChargeRow),
   /**
    * Payees whose new rows become payments of this subscription on their own:
@@ -239,9 +246,12 @@ export type SubscriptionDetail = Wire<typeof SubscriptionDetail>;
 
 /**
  * The answer of a write to one subscription (create, update, owner, decision,
- * confirm): the row as `GET /subscriptions` has it, without the usage figure.
+ * confirm): the row as `GET /subscriptions` has it, without the usage and
+ * set-aside figures.
  */
-export const SubscriptionRecord = SubscriptionItem.mapFields(Struct.omit(['costPerUse']));
+export const SubscriptionRecord = SubscriptionItem.mapFields(
+  Struct.omit(['costPerUse', 'monthlySetAside']),
+);
 export type SubscriptionRecord = Wire<typeof SubscriptionRecord>;
 
 /** `GET /subscriptions/sinking-funds`: big charges and the monthly set-aside that covers them. */
@@ -253,7 +263,8 @@ export const SinkingFundList = Schema.Array(
     currency: Schema.String,
     frequency: SubscriptionFrequency,
     nextChargeDate: Schema.NullOr(DateOnly),
-    monthlySetAside: Schema.Number,
+    /** Null while the charge has no date. */
+    monthlySetAside: Schema.NullOr(Schema.Number),
     goalId: Schema.NullOr(Schema.String),
   }),
 );
@@ -262,7 +273,7 @@ export type SinkingFundList = Wire<typeof SinkingFundList>;
 /** `POST /subscriptions/:id/sinking-fund`: the savings goal, created now or before. */
 export const SinkingFundResult = Schema.Struct({
   goalId: Schema.String,
-  monthlySetAside: Schema.Number,
+  monthlySetAside: Schema.NullOr(Schema.Number),
   created: Schema.Boolean,
 });
 export type SinkingFundResult = Wire<typeof SinkingFundResult>;
