@@ -11,8 +11,8 @@ import { FileUp, Trash2 } from '@/app/components/icons';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
-import { usePermissions } from '@/app/hooks/usePermissions';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -107,7 +107,7 @@ export function BalanceHistoryDialog({
     remove: text.snapshotHistoryRemove?.value ?? '',
   };
   // Reading the history is a report; changing it changes what the workspace owns.
-  const canEdit = usePermissions().hasPermission('wallet.edit');
+  const canEdit = useWorkspacePermission('wallet.edit', null);
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);

@@ -4,8 +4,8 @@ import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
-import { usePermissions } from '@/app/hooks/usePermissions';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -22,7 +22,7 @@ export function PersonalLayoutNotice({
   const t = useIntlayer('reportsPage');
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string): string => labels[key]?.value ?? '';
-  const { hasPermission } = usePermissions();
+  const canEdit = useWorkspacePermission('wallet.edit', null);
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
 
@@ -37,7 +37,7 @@ export function PersonalLayoutNotice({
     onError: (err: unknown) => onError(getApiErrorMessage(err, t.errors.loadReport.value)),
   });
 
-  if (!hasPermission('wallet.edit')) return null;
+  if (!canEdit) return null;
 
   return (
     <Alert

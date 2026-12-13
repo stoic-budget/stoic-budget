@@ -7,7 +7,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
-import { usePermissions } from '@/app/hooks/usePermissions';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
 import type { CategorizationRuleTestResult } from '@/app/lib/contracts';
 import { RuleEditorForm } from './RuleEditorForm';
@@ -47,8 +47,7 @@ export function RuleEditorView({ id }: { id: string }) {
   const t = useIntlayer('categorizationRules');
   const router = useRouter();
   const params = useSearchParams();
-  const { hasPermission } = usePermissions();
-  const canEdit = hasPermission('category.edit');
+  const canEdit = useWorkspacePermission('category.edit', 'canEditCategories');
   const saved = useRule(isNew ? null : id);
   const save = useSaveRule();
   const [edited, setEdited] = useState<RuleSeed | null>(null);
