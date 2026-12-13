@@ -63,6 +63,39 @@ describe('useTableGrid', () => {
     expect(result.current.total).toBe(4);
   });
 
+  it('loads the next page after the last server row, not after a draft or a saved new row', async () => {
+    const row = (n: number) => ({ id: `r${n}`, rowNumber: n, data: {}, sourceKey: null });
+    const first = Array.from({ length: 50 }, (_, i) => row(i + 1));
+    get.mockResolvedValueOnce({ data: { items: first, meta: { total: 120 } } });
+    const { result } = renderHook(() => useTableGrid(params));
+    await waitFor(() => expect(result.current.rows).toHaveLength(50));
+
+    act(() => result.current.setRows(rows => [...rows, { ...row(51), id: 'temp-1' }]));
+    get.mockResolvedValueOnce({ data: { items: [row(51)], meta: { total: 120 } } });
+    await act(async () => result.current.loadRows());
+    expect(get.mock.lastCall?.[1].params.cursor).toBe(50);
+
+    // Saved, the server numbers it after every row: 121.
+    act(() => result.current.setRows(rows => rows.map(r => (r.id === 'temp-1' ? row(121) : r))));
+    get.mockResolvedValueOnce({ data: { items: [], meta: { total: 121 } } });
+    await act(async () => result.current.loadRows());
+    expect(get.mock.lastCall?.[1].params.cursor).toBe(51);
+  });
+
+  it('pages a sorted table by the saved rows it shows, not counting a draft', async () => {
+    const row = (n: number) => ({ id: `r${n}`, rowNumber: n, data: {}, sourceKey: null });
+    const sorted = { ...params, sort: { col: 'a', dir: 'asc' as const } };
+    get.mockResolvedValueOnce({
+      data: { items: Array.from({ length: 50 }, (_, i) => row(i + 1)), meta: { total: 120 } },
+    });
+    const { result } = renderHook(() => useTableGrid(sorted));
+    await waitFor(() => expect(result.current.rows).toHaveLength(50));
+
+    act(() => result.current.setRows(rows => [...rows, { ...row(51), id: 'temp-1' }]));
+    await act(async () => result.current.loadRows());
+    expect(get.mock.lastCall?.[1].params.offset).toBe(50);
+  });
+
   it('forgets the last table\'s count when another one opens', async () => {
     get.mockResolvedValueOnce({ data: { items: [], meta: { total: 120 } } });
     const { result, rerender } = renderHook(props => useTableGrid(props), { initialProps: params });

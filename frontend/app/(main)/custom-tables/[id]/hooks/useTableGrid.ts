@@ -54,6 +54,10 @@ export function useTableGrid({
   const rowsRequestSeqRef = useRef(0);
   const rowsAbortControllerRef = useRef<AbortController | null>(null);
   const loadingRowsRef = useRef(false);
+  // The last rowNumber the server sent: a draft or a just-saved row sits at the
+  // end of the list with a number past the loaded pages, and paging from it
+  // skipped a server row or ended the list early.
+  const serverCursorRef = useRef<number | undefined>(undefined);
   const combinedFiltersRef = useRef<string | undefined>(undefined);
   const sortRef = useRef<TableSortState | null | undefined>(sort);
 
@@ -146,8 +150,8 @@ export function useTableGrid({
       const activeSort = sortRef.current;
       // При произвольной сортировке keyset-курсор по rowNumber неверен:
       // порядок больше не совпадает с полем курсора, поэтому идём смещением.
-      const cursor = activeSort || shouldReset ? undefined : rowsRef.current.at(-1)?.rowNumber;
-      const offset = activeSort && !shouldReset ? rowsRef.current.length : undefined;
+      const cursor = activeSort || shouldReset ? undefined : serverCursorRef.current;
+      const offset = activeSort && !shouldReset ? savedCount(rowsRef.current) : undefined;
 
       return await (async () => {
         const response = await apiClient.get(`/custom-tables/${tableId}/rows`, {
@@ -171,6 +175,9 @@ export function useTableGrid({
           return;
         }
         const next = page.items.map(toGridRow);
+        if (shouldReset || next.length > 0) {
+          serverCursorRef.current = next.at(-1)?.rowNumber;
+        }
         applyFetchedRows(next, shouldReset);
         const length = savedCount(dedupeRows(shouldReset ? next : [...rowsRef.current, ...next]));
         setLoaded({ total: page.meta.total, length });
