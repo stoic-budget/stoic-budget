@@ -6,7 +6,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
-import { Plus, Trash2 } from '@/app/components/icons';
+import { Pencil, Plus, Trash2 } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useConfirmDelete } from '@/app/components/useConfirmDelete';
@@ -17,6 +17,7 @@ import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
 import { AddHoldingRow } from './AddHoldingRow';
 import { ASSET_CLASS_KEYS } from './asset-class-keys';
+import { EditHoldingDialog } from './EditHoldingDialog';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
 import { CardTitle, cardSx } from './net-worth-ui';
@@ -38,6 +39,7 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
     createAccount,
     deleteAccount,
     addHolding,
+    updateHolding,
     deleteHolding,
     refreshPrices,
     reload,
@@ -46,6 +48,8 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
   const [tradesOf, setTradesOf] = useState<string | null>(null);
   const holdings = accounts.flatMap(account => account.holdings);
   const opened = holdings.find(item => item.id === tradesOf);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = holdings.find(item => item.id === editingId);
   // An account goes with its holdings, a holding with its trades: asked first (#1374).
   const confirmDelete = useConfirmDelete([...accounts, ...holdings], id =>
     accounts.some(account => account.id === id) ? deleteAccount(id) : deleteHolding(id),
@@ -254,7 +258,14 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
                       )}
                     </td>
                     <HoldingPriceCells holding={holding} locale={locale} money={money} />
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <IconButton
+                        size="small"
+                        aria-label={`${trades.edit.value} ${holding.name}`}
+                        onClick={() => setEditingId(holding.id)}
+                      >
+                        <Pencil size={14} />
+                      </IconButton>
                       <IconButton
                         size="small"
                         aria-label={`${t.delete.value} ${holding.name}`}
@@ -282,6 +293,15 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
         <HoldingTradesDrawer holding={opened} locale={locale} onClose={() => setTradesOf(null)} />
       )}
       {confirmDelete.dialog}
+      {editing && (
+        <EditHoldingDialog
+          key={editing.id}
+          holding={editing}
+          saving={saving}
+          onClose={() => setEditingId(null)}
+          onSave={input => updateHolding(editing.id, input)}
+        />
+      )}
       <AddAccountDialog
         open={adding}
         saving={saving}

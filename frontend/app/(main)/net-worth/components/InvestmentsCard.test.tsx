@@ -71,6 +71,45 @@ describe('InvestmentsCard', () => {
     hookMock.refreshPrices.mockClear();
     hookMock.deleteAccount.mockClear();
     hookMock.deleteHolding.mockClear();
+    hookMock.updateHolding.mockClear();
+  });
+
+  const editHolding = (overrides: Partial<InvestmentAccount['holdings'][number]> = {}) => {
+    hookMock.accounts = [{ ...pension, holdings: [{ ...pension.holdings[0], ...overrides }] }];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit World ETF' }));
+    return within(screen.getByRole('dialog'));
+  };
+
+  // Deleting and adding it again was the only way, and it lost the trades (#1373).
+  it('corrects a holding in place, sending only what changed', () => {
+    const dialog = editHolding();
+
+    expect(dialog.getByLabelText('Price (EUR)')).toHaveValue('120.5');
+    fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '60' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { price: 60 });
+  });
+
+  it('sets a ticker without turning the fetched price into a typed one', () => {
+    const dialog = editHolding({ symbol: null });
+
+    fireEvent.change(dialog.getByLabelText('Ticker'), { target: { value: 'ACMX' } });
+    fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '12' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { symbol: 'ACMX', quantity: 12 });
+  });
+
+  it('leaves the quantity to the trades when the holding has them', () => {
+    const dialog = editHolding({ hasTrades: true });
+
+    expect(dialog.getByLabelText('Quantity')).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '130' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { price: 130 });
   });
 
   // A holding goes with its trades, an account with its holdings: one stray tap must not do it (#1374).
