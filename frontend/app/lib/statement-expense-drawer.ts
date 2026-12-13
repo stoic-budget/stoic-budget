@@ -38,11 +38,11 @@ export const STATEMENT_UPLOAD_PARAM = 'statementUpload';
  */
 export function openScanUpload(push: (href: string) => void): void {
   if (window.location.pathname.startsWith('/statements/submit')) {
-    const detail: OpenExpenseDrawerEventDetail = { mode: 'scan' };
+    const detail: OpenExpenseDrawerEventDetail = { mode: 'scan', statementUpload: true };
     window.dispatchEvent(new CustomEvent(STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT, { detail }));
     return;
   }
-  push('/statements/submit?openExpenseDrawer=scan');
+  push(`/statements/submit?openExpenseDrawer=scan&${STATEMENT_UPLOAD_PARAM}=1`);
 }
 
 export type ManualExpenseDraft = {

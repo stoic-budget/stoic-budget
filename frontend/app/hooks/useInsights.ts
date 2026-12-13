@@ -13,7 +13,7 @@ import type { Insight, InsightList, InsightSeverity } from '@/app/lib/contracts'
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
-import { isDemoInstance } from './useDemoStatus';
+import { demoKnown, isDemoInstance } from './useDemoStatus';
 import { useWorkspaceId } from './useWorkspaceId';
 
 export type { Insight, InsightSeverity } from '@/app/lib/contracts';
@@ -144,7 +144,7 @@ export function useRefreshInsights(): UseMutationResult<unknown, Error, string> 
   return useMutation({
     mutationFn: async (locale: string) => {
       // A demo refuses the write; its advice is written when it is reseeded.
-      if (isDemoInstance()) {
+      if (await demoKnown()) {
         return;
       }
       // No body at all: a JSON `null` is rejected by the server's strict body parser (400).

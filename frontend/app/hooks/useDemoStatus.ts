@@ -88,6 +88,23 @@ export function isDemoInstance(): boolean {
   return status?.enabled === true;
 }
 
+/**
+ * For a write that goes out on its own: waits for the answer, asking if nobody has, so a first
+ * visit to a demo sends nothing it would refuse.
+ */
+export function demoKnown(): Promise<boolean> {
+  if (status) {
+    return Promise.resolve(status.enabled);
+  }
+  return new Promise(resolve => {
+    const stop = subscribe(() => {
+      stop();
+      resolve(isDemoInstance());
+    });
+    load();
+  });
+}
+
 /** Tests only: what the server would have answered (null forgets it). */
 export function setDemoStatusForTests(next: DemoStatus | null): void {
   status = next;

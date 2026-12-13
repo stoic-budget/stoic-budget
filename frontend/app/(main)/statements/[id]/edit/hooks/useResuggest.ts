@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { isDemoInstance } from '@/app/hooks/useDemoStatus';
+import { demoKnown } from '@/app/hooks/useDemoStatus';
 import apiClient from '@/app/lib/api';
 import { checkContract } from '@/app/lib/query-fn-schema';
 import type { Transaction } from '../editHelpers';
@@ -22,17 +22,23 @@ export function useResuggest(
   const waiting = transactions.some(needsCategory);
 
   useEffect(() => {
-    // A read-only demo refuses the write.
-    if (!(statementId && waiting) || isDemoInstance() || askedFor.current === statementId) {
+    if (!(statementId && waiting) || askedFor.current === statementId) {
       return;
     }
     askedFor.current = statementId;
     const url = `/classification/statements/${statementId}/suggestions`;
-    void apiClient
-      .post(url)
-      .then(response => checkContract('StatementSuggestionsResult', response.data, url))
-      .then(result => (result.suggested > 0 ? reload() : undefined))
-      // A missed suggestion leaves the rows as they are: nothing to tell the user.
-      .catch(() => undefined);
+    const resuggest = async () => {
+      // A read-only demo refuses the write.
+      if (await demoKnown()) {
+        return;
+      }
+      const response = await apiClient.post(url);
+      const result = await checkContract('StatementSuggestionsResult', response.data, url);
+      if (result.suggested > 0) {
+        await reload();
+      }
+    };
+    // A missed suggestion leaves the rows as they are: nothing to tell the user.
+    void resuggest().catch(() => undefined);
   }, [statementId, waiting, reload]);
 }
