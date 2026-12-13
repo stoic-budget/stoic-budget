@@ -35,6 +35,19 @@ export function taxRateLabel(rate: { name: string; rate: number }): string {
   return named ? rate.name : `${rate.name} (${rate.rate}%)`;
 }
 
+/**
+ * What a saved invoice is called: its number, or `draft` until it is issued and has one.
+ * One that did not load has nothing to name, so it takes the section's name (#1396).
+ */
+export function invoiceTitle(
+  invoice: { invoiceNumber?: string | null } | null,
+  draft: string,
+  section: string,
+): string {
+  if (!invoice) return section;
+  return invoice.invoiceNumber ?? draft;
+}
+
 export function getInvoiceStatusVariant(status: InvoiceStatus): BadgeVariant {
   switch (status) {
     case 'paid':

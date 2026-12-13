@@ -5,7 +5,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { MarkPaidDialog } from '@/app/(main)/statements/components/payables/MarkPaidDialog';
 import { Badge } from '@/app/components/ui/badge';
-import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -30,6 +29,7 @@ import { type Payable, payablesApi } from '@/app/lib/payables-api';
 import { useRecordPayment } from '../hooks/useRecordPayment';
 import { CreditNoteDialog } from './CreditNoteDialog';
 import { InvoiceDateField } from './InvoiceDateField';
+import { InvoiceDetailHeading } from './InvoiceDetailHeading';
 import { InvoiceEmailDrawer } from './InvoiceEmailDrawer';
 import { InvoiceRecurrenceField } from './InvoiceRecurrenceField';
 import { InvoiceDetailSkeleton } from './InvoicesSkeletons';
@@ -85,10 +85,6 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
   const [creditingInvoice, setCreditingInvoice] = useState<Invoice | null>(null);
 
   const isEditable = isNew || invoice?.status === 'draft';
-  // A saved draft has no number yet, but it is no longer new (#1396).
-  const title = isNew
-    ? t.detail.newTitle.value
-    : (invoice?.invoiceNumber ?? t.detail.draftTitle.value);
 
   const loadInvoice = useCallback(async () => {
     if (isNew) {
@@ -300,8 +296,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
   return (
     <div className="container-shared seneca-invoice-detail">
       <div className="seneca-invoice-detail__header">
-        <Breadcrumbs parent="/invoices" current={title} className="seneca-invoice-detail__crumbs" />
-        <h1 style={{ fontSize: 22, fontWeight: 500 }}>{title}</h1>
+        <InvoiceDetailHeading isNew={isNew} invoice={invoice} />
         {invoice && (
           <Badge variant={getInvoiceStatusVariant(invoice.status)}>
             {statusLabels[invoice.status] ?? invoice.status}

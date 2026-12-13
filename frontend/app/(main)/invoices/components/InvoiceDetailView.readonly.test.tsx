@@ -50,7 +50,9 @@ vi.mock('@/app/i18n', () => {
 import { InvoiceDetailView } from './InvoiceDetailView';
 
 describe('InvoiceDetailView, what can be changed and what it is called', () => {
-  beforeEach(() => api.getOne.mockReset());
+  beforeEach(() => {
+    api.getOne.mockReset();
+  });
 
   it("shows a paid invoice's dates as fields that cannot be changed", async () => {
     api.getOne.mockResolvedValue({ ...base, status: 'paid', invoiceNumber: 'INV-0007' });
@@ -73,5 +75,14 @@ describe('InvoiceDetailView, what can be changed and what it is called', () => {
     render(<InvoiceDetailView invoiceId="new" />);
 
     expect(await screen.findByRole('heading', { name: 'newTitle' })).toBeInTheDocument();
+  });
+
+  it('names an invoice that failed to load by the section, not as a draft', async () => {
+    // Not found, as the API answers it.
+    api.getOne.mockImplementation(() => Promise.reject({ response: { status: 404 } }));
+    render(<InvoiceDetailView invoiceId="inv-1" />);
+
+    expect(await screen.findByRole('heading', { name: 'title' })).toBeInTheDocument();
+    expect(screen.queryByText('draftTitle')).toBeNull();
   });
 });
