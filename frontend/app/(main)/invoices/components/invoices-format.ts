@@ -1,6 +1,7 @@
 import type { BadgeVariant } from '@/app/components/ui/badge';
 import type { InvoiceStatus } from '@/app/lib/invoices-api';
 import { toDate } from '@/app/lib/user-format';
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 
 export function formatInvoiceDate(value: string | null | undefined, locale = 'en'): string {
   if (!value) {
@@ -11,11 +12,12 @@ export function formatInvoiceDate(value: string | null | undefined, locale = 'en
   if (!date) {
     return '—';
   }
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(date);
+  // The date order chosen in settings wins; on "auto" the language's own short date (#1393).
+  return formatStoredDateWithOptions(
+    date,
+    { year: 'numeric', month: 'short', day: 'numeric' },
+    locale,
+  );
 }
 
 export function getInvoiceStatusVariant(status: InvoiceStatus): BadgeVariant {
