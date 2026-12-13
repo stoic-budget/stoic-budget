@@ -1,10 +1,6 @@
 import { StoicClass } from '../../../entities/category.entity';
 import { InsightType } from '../../../entities/insight.entity';
-import type {
-  StoicBalance,
-  StoicMonth,
-  StoicTotals,
-} from '../../budgets/stoic/stoic-ledger.service';
+import type { StoicBalance, StoicMonth } from '../../budgets/stoic/stoic-ledger.service';
 import { isUncategorizedName } from '../../categories/uncategorized-category';
 import type { RuleHealth } from '../../classification/services/rule-health.service';
 import type { StoicMessageKey } from '../stoic-texts/types';
@@ -14,11 +10,20 @@ import {
   type StoicOutlook,
   shortfallSignals,
 } from './goal-signals';
+import {
+  budgetedSpending,
+  classGap,
+  classGapSignals,
+  INTENT_GAP_POINTS,
+  money,
+  pct,
+  share,
+  sumTotals,
+  unbudgetedSignal,
+} from './plan-basis';
 import { ruleSignals } from './rule-signals';
 import type { StoicBehavior } from './stoic-behavior.service';
 
-/** Points of spending share between what was planned for a class and what it got. */
-const INTENT_GAP_POINTS = 10;
 /** Months out of the window before a repeat is called a habit. */
 const HABIT_MONTHS = 3;
 /** Consecutive months before postponed virtue is called neglect. */
@@ -28,8 +33,6 @@ const TOTAL_OVER_PLAN_RATIO = 1.1;
 /** A budget projected past its limit by this much, early enough to act. */
 const PACE_OVERSHOOT_RATIO = 1.15;
 const PACE_MIN_DAY = 7;
-/** Share of spending outside every budget before the plan is called partial. */
-const UNBUDGETED_SHARE = 0.35;
 /** One leisure category holding this share of leisure. */
 const LEISURE_CONCENTRATION_SHARE = 0.7;
 /** Leisure must be at least this share of the month to judge how it is spent. */
@@ -84,21 +87,8 @@ export interface StoicSignal {
   subject?: string;
 }
 
-const sumTotals = (totals: StoicTotals) => Object.values(totals).reduce((sum, v) => sum + v, 0);
-
-const share = (totals: StoicTotals, stoicClass: StoicClass) => {
-  const total = sumTotals(totals);
-  return total > 0 ? (totals[stoicClass] / total) * 100 : 0;
-};
-
-const pct = (value: number) => Math.round(value);
-const money = (value: number) => Math.round(value);
-
 const judgeable = (month: StoicMonth) =>
   sumTotals(month.intended) > 0 && sumTotals(month.actual) > 0;
-
-const classGap = (month: StoicMonth, stoicClass: StoicClass) =>
-  share(month.actual, stoicClass) - share(month.intended, stoicClass);
 
 const leisureOverPlan = (month: StoicMonth) =>
   classGap(month, StoicClass.LEISURE) >= INTENT_GAP_POINTS;
@@ -141,7 +131,9 @@ export function collectSignals(context: StoicContext): StoicSignal[] {
 
   return [
     ...unclassified(balance),
-    ...(reference && judgeable(reference) ? planSignals(reference, history, nameOf) : []),
+    ...(reference && judgeable(reference)
+      ? planSignals(reference, history, nameOf, budgetedSpending(reference, classOf))
+      : []),
     ...(reference && judgeable(reference) ? planPraise(reference, history, now) : []),
     ...paceSignals(balance.months[0], now, nameOf),
     ...unusedBudgets(balance.months, nameOf),
@@ -181,11 +173,13 @@ function planSignals(
   reference: StoicMonth,
   history: StoicMonth[],
   nameOf: Map<string, string>,
+  /** The same month with only the spending a budget watches: like against like. */
+  onBudget: StoicMonth,
 ): StoicSignal[] {
   const signals: StoicSignal[] = [];
   const judged = history.filter(judgeable);
   const planned = sumTotals(reference.intended);
-  const spent = sumTotals(reference.actual);
+  const spent = sumTotals(onBudget.actual);
   const shares = (stoicClass: StoicClass) => ({
     planned: pct(share(reference.intended, stoicClass)),
     actual: pct(share(reference.actual, stoicClass)),
@@ -256,7 +250,7 @@ function planSignals(
     });
   }
 
-  signals.push(...classGapSignals(reference, shares));
+  signals.push(...classGapSignals(onBudget));
 
   // A category that broke its limit once is a bad month; one that breaks it
   // month after month is a desire the limit was never going to hold.
@@ -283,64 +277,8 @@ function planSignals(
     });
   }
 
-  signals.push(...unbudgetedSignal(reference, spent, nameOf));
+  signals.push(...unbudgetedSignal(reference, sumTotals(reference.actual), nameOf));
   return signals;
-}
-
-/** Necessities or work taking a bigger share than the plan gave them. */
-function classGapSignals(
-  reference: StoicMonth,
-  shares: (stoicClass: StoicClass) => { planned: number; actual: number },
-): StoicSignal[] {
-  const signals: StoicSignal[] = [];
-  for (const [stoicClass, key, priority] of [
-    [StoicClass.NECESSITY, 'stoic.necessity_over_plan', 40],
-    [StoicClass.WORK, 'stoic.work_over_plan', 35],
-  ] as const) {
-    // With nothing planned for the class, the gap is just unbudgeted spending,
-    // which unbudgeted_share already names.
-    if (
-      reference.intended[stoicClass] > 0 &&
-      classGap(reference, stoicClass) >= INTENT_GAP_POINTS
-    ) {
-      signals.push({
-        key,
-        type: InsightType.STOIC_INTENT_GAP,
-        priority,
-        params: shares(stoicClass),
-        data: { stoicClass },
-      });
-    }
-  }
-
-  return signals;
-}
-
-/** Spending no budget watches, once it is a large part of the month. */
-function unbudgetedSignal(
-  reference: StoicMonth,
-  spent: number,
-  nameOf: Map<string, string>,
-): StoicSignal[] {
-  const outside = Object.entries(reference.spentByCategory)
-    .filter(([categoryId]) => !(categoryId in reference.limitByCategory))
-    .sort((a, b) => b[1] - a[1]);
-  const unbudgeted = outside.reduce((sum, [, amount]) => sum + amount, 0);
-  // The card opens the form for the largest of it, the one a limit would help most.
-  const largest = outside.find(([categoryId]) => !isUncategorizedName(nameOf.get(categoryId)));
-  if (spent > 0 && unbudgeted / spent >= UNBUDGETED_SHARE) {
-    return [
-      {
-        key: 'stoic.unbudgeted_share',
-        type: InsightType.STOIC_PLAN,
-        priority: 25,
-        params: { percent: pct((unbudgeted / spent) * 100), unbudgetedAmount: money(unbudgeted) },
-        data: largest ? { newBudgetCategoryId: largest[0] } : undefined,
-      },
-    ];
-  }
-
-  return [];
 }
 
 function leisureCategories(month: StoicMonth, classOf: Map<string, StoicClass | null>) {

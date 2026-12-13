@@ -93,6 +93,24 @@ describe('Stoic signals — plan against reality', () => {
     ).toEqual({ percent: 20, spentAmount: 1200, plannedAmount: 1000 });
   });
 
+  it('leaves spending no budget watches out of the comparison with the plan', () => {
+    // Rent has no limit: 600 of the 1000 planned is used, however large the rent is.
+    const found = keys({
+      balance: balance(
+        [
+          month(0, { necessity: 1600, work: 200, virtue: 150, leisure: 50 }, {
+            spentByCategory: { rent: 1400, food: 200, desk: 200, gift: 150, fun: 50 },
+            limitByCategory: { food: 600, desk: 200, gift: 100, fun: 100 },
+          }),
+        ],
+        [category({ id: 'rent', stoicClass: StoicClass.NECESSITY })],
+      ),
+    });
+    expect(found).not.toContain('stoic.total_over_plan');
+    expect(found).not.toContain('stoic.necessity_over_plan');
+    expect(found).toContain('stoic.unbudgeted_share');
+  });
+
   it('notices necessities outgrowing their share', () => {
     const found = keys({
       balance: balance([month(0, { necessity: 900, work: 200, virtue: 200, leisure: 100 })]),
