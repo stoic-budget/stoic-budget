@@ -128,7 +128,10 @@ export class StatementStageService {
     );
   }
 
-  /** Per statement: transactions with no category or a disabled one. */
+  /**
+   * Per statement: transactions with no category or a disabled one. A transfer or a
+   * duplicate needs none, as the statements list and the editor count.
+   */
   private async countUncategorized(
     statementIds: string[],
     workspaceId: string,
@@ -144,6 +147,8 @@ export class StatementStageService {
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
       .andWhere('(transaction.categoryId IS NULL OR category.isEnabled = false)')
+      .andWhere('transaction.transferPairId IS NULL')
+      .andWhere('transaction.isDuplicate = false')
       .groupBy('transaction.statementId')
       .getRawMany<{ statementId: string; count: string }>();
     return new Map(rows.map(row => [row.statementId, Number(row.count)]));

@@ -136,6 +136,43 @@ describe('POST /statements/stage (e2e)', () => {
     expect(res.body.skipped).toEqual([{ id, code: 'UNCATEGORIZED_TRANSACTIONS' }]);
   });
 
+  it('asks no category of a transfer or a duplicate, as the statements list counts', async () => {
+    const [category] = await dataSource.query(
+      'SELECT id FROM categories WHERE workspace_id = $1 AND is_enabled = true LIMIT 1',
+      [owner.workspaceId],
+    );
+    const id = await insertStatement(owner, 'card-with-repayment.csv');
+    await insertTransaction(owner, id, category.id);
+    const uncategorised = async (extra: string, value: unknown) => {
+      const [row] = await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type,
+            workspace_id, statement_id, category_id, currency, ${extra})
+         VALUES ('2026-09-02', 'Card repayment', 'Repayment', 'expense', $1, $2, NULL, 'USD', $3)
+         RETURNING id`,
+        [owner.workspaceId, id, value],
+      );
+      return row.id as string;
+    };
+    // The repayment is linked to the checking account's leg; the copy is a duplicate.
+    const repayment = await uncategorised('is_duplicate', false);
+    const otherLeg = await uncategorised('is_duplicate', false);
+    await dataSource.query('UPDATE transactions SET transfer_pair_id = $2 WHERE id = $1', [
+      repayment,
+      otherLeg,
+    ]);
+    await dataSource.query('UPDATE transactions SET transfer_pair_id = $1 WHERE id = $2', [
+      repayment,
+      otherLeg,
+    ]);
+    await uncategorised('is_duplicate', true);
+
+    const res = await moveStage(owner, [id], 'approve').expect(200);
+
+    expect(res.body.updated).toEqual([id]);
+    expect(await stageOf(id)).toBe('approve');
+  });
+
   it('walks approve → pay → approve → submit and refuses skipping a stage', async () => {
     const id = await insertStatement(owner, 'walk.csv');
 

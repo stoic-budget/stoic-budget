@@ -44,6 +44,25 @@ describe('waitsForCategory', () => {
   });
 });
 
+describe('a transfer in the rows to file', () => {
+  // The card repayment: linked as a transfer, no category, and needs none.
+  const repayment = (extra: Partial<Transaction>) => row('t', { transferPairId: 'pair-1', ...extra });
+
+  it('is not a payee still to file', () => {
+    const [group] = groupByPayee([repayment({ payee: store })]);
+    expect(group.unfiled).toBe(0);
+  });
+
+  it('is not listed among the unnamed rows waiting for a decision', () => {
+    expect(unnamedRows([repayment({}), row('a', {})]).map(r => r.id)).toEqual(['a']);
+  });
+
+  it('does not take a pick spread from another row of its payee', () => {
+    const picked = row('a', { payee: store });
+    expect(sameUnfiledPayeeRows([picked, repayment({ payee: store })], picked)).toEqual([]);
+  });
+});
+
 describe('sameUnfiledPayeeRows', () => {
   it('finds the payee’s other rows still to file, and nothing already filed', () => {
     const picked = row('a', { payee: store });

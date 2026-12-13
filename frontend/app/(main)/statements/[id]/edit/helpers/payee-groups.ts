@@ -32,7 +32,7 @@ export function payeeKeyOfRow(tx: Transaction): string | null {
 /** Rows with no payee to group them by, still waiting for a decision. */
 export function unnamedRows(transactions: Transaction[]): Transaction[] {
   return transactions.filter(
-    row => payeeKeyOfRow(row) === null && (needsCategory(row) || isSuggestion(row)),
+    row => payeeKeyOfRow(row) === null && (waitsForCategory(row) || isSuggestion(row)),
   );
 }
 
@@ -47,7 +47,9 @@ export function sameUnfiledPayeeRows(transactions: Transaction[], tx: Transactio
   }
   return transactions.filter(
     row =>
-      row.id !== tx.id && payeeKeyOfRow(row) === key && (needsCategory(row) || isSuggestion(row)),
+      row.id !== tx.id &&
+      payeeKeyOfRow(row) === key &&
+      (waitsForCategory(row) || isSuggestion(row)),
   );
 }
 
@@ -120,7 +122,8 @@ export function groupByPayee(transactions: Transaction[]): PayeeGroup[] {
       category: null,
     };
     group.rows.push(tx);
-    group.unfiled += needsCategory(tx) ? 1 : 0;
+    // A transfer or a duplicate needs no category: it is never one still to file.
+    group.unfiled += waitsForCategory(tx) ? 1 : 0;
     group.suggested += !needsCategory(tx) && isSuggestion(tx) ? 1 : 0;
     groups.set(key, group);
   }
