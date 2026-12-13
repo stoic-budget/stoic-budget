@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { MarkPaidDialog } from '@/app/(main)/statements/components/payables/MarkPaidDialog';
-import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { Badge } from '@/app/components/ui/badge';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { Button } from '@/app/components/ui/button';
@@ -30,6 +29,7 @@ import {
 import { type Payable, payablesApi } from '@/app/lib/payables-api';
 import { useRecordPayment } from '../hooks/useRecordPayment';
 import { CreditNoteDialog } from './CreditNoteDialog';
+import { InvoiceDateField } from './InvoiceDateField';
 import { InvoiceEmailDrawer } from './InvoiceEmailDrawer';
 import { InvoiceRecurrenceField } from './InvoiceRecurrenceField';
 import { InvoiceDetailSkeleton } from './InvoicesSkeletons';
@@ -85,6 +85,10 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
   const [creditingInvoice, setCreditingInvoice] = useState<Invoice | null>(null);
 
   const isEditable = isNew || invoice?.status === 'draft';
+  // A saved draft has no number yet, but it is no longer new (#1396).
+  const title = isNew
+    ? t.detail.newTitle.value
+    : (invoice?.invoiceNumber ?? t.detail.draftTitle.value);
 
   const loadInvoice = useCallback(async () => {
     if (isNew) {
@@ -296,14 +300,8 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
   return (
     <div className="container-shared seneca-invoice-detail">
       <div className="seneca-invoice-detail__header">
-        <Breadcrumbs
-          parent="/invoices"
-          current={invoice?.invoiceNumber ?? t.detail.newTitle}
-          className="seneca-invoice-detail__crumbs"
-        />
-        <h1 style={{ fontSize: 22, fontWeight: 500 }}>
-          {invoice?.invoiceNumber ?? t.detail.newTitle}
-        </h1>
+        <Breadcrumbs parent="/invoices" current={title} className="seneca-invoice-detail__crumbs" />
+        <h1 style={{ fontSize: 22, fontWeight: 500 }}>{title}</h1>
         {invoice && (
           <Badge variant={getInvoiceStatusVariant(invoice.status)}>
             {statusLabels[invoice.status] ?? invoice.status}
@@ -400,24 +398,12 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
           </div>
 
           <div className="seneca-payable-drawer__2col">
-            <CustomDatePicker
-              label={t.columns.issueDate.value}
-              value={issueDate}
-              onChange={() => undefined}
-            />
-            <CustomDatePicker
-              label={t.columns.dueDate.value}
-              value={dueDate}
-              onChange={() => undefined}
-            />
+            <InvoiceDateField label={t.columns.issueDate.value} value={issueDate} />
+            <InvoiceDateField label={t.columns.dueDate.value} value={dueDate} />
           </div>
 
           <div className="seneca-payable-drawer__2col">
-            <CustomDatePicker
-              label={einvoice.deliveryDate.value}
-              value={deliveryDate}
-              onChange={() => undefined}
-            />
+            <InvoiceDateField label={einvoice.deliveryDate.value} value={deliveryDate} />
             <div className="seneca-payable-drawer__field-group">
               <label
                 className="seneca-payable-drawer__field-label"
