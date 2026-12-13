@@ -32,6 +32,19 @@ export function hasNothingToShow(data: ReturnsData): boolean {
   return data.sources.length === 0;
 }
 
+/**
+ * Lines are listed but none is in the return, so the headline figures would be
+ * zeros summed over nothing. A missing rate is not that: its figures are dashes.
+ */
+export function nothingCounted(data: ReturnsData): boolean {
+  return data.summary.gain !== null && !data.sources.some(source => source.includedInReturn);
+}
+
+/** Crypto alone is never in a return, whatever the window. */
+export function onlyCrypto(data: ReturnsData): boolean {
+  return data.sources.length > 0 && data.sources.every(source => source.kind === 'crypto');
+}
+
 /** Crypto is listed but never in the return; the headline should say so when it is there. */
 export function excludesCrypto(data: ReturnsData): boolean {
   return data.sources.some(source => source.kind === 'crypto');

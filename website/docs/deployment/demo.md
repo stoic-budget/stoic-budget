@@ -14,6 +14,7 @@ One workspace, a freelance design studio paid in euros:
 - twelve months of bank statements, budgets, subscriptions, goals, a custom table and net worth;
 - receipts with their scans, two of them waiting in Review;
 - invoices (paid, open, overdue, draft) and bills to pay;
+- a brokerage account with one invented fund, bought six times over the year;
 - a small crypto account imported from a Coinbase export;
 - the advice computed from all of it.
 

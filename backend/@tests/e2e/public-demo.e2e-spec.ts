@@ -49,6 +49,7 @@ describe('Public demo seed (e2e)', () => {
       cryptoRows:
         'SELECT count(*) FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id IS NOT NULL',
       transactions: 'SELECT count(*) FROM transactions WHERE workspace_id = $1',
+      trades: 'SELECT count(*) FROM investment_trades WHERE workspace_id = $1',
       advice: 'SELECT count(*) FROM insights WHERE workspace_id = $1',
     })) {
       counts[name] = await count(sql, workspace);
@@ -145,6 +146,25 @@ describe('Public demo seed (e2e)', () => {
         'SELECT count(*) FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id IS NOT NULL',
       ),
     ).toBeGreaterThanOrEqual(7);
+  });
+
+  it('holds a brokerage account the returns page can measure', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password })
+      .expect(200);
+    // Not `ytd`: on 1 January it is a window of no length, with no percentage.
+    for (const range of ['30d', '1y', 'all']) {
+      const { body } = await request(app.getHttpServer())
+        .get(`/investments/returns?range=${range}`)
+        .set('Authorization', `Bearer ${accessTokenOf(login)}`)
+        .set('x-workspace-id', workspaceId)
+        .expect(200);
+      const brokerage = body.sources.find((source: { name: string }) => source.name === 'Brokerage');
+      expect(brokerage).toMatchObject({ includedInReturn: true });
+      expect(body.summary.endValue).toBeGreaterThan(0);
+      expect(body.summary.returnPercent).not.toBeNull();
+    }
   });
 
   it('writes the advice a visitor reads', async () => {

@@ -178,6 +178,47 @@ describe('PerformanceTab', () => {
     expect(screen.queryByText(/at face value/)).toBeNull();
   });
 
+  /** Lines are listed, none is in the return: the summary is a sum over nothing. */
+  const nothingCounted = (source: Partial<ReturnsData['sources'][number]>) =>
+    returns({
+      summary: {
+        ...returns().summary,
+        startValue: 0,
+        endValue: 0,
+        income: 0,
+        gain: 0,
+        netInvested: 0,
+        returnPercent: null,
+        annualizedPercent: null,
+      },
+      sources: [{ ...returns().sources[0], includedInReturn: false, ...source }],
+    });
+
+  it('shows no zero cards, chart or period switcher when only crypto is listed', () => {
+    hook.data = nothingCounted({ kind: 'crypto', id: 'crypto', scope: 'all_time' });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByTestId('returns-kpis')).toBeNull();
+    expect(screen.queryByTestId('returns-chart')).toBeNull();
+    expect(screen.queryByRole('tab', { name: '5Y' })).toBeNull();
+    expect(screen.getByText(/No return to show yet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Holdings' })).toHaveAttribute(
+      'href',
+      '/holdings',
+    );
+    expect(screen.getByTestId('returns-sources')).toHaveTextContent('Crypto');
+  });
+
+  it('keeps the period switcher when an account is left out: another window may count it', () => {
+    hook.data = nothingCounted({ flags: ['opening_value_unknown'] });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByTestId('returns-kpis')).toBeNull();
+    expect(screen.getByRole('tab', { name: '5Y' })).toBeInTheDocument();
+  });
+
   it('points to the holdings page when there is nothing to measure', () => {
     hook.data = returns({ sources: [] });
 
