@@ -7,7 +7,9 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
  * confirm may confirm and how many stay. A row with a real category is ready, and
  * so is a transfer: it needs none (the statements list and the month close do not
  * ask for one). A row without one, or still in the Uncategorized fallback, stays,
- * since confirming it would book spending nowhere. Pending rows wait for the bank.
+ * since confirming it would book spending nowhere; one in a category since
+ * switched off is ready, as it has one. The rule rowAwaitingCategorySql states for
+ * every count. Pending rows wait for the bank.
  */
 export async function statementRowsToApprove(
   transactions: Repository<Transaction>,

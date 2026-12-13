@@ -10,14 +10,15 @@ export function needsCategory(tx: Transaction): boolean {
 
 /**
  * A row the statement cannot be submitted without: no real category (the fallback
- * "Uncategorized" is what the import put there) or a switched-off one. A transfer
- * or a duplicate needs none, the way the statements list counts.
+ * "Uncategorized" is what the import put there). A row that shows a category's
+ * name has one, switched off or not. A transfer or a duplicate needs none, the
+ * way the statements list, Review and the dashboard count.
  */
 export function waitsForCategory(tx: Transaction): boolean {
   if (tx.transferPairId || tx.isDuplicate) {
     return false;
   }
-  return needsCategory(tx) || tx.category?.isEnabled === false;
+  return needsCategory(tx);
 }
 
 /**

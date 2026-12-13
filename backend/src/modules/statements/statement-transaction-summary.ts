@@ -5,7 +5,7 @@ import {
 } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
 import {
-  statementRowAwaitingCategorySql,
+  rowAwaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
 import { mixedCurrenciesSql } from './helpers/mixed-totals';
@@ -42,7 +42,7 @@ export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
 };
 
 /** A row waiting for a category, by the rule the stage move and the editor share. */
-const UNCATEGORIZED_ROW = statementRowAwaitingCategorySql('transaction');
+const UNCATEGORIZED_ROW = rowAwaitingCategorySql('transaction');
 
 export async function loadTransactionSummaries(
   transactions: Repository<Transaction>,

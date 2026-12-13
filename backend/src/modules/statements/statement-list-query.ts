@@ -2,6 +2,10 @@ import type { Repository, SelectQueryBuilder } from 'typeorm';
 import type { StatementsQuery } from '../../contracts';
 import { BankName, type Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
+import {
+  rowAwaitingCategorySql,
+  UNCATEGORIZED_SQL_PARAMS,
+} from '../categories/uncategorized-category';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
 import { SUBSCRIPTION_EXPENSE_SQL } from '../subscriptions/subscription-documents.sql';
 import { statementIsMixedSql } from './helpers/mixed-totals';
@@ -294,7 +298,8 @@ export function applyStatementRowFilters(
     .andWhere('transaction.statementId IS NOT NULL');
 
   if (filters.categoryId === 'uncategorized') {
-    rowSubQuery.andWhere('transaction.categoryId IS NULL');
+    // The rows the list counts as waiting for a category, by the same rule.
+    rowSubQuery.andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS);
   } else if (categoryIds) {
     // A parent's figure in the reports includes its subcategories; so does its list.
     rowSubQuery.andWhere('transaction.categoryId IN (:...categoryIds)', { categoryIds });

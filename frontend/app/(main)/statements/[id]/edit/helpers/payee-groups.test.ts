@@ -38,8 +38,8 @@ describe('waitsForCategory', () => {
     expect(waitsForCategory(row('a', { isDuplicate: true, category: fallback }))).toBe(false);
   });
 
-  it('still blocks on a switched-off category and passes a real one', () => {
-    expect(waitsForCategory(row('a', { category: { ...groceries, isEnabled: false } }))).toBe(true);
+  it('passes a switched-off category like a real one: the row shows its name', () => {
+    expect(waitsForCategory(row('a', { category: { ...groceries, isEnabled: false } }))).toBe(false);
     expect(waitsForCategory(row('a', { category: groceries }))).toBe(false);
   });
 });

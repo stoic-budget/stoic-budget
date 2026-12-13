@@ -23,16 +23,17 @@ export function awaitingCategorySql(alias: string): string {
 }
 
 /**
- * SQL true while a statement's row under `alias` still needs a category before the
- * statement is done: none, the Uncategorized fallback, or a category since switched
- * off. A transfer or a duplicate needs none. The statements list's count and the
- * stage move both use it, and the editor counts the same way (`waitsForCategory`).
- * Pass UNCATEGORIZED_SQL_PARAMS with it.
+ * SQL true while the row under `alias` waits for a category, by the one rule every
+ * count of such rows follows: no category or the Uncategorized fallback (a row that
+ * shows a category's name, switched off or not, has one). A transfer needs none; a
+ * duplicate and a pending row are not counted at all. The statements list, the
+ * stage move, the documents filter, Review, the dashboard and the work strip all
+ * use it, and the editor counts the same way (`waitsForCategory`); a statement's
+ * Confirm all does in code (statement-rows-to-approve). Pass UNCATEGORIZED_SQL_PARAMS.
  */
-export function statementRowAwaitingCategorySql(alias: string): string {
-  return `(${awaitingCategorySql(alias)} OR EXISTS (SELECT 1 FROM categories switched_off
-    WHERE switched_off.id = ${alias}.categoryId AND switched_off.is_enabled = false))
-    AND ${alias}.transferPairId IS NULL AND ${alias}.isDuplicate = false`;
+export function rowAwaitingCategorySql(alias: string): string {
+  return `${awaitingCategorySql(alias)} AND ${alias}.transferPairId IS NULL
+    AND ${alias}.isDuplicate = false AND ${alias}.isPending = false`;
 }
 
 export const UNCATEGORIZED_SQL_PARAMS = {

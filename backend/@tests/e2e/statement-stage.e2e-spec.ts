@@ -24,6 +24,7 @@ describe('POST /statements/stage (e2e)', () => {
   const emails = {
     owner: 'stage-owner@example.com',
     outsider: 'stage-outsider@example.com',
+    rule: 'stage-rule@example.com',
   };
 
   const server = () => app.getHttpServer();
@@ -88,6 +89,7 @@ describe('POST /statements/stage (e2e)', () => {
     if (dataSource) {
       await deleteUserByEmail(dataSource, emails.owner);
       await deleteUserByEmail(dataSource, emails.outsider);
+      await deleteUserByEmail(dataSource, emails.rule);
     }
     await app.close();
   });
@@ -120,21 +122,6 @@ describe('POST /statements/stage (e2e)', () => {
       [ready],
     );
     expect(audit.diff).toEqual({ before: { stage: 'submit' }, after: { stage: 'approve' } });
-  });
-
-  it('counts a disabled category as missing', async () => {
-    const [category] = await dataSource.query(
-      `INSERT INTO categories (name, type, user_id, workspace_id, is_enabled)
-       VALUES ('Stage probe disabled', 'expense', $1, $2, false)
-       RETURNING id`,
-      [owner.userId, owner.workspaceId],
-    );
-    const id = await insertStatement(owner, 'disabled-category.csv');
-    await insertTransaction(owner, id, category.id);
-
-    const res = await moveStage(owner, [id], 'approve').expect(200);
-
-    expect(res.body.skipped).toEqual([{ id, code: 'UNCATEGORIZED_TRANSACTIONS' }]);
   });
 
   it('asks no category of a transfer or a duplicate, as the statements list counts', async () => {
@@ -171,12 +158,17 @@ describe('POST /statements/stage (e2e)', () => {
     expect(await stageOf(id)).toBe('approve');
   });
 
-  it('blocks on the fallback Uncategorized and on a switched-off category, as the list counts', async () => {
+  it('one rule for a row waiting for a category: list, stage, Review, dashboard, Confirm all', async () => {
+    // A workspace of its own, so the dashboard and Review count only these rows.
+    await deleteUserByEmail(dataSource, emails.rule);
+    const member = await registerAccount(app, emails.rule, 'Stage Rule');
+    const as = (req: request.Test) =>
+      req.set('Authorization', `Bearer ${member.token}`).set('x-workspace-id', member.workspaceId);
     const [created] = await dataSource.query(
       `INSERT INTO categories (name, type, workspace_id, user_id)
        VALUES ('Uncategorized', 'expense', $1, $2)
        ON CONFLICT DO NOTHING RETURNING id`,
-      [owner.workspaceId, owner.userId],
+      [member.workspaceId, member.userId],
     );
     const fallbackId =
       created?.id ??
@@ -184,36 +176,64 @@ describe('POST /statements/stage (e2e)', () => {
         await dataSource.query(
           `SELECT id FROM categories WHERE workspace_id = $1 AND type = 'expense'
              AND name = 'Uncategorized' AND parent_id IS NULL`,
-          [owner.workspaceId],
+          [member.workspaceId],
         )
       )[0].id;
     const [switchedOff] = await dataSource.query(
       `INSERT INTO categories (name, type, user_id, workspace_id, is_enabled)
        VALUES ('Stage probe switched off', 'expense', $1, $2, false)
        RETURNING id`,
-      [owner.userId, owner.workspaceId],
+      [member.userId, member.workspaceId],
     );
-    const inFallback = await insertStatement(owner, 'in-fallback.csv');
-    await insertTransaction(owner, inFallback, fallbackId);
-    const inSwitchedOff = await insertStatement(owner, 'in-switched-off.csv');
-    await insertTransaction(owner, inSwitchedOff, switchedOff.id);
+    const insertRow = async (statementId: string, categoryId: string | null, pending = false) => {
+      const [row] = await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type,
+            workspace_id, statement_id, category_id, currency, is_pending)
+         VALUES (CURRENT_DATE, 'ACME Store', 'Wireless Buds', 'expense', $1, $2, $3, 'USD', $4)
+         RETURNING id`,
+        [member.workspaceId, statementId, categoryId, pending],
+      );
+      return row.id as string;
+    };
+    const inFallback = await insertStatement(member, 'in-fallback.csv');
+    const fallbackRow = await insertRow(inFallback, fallbackId);
+    // A row in a category since switched off still shows that name: it has one.
+    // The pending row beside it waits for the bank, not for a category.
+    const inSwitchedOff = await insertStatement(member, 'in-switched-off.csv');
+    await insertRow(inSwitchedOff, switchedOff.id);
+    await insertRow(inSwitchedOff, null, true);
 
-    const res = await moveStage(owner, [inFallback, inSwitchedOff], 'approve').expect(200);
-
-    expect(res.body.skipped).toEqual([
-      { id: inFallback, code: 'UNCATEGORIZED_TRANSACTIONS' },
-      { id: inSwitchedOff, code: 'UNCATEGORIZED_TRANSACTIONS' },
-    ]);
-    const list = await request(app.getHttpServer())
-      .get('/statements?page=1&limit=50')
-      .set('Authorization', `Bearer ${owner.token}`)
-      .set('x-workspace-id', owner.workspaceId)
-      .expect(200);
+    const list = await as(request(server()).get('/statements?page=1&limit=50')).expect(200);
     const waiting = (id: string) =>
       list.body.data.find((row: { id: string }) => row.id === id)?.transactionSummary
         ?.uncategorizedCount;
     expect(waiting(inFallback)).toBe(1);
-    expect(waiting(inSwitchedOff)).toBe(1);
+    expect(waiting(inSwitchedOff)).toBe(0);
+
+    const filtered = await as(
+      request(server()).get('/statements?page=1&limit=50&categoryId=uncategorized'),
+    ).expect(200);
+    expect(filtered.body.data.map((row: { id: string }) => row.id)).toEqual([inFallback]);
+
+    const review = await as(
+      request(server()).get('/review-inbox?kind=transaction&uncategorized=true'),
+    ).expect(200);
+    expect(review.body.items.map((item: { id: string }) => item.id)).toEqual([fallbackRow]);
+
+    const dashboard = await as(request(server()).get('/dashboard')).expect(200);
+    expect(dashboard.body.dataHealth.uncategorizedTransactions).toBe(1);
+
+    const stage = await as(request(server()).post('/statements/stage'))
+      .send({ statementIds: [inFallback, inSwitchedOff], stage: 'approve' })
+      .expect(200);
+    expect(stage.body.updated).toEqual([inSwitchedOff]);
+    expect(stage.body.skipped).toEqual([{ id: inFallback, code: 'UNCATEGORIZED_TRANSACTIONS' }]);
+
+    const confirm = (id: string) =>
+      as(request(server()).post(`/review-inbox/statements/${id}/approve`)).expect(200);
+    expect((await confirm(inFallback)).body).toEqual({ approved: 0, uncategorized: 1 });
+    expect((await confirm(inSwitchedOff)).body).toEqual({ approved: 1, uncategorized: 0 });
   });
 
   it('walks approve → pay → approve → submit and refuses skipping a stage', async () => {

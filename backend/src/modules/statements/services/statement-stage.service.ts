@@ -10,7 +10,7 @@ import { Statement, type StatementStage } from '../../../entities/statement.enti
 import { Transaction } from '../../../entities/transaction.entity';
 import { AuditService } from '../../audit/audit.service';
 import {
-  statementRowAwaitingCategorySql,
+  rowAwaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../../categories/uncategorized-category';
 import type {
@@ -146,7 +146,7 @@ export class StatementStageService {
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
-      .andWhere(statementRowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS)
+      .andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS)
       .groupBy('transaction.statementId')
       .getRawMany<{ statementId: string; count: string }>();
     return new Map(rows.map(row => [row.statementId, Number(row.count)]));
