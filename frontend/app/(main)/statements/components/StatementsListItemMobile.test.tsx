@@ -11,9 +11,10 @@ const headerOnly: StatementListItem = {
   status: 'needs_review',
   createdAt: '2026-10-01T00:00:00.000Z',
   bankName: 'other',
+  totalTransactions: 0,
   parsingDetails: {
+    totalLinesProcessed: 0,
     transactionsFound: 0,
-    droppedSamples: [],
     validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
   },
 };
@@ -47,13 +48,13 @@ describe('StatementsListItemMobile', () => {
     expect(screen.queryByText('0.00 EUR')).toBeNull();
   });
 
-  it('keeps the amount and Needs review when the rows were found and rejected', () => {
+  it('keeps the amount for a file whose lines were not understood', () => {
     row({
       ...headerOnly,
       parsingDetails: {
+        totalLinesProcessed: 2,
         transactionsFound: 0,
-        droppedSamples: [{ reason: 'invalid date' }],
-        validation: { passed: false, warnings: [], reasonCodes: ['no_rows_kept'] },
+        validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
       },
     });
     expect(screen.queryByText('No transactions in this file')).toBeNull();

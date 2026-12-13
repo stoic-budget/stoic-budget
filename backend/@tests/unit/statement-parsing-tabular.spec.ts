@@ -77,6 +77,8 @@ describe('ExcelParser header scan', () => {
       expect(parsed.transactions[0].paymentPurpose).toBe('The Phone Company');
       expect(parsed.transactions[0].transactionDate.getUTCFullYear()).toBe(2024);
       expect(parsed.transactions[1].credit).toBe(250);
+      // The title rows above the header are not data lines (#1381).
+      expect(parsed.dataLines).toBe(2);
     } finally {
       fs.unlinkSync(filePath);
     }

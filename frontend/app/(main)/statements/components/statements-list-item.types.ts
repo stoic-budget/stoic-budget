@@ -9,6 +9,8 @@ export type StatementListItem = {
   subject?: string;
   sender?: string;
   status: string;
+  /** Rows the statement holds now, hand-added ones included. */
+  totalTransactions?: number;
   totalDebit?: number | string | null;
   totalCredit?: number | string | null;
   createdAt: string;

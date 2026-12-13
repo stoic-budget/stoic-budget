@@ -60,6 +60,28 @@ describe("a statement's share of a file with several accounts", () => {
   });
 });
 
+describe('data lines of a table (#1381)', () => {
+  const parsed = (dataLines?: number) => ({
+    metadata: { accountNumber: 'X', currency: 'USD', dateFrom: new Date(), dateTo: new Date() },
+    transactions: [],
+    ...(dataLines === undefined ? {} : { dataLines }),
+  });
+
+  it('keeps how many data lines the file had, zero included', () => {
+    const none: { totalLinesProcessed?: number } = {};
+    takeStatementAccount(parsed(0), { sourceAccountIndex: null }, none);
+    expect(none.totalLinesProcessed).toBe(0);
+
+    const two: { totalLinesProcessed?: number } = {};
+    takeStatementAccount(parsed(2), { sourceAccountIndex: null }, two);
+    expect(two.totalLinesProcessed).toBe(2);
+
+    const pdf: { totalLinesProcessed?: number } = {};
+    takeStatementAccount(parsed(), { sourceAccountIndex: null }, pdf);
+    expect(pdf).not.toHaveProperty('totalLinesProcessed');
+  });
+});
+
 describe('a statement in another currency than its account (#675)', () => {
   const uploadedTo = (accountCurrency: string) =>
     ({

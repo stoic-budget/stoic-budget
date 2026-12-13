@@ -29,28 +29,21 @@ export function amountState(statement: StatementListItem, amountLabel: string, i
 }
 
 /**
- * A table file (CSV and the like) the reader found not a single row in, such as
- * a CSV with only its header line: it says so in place of an amount, rather than
- * look like a statement. Decided by what the parse found, not by the rows left
- * now (a person may have deleted them all). Not when rows were found and then
- * rejected (`no_rows_kept`: that needs review), and never on a PDF, which offers
- * Teach instead.
+ * A table file (CSV, XLSX) with not a single data line under its header, and no
+ * row added by hand since: it says so in place of an amount, rather than look
+ * like a statement. Lines the reader did not understand are data lines, so such
+ * a file keeps Needs review. A file read before the count was kept, or of a kind
+ * that keeps none, keeps Needs review too, and so does a PDF (it offers Teach).
  */
 export function hasNoRows(statement: StatementListItem): boolean {
   const finished = ['completed', 'needs_review', 'parsed', 'validated'].includes(statement.status);
   if (!finished || statement.errorMessage || statement.source === 'scan') {
     return false;
   }
-  if (statement.fileType === 'pdf' || canTeach(statement)) {
+  if (statement.fileType === 'pdf') {
     return false;
   }
-  const details = statement.parsingDetails;
-  const reasons = details?.validation?.reasonCodes ?? [];
-  if (reasons.includes('no_rows_kept')) {
-    return false;
-  }
-  const foundNone = details?.transactionsFound === 0 && !details.droppedSamples?.length;
-  return foundNone || reasons.includes('nothing_extracted');
+  return statement.parsingDetails?.totalLinesProcessed === 0 && statement.totalTransactions === 0;
 }
 
 export function StatusBadge({

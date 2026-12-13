@@ -65,19 +65,30 @@ describe('StatementAmountCell', () => {
 
 describe('a file with no transactions', () => {
   const noRows = 'No transactions in this file';
-  // A CSV with only its header line: the reader found nothing and dropped nothing.
+  // A CSV with only its header line: no data line under it, no row in the statement.
   const headerOnly = (over: Partial<StatementListItem> = {}) =>
     statement({
       fileName: 'header-only.csv',
       fileType: 'csv',
       status: 'needs_review',
+      totalTransactions: 0,
       parsingDetails: {
+        totalLinesProcessed: 0,
         transactionsFound: 0,
-        droppedSamples: [],
         validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
       },
       ...over,
     });
+  // `Foo,Bar,Baz` and two lines the reader did not understand: the same parse
+  // result as a header-only file, but the file is not empty.
+  const unknownHeader = headerOnly({
+    fileName: 'unknown-header.csv',
+    parsingDetails: {
+      totalLinesProcessed: 2,
+      transactionsFound: 0,
+      validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
+    },
+  });
 
   it('says so for a header-only CSV, in place of the amount and of Needs review', () => {
     const { container } = cell(headerOnly());
@@ -86,46 +97,39 @@ describe('a file with no transactions', () => {
     expect(container.querySelector('.seneca-stmt-badge--review')).toBeNull();
   });
 
-  it('keeps Needs review when rows were found and all rejected', () => {
-    const rejected = headerOnly({
-      parsingDetails: {
-        // An older parse kept no samples of what it dropped: the reason code still says it.
-        transactionsFound: 0,
-        validation: { passed: false, warnings: [], reasonCodes: ['no_rows_kept'] },
-      },
-    });
-    const { container } = cell(rejected);
+  it('keeps Needs review for a file whose lines were not understood', () => {
+    const { container } = cell(unknownHeader);
     expect(screen.queryByText(noRows)).toBeNull();
     expect(container.querySelector('.seneca-stmt-badge--review')).toBeTruthy();
   });
 
-  it('offers Teach, not the text, on a PDF nothing was read from', () => {
-    cell(headerOnly({ fileName: 'statement.pdf', fileType: 'pdf' }));
-    expect(screen.getByTestId('statement-teach')).toBeTruthy();
-    expect(screen.queryByText(noRows)).toBeNull();
-  });
-
-  it('follows what the parse found, not the rows left after deleting them all', () => {
-    const emptied = statement({
-      fileType: 'csv',
-      parsingDetails: { transactionsFound: 3, droppedSamples: [] },
-    });
-    cell({ ...emptied, totalTransactions: 0 } as StatementListItem);
+  it('shows the amount once a row was added by hand to a header-only file', () => {
+    cell(headerOnly({ totalTransactions: 1 }));
     expect(screen.queryByText(noRows)).toBeNull();
     expect(screen.getByText('-12.50')).toBeTruthy();
   });
 
-  it('follows what the parse found when every row turned out a duplicate', () => {
-    // Rows are counted when read, before duplicates are set aside.
-    const allCopies = statement({
-      fileType: 'csv',
-      parsingDetails: { transactionsFound: 2, droppedSamples: [] },
+  it('keeps Needs review when the file was read before data lines were counted', () => {
+    const older = headerOnly({
+      parsingDetails: { transactionsFound: 0, validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] } },
     });
-    cell({ ...allCopies, totalTransactions: 0 } as StatementListItem);
+    expect(hasNoRows(older)).toBe(false);
+  });
+
+  it('keeps the amount when every row of a read file was deleted', () => {
+    cell(headerOnly({ status: 'completed', parsingDetails: { totalLinesProcessed: 3, transactionsFound: 3 } }));
     expect(screen.queryByText(noRows)).toBeNull();
+    expect(screen.getByText('-12.50')).toBeTruthy();
+  });
+
+  it('never on a PDF, failed or read', () => {
+    cell(headerOnly({ fileName: 'statement.pdf', fileType: 'pdf' }));
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(hasNoRows(headerOnly({ fileType: 'pdf', status: 'completed' }))).toBe(false);
   });
 
   it('says nothing while the file is read, after an error, or for a scanned receipt', () => {
+    expect(hasNoRows(headerOnly())).toBe(true);
     for (const over of [
       { status: 'processing' },
       { errorMessage: 'Could not read the file' },

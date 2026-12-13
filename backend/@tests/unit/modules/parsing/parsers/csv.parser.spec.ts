@@ -23,6 +23,19 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it('counts the data lines under the header, read or not (#1381)', async () => {
+    const headerOnly = await parse('header-only.csv', ['Date,Payee,Amount', '', '']);
+    expect(headerOnly.transactions).toHaveLength(0);
+    expect(headerOnly.dataLines).toBe(0);
+
+    const unknown = await parse('unknown-header.csv', ['Foo,Bar,Baz', 'one,two,three', 'four,five,six']);
+    expect(unknown.transactions).toHaveLength(0);
+    expect(unknown.dataLines).toBe(2);
+
+    const read = await parse('read.csv', ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.50']);
+    expect(read.dataLines).toBe(1);
+  });
+
   it("reads a three-decimal currency's amounts to the fils, stated or the account's (#1139)", async () => {
     const lines = ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.345', '03.03.2026,Member One,1.500'];
     const stated = await parse('kwd-stated.csv', ['Account statement,KWD', ...lines]);

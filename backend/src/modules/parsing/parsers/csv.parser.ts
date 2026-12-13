@@ -122,6 +122,9 @@ export class CsvParser extends BaseTabularParser {
         locale: localeInfo.locale !== 'unknown' ? localeInfo.locale : undefined,
       },
       transactions,
+      // Lines under the header with anything in them: none means the file held no
+      // rows at all, not rows the reader failed to understand.
+      dataLines: dataRows.filter(row => row.some(cell => cell.trim() !== '')).length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
   }
