@@ -273,7 +273,6 @@ function TaxPreview({ data, text }: { data: OnboardingData; text: OnboardingText
           sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1 }}
         >
           <UnlockRow>{text(['preview', 'unlockVat'])}</UnlockRow>
-          <UnlockRow>{text(['preview', 'unlockDeclaration'])}</UnlockRow>
           {/* The holding-period rule is German law (metals.service.ts), nowhere else. */}
           {data.taxCountry === 'DE' ? (
             <UnlockRow>{text(['preview', 'unlockMetals'])}</UnlockRow>
