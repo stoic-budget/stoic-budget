@@ -6,6 +6,7 @@ import { Button } from '@/app/components/ui/button';
 import { ChoiceCards } from '@/app/components/ui/choice-cards';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
+import { taxRateLabel } from '../../invoices-format';
 import type { InvoiceForm } from '../useInvoiceForm';
 import { WizardField, WizardTotals } from '../WizardChrome';
 
@@ -23,7 +24,7 @@ export function TaxStep({ form }: { form: InvoiceForm }): React.ReactElement {
 
   const rateOptions = [
     { value: 'none', label: page.detail.noTax.value },
-    ...taxRates.map(rate => ({ value: rate.id, label: `${rate.name} (${rate.rate}%)` })),
+    ...taxRates.map(rate => ({ value: rate.id, label: taxRateLabel(rate) })),
   ];
   const toRateId = (next: string): string | undefined => (next === 'none' ? undefined : next);
 

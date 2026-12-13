@@ -53,7 +53,7 @@ export function WorkspaceStep({
       sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 4, md: 3 } }}
     >
       <StepHeading
-        title={text(['workspace', 'title'])}
+        title={text(['workspace', onLocaleChange ? 'titleAnother' : 'title'])}
         subtitle={text(['workspace', 'subtitle'])}
       />
 

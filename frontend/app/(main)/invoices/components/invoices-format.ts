@@ -20,6 +20,16 @@ export function formatInvoiceDate(value: string | null | undefined, locale = 'en
   );
 }
 
+/**
+ * A tax rate as a picker lists it: "Reduced (7%)", but "USt 19%" or "Tax exempt (0%)" as named,
+ * since their names already say the rate (#1396).
+ */
+export function taxRateLabel(rate: { name: string; rate: number }): string {
+  const percent = String(Number(rate.rate)).replace('.', '[.,]');
+  const named = new RegExp(`(^|[^\\d.,])${percent}\\s?%`).test(rate.name);
+  return named ? rate.name : `${rate.name} (${rate.rate}%)`;
+}
+
 export function getInvoiceStatusVariant(status: InvoiceStatus): BadgeVariant {
   switch (status) {
     case 'paid':

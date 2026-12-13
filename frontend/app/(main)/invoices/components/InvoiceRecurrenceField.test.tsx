@@ -47,4 +47,10 @@ describe('InvoiceRecurrenceField', () => {
     );
     expect(screen.queryByRole('button', { name: 'stopRecurring' })).toBeNull();
   });
+
+  it('names an invoice that does not repeat as such, not "Cancel"', () => {
+    render(<InvoiceRecurrenceField invoice={invoice({ status: 'paid', isRecurring: false })} recurrenceInterval={null} onStopped={vi.fn()} />);
+    expect(screen.getByText('recurrenceNone')).toBeTruthy();
+    expect(screen.queryByText('cancel')).toBeNull();
+  });
 });

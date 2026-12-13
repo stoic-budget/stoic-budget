@@ -189,14 +189,17 @@ export default function AcceptInvitePage() {
                 {t.title}
               </Typography>
             </Box>
-            <Typography
-              variant="body2"
-              sx={{
-                color: 'text.secondary',
-              }}
-            >
-              {t.subtitle}
-            </Typography>
+            {/* "Log in or sign up" is for someone signed out; signed in, the buttons below say what to do (#1396). */}
+            {!(user || authLoading) && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {t.subtitle}
+              </Typography>
+            )}
 
             {invitationError && <Alert severity="error">{invitationError}</Alert>}
 

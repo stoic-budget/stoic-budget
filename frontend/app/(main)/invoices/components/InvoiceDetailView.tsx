@@ -36,7 +36,7 @@ import { InvoiceDetailSkeleton } from './InvoicesSkeletons';
 import { InvoiceTotalLines, savedTotals } from './InvoiceTotalLines';
 import { InvoiceWizard } from './invoice-wizard/InvoiceWizard';
 import { lineAmount, useInvoiceForm } from './invoice-wizard/useInvoiceForm';
-import { formatInvoiceDate, getInvoiceStatusVariant } from './invoices-format';
+import { formatInvoiceDate, getInvoiceStatusVariant, taxRateLabel } from './invoices-format';
 import { PeppolPanel } from './PeppolPanel';
 import { useInvoiceStatusLabels } from './useInvoiceStatusLabels';
 import { LineAdjustmentInput, UnitSelect, XRechnungMissingAlert } from './XRechnungFields';
@@ -544,7 +544,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                             { value: 'none', label: t.detail.noTax.value },
                             ...taxRates.map(rate => ({
                               value: rate.id,
-                              label: `${rate.name} (${rate.rate}%)`,
+                              label: taxRateLabel(rate),
                             })),
                           ]}
                           // Anchoring to the selected item (MUI's default) can place the
