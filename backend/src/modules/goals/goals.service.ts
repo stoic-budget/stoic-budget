@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
@@ -242,6 +243,13 @@ export class GoalsService {
     const goal = await this.goalRepository.findOne({ where: { id, workspaceId } });
     assertFound(goal, 'Goal');
     await this.progressService.assertCountsContributions(workspaceId, goal);
+    // A withdrawal takes out what was put in, never more (#1365).
+    if (dto.amount < 0) {
+      const saved = await this.progressService.contributedTotal(workspaceId, goal);
+      if (roundToScale(saved + dto.amount) < 0) {
+        throw new ConflictException(appError('GOAL_WITHDRAWAL_OVER_SAVED'));
+      }
+    }
 
     const contribution = this.contributionRepository.create({
       goalId: goal.id,

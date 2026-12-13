@@ -66,14 +66,17 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
     tight: t.statusTight.value,
     not_feasible: t.statusNotFeasible.value,
     no_deadline: t.statusNoDeadline.value,
+    overdue: t.statusOverdue.value,
   };
 
   const subtitle =
-    plan.targetDate && plan.monthsLeft !== null
-      ? t.planUntil.value
-          .replace('{{months}}', formatMonthCount(plan.monthsLeft, locale))
-          .replace('{{date}}', formatGoalDate(plan.targetDate, locale))
-      : null;
+    plan.status === 'overdue' && plan.targetDate
+      ? t.planWasDue.value.replace('{{date}}', formatGoalDate(plan.targetDate, locale))
+      : plan.targetDate && plan.monthsLeft !== null
+        ? t.planUntil.value
+            .replace('{{months}}', formatMonthCount(plan.monthsLeft, locale))
+            .replace('{{date}}', formatGoalDate(plan.targetDate, locale))
+        : null;
 
   // The saved amount can be non-zero while the pace is zero: pace only reads
   // complete months, so money added this month (or long ago) is not in it.
@@ -257,6 +260,7 @@ function statusTone(status: Exclude<GoalPlanStatus, 'unknown'>): string {
     case 'tight':
       return 'var(--attention)';
     case 'not_feasible':
+    case 'overdue':
       return 'var(--money-down)';
     case 'no_deadline':
       return 'var(--text-muted)';

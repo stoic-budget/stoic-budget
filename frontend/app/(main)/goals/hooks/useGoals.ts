@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
@@ -68,7 +68,13 @@ interface UseGoalsState {
   createGoal: (form: GoalFormData) => Promise<boolean>;
   updateGoal: (id: string, form: GoalFormData) => Promise<boolean>;
   deleteGoal: (id: string) => Promise<void>;
-  addContribution: (id: string, amount: number, note: string) => Promise<boolean>;
+  /** `idempotencyKey`: one per opened form, so a second Save answers the first contribution. */
+  addContribution: (
+    id: string,
+    amount: number,
+    note: string,
+    idempotencyKey: string,
+  ) => Promise<boolean>;
 }
 
 /**
@@ -120,14 +126,22 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });
 
+  // `saving` reaches the Save button only after a render, so a double click
+  // sends twice; the ref answers the second click at once (#1360).
+  const inFlight = useRef(false);
   const submit = useCallback(
     async (request: () => Promise<unknown>) => {
+      if (inFlight.current) return false;
+      inFlight.current = true;
       return await mutation
         .mutateAsync(request)
         .then(() => true)
         .catch(error => {
           toast.error(getApiErrorMessage(error, texts?.saveFailed));
           return false;
+        })
+        .finally(() => {
+          inFlight.current = false;
         });
     },
     [mutation.mutateAsync, texts?.saveFailed],
@@ -183,12 +197,16 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
   );
 
   const addContribution = useCallback(
-    (id: string, amount: number, note: string) =>
+    (id: string, amount: number, note: string, idempotencyKey: string) =>
       submit(() =>
-        apiClient.post(`/goals/${id}/contributions`, {
-          amount,
-          note: note.trim() === '' ? undefined : note.trim(),
-        } satisfies ContractInput<'CreateContributionBody'>),
+        apiClient.post(
+          `/goals/${id}/contributions`,
+          {
+            amount,
+            note: note.trim() === '' ? undefined : note.trim(),
+          } satisfies ContractInput<'CreateContributionBody'>,
+          { headers: { 'idempotency-key': idempotencyKey } },
+        ),
       ),
     [submit],
   );

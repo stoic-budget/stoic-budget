@@ -5,7 +5,7 @@ export interface StoicGoalView {
   id: string;
   name: string;
   percent: number;
-  status: 'reached' | 'no_deadline' | 'on_track' | 'tight' | 'not_feasible';
+  status: 'reached' | 'no_deadline' | 'on_track' | 'tight' | 'not_feasible' | 'overdue';
   requiredPerMonth: number | null;
   pacePerMonth: number;
   monthsLate: number | null;

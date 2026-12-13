@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { IdempotencyService } from '../../common/services/idempotency.service';
 import { Goal, GoalContribution } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import { DataEntry } from '../../entities/data-entry.entity';
 import { GoalItem } from '../../entities/goal-item.entity';
+import { IdempotencyKey } from '../../entities/idempotency-key.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -34,6 +36,7 @@ import { GoalsService } from './goals.service';
       DataEntry,
       Workspace,
       Wallet,
+      IdempotencyKey,
     ]),
     CategoriesModule,
     ExchangeRatesModule,
@@ -51,6 +54,7 @@ import { GoalsService } from './goals.service';
     GoalTransactionLinkService,
     GoalProgressService,
     GoalContributionFollowSubscriber,
+    IdempotencyService,
   ],
   exports: [GoalsService, GoalFlowService, GoalItemsService, GoalPlanService, GoalCoversService],
 })

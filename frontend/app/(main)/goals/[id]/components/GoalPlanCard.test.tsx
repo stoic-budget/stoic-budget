@@ -67,6 +67,21 @@ describe('GoalPlanCard', () => {
     expect(screen.getByText('9 months until June 30, 2027')).toBeInTheDocument();
   });
 
+  // #1364: a goal past its date read "0 months until November 1, 2026 · On track".
+  it('says a goal past its date is past it', () => {
+    render(
+      <GoalPlanCard
+        plan={plan({ status: 'overdue', targetDate: '2026-11-01', monthsLeft: 0 })}
+        locale="en"
+        formatAmount={money}
+      />,
+    );
+
+    expect(screen.getByText('Past its date')).toBeInTheDocument();
+    expect(screen.getByText(/The date was/)).toBeInTheDocument();
+    expect(screen.queryByText(/until/)).not.toBeInTheDocument();
+  });
+
   it('says why the pace is empty for a goal younger than a complete month', () => {
     render(<GoalPlanCard plan={plan()} locale="en" formatAmount={money} />);
 

@@ -2,6 +2,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Patch,
   Post,
   Put,
@@ -22,6 +23,7 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
+import { IdempotencyService } from '../../common/services/idempotency.service';
 import { deletedResponse } from '../../common/utils/responses.util';
 import {
   CreateContributionBody,
@@ -66,6 +68,7 @@ export class GoalsController {
     private readonly goalItemsService: GoalItemsService,
     private readonly goalPlanService: GoalPlanService,
     private readonly goalCoversService: GoalCoversService,
+    private readonly idempotencyService: IdempotencyService,
   ) {}
 
   /**
@@ -281,6 +284,7 @@ export class GoalsController {
     return deletedResponse('Goal');
   }
 
+  /** Send `idempotency-key`: a second Save of the same form answers the first, not a second contribution. */
   @Post(':id/contributions')
   @WorkspaceAuth(Permission.GOAL_EDIT)
   @SchemaResponse(GoalDetail)
@@ -289,8 +293,13 @@ export class GoalsController {
     @SchemaBody(CreateContributionBody) contributionDto: CreateContributionBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.goalsService.addContribution(id, workspaceId, user.id, contributionDto);
+    const key = idempotencyKey ? `goal-contribution:${idempotencyKey}` : null;
+    const { data } = await this.idempotencyService.once(key, user.id, workspaceId, () =>
+      this.goalsService.addContribution(id, workspaceId, user.id, contributionDto),
+    );
+    return data;
   }
 
   @Delete(':id/contributions/:contributionId')

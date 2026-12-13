@@ -217,7 +217,9 @@ export class GoalPlanService {
         free: known(roundToScale(free)),
       },
       gap: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth - free)),
-      status: unrated ? 'unknown' : resolveStatus(remaining, requiredPerMonth, free),
+      status: unrated
+        ? 'unknown'
+        : resolveStatus(remaining, requiredPerMonth, free, goal.targetDate, today),
     };
   }
 
@@ -272,12 +274,18 @@ function resolveStatus(
   remaining: number,
   requiredPerMonth: number | null,
   free: number,
+  targetDate: string | null,
+  today: string,
 ): GoalPlanStatus {
   if (remaining === 0) {
     return 'reached';
   }
   if (requiredPerMonth === null) {
     return 'no_deadline';
+  }
+  // The date is behind us: no amount a month can still make it (#1364).
+  if (targetDate && targetDate < today) {
+    return 'overdue';
   }
   if (free <= 0 || requiredPerMonth > free) {
     return 'not_feasible';
