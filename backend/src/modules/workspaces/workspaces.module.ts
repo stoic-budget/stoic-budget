@@ -8,6 +8,7 @@ import { BalanceModule } from '../balance/balance.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { TaxModule } from '../tax/tax.module';
 import { DemoWorkspaceService } from './demo-workspace/demo-workspace.service';
+import { LastWorkspaceSubscriber } from './last-workspace.subscriber';
 import { WorkspaceBackgroundsController } from './workspace-backgrounds.controller';
 import { WorkspaceBackgroundsService } from './workspace-backgrounds.service';
 import { WorkspaceFilesRemovalSubscriber } from './workspace-files-removal.subscriber';
@@ -32,6 +33,7 @@ import { WorkspacesService } from './workspaces.service';
     WorkspaceMemberLocaleService,
     DemoWorkspaceService,
     WorkspaceFilesRemovalSubscriber,
+    LastWorkspaceSubscriber,
   ],
   // Backgrounds first: its literal `backgrounds/...` paths must not be read as a workspace id.
   controllers: [

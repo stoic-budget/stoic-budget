@@ -32,6 +32,7 @@ import {
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { AuditService } from '../audit/audit.service';
 import { CategoriesService } from '../categories/categories.service';
+import { authUserPayload } from './auth-user-payload';
 import type { AuthResponseDto, LoginResultDto } from './dto/auth-response.dto';
 import { jwtRefreshSecret, signRefreshToken } from './refresh-token';
 import { recordSecurityEvent } from './security-audit.util';
@@ -590,22 +591,7 @@ export class AuthService {
     );
 
     return {
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        workspaceId: user.workspaceId || null,
-        // The workspace open at the last switch: the client reopens it after
-        // login when the user still belongs to it, and the home one otherwise.
-        lastWorkspaceId: user.lastWorkspaceId ?? null,
-        locale: user.locale,
-        timeZone: user.timeZone ?? null,
-        themePreference: user.themePreference,
-        mapStylePreference: user.mapStylePreference ?? null,
-        avatarUrl: user.avatarUrl ?? null,
-        onboardingCompletedAt: user.onboardingCompletedAt?.toISOString() ?? null,
-      },
+      user: await authUserPayload(this.workspaceMemberRepository, user),
       access_token: accessToken,
       refresh_token: refreshToken,
     };
