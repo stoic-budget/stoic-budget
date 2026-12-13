@@ -83,7 +83,7 @@ describe('InvestmentsCard', () => {
 
   // Deleting and adding it again was the only way, and it lost the trades (#1373).
   it('corrects a holding in place, sending only what changed', () => {
-    const dialog = editHolding();
+    const dialog = editHolding({ symbol: null });
 
     expect(dialog.getByLabelText('Price (EUR)')).toHaveValue('120.5');
     fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '60' } });
@@ -92,24 +92,56 @@ describe('InvestmentsCard', () => {
     expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { price: 60 });
   });
 
-  it('sets a ticker without turning the fetched price into a typed one', () => {
+  it('sets a ticker and leaves the price to the quote source from then on', () => {
     const dialog = editHolding({ symbol: null });
 
     fireEvent.change(dialog.getByLabelText('Ticker'), { target: { value: 'ACMX' } });
     fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '12' } });
+    expect(dialog.getByLabelText('Price (EUR)')).toBeDisabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
     expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { symbol: 'ACMX', quantity: 12 });
   });
 
+  it('does not take a typed price for a holding with a ticker: the next refresh would undo it', () => {
+    const dialog = editHolding();
+
+    expect(dialog.getByLabelText('Price (EUR)')).toBeDisabled();
+    expect(dialog.getByText('With a ticker, the price comes from the quote source.')).toBeInTheDocument();
+  });
+
   it('leaves the quantity to the trades when the holding has them', () => {
-    const dialog = editHolding({ hasTrades: true });
+    const dialog = editHolding({ symbol: null, hasTrades: true });
 
     expect(dialog.getByLabelText('Quantity')).toBeDisabled();
     fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '130' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
     expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { price: 130 });
+  });
+
+  it('edits a holding of quantity 0, as the server takes it', () => {
+    const dialog = editHolding({ symbol: null, quantity: 0 });
+
+    fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '60' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(hookMock.updateHolding).toHaveBeenCalledWith('h1', { price: 60 });
+  });
+
+  it.each([
+    ['a ticker over 32 characters', 'Ticker', 'A'.repeat(33)],
+    ['a quantity it cannot read', 'Quantity', 'abc'],
+    ['an empty price', 'Price (EUR)', ''],
+  ])('saves nothing with %s', (_case, label, value) => {
+    const dialog = editHolding({ symbol: null });
+
+    // Another field changed, so only the one under test can keep Save off.
+    fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '11' } });
+    fireEvent.change(dialog.getByLabelText('Price (EUR)'), { target: { value: '60' } });
+    fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   // A holding goes with its trades, an account with its holdings: one stray tap must not do it (#1374).

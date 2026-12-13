@@ -9,12 +9,14 @@ import { readTypedNumber, readTypedPrice } from '@/app/lib/typed-price';
 import type { HoldingInput, InvestmentHolding } from '../hooks/useInvestments';
 
 const LABEL_ON_TOP = { inputLabel: { shrink: true } } as const;
+/** The longest ticker the server takes. */
+const MAX_SYMBOL = 32;
 const DECIMAL_INPUT = { ...LABEL_ON_TOP, htmlInput: { inputMode: 'decimal' as const } };
 
 /**
  * A holding's ticker, quantity and price, corrected in place: deleting and
  * adding it again would lose its trades (#1373). Only what was changed is
- * sent, so a new ticker does not turn a fetched price into a typed one.
+ * sent; a holding with a ticker takes its price from the quote source.
  */
 export function EditHoldingDialog({
   holding,
@@ -35,16 +37,24 @@ export function EditHoldingDialog({
   const quantityValue = readTypedNumber(quantity);
   const priceValue = readTypedPrice(price);
 
-  const input: HoldingInput = {};
-  if (symbol.trim() !== (holding.symbol ?? '')) input.symbol = symbol.trim() || null;
+  const ticker = symbol.trim();
+  // A ticker's price is the quote source's: a typed one would be replaced by the next refresh.
+  const priceFromTicker = ticker !== '';
+  const symbolInvalid = ticker.length > MAX_SYMBOL;
   // Trades say how much is held; the server refuses a typed quantity next to them.
+  const quantityInvalid = !holding.hasTrades && (quantityValue == null || quantityValue < 0);
+  const priceInvalid = !priceFromTicker && priceValue == null;
+
+  const input: HoldingInput = {};
+  if (ticker !== (holding.symbol ?? '')) input.symbol = ticker || null;
   if (!holding.hasTrades && quantityValue != null && quantityValue !== holding.quantity) {
     input.quantity = quantityValue;
   }
-  if (priceValue != null && priceValue !== holding.price) input.price = priceValue;
-  const quantityInvalid = !(holding.hasTrades || (quantityValue ?? 0) > 0);
+  if (!priceFromTicker && priceValue != null && priceValue !== holding.price) {
+    input.price = priceValue;
+  }
   const canSave =
-    Object.keys(input).length > 0 && !quantityInvalid && priceValue !== null && !saving;
+    Object.keys(input).length > 0 && !(symbolInvalid || quantityInvalid || priceInvalid || saving);
 
   return (
     <ModalShell
@@ -70,6 +80,7 @@ export function EditHoldingDialog({
           size="small"
           label={t.symbol.value}
           value={symbol}
+          error={symbolInvalid}
           onChange={event => setSymbol(event.target.value)}
           slotProps={LABEL_ON_TOP}
           sx={{ gridColumn: '1 / -1' }}
@@ -87,10 +98,16 @@ export function EditHoldingDialog({
           size="small"
           label={`${t.price.value} (${holding.priceCurrency})`}
           value={price}
-          error={priceValue === null}
+          disabled={priceFromTicker}
+          error={priceInvalid}
           onChange={event => setPrice(event.target.value)}
           slotProps={DECIMAL_INPUT}
         />
+        {priceFromTicker && (
+          <Box sx={{ gridColumn: '1 / -1', color: 'text.secondary', typography: 'body2' }}>
+            {t.priceFromTicker}
+          </Box>
+        )}
         {holding.hasTrades && (
           <Box sx={{ gridColumn: '1 / -1', color: 'text.secondary', typography: 'body2' }}>
             {trades.fromTradesHint}
