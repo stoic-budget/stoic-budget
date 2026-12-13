@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { ScrollRegion } from '@/app/components/ui/scroll-region';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { type AgeingReport, invoicesApi } from '@/app/lib/invoices-api';
@@ -57,7 +58,7 @@ export function InvoiceAgeingPanel(): React.JSX.Element | null {
         {t.detail.ageingTitle}
       </div>
 
-      <div className="seneca-payable-list__table-wrap">
+      <ScrollRegion className="seneca-payable-list__table-wrap" label={t.detail.ageingTitle.value}>
         <table className="seneca-payable-list__table">
           <thead className="seneca-payable-list__thead">
             <tr>
@@ -129,7 +130,7 @@ export function InvoiceAgeingPanel(): React.JSX.Element | null {
             <AgeingRowsSkeleton />
           )}
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }

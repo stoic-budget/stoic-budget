@@ -10,6 +10,21 @@ import { checkContract } from '@/app/lib/query-fn-schema';
 
 type ConfirmLabels = { done: string; failed: string };
 
+type Text = { value: string };
+
+/** "1 row still needs a category", in the reader's plural form. */
+export function uncategorizedRows(
+  locale: string,
+  count: number,
+  texts: Record<string, Text>,
+): string {
+  return plural(locale, count, {
+    one: texts.confirmAllUncategorizedOne.value,
+    few: texts.confirmAllUncategorizedFew.value,
+    many: texts.confirmAllUncategorizedMany.value,
+  });
+}
+
 /**
  * Confirms every categorised row of the statement in one go (Review would ask
  * row by row). Rows without a category stay unconfirmed and are reported.
@@ -34,13 +49,7 @@ export function useConfirmStatement(
       );
       toast.success(labels.done.replace('{count}', String(approved)));
       if (uncategorized > 0) {
-        toast.error(
-          plural(locale, uncategorized, {
-            one: texts.confirmAllUncategorizedOne.value,
-            few: texts.confirmAllUncategorizedFew.value,
-            many: texts.confirmAllUncategorizedMany.value,
-          }),
-        );
+        toast.error(uncategorizedRows(locale, uncategorized, texts));
       }
       // Confirmed rows start counting in every figure.
       invalidateFinancialData();

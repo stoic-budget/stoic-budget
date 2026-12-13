@@ -3915,7 +3915,7 @@
     flex-wrap: wrap;
     row-gap: 2px;
     font-size: 12px;
-    color: $seneca-color-ink-400;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-400-dk;

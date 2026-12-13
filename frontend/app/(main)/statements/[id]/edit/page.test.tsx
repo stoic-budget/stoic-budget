@@ -119,9 +119,6 @@ vi.mock('@/app/i18n', () => {
       alertStatementCategoryDisabled: token(
         'Selected statement category is disabled. Choose an active category.',
       ),
-      alertTransactionsCategoryMissing: token(
-        '{count} transactions require a category. Assign categories for all rows.',
-      ),
       alertParsingErrors: token(
         '{count} parsing errors found. Review parsing details and statement data.',
       ),
@@ -538,7 +535,7 @@ describe('EditStatementPage locale', () => {
     const primary = tokenColor('--link');
     const muted = tokenColor('--text-muted');
     expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe(primary);
-    expect(summaryLine?.textContent).toContain('1 transactions · KZT');
+    expect(summaryLine?.textContent).toContain('transactions: 1 · KZT');
     expect(getComputedStyle(summaryLine as HTMLElement).color).toBe(muted);
   });
 

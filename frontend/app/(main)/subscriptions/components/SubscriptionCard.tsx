@@ -122,8 +122,8 @@ export function SubscriptionCard({
             </Box>
             <Typography
               variant="h6"
-              color="primary"
               sx={{
+                color: 'var(--link)',
                 fontWeight: 500,
               }}
             >

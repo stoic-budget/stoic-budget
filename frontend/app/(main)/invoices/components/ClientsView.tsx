@@ -8,6 +8,7 @@ import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { PeopleLineIcon } from '@/app/components/ui/empty-state-icons';
+import { ScrollRegion } from '@/app/components/ui/scroll-region';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -123,7 +124,7 @@ export function ClientsView(): React.JSX.Element {
         />
       ) : (
         <div className="seneca-payable-list">
-          <div className="seneca-payable-list__table-wrap">
+          <ScrollRegion className="seneca-payable-list__table-wrap" label={t.clients.name.value}>
             <table className="seneca-payable-list__table">
               <thead className="seneca-payable-list__thead">
                 <tr>
@@ -173,7 +174,7 @@ export function ClientsView(): React.JSX.Element {
                 </tbody>
               )}
             </table>
-          </div>
+          </ScrollRegion>
         </div>
       )}
 

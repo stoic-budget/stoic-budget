@@ -29,7 +29,7 @@ export function AgeingTable({
 }) {
   const t = useIntlayer('reconcilePage');
   return (
-    <Box sx={{ overflowX: 'auto' }}>
+    <Box role="group" aria-label={t.ageing.value} tabIndex={0} sx={{ overflowX: 'auto' }}>
       <Box
         component="table"
         sx={{
