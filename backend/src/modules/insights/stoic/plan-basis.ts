@@ -1,6 +1,10 @@
 import { StoicClass } from '../../../entities/category.entity';
 import { InsightType } from '../../../entities/insight.entity';
-import type { StoicMonth, StoicTotals } from '../../budgets/stoic/stoic-ledger.service';
+import type {
+  StoicCategory,
+  StoicMonth,
+  StoicTotals,
+} from '../../budgets/stoic/stoic-ledger.service';
 import { isUncategorizedName } from '../../categories/uncategorized-category';
 import type { StoicSignal } from './stoic-signals';
 
@@ -23,22 +27,50 @@ export const money = (value: number) => Math.round(value);
 export const classGap = (month: StoicMonth, stoicClass: StoicClass) =>
   share(month.actual, stoicClass) - share(month.intended, stoicClass);
 
-/**
- * The month without the spending that has no limit. A plan is only what has a limit, so rent
- * nobody budgeted is not money spent past it.
- */
-export function budgetedSpending(
+/** A budget on a category watches its subcategories too, as the Budgets page counts them. */
+function watched(month: StoicMonth, categories: StoicCategory[]) {
+  const parentOf = new Map(categories.map(category => [category.id, category.parentId]));
+  return (categoryId: string) => {
+    const seen = new Set<string>();
+    for (let id: string | null | undefined = categoryId; id && !seen.has(id); ) {
+      if (id in month.limitByCategory) {
+        return true;
+      }
+      seen.add(id);
+      id = parentOf.get(id);
+    }
+    return false;
+  };
+}
+
+/** The month without the unbudgeted spending of the classes `keep` does not name. */
+function onlyWatched(
   month: StoicMonth,
-  classOf: Map<string, StoicClass | null>,
+  categories: StoicCategory[],
+  keep: StoicClass[],
 ): StoicMonth {
+  const classOf = new Map(categories.map(category => [category.id, category.stoicClass]));
+  const isWatched = watched(month, categories);
   const actual = { ...month.actual };
   for (const [categoryId, amount] of Object.entries(month.spentByCategory)) {
-    if (!(categoryId in month.limitByCategory)) {
-      actual[classOf.get(categoryId) ?? 'unclassified'] -= amount;
+    const stoicClass = classOf.get(categoryId);
+    if (!(isWatched(categoryId) || (stoicClass && keep.includes(stoicClass)))) {
+      actual[stoicClass ?? 'unclassified'] -= amount;
     }
   }
   return { ...month, actual };
 }
+
+/** What can be held against the plan's total: only money a limit watches. */
+export const budgetedSpending = (month: StoicMonth, categories: StoicCategory[]) =>
+  onlyWatched(month, categories, []);
+
+/**
+ * What the classes are judged on. Rent nobody budgeted must not crowd out the other shares, but
+ * leisure and virtue are what the person did, with a limit or without.
+ */
+export const judgedSpending = (month: StoicMonth, categories: StoicCategory[]) =>
+  onlyWatched(month, categories, [StoicClass.LEISURE, StoicClass.VIRTUE]);
 
 /** Necessities or work taking a bigger share than the plan gave them. */
 export function classGapSignals(reference: StoicMonth): StoicSignal[] {
@@ -51,6 +83,8 @@ export function classGapSignals(reference: StoicMonth): StoicSignal[] {
     // which unbudgeted_share already names.
     if (
       reference.intended[stoicClass] > 0 &&
+      // A larger share is no overrun while the class stays within its own money.
+      reference.actual[stoicClass] > reference.intended[stoicClass] &&
       classGap(reference, stoicClass) >= INTENT_GAP_POINTS
     ) {
       signals.push({
@@ -74,9 +108,11 @@ export function unbudgetedSignal(
   reference: StoicMonth,
   spent: number,
   nameOf: Map<string, string>,
+  categories: StoicCategory[],
 ): StoicSignal[] {
+  const isWatched = watched(reference, categories);
   const outside = Object.entries(reference.spentByCategory)
-    .filter(([categoryId]) => !(categoryId in reference.limitByCategory))
+    .filter(([categoryId]) => !isWatched(categoryId))
     .sort((a, b) => b[1] - a[1]);
   const unbudgeted = outside.reduce((sum, [, amount]) => sum + amount, 0);
   // The card opens the form for the largest of it, the one a limit would help most.
@@ -94,4 +130,22 @@ export function unbudgetedSignal(
   }
 
   return [];
+}
+
+export function leisureCategories(month: StoicMonth, classOf: Map<string, StoicClass | null>) {
+  return Object.entries(month.spentByCategory)
+    .filter(([categoryId, amount]) => amount > 0 && classOf.get(categoryId) === StoicClass.LEISURE)
+    .sort((a, b) => b[1] - a[1]);
+}
+
+/** How many months, newest first, pass `test` without a break. */
+export function streakWhere(months: StoicMonth[], test: (month: StoicMonth) => boolean) {
+  let count = 0;
+  for (const month of months) {
+    if (!test(month)) {
+      break;
+    }
+    count += 1;
+  }
+  return count;
 }

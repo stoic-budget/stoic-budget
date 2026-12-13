@@ -21,6 +21,8 @@ export interface ImportSuggestion {
 /** Below this the sheet is offered as a plain table, above it as an entity import. */
 const TABLE_THRESHOLD = 0.35;
 
+const PAYEE_DESCRIPTIONS = ['description', 'details', 'описание', 'назначение'];
+
 type ColumnProfile = {
   index: number;
   header: string;
@@ -40,7 +42,8 @@ const profileColumns = (headers: string[], samples: string[][]): ColumnProfile[]
         continue;
       }
       filled += 1;
-      if (parseImportDate(cell)) {
+      // A short whole number ("-40") is money, though the date reader accepts it.
+      if (!/^[-+]?\d{1,4}$/.test(cell) && parseImportDate(cell)) {
         dates += 1;
       } else if (parseImportNumber(cell).value !== null) {
         numeric += 1;
@@ -90,7 +93,11 @@ export class ImportSuggestService {
       usedFields.add(candidate.key);
     }
     // A bank export often names the payee only in its description column.
-    const described = [...columns].find(([, key]) => key === 'purpose');
+    // Only a description: an id, a card type or a note is no payee.
+    const described = [...columns].find(
+      ([index, key]) =>
+        key === 'purpose' && headerMatchScore(profiles[index].header, PAYEE_DESCRIPTIONS) > 0,
+    );
     if (kind === 'transactions' && !usedFields.has('merchant') && described) {
       columns.set(described[0], 'merchant');
       usedFields.delete('purpose');

@@ -1,6 +1,10 @@
 import { StoicClass } from '../../../entities/category.entity';
 import { InsightType } from '../../../entities/insight.entity';
-import type { StoicBalance, StoicMonth } from '../../budgets/stoic/stoic-ledger.service';
+import type {
+  StoicBalance,
+  StoicCategory,
+  StoicMonth,
+} from '../../budgets/stoic/stoic-ledger.service';
 import { isUncategorizedName } from '../../categories/uncategorized-category';
 import type { RuleHealth } from '../../classification/services/rule-health.service';
 import type { StoicMessageKey } from '../stoic-texts/types';
@@ -15,9 +19,12 @@ import {
   classGap,
   classGapSignals,
   INTENT_GAP_POINTS,
+  judgedSpending,
+  leisureCategories,
   money,
   pct,
   share,
+  streakWhere,
   sumTotals,
   unbudgetedSignal,
 } from './plan-basis';
@@ -124,7 +131,8 @@ const daysIn = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1,
 export function collectSignals(context: StoicContext): StoicSignal[] {
   const { now, balance } = context;
   const judgesPreviousMonth = now.getDate() < JUDGE_CURRENT_FROM_DAY;
-  const history = balance.months.slice(judgesPreviousMonth ? 1 : 0);
+  const months = balance.months.slice(judgesPreviousMonth ? 1 : 0);
+  const history = months.map(month => judgedSpending(month, balance.categories));
   const reference = history[0];
   const classOf = new Map(balance.categories.map(category => [category.id, category.stoicClass]));
   const nameOf = new Map(balance.categories.map(category => [category.id, category.name]));
@@ -132,7 +140,7 @@ export function collectSignals(context: StoicContext): StoicSignal[] {
   return [
     ...unclassified(balance),
     ...(reference && judgeable(reference)
-      ? planSignals(reference, history, nameOf, budgetedSpending(reference, classOf))
+      ? planSignals(months[0], history, nameOf, balance.categories)
       : []),
     ...(reference && judgeable(reference) ? planPraise(reference, history, now) : []),
     ...paceSignals(balance.months[0], now, nameOf),
@@ -170,16 +178,16 @@ function unclassified(balance: StoicBalance): StoicSignal[] {
 }
 
 function planSignals(
-  reference: StoicMonth,
+  recorded: StoicMonth,
   history: StoicMonth[],
   nameOf: Map<string, string>,
-  /** The same month with only the spending a budget watches: like against like. */
-  onBudget: StoicMonth,
+  categories: StoicCategory[],
 ): StoicSignal[] {
+  const reference = history[0];
   const signals: StoicSignal[] = [];
   const judged = history.filter(judgeable);
   const planned = sumTotals(reference.intended);
-  const spent = sumTotals(onBudget.actual);
+  const spent = sumTotals(budgetedSpending(recorded, categories).actual);
   const shares = (stoicClass: StoicClass) => ({
     planned: pct(share(reference.intended, stoicClass)),
     actual: pct(share(reference.actual, stoicClass)),
@@ -250,7 +258,7 @@ function planSignals(
     });
   }
 
-  signals.push(...classGapSignals(onBudget));
+  signals.push(...classGapSignals(reference));
 
   // A category that broke its limit once is a bad month; one that breaks it
   // month after month is a desire the limit was never going to hold.
@@ -277,14 +285,8 @@ function planSignals(
     });
   }
 
-  signals.push(...unbudgetedSignal(reference, sumTotals(reference.actual), nameOf));
+  signals.push(...unbudgetedSignal(recorded, sumTotals(recorded.actual), nameOf, categories));
   return signals;
-}
-
-function leisureCategories(month: StoicMonth, classOf: Map<string, StoicClass | null>) {
-  return Object.entries(month.spentByCategory)
-    .filter(([categoryId, amount]) => amount > 0 && classOf.get(categoryId) === StoicClass.LEISURE)
-    .sort((a, b) => b[1] - a[1]);
 }
 
 /** Praise that the plan can vouch for; the analyzer shows one at most. */
@@ -419,17 +421,6 @@ function unusedBudgets(months: StoicMonth[], nameOf: Map<string, string>): Stoic
         },
       ]
     : [];
-}
-
-function streakWhere(months: StoicMonth[], test: (month: StoicMonth) => boolean) {
-  let count = 0;
-  for (const month of months) {
-    if (!test(month)) {
-      break;
-    }
-    count += 1;
-  }
-  return count;
 }
 
 /** Necessities over the last three finished months: creeping up, or holding steady. */

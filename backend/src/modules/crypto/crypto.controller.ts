@@ -77,10 +77,11 @@ export class CryptoController {
     if (icon.status === 'missing') {
       throw new NotFoundException(appError('CRYPTO_ICON_NOT_FOUND'));
     }
-    // A rate limit is no server error to the page: the same fallback, asked again next time.
+    // A rate limit is no failed request to the page: an empty picture, asked again next time.
     if (icon.status === 'unavailable') {
       res.setHeader('Cache-Control', 'no-store');
-      throw new NotFoundException(appError('CRYPTO_ICONS_UNAVAILABLE'));
+      res.status(204).end();
+      return;
     }
 
     res.setHeader('Content-Type', icon.contentType);

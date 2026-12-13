@@ -18,7 +18,8 @@ export default function UsersLayout({ children }: { children: React.ReactNode })
   if (loading) {
     return null;
   }
-  if (user?.role === 'admin') {
+  // The API also lets in whoever was given the permission by hand.
+  if (user?.role === 'admin' || user?.permissions?.includes('user.view_all')) {
     return children;
   }
   return (
