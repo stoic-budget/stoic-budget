@@ -366,7 +366,7 @@ describe("CustomTablesService.convertToStatement", () => {
 			skippedRows: 2,
 			warnings: [
 				expect.stringContaining("row 2"),
-				"row 3 skipped: amount -17.4 is not positive; every row is sent as an expense, enter it without a minus",
+				"row 3 skipped: amount -17.4 is negative; every row is sent as an expense, enter it without a minus",
 			],
 		});
 		expect(statementRepository.save).toHaveBeenCalledWith(

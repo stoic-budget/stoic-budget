@@ -135,7 +135,12 @@ export function amountSkipReason(value: unknown): string {
   if (normalized === null) {
     return 'invalid amount';
   }
-  return `amount ${normalized} is not positive; every row is sent as an expense, enter it without a minus`;
+  // Judge the amount as it would be booked: 0.004 rounds to 0, not to a negative.
+  const rounded = roundToScale(normalized);
+  if (rounded === 0) {
+    return 'amount is 0; rows of 0 are not sent';
+  }
+  return `amount ${rounded} is negative; every row is sent as an expense, enter it without a minus`;
 }
 
 export function toDateOnly(value: Date): string {
