@@ -47,13 +47,15 @@ export function useRowFixes(statementId: string, reload: () => Promise<void>, fa
         } satisfies ContractInput<'AddStatementRowBody'>);
         await checkContract('StatementRecheck', response.data, url);
       }
-      // The row counts in Review, the lists and the dashboard at once, not in 30 s (#1384).
-      invalidateFinancialData();
       await reload();
       return true;
     } catch {
       toast.error(failed);
       return false;
+    } finally {
+      // The row counts in Review, the lists and the dashboard at once, not in 30 s (#1384),
+      // also when the edit saved and only the recheck after it failed.
+      invalidateFinancialData();
     }
   };
 

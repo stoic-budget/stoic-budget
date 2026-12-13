@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '@/app/lib/api';
 import { checkContract } from '@/app/lib/query-fn-schema';
+import { isDraftRowId } from '../helpers/draftRowHelpers';
 import { isAbortError } from '../utils/pasteUtils';
 import { toGridRow } from '../utils/tableHelpers';
 import type { CustomTableGridRow } from '../utils/types';
@@ -171,7 +172,7 @@ export function useTableGrid({
         }
         const next = page.items.map(toGridRow);
         applyFetchedRows(next, shouldReset);
-        const length = dedupeRows(shouldReset ? next : [...rowsRef.current, ...next]).length;
+        const length = savedCount(dedupeRows(shouldReset ? next : [...rowsRef.current, ...next]));
         setLoaded({ total: page.meta.total, length });
         setHasMore(next.length >= 50);
       })()
@@ -201,6 +202,7 @@ export function useTableGrid({
     if (shownTableRef.current !== tableId) {
       shownTableRef.current = tableId;
       setRows([]);
+      setLoaded(null);
     }
     setLoadingRows(true);
     const timer = window.setTimeout(() => {
@@ -216,6 +218,11 @@ export function useTableGrid({
     };
   }, []);
 
-  const total = loaded === null ? null : Math.max(0, loaded.total + rows.length - loaded.length);
+  // The server's total plus the saved rows added or removed here since; a draft not saved yet is not counted.
+  const total =
+    loaded === null ? null : Math.max(0, loaded.total + savedCount(rows) - loaded.length);
   return { rows, setRows, loadingRows, hasMore, total, loadRows };
 }
+
+const savedCount = (rows: CustomTableGridRow[]): number =>
+  rows.filter(row => !isDraftRowId(row.id)).length;

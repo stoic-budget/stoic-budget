@@ -45,6 +45,35 @@ describe('useTableGrid', () => {
     expect(result.current.total).toBe(3);
   });
 
+  // A draft from "Add row" is not on the server yet: not counted, and "load more" must not lose it.
+  it('counts a new row once it is saved, across loading more rows', async () => {
+    const row = (n: number) => ({ id: `r${n}`, rowNumber: n, data: {}, sourceKey: null });
+    get.mockResolvedValueOnce({ data: { items: [row(1), row(2)], meta: { total: 3 } } });
+    const { result } = renderHook(() => useTableGrid(params));
+    await waitFor(() => expect(result.current.total).toBe(3));
+
+    act(() => result.current.setRows(rows => [...rows, { ...row(9), id: 'temp-1' }]));
+    expect(result.current.total).toBe(3);
+
+    get.mockResolvedValueOnce({ data: { items: [row(3)], meta: { total: 3 } } });
+    await act(async () => result.current.loadRows());
+    expect(result.current.total).toBe(3);
+
+    act(() => result.current.setRows(rows => rows.map(r => (r.id === 'temp-1' ? row(4) : r))));
+    expect(result.current.total).toBe(4);
+  });
+
+  it('forgets the last table\'s count when another one opens', async () => {
+    get.mockResolvedValueOnce({ data: { items: [], meta: { total: 120 } } });
+    const { result, rerender } = renderHook(props => useTableGrid(props), { initialProps: params });
+    await waitFor(() => expect(result.current.total).toBe(120));
+
+    get.mockImplementation(() => new Promise(() => undefined));
+    rerender({ ...params, tableId: 't2' });
+
+    expect(result.current.total).toBeNull();
+  });
+
   it('settles instead of re-rendering forever', async () => {
     let renders = 0;
     renderHook(() => {
