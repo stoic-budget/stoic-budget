@@ -65,6 +65,7 @@ describe('OidcCompletion', () => {
       .mockResolvedValueOnce(apiResponse({ user }));
     await render();
     const input = container.querySelector('#oidcTwoFactorCode') as HTMLInputElement;
+    expect(container.querySelector('form')?.getAttribute('method')).toBe('post');
     expect(input).not.toBeNull();
     expect(completeSignIn).not.toHaveBeenCalled();
 

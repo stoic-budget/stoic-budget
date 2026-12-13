@@ -65,6 +65,8 @@ describe('ResetPasswordPage passkeys', () => {
     expect(screen.getByText(/This device only/)).toBeInTheDocument();
     expect(apiPost).toHaveBeenCalledWith('/auth/reset-password/passkeys', { token: TOKEN });
     expect(screen.getByLabelText('Also remove these passkeys')).not.toBeChecked();
+    // A send before hydration must not put the new password in the URL.
+    expect(document.querySelector('form')?.getAttribute('method')).toBe('post');
   });
 
   it('keeps every passkey when the box stays unticked', async () => {

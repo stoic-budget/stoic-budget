@@ -116,6 +116,7 @@ function ResetPasswordContent(): React.JSX.Element {
       ) : (
         <Box
           component="form"
+          method="post"
           onSubmit={handleSubmit}
           className="seneca-auth-form"
           sx={{ width: '100%' }}

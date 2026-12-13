@@ -86,6 +86,7 @@ describe('RegisterPage validation', () => {
       await Promise.resolve();
     });
 
+    expect(container.querySelector('form')?.getAttribute('method')).toBe('post');
     const nameInput = container.querySelector('input[name="name"]') as HTMLInputElement | null;
     const emailInput = container.querySelector('input[name="email"]') as HTMLInputElement | null;
     const passwordInput = container.querySelector(

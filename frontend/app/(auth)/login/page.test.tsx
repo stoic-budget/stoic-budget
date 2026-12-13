@@ -114,6 +114,15 @@ describe('LoginPage locale persistence', () => {
     container.remove();
   });
 
+  it('posts the form, so a send before hydration keeps the password out of the URL', async () => {
+    await act(async () => {
+      root.render(<LoginPage />);
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('form')?.getAttribute('method')).toBe('post');
+  });
+
   it('keeps the explicitly selected English locale after a successful login', async () => {
     apiPost.mockResolvedValue({
       data: {
