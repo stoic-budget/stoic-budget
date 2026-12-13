@@ -16,9 +16,7 @@ import {
 } from './goal-signals';
 import {
   budgetedSpending,
-  classGap,
   classGapSignals,
-  INTENT_GAP_POINTS,
   judgedSpending,
   leisureCategories,
   leisureOverPlan,
