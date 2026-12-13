@@ -267,7 +267,9 @@ export function SubscriptionFormDrawer({
               variant="contained"
               sx={{ flex: 1 }}
               onClick={onSave}
-              disabled={saving || !canSave}
+              // A double click's second half can land on the closing drawer after a
+              // fast save, with the form still filled (#1369).
+              disabled={saving || !canSave || !open}
             >
               {saving ? t.saving : t.save}
             </Button>

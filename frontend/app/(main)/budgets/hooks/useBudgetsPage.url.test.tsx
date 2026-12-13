@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { renderHookWithQuery } from '@/app/test/query-wrapper';
-import { waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import apiClient from '@/app/lib/api';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { dayKeyIn } from '../helpers/left-per-day';
 import { useBudgetsPage } from './useBudgetsPage';
@@ -84,5 +85,25 @@ describe('useBudgetsPage URL handoffs', () => {
       params: { date: '2025-02-28' },
     });
     expect(result.current.isCurrentPeriod).toBe(false);
+  });
+});
+
+// #1369: a double click on Save sent two POSTs, the second answered 409.
+describe('useBudgetsPage save', () => {
+  it('sends one request for a second Save while the first is on its way', async () => {
+    navigation.params = new URLSearchParams();
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(apiClient.post).mockImplementation(
+      () => new Promise(resolve => (answer = resolve)) as never,
+    );
+    const { result } = renderHookWithQuery(() => useBudgetsPage());
+
+    act(() => {
+      void result.current.handleSave();
+      void result.current.handleSave();
+    });
+    await act(async () => answer({ data: {} }));
+
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 });
