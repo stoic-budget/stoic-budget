@@ -48,7 +48,7 @@ function monthKey(displayMonth: Date): string {
 }
 
 function monthRangeHref(displayMonth: Date): string {
-  return `/statements/submit?month=${monthKey(displayMonth)}`;
+  return `/statements/transactions?month=${monthKey(displayMonth)}`;
 }
 
 function signed(value: number, formatAmount: (value: number) => string): string {
