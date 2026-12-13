@@ -35,13 +35,15 @@ function ResetPasswordContent(): React.JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
   const { passkeys, deadLinkError } = useResetPasskeys(token);
   const [removePasskeys, setRemovePasskeys] = useState(false);
+  // A link with no token or a refused one opens nothing: say which, without the form.
+  const unusable = token
+    ? deadLinkError && getApiErrorMessage(deadLinkError, t.genericError.value)
+    : t.missingToken.value;
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
 
     if (!token) {
-      setErrorField(null);
-      setError(t.missingToken.value);
       return;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -106,11 +108,11 @@ function ResetPasswordContent(): React.JSX.Element {
       <Typography component="h1" className="seneca-auth-title seneca-auth-title--with-lead">
         {t.title}
       </Typography>
-      {deadLinkError ? null : <p className="seneca-auth-lead">{t.subtitle}</p>}
+      {unusable ? null : <p className="seneca-auth-lead">{t.subtitle}</p>}
 
-      {deadLinkError ? (
+      {unusable ? (
         <p role="alert" className="seneca-auth-error">
-          {getApiErrorMessage(deadLinkError, t.genericError.value)}
+          {unusable}
         </p>
       ) : done ? (
         <p role="status" className="seneca-auth-notice">

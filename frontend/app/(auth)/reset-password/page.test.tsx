@@ -8,9 +8,10 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 const apiPost = vi.hoisted(() => vi.fn());
 const TOKEN = 'a'.repeat(64);
 
+const link = vi.hoisted(() => ({ token: '' as string | null }));
 vi.mock('@/app/lib/api', () => ({ __esModule: true, default: { post: apiPost } }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? TOKEN : null) }),
+  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? link.token : null) }),
 }));
 vi.mock('@/app/components/AuthLanguageSwitcher', () => ({
   AuthLanguageSwitcher: () => null,
@@ -53,7 +54,10 @@ const resetBody = () =>
   apiPost.mock.calls.find(([url]) => url === '/auth/reset-password')?.[1] as Record<string, unknown>;
 
 describe('ResetPasswordPage passkeys', () => {
-  beforeEach(() => apiPost.mockReset());
+  beforeEach(() => {
+    apiPost.mockReset();
+    link.token = TOKEN;
+  });
 
   it("lists the link's passkeys with the token, removal unticked", async () => {
     answer([laptop, key]);
@@ -110,6 +114,14 @@ describe('ResetPasswordPage passkeys', () => {
     fillPassword();
     submit();
     await waitFor(() => expect(resetBody()).toEqual({ token: TOKEN, newPassword: 'Fresh-Pass-2026' }));
+  });
+
+  it('offers no form for a link without a token', () => {
+    link.token = null;
+    const { container } = renderWithQuery(<ResetPasswordPage />);
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(container.querySelector('form')).toBeNull();
   });
 
   it('says the link is dead instead of offering the form', async () => {
