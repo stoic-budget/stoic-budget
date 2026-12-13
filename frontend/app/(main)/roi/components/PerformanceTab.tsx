@@ -17,6 +17,8 @@ import {
   excludesCrypto,
   formatSignedPercent,
   hasNothingToShow,
+  nothingCounted,
+  onlyCrypto,
   rangeLabel,
 } from '../returns-display';
 import { ReturnsFlags } from './ReturnsFlags';
@@ -43,17 +45,19 @@ export function PerformanceTab({ range, onRangeChange }: PerformanceTabProps) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <TextTabs<ReturnsRange>
-          value={range}
-          onChange={onRangeChange}
-          options={RETURNS_RANGES.map(option => ({
-            value: option,
-            label: rangeLabel(option, t.rangeAll.value),
-          }))}
-          ariaLabel={t.rangeLabel.value}
-        />
-      </Box>
+      {!(data && onlyCrypto(data)) && (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <TextTabs<ReturnsRange>
+            value={range}
+            onChange={onRangeChange}
+            options={RETURNS_RANGES.map(option => ({
+              value: option,
+              label: rangeLabel(option, t.rangeAll.value),
+            }))}
+            ariaLabel={t.rangeLabel.value}
+          />
+        </Box>
+      )}
 
       {isError && <Alert severity="error">{t.loadError}</Alert>}
       {isPending && <PerformanceSkeleton />}
@@ -100,17 +104,42 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         ? t.cryptoName.value
         : source.name;
 
+  const openHoldings = (
+    <Button component={Link} href="/holdings" variant="outlined" size="small">
+      {t.openHoldings}
+    </Button>
+  );
+
   if (hasNothingToShow(data)) {
-    return (
-      <EmptyState
-        illustration="net-worth"
-        description={t.empty}
-        action={
-          <Button component={Link} href="/holdings" variant="outlined" size="small">
-            {t.openHoldings}
-          </Button>
-        }
+    return <EmptyState illustration="net-worth" description={t.empty} action={openHoldings} />;
+  }
+
+  const breakdown = (
+    <>
+      <ReturnsFlags
+        flags={data.flags}
+        missing={data.missing}
+        sources={data.sources}
+        sourceName={sourceName}
       />
+
+      <DashboardCard title={t.sourcesTitle}>
+        <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />
+      </DashboardCard>
+    </>
+  );
+
+  if (nothingCounted(data)) {
+    return (
+      <>
+        <EmptyState
+          compact
+          illustration="net-worth"
+          description={t.nothingCounted}
+          action={openHoldings}
+        />
+        {breakdown}
+      </>
     );
   }
 
@@ -172,16 +201,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         </div>
       </DashboardCard>
 
-      <ReturnsFlags
-        flags={data.flags}
-        missing={data.missing}
-        sources={data.sources}
-        sourceName={sourceName}
-      />
-
-      <DashboardCard title={t.sourcesTitle}>
-        <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />
-      </DashboardCard>
+      {breakdown}
     </>
   );
 }

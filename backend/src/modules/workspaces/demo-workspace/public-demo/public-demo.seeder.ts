@@ -8,6 +8,8 @@ import { BusinessProfileService } from '../../../business-profile/business-profi
 import { CryptoImportService } from '../../../crypto/crypto-import.service';
 import { CryptoPriceService } from '../../../crypto/crypto-price.service';
 import { InsightsService } from '../../../insights/insights.service';
+import { InvestmentTradesService } from '../../../investments/investment-trades.service';
+import { InvestmentsService } from '../../../investments/investments.service';
 import { ClientsService } from '../../../invoices/clients.service';
 import { InvoicesService } from '../../../invoices/invoices.service';
 import { PayablesService } from '../../../payables/payables.service';
@@ -15,6 +17,7 @@ import { ReceiptsService } from '../../../receipts/receipts.service';
 import { TransactionTaxSubscriber } from '../../../tax/transaction-tax.subscriber';
 import { CURRENT_DISCLAIMER_VERSION } from '../../../users/disclaimer.constant';
 import { DemoWorkspaceService, demoAnchorDate } from '../demo-workspace.service';
+import { seedDemoBrokerage } from './demo-brokerage';
 import { seedDemoBusiness } from './demo-business';
 import { seedDemoCrypto } from './demo-crypto';
 import { seedDemoReceipts } from './demo-receipts';
@@ -25,7 +28,7 @@ export const PUBLIC_DEMO_WORKSPACE_NAME = 'Fjordline Design Studio';
 /**
  * Fills an empty public demo instance: the shared account visitors sign in
  * with, its one workspace (the in-app demo's twelve months), and what the
- * in-app demo leaves empty: invoices and bills, a crypto account, receipts.
+ * in-app demo leaves empty: invoices and bills, a brokerage and a crypto account, receipts.
  * The account has seen the welcome window and accepted the disclaimer, since
  * nothing a visitor does is saved. Returns false when a finished seed is there.
  *
@@ -90,6 +93,11 @@ export async function seedPublicDemo(
   );
   await seedDemoCrypto(
     { cryptoImport: get(CryptoImportService), cryptoPrice: get(CryptoPriceService) },
+    ids,
+    anchor,
+  );
+  await seedDemoBrokerage(
+    { dataSource, investments: get(InvestmentsService), trades: get(InvestmentTradesService) },
     ids,
     anchor,
   );
