@@ -66,6 +66,8 @@ function renderDrawer(overrides: Partial<SubscriptionItem> = {}) {
   const onConfirm = vi.fn();
   const onDismiss = vi.fn();
   const onClose = vi.fn();
+  const onUse = vi.fn(async () => undefined);
+  const onSinkingFund = vi.fn(async () => undefined);
   renderWithQuery(
     <SubscriptionDetailsDrawer
       subscription={{ ...subscription, ...overrides }}
@@ -75,9 +77,11 @@ function renderDrawer(overrides: Partial<SubscriptionItem> = {}) {
       onStatusChange={onStatusChange}
       onConfirm={onConfirm}
       onDismiss={onDismiss}
+      onUse={onUse}
+      onSinkingFund={onSinkingFund}
     />,
   );
-  return { onDecision, onEdit, onStatusChange, onConfirm, onDismiss, onClose };
+  return { onDecision, onEdit, onStatusChange, onConfirm, onDismiss, onClose, onUse, onSinkingFund };
 }
 
 describe('SubscriptionDetailsDrawer', () => {
@@ -221,5 +225,34 @@ describe('SubscriptionDetailsDrawer', () => {
     renderDrawer({ status: 'cancelled' });
 
     expect(screen.queryByRole('button', { name: 'Record cancellation' })).toBeNull();
+  });
+
+  it('offers "Used it", the cost per use and "Set aside" on desktop too (#1368)', () => {
+    const { onUse, onSinkingFund } = renderDrawer({
+      frequency: 'annual',
+      usageCount: 4,
+      costPerUse: 6,
+      monthlySetAside: 14,
+    });
+
+    expect(
+      screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === '6 ILS per use (4)'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Used it' }));
+    expect(onUse).toHaveBeenCalledWith('sub-1');
+    fireEvent.click(screen.getByRole('button', { name: /Set aside 14 ILS ?\/month/ }));
+    expect(onSinkingFund).toHaveBeenCalledWith('sub-1');
+  });
+
+  it('shows the linked savings goal instead, and nothing of it once cancelled', () => {
+    renderDrawer({ monthlySetAside: 14, sinkingGoalId: 'goal-1' });
+    expect(screen.getByText('Savings goal')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Set aside/ })).toBeNull();
+  });
+
+  it('offers neither action on a cancelled subscription', () => {
+    renderDrawer({ status: 'cancelled', monthlySetAside: 14 });
+    expect(screen.queryByRole('button', { name: 'Used it' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Set aside/ })).toBeNull();
   });
 });

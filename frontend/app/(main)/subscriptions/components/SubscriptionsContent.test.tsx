@@ -32,7 +32,14 @@ vi.mock('../hooks/useSubscriptionCalendar', () => ({
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('./SubscriptionFormDrawer', () => ({ SubscriptionFormDrawer: () => null }));
-vi.mock('./SubscriptionDetailsDrawer', () => ({ SubscriptionDetailsDrawer: () => null }));
+// What the desktop row hands the details drawer (its own test renders the drawer).
+const drawer = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock('./SubscriptionDetailsDrawer', () => ({
+  SubscriptionDetailsDrawer: (props: Record<string, unknown>) => {
+    drawer.props = props;
+    return null;
+  },
+}));
 vi.mock('./SubscriptionChargeCalendar', () => ({
   SubscriptionChargeCalendar: () => <div data-testid="charge-calendar" />,
 }));
@@ -87,16 +94,20 @@ const filledCalendar: SubscriptionChargeCalendar = {
   rows: [{ subscriptionId: 'sub-1', vendorName: 'Claude', vendorDomain: null, amounts: [100] }],
 };
 
-const renderContent = (
-  overrides: {
-    summary?: Partial<SubscriptionSummary>;
-    chargeCalendar?: SubscriptionChargeCalendar;
-    subscriptions?: SubscriptionItem[];
-    workspaceMembers?: Array<{ id: string; name?: string | null; email?: string | null }>;
-    statusFilter?: string;
-  } = {},
-) =>
-  render(
+type ContentOverrides = {
+  summary?: Partial<SubscriptionSummary>;
+  chargeCalendar?: SubscriptionChargeCalendar;
+  subscriptions?: SubscriptionItem[];
+  workspaceMembers?: Array<{ id: string; name?: string | null; email?: string | null }>;
+  statusFilter?: string;
+  recordUsage?: (id: string) => Promise<void>;
+  createSinkingFund?: (id: string) => Promise<void>;
+};
+
+const renderContent = (overrides: ContentOverrides = {}) => render(contentElement(overrides));
+
+const contentElement = (overrides: ContentOverrides = {}) =>
+  (
     <SubscriptionsContent
       subscriptions={overrides.subscriptions ?? [subscription]}
       summary={{ ...summary, ...overrides.summary }}
@@ -133,7 +144,9 @@ const renderContent = (
       handleDismiss={vi.fn()}
       recordDecision={vi.fn(async () => undefined)}
       setStatus={vi.fn(async () => undefined)}
-    />,
+      recordUsage={overrides.recordUsage}
+      createSinkingFund={overrides.createSinkingFund}
+    />
   );
 
 describe('SubscriptionsContent', () => {
@@ -320,6 +333,24 @@ describe('SubscriptionsContent', () => {
     expect(trigger).toHaveTextContent('Реклама');
     expect(screen.getAllByText('Claude')).not.toHaveLength(0);
     expect(screen.queryByText('Adobe')).toBeNull();
+  });
+
+  it('gives the desktop drawer "Used it" and "Set aside", on the row as the list has it now (#1368)', () => {
+    const recordUsage = vi.fn(async () => undefined);
+    const createSinkingFund = vi.fn(async () => undefined);
+    const { rerender } = renderContent({ recordUsage, createSinkingFund });
+
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('button', { name: 'Claude' }));
+
+    expect(drawer.props?.subscription).toMatchObject({ id: 'sub-1' });
+    expect(drawer.props?.onUse).toBe(recordUsage);
+    expect(drawer.props?.onSinkingFund).toBe(createSinkingFund);
+
+    // A tap refetches the list: the open drawer shows the new count, not the row it opened with.
+    const tapped = { ...subscription, usageCount: 3, costPerUse: 33 };
+    rerender(contentElement({ recordUsage, createSinkingFund, subscriptions: [tapped] }));
+    expect(drawer.props?.subscription).toMatchObject({ usageCount: 3, costPerUse: 33 });
   });
 
   it('opens a subscription’s details from the keyboard: its name is a button', () => {

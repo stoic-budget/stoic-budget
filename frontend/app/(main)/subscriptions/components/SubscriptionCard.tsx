@@ -9,6 +9,7 @@ import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import { priceChangeOf, type SubscriptionItem } from '../hooks/useSubscriptionsPage';
 import { MergeDetectedSubscription } from './MergeDetectedSubscription';
+import { CostPerUseLine, SubscriptionUsageActions } from './SubscriptionUsage';
 
 interface SubscriptionCardProps {
   subscription: SubscriptionItem;
@@ -73,14 +74,6 @@ export function SubscriptionCard({
   const formatAmount = (amount: number, currency: string) =>
     `${formatWholeNumber(amount)} ${currency}`;
   const priceChange = priceChangeOf(subscription);
-  // The server's figure, counted as the savings goal it creates counts months.
-  const setAside = subscription.monthlySetAside;
-  const fill = (template: string, values: Record<string, string>) =>
-    Object.entries(values).reduce(
-      (text, [key, value]) => text.replaceAll(`{{${key}}}`, value),
-      template,
-    );
-
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return '—';
     return formatStoredDateWithOptions(dateStr, { day: 'numeric', month: 'short' });
@@ -190,19 +183,7 @@ export function SubscriptionCard({
               {getCategoryDisplayName(subscription.category, locale)}
             </Typography>
           )}
-          {typeof subscription.costPerUse === 'number' && (
-            <Typography
-              variant="body2"
-              sx={{
-                color: 'text.secondary',
-              }}
-            >
-              {fillTemplateNodes(
-                fill(t.costPerUse.value, { count: String(subscription.usageCount ?? 0) }),
-                { amount: formatAmount(subscription.costPerUse, subscription.currency) },
-              )}
-            </Typography>
-          )}
+          <CostPerUseLine subscription={subscription} />
         </Box>
 
         {/* Actions */}
@@ -218,28 +199,11 @@ export function SubscriptionCard({
               <MergeDetectedSubscription subscription={subscription} size="small" sx={{ px: 0 }} />
             </Box>
           ) : subscription.status === 'active' ? (
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              {onUse && (
-                <Button size="small" variant="outlined" color="inherit" onClick={onUse}>
-                  {t.usedIt}
-                </Button>
-              )}
-              {setAside !== null &&
-                (subscription.sinkingGoalId ? (
-                  <Chip label={t.sinkingFundLinked.value} size="small" variant="outlined" />
-                ) : (
-                  onSinkingFund && (
-                    <Button size="small" variant="outlined" color="inherit" onClick={onSinkingFund}>
-                      {/* One text run: as flex items of the button its words lost their space. */}
-                      <span>
-                        {fillTemplateNodes(t.setAside.value, {
-                          amount: formatAmount(setAside, subscription.currency),
-                        })}
-                      </span>
-                    </Button>
-                  )
-                ))}
-            </Box>
+            <SubscriptionUsageActions
+              subscription={subscription}
+              onUse={onUse}
+              onSinkingFund={onSinkingFund}
+            />
           ) : (
             <Box />
           )}
