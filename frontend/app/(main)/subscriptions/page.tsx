@@ -3,12 +3,14 @@
 import { Box } from '@mui/material';
 import { useConfirmDelete } from '@/app/components/useConfirmDelete';
 import { useAttentionFocus } from '@/app/hooks/useAttentionFocus';
+import { useSingleFlight } from '@/app/hooks/useSingleFlight';
 import { SubscriptionsContent } from './components/SubscriptionsContent';
 import { useReceiptPrefill } from './hooks/useReceiptPrefill';
 import { useSubscriptionsPage } from './hooks/useSubscriptionsPage';
 
 export default function SubscriptionsPage() {
   const state = useSubscriptionsPage();
+  const handleSave = useSingleFlight(state.handleSave);
   useAttentionFocus();
   useReceiptPrefill(state.openCreate, state.setFormData, state.workspaceCurrency);
   const confirmDelete = useConfirmDelete(
@@ -24,7 +26,7 @@ export default function SubscriptionsPage() {
         flexDirection: 'column',
       }}
     >
-      <SubscriptionsContent {...state} handleDelete={confirmDelete.ask} />
+      <SubscriptionsContent {...state} handleSave={handleSave} handleDelete={confirmDelete.ask} />
       {confirmDelete.dialog}
     </Box>
   );
