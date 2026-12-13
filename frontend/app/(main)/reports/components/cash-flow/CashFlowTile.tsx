@@ -8,6 +8,7 @@ import {
   PRIVATE_CLASS,
   PrivateAmount,
 } from '@/app/components/ui/private-amount';
+import { FOOTER_NOTE_SX, FOOTER_VALUE_SX } from './cash-flow-panel';
 
 /**
  * One figure of the period: label, the amount in whole units (cents in the
@@ -26,6 +27,7 @@ export function CashFlowTile({
   vsTemplate,
   formatWhole,
   formatAmount,
+  footnote,
 }: {
   label: string;
   /** Null while a currency has no rate: the tile shows a dash, not a partial sum. */
@@ -37,6 +39,8 @@ export function CashFlowTile({
   vsTemplate: string;
   formatWhole: (value: number) => string;
   formatAmount: (value: number) => string;
+  /** Makes this the line under the panel's columns, with what the figure is left out of. */
+  footnote?: string;
 }): React.JSX.Element {
   const unknown = value === null;
   const bothZero = value === 0 && (previous === null || previous === 0);
@@ -57,7 +61,11 @@ export function CashFlowTile({
           <Box
             component="span"
             className={PRIVATE_CLASS}
-            sx={{ ml: 0.75, color: delta < 0 ? 'var(--money-down)' : 'var(--money-up)' }}
+            sx={{
+              ml: 0.75,
+              whiteSpace: 'nowrap',
+              color: delta < 0 ? 'var(--money-down)' : 'var(--money-up)',
+            }}
           >
             {delta > 0 ? '+' : '−'}
             {formatWhole(Math.abs(delta))}
@@ -68,6 +76,7 @@ export function CashFlowTile({
   }
   return (
     <Box
+      data-tile={footnote ? 'footer' : 'figure'}
       sx={{
         p: '22px',
         border: '1px solid',
@@ -85,6 +94,7 @@ export function CashFlowTile({
           lineHeight: 1.2,
           fontVariantNumeric: 'tabular-nums',
           color: 'var(--foreground)',
+          ...(footnote ? FOOTER_VALUE_SX : {}),
         }}
       >
         {value === null ? (
@@ -98,6 +108,7 @@ export function CashFlowTile({
           {caption}
         </Typography>
       ) : null}
+      {footnote ? <Typography sx={FOOTER_NOTE_SX}>{footnote}</Typography> : null}
     </Box>
   );
 }
