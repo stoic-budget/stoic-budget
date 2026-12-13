@@ -53,6 +53,19 @@ export function onlyCrypto(data: ReturnsData): boolean {
   return data.sources.length > 0 && data.sources.every(source => source.kind === 'crypto');
 }
 
+/**
+ * Lines held but left out of the headline, which covers only the lines in the
+ * return (#1377). Crypto is not here: it has its own caption.
+ */
+export function leftOutOfReturn(data: ReturnsData): ReturnsSource[] {
+  return data.sources.filter(source => !source.includedInReturn && source.kind !== 'crypto');
+}
+
+/** Whether any line is in the return; with none, the headline has no figures. */
+export function isMeasured(data: ReturnsData): boolean {
+  return data.sources.some(source => source.includedInReturn);
+}
+
 /** Crypto is listed but never in the return; the headline should say so when it is there. */
 export function excludesCrypto(data: ReturnsData): boolean {
   return data.sources.some(source => source.kind === 'crypto');
