@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { EffectSchemaQueryPipe } from '../../../../src/common/effect/schema-query';
 import { CryptoSummaryQuery } from '../../../../src/contracts';
 import { CryptoController } from '../../../../src/modules/crypto/crypto.controller';
@@ -31,5 +32,22 @@ describe('CryptoController.getSummary', () => {
 
   it.each(['0', '-5', 'abc', '7.5'])('refuses days=%s', days => {
     expect(() => query.transform({ days })).toThrow();
+  });
+});
+
+describe('CryptoController.getIcon', () => {
+  const build = (status: 'missing' | 'unavailable') => {
+    const icons = { fetchIcon: vi.fn(async () => ({ status })) };
+    const res = { setHeader: vi.fn(), send: vi.fn() };
+    const controller = new CryptoController(undefined as never, undefined as never, icons as never);
+    return { res, call: () => controller.getIcon({ asset: 'BTC' } as never, res as never) };
+  };
+
+  it('answers a rate-limited lookup like a missing logo, never a server error', async () => {
+    const { call, res } = build('unavailable');
+
+    await expect(call()).rejects.toBeInstanceOf(NotFoundException);
+    // Asked again next time: the logo exists, it just could not be fetched now.
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
   });
 });

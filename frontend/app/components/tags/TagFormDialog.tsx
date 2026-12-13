@@ -12,6 +12,7 @@ import { Input } from '@/app/components/ui/input';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { StorageTag } from '@/app/lib/contracts';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
@@ -90,7 +91,8 @@ export function TagFormDialog({
     })()
       .catch(async error => {
         console.error('Failed to save tag:', error);
-        toast.error(t.toasts.saveFailed.value);
+        // A taken name is said as such, as for categories.
+        toast.error(getApiErrorMessage(error, t.toasts.saveFailed.value));
       })
       .finally(() => setSaving(false));
   };

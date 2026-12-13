@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import { Folder } from '@/entities/folder.entity';
 import { Tag } from '@/entities/tag.entity';
@@ -19,14 +19,14 @@ const storedTag = (overrides: Partial<Tag> = {}): Tag =>
     ...overrides,
   }) as Tag;
 
-function build() {
+function build(existing: Tag[] = []) {
   const folderRepo = { update: vi.fn().mockResolvedValue(undefined) };
   const txTagRepo = { delete: vi.fn().mockResolvedValue(undefined) };
   const manager = {
     getRepository: vi.fn((entity: unknown) => (entity === Folder ? folderRepo : txTagRepo)),
   };
   const repo = {
-    find: vi.fn(),
+    find: vi.fn().mockResolvedValue(existing),
     findOne: vi.fn(),
     create: vi.fn((value: Partial<Tag>) => value as Tag),
     save: vi.fn(async (value: Tag) => ({ id: 'tag-new', ...value })),
@@ -220,5 +220,50 @@ describe('TagsService', () => {
       { tagId: null },
     );
     expect(txTagRepo.delete).toHaveBeenCalledWith({ id: 'tag-1', workspaceId: 'ws-1' });
+  });
+
+  it('refuses a second tag of the same name, whatever its case and spacing', async () => {
+    const { service, repo } = build([storedTag({ name: 'Trip' })]);
+
+    await expect(service.create({ name: ' trip ' } as never, 'ws-1', 'member-1')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('compares only with the tags the viewer sees, so another member’s stay unknown', async () => {
+    const { service, repo } = build();
+
+    await service.create({ name: 'Trip' } as never, 'ws-1', 'member-1');
+
+    expect(repo.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: [
+          { workspaceId: 'ws-1', ownerMemberId: IsNull() },
+          { workspaceId: 'ws-1', ownerMemberId: 'member-1' },
+        ],
+      }),
+    );
+    expect(repo.save).toHaveBeenCalled();
+  });
+
+  it('refuses a rename to another tag’s name', async () => {
+    const { service, repo } = build([storedTag(), storedTag({ id: 'tag-2', name: 'Work' })]);
+    repo.findOne.mockResolvedValue(storedTag({ id: 'tag-2', name: 'Work' }));
+
+    await expect(
+      service.update('tag-2', { name: 'TRIP' } as never, 'ws-1', null),
+    ).rejects.toThrow(ConflictException);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('still edits a tag that already shares its name, and lets it change its own case', async () => {
+    const { service, repo } = build([storedTag(), storedTag({ id: 'tag-2' })]);
+    repo.findOne.mockImplementation(async () => storedTag({ id: 'tag-2' }));
+
+    await service.update('tag-2', { name: 'Trip', color: '#000000' } as never, 'ws-1', null);
+    await service.update('tag-2', { name: 'TRIP' } as never, 'ws-1', null);
+
+    expect(repo.save).toHaveBeenCalledTimes(2);
   });
 });

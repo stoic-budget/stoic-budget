@@ -898,6 +898,32 @@ describe('NetWorthService', () => {
     expect(transactionQueryBuilder.andWhere).toHaveBeenCalledWith('transaction.isVerified = true');
   });
 
+  it('opens the all-time chart before the first row, on the balances it moved', async () => {
+    const first = daysAgo(40);
+    const { service, transactionQueryBuilder } = createService({
+      cash: { KZT: date => (date >= first ? 800 : 1000) },
+    });
+    transactionQueryBuilder.getRawOne.mockResolvedValue({ earliest: first });
+
+    const all = await service.getNetWorth(WORKSPACE_ID, { range: 'all' });
+    const year = await service.getNetWorth(WORKSPACE_ID, { range: '1y' });
+
+    expect(all.from).toBe(daysAgo(41));
+    expect(all.change).toBe(-200);
+    expect(all.change).toBe(year.change);
+  });
+
+  it('opens the all-time chart on an entered value that precedes every row', async () => {
+    const { service, transactionQueryBuilder } = createService({
+      snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(60), amount: 500 }],
+    });
+    transactionQueryBuilder.getRawOne.mockResolvedValue({ earliest: daysAgo(40) });
+
+    const result = await service.getNetWorth(WORKSPACE_ID, { range: 'all' });
+
+    expect(result.from).toBe(daysAgo(60));
+  });
+
   it('starts the year-to-date chart on the first of January', async () => {
     const { service } = createService({});
 

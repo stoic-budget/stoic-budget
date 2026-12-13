@@ -12,6 +12,7 @@ import { ClientsService } from '../../../invoices/clients.service';
 import { InvoicesService } from '../../../invoices/invoices.service';
 import { PayablesService } from '../../../payables/payables.service';
 import { ReceiptsService } from '../../../receipts/receipts.service';
+import { TransactionTaxSubscriber } from '../../../tax/transaction-tax.subscriber';
 import { CURRENT_DISCLAIMER_VERSION } from '../../../users/disclaimer.constant';
 import { DemoWorkspaceService, demoAnchorDate } from '../demo-workspace.service';
 import { seedDemoBusiness } from './demo-business';
@@ -99,6 +100,8 @@ export async function seedPublicDemo(
   );
   // The advice a visitor reads is written now: the demo refuses a refresh.
   await get(InsightsService).refresh(user.id, workspace.id, { locale: 'en' });
+  // The ledger's tax is assessed after its commit; the script closes the app next.
+  await get(TransactionTaxSubscriber).settled();
   // Last: an active account is how a rerun knows the seed finished.
   await users.update(user.id, { isActive: true });
   logger.log(`Seeded ${email}: workspace ${workspace.id}, ${receipts} receipts`);

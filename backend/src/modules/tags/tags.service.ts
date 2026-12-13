@@ -12,7 +12,7 @@ import { Folder } from '../../entities/folder.entity';
 import { Tag } from '../../entities/tag.entity';
 import { type TagView, tagView } from './tag-view';
 import { transactionTagPairsSql } from './transaction-tag-pairs.util';
-import { visibleTagWhere } from './visible-tags';
+import { assertTagNameFree, visibleTagWhere } from './visible-tags';
 
 export type TagListItemView = TagView & { usageCount: number };
 
@@ -85,8 +85,10 @@ export class TagsService {
       // Only a member of the workspace can own a tag.
       throw new BadRequestException(appError('TAG_PRIVATE_NEEDS_MEMBER'));
     }
+    const name = this.requireName(body.name);
+    await assertTagNameFree(this.tagRepository, workspaceId, viewerMemberId, name);
     const tag = this.tagRepository.create({
-      name: this.requireName(body.name),
+      name,
       color: body.color ?? null,
       description: this.cleanDescription(body.description),
       tagDate: body.tagDate ?? null,
@@ -105,7 +107,9 @@ export class TagsService {
     const tag = await this.requireTag(tagId, workspaceId, viewerMemberId);
     // null leaves the NOT NULL name as it is; it clears the nullable fields.
     if (body.name != null) {
-      tag.name = this.requireName(body.name);
+      const name = this.requireName(body.name);
+      await assertTagNameFree(this.tagRepository, workspaceId, viewerMemberId, name, tag);
+      tag.name = name;
     }
     if (body.color !== undefined) {
       tag.color = body.color ?? null;
