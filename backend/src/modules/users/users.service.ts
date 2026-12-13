@@ -10,7 +10,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { IsNull, type Repository } from 'typeorm';
-import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
@@ -22,13 +21,7 @@ import type {
   UpdateUserBody,
 } from '../../contracts';
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
-import {
-  DateFormatPreference,
-  ThemePreference,
-  UiDensity,
-  User,
-  UserRole,
-} from '../../entities/user.entity';
+import { User, UserRole } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
@@ -37,6 +30,7 @@ import type { WorkspaceUpdatedEvent } from '../notifications/events/notification
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
+import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
 import { applyOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
@@ -306,40 +300,11 @@ export class UsersService {
 
   async updateMyPreferences(userId: string, dto: UpdateMyPreferencesBody): Promise<User> {
     const user = await this.findOneWithPassword(userId);
-
-    if (dto.name != null) {
-      user.name = dto.name.trim();
-    }
-    if (dto.locale != null) {
-      user.locale = dto.locale;
-    }
-    if (dto.timeZone !== undefined) {
-      const tz = dto.timeZone;
-      user.timeZone = tz === null ? null : String(tz).trim() || null;
-    }
-    if (dto.themePreference != null) {
-      user.themePreference = toEnum(ThemePreference, dto.themePreference);
-    }
-    if (dto.mapStylePreference !== undefined) {
-      const style = dto.mapStylePreference;
-      user.mapStylePreference = style === null ? null : String(style).trim() || null;
-    }
-    if (dto.dateFormat != null) {
-      user.dateFormat = toEnum(DateFormatPreference, dto.dateFormat);
-    }
-    if (dto.firstDayOfWeek !== undefined) {
-      user.firstDayOfWeek = dto.firstDayOfWeek;
-    }
-    if (dto.uiDensity != null) {
-      user.uiDensity = toEnum(UiDensity, dto.uiDensity);
-    }
-    for (const flag of ['reduceMotion', 'showDailyQuote', 'roundAmounts'] as const) {
-      if (dto[flag] != null) {
-        user[flag] = dto[flag];
-      }
-    }
-
-    return this.userRepository.save(user);
+    const before = { ...user };
+    applyMyPreferences(user, dto);
+    const saved = await this.userRepository.save(user);
+    await recordPreferencesChanged(this.auditService, this.logger, before, saved);
+    return saved;
   }
 
   async updateMyAvatar(userId: string, avatarUrl: string): Promise<User> {

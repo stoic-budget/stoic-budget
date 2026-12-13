@@ -218,19 +218,64 @@ export class WorkspaceTaxSettingsService {
     const existing = await this.settingsRepository.findOne({
       where: { workspaceId, key: WorkspaceServiceSettingsKey.TAX_RESERVE },
     });
+    const config = { percent: settings.percent, paymentsCategoryId: settings.paymentsCategoryId };
     await this.settingsRepository.save({
       ...(existing ?? {}),
       workspaceId,
       key: WorkspaceServiceSettingsKey.TAX_RESERVE,
-      config: { percent: settings.percent, paymentsCategoryId: settings.paymentsCategoryId },
+      config,
       updatedByUserId: userId ?? null,
     });
     // Rows in the tax payments category carry no VAT, so moving that category
     // moves rows in and out of assessment.
     const before = existing?.config as Partial<TaxReserveSettings> | undefined;
-    if (before?.paymentsCategoryId !== settings.paymentsCategoryId) {
-      await this.taxAssignmentService.reassess(workspaceId);
-    }
+    const reassessed =
+      before?.paymentsCategoryId !== settings.paymentsCategoryId
+        ? await this.taxAssignmentService.reassess(workspaceId)
+        : 0;
+    await this.recordChange(
+      workspaceId,
+      userId,
+      { before: { taxReserve: before ?? null }, after: { taxReserve: config } },
+      { reassessed },
+    );
     return this.getReserveSettings(workspaceId);
+  }
+
+  /** "Re-apply tax rules" by hand: the rows not on a filed return assessed again, and logged. */
+  async reassess(workspaceId: string, from: string | null, userId?: string): Promise<number> {
+    const reassessed = await this.taxAssignmentService.reassess(workspaceId, {
+      from: from ?? undefined,
+    });
+    await this.recordChange(workspaceId, userId, null, { taxReassessed: reassessed, from });
+    return reassessed;
+  }
+
+  /**
+   * A tax setting's change in the audit log (#1391). Not undoable: these live in the
+   * service settings, which a workspace rollback would not put back. Never fails the change.
+   */
+  private async recordChange(
+    workspaceId: string,
+    userId: string | undefined,
+    diff: { before: Record<string, unknown>; after: Record<string, unknown> } | null,
+    meta?: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      await this.auditService.createEvent({
+        workspaceId,
+        actorType: ActorType.USER,
+        actorId: userId ?? null,
+        entityType: EntityType.WORKSPACE,
+        entityId: workspaceId,
+        action: AuditAction.UPDATE,
+        diff,
+        meta,
+        isUndoable: false,
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Audit event failed for workspace ${workspaceId} tax settings: ${message}`);
+    }
   }
 }
