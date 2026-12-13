@@ -13,6 +13,7 @@ import { IsNull, type Repository } from 'typeorm';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
+import { resolveTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   ChangeEmailBody,
   ChangePasswordBody,
@@ -35,7 +36,7 @@ import { applyOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
-import { USER_TIME_ZONE_CHANGED } from './user-events';
+import { USER_TIME_ZONE_CHANGED, type UserTimeZoneChanged } from './user-events';
 import { USER_PROFILE_SELECT } from './user-selects';
 
 /** How many pages the page-hint map may name; see markPageHintsSeen. */
@@ -309,11 +310,13 @@ export class UsersService {
     return saved;
   }
 
-  /** A different zone saved, by either writer: the person's schedules follow it (#1394). */
+  /** A different effective zone saved, by either writer: the person's schedules follow it (#1394). */
   private async announceTimeZone(before: string | null, saved: User): Promise<void> {
-    if (before === saved.timeZone) return;
+    const previousTimeZone = resolveTimeZone(before);
+    if (previousTimeZone === resolveTimeZone(saved.timeZone)) return;
     // Awaited: the schedules' next runs move before the answer goes back.
-    await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, { userId: saved.id });
+    const event: UserTimeZoneChanged = { userId: saved.id, previousTimeZone };
+    await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, event);
   }
 
   async updateMyAvatar(userId: string, avatarUrl: string): Promise<User> {

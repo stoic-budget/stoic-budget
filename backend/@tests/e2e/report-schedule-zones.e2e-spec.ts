@@ -35,6 +35,17 @@ describe('Report schedule zones (e2e)', () => {
       .expect(201);
   const list = async (): Promise<Array<{ id: string; nextRunAt: string; timeZone: string }>> =>
     (await as(owner, request(server()).get('/reports/schedules')).expect(200)).body;
+  /**
+   * Moves a schedule's next run to 06:00 UTC three days out, so a zone move east still lands
+   * ahead of now whatever hour the suite runs at (a move that lands behind keeps the stored run).
+   */
+  const runInThreeDays = (id: string) =>
+    dataSource.query(
+      `UPDATE report_schedules
+          SET next_run_at = (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '3 days 6 hours') AT TIME ZONE 'UTC'
+        WHERE id = $1`,
+      [id],
+    );
   /** The wall-clock hour of an instant in a zone. */
   const hourIn = (instant: string, timeZone: string) =>
     new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(
@@ -73,6 +84,8 @@ describe('Report schedule zones (e2e)', () => {
     const theirs = (await schedule(member)).body;
     expect(own.timeZone).toBe('UTC');
     expect(hourIn(own.nextRunAt, 'UTC')).toBe('06');
+    await runInThreeDays(own.id);
+    const stored = (await list()).find(row => row.id === own.id)?.nextRunAt ?? '';
 
     await as(owner, request(server()).patch('/users/me/preferences'))
       .send({ timeZone: 'Asia/Tokyo' })
@@ -80,7 +93,10 @@ describe('Report schedule zones (e2e)', () => {
 
     const rows = new Map((await list()).map(row => [row.id, row]));
     expect(rows.get(own.id)).toMatchObject({ timeZone: 'Asia/Tokyo' });
-    expect(hourIn(rows.get(own.id)?.nextRunAt ?? '', 'Asia/Tokyo')).toBe('06');
+    // 06:00 in Tokyo on the same calendar day as before, nine hours earlier: the same period.
+    expect(new Date(rows.get(own.id)?.nextRunAt ?? '').getTime()).toBe(
+      new Date(stored).getTime() - 9 * 3_600_000,
+    );
     // The other member's schedule keeps their zone and its time: it is theirs, not the owner's.
     expect(rows.get(theirs.id)).toMatchObject({ timeZone: 'UTC', nextRunAt: theirs.nextRunAt });
   });
@@ -121,6 +137,8 @@ describe('Report schedule zones (e2e)', () => {
         .send({ templateId: 'pnl', format: 'pdf', cadence: 'daily', recipients: ['member-1@example.com'] })
         .expect(201)
     ).body;
+    await runInThreeDays(left.id);
+    await runInThreeDays(own.id);
     await dataSource.getRepository(Workspace).update(member.workspaceId, { kind: WorkspaceKind.VERSION });
     await dataSource.query('DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2', [
       owner.workspaceId,

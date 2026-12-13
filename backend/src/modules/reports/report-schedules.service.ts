@@ -3,7 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'fs';
 import nodemailer from 'nodemailer';
-import { In, LessThanOrEqual, MoreThan, type Repository } from 'typeorm';
+import { In, LessThanOrEqual, type Repository } from 'typeorm';
 import { workspaceRoleAllows } from '../../common/authz/workspace-permissions';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
@@ -26,6 +26,7 @@ import {
 import { USER_TIME_ZONE_CHANGED, type UserTimeZoneChanged } from '../users/user-events';
 import { renderTemplateLabels, templateTitle } from './report-template.translations';
 import { ReportsService } from './reports.service';
+import { rezonedRun, SEND_HOUR } from './schedule-rezone';
 
 /** Inclusive [from, to] ISO dates for the last completed period. */
 export interface SchedulePeriod {
@@ -39,9 +40,6 @@ function toIsoDate(date: Date): string {
 
 /** A schedule with the zone it is sent in, so the list can say whose 06:00 it is (#1394). */
 export type ZonedSchedule = ReportSchedule & { timeZone: string };
-
-/** Reports go out at 06:00 on the owner's clock, not on the server's. */
-const SEND_HOUR = 6;
 
 @Injectable()
 export class ReportSchedulesService {
@@ -193,11 +191,11 @@ export class ReportSchedulesService {
    * A new profile zone moves the next run of that person's own active schedules to 06:00
    * there, so the list and "06:00 (zone)" agree before the next send (#1394). Only schedules
    * still ahead (a due one is sent first), in real workspaces they still belong to; each row
-   * gets only its next run, and only while it is still active and ahead, so a pause or a send
-   * in between is never written over.
+   * gets only its next run, and only while it still holds the value read here, so a pause or
+   * a send in between is never written over.
    */
   @OnEvent(USER_TIME_ZONE_CHANGED)
-  async rezone({ userId }: UserTimeZoneChanged, now = new Date()): Promise<void> {
+  async rezone({ userId, previousTimeZone }: UserTimeZoneChanged, now = new Date()): Promise<void> {
     const schedules = await this.scheduleRepository
       .createQueryBuilder('schedule')
       .innerJoin('schedule.workspace', 'workspace')
@@ -206,17 +204,19 @@ export class ReportSchedulesService {
         'member',
         'member.workspaceId = schedule.workspaceId AND member.userId = schedule.userId',
       )
-      .select(['schedule.id', 'schedule.cadence'])
+      .select(['schedule.id', 'schedule.nextRunAt'])
       .where('schedule.userId = :userId', { userId })
       .andWhere('schedule.isActive = true AND schedule.nextRunAt > :now', { now })
       .andWhere('workspace.kind = :kind', { kind: STANDARD_WORKSPACE.kind })
       .getMany();
     if (schedules.length === 0) return;
     const timeZone = await this.timeZoneOf(userId);
-    for (const { id, cadence } of schedules) {
+    for (const { id, nextRunAt } of schedules) {
+      const moved = rezonedRun(nextRunAt, previousTimeZone, timeZone, now);
+      if (!moved) continue;
       await this.scheduleRepository.update(
-        { id, userId, isActive: true, nextRunAt: MoreThan(now) },
-        { nextRunAt: this.computeNextRunAt(cadence, now, timeZone) },
+        { id, userId, isActive: true, nextRunAt },
+        { nextRunAt: moved },
       );
     }
   }

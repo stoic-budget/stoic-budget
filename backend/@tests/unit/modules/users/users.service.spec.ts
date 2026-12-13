@@ -534,6 +534,26 @@ describe('UsersService', () => {
       );
     });
 
+    it('announces a zone change only when the zone schedules run in changes ("Auto" is UTC)', async () => {
+      const saveAs = async (from: string | null, to: string | null) => {
+        vi
+          .spyOn<any, any>(service as any, 'findOneWithPassword')
+          .mockResolvedValue({ ...mockUser, timeZone: from } as User);
+        vi.spyOn(repository, 'save').mockImplementation(async (user: any) => user as User);
+        events.emitAsync.mockClear();
+        await service.updateMyPreferences('1', { timeZone: to } as any);
+        return events.emitAsync.mock.calls;
+      };
+
+      expect(await saveAs(null, 'UTC')).toEqual([]);
+      expect(await saveAs('Asia/Tokyo', 'Asia/Tokyo')).toEqual([]);
+      expect(await saveAs(null, 'Asia/Tokyo')).toEqual([
+        ['user.time-zone-changed', { userId: mockUser.id, previousTimeZone: 'UTC' }],
+      ]);
+      expect(await saveAs('Asia/Tokyo', null)).toEqual([
+        ['user.time-zone-changed', { userId: mockUser.id, previousTimeZone: 'Asia/Tokyo' }],
+      ]);
+    });
   });
 
   describe('completeOnboarding', () => {
