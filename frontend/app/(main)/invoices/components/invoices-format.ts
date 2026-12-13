@@ -25,8 +25,13 @@ export function formatInvoiceDate(value: string | null | undefined, locale = 'en
  * since their names already say the rate (#1396).
  */
 export function taxRateLabel(rate: { name: string; rate: number }): string {
-  const percent = String(Number(rate.rate)).replace('.', '[.,]');
-  const named = new RegExp(`(^|[^\\d.,])${percent}\\s?%`).test(rate.name);
+  const [whole, fraction] = String(Number(rate.rate)).split('.');
+  // 19, 19.00, 7.7, 7,70: the same rate however many zeros trail it.
+  const number = fraction ? `${whole}[.,]${fraction}0*` : `${whole}(?:[.,]0+)?`;
+  // "19%" or, as Turkish writes it, "%18"; never part of another number ("17%", "7.5%").
+  const named = new RegExp(`(^|[^\\d.,])${number}\\s?%|%\\s?${number}(?![\\d]|[.,]\\d)`).test(
+    rate.name,
+  );
   return named ? rate.name : `${rate.name} (${rate.rate}%)`;
 }
 

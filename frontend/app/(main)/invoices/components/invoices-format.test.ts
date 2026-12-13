@@ -24,5 +24,11 @@ describe('taxRateLabel', () => {
     expect(taxRateLabel({ name: 'MwSt 7,7 %', rate: 7.7 })).toBe('MwSt 7,7 %');
     // "10%" is not 0%: the name names another rate.
     expect(taxRateLabel({ name: 'Formerly 10%', rate: 0 })).toBe('Formerly 10% (0%)');
+    expect(taxRateLabel({ name: 'KDV %18', rate: 18 })).toBe('KDV %18');
+    expect(taxRateLabel({ name: 'MwSt 7.70%', rate: 7.7 })).toBe('MwSt 7.70%');
+    expect(taxRateLabel({ name: 'USt 19.00 %', rate: 19 })).toBe('USt 19.00 %');
+    expect(taxRateLabel({ name: 'VAT 17%', rate: 7 })).toBe('VAT 17% (7%)');
+    expect(taxRateLabel({ name: 'VAT 7.5%', rate: 7 })).toBe('VAT 7.5% (7%)');
+    expect(taxRateLabel({ name: 'KDV %7.5', rate: 7 })).toBe('KDV %7.5 (7%)');
   });
 });

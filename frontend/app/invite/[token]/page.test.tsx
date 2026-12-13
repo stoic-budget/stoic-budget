@@ -56,6 +56,8 @@ describe('invite page', () => {
   it('does not ask the invited person, already signed in, to log in', async () => {
     session.signedIn = true;
     render(<AcceptInvitePage />);
+    // Not even on the first render, before the session has loaded.
+    expect(screen.queryByText('subtitle')).toBeNull();
     expect(await screen.findByText('accept')).toBeTruthy();
     expect(screen.queryByText('subtitle')).toBeNull();
   });
