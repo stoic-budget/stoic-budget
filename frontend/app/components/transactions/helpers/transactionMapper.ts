@@ -62,6 +62,9 @@ export function mapApiRecordToTransaction(tx: TransactionApiRecord): Transaction
     conversionRate: tx.conversionRate,
     convertedCurrency: tx.convertedCurrency,
     category: tx.category,
+    // The drawer's Payee section (filing, rename, VAT) and the offer to file the
+    // payee's other waiting rows after a category change both start from it.
+    payee: tx.payee ?? null,
     branch: tx.branch,
     wallet: tx.wallet,
     walletId: tx.walletId ?? null,
