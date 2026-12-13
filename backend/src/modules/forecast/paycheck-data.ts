@@ -12,7 +12,12 @@ import {
 } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
-import { accountBalances } from '../dashboard/opening-balance';
+import { unassignedBalances } from '../balance/unassigned-rows';
+import {
+  accountBalances,
+  banksWithoutAccount,
+  type CurrencyBalance,
+} from '../dashboard/opening-balance';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { SubscriptionPayments } from './paycheck-commitments';
 
@@ -74,19 +79,33 @@ export async function readSpendingAccounts(
 }
 
 /**
+ * The money no account holds, as the default starting cash sums it (`totalHeld`): the latest
+ * closing balance of each bank no account holds yet and the counted rows booked to no account.
+ * It has no chip of its own, so a hand-picked set of accounts keeps it too (#1372).
+ */
+export async function readOutsideAccounts(
+  repo: Repository<Transaction>,
+  workspaceId: string,
+): Promise<CurrencyBalance[]> {
+  const [unassigned, banks] = await Promise.all([
+    unassignedBalances(repo, workspaceId),
+    banksWithoutAccount(repo, workspaceId),
+  ]);
+  return [...unassigned, ...banks];
+}
+
+/**
  * Currencies the plan converts besides the accounts and the income: open
- * bills and receivables, active subscriptions, goals still ahead and, with
- * `withBalances`, what the default starting cash sums (as `spendableBalance`
- * does: banks no account holds yet and the counted rows booked to no account).
+ * bills and receivables, active subscriptions, goals still ahead and the
+ * money no account holds, which every starting cash sums (`readOutsideAccounts`:
+ * banks no account holds yet and the counted rows booked to no account).
  */
 export async function readCommitmentCurrencies(
   repo: Repository<Transaction>,
   workspaceId: string,
   today: string,
-  withBalances: boolean,
 ): Promise<string[]> {
-  const balances = withBalances
-    ? `UNION
+  const balances = `UNION
      SELECT DISTINCT s.currency FROM statements s
       WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
         AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
@@ -96,8 +115,7 @@ export async function readCommitmentCurrencies(
         )
      UNION
      SELECT DISTINCT t.currency FROM transactions t
-      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}`
-    : '';
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}`;
   const rows: Array<{ currency: string | null }> = await repo.query(
     `SELECT DISTINCT currency FROM payables
       WHERE workspace_id = $1 AND deleted_at IS NULL
