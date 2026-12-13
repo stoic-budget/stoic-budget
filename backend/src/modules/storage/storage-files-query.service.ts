@@ -248,6 +248,13 @@ export class StorageFilesQueryService {
         payee: true,
       },
     });
+    // A payee is the workspace's own; one of another workspace is never shown. A
+    // relation `where` would drop the row instead, so the join is checked here.
+    for (const transaction of transactions) {
+      if (transaction.payee && transaction.payee.workspaceId !== statement.workspaceId) {
+        transaction.payee = null;
+      }
+    }
 
     // Get shared links
     const sharedLinks = await this.sharedLinkRepository.find({

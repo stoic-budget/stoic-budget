@@ -211,11 +211,13 @@ describe('Private transactions (e2e)', () => {
         expect(row.paymentPurpose).toBe('—');
         expect(Number(row.amount)).toBe(70);
       }
+      // The payee names the merchant as plainly: the file's rows carry it, but not here.
+      expect(viaFile.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift).payee).toBeNull();
       // Still the owner's to read in full.
       const own = await as(owner, request(server()).get(`/storage/files/${statementId}`)).expect(200);
-      expect(own.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift).counterpartyName).toBe(
-        'Jewellery shop',
-      );
+      const ownRow = own.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift);
+      expect(ownRow.counterpartyName).toBe('Jewellery shop');
+      expect(ownRow.payee?.name).toBeTruthy();
     });
 
     it('keeps the row out of the partner’s search, which would match it by the hidden merchant', async () => {
