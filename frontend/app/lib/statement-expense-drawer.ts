@@ -25,7 +25,12 @@ export function isScanFile(file: { name: string; type: string }): boolean {
 }
 export type OpenExpenseDrawerEventDetail = {
   mode?: StatementExpenseMode | string | null;
+  /** Asked for by "Upload statement": the drawer speaks of statements. */
+  statementUpload?: boolean;
 };
+
+/** The same, on a link: `?openExpenseDrawer=scan&statementUpload=1`. */
+export const STATEMENT_UPLOAD_PARAM = 'statementUpload';
 
 /**
  * The scan drawer lives on the Documents list, so only that page hears the

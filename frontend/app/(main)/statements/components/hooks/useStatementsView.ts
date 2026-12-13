@@ -56,10 +56,11 @@ export function useStatementsView({
   // receipts are searched on the client in buildDocumentStatements.
   const [search, setSearch] = useState('');
   const [dateSortDirection, setDateSortDirection] = useState<'desc' | 'asc'>('desc');
-  const { expenseDrawerOpen, setExpenseDrawerOpen, expenseDrawerMode } = useExpenseDrawerRequests({
-    router,
-    searchParams,
-  });
+  const { statementUpload, expenseDrawerOpen, setExpenseDrawerOpen, expenseDrawerMode } =
+    useExpenseDrawerRequests({
+      router,
+      searchParams,
+    });
 
   const labels = statementsViewLabels(t);
   const { filterOptionLabels, listHeaderLabels } = labels;
@@ -273,6 +274,7 @@ export function useStatementsView({
     expenseDrawerOpen,
     setExpenseDrawerOpen,
     expenseDrawerMode,
+    expenseDrawerStatementUpload: statementUpload,
     t,
     ...labels,
     filterState,

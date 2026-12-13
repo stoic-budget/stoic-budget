@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, type Repository } from 'typeorm';
 import type { CaptureLocation } from '../../../common/utils/capture-location.util';
+import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import {
   assertReceiptFileSupported,
   unlinkAll,
@@ -36,8 +37,10 @@ export class ScanUploadService {
     files: Express.Multer.File[];
     language?: string;
     captureLocation?: CaptureLocation;
+    /** Told once per file that was already filed: it comes back as that document. */
+    onAlreadyFiled?: (statementId: string) => void;
   }): Promise<Statement[]> {
-    const { files } = params;
+    const { files, onAlreadyFiled } = params;
     let isStatement: boolean[];
     // A broker's report: no statement, no receipt, but trades (Investments).
     await rejectBrokerReports(files);
@@ -60,8 +63,21 @@ export class ScanUploadService {
     const results: Statement[] = [];
     for (const [index, file] of files.entries()) {
       if (isStatement[index]) {
-        results.push(await this.uploadStatement(params.user, params.workspaceId, file));
+        results.push(
+          await this.uploadStatement(params.user, params.workspaceId, file, onAlreadyFiled),
+        );
       } else {
+        // Looked up first: the scan hands the earlier document back without saying so.
+        const filed = await this.statementRepository.findOne({
+          where: {
+            workspaceId: params.workspaceId,
+            fileHash: await calculateFileHash(file.path),
+            deletedAt: IsNull(),
+          },
+        });
+        if (filed) {
+          onAlreadyFiled?.(filed.id);
+        }
         results.push(
           ...(await this.receiptStatementService.createFromReceiptScan({
             ...params,
@@ -82,6 +98,7 @@ export class ScanUploadService {
     user: User,
     workspaceId: string,
     file: Express.Multer.File,
+    onAlreadyFiled?: (statementId: string) => void,
   ): Promise<Statement> {
     try {
       return await this.statementsService.create(user, workspaceId, file);
@@ -102,6 +119,7 @@ export class ScanUploadService {
         return this.statementsService.create(user, workspaceId, file, undefined, undefined, true);
       }
       await unlinkAll([file]);
+      onAlreadyFiled?.(filed.id);
       return filed;
     }
   }

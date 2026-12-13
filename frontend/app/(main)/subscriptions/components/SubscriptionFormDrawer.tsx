@@ -49,6 +49,7 @@ export function SubscriptionFormDrawer({
   onClose,
 }: SubscriptionFormDrawerProps): React.JSX.Element {
   const t = useIntlayer('subscriptionsPage');
+  const errors = useIntlayer('apiErrorsDocuments');
   const workspaceId = useWorkspaceId();
   // The budgets page's own query: either one fills the other's cache.
   const budgets = useQuery({
@@ -69,7 +70,8 @@ export function SubscriptionFormDrawer({
     allCurrencyItems,
     pushRecentCurrency,
   } = currencyPicker;
-  const canSave = Boolean(formData.vendorName && formData.amount);
+  const negativeAmount = Number(formData.amount) < 0;
+  const canSave = Boolean(formData.vendorName && formData.amount) && !negativeAmount;
 
   useEffect(() => {
     if (!open) {
@@ -134,6 +136,8 @@ export function SubscriptionFormDrawer({
               }
               required
               fullWidth
+              error={negativeAmount}
+              helperText={negativeAmount ? errors.EXPENSE_AMOUNT_INVALID.value : undefined}
             />
 
             <FormControl fullWidth>

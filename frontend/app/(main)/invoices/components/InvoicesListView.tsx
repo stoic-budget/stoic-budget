@@ -201,14 +201,12 @@ export function InvoicesListView(): React.JSX.Element {
               setStatus(next as InvoiceStatus | 'all');
               setPage(1);
             }}
+            inputProps={{ 'aria-label': t.columns.status.value }}
             options={[
               { value: 'all', label: t.columns.status.value },
-              { value: 'draft', label: statusLabels.draft },
-              { value: 'sent', label: statusLabels.sent },
-              { value: 'partially_paid', label: statusLabels.partially_paid },
-              { value: 'paid', label: statusLabels.paid },
-              { value: 'overdue', label: statusLabels.overdue },
-              { value: 'void', label: statusLabels.void },
+              ...(['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'void'] as const).map(
+                value => ({ value, label: statusLabels[value] }),
+              ),
             ]}
             sx={{ maxWidth: 220 }}
           />

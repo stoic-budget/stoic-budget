@@ -188,6 +188,21 @@ describe('SubscriptionsContent', () => {
     expect(screen.getAllByRole('img', { name: 'Claude' })).not.toHaveLength(0);
   });
 
+  it('names every filter and row button for a screen reader', () => {
+    renderContent();
+
+    // Three filters: owner, category and risk.
+    const filters = screen.getAllByRole('combobox');
+    expect(filters).toHaveLength(3);
+    for (const filter of filters) {
+      expect(filter).toHaveAccessibleName();
+    }
+    const row = screen.getByRole('table').querySelector('tbody tr') as HTMLElement;
+    for (const button of within(row).getAllByRole('button')) {
+      expect(button).toHaveAccessibleName();
+    }
+  });
+
   it('hides the charge calendar for a workspace with few subscriptions', () => {
     renderContent({ chargeCalendar: filledCalendar });
 

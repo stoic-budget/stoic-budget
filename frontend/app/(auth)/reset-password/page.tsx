@@ -33,7 +33,7 @@ function ResetPasswordContent(): React.JSX.Element {
   // Which field the message is about: the first one, the second, or neither.
   const [errorField, setErrorField] = useState<'password' | 'confirm' | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const passkeys = useResetPasskeys(token);
+  const { passkeys, deadLinkError } = useResetPasskeys(token);
   const [removePasskeys, setRemovePasskeys] = useState(false);
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
@@ -106,9 +106,13 @@ function ResetPasswordContent(): React.JSX.Element {
       <Typography component="h1" className="seneca-auth-title seneca-auth-title--with-lead">
         {t.title}
       </Typography>
-      <p className="seneca-auth-lead">{t.subtitle}</p>
+      {deadLinkError ? null : <p className="seneca-auth-lead">{t.subtitle}</p>}
 
-      {done ? (
+      {deadLinkError ? (
+        <p role="alert" className="seneca-auth-error">
+          {getApiErrorMessage(deadLinkError, t.genericError.value)}
+        </p>
+      ) : done ? (
         <p role="status" className="seneca-auth-notice">
           <Check size={18} aria-hidden />
           <span>{t.success}</span>

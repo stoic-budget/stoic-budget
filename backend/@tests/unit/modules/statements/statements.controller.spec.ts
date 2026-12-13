@@ -198,8 +198,9 @@ describe('StatementsController', () => {
       workspaceId: 'ws-1',
       files: [file],
       language: 'ru',
+      onAlreadyFiled: expect.any(Function),
     });
-    expect(result).toEqual({ data: [createdStatement] });
+    expect(result).toEqual({ data: [createdStatement], alreadyFiled: [] });
   });
 
   it('allows receipt scan uploads without optional language', async () => {
@@ -226,8 +227,9 @@ describe('StatementsController', () => {
       workspaceId: 'ws-1',
       files: [file],
       language: undefined,
+      onAlreadyFiled: expect.any(Function),
     });
-    expect(result).toEqual({ data: [createdStatement] });
+    expect(result).toEqual({ data: [createdStatement], alreadyFiled: [] });
   });
 
   it('streams statement downloads with shared file response handling', async () => {

@@ -8,6 +8,7 @@ import { ScanUploadService } from '@/modules/statements/services/scan-upload.ser
 import type { StatementsService } from '@/modules/statements/statements.service';
 
 const isBankStatementScan = vi.hoisted(() => vi.fn());
+vi.mock('@/common/utils/file-hash.util', () => ({ calculateFileHash: vi.fn(async () => 'hash') }));
 // A broker's report is refused before routing; these files are none.
 vi.mock('@/modules/entity-imports/broker/broker-statement', () => ({
   rejectBrokerReports: vi.fn(async () => undefined),
@@ -61,12 +62,38 @@ describe('ScanUploadService', () => {
     );
     statementRepository.findOne.mockResolvedValue({ id: 'old' });
 
-    const result = await service.upload({ user, workspaceId: 'ws-1', files: [file('again.pdf')] });
+    const onAlreadyFiled = vi.fn();
+
+    const result = await service.upload({
+      user,
+      workspaceId: 'ws-1',
+      files: [file('again.pdf')],
+      onAlreadyFiled,
+    });
 
     expect(result.map(s => s.id)).toEqual(['old']);
+    expect(onAlreadyFiled).toHaveBeenCalledWith('old');
     expect(statementRepository.findOne).toHaveBeenCalledWith({
       where: { id: 'old', workspaceId: 'ws-1' },
     });
+  });
+
+  it('says which receipt was filed before, and only that one', async () => {
+    isBankStatementScan.mockResolvedValue(false);
+    statementRepository.findOne.mockResolvedValueOnce({ id: 'old' }).mockResolvedValueOnce(null);
+    receiptStatementService.createFromReceiptScan
+      .mockResolvedValueOnce([{ id: 'old' }])
+      .mockResolvedValueOnce([{ id: 'new' }]);
+    const onAlreadyFiled = vi.fn();
+
+    await service.upload({
+      user,
+      workspaceId: 'ws-1',
+      files: [file('seen.jpg'), file('fresh.jpg')],
+      onAlreadyFiled,
+    });
+
+    expect(onAlreadyFiled.mock.calls).toEqual([['old']]);
   });
 
   it('uploads a statement again when its earlier copy is in the trash', async () => {

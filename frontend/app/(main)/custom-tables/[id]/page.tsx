@@ -96,7 +96,11 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
   const [summaryDraft, setSummaryDraft] = useState<SummaryDraft | null>(null);
   const [newRowId, setNewRowId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const addRow = () => setNewRowId(state.mutations.createRow()?.id ?? null);
+  // A row holds nothing until there is a column, so that is asked for first.
+  const addRow = () =>
+    columns.length
+      ? setNewRowId(state.mutations.createRow()?.id ?? null)
+      : state.columnEditor.openAdd();
   useQuickActions([{ id: 'add-row', label: labels.toolbar.addRow, icon: Plus, run: addRow }]);
   const table = data.table;
 

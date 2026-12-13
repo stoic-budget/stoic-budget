@@ -111,4 +111,30 @@ describe('ResetPasswordPage passkeys', () => {
     submit();
     await waitFor(() => expect(resetBody()).toEqual({ token: TOKEN, newPassword: 'Fresh-Pass-2026' }));
   });
+
+  it('says the link is dead instead of offering the form', async () => {
+    const refused = Object.assign(new Error('Request failed'), {
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          error: {
+            code: 'AUTH_RESET_LINK_INVALID',
+            message: 'Reset link is invalid or has expired',
+          },
+        },
+      },
+    });
+    apiPost.mockImplementation(async (url: string) => {
+      if (url === '/auth/reset-password/passkeys') throw refused;
+      return apiResponse({ message: 'ok' });
+    });
+    renderWithQuery(<ResetPasswordPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Reset link is invalid or has expired',
+    );
+    expect(document.getElementById('password')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update password' })).toBeNull();
+  });
 });
