@@ -13,7 +13,6 @@ import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import type { ContractInput } from '@/app/lib/query-fn-schema';
 import {
   buildCurrencySearchIndex,
   type CurrencySearchItem,
@@ -26,6 +25,7 @@ import { BackgroundPreviewCard } from './BackgroundPreviewCard';
 import { BackgroundSelector } from './BackgroundSelector';
 import { BusinessProfileSection } from './BusinessProfileSection';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
+import { updateWorkspace } from './hooks/update-workspace';
 import { useWorkspaceSection, WORKSPACE_SECTIONS } from './hooks/useWorkspaceSection';
 import { InvoiceSettingsSection } from './InvoiceSettingsSection';
 import { SectionPanel } from './SectionPanel';
@@ -146,11 +146,11 @@ export default function WorkspaceOverviewView() {
     setSaving(true);
 
     await (async () => {
-      await apiClient.patch(`/workspaces/${currentWorkspace.id}`, {
+      await updateWorkspace(currentWorkspace, {
         name: name.trim(),
         description: description.trim() || undefined,
         currency: currency || undefined,
-      } satisfies ContractInput<'UpdateWorkspaceBody'>);
+      });
       await refreshWorkspaces();
       toast.success(t.toasts.updated.value);
     })()
