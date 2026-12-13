@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -157,13 +158,10 @@ describe('POST /statements/stage (e2e)', () => {
     // The repayment is linked to the checking account's leg; the copy is a duplicate.
     const repayment = await uncategorised('is_duplicate', false);
     const otherLeg = await uncategorised('is_duplicate', false);
-    await dataSource.query('UPDATE transactions SET transfer_pair_id = $2 WHERE id = $1', [
-      repayment,
-      otherLeg,
-    ]);
-    await dataSource.query('UPDATE transactions SET transfer_pair_id = $1 WHERE id = $2', [
-      repayment,
-      otherLeg,
+    // Both legs of a transfer share one pair id.
+    await dataSource.query('UPDATE transactions SET transfer_pair_id = $1 WHERE id = ANY($2)', [
+      randomUUID(),
+      [repayment, otherLeg],
     ]);
     await uncategorised('is_duplicate', true);
 
@@ -171,6 +169,51 @@ describe('POST /statements/stage (e2e)', () => {
 
     expect(res.body.updated).toEqual([id]);
     expect(await stageOf(id)).toBe('approve');
+  });
+
+  it('blocks on the fallback Uncategorized and on a switched-off category, as the list counts', async () => {
+    const [created] = await dataSource.query(
+      `INSERT INTO categories (name, type, workspace_id, user_id)
+       VALUES ('Uncategorized', 'expense', $1, $2)
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [owner.workspaceId, owner.userId],
+    );
+    const fallbackId =
+      created?.id ??
+      (
+        await dataSource.query(
+          `SELECT id FROM categories WHERE workspace_id = $1 AND type = 'expense'
+             AND name = 'Uncategorized' AND parent_id IS NULL`,
+          [owner.workspaceId],
+        )
+      )[0].id;
+    const [switchedOff] = await dataSource.query(
+      `INSERT INTO categories (name, type, user_id, workspace_id, is_enabled)
+       VALUES ('Stage probe switched off', 'expense', $1, $2, false)
+       RETURNING id`,
+      [owner.userId, owner.workspaceId],
+    );
+    const inFallback = await insertStatement(owner, 'in-fallback.csv');
+    await insertTransaction(owner, inFallback, fallbackId);
+    const inSwitchedOff = await insertStatement(owner, 'in-switched-off.csv');
+    await insertTransaction(owner, inSwitchedOff, switchedOff.id);
+
+    const res = await moveStage(owner, [inFallback, inSwitchedOff], 'approve').expect(200);
+
+    expect(res.body.skipped).toEqual([
+      { id: inFallback, code: 'UNCATEGORIZED_TRANSACTIONS' },
+      { id: inSwitchedOff, code: 'UNCATEGORIZED_TRANSACTIONS' },
+    ]);
+    const list = await request(app.getHttpServer())
+      .get('/statements?page=1&limit=50')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-workspace-id', owner.workspaceId)
+      .expect(200);
+    const waiting = (id: string) =>
+      list.body.data.find((row: { id: string }) => row.id === id)?.transactionSummary
+        ?.uncategorizedCount;
+    expect(waiting(inFallback)).toBe(1);
+    expect(waiting(inSwitchedOff)).toBe(1);
   });
 
   it('walks approve → pay → approve → submit and refuses skipping a stage', async () => {

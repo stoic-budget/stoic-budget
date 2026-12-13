@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -282,8 +283,8 @@ describe('Review inbox (e2e)', () => {
     // The card repayment, paired automatically with the checking account's leg.
     const repayment = await insertRow('Card repayment', statement.id, false);
     const otherLeg = await insertRow('Card repayment', null, true);
-    await transactions().update(repayment, { transferPairId: otherLeg });
-    await transactions().update(otherLeg, { transferPairId: repayment });
+    // Both legs of a transfer share one pair id.
+    await transactions().update([repayment, otherLeg], { transferPairId: randomUUID() });
     const unfiled = await insertRow('ACME Store', statement.id, false);
 
     const res = await as(

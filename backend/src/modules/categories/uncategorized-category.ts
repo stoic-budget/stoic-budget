@@ -22,6 +22,19 @@ export function awaitingCategorySql(alias: string): string {
     WHERE fallback.id = ${alias}.categoryId AND LOWER(TRIM(fallback.name)) = :uncategorizedName))`;
 }
 
+/**
+ * SQL true while a statement's row under `alias` still needs a category before the
+ * statement is done: none, the Uncategorized fallback, or a category since switched
+ * off. A transfer or a duplicate needs none. The statements list's count and the
+ * stage move both use it, and the editor counts the same way (`waitsForCategory`).
+ * Pass UNCATEGORIZED_SQL_PARAMS with it.
+ */
+export function statementRowAwaitingCategorySql(alias: string): string {
+  return `(${awaitingCategorySql(alias)} OR EXISTS (SELECT 1 FROM categories switched_off
+    WHERE switched_off.id = ${alias}.categoryId AND switched_off.is_enabled = false))
+    AND ${alias}.transferPairId IS NULL AND ${alias}.isDuplicate = false`;
+}
+
 export const UNCATEGORIZED_SQL_PARAMS = {
   uncategorizedName: UNCATEGORIZED_CATEGORY_NAME.toLowerCase(),
 };
