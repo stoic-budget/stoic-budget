@@ -4,22 +4,36 @@ import { useContext } from 'react';
 import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 import { usePermissions } from './usePermissions';
 
-/** The member toggle that opens a write to a plain member; null: owner and admin only. */
-export type MemberGate = 'canEditStatements' | 'canEditCategories' | null;
+type MemberGate = 'canEditStatements' | 'canEditCategories';
 
 /**
- * Whether the role held in this workspace allows a write, as the API decides it
- * (`backend/src/common/authz/workspace-permissions.ts`): owner and admin write,
- * a member only where the toggle says so, a viewer or accountant never, and an
- * opened past version is read-only for everyone.
+ * The writes the frontend asks the open workspace about, with the member toggle
+ * that opens each (null: owner and admin only), as `MEMBER_PERMISSION_GATES` in
+ * `backend/src/common/authz/workspace-permissions.ts` has them. A permission
+ * not listed is never granted by the workspace role.
+ */
+const WORKSPACE_WRITES: Readonly<Record<string, MemberGate | null>> = {
+  'category.edit': 'canEditCategories',
+  'category.delete': 'canEditCategories',
+  'transaction.edit': 'canEditStatements',
+  'wallet.edit': null,
+};
+
+type WorkspaceRoles = Pick<Workspace, 'kind' | 'memberRole' | 'memberPermissions'>;
+
+/**
+ * Whether the role held in this workspace allows a write, as the API decides it:
+ * owner and admin write, a member only where the toggle says so, a viewer or
+ * accountant never.
  */
 export function workspaceRoleCanWrite(
-  workspace: Pick<Workspace, 'kind' | 'memberRole' | 'memberPermissions'> | null | undefined,
-  gate: MemberGate,
+  workspace: WorkspaceRoles | null | undefined,
+  permission: string,
 ): boolean {
-  if (!workspace || workspace.kind === 'version') return false;
+  if (!(workspace && permission in WORKSPACE_WRITES)) return false;
   const role = workspace.memberRole;
   if (role === 'owner' || role === 'admin') return true;
+  const gate = WORKSPACE_WRITES[permission];
   if (role === 'member' && gate) return workspace.memberPermissions?.[gate] === true;
   return false;
 }
@@ -27,11 +41,13 @@ export function workspaceRoleCanWrite(
 /**
  * A write permission from the account role (the instance admin) or from the
  * role in the open workspace: an account with the plain "user" role still owns
- * its workspaces (#1358).
+ * its workspaces (#1358). An opened past version is read-only for everyone,
+ * the instance admin included (the API answers VERSION_READ_ONLY).
  */
-export function useWorkspacePermission(permission: string, gate: MemberGate): boolean {
+export function useWorkspacePermission(permission: string): boolean {
   const { hasPermission } = usePermissions();
   // Read directly: outside a provider (isolated tests) the context is undefined.
   const workspace = useContext(WorkspaceDataContext)?.currentWorkspace;
-  return hasPermission(permission) || workspaceRoleCanWrite(workspace, gate);
+  if (workspace?.kind === 'version') return false;
+  return hasPermission(permission) || workspaceRoleCanWrite(workspace, permission);
 }

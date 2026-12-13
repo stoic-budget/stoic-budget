@@ -107,7 +107,7 @@ export function BalanceHistoryDialog({
     remove: text.snapshotHistoryRemove?.value ?? '',
   };
   // Reading the history is a report; changing it changes what the workspace owns.
-  const canEdit = useWorkspacePermission('wallet.edit', null);
+  const canEdit = useWorkspacePermission('wallet.edit');
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);

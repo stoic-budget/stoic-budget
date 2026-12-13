@@ -24,7 +24,7 @@ export function RuleFromRowAction({
 }): React.JSX.Element | null {
   const tRules = useIntlayer('categorizationRules');
   const router = useRouter();
-  const canEditRules = useWorkspacePermission('category.edit', 'canEditCategories');
+  const canEditRules = useWorkspacePermission('category.edit');
   // Another member's private row shows a placeholder for the payee: nothing to match on.
   const canMakeRule =
     canEditRules && !transaction.isPrivate && Boolean(transaction.counterpartyName);

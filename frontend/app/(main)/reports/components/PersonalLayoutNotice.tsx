@@ -22,7 +22,7 @@ export function PersonalLayoutNotice({
   const t = useIntlayer('reportsPage');
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text = (key: string): string => labels[key]?.value ?? '';
-  const canEdit = useWorkspacePermission('wallet.edit', null);
+  const canEdit = useWorkspacePermission('wallet.edit');
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
 

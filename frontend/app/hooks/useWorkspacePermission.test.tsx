@@ -18,27 +18,31 @@ const ws = (memberRole: string, memberPermissions: Record<string, boolean> | nul
 
 describe('workspaceRoleCanWrite', () => {
   it.each(['owner', 'admin'])('an %s writes', role => {
-    expect(workspaceRoleCanWrite(ws(role), 'canEditCategories')).toBe(true);
-    expect(workspaceRoleCanWrite(ws(role), null)).toBe(true);
+    expect(workspaceRoleCanWrite(ws(role), 'category.edit')).toBe(true);
+    expect(workspaceRoleCanWrite(ws(role), 'wallet.edit')).toBe(true);
   });
 
-  it('a member writes only where the toggle is on', () => {
-    expect(workspaceRoleCanWrite(ws('member', { canEditCategories: true }), 'canEditCategories')).toBe(true);
-    expect(workspaceRoleCanWrite(ws('member', { canEditStatements: true }), 'canEditCategories')).toBe(false);
-    expect(workspaceRoleCanWrite(ws('member'), 'canEditCategories')).toBe(false);
-    expect(workspaceRoleCanWrite(ws('member', { canEditCategories: true }), null)).toBe(false);
+  it('a member writes only where the toggle for that permission is on', () => {
+    const categories = ws('member', { canEditCategories: true });
+    expect(workspaceRoleCanWrite(categories, 'category.edit')).toBe(true);
+    expect(workspaceRoleCanWrite(categories, 'transaction.edit')).toBe(false);
+    expect(workspaceRoleCanWrite(ws('member', { canEditStatements: true }), 'category.edit')).toBe(false);
+    expect(workspaceRoleCanWrite(ws('member', { canEditStatements: true }), 'transaction.edit')).toBe(true);
+    expect(workspaceRoleCanWrite(ws('member'), 'category.edit')).toBe(false);
+    expect(workspaceRoleCanWrite(ws('member', { canEditCategories: true, canEditStatements: true }), 'wallet.edit')).toBe(false);
   });
 
   it.each(['viewer', 'accountant'])('a %s never writes', role => {
-    expect(workspaceRoleCanWrite(ws(role, { canEditCategories: true }), 'canEditCategories')).toBe(false);
+    expect(workspaceRoleCanWrite(ws(role, { canEditCategories: true }), 'category.edit')).toBe(false);
   });
 
-  it('an opened past version is read-only, even for its owner', () => {
-    expect(workspaceRoleCanWrite({ ...ws('owner'), kind: 'version' }, null)).toBe(false);
+  // The backend keeps user.manage and api_key.manage to the instance admin.
+  it('grants nothing it does not list, even to an owner', () => {
+    expect(workspaceRoleCanWrite(ws('owner'), 'user.manage')).toBe(false);
   });
 
   it('no workspace yet: no write', () => {
-    expect(workspaceRoleCanWrite(null, null)).toBe(false);
+    expect(workspaceRoleCanWrite(null, 'category.edit')).toBe(false);
   });
 });
 
@@ -57,7 +61,7 @@ describe('useWorkspacePermission', () => {
         {children}
       </WorkspaceDataContext.Provider>
     );
-    return renderHook(() => useWorkspacePermission('category.edit', 'canEditCategories'), {
+    return renderHook(() => useWorkspacePermission('category.edit'), {
       wrapper,
     }).result.current;
   };
@@ -73,5 +77,10 @@ describe('useWorkspacePermission', () => {
 
   it('the instance admin may, whatever the membership', () => {
     expect(render('admin', null)).toBe(true);
+  });
+
+  it('an opened past version is read-only, even for the instance admin and the owner', () => {
+    expect(render('admin', { ...ws('owner'), kind: 'version' })).toBe(false);
+    expect(render('user', { ...ws('owner'), kind: 'version' })).toBe(false);
   });
 });

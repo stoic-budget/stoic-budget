@@ -39,8 +39,10 @@ import {
 export function RulesView() {
   const t = useIntlayer('categorizationRules');
   const router = useRouter();
-  const canEdit = useWorkspacePermission('category.edit', 'canEditCategories');
-  const canDelete = useWorkspacePermission('category.delete', 'canEditCategories');
+  const canEdit = useWorkspacePermission('category.edit');
+  const canDelete = useWorkspacePermission('category.delete');
+  // Applying files existing rows: the API also asks for transaction.edit.
+  const canApply = useWorkspacePermission('transaction.edit') && canEdit;
   const rules = useRulesList();
   const list = rules.data?.data ?? [];
   const payeeIds = [
@@ -184,6 +186,7 @@ export function RulesView() {
             names={names}
             canEdit={canEdit}
             canDelete={canDelete}
+            canApply={canApply}
             onReorder={handleReorder}
             onToggle={(rule, isActive) => void toggle.mutateAsync({ id: rule.id, isActive })}
             onApply={rule => void handleApply(rule)}
