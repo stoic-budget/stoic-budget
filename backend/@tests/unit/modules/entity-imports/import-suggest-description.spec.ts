@@ -19,6 +19,15 @@ describe('ImportSuggestService — a sheet with only a description for the payee
     ]);
   });
 
+  it('finds the description behind a notes column', () => {
+    const result = suggest(
+      ['Date', 'Notes', 'Description', 'Amount'],
+      ['2026-12-01', 'Gift', 'ACME Store', '-40.00'],
+    );
+
+    expect(result.columns[2].role).toBe('merchant');
+  });
+
   it('maps whole amounts such as -40', () => {
     const result = suggest(['Date', 'Description', 'Amount'], ['2026-12-01', 'ACME Store', '-40']);
 

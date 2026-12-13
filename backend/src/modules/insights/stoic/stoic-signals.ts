@@ -131,10 +131,10 @@ export function collectSignals(context: StoicContext): StoicSignal[] {
 
   return [
     ...unclassified(balance),
-    ...(reference && judgeable(reference)
+    ...(reference && judgeable(months[0])
       ? planSignals(months[0], history, nameOf, balance.categories)
       : []),
-    ...(reference && judgeable(reference) ? planPraise(reference, history, now) : []),
+    ...(reference && judgeable(months[0]) ? planPraise(months[0], months, now) : []),
     ...paceSignals(balance.months[0], now, nameOf),
     ...unusedBudgets(balance.months, nameOf),
     ...necessityTrend(balance.months),

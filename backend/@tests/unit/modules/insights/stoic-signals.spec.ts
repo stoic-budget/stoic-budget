@@ -162,6 +162,46 @@ describe('Stoic signals — plan against reality', () => {
     expect(found).not.toContain('stoic.leisure_habit');
   });
 
+  it('gives no praise for staying under a plan that unbudgeted spending went far past', () => {
+    const rent = month(0, { necessity: 1700, leisure: 50 }, {
+      spentByCategory: { rent: 1400, food: 300, fun: 50 },
+      limitByCategory: { food: 500, fun: 100 },
+    });
+    const found = keys({ balance: balance([rent, { ...rent, monthsAgo: 1 }]) });
+    expect(found).not.toContain('stoic.praise_within_plan');
+    expect(found).not.toContain('stoic.praise_under_plan');
+  });
+
+  it('still says what is unbudgeted when nothing else was spent', () => {
+    const onlyRent = month(0, { necessity: 1400 }, {
+      spentByCategory: { rent: 1400 },
+      limitByCategory: { fun: 100 },
+    });
+    expect(keys({ balance: balance([onlyRent]) })).toContain('stoic.unbudgeted_share');
+  });
+
+  it('does not call work over plan while it spends exactly its money', () => {
+    // Necessity underspends, so work is a third of the budgeted money without exceeding it.
+    const found = keys({
+      balance: balance(
+        [
+          month(0, { necessity: 1600, work: 200, virtue: 100, leisure: 100 }, {
+            intended: totals({ necessity: 600, work: 200, virtue: 100, leisure: 100 }),
+            spentByCategory: { rent: 1400, food: 200, desk: 200, gift: 100, fun: 100 },
+            limitByCategory: { food: 600, desk: 200, gift: 100, fun: 100 },
+          }),
+        ],
+        [
+          category({ id: 'rent', stoicClass: StoicClass.NECESSITY }),
+          category({ id: 'desk', stoicClass: StoicClass.WORK }),
+          category({ id: 'gift', stoicClass: StoicClass.VIRTUE }),
+          category({ id: 'fun' }),
+        ],
+      ),
+    });
+    expect(found).not.toContain('stoic.work_over_plan');
+  });
+
   it('notices necessities outgrowing their share', () => {
     const found = keys({
       balance: balance([month(0, { necessity: 900, work: 200, virtue: 200, leisure: 100 })]),

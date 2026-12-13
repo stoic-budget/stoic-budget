@@ -94,13 +94,17 @@ export class ImportSuggestService {
     }
     // A bank export often names the payee only in its description column.
     // Only a description: an id, a card type or a note is no payee.
-    const described = [...columns].find(
-      ([index, key]) =>
-        key === 'purpose' && headerMatchScore(profiles[index].header, PAYEE_DESCRIPTIONS) > 0,
+    // Also when a notes column took the purpose first.
+    const described = profiles.find(
+      profile =>
+        (columns.get(profile.index) ?? 'purpose') === 'purpose' &&
+        headerMatchScore(profile.header, PAYEE_DESCRIPTIONS) > 0,
     );
     if (kind === 'transactions' && !usedFields.has('merchant') && described) {
-      columns.set(described[0], 'merchant');
-      usedFields.delete('purpose');
+      if (columns.get(described.index) === 'purpose') {
+        usedFields.delete('purpose');
+      }
+      columns.set(described.index, 'merchant');
       usedFields.add('merchant');
     }
     const required = fields.filter(field => field.required);

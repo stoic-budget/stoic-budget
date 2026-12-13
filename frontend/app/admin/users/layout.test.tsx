@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
-  current: { user: null as { role: string } | null, loading: false },
+  current: { user: null as { role: string; permissions?: string[] } | null, loading: false },
 }));
 
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth.current }));
@@ -35,6 +35,13 @@ describe('/admin/users gate', () => {
 
     expect(container.textContent).toBe('');
     expect(Page).not.toHaveBeenCalled();
+  });
+
+  it('opens the page for whoever was given the permission by hand', () => {
+    auth.current = { user: { role: 'user', permissions: ['user.view_all'] }, loading: false };
+    open();
+
+    expect(Page).toHaveBeenCalled();
   });
 
   it('opens the page for the administrator', () => {
