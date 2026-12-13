@@ -36,6 +36,7 @@ import type { Rule } from './types';
 export interface RuleRowActions {
   canEdit: boolean;
   canDelete: boolean;
+  canApply: boolean;
   onToggle: (rule: Rule, isActive: boolean) => void;
   onApply: (rule: Rule) => void;
   onDelete: (rule: Rule) => void;
@@ -156,7 +157,7 @@ function RuleRow({
         <RuleRowMenu
           rule={rule}
           onEdit={actions.canEdit ? () => actions.onEdit(rule) : undefined}
-          onApply={actions.canEdit && settable ? () => actions.onApply(rule) : undefined}
+          onApply={actions.canApply && settable ? () => actions.onApply(rule) : undefined}
           onDelete={actions.canDelete ? () => actions.onDelete(rule) : undefined}
           moves={actions.canEdit ? moves : []}
         />

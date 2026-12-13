@@ -9,7 +9,7 @@ import { EmptyState } from '@/app/components/ui/EmptyState';
 import { ArrowsLineIcon } from '@/app/components/ui/empty-state-icons';
 import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
-import { usePermissions } from '@/app/hooks/usePermissions';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
 import type { RuleGroup } from '@/app/lib/contracts';
 import { RuleFolderDeleteDialog, RuleFolderDialog } from './RuleFolderDialog';
@@ -39,9 +39,10 @@ import {
 export function RulesView() {
   const t = useIntlayer('categorizationRules');
   const router = useRouter();
-  const { hasPermission } = usePermissions();
-  const canEdit = hasPermission('category.edit');
-  const canDelete = hasPermission('category.delete');
+  const canEdit = useWorkspacePermission('category.edit');
+  const canDelete = useWorkspacePermission('category.delete');
+  // Applying files existing rows: the API also asks for transaction.edit.
+  const canApply = useWorkspacePermission('transaction.edit') && canEdit;
   const rules = useRulesList();
   const list = rules.data?.data ?? [];
   const payeeIds = [
@@ -185,6 +186,7 @@ export function RulesView() {
             names={names}
             canEdit={canEdit}
             canDelete={canDelete}
+            canApply={canApply}
             onReorder={handleReorder}
             onToggle={(rule, isActive) => void toggle.mutateAsync({ id: rule.id, isActive })}
             onApply={rule => void handleApply(rule)}

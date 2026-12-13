@@ -14,8 +14,9 @@ vi.mock('@/app/lib/api', () => ({
   default: { get: apiGet, post: apiPost, delete: apiDelete },
 }));
 
-vi.mock('@/app/contexts/WorkspaceContext', () => ({
+vi.mock('@/app/contexts/WorkspaceContext', async () => ({
   useWorkspace: () => ({ currentWorkspace: { id: 'w1' } }),
+  WorkspaceDataContext: (await import('react')).createContext(undefined),
 }));
 
 const canEdit = vi.hoisted(() => ({ value: true }));
