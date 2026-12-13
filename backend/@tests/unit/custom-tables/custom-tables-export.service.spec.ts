@@ -157,6 +157,33 @@ describe('CustomTablesService.exportRows', () => {
     expect(csv).not.toMatch(/(^|\n|,)"?=HYPERLINK/);
   });
 
+  it('leaves the footer total out of a CSV, which comes back in as data, and keeps it in xlsx', async () => {
+    const { service } = buildService(COLUMNS, {
+      id: TABLE_ID,
+      name: 'Отчёт',
+      viewSettings: { columns: { amount: { aggregate: 'sum' } } },
+    });
+    Object.assign((service as unknown as { exporter: object }).exporter, {
+      formulaRecalc: {
+        buildEvaluator: async () => ({
+          evaluator: { aggregate: () => 1520.5, isUnknown: () => false, money: null },
+        }),
+      },
+    });
+
+    const csv = (await service.exportRows('workspace-1', TABLE_ID, { format: 'csv' })).buffer
+      .toString('utf-8')
+      .trim();
+    const xlsxSheet = xlsx.read(
+      (await service.exportRows('workspace-1', TABLE_ID, { format: 'xlsx' })).buffer,
+      { type: 'buffer' },
+    ).Sheets.Export;
+
+    expect(csv.split('\n')).toHaveLength(1 + ROWS.length);
+    expect(csv).not.toContain('1520.5');
+    expect(xlsxSheet.B4).toMatchObject({ f: 'SUM(B2:B3)', v: 1520.5 });
+  });
+
   it('prefixes CSV with a BOM so Excel reads Cyrillic correctly', async () => {
     const { service } = buildService();
 
