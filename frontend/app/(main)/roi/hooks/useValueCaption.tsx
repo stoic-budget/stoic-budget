@@ -2,7 +2,12 @@
 
 import Box from '@mui/material/Box';
 import { useIntlayer } from '@/app/i18n';
-import { excludesCrypto, isMeasured, leftOutOfReturn } from '../returns-display';
+import {
+  excludesCrypto,
+  leftOutOfReturn,
+  missingRateCurrencies,
+  unmeasuredReason,
+} from '../returns-display';
 import type { ReturnsData, ReturnsSource } from './useReturns';
 
 /** Two lines at most: a dozen accounts must not stretch the card on a phone. */
@@ -14,9 +19,24 @@ const CLAMP_SX = {
 } as const;
 
 /**
- * What stands under "Value now": that nothing could be measured, the accounts
- * held but left out of the return with what each is worth, and crypto, each on
- * a line of its own (#1377). Undefined when there is nothing to say.
+ * Why the headline has no figures, in words: the currencies with no rate, or
+ * that no account is in the return. Null while it has them.
+ */
+export function useUnmeasuredText(data: ReturnsData): string | null {
+  const t = useIntlayer('roiPage');
+  const reason = unmeasuredReason(data);
+  if (reason === 'rate') {
+    const currencies = missingRateCurrencies(data).join(', ');
+    return t.flagMissingFx.value.replace('{{detail}}', () => currencies);
+  }
+  return reason === 'none' ? t.nothingMeasured.value : null;
+}
+
+/**
+ * What stands under "Value now": why it has no figure, the accounts held but
+ * left out of the return with what each is worth (or which rate it lacks),
+ * and crypto, each on a line of its own (#1377). Undefined when there is
+ * nothing to say.
  */
 export function useValueCaption(
   data: ReturnsData,
@@ -24,20 +44,25 @@ export function useValueCaption(
   sourceName: (source: ReturnsSource) => string,
 ): React.ReactNode {
   const t = useIntlayer('roiPage');
+  const why = useUnmeasuredText(data);
   const leftOut = leftOutOfReturn(data);
-  const measured = isMeasured(data);
   const crypto = excludesCrypto(data);
-  if (measured && leftOut.length === 0 && !crypto) {
+  if (why === null && leftOut.length === 0 && !crypto) {
     return undefined;
   }
-  const list = leftOut.map(source => `${sourceName(source)} ${money(source.endValue)}`).join(', ');
+  const worth = (source: ReturnsSource): string => {
+    if (source.endValue !== null) return money(source.endValue);
+    const currencies = missingRateCurrencies(data, source.id).join(', ');
+    return currencies ? `— ${t.noRateFor.value.replace('{{currency}}', () => currencies)}` : '—';
+  };
+  const list = leftOut.map(source => `${sourceName(source)} ${worth(source)}`).join(', ');
   // A function, so a "$" in a name is not read as a replacement pattern.
   const held = t.alsoHeldCaption.value.replace('{{list}}', () => list);
   return (
     <>
-      {!measured && (
+      {why && (
         <Box component="span" sx={{ display: 'block' }}>
-          {t.nothingMeasured}
+          {why}
         </Box>
       )}
       {leftOut.length > 0 && (

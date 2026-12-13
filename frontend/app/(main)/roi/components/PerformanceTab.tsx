@@ -13,12 +13,11 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { RETURNS_RANGES, type ReturnsRange } from '../helpers/roi-url-state';
 import { type ReturnsData, type ReturnsSource, useReturns } from '../hooks/useReturns';
-import { useValueCaption } from '../hooks/useValueCaption';
+import { useUnmeasuredText, useValueCaption } from '../hooks/useValueCaption';
 import {
   excludesCrypto,
   formatSignedPercent,
   hasNothingToShow,
-  isMeasured,
   nothingCounted,
   onlyCrypto,
   rangeLabel,
@@ -106,6 +105,8 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         ? t.cryptoName.value
         : source.name;
   const valueCaption = useValueCaption(data, money, sourceName);
+  // Read from the answer: no figures for want of a rate, or with no account in the return.
+  const unmeasured = useUnmeasuredText(data);
 
   const openHoldings = (
     <Button component={Link} href="/holdings" variant="outlined" size="small">
@@ -186,7 +187,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
 
       <DashboardCard title={t.chartTitle}>
         <div className="seneca-chart__box" data-testid="returns-chart">
-          {isMeasured(data) ? (
+          {unmeasured === null ? (
             <LazyReturnsArea
               points={data.series}
               positive={positive}
@@ -199,7 +200,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
               }}
             />
           ) : (
-            // Nothing in the return: no curve to draw, said rather than an empty grid.
+            // No curve to draw: why is said rather than an empty grid.
             <Box
               sx={{
                 height: '100%',
@@ -209,7 +210,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
                 typography: 'body2',
               }}
             >
-              {t.nothingMeasured}
+              {unmeasured}
             </Box>
           )}
         </div>

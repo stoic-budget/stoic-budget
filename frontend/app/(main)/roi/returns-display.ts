@@ -61,9 +61,26 @@ export function leftOutOfReturn(data: ReturnsData): ReturnsSource[] {
   return data.sources.filter(source => !source.includedInReturn && source.kind !== 'crypto');
 }
 
-/** Whether any line is in the return; with none, the headline has no figures. */
-export function isMeasured(data: ReturnsData): boolean {
-  return data.sources.some(source => source.includedInReturn);
+/** The currencies with no rate the answer names, for one line or for all of them. */
+export function missingRateCurrencies(data: ReturnsData, sourceId?: string): string[] {
+  const named = data.flags
+    .filter(
+      flag => flag.code === 'missing_fx' && (sourceId === undefined || flag.sourceId === sourceId),
+    )
+    .flatMap(flag => flag.detail?.split(', ') ?? []);
+  const gaps = sourceId === undefined ? data.missing.map(gap => gap.currency) : [];
+  return [...new Set([...named, ...gaps])].sort();
+}
+
+/**
+ * Why the headline has no figures, read from the answer itself: a missing
+ * rate, or no line in the return. Null while it has them.
+ */
+export function unmeasuredReason(data: ReturnsData): 'rate' | 'none' | null {
+  if (data.summary.endValue !== null) {
+    return null;
+  }
+  return missingRateCurrencies(data).length > 0 ? 'rate' : 'none';
 }
 
 /** Crypto is listed but never in the return; the headline should say so when it is there. */

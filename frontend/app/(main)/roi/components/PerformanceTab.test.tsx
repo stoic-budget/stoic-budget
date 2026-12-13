@@ -147,6 +147,58 @@ describe('PerformanceTab', () => {
     expect(within(screen.getByTestId('returns-chart')).getByText('No account can be measured over this period')).toBeInTheDocument();
   });
 
+  const NO_FIGURES = {
+    ...returns().summary,
+    startValue: null,
+    endValue: null,
+    contributions: null,
+    withdrawals: null,
+    income: null,
+    gain: null,
+    netInvested: null,
+    returnPercent: null,
+    annualizedPercent: null,
+    annualizedMethod: null,
+  };
+
+  // The account is counted, but a rate is missing: the reason is the rate, said in words (#1377).
+  it('names the missing rate, not an empty chart, when a rate keeps the headline blank', () => {
+    hook.data = returns({
+      range: 'all',
+      summary: NO_FIGURES,
+      series: [],
+      sources: [{ ...returns().sources[0], endValue: 1_200 }],
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+    });
+
+    render(<PerformanceTab range="all" onRangeChange={vi.fn()} />);
+
+    const reason = 'No exchange rate for XTS: totals that need it are not shown.';
+    expect(screen.queryByTestId('returns-area')).toBeNull();
+    expect(within(screen.getByTestId('returns-chart')).getByText(reason)).toBeInTheDocument();
+    expect(within(screen.getByTestId('returns-kpis')).getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText('No account can be measured over this period')).toBeNull();
+  });
+
+  it('says which rate a left-out account lacks instead of a bare dash', () => {
+    const broker = returns().sources[0];
+    hook.data = returns({
+      summary: NO_FIGURES,
+      series: [],
+      sources: [
+        { ...broker, id: 'japan', name: 'ACME Japan', endValue: null, gain: null, includedInReturn: false, returnPercent: null, flags: ['missing_fx'] },
+      ],
+      flags: [{ code: 'missing_fx', sourceId: 'japan', detail: 'JPY' }],
+    });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    expect(kpis.getByText('Also held, not in the return: ACME Japan — no rate for JPY')).toBeInTheDocument();
+    expect(kpis.getByText('No exchange rate for JPY: totals that need it are not shown.')).toBeInTheDocument();
+    expect(kpis.queryByText('No account can be measured over this period')).toBeNull();
+  });
+
   it('states no annual rate for a window shorter than a year', () => {
     hook.data = returns({
       range: '30d',
