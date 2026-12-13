@@ -260,6 +260,42 @@ describe('Review inbox (e2e)', () => {
     expect(foreign.body[statement.id]).toBeUndefined();
   });
 
+  it('Confirm all confirms a transfer without a category; a spending row without one stays', async () => {
+    const [statement] = await dataSource.query(
+      `INSERT INTO statements
+         (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status, currency)
+       VALUES ($1, $2, 'card.csv', '/dev/null', 'csv', 1, md5(random()::text), 'other', 'completed', 'EUR')
+       RETURNING id`,
+      [owner.userId, owner.workspaceId],
+    );
+    const insertRow = async (name: string, statementId: string | null, verified: boolean) => {
+      const [row] = await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type,
+            workspace_id, statement_id, amount, currency, is_verified, category_id)
+         VALUES ('2026-06-12', $1, $5, 'expense', $2, $3, 40, 'EUR', $4, NULL)
+         RETURNING id`,
+        [name, owner.workspaceId, statementId, verified, name],
+      );
+      return row.id as string;
+    };
+    // The card repayment, paired automatically with the checking account's leg.
+    const repayment = await insertRow('Card repayment', statement.id, false);
+    const otherLeg = await insertRow('Card repayment', null, true);
+    await transactions().update(repayment, { transferPairId: otherLeg });
+    await transactions().update(otherLeg, { transferPairId: repayment });
+    const unfiled = await insertRow('ACME Store', statement.id, false);
+
+    const res = await as(
+      owner,
+      request(server()).post(`/review-inbox/statements/${statement.id}/approve`),
+    ).expect(200);
+
+    expect(res.body).toEqual({ approved: 1, uncategorized: 1 });
+    expect((await transactions().findOneByOrFail({ id: repayment })).isVerified).toBe(true);
+    expect((await transactions().findOneByOrFail({ id: unfiled })).isVerified).toBe(false);
+  });
+
   async function insertBankStatement(): Promise<string> {
     const [statement] = await dataSource.query(
       `INSERT INTO statements
