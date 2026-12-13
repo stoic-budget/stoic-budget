@@ -149,7 +149,7 @@ export function CountryDrawer({
                       {option.name}
                     </Box>
                     {isSelected ? (
-                      <Check size={18} style={{ color: 'var(--primary-text)', flexShrink: 0 }} />
+                      <Check size={18} style={{ color: 'var(--link)', flexShrink: 0 }} />
                     ) : null}
                   </Box>
                 </li>

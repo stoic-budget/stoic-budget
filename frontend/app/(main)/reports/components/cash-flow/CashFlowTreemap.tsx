@@ -153,7 +153,7 @@ export function CashFlowTreemap({
         <Button
           size="small"
           onClick={() => setFocus(null)}
-          sx={{ mb: 1, px: 1, color: 'var(--primary-text)', textTransform: 'none' }}
+          sx={{ mb: 1, px: 1, color: 'var(--link)', textTransform: 'none' }}
         >
           ← {backLabel}
         </Button>

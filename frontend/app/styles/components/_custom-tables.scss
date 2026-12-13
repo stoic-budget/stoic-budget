@@ -176,7 +176,7 @@
     padding: 2px 8px;
     border-radius: $seneca-radius-full;
     background-color: var(--primary-50);
-    color: var(--primary-text);
+    color: var(--link);
     font-size: $seneca-font-size-xs;
     font-weight: $seneca-font-weight-medium;
 
@@ -628,7 +628,7 @@
 
     &:hover {
       background-color: $seneca-color-ink-50;
-      color: var(--primary-text);
+      color: var(--link);
 
       @include dark {
         background-color: $seneca-color-ink-50-dk;
@@ -1050,7 +1050,7 @@
   &__template-icon {
     display: flex;
     margin-bottom: $seneca-space-2;
-    color: var(--primary-text);
+    color: var(--link);
 
     svg {
       display: block;
@@ -1242,7 +1242,7 @@
     font: inherit;
     font-size: 13px;
     font-weight: $seneca-font-weight-medium;
-    color: var(--primary-text);
+    color: var(--link);
     cursor: pointer;
 
     &:hover {
@@ -1278,7 +1278,7 @@
     color: var(--foreground);
 
     a {
-      color: var(--primary-text);
+      color: var(--link);
       font-weight: $seneca-font-weight-medium;
     }
   }

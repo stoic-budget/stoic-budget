@@ -52,7 +52,7 @@ export function InvoiceRecurrenceField({
           size="small"
           disabled={stopping}
           onClick={() => void stop(invoice)}
-          sx={{ alignSelf: 'flex-start', color: 'var(--primary-text)', textTransform: 'none' }}
+          sx={{ alignSelf: 'flex-start', color: 'var(--link)', textTransform: 'none' }}
         >
           {t.detail.stopRecurring.value}
         </Button>

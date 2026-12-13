@@ -32,7 +32,7 @@ export const warningButton = {
 /** A text button's label is text: it takes the accent that stays readable on soft fills. */
 export const primaryTextButton = {
   props: { variant: 'text' as const, color: 'primary' as const },
-  style: { color: 'var(--primary-text)' },
+  style: { color: 'var(--link)' },
 };
 
 export const buttonTones = [warningButton, primaryTextButton];

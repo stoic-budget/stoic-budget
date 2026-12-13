@@ -10,7 +10,7 @@ export function LoanManagedNote({ loanWalletId }: { loanWalletId: string }): Rea
   return (
     <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
       {t.loanManaged}{' '}
-      <Link href={`/accounts/${loanWalletId}`} style={{ color: 'var(--primary-text)' }}>
+      <Link href={`/accounts/${loanWalletId}`} style={{ color: 'var(--link)' }}>
         {t.openLoan}
       </Link>
     </p>

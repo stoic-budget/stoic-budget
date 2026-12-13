@@ -103,7 +103,7 @@
     background: none;
     font: inherit;
     font-size: 13px;
-    color: var(--primary-text);
+    color: var(--link);
     cursor: pointer;
 
     &:hover {
@@ -410,7 +410,7 @@
 
     &[aria-current='true'] {
       font-weight: 500;
-      color: var(--primary-text);
+      color: var(--link);
     }
   }
 
@@ -479,7 +479,7 @@
     border-bottom: 1px solid var(--border);
     font-size: 15px;
     font-weight: 500;
-    color: var(--primary-text);
+    color: var(--link);
   }
 
   &__month-row {

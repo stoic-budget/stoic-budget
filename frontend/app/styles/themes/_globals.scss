@@ -14,7 +14,7 @@
   --primary:            #{$color-primary};
   --primary-hover:      #{$color-primary-hover};
   // Accent as text: --primary is 3.9:1 on the soft fills, short of the 4.5:1 text needs.
-  --primary-text:       #{$color-primary-hover};
+  --link:       #{$color-primary-hover};
   // Background of a filled control carrying --primary-foreground text. Same
   // as --primary in light mode; deliberately different in dark, see the dark
   // block below.
@@ -133,7 +133,7 @@
   --foreground:         #{$color-foreground-dk};
   --primary:            #{$seneca-color-primary-dk};
   --primary-hover:      #{$seneca-color-primary-hover-dk};
-  --primary-text:       #{$seneca-color-primary-dk};
+  --link:       #{$seneca-color-primary-dk};
   // Not --primary: the accent green under white text is 2.2:1. See the note
   // in abstracts/_variables-dark.scss.
   --primary-fill:       #{$seneca-color-primary-fill-dk};

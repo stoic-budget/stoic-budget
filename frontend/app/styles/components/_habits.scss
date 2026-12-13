@@ -134,7 +134,7 @@
   &__since {
     margin: 0;
     font-size: 14px;
-    color: var(--primary-text);
+    color: var(--link);
   }
 
   &__months {
@@ -278,7 +278,7 @@
         background: var(--primary-50);
 
         svg {
-          color: var(--primary-text);
+          color: var(--link);
         }
       }
 

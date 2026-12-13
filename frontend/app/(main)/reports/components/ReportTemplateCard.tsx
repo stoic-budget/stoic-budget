@@ -68,7 +68,7 @@ export function ReportTemplateCard({
             height: 40,
             borderRadius: tokens.radius.sm,
             bgcolor: 'var(--primary-light, rgba(var(--primary-rgb, 22,129,24),0.1))',
-            color: 'var(--primary-text)',
+            color: 'var(--link)',
             flexShrink: 0,
           }}
         >

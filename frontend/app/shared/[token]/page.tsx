@@ -214,7 +214,7 @@ export default function SharedFilePage() {
           <Chip
             label={t.header.badge.value}
             size="small"
-            sx={{ bgcolor: 'var(--primary-50)', color: 'var(--primary-text)' }}
+            sx={{ bgcolor: 'var(--primary-50)', color: 'var(--link)' }}
           />
           <Chip label={statement.bankName} size="small" variant="outlined" />
           <Chip

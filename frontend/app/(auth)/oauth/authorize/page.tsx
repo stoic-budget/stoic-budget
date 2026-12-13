@@ -72,7 +72,7 @@ function AuthorizeContent() {
               <Link
                 href={refusal.back.href}
                 rel="noreferrer"
-                sx={{ fontSize: 14, color: 'var(--primary-text)', overflowWrap: 'anywhere' }}
+                sx={{ fontSize: 14, color: 'var(--link)', overflowWrap: 'anywhere' }}
               >
                 {t.backTo.value.replace('{host}', () => refusal.back?.host ?? '')}
               </Link>

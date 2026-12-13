@@ -52,7 +52,7 @@ export function ReceiptBudgetLine({
         {t.label}
       </Typography>
       <Typography sx={{ fontSize: 14, color: 'var(--text-muted)' }}>
-        <Link href="/budgets" style={{ color: 'var(--primary-text)' }}>
+        <Link href="/budgets" style={{ color: 'var(--link)' }}>
           {budget.name}
         </Link>
         {' · '}

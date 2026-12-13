@@ -18,7 +18,7 @@ export function LeftOutAccountsNote({ count }: { count: number }): React.JSX.Ele
   return (
     <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
       {t.accountsLeftOut.value.replace('{{count}}', String(count))}{' '}
-      <Link href="/accounts" style={{ color: 'var(--primary-text)' }}>
+      <Link href="/accounts" style={{ color: 'var(--link)' }}>
         {t.accountsLeftOutChange}
       </Link>
     </Typography>

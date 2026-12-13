@@ -67,7 +67,7 @@
     }
 
     &--active {
-      color: var(--primary-text);
+      color: var(--link);
 
       @include dark {
         color: $seneca-color-primary-dk;
@@ -202,7 +202,7 @@
       height: 32px;
       border-radius: 50%;
       background: color-mix(in srgb, var(--primary) 12%, transparent);
-      color: var(--primary-text);
+      color: var(--link);
       flex-shrink: 0;
 
       @include dark {

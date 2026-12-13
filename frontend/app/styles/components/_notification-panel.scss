@@ -28,7 +28,7 @@
     font: inherit;
     font-size: 13px;
     font-weight: 400;
-    color: var(--primary-text);
+    color: var(--link);
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -185,7 +185,7 @@
     background: none;
     font: inherit;
     font-weight: 500;
-    color: var(--primary-text);
+    color: var(--link);
     cursor: pointer;
 
     &:hover {
@@ -204,7 +204,7 @@
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    color: var(--primary-text);
+    color: var(--link);
     text-decoration: none;
 
     &:hover {

@@ -295,7 +295,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
             fontSize: 14,
             fontWeight: 500,
             cursor: 'pointer',
-            color: 'var(--primary-text)',
+            color: 'var(--link)',
             '&:disabled': { color: 'var(--text-muted)', cursor: 'default' },
           }}
         >
@@ -332,7 +332,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 height: 28,
                 borderRadius: 'var(--radius-full)',
                 background: 'var(--primary-light)',
-                color: 'var(--primary-text)',
+                color: 'var(--link)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -357,7 +357,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 component="span"
                 // Сегменты — производная от текста и не переупорядочиваются.
                 key={`${note.id}-${index}`}
-                sx={segment.isMention ? { color: 'var(--primary-text)', fontWeight: 500 } : undefined}
+                sx={segment.isMention ? { color: 'var(--link)', fontWeight: 500 } : undefined}
               >
                 {segment.text}
               </Box>
@@ -378,7 +378,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 fontSize: 12,
                 fontWeight: 500,
                 cursor: 'pointer',
-                color: 'var(--primary-text)',
+                color: 'var(--link)',
               }}
             >
               {note.resolvedAt ? t.reopen.value : t.markResolved.value}

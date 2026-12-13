@@ -204,7 +204,7 @@ export function WorkspaceGridView({
           '&:hover': { borderColor: 'var(--primary)', color: 'var(--foreground)' },
         }}
       >
-        <Plus size={22} style={{ color: 'var(--primary-text)' }} />
+        <Plus size={22} style={{ color: 'var(--link)' }} />
         <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'inherit' }}>
           {createLabel}
         </Typography>

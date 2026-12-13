@@ -535,7 +535,7 @@ describe('EditStatementPage locale', () => {
     ) as HTMLElement | null;
 
     expect(parsingSummary?.textContent).toBe('Parsing details');
-    const primary = tokenColor('--primary');
+    const primary = tokenColor('--link');
     const muted = tokenColor('--text-muted');
     expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe(primary);
     expect(summaryLine?.textContent).toContain('1 transactions · KZT');

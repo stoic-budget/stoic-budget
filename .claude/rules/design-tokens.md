@@ -50,7 +50,7 @@ A new or changed token goes into all of these, in both themes.
 | Readable secondary text | `#6B665D` | `#A8A196` | `--text-muted` |
 | Decorative captions only | `#8A857C` | — | `$seneca-color-slot-text` |
 | Accent (active, icons) | `#5B7B6A` | `#8FB39F` | `--primary` |
-| Accent as text (links, text buttons) | `#4E6B5C` | `#8FB39F` | `--primary-text` |
+| Accent as text (links, text buttons) | `#4E6B5C` | `#8FB39F` | `--link` |
 | Filled / selected control | `#5B7B6A` (button `#4F6F5E`) | `#3F5E4E` + `#ECE7DE` text | `--primary-fill` / `--primary-foreground` |
 | Selected tile background | `#EEF3EF` | `--primary-50` | `--primary-50` |
 | Money up / income / positive change | `#3F7D5C` | `#8FB39F` | `--money-up` |
