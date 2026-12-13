@@ -235,6 +235,11 @@ export class GoalProgressService {
     return cache.get(key) ?? null;
   }
 
+  /** What the goal's own contributions add up to, counted as its card counts them. */
+  async contributedTotal(workspaceId: string, goal: ProgressGoal): Promise<number> {
+    return (await this.sumContributions(workspaceId, [goal])).get(goal.id) ?? 0;
+  }
+
   /** Contributions per goal, optionally inside [`from`, `before`), in one query. */
   private async sumContributions(
     workspaceId: string,

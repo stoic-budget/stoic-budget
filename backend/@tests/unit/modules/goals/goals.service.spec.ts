@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Goal, GoalContribution } from '@/entities';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { GoalProgressService } from '@/modules/goals/goal-progress.service';
@@ -69,6 +69,15 @@ function createService(options: {
     findOne: vi.fn(async () => goals[0] ?? null),
     softRemove: vi.fn(async (data: Goal) => data),
   } as any;
+  // Withdrawals run in a transaction that locks the goal row and saves through it.
+  goalRepository.manager = {
+    transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
+      work({
+        getRepository: () => ({ findOne: vi.fn(async () => goals[0] ?? null) }),
+        save: (data: unknown) => contributionRepository.save(data),
+      }),
+    ),
+  };
 
   // With a ledger, every query is its own builder that sums the rows its bounds let in.
   const ledgerBuilder = () => {
@@ -312,6 +321,30 @@ describe('GoalsService', () => {
         createdById: USER_ID,
       }),
     );
+  });
+
+  // #1365: €350 saved, a withdrawal of €1,000 would leave the goal at -€650.
+  it('refuses a withdrawal larger than what was saved', async () => {
+    const { service, contributionRepository } = createService({
+      goals: [goal()],
+      totals: [{ goalId: 'goal-1', total: '350' }],
+    });
+
+    await expect(
+      service.addContribution('goal-1', WORKSPACE_ID, USER_ID, { amount: -1000 }),
+    ).rejects.toThrow(ConflictException);
+    expect(contributionRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('takes out everything that was saved, down to zero', async () => {
+    const { service, contributionRepository } = createService({
+      goals: [goal()],
+      totals: [{ goalId: 'goal-1', total: '350' }],
+    });
+
+    await service.addContribution('goal-1', WORKSPACE_ID, USER_ID, { amount: -350 });
+
+    expect(contributionRepository.save).toHaveBeenCalled();
   });
 
   it('hides a deleted goal instead of erasing its history', async () => {

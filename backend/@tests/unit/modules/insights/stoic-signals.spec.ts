@@ -442,6 +442,13 @@ describe('Stoic signals — goals and commitments', () => {
     expect(keys({ goals: [goal({ status: 'not_feasible' })] })).not.toContain('stoic.goal_behind');
   });
 
+  // Past its date the "per month" is the whole remainder: no "behind at X a month".
+  it('does not call an overdue goal behind', () => {
+    expect(
+      keys({ goals: [goal({ status: 'overdue', monthsLate: 7, requiredPerMonth: 650, pacePerMonth: 100 })] }),
+    ).not.toContain('stoic.goal_behind');
+  });
+
   it('says how late a goal will be at the current pace', () => {
     expect(
       find({ goals: [goal({ monthsLate: 2, pacePerMonth: 150 })] }, 'stoic.goal_behind')?.params,

@@ -145,6 +145,29 @@ describe('GoalPlanService', () => {
     expect(plan.requiredPerMonth).toBe(2000000);
   });
 
+  // #1364: a date already behind us is never "on track", however roomy the budget.
+  it('calls a goal past its date overdue', async () => {
+    const service = createService({
+      goal: { ...relocation, targetDate: '2026-03-01' },
+      contributed: { total: '1000000', inWindow: '0' },
+    });
+
+    const plan = await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+
+    expect(plan.status).toBe('overdue');
+  });
+
+  it('keeps the verdict on the target day itself', async () => {
+    const service = createService({
+      goal: { ...relocation, targetDate: '2026-05-08' },
+      contributed: { total: '1000000', inWindow: '0' },
+    });
+
+    const plan = await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+
+    expect(plan.status).not.toBe('overdue');
+  });
+
   it("reads the history over the workspace's last three months", async () => {
     const calendar: string[] = [];
     await createService({ goal: relocation, window: calendar }).getPlan(

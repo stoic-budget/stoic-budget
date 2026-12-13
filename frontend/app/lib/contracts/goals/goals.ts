@@ -230,6 +230,8 @@ export const GoalPlanStatus = Schema.Literals([
   'on_track',
   'tight',
   'not_feasible',
+  /** The target date has passed and the goal is not reached. */
+  'overdue',
   /** A currency has no rate, so no figure of the plan can be told: see `missing`. */
   'unknown',
 ]);
