@@ -9,8 +9,6 @@ export type StatementListItem = {
   subject?: string;
   sender?: string;
   status: string;
-  /** How many rows the file held once read; 0 after reading means the file had none. */
-  totalTransactions?: number;
   totalDebit?: number | string | null;
   totalCredit?: number | string | null;
   createdAt: string;
