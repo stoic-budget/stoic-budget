@@ -6,7 +6,7 @@ function resolveRouteFilterLabel(
   routeCategoryId: string | null,
   routeReceiptStatus: string | null,
 ): string | null {
-  if (routeCategoryId === 'uncategorized') {
+  if (routeCategoryId === 'uncategorized' || routeCategoryId === 'none') {
     return 'Missing category';
   }
   if (routeCategoryId) {

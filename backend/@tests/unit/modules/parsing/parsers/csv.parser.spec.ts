@@ -30,10 +30,15 @@ describe('CsvParser', () => {
 
     const unknown = await parse('unknown-header.csv', ['Foo,Bar,Baz', 'one,two,three', 'four,five,six']);
     expect(unknown.transactions).toHaveLength(0);
-    expect(unknown.dataLines).toBe(2);
+    // No header recognised, so its first line counts as well: what matters is not 0.
+    expect(unknown.dataLines).toBe(3);
 
     const read = await parse('read.csv', ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.50']);
     expect(read.dataLines).toBe(1);
+
+    // One line and no header anyone recognises: that line may well be a row.
+    const oneLine = await parse('one-line.csv', ['02.03.2026,ACME Store,-12.50']);
+    expect(oneLine.dataLines).toBe(1);
   });
 
   it("reads a three-decimal currency's amounts to the fils, stated or the account's (#1139)", async () => {

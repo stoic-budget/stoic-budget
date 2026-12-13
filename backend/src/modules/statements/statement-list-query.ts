@@ -300,6 +300,9 @@ export function applyStatementRowFilters(
   if (filters.categoryId === 'uncategorized') {
     // The rows the list counts as waiting for a category, by the same rule.
     rowSubQuery.andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS);
+  } else if (filters.categoryId === 'none') {
+    // A chart's "no category" band: the rows it adds up, with no category at all.
+    rowSubQuery.andWhere('transaction.categoryId IS NULL');
   } else if (categoryIds) {
     // A parent's figure in the reports includes its subcategories; so does its list.
     rowSubQuery.andWhere('transaction.categoryId IN (:...categoryIds)', { categoryIds });

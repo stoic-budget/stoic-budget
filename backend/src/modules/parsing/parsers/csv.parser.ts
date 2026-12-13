@@ -38,7 +38,7 @@ export class CsvParser extends BaseTabularParser {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
     const rows = await this.readRows(text);
-    const { headerIndex, headers, preset, columnMapping } = this.locateHeader(rows);
+    const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(rows);
     // A currency the file states sits above the table, in upper case: a word in a
     // row ("Try Fitness") is not Turkish lira (#675). None stated leaves it empty,
     // so the statement's own (its wallet's) and then the workspace's apply.
@@ -123,8 +123,10 @@ export class CsvParser extends BaseTabularParser {
       },
       transactions,
       // Lines under the header with anything in them: none means the file held no
-      // rows at all, not rows the reader failed to understand.
-      dataLines: dataRows.filter(row => row.some(cell => cell.trim() !== '')).length,
+      // rows at all, not rows the reader failed to understand. With no header
+      // recognised, the first line is as likely a row as a header, so it counts.
+      dataLines: (recognised ? dataRows : rows).filter(row => row.some(cell => cell.trim() !== ''))
+        .length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
   }
@@ -151,6 +153,8 @@ export class CsvParser extends BaseTabularParser {
     headers: string[];
     preset: CsvPreset | null;
     columnMapping: Record<string, number>;
+    /** A known layout or the guesser matched a header row, rather than the first row by default. */
+    recognised: boolean;
   } {
     const normalize = (row: string[]) =>
       row.map(cell =>
@@ -170,6 +174,7 @@ export class CsvParser extends BaseTabularParser {
           headers,
           preset,
           columnMapping: presetColumnMapping(preset, headers),
+          recognised: true,
         };
       }
     }
@@ -195,6 +200,7 @@ export class CsvParser extends BaseTabularParser {
       headers,
       preset: null,
       columnMapping: descriptionAsPayee(headers, mapping),
+      recognised: guessed !== null,
     };
   }
 

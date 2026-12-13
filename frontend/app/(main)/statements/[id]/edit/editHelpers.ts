@@ -57,6 +57,8 @@ export interface Transaction {
   transferPairId?: string | null;
   /** A copy of another row: listed, counted nowhere, needs no category. */
   isDuplicate?: boolean;
+  /** Still pending at the bank: counted nowhere, so it waits for no category. */
+  isPending?: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export function toEditableTransaction(row: ListedTransactions[number]): Transact
     categorySource: row.categorySource ?? null,
     transferPairId: row.transferPairId,
     isDuplicate: row.isDuplicate,
+    isPending: row.isPending,
   };
 }
 

@@ -163,11 +163,13 @@ describe('CashFlowView', () => {
 
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith(
-        '/statements/submit?missingCategory=true&transactionsFrom=2026-09-01&transactionsTo=2026-09-30',
+        '/statements/submit?categoryId=none&transactionsFrom=2026-09-01&transactionsTo=2026-09-30',
       ),
     );
     expect(router.push).toHaveBeenCalledTimes(1);
-    expect(statementsList.mock.calls[0][0].params.categoryId).toBe('uncategorized');
+    // The band adds up rows with no category at all, so its documents are those: not
+    // the list's `uncategorized`, which also takes the Uncategorized fallback.
+    expect(statementsList.mock.calls[0][0].params.categoryId).toBe('none');
   });
 
   it("opens subcategories from the map, then a subcategory's documents", async () => {

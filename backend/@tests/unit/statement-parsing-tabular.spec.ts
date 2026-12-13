@@ -64,6 +64,8 @@ describe('ExcelParser header scan', () => {
       ['DATE', 'DESCRIPTION', 'CHARGES', 'CREDITS'],
       [45424, 'The Phone Company', 500, ''],
       [45425, 'Woodgrove Bank', '', 250],
+      // A blank row at the end is no data line.
+      ['', '', '', ''],
     ];
     const wb = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
@@ -77,7 +79,7 @@ describe('ExcelParser header scan', () => {
       expect(parsed.transactions[0].paymentPurpose).toBe('The Phone Company');
       expect(parsed.transactions[0].transactionDate.getUTCFullYear()).toBe(2024);
       expect(parsed.transactions[1].credit).toBe(250);
-      // The title rows above the header are not data lines (#1381).
+      // Neither the title rows above the header nor the blank row are data lines (#1381).
       expect(parsed.dataLines).toBe(2);
     } finally {
       fs.unlinkSync(filePath);

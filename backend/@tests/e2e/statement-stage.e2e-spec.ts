@@ -215,6 +215,12 @@ describe('POST /statements/stage (e2e)', () => {
       request(server()).get('/statements?page=1&limit=50&categoryId=uncategorized'),
     ).expect(200);
     expect(filtered.body.data.map((row: { id: string }) => row.id)).toEqual([inFallback]);
+    // A chart's "no category" band adds up rows with no category at all: only those.
+    const noCategory = await as(
+      request(server()).get('/statements?page=1&limit=50&categoryId=none'),
+    ).expect(200);
+    expect(noCategory.body.data.map((row: { id: string }) => row.id)).toEqual([inSwitchedOff]);
+    await as(request(server()).get('/receipts/documents?categoryId=none')).expect(200);
 
     const review = await as(
       request(server()).get('/review-inbox?kind=transaction&uncategorized=true'),

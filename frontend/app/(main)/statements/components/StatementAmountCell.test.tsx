@@ -103,6 +103,21 @@ describe('a file with no transactions', () => {
     expect(container.querySelector('.seneca-stmt-badge--review')).toBeTruthy();
   });
 
+  it('keeps Needs review for a one-line CSV whose only line was taken for a header', () => {
+    // `02.03.2026,ACME Store,-12.50`: no header recognised, so the line counts.
+    const oneLine = headerOnly({
+      fileName: 'one-line.csv',
+      parsingDetails: {
+        totalLinesProcessed: 1,
+        transactionsFound: 0,
+        validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
+      },
+    });
+    const { container } = cell(oneLine);
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--review')).toBeTruthy();
+  });
+
   it('shows the amount once a row was added by hand to a header-only file', () => {
     cell(headerOnly({ totalTransactions: 1 }));
     expect(screen.queryByText(noRows)).toBeNull();

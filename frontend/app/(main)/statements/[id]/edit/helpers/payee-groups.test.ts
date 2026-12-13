@@ -36,6 +36,8 @@ describe('waitsForCategory', () => {
     expect(waitsForCategory(row('a', {}))).toBe(true);
     expect(waitsForCategory(row('a', { transferPairId: 'pair-1' }))).toBe(false);
     expect(waitsForCategory(row('a', { isDuplicate: true, category: fallback }))).toBe(false);
+    // A pending row is counted nowhere until the bank books it.
+    expect(waitsForCategory(row('a', { isPending: true, category: fallback }))).toBe(false);
   });
 
   it('passes a switched-off category like a real one: the row shows its name', () => {
