@@ -4,7 +4,10 @@ import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
+import {
+  invalidateAfterRowDeleted,
+  invalidateFinancialData,
+} from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 
 interface Messages {
@@ -51,10 +54,11 @@ export function useTransactionReviewActions(
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/transactions/${id}`),
-    onSuccess: async () => {
+    onSuccess: (_response, id) => {
       toast.success(messages.deleted);
       onDone?.();
-      await refresh();
+      // The row is gone: its own queries are not asked again.
+      invalidateAfterRowDeleted(id);
     },
     onError: (error: unknown) => toast.error(getApiErrorMessage(error, messages.deleteFailed)),
   });
