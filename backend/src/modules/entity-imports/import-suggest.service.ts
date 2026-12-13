@@ -89,6 +89,13 @@ export class ImportSuggestService {
       columns.set(candidate.index, candidate.key);
       usedFields.add(candidate.key);
     }
+    // A bank export often names the payee only in its description column.
+    const described = [...columns].find(([, key]) => key === 'purpose');
+    if (kind === 'transactions' && !usedFields.has('merchant') && described) {
+      columns.set(described[0], 'merchant');
+      usedFields.delete('purpose');
+      usedFields.add('merchant');
+    }
     const required = fields.filter(field => field.required);
     const requiredHit = required.filter(field => usedFields.has(field.key)).length;
     if (requiredHit < required.length) {
