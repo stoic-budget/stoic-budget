@@ -31,7 +31,7 @@ const FAB_ACTIONS = [
     id: 'upload',
     labelKey: 'fabUpload',
     icon: Upload,
-    href: '/statements/submit?openExpenseDrawer=scan',
+    href: '/statements/submit?openExpenseDrawer=scan&statementUpload=1',
   },
   {
     id: 'scan',

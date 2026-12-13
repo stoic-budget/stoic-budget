@@ -79,7 +79,7 @@
     display: inline-flex;
     color: #3f7d5c;
 
-    @include dark { color: var(--primary); }
+    @include dark { color: var(--link); }
   }
 
   // Expense | Income: the picked one white with a hairline, on the soft track.

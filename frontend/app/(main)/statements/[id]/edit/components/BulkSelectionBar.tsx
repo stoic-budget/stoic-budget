@@ -67,8 +67,10 @@ export function BulkSelectionBar({
             variant="outlined"
             onClick={() =>
               onDelete(
-                formatLabel(labels.confirmDeleteMany?.value, { count }) ||
-                  `Delete ${count} transactions?`,
+                count === 1
+                  ? (labels.confirmDeleteOne?.value ?? '')
+                  : formatLabel(labels.confirmDeleteMany?.value, { count }) ||
+                      `Delete ${count} transactions?`,
               )
             }
             disabled={saving}

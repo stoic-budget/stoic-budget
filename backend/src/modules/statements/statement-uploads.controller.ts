@@ -151,15 +151,17 @@ export class StatementUploadsController {
       throw error;
     }
 
+    const alreadyFiled: string[] = [];
     const data = await this.scanUploadService.upload({
       user,
       workspaceId,
       files,
       language: body?.language ?? undefined,
       captureLocation: toCaptureLocation(body && withoutNulls(body)),
+      onAlreadyFiled: statementId => alreadyFiled.push(statementId),
     });
 
-    return { data };
+    return { data, alreadyFiled };
   }
 
   @Post(':id/attach-file')

@@ -254,6 +254,7 @@ export function StatementsListItem(props: StatementsListItemProps) {
               onCheckedChange={onToggleSelect}
               onClick={(event: { stopPropagation: () => void }) => event.stopPropagation()}
               style={{ pointerEvents: 'auto', height: 16, width: 16 }}
+              aria-label={merchantLabel}
             />
           )}
         </div>

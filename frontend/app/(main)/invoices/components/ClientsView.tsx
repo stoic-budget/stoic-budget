@@ -8,6 +8,7 @@ import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { PeopleLineIcon } from '@/app/components/ui/empty-state-icons';
+import { ScrollRegion } from '@/app/components/ui/scroll-region';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -19,6 +20,7 @@ import {
   type UpdateClientInput,
 } from '@/app/lib/invoices-api';
 import { ClientDrawer } from './ClientDrawer';
+import { isBadClientEmail } from './client-email';
 import { ClientRowsSkeleton } from './InvoicesSkeletons';
 
 export function ClientsView(): React.JSX.Element {
@@ -48,13 +50,18 @@ export function ClientsView(): React.JSX.Element {
   }, [load]);
 
   const handleSave = async (payload: CreateClientInput | UpdateClientInput): Promise<void> => {
+    // The server's own refusal of a bad address names no field.
+    if (isBadClientEmail(payload.email)) {
+      toast.error(t.toasts.clientEmailInvalid.value);
+      return;
+    }
     setSaving(true);
     await (editingClient
       ? clientsApi.update(editingClient.id, payload as UpdateClientInput)
       : clientsApi.create(payload as CreateClientInput)
     )
       .then(async () => {
-        toast.success(editingClient ? t.toasts.updateSuccess.value : t.toasts.createSuccess.value);
+        toast.success(editingClient ? t.toasts.clientUpdated.value : t.toasts.clientCreated.value);
         setDrawerOpen(false);
         setEditingClient(null);
         await load();
@@ -71,7 +78,7 @@ export function ClientsView(): React.JSX.Element {
     await clientsApi
       .delete(client.id)
       .then(async () => {
-        toast.success(t.toasts.deleteSuccess.value);
+        toast.success(t.toasts.clientDeleted.value);
         await load();
       })
       .catch(error => toast.error(getApiErrorMessage(error, t.toasts.genericFailed.value)))
@@ -117,7 +124,7 @@ export function ClientsView(): React.JSX.Element {
         />
       ) : (
         <div className="seneca-payable-list">
-          <div className="seneca-payable-list__table-wrap">
+          <ScrollRegion className="seneca-payable-list__table-wrap" label={t.clients.name.value}>
             <table className="seneca-payable-list__table">
               <thead className="seneca-payable-list__thead">
                 <tr>
@@ -167,7 +174,7 @@ export function ClientsView(): React.JSX.Element {
                 </tbody>
               )}
             </table>
-          </div>
+          </ScrollRegion>
         </div>
       )}
 

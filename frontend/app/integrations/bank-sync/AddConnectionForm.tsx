@@ -137,7 +137,7 @@ export function AddConnectionForm({
                 href={BRIDGE_URL}
                 target="_blank"
                 rel="noreferrer"
-                sx={{ color: 'primary.main', fontWeight: 500 }}
+                sx={{ color: 'var(--link)', fontWeight: 500 }}
               >
                 bridge.simplefin.org
               </Box>
@@ -165,7 +165,7 @@ export function AddConnectionForm({
                 href={ENABLE_BANKING_URL}
                 target="_blank"
                 rel="noreferrer"
-                sx={{ color: 'primary.main', fontWeight: 500 }}
+                sx={{ color: 'var(--link)', fontWeight: 500 }}
               >
                 enablebanking.com
               </Box>

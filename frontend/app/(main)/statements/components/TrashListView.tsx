@@ -1,5 +1,4 @@
 'use client';
-import { resolveBankLogo } from '@bank-logos';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import { useEffect, useMemo, useState } from 'react';
@@ -24,6 +23,7 @@ import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { TrashEmptyState } from './receipt-trash/TrashEmptyState';
 import { TrashFilesHeading, useHideFilesToolbar } from './receipt-trash/TrashFilesToolbar';
+import { getBankDisplayName } from './statement-state';
 import { TrashListItem, type TrashListItemModel } from './TrashListItem';
 import { TrashListSkeleton } from './TrashListSkeleton';
 import {
@@ -42,14 +42,6 @@ type TrashFile = TrashListItemModel & {
   resourceType?: string | null;
   objectType?: string | null;
   type?: string | null;
-};
-
-const getBankDisplayName = (bankName: string) => {
-  const resolved = resolveBankLogo(bankName);
-  if (!resolved) {
-    return bankName;
-  }
-  return resolved.key !== 'other' ? resolved.displayName : bankName;
 };
 
 const resolveDateValue = (file: TrashFile): number => {
@@ -393,7 +385,9 @@ export default function TrashListView() {
         </div>
 
         <div className="seneca-trash-list__actions-row">
-          <span style={{ fontSize: 12, fontWeight: 500, color: c.ink500 }}>{selectedLabel}</span>
+          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+            {selectedLabel}
+          </span>
           <button
             type="button"
             onClick={() => void handleBulkRestore()}

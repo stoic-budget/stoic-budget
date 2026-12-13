@@ -34,6 +34,7 @@ export const buildUploadLabels = (t: IntlayerDict): StatementUploadLabels => ({
   pickAtLeastOne: t.uploadModal.pickAtLeastOne.value,
   uploadedProcessing: t.uploadModal.uploadedProcessing.value,
   uploadFailed: t.uploadModal.uploadFailed.value,
+  alreadyUploaded: t.uploadModal.alreadyUploaded.value,
 });
 
 export const buildFilterOptionLabels = (_t: IntlayerDict, tx: TxFn): FilterOptionLabels => ({

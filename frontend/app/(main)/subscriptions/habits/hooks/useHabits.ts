@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { showUndoToast } from '@/app/components/ui/undo-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import {
   createHabit,
   deleteHabit,
@@ -33,7 +34,8 @@ export function useHabitActions() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.tags(workspaceId) });
   const failed = (error: unknown) => {
     console.error('Habit change failed:', error);
-    toast.error(t.toasts.failed.value);
+    // A taken name is said as such.
+    toast.error(getApiErrorMessage(error, t.toasts.failed.value));
   };
 
   const save = useMutation({

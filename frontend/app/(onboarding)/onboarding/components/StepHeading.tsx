@@ -24,7 +24,7 @@ export function StepHeading({ title, subtitle, eyebrow }: StepHeadingProps) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       {eyebrow ? (
-        <Box component="p" sx={{ m: 0, fontSize: 15, color: 'var(--primary)', fontWeight: 500 }}>
+        <Box component="p" sx={{ m: 0, fontSize: 15, color: 'var(--link)', fontWeight: 500 }}>
           {eyebrow}
         </Box>
       ) : null}

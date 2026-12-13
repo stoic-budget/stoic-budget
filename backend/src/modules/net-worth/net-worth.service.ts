@@ -49,7 +49,7 @@ import { netWorthGaps } from './net-worth-gaps';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
 import { EMPTY_WORKSPACE_DAYS, round2 } from './net-worth-math';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
-import { dailyPoints } from './net-worth-series';
+import { dailyPoints, firstChartDay } from './net-worth-series';
 import { groupBy, highestPoint } from './net-worth-summary';
 import { valueReaders } from './net-worth-values';
 
@@ -362,15 +362,10 @@ export class NetWorthService {
       ).getRawOne<{ earliest: string | null }>(),
     ]);
 
-    const candidates = [snapshot?.earliest, transaction?.earliest]
-      .filter((value): value is string => Boolean(value))
-      .map(value => isoDate(new Date(value)));
-
-    if (candidates.length === 0) {
-      return shiftDays(to, -EMPTY_WORKSPACE_DAYS);
-    }
-
-    return candidates.sort()[0];
+    return (
+      firstChartDay(snapshot?.earliest, transaction?.earliest) ??
+      shiftDays(to, -EMPTY_WORKSPACE_DAYS)
+    );
   }
 
   private async loadSnapshots(workspaceId: string, to: string): Promise<BalanceSnapshot[]> {

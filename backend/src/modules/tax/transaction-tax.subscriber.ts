@@ -101,6 +101,8 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
   private readonly needsTax = new WeakMap<object, { invoice: boolean }>();
   /** The inserts' query runners waiting to commit: shared with writers outside this module. */
   private readonly pending = pendingAssessments;
+  /** Assessments started and not finished yet: nothing awaits them but `settled()`. */
+  private readonly running = new Set<Promise<unknown>>();
   private readonly logger = new Logger(TransactionTaxSubscriber.name);
 
   /**
@@ -177,25 +179,43 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     for (const row of rows.filter(row => !row.invoice)) {
       byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.id]);
     }
-    setImmediate(() => {
+    const run = new Promise(resolve => setImmediate(resolve)).then(() => {
+      const work: Promise<unknown>[] = [];
       for (const row of restored) {
         // Cleared there when it no longer pays the invoice, and assessed through `assess` again.
-        syncInvoiceRows(this.dataSource.manager, row.workspaceId, [row.id]).catch(error =>
-          this.logger.warn(`Could not check the invoice of a restored row: ${String(error)}`),
+        work.push(
+          syncInvoiceRows(this.dataSource.manager, row.workspaceId, [row.id]).catch(error =>
+            this.logger.warn(`Could not check the invoice of a restored row: ${String(error)}`),
+          ),
         );
       }
       for (const [workspaceId, all] of byWorkspace) {
         // In parts: one query takes at most 65,535 parameters.
         for (let start = 0; start < all.length; start += 1000) {
           const ids = all.slice(start, start + 1000);
-          this.taxAssignmentService.reassess(workspaceId, { ids }).catch((error: unknown) => {
-            this.logger.warn(
-              `Could not assess the tax of ${ids.length} new row(s): ${error instanceof Error ? error.message : String(error)}`,
-            );
-          });
+          work.push(
+            this.taxAssignmentService.reassess(workspaceId, { ids }).catch((error: unknown) => {
+              this.logger.warn(
+                `Could not assess the tax of ${ids.length} new row(s): ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }),
+          );
         }
       }
+      return Promise.all(work);
     });
+    this.running.add(run);
+    void run.finally(() => this.running.delete(run));
+  }
+
+  /**
+   * Resolves once every assessment started so far has finished. For a script
+   * that closes the app after writing rows: closing the pool cuts the query in flight.
+   */
+  async settled(): Promise<void> {
+    while (this.running.size > 0) {
+      await Promise.all(this.running);
+    }
   }
 
   async beforeUpdate(event: UpdateEvent<Transaction>): Promise<void> {

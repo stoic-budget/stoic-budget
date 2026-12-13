@@ -1,4 +1,4 @@
-import { waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
@@ -28,6 +28,7 @@ import {
   useInsights,
   useRefreshInsights,
 } from './useInsights';
+import { setDemoStatusForTests } from './useDemoStatus';
 import { insightPage } from '@/app/test/fixtures/contracts';
 
 function insight(id: string, severity: InsightSeverity) {
@@ -141,6 +142,16 @@ describe('useInsights', () => {
       }),
     );
     await waitFor(() => expect(apiMocks.get).toHaveBeenCalled());
+  });
+
+  it('does not ask a read-only demo to recompute', async () => {
+    setDemoStatusForTests({ enabled: true, account: null });
+    const refresh = renderHookWithQuery(() => useRefreshInsights());
+
+    await act(() => refresh.result.current.mutateAsync('en'));
+
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    setDemoStatusForTests(null);
   });
 
   it('removes a dismissed insight from view before the server answers', async () => {

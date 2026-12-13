@@ -52,7 +52,7 @@ vi.mock('@/app/i18n', async () => {
         groupEveryday: value('Everyday'),
         groupDebts: value('Debts'),
         summaryAssets: value('On accounts'),
-        summaryOutside: value('Outside accounts'),
+        summaryOutside: value('Including outside accounts'),
         owed: value('{{amount}} owed'),
         mismatch: value('Differs from the statement by {{amount}}'),
         asOf: value('as of {{date}}'),
@@ -189,7 +189,7 @@ describe('AccountsPage', () => {
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent('€40');
+    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('€40');
     expect(screen.getByText(/On accounts/)).toHaveTextContent('€110');
   });
 
@@ -208,7 +208,7 @@ describe('AccountsPage', () => {
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent('—');
+    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('—');
     expect(screen.getByText(/summaryDebts/)).toHaveTextContent('—');
     expectRateLink();
   });

@@ -47,7 +47,7 @@ describe('StatementsPage', () => {
     });
 
     expect(navigationMocks.replace).toHaveBeenCalledWith(
-      '/statements/submit?openExpenseDrawer=scan',
+      '/statements/submit?openExpenseDrawer=scan&statementUpload=1',
     );
 
     act(() => {

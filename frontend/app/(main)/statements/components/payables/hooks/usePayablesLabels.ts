@@ -28,7 +28,11 @@ export function usePayablesLabels(direction: PayableDirection) {
         overdue: tx(['payables', 'summary', 'overdue']),
         dueThisWeek: tx(['payables', 'summary', 'dueThisWeek']),
         paidTotal: dx(['summary', 'paidThisMonth']),
-        itemsSuffix: tx(['payables', 'summary', 'itemsSuffix']),
+        itemsCount: {
+          one: tx(['payables', 'summary', 'itemsOne']),
+          few: tx(['payables', 'summary', 'itemsFew']),
+          many: tx(['payables', 'summary', 'itemsMany']),
+        },
         convertedNote: tx(['payables', 'summary', 'convertedNote']),
       },
       filters: {

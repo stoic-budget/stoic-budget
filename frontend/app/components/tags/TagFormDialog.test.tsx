@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageTag } from '@/app/lib/contracts';
 import { getQueryClient } from '@/app/lib/query-client';
@@ -40,6 +41,17 @@ describe('TagFormDialog', () => {
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: tripTag.name } });
     expect(save).toBeEnabled();
+  });
+
+  it('says why a tag was refused', async () => {
+    const refusal = 'A tag with this name already exists';
+    api.post.mockRejectedValue(new Error(refusal));
+    renderWithQuery(<TagFormDialog open tag={null} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: tripTag.name } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal));
   });
 
   it('creates a tag with only the fields that were filled in', async () => {

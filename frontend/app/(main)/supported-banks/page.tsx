@@ -10,6 +10,9 @@ import { useIntlayer } from '@/app/i18n';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import { tokens } from '@/lib/theme-tokens';
 
+/** What a statement upload takes; format names, so nothing to translate. */
+const FORMATS = 'PDF, CSV, Excel, OFX, QFX, QIF, CAMT.053, MT940';
+
 export default function SupportedBanksPage(): React.JSX.Element {
   const t = useIntlayer('supportedBanksPage');
   const banks = listSupportedBanks();
@@ -41,8 +44,7 @@ export default function SupportedBanksPage(): React.JSX.Element {
             }}
           />
           <Typography sx={{ fontSize: 14, color: 'var(--text-muted)' }}>
-            {resolveLabel(getNestedValue(t, ['formatsLabel']))}:{' '}
-            {resolveLabel(getNestedValue(t, ['pdfStatements']))}
+            {resolveLabel(getNestedValue(t, ['formatsLabel']))}: {FORMATS}
           </Typography>
         </Box>
       </Box>

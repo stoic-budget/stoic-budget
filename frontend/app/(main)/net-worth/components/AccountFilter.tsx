@@ -48,7 +48,7 @@ export function AccountFilter({
               p: 0,
               font: 'inherit',
               fontSize: 13,
-              color: 'var(--primary)',
+              color: 'var(--link)',
               cursor: 'pointer',
             }}
           >

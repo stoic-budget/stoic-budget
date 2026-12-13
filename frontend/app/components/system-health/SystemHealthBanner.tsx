@@ -80,7 +80,7 @@ export function SystemHealthBanner(): React.JSX.Element | null {
         sx={{
           flexShrink: 0,
           px: 1,
-          color: 'var(--primary)',
+          color: 'var(--link)',
           fontWeight: 500,
           textDecoration: 'none',
           '&:hover': { textDecoration: 'underline' },

@@ -25,7 +25,7 @@ export function DemoBanner(): React.JSX.Element | null {
         href={DEMO_ABOUT_URL}
         target="_blank"
         rel="noreferrer"
-        style={{ color: 'var(--primary)', textDecoration: 'none' }}
+        style={{ color: 'var(--primary-hover)', textDecoration: 'none' }}
       >
         {t.about}
       </a>

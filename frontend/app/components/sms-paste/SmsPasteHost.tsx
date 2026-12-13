@@ -84,7 +84,7 @@ export function SmsPasteHost(): React.JSX.Element | null {
             <MuiButton
               variant="text"
               size="small"
-              sx={{ color: 'var(--primary)', fontWeight: 500, minWidth: 0, p: 0.5 }}
+              sx={{ color: 'var(--link)', fontWeight: 500, minWidth: 0, p: 0.5 }}
               onClick={() => {
                 toast.dismiss(current.id);
                 openSmsPaste(text);

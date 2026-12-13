@@ -20,7 +20,6 @@ import { ReceiptLocationConsent } from '@/app/components/receipts/location/Recei
 import { Button } from '@/app/components/ui/button';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
-import { useIntlayer } from '@/app/i18n';
 import { type DeviceLocation, isDeviceLocationSupported } from '@/app/lib/device-location';
 import { getReceiptLocationCapture } from '@/app/lib/receipt-location-capture';
 import { type StatementCategoryNode } from '@/app/lib/statement-categories';
@@ -37,6 +36,7 @@ import { ExpenseAccountField } from './ExpenseAccountField';
 import { ExpenseAmountRow } from './ExpenseAmountRow';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
+import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { ScanImportLinks } from './ScanImportLinks';
 import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
@@ -44,6 +44,8 @@ import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
 type Props = {
   open: boolean;
   initialMode: StatementExpenseMode;
+  /** Opened by "Upload statement". */
+  statementUpload?: boolean;
   defaultCurrency?: string | null;
   categories: StatementCategoryNode[];
   taxRates: TaxRateOption[];
@@ -118,6 +120,7 @@ function PickerButton({
 export default function CreateExpenseDrawer({
   open,
   initialMode,
+  statementUpload = false,
   defaultCurrency,
   categories,
   taxRates,
@@ -133,16 +136,11 @@ export default function CreateExpenseDrawer({
     ...categories,
     ...createdCategories.filter(extra => !categories.some(category => category.id === extra.id)),
   ];
-  const t = useIntlayer('statementsCreateExpenseDrawer');
+  const t = useExpenseDrawerCopy(statementUpload);
   const scanCameraInputRef = useRef<HTMLInputElement>(null);
   const scanGalleryInputRef = useRef<HTMLInputElement>(null);
   // Shown instead of the camera the first time, until this device has a choice.
   const [locationConsentOpen, setLocationConsentOpen] = useState(false);
-  useEffect(() => {
-    if (!open) {
-      setLocationConsentOpen(false);
-    }
-  }, [open]);
   const openCamera = (): void => {
     scanCameraInputRef.current?.click();
     setLocationConsentOpen(false);
@@ -217,6 +215,8 @@ export default function CreateExpenseDrawer({
   useEffect(() => {
     if (!open) {
       setShowFieldErrors(false);
+      setCreatedTaxRates([]);
+      setLocationConsentOpen(false);
     }
   }, [open]);
   const merchantError =
@@ -238,12 +238,6 @@ export default function CreateExpenseDrawer({
       setTaxRateSaving(false);
     }
   }, [taxRateDrawerOpen]);
-
-  useEffect(() => {
-    if (!open) {
-      setCreatedTaxRates([]);
-    }
-  }, [open]);
 
   const handleCreateTaxRate = async (): Promise<void> => {
     const name = taxRateName.trim();
@@ -311,7 +305,11 @@ export default function CreateExpenseDrawer({
               <ChevronLeft size={20} />
             </button>
             <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
-              {mode === 'manual' && manualStep === 'details' ? t.confirmDetails : t.createExpense}
+              {mode === 'scan'
+                ? t.scanTitle
+                : manualStep === 'details'
+                  ? t.confirmDetails
+                  : t.createExpense}
             </span>
           </div>
         }

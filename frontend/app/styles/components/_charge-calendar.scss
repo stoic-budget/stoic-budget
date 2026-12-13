@@ -148,7 +148,7 @@
     color: var(--text-muted);
 
     &:hover {
-      color: var(--primary);
+      color: var(--link);
     }
   }
 
@@ -191,7 +191,7 @@
   }
 
   &__link.MuiButton-root {
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__destructive.MuiButton-root {
@@ -249,7 +249,7 @@
   &__link.MuiButton-root {
     padding: 0;
     min-width: 0;
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__manual {
@@ -319,7 +319,7 @@
       padding-left: 0;
       padding-right: 0;
       min-width: 0;
-      color: var(--primary);
+      color: var(--link);
     }
   }
 

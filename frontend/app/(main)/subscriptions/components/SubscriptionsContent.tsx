@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   CardContent,
-  IconButton,
   MenuItem,
   Select,
   Skeleton,
@@ -17,7 +16,7 @@ import {
 } from '@mui/material';
 import dynamic from 'next/dynamic';
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2 } from '@/app/components/icons';
+import { Plus } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { EmptyState } from '@/app/components/ui/EmptyState';
@@ -47,6 +46,7 @@ import { visibleChargeCalendar } from './charge-calendar.utils';
 import { attentionGroups, RISK_LABELS, STATUS_LABELS, SubscriptionCard } from './SubscriptionCard';
 import { SubscriptionDetailsDrawer } from './SubscriptionDetailsDrawer';
 import { SubscriptionFormDrawer } from './SubscriptionFormDrawer';
+import { SubscriptionRowActions } from './SubscriptionRowActions';
 import { SubscriptionsPastMonth } from './SubscriptionsPastMonth';
 import { SubscriptionsListSkeleton } from './SubscriptionsSkeleton';
 import { SubscriptionsSwitch } from './SubscriptionsSwitch';
@@ -421,6 +421,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           size="small"
           displayEmpty
           value={ownerId}
+          inputProps={{ 'aria-label': t.colOwner.value }}
           sx={{ minWidth: 160, flex: { xs: '1 1 140px', md: '0 0 auto' } }}
           onChange={event => setOwnerId(event.target.value)}
         >
@@ -435,6 +436,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           size="small"
           displayEmpty
           value={category}
+          inputProps={{ 'aria-label': t.allCategories.value }}
           sx={{ minWidth: 160, flex: { xs: '1 1 140px', md: '0 0 auto' } }}
           onChange={event => setCategory(event.target.value)}
         >
@@ -449,6 +451,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           size="small"
           displayEmpty
           value={riskStatus}
+          inputProps={{ 'aria-label': t.colRisk.value }}
           sx={{ minWidth: 160, flex: { xs: '1 1 140px', md: '0 0 auto' } }}
           onChange={event => setRiskStatus(event.target.value)}
         >
@@ -464,7 +467,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             value={view}
             onChange={(_event, next: 'list' | 'matrix' | null) => next && setView(next)}
             aria-label={t.viewToggleLabel.value}
-            sx={{ ml: { md: 'auto' } }}
+            sx={{ ml: { md: 'auto' }, '& .MuiToggleButton-root': { color: 'var(--text-muted)' } }}
           >
             <ToggleButton value="list" sx={{ px: 1.5, textTransform: 'none' }}>
               {t.viewList}
@@ -591,16 +594,10 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
                     </td>
                     <td>{formatDate(subscription.reviewAt)}</td>
                     <td onClick={event => event.stopPropagation()}>
-                      <IconButton size="small" onClick={() => props.openEdit(subscription)}>
-                        <Pencil size={16} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => props.handleDelete(subscription.id)}
-                      >
-                        <Trash2 size={16} />
-                      </IconButton>
+                      <SubscriptionRowActions
+                        onEdit={() => props.openEdit(subscription)}
+                        onDelete={() => props.handleDelete(subscription.id)}
+                      />
                     </td>
                   </tr>
                 ))}

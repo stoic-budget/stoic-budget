@@ -34,6 +34,29 @@ const payment = (): Partial<Transaction> => ({
 });
 
 describe('TransactionTaxSubscriber on insert', () => {
+  it('reports settled only once the assessment it started has finished', async () => {
+    const { reassess, insert, commit, subscriber, settle } = build();
+    let finish = (): void => undefined;
+    reassess.mockImplementationOnce(
+      () => new Promise<number>(resolve => (finish = () => resolve(1))),
+    );
+    insert(payment());
+    commit();
+
+    let settled = false;
+    const waiting = subscriber.settled().then(() => {
+      settled = true;
+    });
+    await settle();
+    await settle();
+    expect(reassess).toHaveBeenCalled();
+    expect(settled).toBe(false);
+
+    finish();
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
   it('assesses a row created without its tax once its transaction commits', async () => {
     const { reassess, insert, commit, settle } = build();
 

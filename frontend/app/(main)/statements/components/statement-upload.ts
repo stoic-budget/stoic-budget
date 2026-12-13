@@ -12,6 +12,8 @@ export type StatementUploadLabels = {
   pickAtLeastOne: string;
   uploadedProcessing: string;
   uploadFailed: string;
+  /** Left out where the caller says nothing about a file uploaded before. */
+  alreadyUploaded?: string;
 };
 
 type UploadCallbacks = {
@@ -62,6 +64,12 @@ export const readCreatedStatementIds = (responseData: unknown): string[] => {
   });
 };
 
+/** How many files of a batch the server answered with a document filed earlier. */
+const countAlreadyFiled = (responseData: unknown): number => {
+  const filed = (responseData as { alreadyFiled?: unknown } | null)?.alreadyFiled;
+  return Array.isArray(filed) ? filed.length : 0;
+};
+
 export const extractUploadErrorMessage = (error: unknown, fallback: string): string => {
   // HttpExceptionFilter wraps failures as { error: { message } }; older/plain
   // Nest responses still use a top-level { message }.
@@ -99,6 +107,7 @@ export const uploadReceiptScanFiles = async ({
 
   try {
     let fileOffset = 0;
+    let alreadyFiled = 0;
     for (const batch of chunkFiles(files, RECEIPT_SCAN_UPLOAD_BATCH_SIZE)) {
       const formData = new FormData();
       for (const file of batch) {
@@ -134,10 +143,16 @@ export const uploadReceiptScanFiles = async ({
         },
       });
       onBatchCreated?.(fileOffset, readCreatedStatementIds(response?.data));
+      alreadyFiled += countAlreadyFiled(response?.data);
       fileOffset += batch.length;
     }
 
-    onUploadSuccess(labels.uploadedProcessing);
+    if (alreadyFiled < files.length) {
+      onUploadSuccess(labels.uploadedProcessing);
+    }
+    if (alreadyFiled > 0 && labels.alreadyUploaded) {
+      onUploadSuccess(labels.alreadyUploaded);
+    }
     await refreshAfterCreate();
   } catch (error) {
     console.error('Failed to upload receipt scans:', error);

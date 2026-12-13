@@ -77,9 +77,7 @@ export function LanguageDrawer({
                     className={`seneca-navigation__lang-option${selected ? ' seneca-navigation__lang-option--selected' : ''}`}
                   >
                     <span className="seneca-navigation__lang-option-label">{lang.label}</span>
-                    {selected && (
-                      <Check style={{ width: 20, height: 20, color: 'var(--color-primary)' }} />
-                    )}
+                    {selected && <Check style={{ width: 20, height: 20, color: 'var(--link)' }} />}
                   </button>
                 );
               })

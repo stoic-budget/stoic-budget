@@ -286,7 +286,7 @@
 
     &:hover {
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--link);
 
       @include dark {
         border-color: $color-primary-dk;
@@ -423,13 +423,13 @@
 
     &:hover {
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--link);
     }
 
     &--active {
       border-color: var(--primary);
       background: color-mix(in srgb, var(--primary) 5%, transparent);
-      color: var(--primary);
+      color: var(--link);
     }
   }
 
@@ -443,7 +443,7 @@
     background: color-mix(in srgb, var(--primary) 10%, transparent);
     font-size: 12px;
     font-weight: 600;
-    color: var(--primary);
+    color: var(--link);
     margin-left: 4px;
   }
 
@@ -686,7 +686,7 @@
 
     &--merge {
       border-color: color-mix(in srgb, var(--primary) 20%, transparent);
-      color: var(--primary);
+      color: var(--link);
 
       &:hover {
         border-color: var(--primary);
@@ -705,7 +705,7 @@
 
       &:hover {
         border-color: var(--primary);
-        color: var(--primary);
+        color: var(--link);
       }
     }
 
@@ -1134,7 +1134,7 @@
 
     &--selected {
       background: color-mix(in srgb, var(--primary) 10%, transparent);
-      color: var(--primary);
+      color: var(--link);
       font-weight: 500;
     }
   }
@@ -1169,7 +1169,7 @@
 
   // Doubled class to outrank MUI's own button colour without !important.
   &__footer &__create {
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__no-results {
@@ -1514,7 +1514,7 @@
     font: inherit;
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     cursor: pointer;
     white-space: nowrap;
     opacity: 0;
@@ -1829,7 +1829,7 @@
     color: #3f7d5c;
     cursor: pointer;
 
-    @include dark { color: var(--primary); }
+    @include dark { color: var(--link); }
 
     &:hover,
     &:focus-visible {
@@ -2473,7 +2473,7 @@
     background: color-mix(in srgb, var(--primary) 10%, transparent);
     font-size: 12px;
     font-weight: 600;
-    color: var(--primary);
+    color: var(--link);
     margin-left: 4px;
   }
 
@@ -2570,7 +2570,7 @@
     padding: 6px 8px;
     font-size: 13px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     background: none;
     border: none;
     cursor: pointer;
@@ -2783,7 +2783,7 @@
 
   &__table-link {
     text-align: left;
-    color: var(--primary);
+    color: var(--link);
     background: none;
     border: none;
     cursor: pointer;
@@ -2930,7 +2930,7 @@
     padding: 8px 16px;
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     background: none;
     cursor: pointer;
     transition: background-color 0.15s;
@@ -3231,7 +3231,7 @@
     text-decoration: underline;
 
     &:hover {
-      color: var(--primary);
+      color: var(--link);
     }
 
     // A ring for the keyboard, none left behind by a click.
@@ -3446,7 +3446,7 @@
 
     &:hover:not(:disabled) {
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--link);
     }
 
     &:disabled {
@@ -3612,7 +3612,7 @@
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  color: var(--primary);
+  color: var(--link);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s;
@@ -3644,7 +3644,7 @@
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
-    color: var(--primary);
+    color: var(--link);
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -3793,7 +3793,7 @@
   &__currency {
     font-size: 12px;
     font-weight: 400;
-    color: $seneca-color-slot-text;
+    color: var(--text-muted);
 
     @include dark {
       color: var(--muted-foreground);
@@ -3915,7 +3915,7 @@
     flex-wrap: wrap;
     row-gap: 2px;
     font-size: 12px;
-    color: $seneca-color-ink-400;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-400-dk;
@@ -4011,13 +4011,13 @@
     box-shadow: none;
     padding: 4px 0;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
 
     @include dark {
       border: 0;
       background: none;
       box-shadow: none;
-      color: var(--primary);
+      color: var(--link);
     }
   }
 
@@ -4202,7 +4202,7 @@
 
   &--lit &__badge > * {
     background-color: color-mix(in srgb, var(--primary) 20%, transparent);
-    color: var(--primary);
+    color: var(--link);
 
     @media (prefers-reduced-motion: no-preference) {
       animation: seneca-category-link-pulse 2.4s ease-in-out infinite;
@@ -4269,7 +4269,7 @@
   border-radius: $seneca-radius-xs;
   background: transparent;
   font: inherit;
-  color: var(--primary);
+  color: var(--link);
   cursor: pointer;
   pointer-events: auto;
 
@@ -4651,7 +4651,7 @@
 
     &--active {
       background: #f0f4ff;
-      color: var(--primary);
+      color: var(--link);
       border-color: color-mix(in srgb, var(--primary) 30%, transparent);
 
       @include dark {
@@ -4742,7 +4742,7 @@
 
     &--ready {
       border-color: color-mix(in srgb, var(--primary) 40%, transparent);
-      color: var(--primary);
+      color: var(--link);
     }
   }
 
@@ -4920,7 +4920,7 @@
 
     &--primary {
       border-color: color-mix(in srgb, var(--primary) 20%, transparent);
-      color: var(--primary);
+      color: var(--link);
 
       &:hover {
         border-color: var(--primary);
@@ -4942,7 +4942,7 @@
 
     &--secondary:hover {
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--link);
     }
 
     &--danger {
@@ -5092,7 +5092,7 @@
 
     &:hover:not(:disabled),
     &:focus-visible {
-      color: var(--primary);
+      color: var(--link);
     }
 
     &:disabled {
@@ -5637,7 +5637,7 @@
     display: inline-flex;
     width: 18px;
     flex-shrink: 0;
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__empty {
@@ -5696,7 +5696,7 @@
 
 // "Set a rate", wherever a total is unknown.
 .seneca-rates-link {
-  color: var(--primary);
+  color: var(--link);
   font-weight: 600;
 }
 
@@ -5791,7 +5791,7 @@
 
   &__fix {
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     opacity: 0;
     transition: opacity 0.15s;
 
@@ -5809,7 +5809,7 @@
     font: inherit;
     font-size: 13px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     cursor: pointer;
 
     &:hover {

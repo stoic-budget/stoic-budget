@@ -49,7 +49,7 @@
 
   &__current {
     display: inline-flex;
-    color: var(--primary);
+    color: var(--link);
   }
 
   // "No icon": a dashed ring, as in the category dialog.
@@ -103,10 +103,10 @@
     }
 
     &[aria-selected='true'] {
-      color: var(--primary);
+      color: var(--link);
 
       svg:first-child {
-        color: var(--primary);
+        color: var(--link);
       }
     }
   }

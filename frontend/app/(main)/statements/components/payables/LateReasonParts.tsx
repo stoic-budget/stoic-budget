@@ -25,7 +25,7 @@ const linkStyle: React.CSSProperties = {
   border: 'none',
   padding: 0,
   font: 'inherit',
-  color: 'var(--primary)',
+  color: 'var(--link)',
   cursor: 'pointer',
 };
 

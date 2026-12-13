@@ -117,7 +117,7 @@ describe('buildCommands', () => {
     buildCommands(deps({ push }))
       .find(command => command.id === 'action.upload')
       ?.run();
-    expect(push).toHaveBeenCalledWith('/statements/submit?openExpenseDrawer=scan');
+    expect(push).toHaveBeenCalledWith('/statements/submit?openExpenseDrawer=scan&statementUpload=1');
   });
 
   it('opens the scan drawer in place when already on the Documents list', () => {

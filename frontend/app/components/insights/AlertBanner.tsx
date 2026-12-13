@@ -79,7 +79,8 @@ const textSx = {
 const actionSx = {
   flexShrink: 0,
   px: 1,
-  color: 'var(--primary)',
+  // The plain accent is 3.9:1 on the soft fill the banner sits on.
+  color: 'var(--primary-hover)',
   fontWeight: 500,
   textDecoration: 'none',
   '&:hover': { textDecoration: 'underline' },

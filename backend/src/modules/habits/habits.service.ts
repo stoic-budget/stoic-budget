@@ -20,6 +20,7 @@ import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
 import { type TagView, tagView } from '../tags/tag-view';
+import { assertTagNameFree } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { habitOverview, leftOutKey, overviewRange } from './habit-overview.util';
 
@@ -143,6 +144,7 @@ export class HabitsService {
       throw new BadRequestException(appError('TAG_PRIVATE_NEEDS_MEMBER'));
     }
     const name = this.requireName(body.name);
+    await assertTagNameFree(this.tagRepository, workspaceId, viewer, name);
     const habit = this.tagRepository.create({
       workspaceId,
       name,
@@ -164,7 +166,9 @@ export class HabitsService {
   ): Promise<TagView> {
     const habit = await this.requireHabit(workspaceId, viewer, id);
     if (body.name != null) {
-      habit.name = this.requireName(body.name);
+      const name = this.requireName(body.name);
+      await assertTagNameFree(this.tagRepository, workspaceId, viewer, name, habit);
+      habit.name = name;
     }
     if (body.icon !== undefined) {
       habit.icon = body.icon ?? null;

@@ -85,7 +85,11 @@ export const ManualExpenseCreated = Schema.Struct({
 export type ManualExpenseCreated = Wire<typeof ManualExpenseCreated>;
 
 /** `POST /statements/upload-receipt`: one statement per scanned file. */
-export const ReceiptScanStatements = Schema.Struct({ data: Schema.Array(StatementWritten) });
+export const ReceiptScanStatements = Schema.Struct({
+  data: Schema.Array(StatementWritten),
+  /** One id per file that was uploaded before: its entry in `data` is that earlier document. */
+  alreadyFiled: Schema.optional(Schema.Array(Schema.String)),
+});
 export type ReceiptScanStatements = Wire<typeof ReceiptScanStatements>;
 
 /** `POST /statements/:id/restore`: out of the trash, or the file brought back from storage. */

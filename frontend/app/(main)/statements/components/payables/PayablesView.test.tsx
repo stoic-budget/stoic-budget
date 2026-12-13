@@ -595,7 +595,9 @@ describe('PayablesView', () => {
     renderWithQuery(<PayablesView />);
     await screen.findByText('ACME LLC');
     fireEvent.click(screen.getByRole('button', { name: 'Add payable' }));
-    fireEvent.change(await screen.findByLabelText(/Vendor/), { target: { value: 'Example Shop' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: /Vendor/ }), {
+      target: { value: 'Example Shop' },
+    });
     fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 

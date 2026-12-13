@@ -104,11 +104,16 @@ function StatementAccountField({
   return (
     <ReadOnlyHint>
       <Box sx={{ display: 'grid', gap: 0.5, maxWidth: 320 }}>
-        <label htmlFor="statement-account" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+        <label
+          id="statement-account-label"
+          htmlFor="statement-account"
+          style={{ fontSize: 13, color: 'var(--text-muted)' }}
+        >
           {t.account}
         </label>
         <Select
           id="statement-account"
+          labelId="statement-account-label"
           size="small"
           fullWidth
           disabled={saving}

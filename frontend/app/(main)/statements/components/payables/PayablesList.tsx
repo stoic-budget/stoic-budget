@@ -16,6 +16,7 @@ import {
 } from '@/app/components/ui/EmptyStateIllustration';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { ScrollRegion } from '@/app/components/ui/scroll-region';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer } from '@/app/i18n';
 import type { Payable } from '@/app/lib/payables-api';
@@ -229,7 +230,7 @@ function PayablesList({
           ))}
         </div>
       ) : (
-        <div className="seneca-payable-list__table-wrap">
+        <ScrollRegion className="seneca-payable-list__table-wrap" label={labels.vendor}>
           <table className="seneca-payable-list__table">
             <thead className="seneca-payable-list__thead">
               <tr>
@@ -295,7 +296,7 @@ function PayablesList({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
 
       {/* One page needs neither a page count nor page buttons. */}

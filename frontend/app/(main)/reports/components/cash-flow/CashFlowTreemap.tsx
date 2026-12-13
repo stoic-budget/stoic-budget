@@ -153,7 +153,7 @@ export function CashFlowTreemap({
         <Button
           size="small"
           onClick={() => setFocus(null)}
-          sx={{ mb: 1, px: 1, color: 'var(--primary)', textTransform: 'none' }}
+          sx={{ mb: 1, px: 1, color: 'var(--link)', textTransform: 'none' }}
         >
           ← {backLabel}
         </Button>
@@ -162,7 +162,8 @@ export function CashFlowTreemap({
         viewBox={`0 0 ${width} ${height}`}
         width="100%"
         height={height}
-        role="img"
+        // Not "img": the tiles inside are buttons of their own.
+        role="group"
         aria-label={focused ? categoryName(focused.name) : 'treemap'}
         style={{ display: 'block', borderRadius: 8 }}
       >

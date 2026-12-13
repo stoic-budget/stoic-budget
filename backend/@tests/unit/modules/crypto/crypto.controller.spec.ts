@@ -33,3 +33,23 @@ describe('CryptoController.getSummary', () => {
     expect(() => query.transform({ days })).toThrow();
   });
 });
+
+describe('CryptoController.getIcon', () => {
+  const build = (status: 'missing' | 'unavailable') => {
+    const icons = { fetchIcon: vi.fn(async () => ({ status })) };
+    const res = { setHeader: vi.fn(), send: vi.fn(), status: vi.fn().mockReturnThis(), end: vi.fn() };
+    const controller = new CryptoController(undefined as never, undefined as never, icons as never);
+    return { res, call: () => controller.getIcon({ asset: 'BTC' } as never, res as never) };
+  };
+
+  it('answers a rate-limited lookup with an empty picture, never a failed request', async () => {
+    const { call, res } = build('unavailable');
+
+    await call();
+
+    // An empty body fails the <img>, so the page shows its monogram and asks again next time.
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(res.end).toHaveBeenCalled();
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+  });
+});

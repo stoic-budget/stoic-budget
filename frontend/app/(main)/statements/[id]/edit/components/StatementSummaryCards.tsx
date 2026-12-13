@@ -63,6 +63,7 @@ export function StatementSummaryCards({
         >
           <Typography sx={{ fontSize: 13, color: 'var(--text-muted)' }}>{label}</Typography>
           <Typography
+            component="div"
             sx={{ fontSize: 16, fontWeight: 500, mt: 0.5, fontVariantNumeric: 'tabular-nums' }}
           >
             {Array.isArray(value) ? (
@@ -96,6 +97,7 @@ export function StatementSummaryCards({
           </Typography>
           {key === 'end' && closing !== null && bankClosing !== null ? (
             <Typography
+              component="div"
               sx={{
                 mt: 0.5,
                 fontSize: 13,

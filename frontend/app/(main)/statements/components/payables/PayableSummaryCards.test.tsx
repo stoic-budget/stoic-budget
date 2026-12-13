@@ -8,7 +8,7 @@ const labels = {
   overdue: 'Overdue',
   dueThisWeek: 'Due this week',
   paidTotal: 'Paid',
-  itemsSuffix: 'bills',
+  itemsCount: { one: '{{count}} bill', few: '{{count}} bills', many: '{{count}} bills' },
   convertedNote: 'In {currency}, converted from {currencies}',
 };
 const summary = (overrides: Partial<PayablesSummary> = {}): PayablesSummary => ({
@@ -55,5 +55,20 @@ describe('PayableSummaryCards and missing rates', () => {
     render(<PayableSummaryCards summary={summary()} currency="EUR" labels={labels} />);
 
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('PayableSummaryCards counts', () => {
+  it('says "1 bill" and "2 bills"', () => {
+    render(
+      <PayableSummaryCards
+        summary={summary({ toPayCount: 1, dueThisWeekCount: 2 })}
+        currency="EUR"
+        labels={labels}
+      />,
+    );
+
+    expect(screen.getByText('1 bill')).toBeInTheDocument();
+    expect(screen.getByText('2 bills')).toBeInTheDocument();
   });
 });

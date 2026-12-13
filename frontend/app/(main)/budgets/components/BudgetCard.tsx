@@ -158,6 +158,7 @@ export function BudgetCard({
       {percentUsed === null ? null : (
         <Box
           role="progressbar"
+          aria-label={localizeStatementCategoryName(budget.name, locale)}
           aria-valuenow={Math.round(percentUsed)}
           aria-valuemin={0}
           aria-valuemax={100}

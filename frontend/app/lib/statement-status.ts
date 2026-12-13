@@ -19,6 +19,7 @@ type StatementLike = {
 };
 
 const MANUAL_EXPENSE_SOURCE = 'manual-expense';
+const GENERIC_BANK_WORD = /^(bank|банк)$/i;
 
 export const hasProcessingStatements = (statements: Array<{ status?: string | null }>): boolean => {
   return statements.some(statement => isStatementProcessingStatus(statement.status));
@@ -52,5 +53,7 @@ export const getStatementDisplayMerchant = (
   }
   // A bank no parser knows goes by the name its statement prints (taught by the user).
   const institution = statement.parsingDetails?.metadataExtracted?.institution?.trim();
-  return statement.bankName === 'other' && institution ? institution : fallbackMerchant;
+  // The parser can take the bare word "Bank" from a header for the name: it names nobody.
+  const named = institution && !GENERIC_BANK_WORD.test(institution);
+  return statement.bankName === 'other' && named ? institution : fallbackMerchant;
 };

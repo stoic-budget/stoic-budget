@@ -12,6 +12,7 @@ import { checkContract } from '@/app/lib/query-fn-schema';
 import {
   type OpenExpenseDrawerEventDetail,
   resolveExpenseDrawerMode,
+  STATEMENT_UPLOAD_PARAM,
   STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT,
   type StatementExpenseMode,
 } from '@/app/lib/statement-expense-drawer';
@@ -84,18 +85,22 @@ function useUploadActions(inboxConnected: boolean): UploadActions {
   const tSync = useIntlayer('statementsSidePanelSync');
 
   const navigateToSubmit = useCallback(
-    (mode?: StatementExpenseMode): void => {
+    (mode?: StatementExpenseMode, statementUpload = false): void => {
       if (typeof window === 'undefined') {
         return;
       }
       if (window.location.pathname.startsWith('/statements/submit')) {
         if (mode) {
-          const detail: OpenExpenseDrawerEventDetail = { mode: resolveExpenseDrawerMode(mode) };
+          const detail: OpenExpenseDrawerEventDetail = {
+            mode: resolveExpenseDrawerMode(mode),
+            statementUpload,
+          };
           window.dispatchEvent(new CustomEvent(STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT, { detail }));
         }
         return;
       }
-      router.push(`/statements/submit${mode ? `?openExpenseDrawer=${mode}` : ''}`);
+      const marker = statementUpload ? `&${STATEMENT_UPLOAD_PARAM}=1` : '';
+      router.push(`/statements/submit${mode ? `?openExpenseDrawer=${mode}${marker}` : ''}`);
     },
     [router],
   );
@@ -139,7 +144,7 @@ function useUploadActions(inboxConnected: boolean): UploadActions {
   }, [inboxConnected, navigateToSubmit, tSync]);
 
   return {
-    onScan: useCallback(() => navigateToSubmit('scan'), [navigateToSubmit]),
+    onScan: useCallback(() => navigateToSubmit('scan', true), [navigateToSubmit]),
     onLocalUpload: useCallback(() => navigateToSubmit('manual'), [navigateToSubmit]),
     onInboxSync,
   };

@@ -1,12 +1,15 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { passkeysApi } from '@/app/lib/passkeys-api';
 
+const DEAD_LINK_CODE = 'AUTH_RESET_LINK_INVALID';
+
 /**
- * The passkeys of the account the reset link belongs to. A bad link answers
- * the same error the reset gives, and the page then lists nothing: the submit
- * reports the link.
+ * The passkeys of the account the reset link belongs to. A dead link answers
+ * the same error the reset gives: the page says so instead of its form. Any
+ * other failure lists nothing and leaves the submit to report it.
  */
 export function useResetPasskeys(token: string | null) {
   const query = useQuery({
@@ -16,5 +19,11 @@ export function useResetPasskeys(token: string | null) {
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  return query.data ?? [];
+  return {
+    passkeys: query.data ?? [],
+    deadLinkError:
+      isAxiosError(query.error) && query.error.response?.data?.error?.code === DEAD_LINK_CODE
+        ? query.error
+        : null,
+  };
 }

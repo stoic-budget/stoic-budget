@@ -1,7 +1,6 @@
 import { readFile, unlink } from 'node:fs/promises';
 import { resolve as resolvePath, sep } from 'node:path';
 import {
-  BadGatewayException,
   BadRequestException,
   Controller,
   Delete,
@@ -78,8 +77,11 @@ export class CryptoController {
     if (icon.status === 'missing') {
       throw new NotFoundException(appError('CRYPTO_ICON_NOT_FOUND'));
     }
+    // A rate limit is no failed request to the page: an empty picture, asked again next time.
     if (icon.status === 'unavailable') {
-      throw new BadGatewayException(appError('CRYPTO_ICONS_UNAVAILABLE'));
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(204).end();
+      return;
     }
 
     res.setHeader('Content-Type', icon.contentType);

@@ -134,7 +134,7 @@ describe('OverviewTab', () => {
     renderTab({ ...baseData, dataHealth: { ...baseData.dataHealth, lastUploadDate: null } });
 
     const parseLink = screen.getByRole('link', { name: /parse statement/i });
-    expect(parseLink.getAttribute('href')).toBe('/statements?openExpenseDrawer=scan');
+    expect(parseLink.getAttribute('href')).toBe('/statements?openExpenseDrawer=scan&statementUpload=1');
     expect(screen.queryByText('Income')).not.toBeInTheDocument();
   });
 

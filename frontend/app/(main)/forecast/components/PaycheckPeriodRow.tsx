@@ -123,7 +123,7 @@ export function PaycheckPeriodRow({
                       {' · '}
                       {kinds[KIND_KEYS[item.kind]]}
                       {item.isOverdue && (
-                        <Box component="span" sx={{ color: 'var(--attention)' }}>
+                        <Box component="span" sx={{ color: 'var(--color-warning-soft-text)' }}>
                           {' · '}
                           {item.kind === 'income' ? t.late : kinds.overdue}
                         </Box>

@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
+import { STATEMENT_UPLOAD_PARAM } from '@/app/lib/statement-expense-drawer';
 
 export default function StatementsPage(): null {
   const router = useRouter();
@@ -11,6 +12,7 @@ export default function StatementsPage(): null {
     const nextParams = new URLSearchParams(searchParams.toString());
     if (nextParams.get('upload') === '1' && !nextParams.get('openExpenseDrawer')) {
       nextParams.set('openExpenseDrawer', 'scan');
+      nextParams.set(STATEMENT_UPLOAD_PARAM, '1');
     }
     nextParams.delete('upload');
     const query = nextParams.toString();

@@ -83,6 +83,7 @@ export function GoalBudgetList({
               <Box sx={{ height: 6, my: 1 }} />
             ) : (
               <LinearProgress
+                aria-label={budget.name}
                 variant="determinate"
                 value={Math.min(budget.percentUsed, 100)}
                 color={progressColor(budget.percentUsed)}

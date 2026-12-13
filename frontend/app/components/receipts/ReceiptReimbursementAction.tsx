@@ -38,7 +38,7 @@ export function ReceiptReimbursementAction({
     return (
       <Typography sx={{ fontSize: 14, color: 'var(--text-muted)' }}>
         {t.owedCreated}{' '}
-        <Link href="/statements/receive" style={{ color: 'var(--primary)' }}>
+        <Link href="/statements/receive" style={{ color: 'var(--link)' }}>
           {t.openReceive}
         </Link>
       </Typography>

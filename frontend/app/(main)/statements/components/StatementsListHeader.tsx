@@ -334,7 +334,7 @@ export function StatementsListHeader({
                 background: 'color-mix(in srgb, var(--primary) 10%, transparent)',
                 fontSize: 12,
                 fontWeight: 500,
-                color: 'var(--primary)',
+                color: 'var(--link)',
               }}
             >
               {activeFilterCount}

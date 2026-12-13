@@ -67,7 +67,10 @@ function OverviewEmptyState(): React.JSX.Element {
       </span>
       <h2 className="seneca-dashboard__empty-title">{t.emptyTitle}</h2>
       <p className="seneca-dashboard__empty-desc">{t.emptyDescription}</p>
-      <Link href="/statements?openExpenseDrawer=scan" className="seneca-dashboard__empty-cta">
+      <Link
+        href="/statements?openExpenseDrawer=scan&statementUpload=1"
+        className="seneca-dashboard__empty-cta"
+      >
         <FileUp size={16} />
         {t.emptyCta}
       </Link>
