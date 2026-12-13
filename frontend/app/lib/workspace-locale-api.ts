@@ -1,4 +1,4 @@
-import { isDemoInstance } from '@/app/hooks/useDemoStatus';
+import { demoKnown } from '@/app/hooks/useDemoStatus';
 import { api } from './api';
 import type { AppLocale } from './locale';
 import { type ContractInput, checkContract } from './query-fn-schema';
@@ -26,7 +26,7 @@ export function rememberWorkspaceLocale(workspaceId: string, locale: string): vo
  * kept for this session only.
  */
 export async function saveWorkspaceLocale(workspaceId: string, locale: AppLocale): Promise<void> {
-  if (!isDemoInstance()) {
+  if (!(await demoKnown())) {
     const response = await api.put(`/workspaces/${workspaceId}/locale`, {
       locale,
     } satisfies ContractInput<'SetMyWorkspaceLocaleBody'>);

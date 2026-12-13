@@ -256,7 +256,7 @@ export function TaxJurisdictionSection({
                   <Typography
                     component="a"
                     href={mailto}
-                    sx={{ fontSize: 12, color: 'primary.main', textDecoration: 'underline' }}
+                    sx={{ fontSize: 12, color: 'var(--link)', textDecoration: 'underline' }}
                   >
                     {labels.reportError}
                   </Typography>

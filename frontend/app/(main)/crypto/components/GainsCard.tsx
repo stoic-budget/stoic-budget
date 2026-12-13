@@ -280,8 +280,8 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
       )}
 
       {groups.length > 0 && (
-        <Box tabIndex={0} sx={{ overflowX: 'auto', mt: 1.5 }}>
-          <Table size="small">
+        <Box role="group" aria-label={labels.asset} tabIndex={0} sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ mt: 1.5 }}>
             <TableHead>
               <TableRow>
                 <TableCell>{labels.sold}</TableCell>

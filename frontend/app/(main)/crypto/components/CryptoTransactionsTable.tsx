@@ -93,7 +93,7 @@ export function CryptoTransactionsTable({
         {labels.empty}
       </Typography>
     ) : (
-      <Box tabIndex={0} sx={{ overflowX: 'auto' }}>
+      <Box role="group" aria-label={labels.amount} tabIndex={0} sx={{ overflowX: 'auto' }}>
         <Table size="small">
           <TableHead>
             <TableRow>

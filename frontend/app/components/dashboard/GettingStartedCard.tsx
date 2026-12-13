@@ -46,7 +46,12 @@ const STEPS: ReadonlyArray<{
   href: string;
   icon: LucideIcon;
 }> = [
-  { id: 'upload', doneWhen: 'hasUpload', href: '/statements?openExpenseDrawer=scan&statementUpload=1', icon: FileUp },
+  {
+    id: 'upload',
+    doneWhen: 'hasUpload',
+    href: '/statements?openExpenseDrawer=scan&statementUpload=1',
+    icon: FileUp,
+  },
   { id: 'account', doneWhen: 'hasWallet', href: '/accounts', icon: Landmark },
   {
     id: 'categories',

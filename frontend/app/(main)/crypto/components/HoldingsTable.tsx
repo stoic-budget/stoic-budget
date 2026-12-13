@@ -175,7 +175,7 @@ export function HoldingsTable({
           {labels.addHolding}
         </Button>
       </Box>
-      <Box tabIndex={0} sx={{ overflowX: 'auto' }}>
+      <Box role="group" aria-label={labels.asset} tabIndex={0} sx={{ overflowX: 'auto' }}>
         <Table size="small" sx={{ '& td, & th': { px: 3 } }}>
           <TableHead>
             <TableRow>

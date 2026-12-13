@@ -48,7 +48,7 @@ export default function manifest(): MetadataRoute.Manifest {
         name: 'Scan receipt',
         // biome-ignore lint/style/useNamingConvention: key name is fixed by the web app manifest spec
         short_name: 'Receipt',
-        url: '/statements/submit?openExpenseDrawer=scan&statementUpload=1',
+        url: '/statements/submit?openExpenseDrawer=scan',
         icons: [{ src: '/images/favicon-new.png', sizes: '512x512', type: 'image/png' }],
       },
     ],

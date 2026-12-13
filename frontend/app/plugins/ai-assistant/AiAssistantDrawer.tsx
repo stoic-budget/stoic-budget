@@ -247,7 +247,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: alpha(theme.palette.primary.main, 0.08),
-                    color: 'primary.main',
+                    color: 'var(--link)',
                   })}
                 >
                   {card.icon}
@@ -275,7 +275,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                   sx={{
                     fontSize: 11,
                     fontWeight: 500,
-                    color: 'primary.main',
+                    color: 'var(--link)',
                     mt: 'auto',
                     pt: 0.5,
                   }}
