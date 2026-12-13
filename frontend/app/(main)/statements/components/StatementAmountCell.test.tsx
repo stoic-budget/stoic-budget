@@ -60,4 +60,19 @@ describe('StatementAmountCell', () => {
     const flagged = cell(unreconciled, vi.fn(), true);
     expect(flagged.container.querySelector('.seneca-stmt-badge--review')).toBeNull();
   });
+
+  it('says a read file held no transactions, in place of an amount and of Needs review', () => {
+    const empty = statement({ fileName: 'header-only.csv', fileType: 'csv', status: 'needs_review' });
+    const { container } = cell({ ...empty, totalTransactions: 0 });
+
+    expect(screen.getByText('No transactions in this file')).toBeTruthy();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--review')).toBeNull();
+  });
+
+  it('keeps the amount of a statement with rows, and of one still being read', () => {
+    cell(statement({ totalTransactions: 3 }));
+    expect(screen.getByText('-12.50')).toBeTruthy();
+    expect(screen.queryByText('No transactions in this file')).toBeNull();
+  });
 });
