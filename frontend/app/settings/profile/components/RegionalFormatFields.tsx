@@ -38,6 +38,7 @@ export function RegionalFormatFields({
       <Stack spacing={0.5}>
         <Typography
           component="label"
+          id="profile-date-format-label"
           htmlFor="profile-date-format"
           variant="body2"
           sx={{
@@ -49,6 +50,7 @@ export function RegionalFormatFields({
         <TextField
           id="profile-date-format"
           select
+          slotProps={{ select: { labelId: 'profile-date-format-label' } }}
           size="small"
           value={dateFormat}
           onChange={event => setDateFormat(event.target.value as DateFormatPreference)}
@@ -67,6 +69,7 @@ export function RegionalFormatFields({
       <Stack spacing={0.5}>
         <Typography
           component="label"
+          id="profile-week-start-label"
           htmlFor="profile-week-start"
           variant="body2"
           sx={{
@@ -85,7 +88,7 @@ export function RegionalFormatFields({
           }
           fullWidth
           slotProps={{
-            select: { displayEmpty: true },
+            select: { displayEmpty: true, labelId: 'profile-week-start-label' },
           }}
         >
           <MenuItem value="">{tx(['profileCard', 'dateFormats', 'auto'])}</MenuItem>

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { parseMonthParam } from '@/app/(main)/dashboard/helpers/dashboard-url-state';
 import { usePresentPeriod } from '@/app/components/dashboard/use-period-label';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { useSingleFlight } from '@/app/hooks/useSingleFlight';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -309,6 +310,8 @@ export function useBudgetsPage() {
       });
   }, [editingBudget, formData, closeDialog, saveMutation.mutateAsync, text]);
 
+  const guardedSave = useSingleFlight(handleSave);
+
   const handleDelete = useCallback(
     async (id: string) => {
       deleteMutation.mutate(id);
@@ -335,7 +338,7 @@ export function useBudgetsPage() {
     openCreate,
     openEdit,
     closeDialog,
-    handleSave,
+    handleSave: guardedSave,
     handleDelete,
     refresh,
   };

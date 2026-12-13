@@ -21,6 +21,8 @@ export interface ImportSuggestion {
 /** Below this the sheet is offered as a plain table, above it as an entity import. */
 const TABLE_THRESHOLD = 0.35;
 
+const PAYEE_DESCRIPTIONS = ['description', 'details', 'описание', 'назначение'];
+
 type ColumnProfile = {
   index: number;
   header: string;
@@ -40,7 +42,8 @@ const profileColumns = (headers: string[], samples: string[][]): ColumnProfile[]
         continue;
       }
       filled += 1;
-      if (parseImportDate(cell)) {
+      // A short whole number ("-40") is money, though the date reader accepts it.
+      if (!/^[-+]?\d{1,4}$/.test(cell) && parseImportDate(cell)) {
         dates += 1;
       } else if (parseImportNumber(cell).value !== null) {
         numeric += 1;
@@ -88,6 +91,21 @@ export class ImportSuggestService {
       }
       columns.set(candidate.index, candidate.key);
       usedFields.add(candidate.key);
+    }
+    // A bank export often names the payee only in its description column.
+    // Only a description: an id, a card type or a note is no payee.
+    // Also when a notes column took the purpose first.
+    const described = profiles.find(
+      profile =>
+        (columns.get(profile.index) ?? 'purpose') === 'purpose' &&
+        headerMatchScore(profile.header, PAYEE_DESCRIPTIONS) > 0,
+    );
+    if (kind === 'transactions' && !usedFields.has('merchant') && described) {
+      if (columns.get(described.index) === 'purpose') {
+        usedFields.delete('purpose');
+      }
+      columns.set(described.index, 'merchant');
+      usedFields.add('merchant');
     }
     const required = fields.filter(field => field.required);
     const requiredHit = required.filter(field => usedFields.has(field.key)).length;

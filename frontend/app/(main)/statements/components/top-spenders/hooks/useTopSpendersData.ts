@@ -1,4 +1,4 @@
-import { resolveBankLogo } from '@bank-logos';
+import { getBankDisplayName } from '@/app/(main)/statements/components/statement-state';
 import type { useTopSpendersState } from '@/app/(main)/statements/components/top-spenders/hooks/useTopSpendersState';
 import type { TopSpenderAggregateRow } from '@/app/(main)/statements/components/top-spenders/top-spenders.types';
 import {
@@ -18,10 +18,7 @@ type Params = {
 export type TopSpendersDataReturn = TopBoardData<TopSpenderAggregateRow>;
 
 /** The bank as the logos list names it; a name it does not know stays as written. */
-export const bankDisplayName = (bankName: string): string => {
-  const resolved = resolveBankLogo(bankName);
-  return resolved && resolved.key !== 'other' ? resolved.displayName : bankName;
-};
+export const bankDisplayName = getBankDisplayName;
 
 const toRow = (row: TopBoardRow): TopBoardRow & TopSpenderAggregateRow => ({
   ...row,

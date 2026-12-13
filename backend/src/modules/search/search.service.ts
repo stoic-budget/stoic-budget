@@ -149,7 +149,8 @@ export class SearchService {
       kind: 'statement' as const,
       id: row.id,
       title: row.fileName,
-      subtitle: row.bankName ?? null,
+      // 'other' is the stored word for "no parser knows this bank", not a name.
+      subtitle: row.bankName === 'other' ? null : row.bankName,
       href: documentHref(row, receipts),
       document: documentFile(row, receipts),
     }));

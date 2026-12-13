@@ -224,7 +224,6 @@ function TableDesktopHeader({
                     border: 'none',
                     color: 'inherit',
                     padding: 0,
-                    opacity: 0.75,
                   }}
                   onClick={onToggleSortDirection}
                   aria-label={

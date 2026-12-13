@@ -199,6 +199,8 @@ describe('activeNavPath', () => {
     expect(activeNavPath('/statements/pay', items)).toBe('/statements/pay');
     expect(activeNavPath('/statements/transactions', items)).toBe('/statements/transactions');
     expect(activeNavPath('/statements/receive', items)).toBe('/statements/receive');
+    // The bank check is opened from Expenses, and its breadcrumb leads back there.
+    expect(activeNavPath('/statements/reconcile', items)).toBe('/statements/pay');
   });
 
   it('keeps the statements page and its documents on Statements', () => {

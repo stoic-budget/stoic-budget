@@ -118,7 +118,7 @@ export function StatementTransactionsPanel({
         // Only the last four digits of an account number are ever shown.
         account:
           [
-            statement.bankName,
+            statement.bankName !== 'other' && statement.bankName,
             statement.accountNumber && `••••${statement.accountNumber.slice(-4)}`,
           ]
             .filter(Boolean)

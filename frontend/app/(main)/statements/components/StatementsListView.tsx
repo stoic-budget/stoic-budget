@@ -106,10 +106,6 @@ export default function StatementsListView(): React.JSX.Element {
     invalidateFinancialData();
   };
 
-  const onUploadSuccess = (msg: string): void => {
-    toast.success(msg);
-  };
-
   // Scan uploads come back as receipt rows, so the receipts list has to be
   // refetched too, not only statements.
   const refreshListsAfterScan = async (): Promise<void> => {
@@ -136,7 +132,7 @@ export default function StatementsListView(): React.JSX.Element {
     await runUploadScanDrawerFiles({
       payload,
       labels: uploadLabels,
-      onUploadSuccess: onUploadSuccess,
+      onUploadSuccess: toast.success,
       refreshAfterCreate: refreshListsAfterScan,
       onBatchCreated: (fileOffset, statementIds) => {
         const batchKeys = keys.slice(fileOffset, fileOffset + statementIds.length);
@@ -350,6 +346,7 @@ export default function StatementsListView(): React.JSX.Element {
       <CreateExpenseDrawer
         open={v.expenseDrawerOpen}
         initialMode={v.expenseDrawerMode}
+        statementUpload={v.expenseDrawerStatementUpload}
         defaultCurrency={v.currentWorkspace?.currency ?? null}
         categories={v.manualExpenseCategories}
         taxRates={v.manualExpenseTaxRates}

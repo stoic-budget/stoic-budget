@@ -240,7 +240,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--primary);
+    color: var(--link);
     font: inherit;
     font-weight: 500;
     cursor: pointer;
@@ -315,7 +315,7 @@
 
     summary {
       cursor: pointer;
-      color: var(--primary);
+      color: var(--link);
       font-weight: 500;
     }
 
@@ -342,7 +342,7 @@
     border: 1px solid var(--primary);
     border-radius: $seneca-radius-sm;
     background: transparent;
-    color: var(--primary);
+    color: var(--link);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;

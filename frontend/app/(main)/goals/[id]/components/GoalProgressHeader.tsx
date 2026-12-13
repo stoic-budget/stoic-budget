@@ -69,6 +69,7 @@ export function GoalProgressHeader({
         <Box sx={{ height: 6, my: 1.5 }} />
       ) : (
         <LinearProgress
+          aria-label={goal.name}
           variant="determinate"
           // The bar stops at full even when the goal is overshot; the numbers
           // above it still show the real amount.

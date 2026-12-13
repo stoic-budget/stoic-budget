@@ -97,6 +97,7 @@ export interface StatementsView {
   setDateSortDirection: (d: 'asc' | 'desc') => void;
   expenseDrawerOpen: boolean;
   setExpenseDrawerOpen: (v: boolean) => void;
+  expenseDrawerStatementUpload: boolean;
   expenseDrawerMode: StatementExpenseMode;
   // labels
   t: ReturnType<typeof useIntlayer<'statementsPage'>>;

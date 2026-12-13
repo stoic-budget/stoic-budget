@@ -60,7 +60,13 @@ export function OidcCompletion({
     );
   }
   return (
-    <Box component="form" onSubmit={submit} className="seneca-auth-form" sx={{ width: '100%' }}>
+    <Box
+      component="form"
+      method="post"
+      onSubmit={submit}
+      className="seneca-auth-form"
+      sx={{ width: '100%' }}
+    >
       <div className="seneca-auth-field">
         <label htmlFor="oidcTwoFactorCode" className="seneca-auth-field__label">
           {login.twoFactorLabel}

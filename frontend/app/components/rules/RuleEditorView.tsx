@@ -7,7 +7,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
-import { usePermissions } from '@/app/hooks/usePermissions';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
 import type { CategorizationRuleTestResult } from '@/app/lib/contracts';
 import { RuleEditorForm } from './RuleEditorForm';
@@ -47,8 +47,9 @@ export function RuleEditorView({ id }: { id: string }) {
   const t = useIntlayer('categorizationRules');
   const router = useRouter();
   const params = useSearchParams();
-  const { hasPermission } = usePermissions();
-  const canEdit = hasPermission('category.edit');
+  const canEdit = useWorkspacePermission('category.edit');
+  // Applying files existing rows: the API also asks for transaction.edit.
+  const canApply = useWorkspacePermission('transaction.edit') && canEdit;
   const saved = useRule(isNew ? null : id);
   const save = useSaveRule();
   const [edited, setEdited] = useState<RuleSeed | null>(null);
@@ -111,6 +112,7 @@ export function RuleEditorView({ id }: { id: string }) {
     }
     toast.success(t.toast.saved.value);
     router.push('/rules');
+    if (!canApply) return;
     if (moving > 0) {
       applying.offer(rule, applying.moveQuestion(rule, moving));
     } else if (pending > 0) {

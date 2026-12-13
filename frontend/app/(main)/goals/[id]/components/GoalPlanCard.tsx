@@ -66,14 +66,17 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
     tight: t.statusTight.value,
     not_feasible: t.statusNotFeasible.value,
     no_deadline: t.statusNoDeadline.value,
+    overdue: t.statusOverdue.value,
   };
 
   const subtitle =
-    plan.targetDate && plan.monthsLeft !== null
-      ? t.planUntil.value
-          .replace('{{months}}', formatMonthCount(plan.monthsLeft, locale))
-          .replace('{{date}}', formatGoalDate(plan.targetDate, locale))
-      : null;
+    plan.status === 'overdue' && plan.targetDate
+      ? t.planWasDue.value.replace('{{date}}', formatGoalDate(plan.targetDate, locale))
+      : plan.targetDate && plan.monthsLeft !== null
+        ? t.planUntil.value
+            .replace('{{months}}', formatMonthCount(plan.monthsLeft, locale))
+            .replace('{{date}}', formatGoalDate(plan.targetDate, locale))
+        : null;
 
   // The saved amount can be non-zero while the pace is zero: pace only reads
   // complete months, so money added this month (or long ago) is not in it.
@@ -149,7 +152,8 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
         <Stat
           label={t.planRequired}
           value={
-            plan.requiredPerMonth === null ? (
+            // Past its date there are no months left to spread the rest over.
+            plan.requiredPerMonth === null || plan.status === 'overdue' ? (
               '—'
             ) : (
               <PrivateAmount>{formatAmount(plan.requiredPerMonth)}</PrivateAmount>
@@ -189,31 +193,34 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
           and repeating "you have room" on every goal trains the eye to skip it.
           The gap is required − free, so with free below zero it is larger than
           the required amount; the second line says where the difference is. */}
-      {plan.gap !== null && plan.gap > 0 && plan.requiredPerMonth !== null && (
-        <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-          <Typography sx={{ fontSize: 14, color: 'var(--foreground)' }}>
-            {t.planGap}:{' '}
-            <Box
-              component="span"
-              className={PRIVATE_CLASS}
-              sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
-            >
-              {formatAmount(plan.gap)}
-            </Box>
-          </Typography>
-          <Typography sx={{ fontSize: 13, color: 'var(--text-muted)', mt: 0.25 }}>
-            {free < 0
-              ? fillTemplateNodes(t.planGapOverCommitted.value, {
-                  required: formatAmount(plan.requiredPerMonth),
-                  overflow: formatAmount(-free),
-                })
-              : fillTemplateNodes(t.planGapShort.value, {
-                  required: formatAmount(plan.requiredPerMonth),
-                  free: formatAmount(free),
-                })}
-          </Typography>
-        </Box>
-      )}
+      {plan.status !== 'overdue' &&
+        plan.gap !== null &&
+        plan.gap > 0 &&
+        plan.requiredPerMonth !== null && (
+          <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+            <Typography sx={{ fontSize: 14, color: 'var(--foreground)' }}>
+              {t.planGap}:{' '}
+              <Box
+                component="span"
+                className={PRIVATE_CLASS}
+                sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
+              >
+                {formatAmount(plan.gap)}
+              </Box>
+            </Typography>
+            <Typography sx={{ fontSize: 13, color: 'var(--text-muted)', mt: 0.25 }}>
+              {free < 0
+                ? fillTemplateNodes(t.planGapOverCommitted.value, {
+                    required: formatAmount(plan.requiredPerMonth),
+                    overflow: formatAmount(-free),
+                  })
+                : fillTemplateNodes(t.planGapShort.value, {
+                    required: formatAmount(plan.requiredPerMonth),
+                    free: formatAmount(free),
+                  })}
+            </Typography>
+          </Box>
+        )}
     </Box>
   );
 }
@@ -257,6 +264,7 @@ function statusTone(status: Exclude<GoalPlanStatus, 'unknown'>): string {
     case 'tight':
       return 'var(--attention)';
     case 'not_feasible':
+    case 'overdue':
       return 'var(--money-down)';
     case 'no_deadline':
       return 'var(--text-muted)';

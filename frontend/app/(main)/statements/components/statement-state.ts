@@ -151,7 +151,11 @@ export const getBankDisplayName = (bankName: string): string => {
   if (!resolved) {
     return bankName;
   }
-  return resolved.key !== 'other' ? resolved.displayName : bankName;
+  if (resolved.key !== 'other') {
+    return resolved.displayName;
+  }
+  // 'other' is the stored word for "no parser knows this bank", not a name.
+  return bankName === 'other' ? listUiText().otherBank.value : bankName;
 };
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { ActionRow } from '@/app/components/transactions/TransactionActionRow';
 import type { Transaction } from '@/app/components/transactions/types';
-import { usePermissions } from '@/app/hooks/usePermissions';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { useIntlayer } from '@/app/i18n';
 import { newRuleHref } from './rule-seed';
 
@@ -24,12 +24,10 @@ export function RuleFromRowAction({
 }): React.JSX.Element | null {
   const tRules = useIntlayer('categorizationRules');
   const router = useRouter();
-  const { hasPermission } = usePermissions();
+  const canEditRules = useWorkspacePermission('category.edit');
   // Another member's private row shows a placeholder for the payee: nothing to match on.
   const canMakeRule =
-    hasPermission('category.edit') &&
-    !transaction.isPrivate &&
-    Boolean(transaction.counterpartyName);
+    canEditRules && !transaction.isPrivate && Boolean(transaction.counterpartyName);
   if (!canMakeRule) {
     return null;
   }

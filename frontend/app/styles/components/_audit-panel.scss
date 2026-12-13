@@ -3,12 +3,12 @@
 /* ── Activity log page layout ─────────────────────────────────── */
 .audit-page {
   max-width: 900px;
-  padding: var(--seneca-page-top, 32px) 24px 32px;
+  padding: var(--seneca-page-top, 32px) var(--seneca-page-x, 24px) 32px;
 }
 
 .audit-page__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;

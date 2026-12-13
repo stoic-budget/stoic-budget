@@ -49,6 +49,7 @@ export function SubscriptionFormDrawer({
   onClose,
 }: SubscriptionFormDrawerProps): React.JSX.Element {
   const t = useIntlayer('subscriptionsPage');
+  const errors = useIntlayer('apiErrorsDocuments');
   const workspaceId = useWorkspaceId();
   // The budgets page's own query: either one fills the other's cache.
   const budgets = useQuery({
@@ -69,7 +70,8 @@ export function SubscriptionFormDrawer({
     allCurrencyItems,
     pushRecentCurrency,
   } = currencyPicker;
-  const canSave = Boolean(formData.vendorName && formData.amount);
+  const negativeAmount = Number(formData.amount) < 0;
+  const canSave = Boolean(formData.vendorName && formData.amount) && !negativeAmount;
 
   useEffect(() => {
     if (!open) {
@@ -134,6 +136,8 @@ export function SubscriptionFormDrawer({
               }
               required
               fullWidth
+              error={negativeAmount}
+              helperText={negativeAmount ? errors.EXPENSE_AMOUNT_INVALID.value : undefined}
             />
 
             <FormControl fullWidth>
@@ -267,7 +271,9 @@ export function SubscriptionFormDrawer({
               variant="contained"
               sx={{ flex: 1 }}
               onClick={onSave}
-              disabled={saving || !canSave}
+              // A double click's second half can land on the closing drawer after a
+              // fast save, with the form still filled (#1369).
+              disabled={saving || !canSave || !open}
             >
               {saving ? t.saving : t.save}
             </Button>

@@ -5,7 +5,7 @@ export interface StoicGoalView {
   id: string;
   name: string;
   percent: number;
-  status: 'reached' | 'no_deadline' | 'on_track' | 'tight' | 'not_feasible';
+  status: 'reached' | 'no_deadline' | 'on_track' | 'tight' | 'not_feasible' | 'overdue';
   requiredPerMonth: number | null;
   pacePerMonth: number;
   monthsLate: number | null;
@@ -46,8 +46,13 @@ function datedGoalSignals(goals: StoicGoalView[]): StoicSignal[] {
     ];
   }
 
+  // An overdue goal has no months left: its "per month" is the whole remainder,
+  // so "behind by N months at X a month" would misstate it. Its plan card says it.
   const behind = goals
-    .filter(goal => (goal.monthsLate ?? 0) > 0 && goal.requiredPerMonth !== null)
+    .filter(
+      goal =>
+        goal.status !== 'overdue' && (goal.monthsLate ?? 0) > 0 && goal.requiredPerMonth !== null,
+    )
     .sort((a, b) => (b.monthsLate ?? 0) - (a.monthsLate ?? 0))[0];
   if (behind) {
     return [

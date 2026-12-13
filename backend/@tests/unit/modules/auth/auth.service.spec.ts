@@ -316,6 +316,29 @@ describe('AuthService', () => {
       expect(result.user).toHaveProperty('onboardingCompletedAt', null);
     });
 
+    // #1388: the workspace opened last was deleted, so there is no membership left in it.
+    it.each([
+      ['deleted, or the user was removed from it', null, null],
+      ['still a member', { id: 'membership-1' }, 'ws-last'],
+    ])('lastWorkspaceId when the user is %s', async (_case, membership, expected) => {
+      vi.spyOn(userRepository, 'findOne').mockResolvedValue({
+        ...mockUser,
+        lastWorkspaceId: 'ws-last',
+        passwordHash: await bcrypt.hash('password123', 10),
+      } as User);
+      vi.spyOn(workspaceMemberRepository, 'findOne').mockResolvedValueOnce(
+        membership as WorkspaceMember | null,
+      );
+
+      const result = await service.login({ email: 'test@example.com', password: 'password123' });
+
+      expect(result.user.lastWorkspaceId).toBe(expected);
+      expect(workspaceMemberRepository.findOne).toHaveBeenCalledWith({
+        where: { workspaceId: 'ws-last', userId: mockUser.id },
+        select: { id: true },
+      });
+    });
+
     it('should throw UnauthorizedException for invalid email', async () => {
       const loginDto = {
         email: 'nonexistent@example.com',

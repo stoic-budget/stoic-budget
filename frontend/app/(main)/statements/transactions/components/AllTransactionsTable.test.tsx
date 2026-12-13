@@ -95,3 +95,27 @@ describe('AllTransactionsTable pending rows', () => {
     expect(rows.map(row => row.classList.contains('is-pending-row'))).toEqual([false, true]);
   });
 });
+
+describe('AllTransactionsTable rows waiting for review', () => {
+  it('marks a row no figure counts yet as not confirmed', () => {
+    renderWithQuery(
+      <AllTransactionsTable
+        rows={[
+          transactionItem({ id: 'tx-waiting' }) as ListedRow,
+          transactionItem({ id: 'tx-confirmed', isVerified: true }) as ListedRow,
+        ]}
+        categories={[]}
+        budgetByCategory={new Map()}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onSetCategory={vi.fn()}
+        onSetExcluded={vi.fn()}
+        onBulkDone={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Not confirmed')).toHaveLength(1);
+  });
+});

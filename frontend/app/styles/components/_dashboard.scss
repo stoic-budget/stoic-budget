@@ -200,16 +200,17 @@
       display: contents;
     }
 
-    // Half a phone's width: side by side the values ran out of the tile.
+    // A quarter row or half a phone: side by side the values ran out of the tile
+    // or broke in two ("amount · date").
     dt,
     dd {
-      @container (max-width: 210px) {
+      @container (max-width: 270px) {
         grid-column: 1 / -1;
       }
     }
 
     dd {
-      @container (max-width: 210px) {
+      @container (max-width: 270px) {
         margin-bottom: 2px;
       }
     }
@@ -241,7 +242,7 @@
     }
 
     a {
-      color: var(--primary);
+      color: var(--link);
       text-decoration: none;
       font-weight: $seneca-font-weight-medium;
 
@@ -421,7 +422,7 @@
     gap: 4px;
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     text-decoration: none;
     background: none;
     border: none;
@@ -1581,7 +1582,7 @@
   }
 
   &__done {
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__action {
@@ -1590,7 +1591,7 @@
     gap: 2px;
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
     text-decoration: none;
     white-space: nowrap;
 

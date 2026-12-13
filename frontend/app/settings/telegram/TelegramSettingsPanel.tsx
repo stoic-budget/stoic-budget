@@ -492,7 +492,7 @@ export function TelegramSettingsPanel({ isAdmin }: { isAdmin: boolean }): React.
             </Typography>
           </Box>
 
-          <TableContainer>
+          <TableContainer role="group" aria-label={t.history.title.value} tabIndex={0}>
             <Table size="small">
               <TableHead>
                 <TableRow>

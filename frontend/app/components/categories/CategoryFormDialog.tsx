@@ -9,6 +9,7 @@ import { FULL_SCREEN_ON_PHONE, ModalShell } from '@/app/components/ui/modal-shel
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { resolveCategoryIconUrl } from '@/app/lib/category-icon-url';
 import { iconComponentFor } from '@/app/lib/icons/icon-component';
 import { iconName, iconValue } from '@/app/lib/icons/icon-value';
@@ -121,7 +122,8 @@ export function CategoryFormDialog({ open, category, onClose, onSaved }: Categor
     })()
       .catch(async err => {
         console.error('Failed to save category:', err);
-        toast.error(t.toasts.saveFailed.value);
+        // A taken name is said as such; anything without a reason keeps the plain message.
+        toast.error(getApiErrorMessage(err, t.toasts.saveFailed.value));
       })
       .finally(async () => {
         setSaving(false);

@@ -17,6 +17,7 @@ import { tokens } from '@/lib/theme-tokens';
 import { useReconciliation } from '../useReconciliation';
 import { AgeingTable, BUCKETS } from './AgeingTable';
 import { ReconcileSkeleton } from './ReconcileSkeleton';
+import { REPORT_COLUMNS } from './report-columns';
 
 const card = {
   border: '1px solid',
@@ -53,6 +54,8 @@ export function ReconcileView(): React.JSX.Element {
         py: 3,
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1fr)',
+        // A short page must not stretch its rows apart.
+        alignContent: 'start',
         gap: 3,
       }}
     >
@@ -184,7 +187,7 @@ export function ReconcileView(): React.JSX.Element {
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+              gridTemplateColumns: REPORT_COLUMNS,
               gap: 3,
             }}
           >

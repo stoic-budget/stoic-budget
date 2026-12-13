@@ -49,6 +49,7 @@ import {
   renderHookWithQuery,
   renderWithQuery,
 } from '@/app/test/query-wrapper';
+import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 import { RulesView } from './RulesView';
 import { useReorderRules } from './useRules';
 
@@ -311,6 +312,51 @@ describe('RulesView', () => {
     expect(screen.queryByRole('button', { name: /Rule actions/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'New rule' })).toBeNull();
     expect(screen.queryByText('Rules worth adding')).toBeNull();
+  });
+
+  // #1358: the account role is the plain "user"; the workspace role decides.
+  const inWorkspace = (memberRole: string, memberPermissions: Record<string, boolean> | null = null) => (
+    <WorkspaceDataContext.Provider
+      value={{
+        currentWorkspace: { kind: 'standard', memberRole, memberPermissions } as unknown as Workspace,
+        workspaces: [],
+        loading: false,
+        error: null,
+      }}
+    >
+      <RulesView />
+    </WorkspaceDataContext.Provider>
+  );
+
+  it('lets a "user" account edit, apply and delete the rules of a workspace it owns', async () => {
+    permissions.allowed = false;
+    mockApi([rule()]);
+    renderWithQuery(inWorkspace('owner'));
+
+    expect((await screen.findAllByRole('link', { name: 'New rule' })).length).toBeGreaterThan(0);
+    expect(screen.getByRole('switch')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Rule actions: ACME/ }));
+    expect(screen.getByRole('menuitem', { name: 'Apply to existing rows' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Delete/ })).toBeTruthy();
+  });
+
+  it('keeps Apply from a member who may edit categories but not statements', async () => {
+    permissions.allowed = false;
+    mockApi([rule()]);
+    renderWithQuery(inWorkspace('member', { canEditCategories: true, canEditStatements: false }));
+
+    await userEvent.click(await screen.findByRole('button', { name: /Rule actions: ACME/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Apply to existing rows' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Edit/ })).toBeTruthy();
+  });
+
+  it('shows a viewer of the workspace no editing controls', async () => {
+    permissions.allowed = false;
+    mockApi([rule()]);
+    renderWithQuery(inWorkspace('viewer'));
+
+    await screen.findByRole('link', { name: 'ACME is electronics' });
+    expect(screen.queryByRole('button', { name: /Rule actions/ })).toBeNull();
   });
 
   it('sends the old `?focus=` link to the rule’s own page', async () => {

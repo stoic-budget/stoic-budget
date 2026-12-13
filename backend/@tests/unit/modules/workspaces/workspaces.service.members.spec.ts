@@ -298,7 +298,7 @@ describe('WorkspacesService — member management', () => {
 
       const result = await service.removeMember(WS_ID, OWNER_ID, MEMBER_ID);
 
-      expect(workspaceMemberRepository.delete).toHaveBeenCalledWith(member.id);
+      expect(workspaceMemberRepository.remove).toHaveBeenCalledWith(member);
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({ entityType: 'workspace' }),
       );

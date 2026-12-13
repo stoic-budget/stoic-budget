@@ -12,6 +12,7 @@ import { getApiErrorMessage } from '@/app/lib/api-error';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { type CreateClientInput, clientsApi } from '@/app/lib/invoices-api';
 import { ClientDrawer } from '../../ClientDrawer';
+import { isBadClientEmail } from '../../client-email';
 import type { InvoiceForm } from '../useInvoiceForm';
 import { WizardField } from '../WizardChrome';
 
@@ -25,6 +26,10 @@ export function ClientStep({ form }: { form: InvoiceForm }): React.ReactElement 
   const [saving, setSaving] = useState(false);
 
   const handleCreate = async (payload: CreateClientInput): Promise<void> => {
+    if (isBadClientEmail(payload.email)) {
+      toast.error(page.toasts.clientEmailInvalid.value);
+      return;
+    }
     setSaving(true);
     await clientsApi
       .create(payload)

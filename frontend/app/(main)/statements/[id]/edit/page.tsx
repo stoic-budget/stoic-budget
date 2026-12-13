@@ -38,7 +38,7 @@ import { filterEnabledCategories, numberFormatter, resolveLocale } from './editH
 import { rowTotals } from './helpers/currency-sums';
 import { confirmButtonLabel, needsCategory, sharedCategoryId } from './helpers/payee-groups';
 import { spreadMessages } from './hooks/category-target';
-import { useConfirmStatement } from './hooks/useConfirmStatement';
+import { uncategorizedRows, useConfirmStatement } from './hooks/useConfirmStatement';
 import { useStatementEditForm } from './hooks/useStatementEditForm';
 import { ParsingWarningsPanel } from './ParsingWarningsPanel';
 import StatementCategoryDrawer from './StatementCategoryDrawer';
@@ -115,7 +115,6 @@ export default function EditStatementPage(): React.JSX.Element {
 
   const { confirming, confirmAll } = useConfirmStatement(statementId, LoadData, {
     done: labels.confirmAllDone?.value,
-    uncategorized: labels.confirmAllUncategorized?.value,
     failed: labels.confirmAllFailed?.value,
   });
 
@@ -154,12 +153,7 @@ export default function EditStatementPage(): React.JSX.Element {
   const readinessDetails: string[] = [];
 
   if (missingCategoryCount > 0) {
-    readinessDetails.push(
-      labels.alertTransactionsCategoryMissing.value.replace(
-        '{count}',
-        String(missingCategoryCount),
-      ),
-    );
+    readinessDetails.push(uncategorizedRows(locale, missingCategoryCount, labels));
   }
 
   if (parsingErrorCount > 0) {
@@ -244,7 +238,7 @@ export default function EditStatementPage(): React.JSX.Element {
                 statement?.statementDateFrom && statement?.statementDateTo
                   ? `${formatStoredDate(statement.statementDateFrom)} – ${formatStoredDate(statement.statementDateTo)}`
                   : null,
-                `${statement?.totalTransactions} ${t.labels.transactionsCount.value}`,
+                `${t.labels.transactionsCount.value}: ${statement?.totalTransactions}`,
                 statementCurrency,
               ]
                 .filter(Boolean)
@@ -386,10 +380,10 @@ export default function EditStatementPage(): React.JSX.Element {
             minHeight: 0,
             justifyContent: 'flex-start',
             '& .MuiAccordionSummary-content': { flexGrow: 0, my: 0.5 },
-            '& .MuiAccordionSummary-expandIconWrapper': { color: 'var(--primary)', ml: 0.5 },
+            '& .MuiAccordionSummary-expandIconWrapper': { color: 'var(--link)', ml: 0.5 },
           }}
         >
-          <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--primary)' }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--link)' }}>
             {t.labels.parsingDetails?.value}
           </Typography>
         </AccordionSummary>

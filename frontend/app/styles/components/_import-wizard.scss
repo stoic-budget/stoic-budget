@@ -135,7 +135,7 @@
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--primary);
+  color: var(--link);
   cursor: pointer;
   text-decoration: underline;
 }
@@ -171,7 +171,7 @@
   &__drop-title {
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--link);
   }
 
   &__file-list {

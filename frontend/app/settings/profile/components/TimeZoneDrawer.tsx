@@ -108,7 +108,7 @@ export function TimeZoneDrawer({
                       border: 'none',
                       bgcolor: isSelected ? 'var(--primary-50)' : 'transparent',
                       color: 'var(--foreground)',
-                      '& svg': { color: 'var(--primary)' },
+                      '& svg': { color: 'var(--link)' },
                       '&:hover': { bgcolor: isSelected ? 'var(--primary-50)' : 'action.hover' },
                       transition: 'background-color 0.15s',
                     }}

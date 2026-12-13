@@ -101,10 +101,10 @@ export function EditStatementSkeleton(): React.JSX.Element {
       </Box>
 
       <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', gap: 0.5, py: 0.5 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--primary)' }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--link)' }}>
           {t.labels.parsingDetails?.value}
         </Typography>
-        <ChevronDown size={16} style={{ color: 'var(--primary)' }} />
+        <ChevronDown size={16} style={{ color: 'var(--link)' }} />
       </Box>
 
       <TableContainer

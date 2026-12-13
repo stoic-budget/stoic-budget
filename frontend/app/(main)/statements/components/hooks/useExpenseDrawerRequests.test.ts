@@ -73,3 +73,27 @@ describe('useExpenseDrawerRequests and a duplicated draft', () => {
     expect(peekManualPrefill()).toBeNull();
   });
 });
+
+describe('useExpenseDrawerRequests: who asked for the drawer', () => {
+  const openByEvent = (detail: object) =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent(STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT, { detail }));
+    });
+
+  it('knows a link from the statement upload button, and drops both params', () => {
+    const { router, hook } = open('openExpenseDrawer=scan&statementUpload=1');
+
+    expect(hook.result.current.statementUpload).toBe(true);
+    expect(router.replace).toHaveBeenCalledWith('/statements/submit');
+  });
+
+  it('forgets it when the drawer is opened from somewhere else', () => {
+    const { hook } = open('');
+
+    openByEvent({ mode: 'scan', statementUpload: true });
+    expect(hook.result.current.statementUpload).toBe(true);
+
+    openByEvent({ mode: 'scan' });
+    expect(hook.result.current.statementUpload).toBe(false);
+  });
+});

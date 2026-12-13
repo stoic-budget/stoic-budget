@@ -26,7 +26,7 @@ export const eyebrowSx = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 1,
-  color: 'var(--primary)',
+  color: 'var(--link)',
   fontSize: { xs: 15, md: 18 },
   fontWeight: 500,
 } satisfies SxProps<Theme>;

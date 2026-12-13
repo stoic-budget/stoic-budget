@@ -13,6 +13,7 @@ import path from 'node:path';
 const ALLOWED = new Set([
   // Registration, the dev admin bootstrap and the login response.
   'modules/auth/auth.service.ts',
+  'modules/auth/auth-user-payload.ts',
   // GET /auth/me reports the registration workspace, as the login response does.
   'modules/auth/current-user.view.ts',
   // ensureUserWorkspace and clearing it when the member is removed.

@@ -3,6 +3,7 @@ import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { DEFAULT_STATEMENT_COLUMNS } from '../columns/statement-columns';
 import { isDocumentApproved } from '../StatementsListView.utils';
+import { getBankDisplayName } from '../statement-state';
 import {
   firstNonEmpty,
   formatBoolean,
@@ -79,7 +80,9 @@ export function useStatementsListItemModel({
   };
   const visibleColumns = columns.filter(column => column.visible);
   const renderedColumns = visibleColumns.length > 0 ? visibleColumns : columns.slice(0, 1);
-  const sourceLabel = isLocalReceipt ? listText.typeReceipt.value : statement.bankName;
+  const sourceLabel = isLocalReceipt
+    ? listText.typeReceipt.value
+    : getBankDisplayName(statement.bankName);
   // importPreview.categoryId is deliberately not a fallback: it is a bare id,
   // and rendering it puts a raw UUID in the column.
   const categoryLabel = firstNonEmpty(statement.category?.name, statement.parsedData?.category);

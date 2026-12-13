@@ -25,7 +25,12 @@ export function isScanFile(file: { name: string; type: string }): boolean {
 }
 export type OpenExpenseDrawerEventDetail = {
   mode?: StatementExpenseMode | string | null;
+  /** Asked for by "Upload statement": the drawer speaks of statements. */
+  statementUpload?: boolean;
 };
+
+/** The same, on a link: `?openExpenseDrawer=scan&statementUpload=1`. */
+export const STATEMENT_UPLOAD_PARAM = 'statementUpload';
 
 /**
  * The scan drawer lives on the Documents list, so only that page hears the
@@ -33,11 +38,11 @@ export type OpenExpenseDrawerEventDetail = {
  */
 export function openScanUpload(push: (href: string) => void): void {
   if (window.location.pathname.startsWith('/statements/submit')) {
-    const detail: OpenExpenseDrawerEventDetail = { mode: 'scan' };
+    const detail: OpenExpenseDrawerEventDetail = { mode: 'scan', statementUpload: true };
     window.dispatchEvent(new CustomEvent(STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT, { detail }));
     return;
   }
-  push('/statements/submit?openExpenseDrawer=scan');
+  push(`/statements/submit?openExpenseDrawer=scan&${STATEMENT_UPLOAD_PARAM}=1`);
 }
 
 export type ManualExpenseDraft = {

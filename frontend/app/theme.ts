@@ -5,7 +5,7 @@ import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
 import { checkboxMark, iconComponents } from './components/ui/icon-theme';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
-import { warningButton } from './components/ui/status-theme';
+import { buttonTones } from './components/ui/status-theme';
 import { appTypography, springTransitions } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
@@ -110,7 +110,7 @@ const getSharedOptions = (
                         '&:hover': { backgroundColor: theme.palette.primary.dark },
                       },
               },
-              warningButton,
+              ...buttonTones,
               {
                 // A secondary action is a white button with dark text, not green-on-
                 // transparent: the accent is reserved for the one primary action on a

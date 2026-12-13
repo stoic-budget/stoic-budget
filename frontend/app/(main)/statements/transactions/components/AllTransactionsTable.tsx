@@ -95,6 +95,7 @@ export function AllTransactionsTable({
   const t = useIntlayer('allTransactionsPage');
   const tTable = useIntlayer('transactionsTable');
   const tExcluded = useIntlayer('budgetExclusion');
+  const tDrawer = useIntlayer('transactionsDrawer');
   const payeeName = usePayeeName();
   const { locale } = useLocale();
   const router = useRouter();
@@ -174,7 +175,12 @@ export function AllTransactionsTable({
                       {description}
                     </button>
                     <PaymentTypeLabel type={row.paymentType} />
-                    {row.isPending ? <PendingBadge /> : null}
+                    {row.isPending ? (
+                      <PendingBadge />
+                    ) : row.isVerified ? null : (
+                      // Listed, but in no count or total until approved in Review.
+                      <span className="seneca-pending-badge">{tDrawer.sheet.unconfirmed}</span>
+                    )}
                   </td>
                   <td
                     className={clsx(

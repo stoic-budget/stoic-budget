@@ -27,7 +27,7 @@ export function OfflineView(): React.JSX.Element {
     >
       <h1 style={{ fontSize: 22, margin: 0 }}>{t.title}</h1>
       <p style={{ margin: 0, maxWidth: 420, color: 'var(--text-muted)' }}>{t.description}</p>
-      <Link href="/statements/submit?openExpenseDrawer=manual" style={{ color: 'var(--primary)' }}>
+      <Link href="/statements/submit?openExpenseDrawer=manual" style={{ color: 'var(--link)' }}>
         {t.addExpense}
       </Link>
     </main>

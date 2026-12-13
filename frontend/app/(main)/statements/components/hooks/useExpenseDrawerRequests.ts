@@ -5,6 +5,7 @@ import { clearManualPrefill, DUPLICATE_PARAM } from '@/app/lib/manual-expense-pr
 import {
   type OpenExpenseDrawerEventDetail,
   resolveExpenseDrawerMode,
+  STATEMENT_UPLOAD_PARAM,
   STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT,
   type StatementExpenseMode,
 } from '@/app/lib/statement-expense-drawer';
@@ -24,6 +25,8 @@ export function useExpenseDrawerRequests({
 }) {
   const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
   const [expenseDrawerMode, setExpenseDrawerMode] = useState<StatementExpenseMode>('scan');
+  // Whether "Upload statement" asked; set anew by every request.
+  const [statementUpload, setStatementUpload] = useState(false);
 
   // Open expense drawer from event
   useEffect(() => {
@@ -31,6 +34,7 @@ export function useExpenseDrawerRequests({
       const detail = (event as CustomEvent<OpenExpenseDrawerEventDetail>).detail;
       clearManualPrefill();
       setExpenseDrawerMode(resolveExpenseDrawerMode(detail?.mode));
+      setStatementUpload(Boolean(detail?.statementUpload));
       setExpenseDrawerOpen(true);
     };
     window.addEventListener(STATEMENTS_OPEN_EXPENSE_DRAWER_EVENT, handleOpen);
@@ -47,10 +51,12 @@ export function useExpenseDrawerRequests({
       clearManualPrefill();
     }
     setExpenseDrawerMode(resolveExpenseDrawerMode(requestedMode));
+    setStatementUpload(searchParams.get(STATEMENT_UPLOAD_PARAM) === '1');
     setExpenseDrawerOpen(true);
     const nextParams = new URLSearchParams(searchParams.toString());
     nextParams.delete('openExpenseDrawer');
     nextParams.delete(DUPLICATE_PARAM);
+    nextParams.delete(STATEMENT_UPLOAD_PARAM);
     const nextQuery = nextParams.toString();
     router.replace(nextQuery ? `/statements/submit?${nextQuery}` : '/statements/submit');
   }, [searchParams, router]);
@@ -63,5 +69,5 @@ export function useExpenseDrawerRequests({
     return () => clearManualPrefill();
   }, [expenseDrawerOpen]);
 
-  return { expenseDrawerOpen, setExpenseDrawerOpen, expenseDrawerMode };
+  return { expenseDrawerOpen, setExpenseDrawerOpen, expenseDrawerMode, statementUpload };
 }

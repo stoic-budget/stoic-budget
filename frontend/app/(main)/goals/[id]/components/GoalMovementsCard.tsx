@@ -53,7 +53,7 @@ function MovementRow({
       </Typography>
       <Typography sx={{ fontSize: 14, flex: 1, minWidth: 0 }} noWrap>
         {href ? (
-          <Link href={href} style={{ color: 'var(--primary)' }}>
+          <Link href={href} style={{ color: 'var(--link)' }}>
             {label}
           </Link>
         ) : (

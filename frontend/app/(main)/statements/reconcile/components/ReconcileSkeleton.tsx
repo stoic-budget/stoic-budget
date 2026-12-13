@@ -5,6 +5,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useIntlayer } from '@/app/i18n';
+import { REPORT_COLUMNS } from './report-columns';
 
 const ROW_KEYS = ['a', 'b', 'c'];
 const LINE_KEYS = ['a', 'b', 'c', 'd'];
@@ -63,7 +64,7 @@ export function ReconcileSkeleton({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+          gridTemplateColumns: REPORT_COLUMNS,
           gap: 3,
         }}
       >

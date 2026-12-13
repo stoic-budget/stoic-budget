@@ -18,6 +18,7 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
   TAG_NAME_REQUIRED: 'A tag needs a name',
+  TAG_NAME_TAKEN: 'A tag with this name already exists',
   TAG_PRIVATE_NEEDS_MEMBER: 'Only a member of the workspace can make a private tag',
   TAG_PRIVATE_NOT_SHARED_HERE:
     'A private tag cannot be used here: everyone in the workspace sees it',
@@ -179,6 +180,7 @@ export const DOCUMENTS_ERRORS = {
     'A goal can follow only an active account of this workspace that is shared or yours',
   GOAL_FOLLOWS_ACCOUNT:
     "This goal follows an account: its progress is the account's balance, so it takes no contributions",
+  GOAL_WITHDRAWAL_OVER_SAVED: 'A withdrawal cannot take out more than the goal has saved',
   GOAL_CURRENCY_HAS_CONTRIBUTIONS:
     'This goal has contributions, so its currency cannot change. Remove them first',
   GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS:

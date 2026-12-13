@@ -44,6 +44,7 @@ export default function GoalsPage() {
   const [contributing, setContributing] = useState<Goal | null>(null);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [contributionKey, setContributionKey] = useState('');
 
   const openCreate = () => {
     setEditing(null);
@@ -74,13 +75,15 @@ export default function GoalsPage() {
     setContributing(goal);
     setAmount('');
     setNote('');
+    // Not crypto.randomUUID: it is missing on plain-http self-hosted instances.
+    setContributionKey(`${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   };
 
   const saveContribution = async () => {
     if (!contributing) {
       return;
     }
-    const ok = await addContribution(contributing.id, Number(amount), note);
+    const ok = await addContribution(contributing.id, Number(amount), note, contributionKey);
     if (ok) {
       setContributing(null);
     }

@@ -38,7 +38,7 @@ function SortMenu({
           padding: 8,
           border: '1px solid var(--border-color)',
           background: showSortMenu ? 'rgba(var(--primary-rgb,22,129,24),0.1)' : 'var(--card-bg)',
-          color: showSortMenu ? 'var(--primary)' : 'var(--text-secondary)',
+          color: showSortMenu ? 'var(--link)' : 'var(--text-secondary)',
           cursor: 'pointer',
           borderRadius: tokens.radius.md,
         }}
@@ -76,7 +76,7 @@ function SortMenu({
                 border: 'none',
                 cursor: 'pointer',
                 fontWeight: sortOption === opt ? 500 : 400,
-                color: sortOption === opt ? 'var(--primary)' : 'var(--foreground)',
+                color: sortOption === opt ? 'var(--link)' : 'var(--foreground)',
               }}
             >
               {t.sort[opt]}
@@ -103,7 +103,7 @@ function ViewToggle({ viewMode, onSelect }: ViewToggleProps): React.JSX.Element 
             border: '1px solid var(--border-color)',
             background:
               viewMode === mode ? 'rgba(var(--primary-rgb,22,129,24),0.1)' : 'var(--card-bg)',
-            color: viewMode === mode ? 'var(--primary)' : 'var(--text-secondary)',
+            color: viewMode === mode ? 'var(--link)' : 'var(--text-secondary)',
             cursor: 'pointer',
             borderRadius: tokens.radius.md,
           }}

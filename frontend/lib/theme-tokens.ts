@@ -144,7 +144,7 @@ export const tokens = {
       ink700: '#bdb6aa',
       ink600: '#b0a99d',
       ink500: '#a8a196',
-      ink400: '#857f75',
+      ink400: '#8f897f',
       ink300: '#5f5a53',
       ink200: '#3a3733',
       ink150: '#2e2c29',

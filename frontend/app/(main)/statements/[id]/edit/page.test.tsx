@@ -9,6 +9,7 @@ import {
   receiptRecord,
   transactionItem,
 } from '@/app/test/fixtures/contracts';
+import { setDemoStatusForTests } from '@/app/hooks/useDemoStatus';
 import { tokenColor } from '@/app/test/theme-tokens';
 import EditStatementPage from './page';
 
@@ -118,9 +119,6 @@ vi.mock('@/app/i18n', () => {
       alertStatementCategoryDisabled: token(
         'Selected statement category is disabled. Choose an active category.',
       ),
-      alertTransactionsCategoryMissing: token(
-        '{count} transactions require a category. Assign categories for all rows.',
-      ),
       alertParsingErrors: token(
         '{count} parsing errors found. Review parsing details and statement data.',
       ),
@@ -154,7 +152,9 @@ vi.mock('@/app/i18n', () => {
       confirmAll: token('Confirm all'),
       confirmAllDone: token('Confirmed {count} rows'),
       confirmAllFailed: token('Could not confirm the rows'),
-      confirmAllUncategorized: token('{count} rows still need a category'),
+      confirmAllUncategorizedOne: token('{{count}} row still needs a category'),
+      confirmAllUncategorizedFew: token('{{count}} rows still need a category'),
+      confirmAllUncategorizedMany: token('{{count}} rows still need a category'),
       createdTransactions: token('Transactions created'),
       enterManuallyHint: token('Enter manually if it was not detected'),
       errors: token('Errors'),
@@ -532,10 +532,10 @@ describe('EditStatementPage locale', () => {
     ) as HTMLElement | null;
 
     expect(parsingSummary?.textContent).toBe('Parsing details');
-    const primary = tokenColor('--primary');
+    const primary = tokenColor('--link');
     const muted = tokenColor('--text-muted');
     expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe(primary);
-    expect(summaryLine?.textContent).toContain('1 transactions · KZT');
+    expect(summaryLine?.textContent).toContain('transactions: 1 · KZT');
     expect(getComputedStyle(summaryLine as HTMLElement).color).toBe(muted);
   });
 
@@ -868,6 +868,20 @@ describe('EditStatementPage locale', () => {
       String(target).startsWith('/transactions?statement_id=statement-1'),
     );
     expect(rowLoads.length).toBeGreaterThan(1);
+  });
+
+  it('does not ask a read-only demo for suggestions', async () => {
+    setDemoStatusForTests({ enabled: true, account: null });
+    extraRows.value = courierRows();
+    await renderPage();
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(
+      apiPost.mock.calls.some(([target]) => String(target).includes('/suggestions')),
+    ).toBe(false);
+    setDemoStatusForTests(null);
   });
 
   it('does not ask for suggestions when every row has a category', async () => {

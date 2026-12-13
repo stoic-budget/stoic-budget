@@ -9,6 +9,14 @@ vi.mock('@/app/lib/statement-copies-api', () => ({
   copiesElsewhere: (...args: unknown[]) => copiesElsewhere(...args),
 }));
 vi.mock('@/app/lib/api', () => ({ default: {} }));
+const invalidateFinancialData = vi.fn();
+vi.mock('@/app/lib/invalidate-document-lists', () => ({
+  invalidateFinancialData: () => invalidateFinancialData(),
+}));
+vi.mock('./document-delete', async importOriginal => ({
+  ...(await importOriginal<typeof import('./document-delete')>()),
+  deleteDocument: vi.fn(async () => undefined),
+}));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => new Proxy({}, { get: (_target, key) => ({ value: String(key) }) }),
@@ -56,5 +64,18 @@ describe('useDocumentsDelete: rows elsewhere that copy the selection', () => {
 
     expect(copiesElsewhere).not.toHaveBeenCalled();
     expect(result.current.deletePlan).toMatchObject({ copies: 0 });
+  });
+});
+
+describe('useDocumentsDelete: after the delete', () => {
+  // #1380: the dashboard, accounts and payees kept the trashed money for ~30 s.
+  it('refreshes every figure, not only the document lists', async () => {
+    copiesElsewhere.mockResolvedValue(0);
+    const { result } = open([statement('january')]);
+
+    await act(() => result.current.handleDeleteSelected());
+    await act(() => result.current.confirmDeleteSelected(false));
+
+    expect(invalidateFinancialData).toHaveBeenCalled();
   });
 });

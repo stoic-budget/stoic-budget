@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
@@ -252,7 +253,10 @@ export class GoalsService {
         dto.contributionDate ?? (await clockToday(this.goalRepository, workspaceId)),
       note: dto.note ?? null,
     });
-    const saved = await this.contributionRepository.save(contribution);
+    const saved =
+      dto.amount < 0
+        ? await this.withdraw(goal, workspaceId, contribution)
+        : await this.contributionRepository.save(contribution);
     await this.audit({
       workspaceId,
       actorType: ActorType.USER,
@@ -265,6 +269,23 @@ export class GoalsService {
     });
 
     return this.findOne(goal.id, workspaceId);
+  }
+
+  /**
+   * A withdrawal takes out what was put in, never more (#1365). Withdrawals
+   * from one goal queue on its row, so two at once cannot both pass the check.
+   */
+  private withdraw(goal: Goal, workspaceId: string, contribution: GoalContribution) {
+    return this.goalRepository.manager.transaction(async manager => {
+      await manager
+        .getRepository(Goal)
+        .findOne({ where: { id: goal.id }, lock: { mode: 'pessimistic_write' } });
+      const saved = await this.progressService.contributedTotal(workspaceId, goal);
+      if (roundToScale(saved + toNumber(contribution.amount)) < 0) {
+        throw new ConflictException(appError('GOAL_WITHDRAWAL_OVER_SAVED'));
+      }
+      return manager.save(contribution);
+    });
   }
 
   async removeContribution(

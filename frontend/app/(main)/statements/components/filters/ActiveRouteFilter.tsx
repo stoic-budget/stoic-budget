@@ -37,7 +37,7 @@ export function ActiveRouteFilter({
         <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
           {t.category}
         </Typography>
-        <Typography variant="body2" sx={{ color: 'primary.main', fontWeight: 500 }}>
+        <Typography variant="body2" sx={{ color: 'var(--link)', fontWeight: 500 }}>
           {label}
         </Typography>
       </Box>

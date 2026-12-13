@@ -1044,10 +1044,7 @@ export default function WorkspaceMembersView() {
           </Typography>
 
           {overview.invitations.length === 0 ? (
-            <Typography
-              variant="body2"
-              sx={{ mt: 0.5, color: 'var(--muted-foreground)', opacity: 0.7 }}
-            >
+            <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--muted-foreground)' }}>
               {t.pending.empty}
             </Typography>
           ) : (

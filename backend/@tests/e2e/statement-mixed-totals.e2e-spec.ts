@@ -72,6 +72,10 @@ describe('A mixed-currency statement has no total (e2e)', () => {
       [workspaceId, mixed],
     );
     await dataSource.query('UPDATE statements SET total_debit = 75 WHERE id = $1', [mixed]);
+    // Their names are stamped with the clock, and "75" in one would answer `search=75`.
+    await dataSource.query("UPDATE statements SET file_name = 'rows.csv' WHERE workspace_id = $1", [
+      workspaceId,
+    ]);
   });
 
   afterAll(async () => {

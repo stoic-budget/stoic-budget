@@ -89,7 +89,6 @@ export function ReviewDocumentGroup({
   const waiting = useStatementReviewCounts(true)[document.id] ?? items.length;
   const { confirming, confirmAll } = useConfirmStatement(document.id, NO_RELOAD, {
     done: labels.confirmAllDone?.value,
-    uncategorized: labels.confirmAllUncategorized?.value,
     failed: labels.confirmAllFailed?.value,
   });
   const dates = items

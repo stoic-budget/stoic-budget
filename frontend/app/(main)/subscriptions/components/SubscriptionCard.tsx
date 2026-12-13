@@ -97,7 +97,11 @@ export function SubscriptionCard({
       variant="outlined"
       data-attention={`subscription:${subscription.id}`}
       data-attention-group={attentionGroups(subscription)}
-      sx={{ position: 'relative' }}
+      sx={{
+        position: 'relative',
+        // Ochre as text on a card is 2.5:1; the soft-status ink reads in both themes.
+        '& .MuiChip-colorWarning': { color: 'var(--color-warning-soft-text)' },
+      }}
     >
       <CardContent sx={{ pb: 1.5, '&:last-child': { pb: 1.5 } }}>
         {/* Header */}
@@ -122,8 +126,8 @@ export function SubscriptionCard({
             </Box>
             <Typography
               variant="h6"
-              color="primary"
               sx={{
+                color: 'var(--link)',
                 fontWeight: 500,
               }}
             >
@@ -157,7 +161,7 @@ export function SubscriptionCard({
           <Typography
             variant="body2"
             sx={{
-              color: 'warning.main',
+              color: 'var(--color-warning-soft-text)',
               mb: 1,
             }}
           >

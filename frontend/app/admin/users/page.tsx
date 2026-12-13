@@ -143,6 +143,11 @@ export default function UsersManagementPage() {
       });
   };
 
+  const closePermissions = () => {
+    setPermissionsDialogOpen(false);
+    setEditingUser(null);
+  };
+
   const handleTogglePermission = (permission: AdminPermission) => {
     setSelectedPermissions(prev =>
       prev.includes(permission) ? prev.filter(p => p !== permission) : [...prev, permission],
@@ -254,6 +259,9 @@ export default function UsersManagementPage() {
                         <FormControl size="small" sx={{ minWidth: 120 }}>
                           <Select
                             value={user.role}
+                            SelectDisplayProps={{
+                              'aria-label': `${t.table.role.value}: ${user.email}`,
+                            }}
                             onChange={e => {
                               if (isUserRole(e.target.value))
                                 void handleUpdateRole(user.id, e.target.value);
@@ -302,15 +310,7 @@ export default function UsersManagementPage() {
         </Box>
       </Paper>
 
-      <Dialog
-        open={permissionsDialogOpen}
-        onClose={() => {
-          setPermissionsDialogOpen(false);
-          setEditingUser(null);
-        }}
-        maxWidth="md"
-        fullWidth
-      >
+      <Dialog open={permissionsDialogOpen} onClose={closePermissions} maxWidth="md" fullWidth>
         <DialogTitle>
           {t.dialog.titlePrefix.value}: {editingUser?.name} ({editingUser?.email})
         </DialogTitle>
@@ -346,13 +346,7 @@ export default function UsersManagementPage() {
           <Button onClick={handleResetPermissions} disabled={saving} color="warning">
             {t.dialog.resetDefaults}
           </Button>
-          <Button
-            onClick={() => {
-              setPermissionsDialogOpen(false);
-              setEditingUser(null);
-            }}
-            disabled={saving}
-          >
+          <Button onClick={closePermissions} disabled={saving}>
             {t.dialog.cancel}
           </Button>
           <Button onClick={handleSavePermissions} variant="contained" disabled={saving}>

@@ -93,6 +93,115 @@ describe('Stoic signals — plan against reality', () => {
     ).toEqual({ percent: 20, spentAmount: 1200, plannedAmount: 1000 });
   });
 
+  it('leaves spending no budget watches out of the comparison with the plan', () => {
+    // Rent has no limit: 600 of the 1000 planned is used, however large the rent is.
+    const found = keys({
+      balance: balance(
+        [
+          month(0, { necessity: 1600, work: 200, virtue: 150, leisure: 50 }, {
+            spentByCategory: { rent: 1400, food: 200, desk: 200, gift: 150, fun: 50 },
+            limitByCategory: { food: 600, desk: 200, gift: 100, fun: 100 },
+          }),
+        ],
+        [category({ id: 'rent', stoicClass: StoicClass.NECESSITY })],
+      ),
+    });
+    expect(found).not.toContain('stoic.total_over_plan');
+    expect(found).not.toContain('stoic.necessity_over_plan');
+    expect(found).toContain('stoic.unbudgeted_share');
+  });
+
+  it('counts spending under a budgeted parent category', () => {
+    const found = find(
+      {
+        balance: balance(
+          [
+            month(0, { necessity: 2000 }, {
+              spentByCategory: { groceries: 2000 },
+              limitByCategory: { food: 1000 },
+            }),
+          ],
+          [
+            category({ id: 'food', stoicClass: StoicClass.NECESSITY }),
+            category({ id: 'groceries', parentId: 'food', stoicClass: StoicClass.NECESSITY }),
+          ],
+        ),
+      },
+      'stoic.total_over_plan',
+    );
+    expect(found?.params).toMatchObject({ percent: 100, spentAmount: 2000 });
+  });
+
+  it('does not let unbudgeted rent shrink the other shares', () => {
+    // Every limit is spent exactly; work is on its money though rent is the largest row.
+    const found = keys({
+      balance: balance(
+        [
+          month(0, { necessity: 1600, work: 200, virtue: 200, leisure: 100 }, {
+            spentByCategory: { rent: 1400, food: 200, desk: 200, gift: 200, fun: 100 },
+            limitByCategory: { food: 500, desk: 200, gift: 200, fun: 100 },
+          }),
+        ],
+        [
+          category({ id: 'rent', stoicClass: StoicClass.NECESSITY }),
+          category({ id: 'desk', stoicClass: StoicClass.WORK }),
+          category({ id: 'gift', stoicClass: StoicClass.VIRTUE }),
+          category({ id: 'fun' }),
+        ],
+      ),
+    });
+    expect(found).not.toContain('stoic.work_over_plan');
+    expect(found).not.toContain('stoic.virtue_under_plan');
+  });
+
+  it('does not call leisure over plan while it is within its own money', () => {
+    // 60 of the 100 planned, yet a large share of a quiet month.
+    const quiet = { necessity: 50, work: 20, leisure: 60 };
+    const found = keys({ balance: balance([month(0, quiet), month(1, quiet), month(2, quiet)]) });
+    expect(found).not.toContain('stoic.leisure_over_plan');
+    expect(found).not.toContain('stoic.leisure_habit');
+  });
+
+  it('gives no praise for staying under a plan that unbudgeted spending went far past', () => {
+    const rent = month(0, { necessity: 1700, leisure: 50 }, {
+      spentByCategory: { rent: 1400, food: 300, fun: 50 },
+      limitByCategory: { food: 500, fun: 100 },
+    });
+    const found = keys({ balance: balance([rent, { ...rent, monthsAgo: 1 }]) });
+    expect(found).not.toContain('stoic.praise_within_plan');
+    expect(found).not.toContain('stoic.praise_under_plan');
+  });
+
+  it('still says what is unbudgeted when nothing else was spent', () => {
+    const onlyRent = month(0, { necessity: 1400 }, {
+      spentByCategory: { rent: 1400 },
+      limitByCategory: { fun: 100 },
+    });
+    expect(keys({ balance: balance([onlyRent]) })).toContain('stoic.unbudgeted_share');
+  });
+
+  it('does not call work over plan while it spends exactly its money', () => {
+    // Necessity underspends, so work is a third of the budgeted money without exceeding it.
+    const found = keys({
+      balance: balance(
+        [
+          month(0, { necessity: 1600, work: 200, virtue: 100, leisure: 100 }, {
+            intended: totals({ necessity: 600, work: 200, virtue: 100, leisure: 100 }),
+            spentByCategory: { rent: 1400, food: 200, desk: 200, gift: 100, fun: 100 },
+            limitByCategory: { food: 600, desk: 200, gift: 100, fun: 100 },
+          }),
+        ],
+        [
+          category({ id: 'rent', stoicClass: StoicClass.NECESSITY }),
+          category({ id: 'desk', stoicClass: StoicClass.WORK }),
+          category({ id: 'gift', stoicClass: StoicClass.VIRTUE }),
+          category({ id: 'fun' }),
+        ],
+      ),
+    });
+    expect(found).not.toContain('stoic.work_over_plan');
+  });
+
   it('notices necessities outgrowing their share', () => {
     const found = keys({
       balance: balance([month(0, { necessity: 900, work: 200, virtue: 200, leisure: 100 })]),
@@ -440,6 +549,13 @@ describe('Stoic signals — goals and commitments', () => {
     );
     expect(signal?.params).toEqual({ goal: 'House', requiredAmount: 1200, freeAmount: 900 });
     expect(keys({ goals: [goal({ status: 'not_feasible' })] })).not.toContain('stoic.goal_behind');
+  });
+
+  // Past its date the "per month" is the whole remainder: no "behind at X a month".
+  it('does not call an overdue goal behind', () => {
+    expect(
+      keys({ goals: [goal({ status: 'overdue', monthsLate: 7, requiredPerMonth: 650, pacePerMonth: 100 })] }),
+    ).not.toContain('stoic.goal_behind');
   });
 
   it('says how late a goal will be at the current pace', () => {

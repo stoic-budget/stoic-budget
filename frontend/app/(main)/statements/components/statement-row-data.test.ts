@@ -21,4 +21,18 @@ describe('resolveStatementRowData', () => {
 
     expect(resolveStatementRowData(row, 'Scanning').merchantLabel).toBe(vendor);
   });
+
+  it('never names a document "other" or "Bank" when no parser knows the bank', () => {
+    const row: StatementForTable = {
+      id: 'statement-1',
+      source: 'upload',
+      fileName: 'export.csv',
+      status: 'completed',
+      createdAt: '2026-01-02T10:00:00.000Z',
+      bankName: 'other',
+      fileType: 'csv',
+    };
+
+    expect(resolveStatementRowData(row, 'Scanning').merchantLabel).toBe('Other bank');
+  });
 });

@@ -28,3 +28,11 @@ export const warningButton = {
       ? { '&:hover': { backgroundColor: theme.palette.warning.light } }
       : {},
 };
+
+/** A text button's label is text: it takes the accent that stays readable on soft fills. */
+export const primaryTextButton = {
+  props: { variant: 'text' as const, color: 'primary' as const },
+  style: { color: 'var(--link)' },
+};
+
+export const buttonTones = [warningButton, primaryTextButton];

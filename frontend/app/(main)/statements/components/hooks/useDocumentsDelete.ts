@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { copiesElsewhere } from '@/app/lib/statement-copies-api';
 import { isScanReceiptStatement, type StatementLike } from '../StatementsListView.utils';
 import {
@@ -70,6 +71,8 @@ export function useDocumentsDelete({
       return;
     }
     setSelectedStatementIds(prev => prev.filter(id => !deletedIds.includes(id)));
+    // Their money leaves balances, budgets and the dashboard now, not in 30 s (#1380).
+    invalidateFinancialData();
     // Scanned and emailed documents come from the receipts list, not /statements.
     await Promise.all([
       onRefreshStatements({ search, showErrorToast: false }),

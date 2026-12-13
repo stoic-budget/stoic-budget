@@ -529,7 +529,7 @@ export class WorkspacesService {
       throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
     }
 
-    await this.workspaceMemberRepository.delete(member.id);
+    await this.workspaceMemberRepository.remove(member);
 
     // The links that let them in stop working with the membership.
     if (member.user?.email) {

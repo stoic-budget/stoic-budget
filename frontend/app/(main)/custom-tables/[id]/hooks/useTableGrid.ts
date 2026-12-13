@@ -45,7 +45,9 @@ export function useTableGrid({
   // before the first request goes out.
   const [loadingRows, setLoadingRows] = useState(Boolean(tableId));
   const [hasMore, setHasMore] = useState(true);
-  const [total, setTotal] = useState<number | null>(null);
+  // The server's total and how many rows were on screen when it came: a row
+  // added, deleted or imported here moves the count without a reload (#1392).
+  const [loaded, setLoaded] = useState<{ total: number; length: number } | null>(null);
 
   const rowsRef = useRef<CustomTableGridRow[]>([]);
   const rowsRequestSeqRef = useRef(0);
@@ -169,7 +171,8 @@ export function useTableGrid({
         }
         const next = page.items.map(toGridRow);
         applyFetchedRows(next, shouldReset);
-        setTotal(page.meta.total);
+        const length = dedupeRows(shouldReset ? next : [...rowsRef.current, ...next]).length;
+        setLoaded({ total: page.meta.total, length });
         setHasMore(next.length >= 50);
       })()
         .catch(async error => {
@@ -213,5 +216,6 @@ export function useTableGrid({
     };
   }, []);
 
+  const total = loaded === null ? null : Math.max(0, loaded.total + rows.length - loaded.length);
   return { rows, setRows, loadingRows, hasMore, total, loadRows };
 }
