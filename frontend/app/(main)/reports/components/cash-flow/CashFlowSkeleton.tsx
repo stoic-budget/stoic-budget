@@ -7,6 +7,7 @@ import type React from 'react';
 import { DashboardCard } from '@/app/components/dashboard/ui';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { CASH_FLOW_MIN_HEIGHT } from './cash-flow.chart';
+import { FOOTER_VALUE_SX, TILES_PANEL_SX } from './cash-flow-panel';
 
 type Text = (key: string, fallback: string) => string;
 
@@ -14,9 +15,18 @@ type Text = (key: string, fallback: string) => string;
 const TREEMAP_HEIGHT = 320;
 
 /** A tile as CashFlowTile draws it: the label for real, the figures as bars. */
-function TileSkeleton({ label, caption }: { label: string; caption: boolean }): React.JSX.Element {
+function TileSkeleton({
+  label,
+  caption,
+  footer,
+}: {
+  label: string;
+  caption: boolean;
+  footer: boolean;
+}): React.JSX.Element {
   return (
     <Box
+      data-tile={footer ? 'footer' : 'figure'}
       sx={{
         p: '22px',
         border: '1px solid',
@@ -26,7 +36,11 @@ function TileSkeleton({ label, caption }: { label: string; caption: boolean }): 
       }}
     >
       <Typography sx={{ fontSize: 14, color: 'var(--text-muted)' }}>{label}</Typography>
-      <Skeleton variant="text" width={120} sx={{ mt: 0.5, fontSize: 30, lineHeight: 1.2 }} />
+      <Skeleton
+        variant="text"
+        width={120}
+        sx={{ mt: 0.5, fontSize: 30, lineHeight: 1.2, ...(footer ? FOOTER_VALUE_SX : {}) }}
+      />
       {caption ? <Skeleton variant="text" width="70%" sx={{ mt: 0.75, fontSize: 14 }} /> : null}
     </Box>
   );
@@ -51,19 +65,13 @@ export function CashFlowSkeleton({
   ];
   return (
     <Box aria-busy sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }}>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr)',
-          '@media (min-width: 1024px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
-          gap: 2,
-        }}
-      >
+      <Box sx={TILES_PANEL_SX}>
         {tiles.map(([key, fallback]) => (
           <TileSkeleton
             key={key}
             label={text(key, fallback)}
             caption={filters.compare && key !== 'cfTransfers'}
+            footer={key === 'cfTransfers'}
           />
         ))}
       </Box>

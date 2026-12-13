@@ -31,7 +31,7 @@ import { presetRangeValues, QUICK_PERIOD_PRESETS } from '../report-period-preset
 import { CashFlowCards } from './CashFlowCards';
 import { CashFlowSkeleton } from './CashFlowSkeleton';
 import { CashFlowTab } from './CashFlowTab';
-import { CashFlowTile } from './CashFlowTile';
+import { CashFlowTiles } from './CashFlowTiles';
 import { buildCashFlowSankey } from './cash-flow.chart';
 import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
@@ -45,15 +45,6 @@ const QUIET_BUTTON_SX = {
   textTransform: 'none',
   '&:hover': { color: 'var(--foreground)', bgcolor: 'var(--surface-soft)' },
 } as const;
-
-/**
- * The share of what came in that was not spent. Nothing earned leaves nothing
- * to save a share of, so 0; spending more than came in is a negative rate.
- */
-function savingsRate(income: number | null, expense: number | null): number | null {
-  if (income === null || expense === null) return null;
-  return income > 0 ? ((income - expense) / income) * 100 : 0;
-}
 
 /** "Aug" for a whole month (with the year when it is not this one), else "Jul 2 – Aug 1". */
 export function periodLabel(from: string, to: string, locale: string): string {
@@ -367,74 +358,14 @@ export function CashFlowView({
             transition: 'opacity 150ms',
           }}
         >
-          <Box
-            sx={{
-              display: 'grid',
-              // The dashboard's KPI row: four equal shares from 1024px, one tile per row below.
-              gridTemplateColumns: 'minmax(0, 1fr)',
-              '@media (min-width: 1024px)': { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
-              gap: 2,
-            }}
-          >
-            {[
-              {
-                key: 'cfIncome',
-                fallback: 'Income',
-                value: data.income.total,
-                previous: data.previous?.income,
-                nothing: text('cfNoIncome', 'No income recorded'),
-              },
-              {
-                key: 'cfSpending',
-                fallback: 'Spending',
-                value: data.expense.total,
-                previous: data.previous?.expense,
-                nothing: text('cfNoSpending', 'No spending recorded'),
-              },
-              {
-                key: 'cfNet',
-                fallback: 'Net',
-                value: data.net,
-                previous: data.previous?.net,
-                nothing: null,
-                showDelta: true,
-              },
-              {
-                key: 'cfSavingsRate',
-                fallback: 'Savings rate',
-                value: savingsRate(data.income.total, data.expense.total),
-                previous: data.previous
-                  ? savingsRate(data.previous.income, data.previous.expense)
-                  : undefined,
-                nothing: null,
-                format: formatPercent,
-              },
-              ...(data.includeTransfers
-                ? [
-                    {
-                      key: 'cfTransfers',
-                      fallback: 'Transfers & investments',
-                      value: data.transfers,
-                      previous: undefined,
-                      nothing: null,
-                    },
-                  ]
-                : []),
-            ].map(item => (
-              <CashFlowTile
-                key={item.key}
-                label={text(item.key, item.fallback)}
-                value={item.value}
-                previous={item.previous ?? null}
-                nothing={item.nothing}
-                showDelta={'showDelta' in item && item.showDelta === true}
-                previousLabel={previousLabel}
-                vsTemplate={text('cfVsPeriod', 'vs {{amount}} in {{period}}')}
-                formatWhole={item.format ?? formatWhole}
-                formatAmount={item.format ?? formatAmount}
-              />
-            ))}
-          </Box>
+          <CashFlowTiles
+            data={data}
+            previousLabel={previousLabel}
+            text={text}
+            formatWhole={formatWhole}
+            formatAmount={formatAmount}
+            formatPercent={formatPercent}
+          />
 
           <CashFlowCards
             data={data}

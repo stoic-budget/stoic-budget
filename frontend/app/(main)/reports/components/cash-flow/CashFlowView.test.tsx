@@ -268,6 +268,17 @@ describe('CashFlowView', () => {
     expect(screen.queryByRole('menuitem', { name: /Refunds reduce their category/ })).toBeNull();
   });
 
+  it('says what the transfers figure is left out of, only when transfers are asked for', () => {
+    const note = 'Not in Income, Spending or Net';
+    const { rerender } = render(<CashFlowView />);
+    expect(screen.queryByText(note)).toBeNull();
+
+    hookMock.state = { ...hookMock.state, data: { ...data, includeTransfers: true, transfers: 250 } };
+    rerender(<CashFlowView />);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.getByText('Transfers & investments')).toBeInTheDocument();
+  });
+
   it('keeps the leaderboards away when nothing moved in the period', () => {
     hookMock.state = {
       ...hookMock.state,
