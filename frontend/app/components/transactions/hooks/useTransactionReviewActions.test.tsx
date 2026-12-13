@@ -4,6 +4,7 @@ import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import apiClient from '@/app/lib/api';
 import { queryKeys } from '@/app/lib/query-keys';
+import { apiResponse } from '@/app/test/api-response';
 import { useTransactionReviewActions } from './useTransactionReviewActions';
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -38,7 +39,7 @@ describe('useTransactionReviewActions', () => {
     ].map(watch);
     const list = watch(queryKeys.transactions({ workspaceId, params: { page: 1 } }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
-    vi.mocked(apiClient.delete).mockResolvedValue({ status: 204 });
+    vi.mocked(apiClient.delete).mockResolvedValue(apiResponse(null));
 
     const { result } = renderHook(() => useTransactionReviewActions(messages), { wrapper });
     act(() => result.current.remove(deleted));
