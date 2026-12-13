@@ -295,7 +295,7 @@ export class GoalsController {
     @WorkspaceId() workspaceId: string,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    const key = idempotencyKey ? `goal-contribution:${idempotencyKey}` : null;
+    const key = idempotencyKey ? `goal-contribution:${id}:${idempotencyKey}` : null;
     const { data } = await this.idempotencyService.once(key, user.id, workspaceId, () =>
       this.goalsService.addContribution(id, workspaceId, user.id, contributionDto),
     );

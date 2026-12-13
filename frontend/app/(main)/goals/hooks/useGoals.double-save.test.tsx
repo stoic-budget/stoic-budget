@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGoals } from './useGoals';
 
 const api = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
@@ -19,6 +19,11 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 );
 
 describe('useGoals: Add money', () => {
+  beforeEach(() => {
+    api.post.mockReset();
+    api.delete.mockReset();
+  });
+
   // #1360: a double click on Save sent two contributions, €100 became €200.
   it('sends one contribution for two Saves in the same moment', async () => {
     let answer: (value: unknown) => void = () => {};
@@ -41,19 +46,36 @@ describe('useGoals: Add money', () => {
     expect(await second).toBe(false);
   });
 
-  it('sends the form key with the contribution', async () => {
-    api.post.mockReset();
+  it('sends the form key with the amount, so an edited retry is a new contribution', async () => {
     api.post.mockResolvedValue({ data: {} });
     const { result } = renderHook(() => useGoals(), { wrapper });
 
     await act(async () => {
       await result.current.addContribution('goal-1', 100, ' gift ', 'key-2');
+      await result.current.addContribution('goal-1', 250, ' gift ', 'key-2');
     });
 
-    expect(api.post).toHaveBeenCalledWith(
+    expect(api.post).toHaveBeenNthCalledWith(
+      1,
       '/goals/goal-1/contributions',
       { amount: 100, note: 'gift' },
-      { headers: { 'idempotency-key': 'key-2' } },
+      { headers: { 'idempotency-key': 'key-2:100' } },
     );
+    expect(api.post.mock.calls[1]?.[2]).toEqual({ headers: { 'idempotency-key': 'key-2:250' } });
+  });
+
+  it('still deletes a goal while a contribution is on its way', async () => {
+    api.post.mockImplementation(() => new Promise(() => undefined));
+    api.delete.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => useGoals(), { wrapper });
+
+    act(() => {
+      void result.current.addContribution('goal-1', 100, '', 'key-3');
+    });
+    await act(async () => {
+      await result.current.deleteGoal('goal-2');
+    });
+
+    expect(api.delete).toHaveBeenCalledWith('/goals/goal-2');
   });
 });

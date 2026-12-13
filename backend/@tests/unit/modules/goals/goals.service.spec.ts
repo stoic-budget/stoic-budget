@@ -69,6 +69,15 @@ function createService(options: {
     findOne: vi.fn(async () => goals[0] ?? null),
     softRemove: vi.fn(async (data: Goal) => data),
   } as any;
+  // Withdrawals run in a transaction that locks the goal row and saves through it.
+  goalRepository.manager = {
+    transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
+      work({
+        getRepository: () => ({ findOne: vi.fn(async () => goals[0] ?? null) }),
+        save: (data: unknown) => contributionRepository.save(data),
+      }),
+    ),
+  };
 
   // With a ledger, every query is its own builder that sums the rows its bounds let in.
   const ledgerBuilder = () => {

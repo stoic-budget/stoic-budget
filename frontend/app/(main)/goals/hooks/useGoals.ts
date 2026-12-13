@@ -130,9 +130,10 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
   // sends twice; the ref answers the second click at once (#1360).
   const inFlight = useRef(false);
   const submit = useCallback(
-    async (request: () => Promise<unknown>) => {
-      if (inFlight.current) return false;
-      inFlight.current = true;
+    // `guard: false` for a delete: it must not be dropped because a save is on its way.
+    async (request: () => Promise<unknown>, guard = true) => {
+      if (guard && inFlight.current) return false;
+      if (guard) inFlight.current = true;
       return await mutation
         .mutateAsync(request)
         .then(() => true)
@@ -141,7 +142,7 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
           return false;
         })
         .finally(() => {
-          inFlight.current = false;
+          if (guard) inFlight.current = false;
         });
     },
     [mutation.mutateAsync, texts?.saveFailed],
@@ -191,7 +192,7 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
 
   const deleteGoal = useCallback(
     async (id: string) => {
-      await submit(() => apiClient.delete(`/goals/${id}`));
+      await submit(() => apiClient.delete(`/goals/${id}`), false);
     },
     [submit],
   );
@@ -205,7 +206,8 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
             amount,
             note: note.trim() === '' ? undefined : note.trim(),
           } satisfies ContractInput<'CreateContributionBody'>,
-          { headers: { 'idempotency-key': idempotencyKey } },
+          // The amount is part of it: a retry after editing the amount is a new contribution.
+          { headers: { 'idempotency-key': `${idempotencyKey}:${amount}` } },
         ),
       ),
     [submit],
