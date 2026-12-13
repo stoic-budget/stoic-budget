@@ -61,6 +61,7 @@ export function useTransactionsOverview(period: Period) {
         contract: 'TransactionsOverview',
       }),
     placeholderData: keepPreviousData,
-    enabled: Boolean(workspaceId),
+    // Not before the workspace is known: the fallback currency's figures would linger under its sign.
+    enabled: Boolean(workspaceId && currentWorkspace),
   });
 }
