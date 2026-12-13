@@ -329,6 +329,15 @@ describe("CustomTablesService.convertToStatement", () => {
 					"amount-key": 100,
 				},
 			},
+			{
+				id: "row-3",
+				rowNumber: 3,
+				data: {
+					"date-key": "2026-03-30",
+					"merchant-key": "ACME Store - Wireless Buds",
+					"amount-key": "-17.40",
+				},
+			},
 		]);
 
 		statementRepository.createQueryBuilder.mockReturnValue({
@@ -354,8 +363,11 @@ describe("CustomTablesService.convertToStatement", () => {
 		expect(result).toEqual({
 			statementId: "generated-statement-1",
 			importedRows: 1,
-			skippedRows: 1,
-			warnings: [expect.stringContaining("row 2")],
+			skippedRows: 2,
+			warnings: [
+				expect.stringContaining("row 2"),
+				"row 3 skipped: amount -17.4 is not positive; every row is sent as an expense, enter it without a minus",
+			],
 		});
 		expect(statementRepository.save).toHaveBeenCalledWith(
 			expect.objectContaining({

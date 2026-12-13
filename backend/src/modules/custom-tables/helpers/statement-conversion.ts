@@ -98,24 +98,44 @@ export function parseConversionDate(value: unknown): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-export function parsePositiveAmount(value: unknown): number | null {
+function parseSignedAmount(value: unknown): number | null {
   if (value === null || value === undefined || value === '') {
     return null;
   }
-  const normalized =
+  const cleaned =
     typeof value === 'number'
-      ? value
-      : Number(
-          String(value)
-            .trim()
-            .replace(/\s+/g, '')
-            .replace(',', '.')
-            .replace(/[^\d.-]/g, ''),
-        );
-  if (!Number.isFinite(normalized) || normalized <= 0) {
+      ? null
+      : String(value)
+          .trim()
+          .replace(/\s+/g, '')
+          .replace(',', '.')
+          .replace(/[^\d.-]/g, '');
+  // Text with no digit at all is not a zero.
+  if (cleaned !== null && !/\d/.test(cleaned)) {
+    return null;
+  }
+  const normalized = cleaned === null ? value : Number(cleaned);
+  return typeof normalized === 'number' && Number.isFinite(normalized) ? normalized : null;
+}
+
+export function parsePositiveAmount(value: unknown): number | null {
+  const normalized = parseSignedAmount(value);
+  if (normalized === null || normalized <= 0) {
     return null;
   }
   return roundToScale(normalized);
+}
+
+/**
+ * Why a row's amount was not taken. Every row is sent as an expense, so a zero
+ * or negative figure is a number this conversion cannot book, not a bad value.
+ */
+export function amountSkipReason(value: unknown): string {
+  const normalized = parseSignedAmount(value);
+  if (normalized === null) {
+    return 'invalid amount';
+  }
+  return `amount ${normalized} is not positive; every row is sent as an expense, enter it without a minus`;
 }
 
 export function toDateOnly(value: Date): string {
