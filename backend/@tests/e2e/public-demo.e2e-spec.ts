@@ -165,6 +165,15 @@ describe('Public demo seed (e2e)', () => {
       expect(body.summary.endValue).toBeGreaterThan(0);
       expect(body.summary.returnPercent).not.toBeNull();
     }
+    // Net worth reads the weekly balances, and the past values come from the closes.
+    expect(
+      await count(
+        "SELECT count(*) FROM balance_snapshots s JOIN balance_accounts a ON a.id = s.account_id WHERE a.workspace_id = $1 AND a.account_kind = 'investment'",
+      ),
+    ).toBeGreaterThan(50);
+    expect(
+      await count('SELECT count(*) FROM workspace_security_prices WHERE workspace_id = $1'),
+    ).toBeGreaterThan(50);
   });
 
   it('writes the advice a visitor reads', async () => {

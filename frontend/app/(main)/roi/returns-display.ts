@@ -32,12 +32,20 @@ export function hasNothingToShow(data: ReturnsData): boolean {
   return data.sources.length === 0;
 }
 
+/** A line in the return with money in it at some point: not an account just opened. */
+function counts(source: ReturnsSource): boolean {
+  const { startValue, endValue, contributions, withdrawals, income } = source;
+  const figures = [startValue, endValue, contributions, withdrawals, income];
+  return source.includedInReturn && figures.some(Boolean);
+}
+
 /**
- * Lines are listed but none is in the return, so the headline figures would be
- * zeros summed over nothing. A missing rate is not that: its figures are dashes.
+ * Lines are listed but the return holds nothing, so the headline figures would
+ * be zeros summed over nothing. A missing rate is not that: its figures are dashes.
  */
 export function nothingCounted(data: ReturnsData): boolean {
-  return data.summary.gain !== null && !data.sources.some(source => source.includedInReturn);
+  const { gain, netInvested } = data.summary;
+  return gain !== null && !netInvested && !data.sources.some(counts);
 }
 
 /** Crypto alone is never in a return, whatever the window. */

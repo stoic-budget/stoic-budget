@@ -219,6 +219,23 @@ describe('PerformanceTab', () => {
     expect(screen.getByRole('tab', { name: '5Y' })).toBeInTheDocument();
   });
 
+  it('shows no zero cards for an account with nothing in it yet', () => {
+    const data = nothingCounted({
+      startValue: 0,
+      endValue: 0,
+      contributions: 0,
+      withdrawals: 0,
+      income: 0,
+      gain: 0,
+      returnPercent: null,
+    });
+    hook.data = { ...data, sources: [{ ...data.sources[0], includedInReturn: true }] };
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByTestId('returns-kpis')).toBeNull();
+  });
+
   it('points to the holdings page when there is nothing to measure', () => {
     hook.data = returns({ sources: [] });
 
