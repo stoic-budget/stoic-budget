@@ -573,7 +573,7 @@ const content = {
         pt: 'transações',
         tr: 'işlem',
         uk: 'транзакцій',
-        zh: '笔交易',
+        zh: '交易',
         pl: 'transakcji',
         it: 'transazioni',
         sk: 'transakcií',
