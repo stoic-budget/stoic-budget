@@ -39,10 +39,10 @@ export const TILES_PANEL_SX = {
 /** The transfers line's amount: smaller than the four figures above it. */
 export const FOOTER_VALUE_SX = { [DESKTOP]: { mt: 0, fontSize: 18 } } as const;
 
-/** Words only the panel needs: on a phone the transfers card stays as it was. */
+/** What the transfers are left out of: under the amount in a card, beside it in the panel. */
 export const FOOTER_NOTE_SX = {
-  display: 'none',
-  [DESKTOP]: { display: 'block' },
+  mt: 0.75,
+  [DESKTOP]: { mt: 0 },
   fontSize: 14,
   color: 'var(--text-muted)',
 } as const;
