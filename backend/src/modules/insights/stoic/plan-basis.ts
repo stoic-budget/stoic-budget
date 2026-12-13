@@ -149,3 +149,14 @@ export function streakWhere(months: StoicMonth[], test: (month: StoicMonth) => b
   }
   return count;
 }
+
+// Over or under only when the share and the money both say so.
+export const leisureOverPlan = (month: StoicMonth) =>
+  month.actual[StoicClass.LEISURE] > month.intended[StoicClass.LEISURE] &&
+  classGap(month, StoicClass.LEISURE) >= INTENT_GAP_POINTS;
+
+export const virtueUnderPlan = (month: StoicMonth) => {
+  const planned = share(month.intended, StoicClass.VIRTUE);
+  const short = month.actual[StoicClass.VIRTUE] < month.intended[StoicClass.VIRTUE];
+  return short && share(month.actual, StoicClass.VIRTUE) < planned / 2;
+};

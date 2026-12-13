@@ -21,12 +21,14 @@ import {
   INTENT_GAP_POINTS,
   judgedSpending,
   leisureCategories,
+  leisureOverPlan,
   money,
   pct,
   share,
   streakWhere,
   sumTotals,
   unbudgetedSignal,
+  virtueUnderPlan,
 } from './plan-basis';
 import { ruleSignals } from './rule-signals';
 import type { StoicBehavior } from './stoic-behavior.service';
@@ -96,14 +98,6 @@ export interface StoicSignal {
 
 const judgeable = (month: StoicMonth) =>
   sumTotals(month.intended) > 0 && sumTotals(month.actual) > 0;
-
-const leisureOverPlan = (month: StoicMonth) =>
-  classGap(month, StoicClass.LEISURE) >= INTENT_GAP_POINTS;
-
-const virtueUnderPlan = (month: StoicMonth) => {
-  const planned = share(month.intended, StoicClass.VIRTUE);
-  return planned > 0 && share(month.actual, StoicClass.VIRTUE) < planned / 2;
-};
 
 export const withinPlan = (month: StoicMonth) =>
   sumTotals(month.actual) <= sumTotals(month.intended) &&

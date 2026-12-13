@@ -154,6 +154,14 @@ describe('Stoic signals — plan against reality', () => {
     expect(found).not.toContain('stoic.virtue_under_plan');
   });
 
+  it('does not call leisure over plan while it is within its own money', () => {
+    // 60 of the 100 planned, yet a large share of a quiet month.
+    const quiet = { necessity: 50, work: 20, leisure: 60 };
+    const found = keys({ balance: balance([month(0, quiet), month(1, quiet), month(2, quiet)]) });
+    expect(found).not.toContain('stoic.leisure_over_plan');
+    expect(found).not.toContain('stoic.leisure_habit');
+  });
+
   it('notices necessities outgrowing their share', () => {
     const found = keys({
       balance: balance([month(0, { necessity: 900, work: 200, virtue: 200, leisure: 100 })]),
