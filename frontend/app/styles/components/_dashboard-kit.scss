@@ -205,7 +205,7 @@
       transition: color 120ms;
 
       &:hover .seneca-dashboard__row-primary {
-        color: var(--primary);
+        color: var(--primary-text);
 
         @include dark {
           color: $seneca-color-primary-dk;

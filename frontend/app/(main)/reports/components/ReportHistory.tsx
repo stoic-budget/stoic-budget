@@ -209,7 +209,7 @@ export function ReportHistory(): React.JSX.Element {
                 size="small"
                 onClick={() => void handleDownload(item)}
                 aria-label={`Re-download ${templateName(item)}`}
-                sx={{ color: 'var(--primary)', flexShrink: 0 }}
+                sx={{ color: 'var(--primary-text)', flexShrink: 0 }}
               >
                 <Download size={16} />
               </IconButton>
@@ -284,7 +284,7 @@ export function ReportHistory(): React.JSX.Element {
                       onClick={() => void handleDownload(item)}
                       aria-label={`Re-download ${templateName(item)}`}
                       title={`Re-download ${templateName(item)}`}
-                      sx={{ color: 'var(--primary)' }}
+                      sx={{ color: 'var(--primary-text)' }}
                     >
                       <Download size={16} />
                     </IconButton>

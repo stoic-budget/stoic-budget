@@ -89,7 +89,7 @@ export function ReceiptHeaderActions({
             height: 32,
             fontSize: 14,
             fontWeight: 500,
-            color: 'var(--primary)',
+            color: 'var(--primary-text)',
           }}
         >
           <CheckCircle size={18} />

@@ -111,7 +111,7 @@ export function PropertyRow({
             p: 0.5,
             font: 'inherit',
             fontSize: 14,
-            color: 'var(--primary)',
+            color: 'var(--primary-text)',
             cursor: 'pointer',
           }}
         >

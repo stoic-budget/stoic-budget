@@ -115,7 +115,7 @@ export function FileDetailsSkeleton(): React.JSX.Element {
             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <RefreshCcw style={{ width: 16, height: 16, color: 'var(--primary)' }} />
+              <RefreshCcw style={{ width: 16, height: 16, color: 'var(--primary-text)' }} />
               <Typography style={{ fontWeight: 500, color: 'var(--foreground)' }}>
                 {t.preview.title}
               </Typography>

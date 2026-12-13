@@ -78,7 +78,7 @@ export function LanguageDrawer({
                   >
                     <span className="seneca-navigation__lang-option-label">{lang.label}</span>
                     {selected && (
-                      <Check style={{ width: 20, height: 20, color: 'var(--color-primary)' }} />
+                      <Check style={{ width: 20, height: 20, color: 'var(--primary-text)' }} />
                     )}
                   </button>
                 );

@@ -202,7 +202,7 @@ function WorkspacePreview({ data, text }: { data: OnboardingData; text: Onboardi
 function UnlockRow({ children }: { children: ReactNode }) {
   return (
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, fontSize: 14 }}>
-      <Box component="span" sx={{ display: 'inline-flex', color: 'var(--primary)' }}>
+      <Box component="span" sx={{ display: 'inline-flex', color: 'var(--primary-text)' }}>
         <Check size={18} />
       </Box>
       {children}

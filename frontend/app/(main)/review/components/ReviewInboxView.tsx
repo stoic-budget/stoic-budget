@@ -736,7 +736,7 @@ export function ReviewInboxView({ state }: Props) {
               onClick={state.clearUncategorized}
               style={{
                 borderColor: 'var(--primary)',
-                color: 'var(--primary)',
+                color: 'var(--primary-text)',
                 background: 'color-mix(in srgb, var(--primary) 8%, var(--card-bg))',
               }}
             >
@@ -751,7 +751,7 @@ export function ReviewInboxView({ state }: Props) {
               grouped
                 ? {
                     borderColor: 'var(--primary)',
-                    color: 'var(--primary)',
+                    color: 'var(--primary-text)',
                     background: 'color-mix(in srgb, var(--primary) 8%, var(--card-bg))',
                   }
                 : undefined

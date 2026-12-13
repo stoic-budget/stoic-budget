@@ -67,7 +67,7 @@ export function EditableAmount({
         aria-label={accountName}
       />
       <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--muted-foreground)' }}>₸</span>
-      {isSaving && <CircularProgress size={16} sx={{ color: 'var(--primary)' }} />}
+      {isSaving && <CircularProgress size={16} sx={{ color: 'var(--primary-text)' }} />}
     </Box>
   );
 }

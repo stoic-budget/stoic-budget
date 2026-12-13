@@ -73,7 +73,7 @@ export function SuggestionsHint({
     >
       <Lightbulb
         aria-hidden
-        sx={{ fontSize: 20, color: 'var(--primary)', flexShrink: 0, mt: '2px' }}
+        sx={{ fontSize: 20, color: 'var(--primary-text)', flexShrink: 0, mt: '2px' }}
       />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>

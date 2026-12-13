@@ -231,7 +231,7 @@
     padding: 0 6px;
     border-radius: $seneca-radius-full;
     background-color: var(--primary-50);
-    color: var(--primary);
+    color: var(--primary-text);
     font-size: $seneca-font-size-xs;
 
     @include dark {

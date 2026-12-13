@@ -280,7 +280,7 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
       )}
 
       {groups.length > 0 && (
-        <Box sx={{ overflowX: 'auto', mt: 1.5 }}>
+        <Box tabIndex={0} sx={{ overflowX: 'auto', mt: 1.5 }}>
           <Table size="small">
             <TableHead>
               <TableRow>

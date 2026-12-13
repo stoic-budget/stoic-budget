@@ -342,7 +342,7 @@ function BalanceSheet(): React.JSX.Element {
                   onCommit={() => saveSnapshot(account.id, account.entered?.currency)}
                 />
                 {savingAccountId === account.id && (
-                  <CircularProgress size={16} sx={{ color: 'var(--primary)' }} />
+                  <CircularProgress size={16} sx={{ color: 'var(--primary-text)' }} />
                 )}
                 <IconButton
                   size="small"

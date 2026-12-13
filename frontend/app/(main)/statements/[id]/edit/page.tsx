@@ -385,10 +385,10 @@ export default function EditStatementPage(): React.JSX.Element {
             minHeight: 0,
             justifyContent: 'flex-start',
             '& .MuiAccordionSummary-content': { flexGrow: 0, my: 0.5 },
-            '& .MuiAccordionSummary-expandIconWrapper': { color: 'var(--primary)', ml: 0.5 },
+            '& .MuiAccordionSummary-expandIconWrapper': { color: 'var(--primary-text)', ml: 0.5 },
           }}
         >
-          <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--primary)' }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--primary-text)' }}>
             {t.labels.parsingDetails?.value}
           </Typography>
         </AccordionSummary>

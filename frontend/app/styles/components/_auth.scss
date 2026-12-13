@@ -137,7 +137,7 @@
   svg {
     flex-shrink: 0;
     margin-top: 1px;
-    color: var(--primary);
+    color: var(--primary-text);
   }
 
   &--plain {
@@ -309,11 +309,11 @@
 
   &--accent {
     font-size: 14px;
-    color: var(--primary);
+    color: var(--primary-text);
 
     &:hover,
     &:focus-visible {
-      color: var(--primary);
+      color: var(--primary-text);
     }
   }
 }

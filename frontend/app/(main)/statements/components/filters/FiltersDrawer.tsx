@@ -138,7 +138,7 @@ export function FiltersDrawer({
                 cursor: 'pointer',
                 fontSize: 14,
                 fontWeight: 500,
-                color: 'var(--primary)',
+                color: 'var(--primary-text)',
               }}
             >
               {labels.resetFilters}

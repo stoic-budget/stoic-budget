@@ -9,7 +9,7 @@ import { figureStyle, formatDay, mutedStyle } from './account-detail-styles';
 const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
 
-const linkStyle = { fontSize: 13, color: 'var(--primary)', justifySelf: 'start' } as const;
+const linkStyle = { fontSize: 13, color: 'var(--primary-text)', justifySelf: 'start' } as const;
 
 /** Where a difference with the bank probably is, each with the place to fix it. */
 export function BalanceCheckReasons({

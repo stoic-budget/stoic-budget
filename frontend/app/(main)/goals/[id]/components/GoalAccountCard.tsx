@@ -50,7 +50,7 @@ export function GoalAccountCard({
         <Typography sx={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>
           {t.follow}
         </Typography>
-        <Link href={`/accounts/${account.id}`} style={{ color: 'var(--primary)', fontSize: 14 }}>
+        <Link href={`/accounts/${account.id}`} style={{ color: 'var(--primary-text)', fontSize: 14 }}>
           {t.balanceHistory}
         </Link>
       </Box>

@@ -217,7 +217,7 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
                           display: 'inline',
                           whiteSpace: 'normal',
                           verticalAlign: 'baseline',
-                          '&:hover': { color: 'var(--primary)', background: 'none' },
+                          '&:hover': { color: 'var(--primary-text)', background: 'none' },
                         }}
                       >
                         {holding.name}

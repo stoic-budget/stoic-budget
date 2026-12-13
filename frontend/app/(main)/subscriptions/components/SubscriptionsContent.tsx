@@ -467,7 +467,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             value={view}
             onChange={(_event, next: 'list' | 'matrix' | null) => next && setView(next)}
             aria-label={t.viewToggleLabel.value}
-            sx={{ ml: { md: 'auto' } }}
+            sx={{ ml: { md: 'auto' }, '& .MuiToggleButton-root': { color: 'var(--text-muted)' } }}
           >
             <ToggleButton value="list" sx={{ px: 1.5, textTransform: 'none' }}>
               {t.viewList}

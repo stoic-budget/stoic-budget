@@ -92,7 +92,7 @@
     text-decoration: none;
 
     &:hover {
-      color: var(--primary);
+      color: var(--primary-text);
       text-decoration: underline;
     }
   }
@@ -251,7 +251,7 @@
     cursor: pointer;
 
     &:hover {
-      color: var(--primary);
+      color: var(--primary-text);
       border-color: var(--primary);
     }
 

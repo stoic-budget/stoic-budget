@@ -96,6 +96,7 @@ export function StatementSummaryCards({
           </Typography>
           {key === 'end' && closing !== null && bankClosing !== null ? (
             <Typography
+              component="div"
               sx={{
                 mt: 0.5,
                 fontSize: 13,

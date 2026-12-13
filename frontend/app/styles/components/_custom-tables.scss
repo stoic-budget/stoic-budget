@@ -140,7 +140,7 @@
 
   // Sage when the table is in the black, soft terracotta when in the red; zero stays ink.
   &__balance-value--up {
-    color: var(--money-up);
+    color: var(--color-success-soft-text);
   }
 
   &__balance-value--down {
@@ -176,7 +176,7 @@
     padding: 2px 8px;
     border-radius: $seneca-radius-full;
     background-color: var(--primary-50);
-    color: var(--primary);
+    color: var(--primary-text);
     font-size: $seneca-font-size-xs;
     font-weight: $seneca-font-weight-medium;
 
@@ -628,7 +628,7 @@
 
     &:hover {
       background-color: $seneca-color-ink-50;
-      color: var(--primary);
+      color: var(--primary-text);
 
       @include dark {
         background-color: $seneca-color-ink-50-dk;
@@ -1050,7 +1050,7 @@
   &__template-icon {
     display: flex;
     margin-bottom: $seneca-space-2;
-    color: var(--primary);
+    color: var(--primary-text);
 
     svg {
       display: block;
@@ -1242,7 +1242,7 @@
     font: inherit;
     font-size: 13px;
     font-weight: $seneca-font-weight-medium;
-    color: var(--primary);
+    color: var(--primary-text);
     cursor: pointer;
 
     &:hover {
@@ -1278,7 +1278,7 @@
     color: var(--foreground);
 
     a {
-      color: var(--primary);
+      color: var(--primary-text);
       font-weight: $seneca-font-weight-medium;
     }
   }

@@ -224,7 +224,7 @@ export default function ReportsPage(): React.JSX.Element {
               marginBottom: 16,
               fontSize: 14,
               fontWeight: 500,
-              color: 'var(--primary)',
+              color: 'var(--primary-text)',
               background: 'none',
               border: 'none',
               cursor: 'pointer',

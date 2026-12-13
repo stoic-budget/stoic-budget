@@ -83,7 +83,7 @@
 
     &--good {
       background: var(--primary-50);
-      color: var(--primary);
+      color: var(--primary-text);
     }
 
     &--attention {
@@ -128,7 +128,7 @@
 
     &:hover,
     &:focus-visible {
-      color: var(--primary);
+      color: var(--primary-text);
     }
 
     &:disabled {
@@ -296,7 +296,7 @@
 
   &:hover:not(:disabled) &__label,
   &:hover:not(:disabled) &__arrow {
-    color: var(--primary);
+    color: var(--primary-text);
   }
 
   &:disabled {
@@ -328,7 +328,7 @@
     font: inherit;
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--primary-text);
     text-decoration: none;
     cursor: pointer;
 
@@ -431,7 +431,7 @@
 
     &:hover,
     &:focus-visible {
-      color: var(--primary);
+      color: var(--primary-text);
       text-decoration: underline;
     }
   }
@@ -485,7 +485,7 @@
 
     &:hover {
       border-color: var(--primary);
-      color: var(--primary);
+      color: var(--primary-text);
 
       @include dark {
         border-color: $color-primary-dk;
@@ -566,7 +566,7 @@
 
     &:hover,
     &:focus-visible {
-      color: var(--primary);
+      color: var(--primary-text);
     }
   }
 
@@ -587,7 +587,7 @@
     border: 0;
     border-radius: 8px;
     background: none;
-    color: var(--primary);
+    color: var(--primary-text);
     cursor: pointer;
 
     &:hover {
@@ -652,7 +652,7 @@
     gap: 6px;
     font-size: 14px;
     font-weight: 500;
-    color: var(--primary);
+    color: var(--primary-text);
     cursor: pointer;
 
     // The camera button is for phones; a desktop has the picker and drag-and-drop.

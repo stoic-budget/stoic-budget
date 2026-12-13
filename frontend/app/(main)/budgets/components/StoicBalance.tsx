@@ -105,7 +105,7 @@ function ShareBar({
         }}
       >
         {visible.map(segment => (
-          <Tooltip key={segment} title={`${names[segment]} · ${Math.round(shares[segment])}%`}>
+          <Tooltip describeChild key={segment} title={`${names[segment]} · ${Math.round(shares[segment])}%`}>
             <Box
               sx={{
                 width: `${shares[segment]}%`,
