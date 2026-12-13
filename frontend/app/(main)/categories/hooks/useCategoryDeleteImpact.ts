@@ -11,6 +11,8 @@ export interface CategoryDeleteImpact {
   budgetNames: string[];
   /** Rules that file into it: they lose the category, and one left doing nothing is switched off. */
   ruleCount: number;
+  /** Still finding out: the dialog must not offer Delete before it can say what goes. */
+  loading: boolean;
 }
 
 /** What deleting a category takes with it, said in the dialog before it happens (#1359). */
@@ -22,8 +24,9 @@ export function useCategoryDeleteImpact(categoryId: string | null): CategoryDele
     enabled: Boolean(categoryId && workspaceId),
   });
   const rules = useRulesList();
-  if (!categoryId) return { budgetNames: [], ruleCount: 0 };
+  if (!categoryId) return { budgetNames: [], ruleCount: 0, loading: false };
   return {
+    loading: budgets.isPending || rules.isPending,
     budgetNames: (budgets.data ?? [])
       .filter(budget => budget.categoryId === categoryId)
       .map(budget => budget.name),

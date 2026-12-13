@@ -39,11 +39,14 @@ const customCategory = categoryItem({ id: 'cat-custom', name: 'Garden Supplies' 
 function serve(
   categories: CategoryItem[],
   usage: CategoryUsageCounts = {},
-  around: { budgets?: unknown[]; rules?: CategorizationRule[] } = {},
+  around: { budgets?: unknown[] | 'pending'; rules?: CategorizationRule[] } = {},
 ) {
   api.get.mockImplementation((url: string) => {
     if (url === '/categories') return Promise.resolve(apiResponse(categories));
-    if (url === '/budgets') return Promise.resolve(apiResponse(around.budgets ?? []));
+    if (url === '/budgets') {
+      if (around.budgets === 'pending') return new Promise(() => undefined);
+      return Promise.resolve(apiResponse(around.budgets ?? []));
+    }
     if (url === '/categorization-rules') {
       const rules = around.rules ?? [];
       return Promise.resolve(apiResponse({ data: rules, total: rules.length }));
@@ -138,33 +141,38 @@ describe('CategoriesPage', () => {
     await openMenu(customCategory.name);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(await screen.findByText('Delete category?')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/categories/${customCategory.id}`));
   });
 
   // #1359 / #1362: the dialog said only that rows lose their category, then the budget was gone too.
-  it('names the budgets and counts the rules a delete takes along', async () => {
-    const garden = categoryRef({ id: customCategory.id, name: customCategory.name });
+  const rule = (id: string, categoryId: string): CategorizationRule => ({
+    id,
+    name: `Rule ${id}`,
+    description: null,
+    conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'ACME Seeds' }],
+    matchMode: 'all',
+    result: { categoryId },
+    priority: 0,
+    isActive: true,
+    groupId: null,
+    matchCount: 0,
+    lastMatchedAt: null,
+    createdAt: '2026-09-01T10:00:00.000Z',
+    updatedAt: '2026-09-01T10:00:00.000Z',
+  });
+  const garden = categoryRef({ id: customCategory.id, name: customCategory.name });
+  const elsewhere = categoryRef({ id: 'cat-other', name: 'Other things' });
+
+  it('names the budgets and counts the rules a delete takes along, and only those', async () => {
     serve([customCategory], {}, {
-      budgets: [budgetItem({ id: 'budget-1', name: 'Garden', category: garden })],
-      rules: [
-        {
-          id: 'rule-1',
-          name: 'Seeds are garden',
-          description: null,
-          conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'ACME Seeds' }],
-          matchMode: 'all',
-          result: { categoryId: customCategory.id },
-          priority: 0,
-          isActive: true,
-          groupId: null,
-          matchCount: 0,
-          lastMatchedAt: null,
-          createdAt: '2026-09-01T10:00:00.000Z',
-          updatedAt: '2026-09-01T10:00:00.000Z',
-        },
+      budgets: [
+        budgetItem({ id: 'budget-1', name: 'Garden', category: garden }),
+        budgetItem({ id: 'budget-2', name: 'Elsewhere', category: elsewhere }),
       ],
+      rules: [rule('rule-1', customCategory.id), rule('rule-2', elsewhere.id)],
     });
     renderWithQuery(<CategoriesPage />);
 
@@ -173,6 +181,30 @@ describe('CategoriesPage', () => {
 
     expect(await screen.findByText(/Its budgets go with it: Garden\./)).toBeInTheDocument();
     expect(await screen.findByText(/Rules that file into it: 1\./)).toBeInTheDocument();
+  });
+
+  // String.replace reads `$&` and `$$` in a replacement string as patterns.
+  it('names a budget with a dollar sign as it is written', async () => {
+    const name = 'US$$ fund $&';
+    serve([customCategory], {}, { budgets: [budgetItem({ id: 'budget-1', name, category: garden })] });
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(customCategory.name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    await waitFor(() => expect(document.body.textContent).toContain(`go with it: ${name}.`));
+  });
+
+  it('does not offer Delete before it knows what goes with the category', async () => {
+    serve([customCategory], {}, { budgets: 'pending' });
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(customCategory.name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    expect(await screen.findByText('Delete category?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   });
 
   it('asks before disabling a category that is in use', async () => {

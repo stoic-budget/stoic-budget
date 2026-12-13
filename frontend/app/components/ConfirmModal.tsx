@@ -16,6 +16,8 @@ interface ConfirmModalProps {
   cancelText?: string;
   isDestructive?: boolean;
   isLoading?: boolean;
+  /** The main button waits (what it would do is still being found out); Cancel stays. */
+  isConfirmDisabled?: boolean;
   icon?: React.ReactNode;
   /** When true, the modal will not auto-close after confirming; caller manages close. */
   manualClose?: boolean;
@@ -34,6 +36,7 @@ export default function ConfirmModal({
   cancelText,
   isDestructive = false,
   isLoading = false,
+  isConfirmDisabled = false,
   icon,
   manualClose = false,
   zIndex,
@@ -83,7 +86,7 @@ export default function ConfirmModal({
           confirmText={resolvedConfirmText}
           confirmVariant={isDestructive ? 'destructive' : 'primary'}
           isConfirmLoading={isLoading}
-          isConfirmDisabled={isLoading}
+          isConfirmDisabled={isLoading || isConfirmDisabled}
           secondary={secondaryAction}
         />
       }

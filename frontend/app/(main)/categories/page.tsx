@@ -122,7 +122,7 @@ export default function CategoriesPage() {
               {'. '}
               {t.deleteMessage}
               {deleteImpact.budgetNames.length > 0 &&
-                ` ${t.deleteBudgets.value.replace('{{names}}', deleteImpact.budgetNames.join(', '))}`}
+                ` ${t.deleteBudgets.value.replace('{{names}}', () => deleteImpact.budgetNames.join(', '))}`}
               {deleteImpact.ruleCount > 0 &&
                 ` ${t.deleteRules.value.replace('{{count}}', String(deleteImpact.ruleCount))}`}
             </>
@@ -132,6 +132,7 @@ export default function CategoriesPage() {
         cancelText={t.dialog.cancel.value}
         isDestructive
         isLoading={deleting}
+        isConfirmDisabled={deleteImpact.loading}
       />
 
       <ConfirmModal
