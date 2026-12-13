@@ -55,6 +55,8 @@ export interface Transaction {
   /** Which step set the category; with `isVerified` it tells a suggestion from a decision. */
   categorySource?: TransactionCategorySource | null;
   transferPairId?: string | null;
+  /** A copy of another row: listed, counted nowhere, needs no category. */
+  isDuplicate?: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export function toEditableTransaction(row: ListedTransactions[number]): Transact
     payee: row.payee ?? undefined,
     categorySource: row.categorySource ?? null,
     transferPairId: row.transferPairId,
+    isDuplicate: row.isDuplicate,
   };
 }
 

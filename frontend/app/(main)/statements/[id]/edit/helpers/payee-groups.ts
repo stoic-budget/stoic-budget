@@ -9,6 +9,18 @@ export function needsCategory(tx: Transaction): boolean {
 }
 
 /**
+ * A row the statement cannot be submitted without: no real category (the fallback
+ * "Uncategorized" is what the import put there) or a switched-off one. A transfer
+ * or a duplicate needs none, the way the statements list counts.
+ */
+export function waitsForCategory(tx: Transaction): boolean {
+  if (tx.transferPairId || tx.isDuplicate) {
+    return false;
+  }
+  return needsCategory(tx) || tx.category?.isEnabled === false;
+}
+
+/**
  * The payee a row belongs to, or null. A row has none when the bank printed
  * only the kind of operation ("POS Purchase", "Direct Debit"): those rows are
  * different shops, never one group, and a pick on one does not spread.

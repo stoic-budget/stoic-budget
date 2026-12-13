@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../editHelpers';
-import { groupByPayee, needsCategory, sameUnfiledPayeeRows, unnamedRows } from './payee-groups';
+import {
+  groupByPayee,
+  needsCategory,
+  sameUnfiledPayeeRows,
+  unnamedRows,
+  waitsForCategory,
+} from './payee-groups';
 
 const store = { id: 'payee-1', name: 'ACME Store' };
 const courier = { id: 'payee-2', name: 'Example Courier' };
@@ -22,6 +28,19 @@ describe('needsCategory', () => {
     expect(needsCategory(row('a', {}))).toBe(true);
     expect(needsCategory(row('a', { category: fallback }))).toBe(true);
     expect(needsCategory(row('a', { category: groceries }))).toBe(false);
+  });
+});
+
+describe('waitsForCategory', () => {
+  it('asks no category of a transfer or a duplicate, as the statements list counts', () => {
+    expect(waitsForCategory(row('a', {}))).toBe(true);
+    expect(waitsForCategory(row('a', { transferPairId: 'pair-1' }))).toBe(false);
+    expect(waitsForCategory(row('a', { isDuplicate: true, category: fallback }))).toBe(false);
+  });
+
+  it('still blocks on a switched-off category and passes a real one', () => {
+    expect(waitsForCategory(row('a', { category: { ...groceries, isEnabled: false } }))).toBe(true);
+    expect(waitsForCategory(row('a', { category: groceries }))).toBe(false);
   });
 });
 
