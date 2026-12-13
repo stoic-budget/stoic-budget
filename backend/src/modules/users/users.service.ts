@@ -305,11 +305,15 @@ export class UsersService {
     applyMyPreferences(user, dto);
     const saved = await this.userRepository.save(user);
     await recordPreferencesChanged(this.auditService, this.logger, before, saved);
-    if (before.timeZone !== saved.timeZone) {
-      // Awaited: the schedules' next runs move before the answer goes back.
-      await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, { userId: saved.id });
-    }
+    await this.announceTimeZone(before.timeZone, saved);
     return saved;
+  }
+
+  /** A different zone saved, by either writer: the person's schedules follow it (#1394). */
+  private async announceTimeZone(before: string | null, saved: User): Promise<void> {
+    if (before === saved.timeZone) return;
+    // Awaited: the schedules' next runs move before the answer goes back.
+    await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, { userId: saved.id });
   }
 
   async updateMyAvatar(userId: string, avatarUrl: string): Promise<User> {
@@ -330,6 +334,7 @@ export class UsersService {
       user.locale = dto.locale;
     }
 
+    const zoneBefore = user.timeZone;
     if (dto.timeZone !== undefined) {
       user.timeZone = dto.timeZone === null ? null : String(dto.timeZone).trim() || null;
     }
@@ -364,6 +369,8 @@ export class UsersService {
       user.onboardingCompletedAt = new Date();
     }
 
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.announceTimeZone(zoneBefore, saved);
+    return saved;
   }
 }

@@ -28,7 +28,7 @@ vi.mock('bcrypt', () => ({
 
 const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn() };
 
-const events = { emit: vi.fn() };
+const events = { emit: vi.fn(), emitAsync: vi.fn() };
 
 describe('UsersService', () => {
   let testingModule: TestingModule;

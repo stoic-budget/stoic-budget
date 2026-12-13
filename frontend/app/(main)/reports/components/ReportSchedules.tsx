@@ -18,7 +18,7 @@ import apiClient from '@/app/lib/api';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { tokens } from '@/lib/theme-tokens';
 import { SCHEDULE_ROW_SX, ScheduleRowsSkeleton } from './ReportSchedulesSkeleton';
-import { scheduleTimeZone } from './schedule-zone';
+import { formatNextRun, scheduleTimeZone } from './schedule-zone';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 type Format = 'pdf' | 'excel' | 'csv';
@@ -274,10 +274,7 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
               </Typography>
               <Typography variant="caption" sx={{ color: 'var(--muted-foreground)' }}>
                 {row.recipients.join(', ')} — {text('scheduleNextRun', 'next run')}{' '}
-                {new Date(row.nextRunAt).toLocaleString(locale, {
-                  timeZone: row.timeZone,
-                  timeZoneName: 'short',
-                })}
+                {formatNextRun(row.nextRunAt, locale, row.timeZone)}
               </Typography>
               {row.lastError && (
                 <Typography

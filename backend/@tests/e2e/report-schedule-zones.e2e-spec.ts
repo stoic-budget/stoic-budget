@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { Workspace, WorkspaceKind } from '../../src/entities/workspace.entity';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -82,5 +83,60 @@ describe('Report schedule zones (e2e)', () => {
     expect(hourIn(rows.get(own.id)?.nextRunAt ?? '', 'Asia/Tokyo')).toBe('06');
     // The other member's schedule keeps their zone and its time: it is theirs, not the owner's.
     expect(rows.get(theirs.id)).toMatchObject({ timeZone: 'UTC', nextRunAt: theirs.nextRunAt });
+  });
+
+  it('leaves a due schedule and a paused one as they are, from either place the zone is saved', async () => {
+    const due = (await schedule(owner)).body;
+    const paused = (await schedule(owner)).body;
+    const ahead = (await schedule(owner)).body;
+    // Due 20 minutes ago, not yet picked up by the hourly run: it must still go out.
+    const dueAt = new Date(Date.now() - 20 * 60_000);
+    await dataSource.query('UPDATE report_schedules SET next_run_at = $1 WHERE id = $2', [
+      dueAt,
+      due.id,
+    ]);
+    await as(owner, request(server()).patch(`/reports/schedules/${paused.id}`))
+      .send({ isActive: false })
+      .expect(200);
+    const pausedAt = (await list()).find(row => row.id === paused.id)?.nextRunAt;
+
+    // The onboarding form saves a zone too.
+    await as(owner, request(server()).patch('/users/me/onboarding'))
+      .send({ timeZone: 'America/New_York' })
+      .expect(200);
+
+    const rows = new Map((await list()).map(row => [row.id, row]));
+    expect(new Date(rows.get(due.id)?.nextRunAt ?? '').getTime()).toBe(dueAt.getTime());
+    expect(rows.get(paused.id)?.nextRunAt).toBe(pausedAt);
+    expect(hourIn(rows.get(ahead.id)?.nextRunAt ?? '', 'America/New_York')).toBe('06');
+  });
+
+  it('leaves schedules in a past version and in a workspace the person has left as they are', async () => {
+    const left = (await schedule(member)).body;
+    const own = (
+      await request(server())
+        .post('/reports/schedules')
+        .set('Authorization', `Bearer ${member.token}`)
+        .set('x-workspace-id', member.workspaceId)
+        .send({ templateId: 'pnl', format: 'pdf', cadence: 'daily', recipients: ['member-1@example.com'] })
+        .expect(201)
+    ).body;
+    await dataSource.getRepository(Workspace).update(member.workspaceId, { kind: WorkspaceKind.VERSION });
+    await dataSource.query('DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2', [
+      owner.workspaceId,
+      member.userId,
+    ]);
+    const nextRun = async (id: string) =>
+      (await dataSource.query('SELECT next_run_at FROM report_schedules WHERE id = $1', [id]))[0]
+        .next_run_at as Date;
+    const before = [await nextRun(left.id), await nextRun(own.id)];
+
+    await request(server())
+      .patch('/users/me/preferences')
+      .set('Authorization', `Bearer ${member.token}`)
+      .send({ timeZone: 'Pacific/Auckland' })
+      .expect(200);
+
+    expect([await nextRun(left.id), await nextRun(own.id)]).toEqual(before);
   });
 });

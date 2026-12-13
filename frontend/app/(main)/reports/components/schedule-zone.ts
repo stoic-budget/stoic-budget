@@ -12,3 +12,11 @@ export function scheduleTimeZone(timeZone: string | null | undefined): string {
     return 'UTC';
   }
 }
+
+/** When a schedule runs next, on the clock of the zone it is sent in, that zone named. */
+export function formatNextRun(nextRunAt: string, locale: string, timeZone: string): string {
+  return new Date(nextRunAt).toLocaleString(locale, {
+    timeZone: scheduleTimeZone(timeZone),
+    timeZoneName: 'short',
+  });
+}

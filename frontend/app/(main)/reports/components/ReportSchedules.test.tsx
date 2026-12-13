@@ -86,14 +86,26 @@ describe('ReportSchedules', () => {
     // The browser is elsewhere: "Auto" still means UTC on the server, not the browser's zone.
     const browserZone = process.env.TZ;
     process.env.TZ = 'Asia/Tokyo';
-    auth.timeZone = null;
-    schedules.rows = [row('2027-01-01T06:00:00.000Z', 'UTC')];
+    try {
+      auth.timeZone = null;
+      schedules.rows = [row('2027-01-01T06:00:00.000Z', 'UTC')];
+      const { ReportSchedules } = await import('./ReportSchedules');
+      render(<ReportSchedules templates={templates} />);
+
+      expect(screen.getByText(/06:00 \(UTC\)/)).toBeInTheDocument();
+      expect((await nextRunLine()).textContent).toMatch(/6:00.*UTC/);
+    } finally {
+      process.env.TZ = browserZone;
+      schedules.rows = [];
+    }
+  });
+
+  it('falls back to UTC, named, for a zone this browser does not know', async () => {
+    schedules.rows = [row('2027-01-01T06:00:00.000Z', 'Not/AZone')];
     const { ReportSchedules } = await import('./ReportSchedules');
     render(<ReportSchedules templates={templates} />);
 
-    expect(screen.getByText(/06:00 \(UTC\)/)).toBeInTheDocument();
-    expect(await screen.findByText(/6:00.*UTC/)).toBeInTheDocument();
-    process.env.TZ = browserZone;
+    expect((await nextRunLine()).textContent).toMatch(/6:00.*UTC/);
     schedules.rows = [];
   });
 
@@ -105,7 +117,7 @@ describe('ReportSchedules', () => {
 
     expect(screen.getByText(/06:00 \(Europe\/Berlin\)/)).toBeInTheDocument();
     // 05:00 UTC is 06:00 in Berlin in January.
-    expect(await screen.findByText(/6:00.*(GMT\+1|MEZ|CET)/)).toBeInTheDocument();
+    expect((await nextRunLine()).textContent).toMatch(/6:00.*(GMT\+1|MEZ|CET)/);
     auth.timeZone = null;
     schedules.rows = [];
   });
@@ -117,12 +129,14 @@ describe('ReportSchedules', () => {
     const { ReportSchedules } = await import('./ReportSchedules');
     render(<ReportSchedules templates={templates} />);
 
-    expect(await screen.findByText(/6:00.*(GMT-5|EST|UTC-5)/)).toBeInTheDocument();
-    expect(screen.queryByText(/12:00/)).toBeNull();
+    expect((await nextRunLine()).textContent).toMatch(/6:00.*(GMT-5|EST|UTC-5)/);
     auth.timeZone = null;
     schedules.rows = [];
   });
 });
+
+/** A schedule's own line, apart from the form's "06:00 (zone)" above the list. */
+const nextRunLine = () => screen.findByText(/next run/);
 
 function row(nextRunAt: string, timeZone: string) {
   return {

@@ -3,7 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'fs';
 import nodemailer from 'nodemailer';
-import { In, LessThanOrEqual, type Repository } from 'typeorm';
+import { In, LessThanOrEqual, MoreThan, type Repository } from 'typeorm';
 import { workspaceRoleAllows } from '../../common/authz/workspace-permissions';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
@@ -191,17 +191,34 @@ export class ReportSchedulesService {
 
   /**
    * A new profile zone moves the next run of that person's own active schedules to 06:00
-   * there, so the list and "06:00 (zone)" agree before the next send (#1394).
+   * there, so the list and "06:00 (zone)" agree before the next send (#1394). Only schedules
+   * still ahead (a due one is sent first), in real workspaces they still belong to; each row
+   * gets only its next run, and only while it is still active and ahead, so a pause or a send
+   * in between is never written over.
    */
   @OnEvent(USER_TIME_ZONE_CHANGED)
   async rezone({ userId }: UserTimeZoneChanged, now = new Date()): Promise<void> {
-    const schedules = await this.scheduleRepository.find({ where: { userId, isActive: true } });
+    const schedules = await this.scheduleRepository
+      .createQueryBuilder('schedule')
+      .innerJoin('schedule.workspace', 'workspace')
+      .innerJoin(
+        WorkspaceMember,
+        'member',
+        'member.workspaceId = schedule.workspaceId AND member.userId = schedule.userId',
+      )
+      .select(['schedule.id', 'schedule.cadence'])
+      .where('schedule.userId = :userId', { userId })
+      .andWhere('schedule.isActive = true AND schedule.nextRunAt > :now', { now })
+      .andWhere('workspace.kind = :kind', { kind: STANDARD_WORKSPACE.kind })
+      .getMany();
     if (schedules.length === 0) return;
     const timeZone = await this.timeZoneOf(userId);
-    for (const schedule of schedules) {
-      schedule.nextRunAt = this.computeNextRunAt(schedule.cadence, now, timeZone);
+    for (const { id, cadence } of schedules) {
+      await this.scheduleRepository.update(
+        { id, userId, isActive: true, nextRunAt: MoreThan(now) },
+        { nextRunAt: this.computeNextRunAt(cadence, now, timeZone) },
+      );
     }
-    await this.scheduleRepository.save(schedules);
   }
 
   async remove(workspaceId: string, scheduleId: string): Promise<void> {
