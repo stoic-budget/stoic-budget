@@ -86,6 +86,7 @@ import {
   workspaceMoney,
 } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
+import { moveStatus, realizedSavings, recordCancellation } from './realized-savings';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
 import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
@@ -297,7 +298,7 @@ export class SubscriptionsService {
     if (dto.amount != null) subscription.amount = dto.amount;
     if (dto.frequency != null)
       subscription.frequency = toEnum(SubscriptionFrequency, dto.frequency);
-    if (dto.status != null) subscription.status = toEnum(SubscriptionStatus, dto.status);
+    if (dto.status != null) moveStatus(subscription, toEnum(SubscriptionStatus, dto.status));
     if (dto.currency != null) subscription.currency = dto.currency.toUpperCase();
     if (dto.categoryId !== undefined) {
       await this.assertCategoryInWorkspace(dto.categoryId, workspaceId);
@@ -356,7 +357,7 @@ export class SubscriptionsService {
   async confirm(id: string, workspaceId: string, userId: string): Promise<Subscription> {
     const subscription = await this.findOne(id, workspaceId);
     const before = subscriptionSnapshot(subscription);
-    subscription.status = SubscriptionStatus.ACTIVE;
+    moveStatus(subscription, SubscriptionStatus.ACTIVE);
     const saved = await this.subscriptionRepository.save(subscription);
     await this.recordDetectedCharges(saved);
     await this.audit({
@@ -455,9 +456,7 @@ export class SubscriptionsService {
       subscription.reviewAt = dto.reviewAt ? new Date(dto.reviewAt) : subscription.reviewAt;
     }
     if (dto.decision === SubscriptionDecisionType.CANCELLED) {
-      subscription.status = SubscriptionStatus.CANCELLED;
-      subscription.cancellationReason = dto.note ?? null;
-      subscription.realizedAnnualSavings = dto.realizedAnnualSavings ?? 0;
+      recordCancellation(subscription, dto);
     }
     if (dto.decision === SubscriptionDecisionType.PRICE_REDUCED) {
       subscription.realizedAnnualSavings = dto.realizedAnnualSavings ?? 0;
@@ -587,14 +586,6 @@ export class SubscriptionsService {
     const overdueReviewCount = active.filter(
       sub => sub.reviewAt && new Date(sub.reviewAt) < now,
     ).length;
-    // Each saving is in its own subscription's currency.
-    const realizedAnnualSavings = (
-      await Promise.all(
-        active.map(sub =>
-          toWorkspace.convert(Number(sub.realizedAnnualSavings ?? 0), sub.currency),
-        ),
-      )
-    ).reduce((sum, value) => sum + value, 0);
 
     return {
       totalMonthlyCost: toWorkspace.known(roundToScale(totalMonthlyCost)),
@@ -606,8 +597,13 @@ export class SubscriptionsService {
       priceChangeYearlyEffect: toWorkspace.known(priceChangeYearlyEffect),
       duplicateCount,
       overdueReviewCount,
-      realizedAnnualSavings: toWorkspace.known(roundToScale(realizedAnnualSavings)),
-      ...toWorkspace.missingRates(),
+      // Each saving is in its own subscription's currency; cancelled ones count too.
+      ...(await realizedSavings(
+        this.subscriptionRepository,
+        workspaceId,
+        toWorkspace,
+        summaryConverter(this.exchangeRatesService, workspaceCurrency, workspaceId),
+      )),
     };
   }
 

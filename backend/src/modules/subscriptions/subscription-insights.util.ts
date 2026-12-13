@@ -10,6 +10,10 @@ const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   annual: 1,
 };
 
+/** What one charge comes to over a year at its frequency. */
+export const annualCost = (amount: number, frequency: SubscriptionFrequency): number =>
+  amount * CHARGES_PER_YEAR[frequency];
+
 export const PRICE_CHANGE_THRESHOLD = 0.05;
 
 export interface PriceChange {

@@ -159,6 +159,8 @@ describe('SubscriptionsService', () => {
           // Next charge beyond the window: not counted.
           { amount: 99, currency: 'USD', frequency: SubscriptionFrequency.ANNUAL, status: SubscriptionStatus.ACTIVE, nextChargeDate: inDays(45) },
         ])
+        .mockResolvedValueOnce([])
+        // The rows whose recorded savings are counted.
         .mockResolvedValueOnce([]);
       subscriptionRepository.count.mockResolvedValue(0);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
@@ -181,6 +183,8 @@ describe('SubscriptionsService', () => {
             status: SubscriptionStatus.ACTIVE,
           },
         ])
+        .mockResolvedValueOnce([])
+        // The rows whose recorded savings are counted.
         .mockResolvedValueOnce([]);
       subscriptionRepository.count.mockResolvedValue(0);
 
