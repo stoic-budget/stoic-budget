@@ -69,6 +69,25 @@ describe('InvestmentsCard', () => {
     hookMock.createAccount.mockClear();
     hookMock.addHolding.mockClear();
     hookMock.refreshPrices.mockClear();
+    hookMock.deleteAccount.mockClear();
+    hookMock.deleteHolding.mockClear();
+  });
+
+  // A holding goes with its trades, an account with its holdings: one stray tap must not do it (#1374).
+  it.each([
+    ['a holding', 'World ETF', () => hookMock.deleteHolding, 'h1'],
+    ['an account', 'Pension', () => hookMock.deleteAccount, 'acc-1'],
+  ])('asks before it deletes %s', (_kind, name, remove, id) => {
+    hookMock.accounts = [pension];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${name}` }));
+    expect(remove()).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(`Delete “${name}”?`)).toBeInTheDocument();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    expect(remove()).toHaveBeenCalledWith(id);
   });
 
   it('names the currencies behind its dashes, with the way to set a rate', () => {
