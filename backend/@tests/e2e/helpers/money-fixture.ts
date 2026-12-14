@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
-import { ExchangeRatesService } from '../../../src/modules/exchange-rates/exchange-rates.service';
+import { ExchangeRateProviders } from '../../../src/modules/exchange-rates/exchange-rate-providers';
 import { type E2eAccount, registerAccount } from './e2e-app';
 
 /**
@@ -16,7 +16,7 @@ import { type E2eAccount, registerAccount } from './e2e-app';
 /** Never reaches the internet: only the rates entered by hand exist. */
 export function stubRateProviders(): void {
   for (const method of ['getRateFromApi', 'getRateFromPublicApi']) {
-    vi.spyOn(ExchangeRatesService.prototype as never, method as never).mockResolvedValue(
+    vi.spyOn(ExchangeRateProviders.prototype as never, method as never).mockResolvedValue(
       null as never,
     );
   }
