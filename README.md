@@ -46,6 +46,9 @@ https://github.com/user-attachments/assets/7f37e370-6b91-44f0-addd-eaff03af8a0a
 
 ---
 
+<p>The digital gulag is becoming a reality with each passing day. The world is becoming less free, and as a result, people feel the need to avoid handing over their data to corporations that, among other things, collaborate with authoritarian regimes. For those who oppose this destructive path-first and foremost for their own sake-I created this financial app. Nothing leaves the app until you decide to let it. No trackers or underhanded technologies that could lead you astray</p>
+
+
 > **TL;DR**
 >
 > - Upload statements from 120+ banks (PDF / CSV / XLSX / OFX / QIF / MT940 / CAMT.053 / image) → auto-parse → deduplicate → categorize → review
