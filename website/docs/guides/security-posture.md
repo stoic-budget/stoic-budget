@@ -74,6 +74,7 @@ in clear, or a browser extension reading the page.
 | Block explorers (mempool.space for Bitcoin, others per chain) | Wallet addresses; for a Bitcoin extended key, up to a few hundred addresses derived from it, from the server's IP address | When a crypto wallet is connected or synced | Do not connect crypto wallets; enter holdings by hand |
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |
 | SMTP | Invitations, password resets, passkey addition and removal notices | Only if SMTP is set | Leave SMTP unset |
+| Openverse | Your search words | Searching photos for a goal cover or a workspace background | Upload your own picture |
 | jsDelivr (cdn.jsdelivr.net) | The name of an OCR language | The first photo or scan in that language, only when the backend runs outside Docker without `npm --prefix backend run ocr:data` | The Docker images ship every language; or run `ocr:data` once |
 
 Nothing is sent to Stoic Budget's authors. There is no telemetry. To run with no internet at all, see

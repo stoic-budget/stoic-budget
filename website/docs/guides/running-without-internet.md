@@ -29,10 +29,12 @@ including the OCR language data for photos and scans.
 | Telegram bot | Does not answer |
 | E-mail: SMTP (invitations, password resets, reports) and IMAP (receipts by mail) | Nothing is sent or fetched |
 | The update check in Settings | Shows no newer release |
+| Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
 
-If you run the backend on the host instead of Docker, OCR downloads a language the first time it
-reads one, unless you fetched them all beforehand with `npm --prefix backend run ocr:data`.
+If you run the backend on the host instead of Docker, it has English and Hebrew OCR data; any other
+language is downloaded the first time a scan needs it. Offline, that scan fails with an error and
+the rest of the app carries on. Fetch every language beforehand with `npm --prefix backend run ocr:data`.
 
 ## Setting exchange rates by hand
 
