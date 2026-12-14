@@ -17,6 +17,7 @@ const labels = {
   sent: 'Sent',
   receivedFrom: 'Received from {counterparty}',
   sentTo: 'Sent to {counterparty}',
+  openInExplorer: 'Open in {explorer}',
 };
 
 const base: CryptoTransaction = {
@@ -98,5 +99,40 @@ describe('CryptoTransactionsTable', () => {
 
     expect(screen.getByText('No price')).toBeInTheDocument();
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
+  });
+
+  it('leads from the address and the row to the explorer of its own chain', () => {
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[{ ...base, txHash: 'abc123' }]}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: /TWBP.+W1JJ/ })).toHaveAttribute(
+      'href',
+      `https://tronscan.org/#/address/${base.counterparty}`,
+    );
+    const row = screen.getByRole('link', { name: 'Open in Tronscan' });
+    expect(row).toHaveAttribute('href', 'https://tronscan.org/#/transaction/abc123');
+    expect(row).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('offers no link where no explorer has the row', () => {
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[
+          base,
+          { ...base, id: 'tx-2', txHash: 'csv:binance:0f', counterparty: 'Binance' },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

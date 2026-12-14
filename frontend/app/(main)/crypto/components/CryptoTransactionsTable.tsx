@@ -7,12 +7,14 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
-import { ArrowDownRight, ArrowUpRight } from '@/app/components/icons';
+import { ArrowDownRight, ArrowUpRight, ExternalLink } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
-import { type CryptoTransaction, isSupportedAddress } from '../hooks/useCrypto';
+import type { CryptoTransaction } from '../hooks/useCrypto';
 import { shortenAddress } from './address';
+import { CounterpartyText } from './CounterpartyText';
+import { explorerLinks } from './explorer';
 
 export type CryptoTransactionsTableLabels = {
   title: string;
@@ -30,6 +32,8 @@ export type CryptoTransactionsTableLabels = {
   receivedFrom: string;
   /** "Sent to {counterparty}". */
   sentTo: string;
+  /** "Open in {explorer}". */
+  openInExplorer: string;
 };
 
 type CryptoTransactionsTableProps = {
@@ -42,20 +46,6 @@ type CryptoTransactionsTableProps = {
 
 const numberCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 const DAY_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
-
-function counterpartyText(
-  transaction: CryptoTransaction,
-  labels: CryptoTransactionsTableLabels,
-): string {
-  const incoming = transaction.direction === 'in';
-  if (!transaction.counterparty) {
-    return incoming ? labels.received : labels.sent;
-  }
-  const party = isSupportedAddress(transaction.counterparty)
-    ? shortenAddress(transaction.counterparty)
-    : transaction.counterparty;
-  return (incoming ? labels.receivedFrom : labels.sentTo).replace('{counterparty}', party);
-}
 
 /** The wallet's name alone: its network would only repeat it ("Tron · Tron"). */
 function walletName(transaction: CryptoTransaction): string {
@@ -102,12 +92,15 @@ export function CryptoTransactionsTable({
               <TableCell>{labels.wallet}</TableCell>
               <TableCell align="right">{labels.amount}</TableCell>
               <TableCell align="right">{labels.worth}</TableCell>
+              <TableCell padding="none" />
             </TableRow>
           </TableHead>
           <TableBody>
             {transactions.map(transaction => {
               const incoming = transaction.direction === 'in';
               const sign = incoming ? '+' : '−';
+              const links = explorerLinks(transaction);
+              const openLabel = links && labels.openInExplorer.replace('{explorer}', links.name);
               return (
                 <TableRow key={transaction.id} sx={{ '&:last-child td': { borderBottom: 0 } }}>
                   <TableCell sx={{ ...numberCell, color: 'var(--muted-foreground)' }}>
@@ -121,13 +114,7 @@ export function CryptoTransactionsTable({
                       >
                         {incoming ? <ArrowDownRight size={16} /> : <ArrowUpRight size={16} />}
                       </Box>
-                      <Typography
-                        variant="body2"
-                        component="span"
-                        title={transaction.counterparty ?? undefined}
-                      >
-                        {counterpartyText(transaction, labels)}
-                      </Typography>
+                      <CounterpartyText transaction={transaction} links={links} labels={labels} />
                     </Box>
                   </TableCell>
                   <TableCell sx={{ color: 'var(--muted-foreground)', whiteSpace: 'nowrap' }}>
@@ -152,6 +139,28 @@ export function CryptoTransactionsTable({
                     {transaction.amount === null
                       ? labels.noPrice
                       : formatMoney(transaction.amount, transaction.currency, locale)}
+                  </TableCell>
+                  <TableCell padding="none" align="right" sx={{ width: 32 }}>
+                    {links && openLabel && (
+                      <Box
+                        component="a"
+                        href={links.transaction}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={openLabel}
+                        title={openLabel}
+                        sx={{
+                          display: 'inline-flex',
+                          p: 0.75,
+                          borderRadius: 1,
+                          color: 'var(--muted-foreground)',
+                          '&:hover': { color: 'var(--foreground)' },
+                          '&:active': { opacity: 0.6 },
+                        }}
+                      >
+                        <ExternalLink size={16} />
+                      </Box>
+                    )}
                   </TableCell>
                 </TableRow>
               );
