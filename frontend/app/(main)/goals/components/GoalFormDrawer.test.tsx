@@ -12,7 +12,10 @@ vi.mock('./GoalSideDrawer', () => ({
 }));
 vi.mock('./GoalAccountField', () => ({ GoalAccountField: () => null }));
 vi.mock('./GoalCoverThumb', () => ({ GoalCoverThumb: () => null }));
-vi.mock('@/app/components/CustomDatePicker', () => ({ default: () => null }));
+vi.mock('@/app/components/CustomDatePicker', () => ({
+  default: ({ clearable }: { clearable?: boolean }) =>
+    clearable ? <p data-testid="clearable-date" /> : null,
+}));
 
 describe('GoalFormDrawer', () => {
   it('gives the cover picker the name typed in the form', () => {
@@ -40,6 +43,8 @@ describe('GoalFormDrawer', () => {
       />,
     );
 
+    // The deadline is optional, so it can be taken off with one button.
+    expect(screen.getByTestId('clearable-date')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
 
     expect(screen.getByTestId('picker')).toHaveTextContent('Lisbon trip');

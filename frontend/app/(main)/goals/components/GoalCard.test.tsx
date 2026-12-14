@@ -1,9 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { OverviewMonthProvider } from '@/app/components/dashboard/overview-month';
 import { localToday } from '@/app/lib/local-today';
 import type { Goal } from '../hooks/useGoals';
 import { GoalCard } from './GoalCard';
 
+// The present month, fixed, so March 2020 is another one.
+vi.mock('@/app/components/dashboard/use-period-label', () => ({
+  usePresentPeriod: () => ({ current: '2026-12' }),
+}));
 vi.mock('@/app/i18n', () => ({ useIntlayer: () => ({}), useLocale: () => ({ locale: 'en' }) }));
 
 const goal = (overrides: Partial<Goal> = {}): Goal => ({
@@ -66,6 +71,7 @@ describe('GoalCard', () => {
       'Deadline: December 2, 2020',
     );
     expect(show({ targetDate: localToday() })).not.toContain('passed');
+    expect(show({ targetDate: '2020-12-03', percent: null })).not.toContain('passed');
   });
 
   it('never rounds an unfinished goal up to 100%', () => {
@@ -81,5 +87,15 @@ describe('GoalCard', () => {
     expect(text).not.toContain('0%');
     expect(text).toContain('—');
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it("does not call a deadline passed on another month's card", () => {
+    const { container } = render(
+      <OverviewMonthProvider value="2020-03">
+        <GoalCard goal={goal({ targetDate: '2020-12-01' })} locale="en" labels={labels} />
+      </OverviewMonthProvider>,
+    );
+
+    expect(container.textContent).toContain('Deadline: December 1, 2020');
   });
 });
