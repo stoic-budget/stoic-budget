@@ -14,7 +14,7 @@ export function OfflineView(): React.JSX.Element {
   return (
     <main
       style={{
-        minHeight: '100vh',
+        minHeight: 'var(--seneca-window-height, 100dvh)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

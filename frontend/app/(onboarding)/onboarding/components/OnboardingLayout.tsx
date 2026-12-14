@@ -23,9 +23,9 @@ export function OnboardingLayout({ header, footer, aside, children }: Onboarding
     <Box
       component="main"
       sx={{
-        minHeight: '100dvh',
+        minHeight: 'var(--seneca-window-height, 100dvh)',
         // From `md` up the split is exactly one screen tall: nothing to scroll.
-        height: { md: '100dvh' },
+        height: { md: 'var(--seneca-window-height, 100dvh)' },
         display: 'grid',
         gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
       }}
@@ -35,7 +35,7 @@ export function OnboardingLayout({ header, footer, aside, children }: Onboarding
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          minHeight: { xs: '100dvh', md: 0 },
+          minHeight: { xs: 'var(--seneca-window-height, 100dvh)', md: 0 },
           minWidth: 0,
           // Only a window too short for the step scrolls, and then only this panel.
           overflowY: { md: 'auto' },

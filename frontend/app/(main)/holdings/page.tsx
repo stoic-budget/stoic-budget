@@ -9,7 +9,7 @@ export default function HoldingsPage() {
     <Box
       component="main"
       sx={{
-        minHeight: 'calc(100vh - var(--global-nav-height,0px))',
+        minHeight: 'calc(var(--seneca-viewport-height, 100dvh) - var(--global-nav-height,0px))',
         display: 'flex',
         flexDirection: 'column',
       }}

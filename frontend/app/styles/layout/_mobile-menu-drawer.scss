@@ -33,6 +33,10 @@
     width: 80vw;
     max-width: 320px;
     background: $seneca-color-surface;
+    // Fixed to the window, so outside the body's safe-area padding: clear of the
+    // notch and the home indicator on its own.
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) 0;
     z-index: 50;
     transform: translateX(100%);
     transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);

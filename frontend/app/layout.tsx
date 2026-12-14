@@ -18,6 +18,7 @@ import { normalizeLocale } from './lib/locale';
 import { PRIVACY_BOOT_SCRIPT } from './lib/privacy-mode-boot';
 import { getRequestLocale } from './lib/request-locale';
 import { parseSidebarCollapsedCookie, SIDEBAR_COLLAPSED_COOKIE } from './lib/sidebar-preference';
+import { THEME_COLOR } from './lib/theme-color';
 import { PALETTE_MODE_COOKIE, parsePaletteModeCookie } from './lib/theme-preference';
 import { Providers } from './providers';
 
@@ -48,11 +49,15 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Browser and installed-app chrome in the page background of each scheme.
+// Browser and installed-app chrome in the page background of each scheme; once the
+// app's own theme is known, useThemeColorMeta repaints them to match it.
+// viewport-fit=cover: the page runs under the notch and the home indicator and pads its
+// content back with env(safe-area-inset-*), which is 0 without it.
 export const viewport: Viewport = {
+  viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f3f2ef' },
-    { media: '(prefers-color-scheme: dark)', color: '#1b1a18' },
+    { media: '(prefers-color-scheme: light)', color: THEME_COLOR.light },
+    { media: '(prefers-color-scheme: dark)', color: THEME_COLOR.dark },
   ],
 };
 

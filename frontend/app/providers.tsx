@@ -40,6 +40,7 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { useWorkspace, WorkspaceProvider } from './contexts/WorkspaceContext';
 import { useAutoTheme } from './hooks/useAutoTheme';
 import { useHTMLLanguage } from './hooks/useHTMLLanguage';
+import { useThemeColorMeta } from './hooks/useThemeColorMeta';
 import { useWorkspaceLocaleSync } from './hooks/useWorkspaceLocaleSync';
 import { createAppTheme } from './theme';
 
@@ -51,6 +52,10 @@ if (typeof window !== 'undefined') {
     // Storage blocked (private mode, disabled cookies): nothing to move.
   }
 }
+
+// The toasts sit at the top of the window, outside the body's safe-area padding:
+// on a phone with a notch they started under the status bar.
+const TOASTER_CONTAINER_STYLE = { top: 'calc(16px + env(safe-area-inset-top, 0px))' };
 
 const TOASTER_OPTS = {
   duration: 3000,
@@ -113,7 +118,13 @@ function WorkspaceScopedProviders({
     <CurrencyDisplayProvider>
       <NotificationProvider>
         <KeyboardShortcutsProvider>
-          {mounted ? <Toaster position="top-center" toastOptions={TOASTER_OPTS} /> : null}
+          {mounted ? (
+            <Toaster
+              position="top-center"
+              toastOptions={TOASTER_OPTS}
+              containerStyle={TOASTER_CONTAINER_STYLE}
+            />
+          ) : null}
           {mounted ? (
             <>
               <ReadOnlyEchoFilter />
@@ -164,6 +175,7 @@ export function Providers({
   useEffect(() => {
     if (mounted && resolvedTheme) persistPaletteModeCookie(paletteMode);
   }, [mounted, resolvedTheme, paletteMode]);
+  useThemeColorMeta(paletteMode, mounted && Boolean(resolvedTheme));
   useEffect(() => {
     const cookieLocale = readLocaleFromCookie() ?? initialLocale;
     void loadLocalePack(cookieLocale).then(() => setLocale(cookieLocale));

@@ -1,0 +1,30 @@
+// Surfaces fixed to the window sit outside the body's safe-area padding
+// (base/_reset.scss), so each pads itself out of the notch and the home indicator.
+// Every inset is 0 where there is nothing to avoid, so desktops are untouched.
+
+// Side panels: the paper runs under the notch, its content starts below it.
+.MuiDrawer-paper {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+// MUI puts the anchor on the drawer's root, not on its paper.
+.MuiDrawer-anchorRight > .MuiDrawer-paper {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.MuiDrawer-anchorLeft > .MuiDrawer-paper {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.MuiDrawer-anchorBottom > .MuiDrawer-paper {
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+// A full-screen dialog is the whole window, like a page.
+.MuiDialog-paperFullScreen {
+  padding:
+    env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}

@@ -648,7 +648,9 @@
 /* ── Selected actions bar ──────────────────────────────── */
 .seneca-stmt-selected-actions {
   position: fixed;
-  inset-inline: 16px;
+  // Held sideways, the notch takes one side: the bar keeps clear of it.
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
   bottom: calc(0.75rem + env(safe-area-inset-bottom));
   z-index: 40;
   display: flex;
@@ -3614,7 +3616,10 @@
   white-space: nowrap;
   color: var(--link);
   cursor: pointer;
-  opacity: 0;
+  // Touch screens have no hover, so there it stays in sight.
+  @media (hover: hover) {
+    opacity: 0;
+  }
   transition: opacity 0.15s;
 
   .seneca-stmt-list-item:hover &,
@@ -5792,7 +5797,10 @@
   &__fix {
     font-weight: 500;
     color: var(--link);
-    opacity: 0;
+    // Touch screens have no hover, so there it stays in sight.
+    @media (hover: hover) {
+      opacity: 0;
+    }
     transition: opacity 0.15s;
 
     .seneca-parse-warnings__item:hover &,

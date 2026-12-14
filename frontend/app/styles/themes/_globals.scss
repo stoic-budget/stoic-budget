@@ -243,8 +243,17 @@ body {
   font-family: $seneca-font-family;
   font-feature-settings: "ss01", "cv11";
   margin: 0;
-  padding: 0;
-  min-height: 100vh;
+  // The page is laid out under the notch and the home indicator (viewport-fit=cover in
+  // layout.tsx); the body pads the content back out of them. Each inset is 0 where there
+  // is nothing to avoid, as on a desktop or a phone held upright in the browser. The
+  // bottom inset is the bottom bar's to keep (_mobile-bottom-bar.scss), where there is one.
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0
+    env(safe-area-inset-left, 0px);
+  min-height: 100dvh;
+
+  &:not(:has(.seneca-bottom-bar)) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
   font-size: 14px;
   line-height: 1.5;
   transition: background-color 220ms ease, color 220ms ease;

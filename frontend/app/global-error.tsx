@@ -31,7 +31,7 @@ export default function GlobalError({
       <body>
         <div
           style={{
-            minHeight: '100vh',
+            minHeight: 'var(--seneca-window-height, 100dvh)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
