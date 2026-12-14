@@ -1,0 +1,71 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createWorker } from 'tesseract.js';
+import { createOcrWorker, ocrLangDir } from '@/common/utils/ocr-worker.util';
+import { OcrService } from '@/modules/parsing/services/ocr.service';
+import { OCR_LANGUAGES } from '../../../../scripts/fetch-ocr-data.mjs';
+
+vi.mock('tesseract.js', () => ({
+  createWorker: vi.fn().mockResolvedValue({}),
+  OEM: { LSTM_ONLY: 1 },
+}));
+
+describe('ocrLangDir', () => {
+  it('is the folder OCR_LANG_PATH names', () => {
+    expect(ocrLangDir({ OCR_LANG_PATH: '/opt/tessdata' })).toBe('/opt/tessdata');
+  });
+
+  it('is tessdata in the working directory when OCR_LANG_PATH is unset or blank', () => {
+    const local = path.resolve(process.cwd(), 'tessdata');
+    expect(ocrLangDir({})).toBe(local);
+    expect(ocrLangDir({ OCR_LANG_PATH: '  ' })).toBe(local);
+  });
+
+  it('resolves a relative OCR_LANG_PATH against the working directory', () => {
+    expect(ocrLangDir({ OCR_LANG_PATH: 'data/ocr' })).toBe(path.resolve(process.cwd(), 'data/ocr'));
+  });
+});
+
+describe('createOcrWorker', () => {
+  const original = process.env.OCR_LANG_PATH;
+  let dir: string;
+
+  beforeEach(() => {
+    dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-worker-')), 'tessdata');
+    process.env.OCR_LANG_PATH = dir;
+    vi.mocked(createWorker).mockClear();
+  });
+
+  afterEach(() => {
+    if (original === undefined) {
+      delete process.env.OCR_LANG_PATH;
+    } else {
+      process.env.OCR_LANG_PATH = original;
+    }
+  });
+
+  it('reads the language data from OCR_LANG_PATH with the LSTM engine', async () => {
+    await createOcrWorker('eng+rus');
+    // The options go third: in second place they would select another engine and data set.
+    expect(createWorker).toHaveBeenCalledWith('eng+rus', 1, { cachePath: dir });
+  });
+
+  it('creates the folder, so a downloaded language is kept there', async () => {
+    await createOcrWorker('eng');
+    expect(fs.statSync(dir).isDirectory()).toBe(true);
+  });
+});
+
+describe('fetch-ocr-data', () => {
+  it('ships every language OcrService can ask for, and nothing it cannot', () => {
+    const supported = OcrService['SUPPORTED_LANGUAGES'].map(language => language.code).sort();
+    expect(Object.keys(OCR_LANGUAGES).sort()).toEqual(supported);
+  });
+
+  it('pins each file by a SHA-256', () => {
+    for (const sha256 of Object.values(OCR_LANGUAGES)) {
+      expect(sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+});

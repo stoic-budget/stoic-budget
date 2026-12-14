@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
+import { createOcrWorker } from './ocr-worker.util';
 import type { PdfTextItem, PdfTextRow } from './pdf-parser.util';
 
 /**
@@ -147,8 +148,7 @@ async function rasterize(filePath: string, dir: string, lastPage: number): Promi
 
 async function recognize(filePath: string, lastPage: number): Promise<PdfOcrLayout> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pdf-ocr-'));
-  const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('eng');
+  const worker = await createOcrWorker('eng');
   try {
     const rows: PdfTextRow[] = [];
     const images = await rasterize(filePath, dir, lastPage);

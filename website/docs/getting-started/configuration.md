@@ -103,6 +103,10 @@ JWT_REFRESH_SECRET=<generated>
 INTEGRATIONS_ENCRYPTION_KEY=<generated>
 ```
 
+`OCR_LANG_PATH` is the folder with the OCR language data (`<lang>.traineddata`). The Docker images
+set it to `/opt/tessdata`, where the data ships; on the host it defaults to `backend/tessdata`,
+filled by `npm --prefix backend run ocr:data`.
+
 `backend/.env.example` lists every infrastructure setting (parsing timeouts, concurrency,
 storage paths and more), all commented out. Copy single values, not the whole file.
 

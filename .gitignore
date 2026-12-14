@@ -4,6 +4,9 @@ node_modules
 .pnp.js
 .venv/
 backend/.venv/
+# OCR language data (npm --prefix backend run ocr:data); the Docker image ships its own.
+backend/tessdata/
+backend/*.traineddata
 
 # Testing
 coverage/

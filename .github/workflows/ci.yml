@@ -501,6 +501,11 @@ jobs:
           python3 -m venv backend/.venv
           backend/.venv/bin/pip install --quiet --require-hashes -r backend/requirements.txt
 
+      # The ATB sample is read by OCR; its language data lives in backend/tessdata.
+      - name: OCR language data
+        working-directory: backend
+        run: npm run ocr:data
+
       - name: Golden statements
         working-directory: backend
         env:

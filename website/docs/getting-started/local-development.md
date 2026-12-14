@@ -71,6 +71,16 @@ to `API_PROXY_TARGET` (default `http://127.0.0.1:3001`), so the browser talks to
 
 `npm run dev` at the repository root starts steps 3 and 4 together.
 
+## Optional: OCR language data
+
+Photos and scanned PDFs are read by OCR, which needs language data. The Docker images ship it.
+On the host, the first scan downloads the languages it needs into `backend/tessdata` (about 3 MB each);
+to have all of them before you go offline:
+
+```bash
+npm --prefix backend run ocr:data
+```
+
 ## Optional: seed demo data
 
 ```bash
