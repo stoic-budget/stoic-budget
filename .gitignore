@@ -4,6 +4,12 @@ node_modules
 .pnp.js
 .venv/
 backend/.venv/
+# OCR language data (npm --prefix backend run ocr:data); the Docker image ships its own.
+# English and Hebrew stay tracked: tests read them offline (the Hapoalim scans).
+backend/tessdata/*
+!backend/tessdata/eng.traineddata
+!backend/tessdata/heb.traineddata
+backend/*.traineddata
 
 # Testing
 coverage/

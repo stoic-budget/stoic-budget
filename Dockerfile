@@ -1,6 +1,11 @@
 # Bun only installs packages (from package-lock.json); Node runs the app.
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
+# OCR language data, checked against pinned SHA-256, so OCR never downloads it at runtime (~50 MB).
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS ocr-data
+COPY backend/scripts/fetch-ocr-data.mjs /tmp/fetch-ocr-data.mjs
+RUN node /tmp/fetch-ocr-data.mjs /opt/tessdata
+
 # Build stage
 FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS builder
 
@@ -53,6 +58,7 @@ ENV PORT=3000
 ENV API_PORT=4000
 ENV HOST=0.0.0.0
 ENV PIP_BREAK_SYSTEM_PACKAGES=1
+ENV OCR_LANG_PATH=/opt/tessdata
 
 # Install Python + pdfplumber for PDF parsing + pdf2image for thumbnails.
 # Pillow comes from requirements.txt rather than Alpine's py3-pillow so the
@@ -79,6 +85,7 @@ COPY --chown=app:app --from=builder /app/backend/node_modules ./backend/node_mod
 # Backend runtime files
 COPY --chown=app:app --from=builder /app/backend/dist ./backend/dist
 COPY --chown=app:app --from=builder /app/backend/scripts ./backend/scripts
+COPY --from=ocr-data /opt/tessdata /opt/tessdata
 
 # Frontend standalone output (vinext); static files, public/ included, live in dist/client
 COPY --chown=app:app --from=builder /app/frontend/dist/standalone/server.js /app/frontend/dist/standalone/package.json ./frontend/

@@ -24,6 +24,16 @@ RUN apt-get update && \
   pip3 install --no-cache-dir --break-system-packages --require-hashes -r requirements.txt && \
   rm -rf /var/lib/apt/lists/*
 
+# OCR language data lives outside /app (the dev stage bind-mounts the source over /app),
+# so tesseract.js never downloads it at runtime. See src/common/utils/ocr-worker.util.ts.
+ENV OCR_LANG_PATH=/opt/tessdata
+
+# --- OCR data: the 16 languages OcrService can ask for, checked against pinned SHA-256 (~50 MB) ---
+FROM base AS ocr-data
+
+COPY scripts/fetch-ocr-data.mjs /tmp/fetch-ocr-data.mjs
+RUN node /tmp/fetch-ocr-data.mjs /opt/tessdata
+
 # --- Deps: node_modules keyed only by the lockfile ---
 FROM base AS deps
 
@@ -41,6 +51,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 FROM deps AS dev
 
 ENV NODE_ENV=development
+COPY --from=ocr-data /opt/tessdata /opt/tessdata
 
 CMD ["sh", "scripts/dev-entrypoint.sh", "npm", "run", "start:dev"]
 
@@ -70,6 +81,7 @@ COPY --chown=app:app --from=builder /app/package*.json ./
 COPY --chown=app:app --from=builder /app/node_modules ./node_modules
 COPY --chown=app:app --from=builder /app/dist ./dist
 COPY --chown=app:app --from=builder /app/scripts ./scripts
+COPY --from=ocr-data /opt/tessdata /opt/tessdata
 # Release tag (vX.Y.Z) the Settings page compares with the newest GitHub release.
 ARG APP_VERSION=""
 ENV APP_VERSION=${APP_VERSION}

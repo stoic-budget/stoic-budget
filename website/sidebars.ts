@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
         'guides/observability',
         'guides/mcp',
         'guides/security-posture',
+        'guides/running-without-internet',
       ],
     },
     {

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "nest build",
     "build:scripts": "tsc -p tsconfig.scripts.json --outDir dist",
+    "ocr:data": "node scripts/fetch-ocr-data.mjs tessdata",
     "start": "node dist/main",
     "start:dev": "nodemon --watch src --watch scripts --ext ts,json,yaml --exec \"node --max-old-space-size=2048 -r ts-node/register/transpile-only -r tsconfig-paths/register src/main.ts\"",
     "start:debug": "nest start --debug --watch",

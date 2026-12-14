@@ -3,6 +3,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { createOcrWorker } from '../../../common/utils/ocr-worker.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
 
 export interface OcrResult {
@@ -195,8 +196,7 @@ export class OcrService {
   ): Promise<Pick<OcrResult, 'text' | 'confidence'>> {
     const langString = languages.join('+');
 
-    const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker(langString);
+    const worker = await createOcrWorker(langString);
 
     try {
       const { data } = await worker.recognize(imageBuffer);

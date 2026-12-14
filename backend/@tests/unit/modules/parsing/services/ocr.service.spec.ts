@@ -15,6 +15,7 @@ vi.mock('tesseract.js', () => ({
     recognize: mockRecognize,
     terminate: mockTerminate,
   }),
+  OEM: { LSTM_ONLY: 1 },
 }));
 
 const mockSharpChain = {
