@@ -125,6 +125,8 @@ describe('Review approval follow-ups (e2e)', () => {
       const [row] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [created.body.id]);
       ids.push(row.id);
     }
+    // Each row booked above still has a budget check running; one that outlives the reset warns at 80%.
+    await new Promise(r => setTimeout(r, 1000));
     await dataSource.query('UPDATE transactions SET is_verified = false WHERE id = ANY($1::uuid[])', [ids]);
     await dataSource.query(
       'UPDATE budgets SET alert_at_100_sent = false, alert_at_80_sent = false WHERE id = $1',
