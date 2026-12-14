@@ -16,6 +16,7 @@ const transactionLabels = {
   sent: 'Sent',
   receivedFrom: 'Received from {counterparty}',
   sentTo: 'Sent to {counterparty}',
+  openInExplorer: 'Open in {explorer}',
 };
 
 const gainLabels = {

@@ -19,6 +19,7 @@ export function useActivityLabels(): ActivityCardLabels {
       sent: t.sent.value,
       receivedFrom: t.receivedFrom.value,
       sentTo: t.sentTo.value,
+      openInExplorer: t.openInExplorer.value,
     },
     gains: {
       title: t.gains.value,
