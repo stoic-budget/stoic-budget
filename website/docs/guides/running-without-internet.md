@@ -9,12 +9,13 @@ including the OCR language data for photos and scans.
 
 ## Works offline
 
-- Signing in, passkeys, two-factor codes
-- Importing statements: PDF, CSV, Excel, OFX, QIF, MT940, CAMT
-- Photos of receipts and scanned PDFs (OCR in 16 languages)
-- The review queue, duplicates, categories, tags and rules
-- Budgets, goals, reports, net worth, the forecast and the dashboard
-- Transactions entered by hand, exports and backups
+These were checked on a stack with no route out:
+
+- Signing in
+- Importing a PDF statement
+- Photos of receipts and scanned PDFs (OCR; the Docker images ship 16 languages)
+- The review queue, duplicates and categories
+- Budgets, reports, net worth, the forecast and the dashboard
 
 ## Needs internet
 
@@ -28,7 +29,7 @@ including the OCR language data for photos and scans.
 | Bank sync (SimpleFIN, Enable Banking) | Import statement files instead |
 | Telegram bot | Does not answer |
 | E-mail: SMTP (invitations, password resets, reports) and IMAP (receipts by mail) | Nothing is sent or fetched |
-| The update check in Settings | Shows no newer release |
+| Checking for a newer release (Settings → Versions) | The check cannot run |
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
 
