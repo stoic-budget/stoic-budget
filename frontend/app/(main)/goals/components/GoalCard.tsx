@@ -6,8 +6,13 @@ import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import NextLink from 'next/link';
 import type React from 'react';
-import { useOverviewHrefMarker, useOverviewMonth } from '@/app/components/dashboard/overview-month';
+import {
+  useOverviewHrefMarker,
+  useOverviewMonth,
+  useShowsOtherMonth,
+} from '@/app/components/dashboard/overview-month';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { localToday } from '@/app/lib/local-today';
 import { tokens } from '@/lib/theme-tokens';
 import { formatGoalDate } from '../[id]/components/goal-dates';
 import type { Goal } from '../hooks/useGoals';
@@ -21,6 +26,10 @@ interface GoalCardProps {
   labels: {
     reached: string;
     remaining: string;
+    /** "Deadline: {date}". */
+    deadline: string;
+    /** "Deadline passed: {date}". */
+    deadlinePassed: string;
   };
   /** An extra line under the progress bar, e.g. what the goal got this month. */
   note?: React.ReactNode;
@@ -40,6 +49,14 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         : Math.floor(goal.currentAmount);
   const left =
     goal.remaining === null ? null : inCents ? goal.remaining : Math.ceil(goal.remaining);
+  // The day itself is not late, and a reached goal missed nothing. Unsaid where "reached" is
+  // not known for today: another month's card, or progress with no rate.
+  const otherMonth = useShowsOtherMonth();
+  const late =
+    !(otherMonth || goal.isReached) &&
+    goal.percent !== null &&
+    goal.targetDate !== null &&
+    goal.targetDate < localToday();
   // On the dashboard the goal opens on the month in view, as the card shows it.
   const shown = useOverviewMonth();
   const href = useOverviewHrefMarker()(
@@ -76,7 +93,10 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             </Link>
             {goal.targetDate && (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {formatGoalDate(goal.targetDate, locale)}
+                {(late ? labels.deadlinePassed : labels.deadline).replace(
+                  '{date}',
+                  formatGoalDate(goal.targetDate, locale),
+                )}
               </Typography>
             )}
           </Box>

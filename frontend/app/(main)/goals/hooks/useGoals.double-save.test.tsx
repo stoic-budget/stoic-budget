@@ -79,3 +79,25 @@ describe('useGoals: Add money', () => {
     expect(api.delete).toHaveBeenCalledWith('/goals/goal-2');
   });
 });
+
+describe('useGoals: Edit', () => {
+  // A field left out keeps the saved date, so an emptied one has to travel as null.
+  it('sends an emptied deadline as null', async () => {
+    api.put.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => useGoals(), { wrapper });
+
+    await act(async () => {
+      await result.current.updateGoal('goal-1', {
+        name: 'Kayak',
+        targetAmount: 1000,
+        targetDate: '',
+        walletId: null,
+      });
+    });
+
+    expect(api.put).toHaveBeenCalledWith(
+      '/goals/goal-1',
+      expect.objectContaining({ targetDate: null }),
+    );
+  });
+});

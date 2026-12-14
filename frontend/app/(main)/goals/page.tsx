@@ -180,6 +180,8 @@ export default function GoalsPage() {
             labels={{
               reached: t.reached.value,
               remaining: t.remaining.value,
+              deadline: t.deadlineOn.value,
+              deadlinePassed: t.deadlinePassed.value,
             }}
             actions={
               <>
