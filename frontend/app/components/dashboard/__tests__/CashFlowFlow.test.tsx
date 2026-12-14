@@ -10,10 +10,23 @@ const options = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 /** Charts created: ECharts plays a sankey's line reveal only on a chart's first draw. */
 const mounts = vi.hoisted(() => ({ count: 0 }));
 const fetchMap = vi.hoisted(() => vi.fn());
+const clicks = vi.hoisted(() => ({ current: (_params: object) => {} }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+const resolveDocumentsHref = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/app/(main)/statements/components/documents-for-rows', () => ({ resolveDocumentsHref }));
 
 vi.mock('@/app/components/ui/lazy-echarts', () => ({
-  LazyECharts: ({ option }: { option: Record<string, unknown> }) => {
+  LazyECharts: ({
+    option,
+    onEvents,
+  }: {
+    option: Record<string, unknown>;
+    onEvents: { click: (params: object) => void };
+  }) => {
     options.push(option);
+    clicks.current = onEvents.click;
     React.useEffect(() => {
       mounts.count += 1;
     }, []);
@@ -57,6 +70,7 @@ const flowOf = (income: number) => ({
     ],
   },
   missingRates: [],
+  period: { from: '2026-09-01', to: '2026-09-30' },
 });
 
 describe('CashFlowFlow', () => {
@@ -108,5 +122,57 @@ describe('CashFlowFlow', () => {
     expect(await screen.findByText(/No rate for CHF/)).toBeInTheDocument();
     expectRateLink();
     expect(screen.queryByTestId('flow-chart')).toBeNull();
+  });
+
+  it('opens a category from its node or band, for the period on screen', async () => {
+    fetchMap.mockImplementation(({ params }: { params: { dateFrom: string } }) =>
+      params.dateFrom.startsWith('2026-09') ? Promise.resolve(flowOf(900)) : new Promise(() => {}),
+    );
+    resolveDocumentsHref.mockResolvedValue('/statements/statement-1/edit');
+    router.push.mockClear();
+    const client = createTestQueryClient();
+    const at = (month: string) => (
+      <QueryClientProvider client={client}>
+        <CashFlowFlow month={month} formatAmount={String} />
+      </QueryClientProvider>
+    );
+    const view = render(at('2026-09'));
+    await screen.findByTestId('flow-chart');
+    // October is still loading: September is what gets clicked.
+    view.rerender(at('2026-10'));
+
+    clicks.current({ dataType: 'node', name: 'cat:food' });
+    clicks.current({ dataType: 'edge', data: { source: 'total', target: 'cat:food' } });
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(2));
+    expect(router.push).toHaveBeenLastCalledWith('/statements/statement-1/edit');
+    expect(resolveDocumentsHref).toHaveBeenLastCalledWith(
+      { categoryId: 'food' },
+      '2026-09-01',
+      '2026-09-30',
+    );
+  });
+
+  it('sends Other to Reports and leaves sources and the total alone', async () => {
+    fetchMap.mockResolvedValue(flowOf(900));
+    resolveDocumentsHref.mockClear();
+    router.push.mockClear();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CashFlowFlow month="2026-09" formatAmount={String} />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('flow-chart');
+
+    clicks.current({ dataType: 'node', name: 'source:ACME Payroll' });
+    clicks.current({ dataType: 'node', name: 'total' });
+    clicks.current({ dataType: 'edge', data: { source: 'source:ACME Payroll', target: 'total' } });
+    expect(router.push).not.toHaveBeenCalled();
+
+    clicks.current({ dataType: 'node', name: 'cat:__other__' });
+    expect(router.push).toHaveBeenCalledWith(
+      '/reports?tab=cash-flow&from=2026-09-01&to=2026-09-30',
+    );
+    expect(resolveDocumentsHref).not.toHaveBeenCalled();
   });
 });

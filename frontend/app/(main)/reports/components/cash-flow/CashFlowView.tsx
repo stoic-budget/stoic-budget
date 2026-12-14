@@ -32,7 +32,7 @@ import { CashFlowCards } from './CashFlowCards';
 import { CashFlowSkeleton } from './CashFlowSkeleton';
 import { CashFlowTab } from './CashFlowTab';
 import { CashFlowTiles } from './CashFlowTiles';
-import { buildCashFlowSankey } from './cash-flow.chart';
+import { buildCashFlowSankey, sankeyCategoryEvents } from './cash-flow.chart';
 import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
 
@@ -140,14 +140,7 @@ export function CashFlowView({
   const openCategory = async (categoryId: string) => {
     router.push(await resolveDocumentsHref({ categoryId }, filters.from, filters.to));
   };
-  // A category or subcategory node, or the band flowing into one.
-  const sankeyEvents = {
-    click: (params: { dataType?: string; name?: string; data?: { target?: string } }) => {
-      const id = params.dataType === 'edge' ? params.data?.target : params.name;
-      const match = /^(?:cat|sub):(.+)$/.exec(id ?? '');
-      if (match) void openCategory(match[1]);
-    },
-  };
+  const sankeyEvents = sankeyCategoryEvents(categoryId => void openCategory(categoryId));
   const roots = (data?.availableCategories ?? []).filter(category => !category.parentId);
   const allSelected = filters.categories.length === 0;
 
