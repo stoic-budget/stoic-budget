@@ -6,6 +6,7 @@ import { Effect, Schema } from 'effect';
 import { HttpClientResponse } from 'effect/http';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { contentTypeOf, getWith } from '../../common/effect/http-json';
+import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
 import { COINGECKO_IDS } from './crypto.constants';
 
 /** CoinGecko `/coins/markets`: only the logo is read. */
@@ -64,6 +65,8 @@ const ALLOWED_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 
 @Injectable()
 export class CryptoIconsService {
   private readonly logger = new Logger(CryptoIconsService.name);
+  /** A logo host that did not answer is left alone for a while, so the page's icons fail at once. */
+  private readonly unreachable = new UnreachableHosts();
 
   constructor(
     @Inject(CACHE_MANAGER)
@@ -173,6 +176,7 @@ export class CryptoIconsService {
     }
 
     const logger = this.logger;
+    if (this.unreachable.skips(url)) return { status: 'unavailable' };
     return this.effects.run<CryptoIconResult, never>(
       getWith(url, { timeout: TIMEOUT_MS }, response =>
         Effect.gen(function* () {
@@ -195,7 +199,9 @@ export class CryptoIconsService {
           }
           return { status: 'ok', body, contentType } as const;
         }),
-      ).pipe(Effect.catch(error => Effect.sync(() => ({ status: this.networkFailure(error) })))),
+      ).pipe(
+        Effect.catch(error => Effect.sync(() => ({ status: this.networkFailure(url, error) }))),
+      ),
     );
   }
 
@@ -204,6 +210,7 @@ export class CryptoIconsService {
     schema: Schema.Codec<A, unknown>,
   ): Promise<A | null | 'unavailable'> {
     const logger = this.logger;
+    if (this.unreachable.skips(url)) return Promise.resolve('unavailable');
     return this.effects.run<A | null | 'unavailable', never>(
       getWith(url, { timeout: TIMEOUT_MS, headers: { accept: 'application/json' } }, response =>
         Effect.gen(function* () {
@@ -218,11 +225,12 @@ export class CryptoIconsService {
           }
           return yield* HttpClientResponse.schemaBodyJson(schema)(response);
         }),
-      ).pipe(Effect.catch(error => Effect.sync(() => this.networkFailure(error)))),
+      ).pipe(Effect.catch(error => Effect.sync(() => this.networkFailure(url, error)))),
     );
   }
 
-  private networkFailure(error: { readonly _tag: string }): 'unavailable' {
+  private networkFailure(url: string, error: { readonly _tag: string }): 'unavailable' {
+    this.unreachable.failed(url, error);
     this.logger.warn(
       `Crypto icon request failed: ${
         error._tag === 'TimeoutError'

@@ -4,6 +4,7 @@ import { Effect, type Schema } from 'effect';
 import type { Repository } from 'typeorm';
 import type { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
+import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { rateTtlMs } from './exchange-rate-cache-ttl';
 import { toDateOnly } from './exchange-rate-day';
@@ -16,6 +17,8 @@ import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-ur
  */
 export class ExchangeRateProviders {
   private readonly apiBaseUrl = 'https://v6.exchangerate-api.com/v6';
+  /** A host that did not answer is not asked again for a while: pages wait on these lookups. */
+  private readonly unreachable = new UnreachableHosts();
 
   constructor(
     private readonly exchangeRateRepository: Repository<ExchangeRate>,
@@ -163,10 +166,12 @@ export class ExchangeRateProviders {
    */
   private fetchJson<A>(url: string, schema: Schema.Codec<A, unknown>): Promise<A | null> {
     const host = new URL(url).host;
+    if (this.unreachable.skips(url)) return Promise.resolve(null);
     return this.effects.run(
-      getJson(url, schema, { timeout: '5 seconds' }).pipe(
+      getJson(url, schema, { timeout: '3 seconds' }).pipe(
         Effect.catch(error =>
           Effect.sync(() => {
+            this.unreachable.failed(url, error);
             this.logger.warn(
               `Exchange rate request to ${host} failed: ${describeHttpFailure(error)}`,
             );

@@ -294,6 +294,74 @@ describe('CryptoPriceService', () => {
       });
     });
 
+    describe('when CoinGecko does not answer', () => {
+      const silentFetch = (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+
+      beforeEach(() => {
+        repo.findOne.mockResolvedValue({ rate: LAST_KNOWN });
+        vi.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      });
+
+      it('gives up after five seconds and shows the last known price', async () => {
+        fetchMock.mockImplementation(silentFetch);
+
+        const pending = service.getCurrentUsdPrices(['ETH']);
+        await vi.advanceTimersByTimeAsync(4_999);
+        let settled = false;
+        void pending.then(() => {
+          settled = true;
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(pending).resolves.toEqual({ ETH: Number(LAST_KNOWN) });
+      });
+
+      it('is not asked again for ten minutes, then is', async () => {
+        fetchMock.mockImplementation(silentFetch);
+        const first = service.getCurrentUsdPrices(['ETH']);
+        await vi.advanceTimersByTimeAsync(5_000);
+        await first;
+
+        await expect(service.getCurrentUsdPrices(['ETH', 'BTC'])).resolves.toEqual({
+          ETH: Number(LAST_KNOWN),
+          BTC: Number(LAST_KNOWN),
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        fetchMock.mockImplementation(
+          async () => new Response(JSON.stringify({ ethereum: { usd: ETH_PRICE } }), { status: 200 }),
+        );
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        await expect(service.getCurrentUsdPrices(['ETH'])).resolves.toEqual({ ETH: ETH_PRICE });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not ask for a day\'s price either while CoinGecko is skipped', async () => {
+        fetchMock.mockImplementation(silentFetch);
+        const first = service.getCurrentUsdPrices(['ETH']);
+        await vi.advanceTimersByTimeAsync(5_000);
+        await first;
+        repo.findOne.mockResolvedValue(null);
+
+        await expect(service.getUsdPrice('ETH', RECENT)).rejects.toBeInstanceOf(
+          PriceUnavailableError,
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('asks again on the next load after a rate limit, which is an answer', async () => {
+        fetchMock.mockImplementation(async () => new Response('{}', { status: 429 }));
+
+        await service.getCurrentUsdPrices(['ETH']);
+        await service.getCurrentUsdPrices(['ETH']);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it('uses the last known price for a coin the answer leaves out', async () => {
       fetchMock.mockImplementation(async () => new Response('{}', { status: 200 }));
       repo.findOne.mockResolvedValue({ rate: LAST_KNOWN });
