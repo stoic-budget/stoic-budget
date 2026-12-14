@@ -24,6 +24,28 @@ body {
   }
 }
 
+html {
+  // Phones paint a grey box over whatever is tapped; the app draws its own press
+  // (the scale and row highlight in themes/_fluid.scss), and the two fought.
+  -webkit-tap-highlight-color: transparent;
+  // iOS enlarges text when the phone turns sideways.
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  // An app, not a document: pulling past the top no longer reloads the page or drags
+  // the whole screen. Inner scroll areas keep their own bounce.
+  overscroll-behavior-y: none;
+}
+
+// No double-tap zoom on controls, so a tap does not wait to see if a second one follows.
+a,
+button,
+[role='button'],
+[role='tab'],
+label,
+summary {
+  touch-action: manipulation;
+}
+
 h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd {
   margin: 0;
 }

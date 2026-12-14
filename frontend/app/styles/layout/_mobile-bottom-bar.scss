@@ -16,8 +16,11 @@
     // Room for the tabs' focus rings: the bar sits on the viewport edges, and the raised
     // FAB would paint over a neighbour's ring without the gap.
     gap: $seneca-focus-ring-reach;
-    padding: $seneca-focus-ring-reach $seneca-focus-ring-reach
-      calc(env(safe-area-inset-bottom, 0px) + #{$seneca-focus-ring-reach});
+    // Held sideways, the notch takes one side: the tabs keep clear of it.
+    padding: $seneca-focus-ring-reach
+      max(#{$seneca-focus-ring-reach}, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + #{$seneca-focus-ring-reach})
+      max(#{$seneca-focus-ring-reach}, env(safe-area-inset-left, 0px));
     background: $seneca-color-surface;
     border-top: 1px solid $seneca-color-border;
     z-index: 40;

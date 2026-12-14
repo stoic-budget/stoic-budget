@@ -5,10 +5,20 @@
 // shifts when the rail opens.
 $seneca-sidebar-brand-height: 44px;
 
-// What is left of the window under the top strips (offline, demo, past month):
-// pages that fill the window subtract from this, not from 100vh.
+// What is left of the window under the top strips (offline, demo, past month) and the
+// notch: pages that fill the window subtract from this, not from 100vh. dvh, not vh: on
+// a phone 100vh is the height with the address bar hidden, so a page that filled it ran
+// under the bar until the user scrolled.
 :root {
-  --seneca-viewport-height: calc(100vh - var(--seneca-banners-height, 0px));
+  --seneca-viewport-height: calc(
+    100dvh - var(--seneca-banners-height, 0px) - env(safe-area-inset-top, 0px)
+  );
+  // The whole window inside the notch and the home indicator, for pages without the
+  // shell (sign-in, onboarding, offline): the body already pads both away, so 100dvh
+  // alone ran past the bottom.
+  --seneca-window-height: calc(
+    100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
 }
 
 // ── Layout shell ──

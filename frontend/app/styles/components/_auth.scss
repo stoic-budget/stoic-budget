@@ -3,7 +3,7 @@
 /* BEM block: seneca-auth — the sign-in pages' backdrop and hero. */
 
 .seneca-auth-backdrop {
-  min-height: 100vh;
+  min-height: var(--seneca-window-height, 100dvh);
   // Not 100vw: that counts the scrollbar gutter.
   width: 100%;
   position: relative;

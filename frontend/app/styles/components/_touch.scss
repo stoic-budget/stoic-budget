@@ -1,3 +1,5 @@
+@use '../abstracts' as *;
+
 // Controls drawn small for a mouse get a finger-sized target on touch screens
 // without looking any different: only the invisible hit area grows.
 @media (pointer: coarse) {
@@ -21,5 +23,18 @@
 
   .seneca-text-tabs__tab::after {
     inset: -8px -7px;
+  }
+}
+
+// iOS zooms into any field whose text is under 16px and stays zoomed after it. The
+// fields are 13-14px for a mouse; on a touch screen they read at 16px instead, which
+// keeps zoom available to anyone who pinches.
+@media (pointer: coarse) {
+  .MuiInputBase-root,
+  .MuiPickersInputBase-root,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']),
+  textarea,
+  select {
+    font-size: $seneca-font-size-lg !important;
   }
 }

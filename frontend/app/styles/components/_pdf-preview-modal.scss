@@ -4,7 +4,7 @@
 
 .seneca-pdf-preview-modal {
   &__shell {
-    height: calc(100vh - 32px);
+    height: calc(100dvh - 32px);
     width: calc(100vw - 32px);
     max-width: none;
     overflow: hidden;

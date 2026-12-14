@@ -25,6 +25,11 @@
     z-index: 1200;
     overflow: auto;
     background: var(--background);
+    // Fixed to the window, so outside the body's safe-area padding: the page gutter
+    // plus the notch.
+    padding-top: calc(var(--seneca-page-top, #{$seneca-space-4}) + env(safe-area-inset-top, 0px));
+    padding-right: calc(var(--seneca-page-x, #{$seneca-space-4}) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--seneca-page-x, #{$seneca-space-4}) + env(safe-area-inset-left, 0px));
   }
 
   // ---- header -------------------------------------------------------------
@@ -78,7 +83,10 @@
   &__title-edit {
     display: inline-flex;
     padding: 4px;
-    opacity: 0;
+    // Touch screens have no hover, so there it stays in sight.
+    @media (hover: hover) {
+      opacity: 0;
+    }
     transition: opacity 120ms ease;
 
     .seneca-ct__title:hover &,
@@ -553,7 +561,10 @@
     border-radius: $seneca-radius-xs;
     background: none;
     color: inherit;
-    opacity: 0;
+    // Touch screens have no hover, so there it stays in sight.
+    @media (hover: hover) {
+      opacity: 0;
+    }
     cursor: pointer;
     transition: opacity 120ms ease;
 
@@ -573,7 +584,10 @@
 
   // "No total" stays out of sight until the footer cell is pointed at.
   &__footer--unset {
-    opacity: 0;
+    // Touch screens have no hover, so there it stays in sight.
+    @media (hover: hover) {
+      opacity: 0;
+    }
     transition: opacity 120ms ease;
 
     .seneca-grid__tf:hover &,
@@ -1501,7 +1515,10 @@
 
   &__summary-actions {
     display: inline-flex;
-    opacity: 0;
+    // Touch screens have no hover, so there it stays in sight.
+    @media (hover: hover) {
+      opacity: 0;
+    }
     transition: opacity 120ms ease;
 
     .seneca-ct__summary:hover &,

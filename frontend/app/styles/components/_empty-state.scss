@@ -109,7 +109,7 @@
   // under the header, a little above the geometric one (about 45% down).
   &--fill {
     justify-content: center;
-    min-height: calc(100dvh - 180px);
+    min-height: calc(var(--seneca-window-height, 100dvh) - 180px);
     padding-bottom: calc(48px + 10dvh);
   }
 }

@@ -168,6 +168,8 @@ export function ConnectedWalletsCard({
                 '&:last-of-type': { borderBottom: 0, pb: 0 },
                 '& .wallet-actions': { opacity: 0, transition: 'opacity 0.15s' },
                 '&:hover .wallet-actions, &:focus-within .wallet-actions': { opacity: 1 },
+                // Touch screens have no hover, so there the actions stay in sight.
+                '@media (hover: none)': { '& .wallet-actions': { opacity: 1 } },
               }}
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
