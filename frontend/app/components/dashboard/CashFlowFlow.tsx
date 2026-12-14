@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import type React from 'react';
 import { useMemo, useState } from 'react';
@@ -8,8 +9,11 @@ import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanne
 import {
   buildCashFlowSankey,
   cashFlowChartHeight,
+  OTHER_CATEGORY_ID,
+  sankeyCategoryEvents,
 } from '@/app/(main)/reports/components/cash-flow/cash-flow.chart';
 import { SpendFlowSkeleton } from '@/app/(main)/statements/components/analytics/flow/SpendFlowSkeleton';
+import { resolveDocumentsHref } from '@/app/(main)/statements/components/documents-for-rows';
 import { BarChart3 } from '@/app/components/icons';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
@@ -20,6 +24,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { foldSmallest, monthRange, withoutSubcategories } from './cash-flow-flow';
+import { useOverviewHrefMarker } from './overview-month';
 import { CardEmpty } from './ui';
 
 /** The lines drawing in again after a month switch: the first draw's animation, shortened. */
@@ -36,7 +41,8 @@ interface CashFlowFlowProps {
  * income came from and which categories it went to, the smallest of each
  * folded into "Other". Same endpoint and the same default switches as the
  * card's own figures (no transfers, refunds as income); filters,
- * subcategories and comparisons stay in Reports.
+ * subcategories and comparisons stay in Reports. A category opens its
+ * documents as it does there; "Other" opens Reports, which shows what it folds.
  */
 export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.JSX.Element {
   const t = useIntlayer('cashFlowCard');
@@ -95,6 +101,27 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
     [sankey, resolvedTheme, isMobile, categoryName, privacy, switched],
   );
 
+  const router = useRouter();
+  // "Other" leads to a month's page, marked as "View all" is when that month is past.
+  const markHref = useOverviewHrefMarker();
+  // The period of the flow on screen, not the picked month: while the next
+  // month loads, the last one is still the one being clicked.
+  const period = query.data?.period;
+  const events = useMemo(
+    () =>
+      sankeyCategoryEvents(categoryId => {
+        if (!period) return;
+        if (`cat:${categoryId}` === OTHER_CATEGORY_ID) {
+          router.push(markHref(`/reports?tab=cash-flow&from=${period.from}&to=${period.to}`));
+          return;
+        }
+        void resolveDocumentsHref({ categoryId }, period.from, period.to).then(href =>
+          router.push(href),
+        );
+      }),
+    [period, router, markHref],
+  );
+
   if (query.isPending) {
     return <SpendFlowSkeleton />;
   }
@@ -118,6 +145,7 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
     <LazyECharts
       key={redraws}
       option={option}
+      onEvents={events}
       style={{ height: cashFlowChartHeight({ sankey }), width: '100%' }}
       notMerge
     />

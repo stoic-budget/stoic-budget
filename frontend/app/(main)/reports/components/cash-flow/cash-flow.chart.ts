@@ -21,6 +21,17 @@ export const CASH_FLOW_MIN_HEIGHT = 440;
 /** The categories a shortened sankey folds into one node; stone, like no category. */
 export const OTHER_CATEGORY_ID = 'cat:__other__';
 
+/** Sankey events: a click on a category's node, or on the band flowing into it, hands over its id. */
+export function sankeyCategoryEvents(open: (categoryId: string) => void) {
+  return {
+    click: (params: { dataType?: string; name?: string; data?: { target?: string } }) => {
+      const id = params.dataType === 'edge' ? params.data?.target : params.name;
+      const match = /^(?:cat|sub):(.+)$/.exec(id ?? '');
+      if (match) open(match[1]);
+    },
+  };
+}
+
 /** A label-sized gap per node of the busiest column, plus room for the values. */
 export function cashFlowChartHeight(data: Pick<CashFlowMapData, 'sankey'>): number {
   // A node's column is one past the deepest node that feeds it.
