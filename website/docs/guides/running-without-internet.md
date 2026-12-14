@@ -46,6 +46,9 @@ currency and press **Set**. A rate you set covers that day and the days after it
 ## If your firewall drops traffic
 
 On a network that refuses outbound connections, a missing rate or price fails at once. If the firewall
-drops them silently instead, the server waits for each one to time out: pages that need a rate
-nobody has set, or a crypto price, can take 10 to 20 seconds to load, each time. Set the missing rates by
+drops them silently instead, the server waits for the first one to time out (5 seconds for a rate
+source, 5 for CoinGecko), so the first page that needs a rate nobody has set, or a crypto price, can take
+10 to 20 seconds. After that the server leaves that source alone for 10 minutes: pages load at normal
+speed and use the rates you set by hand, the last rate or price it stored (with its date), or say the
+rate is missing. Every 10 minutes it tries once more. To avoid even that wait, set the missing rates by
 hand, or make the firewall reject rather than drop.
