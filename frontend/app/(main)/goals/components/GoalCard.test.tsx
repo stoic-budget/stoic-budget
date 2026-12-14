@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { localToday } from '@/app/lib/local-today';
 import type { Goal } from '../hooks/useGoals';
 import { GoalCard } from './GoalCard';
 
@@ -20,9 +21,16 @@ const goal = (overrides: Partial<Goal> = {}): Goal => ({
   ...overrides,
 });
 
+const labels = {
+  reached: 'Reached',
+  remaining: 'to go',
+  deadline: 'Deadline: {date}',
+  deadlinePassed: 'Deadline passed: {date}',
+};
+
 const show = (overrides?: Partial<Goal>) =>
   render(
-    <GoalCard goal={goal(overrides)} locale="en" labels={{ reached: 'Reached', remaining: 'to go' }} />,
+    <GoalCard goal={goal(overrides)} locale="en" labels={labels} />,
   ).container.textContent;
 
 describe('GoalCard', () => {
@@ -46,11 +54,18 @@ describe('GoalCard', () => {
     expect(screen.getByRole('progressbar', { name: 'Studio camera' })).toBeInTheDocument();
   });
 
-  it('writes the target date as the reader does', () => {
-    show();
+  it('says the date is the deadline, written as the reader does', () => {
+    show({ targetDate: '2099-12-01' });
 
-    expect(screen.getByText('December 1, 2026')).toBeInTheDocument();
-    expect(screen.queryByText('2026-12-01')).toBeNull();
+    expect(screen.getByText('Deadline: December 1, 2099')).toBeInTheDocument();
+  });
+
+  it('says a deadline has passed, unless the goal was reached or the day is today', () => {
+    expect(show({ targetDate: '2020-12-01' })).toContain('Deadline passed: December 1, 2020');
+    expect(show({ targetDate: '2020-12-02', isReached: true })).toContain(
+      'Deadline: December 2, 2020',
+    );
+    expect(show({ targetDate: localToday() })).not.toContain('passed');
   });
 
   it('never rounds an unfinished goal up to 100%', () => {

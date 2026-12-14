@@ -26,6 +26,8 @@ interface CustomDatePickerProps {
   maxDate?: string;
   /** A filter-sized field: "Sep 1, 2024" and a small calendar icon. */
   compact?: boolean;
+  /** A button that empties the field, for a date that may be left out. */
+  clearable?: boolean;
 }
 
 const DATE_VALUE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -62,6 +64,7 @@ export default function CustomDatePicker({
   minDate,
   maxDate,
   compact,
+  clearable,
 }: CustomDatePickerProps) {
   const dateValue = normalizeToDate(value);
   const { preferences } = useUserFormat();
@@ -85,6 +88,7 @@ export default function CustomDatePicker({
         minDate={normalizeToDate(minDate) ?? undefined}
         maxDate={normalizeToDate(maxDate) ?? undefined}
         slotProps={{
+          field: { clearable },
           ...(compact ? { openPickerIcon: { fontSize: 'small' } } : {}),
           textField: {
             fullWidth: true,

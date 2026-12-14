@@ -160,8 +160,8 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
   const toPayload = (form: GoalFormData) => ({
     name: form.name.trim(),
     targetAmount: form.targetAmount,
-    // An empty date field means "no deadline", not an empty string.
-    targetDate: form.targetDate === '' ? undefined : form.targetDate,
+    // An empty date field means "no deadline": null removes one, a missing field would keep it.
+    targetDate: form.targetDate === '' ? null : form.targetDate,
     walletId: form.walletId,
   });
 

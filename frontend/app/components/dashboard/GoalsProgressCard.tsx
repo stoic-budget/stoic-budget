@@ -83,6 +83,8 @@ export function GoalsProgressCard({
               labels={{
                 reached: goalsText.reached.value,
                 remaining: goalsText.remaining.value,
+                deadline: goalsText.deadlineOn.value,
+                deadlinePassed: goalsText.deadlinePassed.value,
               }}
               note={
                 <>

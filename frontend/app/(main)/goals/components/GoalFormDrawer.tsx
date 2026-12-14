@@ -93,6 +93,7 @@ export function GoalFormDrawer({
         size="medium"
         value={form.targetDate}
         onChange={targetDate => onChange({ ...form, targetDate })}
+        clearable
       />
       <GoalAccountField
         value={form.walletId}
