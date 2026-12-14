@@ -4,12 +4,12 @@ import { Effect, type Schema } from 'effect';
 import type { Repository } from 'typeorm';
 import type { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
-import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
+import { UNREACHABLE_FOR_MS, UnreachableHosts } from '../../common/effect/unreachable-hosts';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { rateTtlMs } from './exchange-rate-cache-ttl';
 import { toDateOnly } from './exchange-rate-day';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
-import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
+import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls, publicRateSite } from './public-rate-urls';
 
 /**
  * The outside rate sources: exchangerate-api (with a key) and the public
@@ -18,7 +18,7 @@ import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-ur
 export class ExchangeRateProviders {
   private readonly apiBaseUrl = 'https://v6.exchangerate-api.com/v6';
   /** A host that did not answer is not asked again for a while: pages wait on these lookups. */
-  private readonly unreachable = new UnreachableHosts();
+  private readonly unreachable = new UnreachableHosts(UNREACHABLE_FOR_MS, publicRateSite);
 
   constructor(
     private readonly exchangeRateRepository: Repository<ExchangeRate>,

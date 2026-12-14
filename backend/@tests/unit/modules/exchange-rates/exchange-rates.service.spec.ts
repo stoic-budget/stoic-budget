@@ -304,6 +304,20 @@ describe('ExchangeRatesService', () => {
         expect(requestedUrls()).toHaveLength(1);
       });
 
+      it('skips the mirror for every day once one day of it did not answer', async () => {
+        global.fetch = silentFetch();
+        const first = service.getRateOrNull('USD', 'KZT', '2025-03-10');
+        await vi.advanceTimersByTimeAsync(6_000);
+        await first;
+        expect(requestedUrls()).toEqual([
+          expect.stringContaining('cdn.jsdelivr.net'),
+          expect.stringContaining('2025-03-10.currency-api.pages.dev'),
+        ]);
+
+        await expect(service.getRateOrNull('USD', 'KZT', '2025-03-11')).resolves.toBeNull();
+        expect(requestedUrls()).toHaveLength(2);
+      });
+
       it('counts a refused connection the same as silence', async () => {
         global.fetch = vi.fn(async () => {
           throw new TypeError('fetch failed');

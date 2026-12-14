@@ -21,10 +21,14 @@ export const isNoAnswer = (error: { readonly _tag: string }): boolean =>
 export class UnreachableHosts {
   private readonly until = new Map<string, number>();
 
-  constructor(private readonly forMs = UNREACHABLE_FOR_MS) {}
+  /** `siteOf` folds hosts that stand or fall together (a provider's per-day subdomains) into one. */
+  constructor(
+    private readonly forMs = UNREACHABLE_FOR_MS,
+    private readonly siteOf: (host: string) => string = host => host,
+  ) {}
 
   skips(url: string): boolean {
-    const host = new URL(url).host;
+    const host = this.siteOf(new URL(url).host);
     const until = this.until.get(host);
     if (until === undefined) return false;
     if (until > Date.now()) return true;
@@ -39,6 +43,6 @@ export class UnreachableHosts {
 
   /** Remembers the host: the caller already knows nothing answered. */
   noAnswer(url: string): void {
-    this.until.set(new URL(url).host, Date.now() + this.forMs);
+    this.until.set(this.siteOf(new URL(url).host), Date.now() + this.forMs);
   }
 }
