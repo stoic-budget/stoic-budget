@@ -19,22 +19,23 @@ const row = (walletChainName: string, counterparty: string | null): CryptoTransa
 });
 
 describe('explorerLinks', () => {
-  it('sends each chain to its own explorer', () => {
-    const chains = ['Ethereum', 'Base', 'Arbitrum', 'Optimism', 'Polygon', 'Tron', 'Bitcoin', 'Solana'];
-    const hosts = chains.map(
-      chain => new URL(explorerLinks(row(chain, null))?.transaction ?? '').host,
-    );
+  it.each([
+    ['Ethereum', 'https://etherscan.io/tx/', 'https://etherscan.io/address/'],
+    ['Base', 'https://basescan.org/tx/', 'https://basescan.org/address/'],
+    ['Arbitrum', 'https://arbiscan.io/tx/', 'https://arbiscan.io/address/'],
+    ['Optimism', 'https://optimistic.etherscan.io/tx/', 'https://optimistic.etherscan.io/address/'],
+    ['Polygon', 'https://polygonscan.com/tx/', 'https://polygonscan.com/address/'],
+    ['Tron', 'https://tronscan.org/#/transaction/', 'https://tronscan.org/#/address/'],
+    ['Bitcoin', 'https://mempool.space/tx/', 'https://mempool.space/address/'],
+    ['Solana', 'https://solscan.io/tx/', 'https://solscan.io/account/'],
+  ])('sends %s to its own explorer', (chain, transaction, address) => {
+    // Any supported address: the chain of the row picks the site, not the address.
+    const other = `0x${'a'.repeat(40)}`;
 
-    expect(hosts).toEqual([
-      'etherscan.io',
-      'basescan.org',
-      'arbiscan.io',
-      'optimistic.etherscan.io',
-      'polygonscan.com',
-      'tronscan.org',
-      'mempool.space',
-      'solscan.io',
-    ]);
+    expect(explorerLinks(row(chain, other))).toMatchObject({
+      transaction: `${transaction}0xabc`,
+      counterparty: `${address}${other}`,
+    });
   });
 
   it('keeps the transaction link when the other side is not an address', () => {
