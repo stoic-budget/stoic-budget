@@ -15,6 +15,8 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 const resolveDocumentsHref = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+// The present month, fixed, so September is a past one.
+vi.mock('../use-period-label', () => ({ usePresentPeriod: () => ({ current: '2026-12' }) }));
 vi.mock('@/app/(main)/statements/components/documents-for-rows', () => ({ resolveDocumentsHref }));
 
 vi.mock('@/app/components/ui/lazy-echarts', () => ({
@@ -55,6 +57,7 @@ vi.mock('@/app/i18n', () => ({
 }));
 
 import { CashFlowFlow } from '../CashFlowFlow';
+import { OverviewMonthProvider } from '../overview-month';
 
 /** One month's flow: a payer, the total and one category. */
 const flowOf = (income: number) => ({
@@ -174,5 +177,24 @@ describe('CashFlowFlow', () => {
       '/reports?tab=cash-flow&from=2026-09-01&to=2026-09-30',
     );
     expect(resolveDocumentsHref).not.toHaveBeenCalled();
+  });
+
+  it('marks Other as a past month, the way View all does', async () => {
+    fetchMap.mockResolvedValue(flowOf(900));
+    router.push.mockClear();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <OverviewMonthProvider value="2026-09">
+          <CashFlowFlow month="2026-09" formatAmount={String} />
+        </OverviewMonthProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('flow-chart');
+
+    clicks.current({ dataType: 'node', name: 'cat:__other__' });
+
+    expect(router.push).toHaveBeenCalledWith(
+      '/reports?tab=cash-flow&from=2026-09-01&to=2026-09-30&asOf=2026-09',
+    );
   });
 });

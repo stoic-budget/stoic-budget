@@ -24,6 +24,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { foldSmallest, monthRange, withoutSubcategories } from './cash-flow-flow';
+import { useOverviewHrefMarker } from './overview-month';
 import { CardEmpty } from './ui';
 
 /** The lines drawing in again after a month switch: the first draw's animation, shortened. */
@@ -101,6 +102,8 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
   );
 
   const router = useRouter();
+  // "Other" leads to a month's page, marked as "View all" is when that month is past.
+  const markHref = useOverviewHrefMarker();
   // The period of the flow on screen, not the picked month: while the next
   // month loads, the last one is still the one being clicked.
   const period = query.data?.period;
@@ -109,14 +112,14 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
       sankeyCategoryEvents(categoryId => {
         if (!period) return;
         if (`cat:${categoryId}` === OTHER_CATEGORY_ID) {
-          router.push(`/reports?tab=cash-flow&from=${period.from}&to=${period.to}`);
+          router.push(markHref(`/reports?tab=cash-flow&from=${period.from}&to=${period.to}`));
           return;
         }
         void resolveDocumentsHref({ categoryId }, period.from, period.to).then(href =>
           router.push(href),
         );
       }),
-    [period, router],
+    [period, router, markHref],
   );
 
   if (query.isPending) {
