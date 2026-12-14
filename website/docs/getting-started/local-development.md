@@ -73,9 +73,9 @@ to `API_PROXY_TARGET` (default `http://127.0.0.1:3001`), so the browser talks to
 
 ## Optional: OCR language data
 
-Photos and scanned PDFs are read by OCR, which needs language data. The Docker images ship it.
-On the host, the first scan downloads the languages it needs into `backend/tessdata` (about 3 MB each);
-to have all of them before you go offline:
+Photos and scanned PDFs are read by OCR, which needs language data. The Docker images ship all of it.
+On the host, `backend/tessdata` holds English and Hebrew; the first scan in another language downloads
+it there (about 3 MB each). To have every language before you go offline:
 
 ```bash
 npm --prefix backend run ocr:data
