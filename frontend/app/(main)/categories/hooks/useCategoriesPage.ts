@@ -63,6 +63,9 @@ export function useCategoriesPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.categories(workspaceId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.categoryUsage(workspaceId) }),
+      // A deleted category takes its budgets and leaves the rules aimed at it.
+      queryClient.invalidateQueries({ queryKey: queryKeys.budgets(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.categorizationRules(workspaceId) }),
     ]);
   };
 

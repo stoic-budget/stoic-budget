@@ -103,6 +103,8 @@ export function CategoryFormDialog({ open, category, onClose, onSaved }: Categor
       }
 
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories(workspaceId) });
+      // A budget card shows its category's name: a rename reaches it at once (#1363).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.budgets(workspaceId) });
       if (onSaved) {
         // Name and type are unique in a workspace, so the fresh list gives the new category's id.
         const list = await queryClient.fetchQuery({

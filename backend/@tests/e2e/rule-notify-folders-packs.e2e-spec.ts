@@ -434,9 +434,10 @@ describe('Rule notifications, folders and packs (e2e)', () => {
     await as(owner, request(server()).delete(`/tags/${tag.body.id}`)).expect(
       (res: request.Response) => expect([200, 204]).toContain(res.status),
     );
-    await as(owner, request(server()).delete(`/categories/${category.body.id}`)).expect(
-      (res: request.Response) => expect([200, 204]).toContain(res.status),
-    );
+    // Deleting a category through the API now releases its rules (#1363); a rule
+    // saved before that still points at the gone category, so remove it the way
+    // such data looks: the row gone, the rule untouched.
+    await dataSource.query('DELETE FROM categories WHERE id = $1', [category.body.id]);
 
     const pack = (
       await as(owner, request(server()).post('/categorization-rule-packs/export'))
