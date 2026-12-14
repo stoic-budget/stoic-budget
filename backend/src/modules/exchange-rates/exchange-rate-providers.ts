@@ -168,7 +168,7 @@ export class ExchangeRateProviders {
     const host = new URL(url).host;
     if (this.unreachable.skips(url)) return Promise.resolve(null);
     return this.effects.run(
-      getJson(url, schema, { timeout: '3 seconds' }).pipe(
+      getJson(url, schema, { timeout: '5 seconds' }).pipe(
         Effect.catch(error =>
           Effect.sync(() => {
             this.unreachable.failed(url, error);

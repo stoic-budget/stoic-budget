@@ -353,6 +353,24 @@ describe('CryptoPriceService', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
       });
 
+      it('leaves CoinGecko alone after a day\'s price got no answer at all', async () => {
+        fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+        repo.findOne.mockResolvedValue(null);
+
+        const pending = expect(service.getUsdPrice('ETH', RECENT)).rejects.toBeInstanceOf(
+          PriceUnavailableError,
+        );
+        await vi.runAllTimersAsync();
+        await pending;
+        const asked = fetchMock.mock.calls.length;
+
+        repo.findOne.mockResolvedValue({ rate: LAST_KNOWN });
+        await expect(service.getCurrentUsdPrices(['ETH'])).resolves.toEqual({
+          ETH: Number(LAST_KNOWN),
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(asked);
+      });
+
       it('asks again on the next load after a rate limit, which is an answer', async () => {
         fetchMock.mockImplementation(async () => new Response('{}', { status: 429 }));
 

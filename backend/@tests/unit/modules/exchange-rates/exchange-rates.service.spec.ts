@@ -221,7 +221,7 @@ describe('ExchangeRatesService', () => {
       ]);
     });
 
-    it('gives up on a provider that does not answer within three seconds', async () => {
+    it('gives up on a provider that does not answer within five seconds', async () => {
       repo.findOne.mockResolvedValue(null);
       global.fetch = vi.fn(
         (_url: unknown, init?: RequestInit) =>
@@ -233,8 +233,8 @@ describe('ExchangeRatesService', () => {
 
       try {
         const pending = service.getRateOrNull('USD', 'KZT');
-        await vi.advanceTimersByTimeAsync(3_000);
-        await vi.advanceTimersByTimeAsync(3_000);
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         await expect(pending).resolves.toBeNull();
       } finally {
         vi.useRealTimers();
@@ -259,7 +259,7 @@ describe('ExchangeRatesService', () => {
 
       const lookUp = async (from = 'USD') => {
         const pending = service.getRateOrNull(from, 'KZT');
-        await vi.advanceTimersByTimeAsync(6_000);
+        await vi.advanceTimersByTimeAsync(10_000);
         return pending;
       };
 
@@ -307,7 +307,7 @@ describe('ExchangeRatesService', () => {
       it('skips the mirror for every day once one day of it did not answer', async () => {
         global.fetch = silentFetch();
         const first = service.getRateOrNull('USD', 'KZT', '2025-03-10');
-        await vi.advanceTimersByTimeAsync(6_000);
+        await vi.advanceTimersByTimeAsync(10_000);
         await first;
         expect(requestedUrls()).toEqual([
           expect.stringContaining('cdn.jsdelivr.net'),
