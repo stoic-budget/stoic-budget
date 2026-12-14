@@ -136,7 +136,7 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 - **Self-hosted** — Docker Compose in one command, encrypted scheduled backups, file storage with folders and S3 / WebDAV sync.
 - **Secure accounts** — two-factor authentication, per-device sessions, private transactions.
 - **Connect your tools** — API keys, webhooks, an MCP server for AI agents and a Telegram bot for reports, quick expenses and receipt photos.
-- **Comfortable to use** — 35 languages, light and dark themes, a privacy mode that hides amounts on screen, a command palette with keyboard shortcuts, and an installable app that saves new expenses and receipt photos while you are offline.
+- **Comfortable to use** — 35 languages, light and dark themes, a privacy mode that hides amounts on screen, a command palette with keyboard shortcuts, and an installable app that, if the connection drops while you use it, keeps new expenses and receipt photos until you are back online.
 
 ---
 
@@ -148,16 +148,16 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 | Self-hosted, free | ✅ | ✅ | ✅ | ✅ | ❌ subscription |
 | Reads PDF bank statements | ✅ no AI needed | ❌ | ❌ | ⚠️ with an AI model | ❌ |
 | Imports OFX, QIF and CAMT files | ✅ all three | ✅ all three | ⚠️ CAMT only | ⚠️ QIF only | ⚠️ no CAMT |
-| Automatic bank sync | ✅ your provider account | ✅ your provider account | ✅ your provider account | ✅ | ✅ built in |
-| Envelope budgeting | ⚠️ category limits with rollover | ✅ | ✅ | ⚠️ category limits with rollover | ✅ |
+| Automatic bank sync | ✅ your provider account | ✅ your provider account | ✅ your provider account | ✅ your provider account | ✅ built in |
+| Envelope budgeting | ⚠️ category limits with rollover | ✅ | ⚠️ not zero-based | ✅ | ✅ |
 | Several currencies | ✅ | ❌ | ✅ | ✅ | ❌ one per plan |
 | Shared use, separate logins | ✅ | ⚠️ needs OpenID | ❌ | ✅ | ✅ |
 | Receipts | ✅ read from a photo | ⚠️ community tool | ⚠️ attach files | ⚠️ attach files | ⚠️ attach photos |
 | Investment holdings | ✅ | ⚠️ balances only | ❌ | ✅ | ⚠️ balances only |
-| Crypto wallet sync | ✅ | ⚠️ community tool | ⚠️ community tool | ✅ | — |
+| Crypto wallet sync | ✅ | ⚠️ community tool | — | ✅ | — |
 | Invoicing | ✅ | — | ❌ | — | — |
 | Native mobile app | ❌ installable web app | ⚠️ in testing | ⚠️ community apps | ⚠️ companion app | ✅ |
-| Works offline | ⚠️ new expenses and receipts only | ✅ | — | ⚠️ mobile app | ⚠️ limited |
+| Works offline | ⚠️ new expenses and receipts only | ✅ | ⚠️ community apps | ⚠️ mobile app | ⚠️ limited |
 
 ✅ yes · ⚠️ partial or with a condition · ❌ no · — not mentioned in the product's documentation
 
