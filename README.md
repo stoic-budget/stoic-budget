@@ -134,6 +134,7 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 ### Your server, your rules
 
 - **Self-hosted** — Docker Compose in one command, encrypted scheduled backups, file storage with folders and S3 / WebDAV sync.
+- **Runs without internet** — the server needs no route out: OCR data ships in the Docker images, and only exchange rates, prices, bank sync and the other outside services need a connection ([Running without internet](https://stoic-budget.github.io/stoic-budget/docs/guides/running-without-internet)).
 - **Secure accounts** — two-factor authentication, per-device sessions, private transactions.
 - **Connect your tools** — API keys, webhooks, an MCP server for AI agents and a Telegram bot for reports, quick expenses and receipt photos.
 - **Comfortable to use** — 35 languages, light and dark themes, a privacy mode that hides amounts on screen, a command palette with keyboard shortcuts, and an installable app that, if the connection drops while you use it, keeps new expenses and receipt photos until you are back online.
@@ -157,7 +158,7 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 | Crypto wallet sync | ✅ | ⚠️ community tool | — | ✅ | — |
 | Invoicing | ✅ | — | ❌ | — | — |
 | Native mobile app | ❌ installable web app | ⚠️ in testing | ⚠️ community apps | ⚠️ companion app | ✅ |
-| Works offline | ⚠️ new expenses and receipts only | ✅ | ⚠️ community apps | ⚠️ mobile app | ⚠️ limited |
+| Works on a device with no connection to the server | ⚠️ new expenses and receipts only | ✅ | ⚠️ community apps | ⚠️ mobile app | ⚠️ limited |
 
 ✅ yes · ⚠️ partial or with a condition · ❌ no · — not mentioned in the product's documentation
 
