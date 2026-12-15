@@ -11,6 +11,9 @@ import { CategoryTable } from './CategoryTable';
 import { cashFlowChartHeight } from './cash-flow.chart';
 import type { CashFlowMapData } from './useCashFlowMap';
 
+/** The lines drawing in again after the period changes: the first draw's animation, shortened. */
+const SWITCH_ANIMATION = { animationDuration: 400, animationEasing: 'cubicOut' } as const;
+
 type Props = {
   data: CashFlowMapData;
   option: Record<string, unknown> | null;
@@ -40,6 +43,15 @@ export function CashFlowCards({
   formatWhole,
 }: Props): React.JSX.Element {
   const [view, setView] = useState<'map' | 'table'>('map');
+  // ECharts plays a sankey's line reveal only on a chart's first draw, so each new period's
+  // data is drawn on a remounted chart (keyed by `redraws`), as on the dashboard. Keyed to the
+  // data object: the placeholder kept on screen while the next period loads is the same one.
+  const [drawnData, setDrawnData] = useState(data);
+  const [redraws, setRedraws] = useState(0);
+  if (data !== drawnData) {
+    setRedraws(redraws + 1);
+    setDrawnData(data);
+  }
   // No rate, no figure: a chart drawn without the unrated rows would read as the whole.
   const unrated = data.missing.length > 0;
   const empty = (
@@ -66,7 +78,8 @@ export function CashFlowCards({
     if (data.sankey.links.length === 0 || !option) return empty;
     return (
       <LazyECharts
-        option={option}
+        key={redraws}
+        option={redraws > 0 ? { ...option, ...SWITCH_ANIMATION } : option}
         style={{ height: cashFlowChartHeight(data), width: '100%' }}
         notMerge
         onEvents={sankeyEvents}
