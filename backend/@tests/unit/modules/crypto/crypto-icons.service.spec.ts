@@ -115,6 +115,36 @@ describe('CryptoIconsService', () => {
     expect(store.size).toBe(0);
   });
 
+  it('leaves CoinGecko alone for a while after it did not answer, then asks again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const fetchMock = vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      });
+      const { service } = build(fetchMock as Mock);
+
+      expect((await service.fetchIcon('BTC')).status).toBe('unavailable');
+      const asked = fetchMock.mock.calls.length;
+      expect((await service.fetchIcon('ETH')).status).toBe('unavailable');
+      expect(fetchMock).toHaveBeenCalledTimes(asked);
+
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await service.fetchIcon('ETH');
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks again after a rate limit, which is an answer', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 429 }));
+    const { service } = build(fetchMock as Mock);
+
+    await service.fetchIcon('BTC');
+    await service.fetchIcon('ETH');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('turns away anything that is not a ticker before any request', async () => {
     const fetchMock = vi.fn();
     const { service } = build(fetchMock as Mock);

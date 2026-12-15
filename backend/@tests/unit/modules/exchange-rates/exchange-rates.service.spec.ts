@@ -242,6 +242,105 @@ describe('ExchangeRatesService', () => {
       expect(requestedUrls()).toHaveLength(2);
     });
 
+    describe('a host that did not answer', () => {
+      const silentFetch = () =>
+        vi.fn(
+          (_url: unknown, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) =>
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+            ),
+        ) as any;
+
+      beforeEach(() => {
+        repo.findOne.mockResolvedValue(null);
+        vi.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      });
+      afterEach(() => vi.useRealTimers());
+
+      const lookUp = async (from = 'USD') => {
+        const pending = service.getRateOrNull(from, 'KZT');
+        await vi.advanceTimersByTimeAsync(10_000);
+        return pending;
+      };
+
+      it('is not asked again on the next lookup, for any pair', async () => {
+        global.fetch = silentFetch();
+
+        await expect(lookUp()).resolves.toBeNull();
+        expect(requestedUrls()).toHaveLength(2);
+
+        await expect(service.getRateOrNull('USD', 'KZT')).resolves.toBeNull();
+        await expect(service.getRateOrNull('EUR', 'KZT')).resolves.toBeNull();
+        expect(requestedUrls()).toHaveLength(2);
+      });
+
+      it('still lends the last stored rate while the hosts are skipped', async () => {
+        global.fetch = silentFetch();
+        await lookUp();
+        repo.findOne
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ rate: '505', rateDate: '2026-03-17' });
+
+        await expect(service.getRateQuote('USD', 'KZT')).resolves.toEqual(
+          expect.objectContaining({ rate: 505, stale: true }),
+        );
+        expect(requestedUrls()).toHaveLength(2);
+      });
+
+      it('is asked again ten minutes later, and its rate is used', async () => {
+        global.fetch = silentFetch();
+        await lookUp();
+        global.fetch = vi.fn(async () =>
+          jsonResponse({ date: '2026-04-29', usd: { kzt: 512.34 } }),
+        ) as any;
+
+        await vi.advanceTimersByTimeAsync(9 * 60_000);
+        await expect(service.getRateOrNull('USD', 'KZT')).resolves.toBeNull();
+        expect(requestedUrls()).toHaveLength(0);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        await expect(service.getRateOrNull('USD', 'KZT')).resolves.toBe(512.34);
+        expect(requestedUrls()).toHaveLength(1);
+      });
+
+      it('skips the mirror for every day once one day of it did not answer', async () => {
+        global.fetch = silentFetch();
+        const first = service.getRateOrNull('USD', 'KZT', '2025-03-10');
+        await vi.advanceTimersByTimeAsync(10_000);
+        await first;
+        expect(requestedUrls()).toEqual([
+          expect.stringContaining('cdn.jsdelivr.net'),
+          expect.stringContaining('2025-03-10.currency-api.pages.dev'),
+        ]);
+
+        await expect(service.getRateOrNull('USD', 'KZT', '2025-03-11')).resolves.toBeNull();
+        expect(requestedUrls()).toHaveLength(2);
+      });
+
+      it('counts a refused connection the same as silence', async () => {
+        global.fetch = vi.fn(async () => {
+          throw new TypeError('fetch failed');
+        }) as any;
+
+        await lookUp();
+        const asked = requestedUrls().length;
+        await service.getRateOrNull('USD', 'KZT');
+        expect(requestedUrls()).toHaveLength(asked);
+      });
+
+      it('does not include a host that answered 404 or 503: it is asked every time', async () => {
+        global.fetch = vi.fn(async (url: unknown) =>
+          statusResponse(String(url).includes('jsdelivr') ? 503 : 404),
+        ) as any;
+
+        await lookUp();
+        const asked = requestedUrls().length;
+        await lookUp();
+        expect(requestedUrls()).toHaveLength(asked * 2);
+      });
+    });
+
     it('uses specific date when provided', async () => {
       repo.findOne.mockResolvedValue({ rate: '3.60' });
       const date = new Date('2025-06-15');

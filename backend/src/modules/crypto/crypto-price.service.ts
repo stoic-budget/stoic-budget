@@ -5,15 +5,18 @@ import { HttpClientResponse } from 'effect/http';
 import type { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getWith } from '../../common/effect/http-json';
+import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { COINGECKO_IDS } from './crypto.constants';
-import { ATTEMPT_TIMEOUT_MS, requestWithRetry } from './retry.util';
+import { requestWithRetry } from './retry.util';
 
 const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
 const PRICE_SOURCE = 'coingecko';
 const DAY_MS = 86_400_000;
 /** How long a "no price for that day" answer stands: about one sync cycle. */
 const NO_PRICE_TTL_MS = 6 * 60 * 60 * 1000;
+/** `simple/price` is asked while a page loads, so it gets less time than a sync's calls. */
+const PAGE_PRICE_TIMEOUT_MS = 5_000;
 
 /**
  * How far back the free tier serves history (#692). An older date or window is
@@ -71,6 +74,9 @@ export class CryptoPriceService {
    * may be priced at the next sync, so the transfer is asked about again then.
    */
   private readonly noPriceUntil = new Map<string, number>();
+
+  /** CoinGecko after a silent attempt: pages fall back to the last known prices for a while. */
+  private readonly unreachable = new UnreachableHosts();
 
   constructor(
     @InjectRepository(ExchangeRate)
@@ -201,10 +207,11 @@ export class CryptoPriceService {
    */
   private fetchSimplePrice(url: string): Promise<typeof SimplePriceAnswer.Type | null> {
     const logger = this.logger;
+    if (this.unreachable.skips(url)) return Promise.resolve(null);
     return this.effects.run(
       getWith(
         url,
-        { timeout: ATTEMPT_TIMEOUT_MS, headers: { accept: 'application/json' } },
+        { timeout: PAGE_PRICE_TIMEOUT_MS, headers: { accept: 'application/json' } },
         response =>
           response.status >= 200 && response.status < 300
             ? HttpClientResponse.schemaBodyJson(SimplePriceAnswer)(response)
@@ -215,6 +222,7 @@ export class CryptoPriceService {
       ).pipe(
         Effect.catch(error =>
           Effect.sync(() => {
+            this.unreachable.failed(url, error);
             logger.warn(`CoinGecko simple/price failed: ${describeHttpFailure(error)}`);
             return null;
           }),
@@ -288,6 +296,11 @@ export class CryptoPriceService {
    * A 401 or 403 is a refusal to answer, not an answer, so it throws too (#692).
    */
   private request(url: string, description: string): Promise<Response | null> {
+    if (this.unreachable.skips(url)) {
+      return Promise.reject(
+        new PriceUnavailableError(`CoinGecko ${description} skipped: it did not answer lately`),
+      );
+    }
     return Effect.runPromise(
       requestWithRetry(url, {}, (status, wait) =>
         this.logger.warn(
@@ -307,13 +320,15 @@ export class CryptoPriceService {
                   this.logger.warn(`CoinGecko ${description} returned ${error.status}`);
                   return null;
                 }),
-          ProviderUnavailable: error =>
-            Effect.fail(
+          ProviderUnavailable: error => {
+            if (error.status === undefined) this.unreachable.noAnswer(url);
+            return Effect.fail(
               new PriceUnavailableError(
                 `CoinGecko ${description} unavailable after ${error.attempts} attempt(s)` +
                   `${error.status === undefined ? '' : ` (HTTP ${error.status})`}`,
               ),
-            ),
+            );
+          },
         }),
       ),
     );
