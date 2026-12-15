@@ -183,7 +183,10 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
           value={plan.forecast.month ? formatGoalMonth(plan.forecast.month, locale) : '—'}
           hint={
             !plan.forecast.month
-              ? t.planNoHistory.value
+              ? // With months behind it the pace column already says nothing came in.
+                plan.pace.monthsObserved === 0
+                ? t.planNoHistory.value
+                : undefined
               : plan.forecast.monthsLate
                 ? t.planLate.value.replace('{{count}}', String(plan.forecast.monthsLate))
                 : undefined

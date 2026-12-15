@@ -121,6 +121,11 @@ describe('monthsToSave', () => {
     expect(monthsToSave(900, 0)).toBeNull();
   });
 
+  it('forgives cents, not a share of a large amount', () => {
+    expect(monthsToSave(90001, 10000)).toBe(9);
+    expect(monthsToSave(90002, 10000)).toBe(10);
+  });
+
   it('does not add a month for the cents a monthly amount was rounded by', () => {
     for (const [target, months] of [[1000, 12], [2000, 7], [550, 24]]) {
       const monthly = Math.round((target / months) * 100) / 100;

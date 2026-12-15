@@ -139,6 +139,7 @@ describe('GoalPlanCard', () => {
 
     expect(screen.getByText('No contributions in the last complete months')).toBeInTheDocument();
     expect(screen.getByText('$0.00')).toBeInTheDocument();
+    expect(screen.queryByText('Not enough history to judge the pace yet')).toBeNull();
   });
 });
 

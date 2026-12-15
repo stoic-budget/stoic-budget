@@ -11,14 +11,17 @@ export type GoalPaceProblem = (typeof GOAL_PACE_PROBLEMS)[number];
  */
 export type GoalPaceVerdict = GoalPaceProblem | 'fine' | 'restarted' | 'unknown';
 
-/** Cents lost to rounding the monthly amount do not add a month: under 1% of one payment is not one more. */
-const ROUNDING_SHARE = 0.01;
+/**
+ * What rounding the monthly amount can leave over is not one more month: up to
+ * 1% of a payment, and never more than one unit of the currency.
+ */
+const roundingLeftover = (perMonth: number): number => Math.min(perMonth * 0.01, 1);
 
 /** How many months of `perMonth` cover what is left; null when nothing is put aside. */
 export function monthsToSave(remaining: number, perMonth: number): number | null {
   if (remaining === 0) return 0;
   if (perMonth <= 0) return null;
-  return Math.max(Math.ceil(remaining / perMonth - ROUNDING_SHARE), 1);
+  return Math.max(Math.ceil((remaining - roundingLeftover(perMonth)) / perMonth), 1);
 }
 
 /** An arrival this many months late is "more than 100 years" away, not a date. */
