@@ -95,7 +95,7 @@ describe('WebhooksDrawer', () => {
       },
     ];
     render(<WebhooksDrawer isOpen onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Outbound' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Outbound' }));
 
     expect(screen.getByText('Invoice Paid')).toBeInTheDocument();
     expect(screen.getByText('Budget Exceeded')).toBeInTheDocument();

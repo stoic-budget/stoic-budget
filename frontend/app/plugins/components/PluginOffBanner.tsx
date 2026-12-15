@@ -2,7 +2,6 @@
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import { alpha } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useIntlayer } from '@/app/i18n';
@@ -28,17 +27,26 @@ export function PluginOffBanner({
   return (
     <Box
       role="status"
-      sx={theme => ({
+      sx={{
         display: 'flex',
         alignItems: 'center',
         gap: 1.5,
-        p: 1.5,
+        p: '12px 12px 12px 16px',
         borderRadius: tokens.radius.md,
-        border: `1px solid ${alpha(theme.palette.warning.main, 0.4)}`,
-        bgcolor: alpha(theme.palette.warning.main, 0.08),
-      })}
+        background: 'var(--surface-soft)',
+      }}
     >
-      <Typography sx={{ flex: 1, fontSize: 13, color: 'text.primary' }}>
+      <Box
+        aria-hidden
+        sx={{
+          flexShrink: 0,
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: 'var(--attention)',
+        }}
+      />
+      <Typography sx={{ flex: 1, fontSize: 13, color: 'var(--foreground)' }}>
         {message} {canToggle ? null : t.askAdmin}
       </Typography>
       {canToggle ? (
