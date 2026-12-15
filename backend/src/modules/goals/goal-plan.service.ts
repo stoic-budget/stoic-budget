@@ -7,7 +7,7 @@ import {
   flowsSql,
   incomeSideSql,
 } from '../../common/utils/counted-transactions.util';
-import { minorPerMajor, roundToScale } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type GoalPlanStatus,
@@ -43,6 +43,7 @@ import {
   convertWith,
   normalizeCurrency,
   ratesMissing,
+  smallestPayment,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -135,7 +136,8 @@ export class GoalPlanService {
     // pace; zero observed months reports no pace at all rather than a fake one.
     // A followed account has its own history, which starts with the account.
     const since = progress.get(goal.id)?.since ?? goal.createdAt;
-    const monthsObserved = Math.min(HISTORY_MONTHS, monthsSinceStart(since, now, payPeriod));
+    const monthsSaved = monthsSinceStart(since, now, payPeriod);
+    const monthsObserved = Math.min(HISTORY_MONTHS, monthsSaved);
     const moved = await this.progressService.movedBetween(
       workspaceId,
       [goal],
@@ -148,7 +150,8 @@ export class GoalPlanService {
 
     const monthsNeeded = monthsToSave(remaining, perMonth, {
       target: declared,
-      unit: fromGoal(1 / minorPerMajor(goalCurrency)),
+      unit: fromGoal(smallestPayment(goalCurrency)),
+      months: monthsSaved + 1,
     });
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.

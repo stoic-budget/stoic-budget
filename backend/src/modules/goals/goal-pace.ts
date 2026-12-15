@@ -12,8 +12,10 @@ export type GoalPaceProblem = (typeof GOAL_PACE_PROBLEMS)[number];
 export interface PaymentRounding {
   /** The whole sum the goal is for. */
   target: number;
-  /** The smallest unit of the goal's own currency. */
+  /** The smallest amount paid in the goal's own currency (a yen, a cent). */
   unit: number;
+  /** Months the goal has been saved for, this one included. */
+  months: number;
 }
 
 /**
@@ -24,12 +26,14 @@ export interface PaymentRounding {
 export function monthsToSave(
   remaining: number,
   perMonth: number,
-  { target, unit }: PaymentRounding,
+  { target, unit, months }: PaymentRounding,
 ): number | null {
   if (remaining === 0) return 0;
   if (perMonth <= 0) return null;
+  // Payments made and to come: a goal mostly filled by one large sum has had few of them.
+  const payments = Math.min(target / perMonth, months + remaining / perMonth);
   // The pace itself is rounded to a hundredth, whatever the currency.
-  const short = (target / perMonth) * (unit / 2 + 0.005);
+  const short = payments * (unit / 2 + 0.005);
   return Math.max(Math.ceil((remaining - Math.min(short, perMonth / 2)) / perMonth), 1);
 }
 

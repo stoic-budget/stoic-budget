@@ -91,12 +91,13 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
 
   // "On track" and "Tight" only say the money could be found. Whether it is being put aside is
   // the verdict's to say; while there is none, no word at all rather than one that may mislead.
+  // The same for a young goal whose partial first month still makes the forecast below late.
   const badge =
     plan.status !== 'on_track' && plan.status !== 'tight'
       ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
       : plan.verdict === 'behind' || plan.verdict === 'stalled'
         ? { label: t.statusBehind.value, tone: 'var(--attention)' }
-        : plan.verdict === 'fine'
+        : plan.verdict === 'fine' && !plan.forecast.monthsLate
           ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
           : null;
 

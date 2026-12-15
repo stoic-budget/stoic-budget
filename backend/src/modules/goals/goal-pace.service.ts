@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { flowsSql, incomeSideSql } from '../../common/utils/counted-transactions.util';
-import { minorPerMajor } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import { type PayPeriodContext, periodOf } from '../../contracts';
 import { Goal } from '../../entities';
@@ -17,12 +16,13 @@ import {
   periodBefore,
   periodRangeAt,
 } from '../pay-period/pay-period-dates';
-import { toNumber } from './goal-money.util';
+import { smallestPayment, toNumber } from './goal-money.util';
 import {
   type GoalPaceEvidence,
   type GoalPaceVerdict,
   type GoalPlan,
   goalPaceVerdict,
+  type PaymentRounding,
 } from './goal-pace';
 import { GoalPlanService, HISTORY_MONTHS, monthsSinceStart } from './goal-plan.service';
 import { GoalProgressService } from './goal-progress.service';
@@ -59,10 +59,8 @@ export class GoalPaceService {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const target = plan.target.declared ?? 0;
     const rate = target / (toNumber(goal.targetAmount) || 1);
-    const evidence = {
-      ...(await this.evidence(goal, now, payPeriod)),
-      rounding: { target, unit: rate / minorPerMajor(goal.currency) },
-    };
+    const payment = { target, unit: rate * smallestPayment(goal.currency) };
+    const evidence = await this.evidence(goal, now, payment, payPeriod);
     return {
       plan,
       verdict: goalPaceVerdict(plan, evidence, HISTORY_MONTHS),
@@ -73,8 +71,9 @@ export class GoalPaceService {
   private async evidence(
     goal: Goal,
     now: Date,
+    payment: Pick<PaymentRounding, 'target' | 'unit'>,
     payPeriod?: PayPeriodContext,
-  ): Promise<Omit<GoalPaceEvidence, 'rounding'>> {
+  ): Promise<GoalPaceEvidence> {
     const { workspaceId } = goal;
     const thisMonth = dayKey(periodBefore(payPeriod, now, 0).start);
     const lastMonth = periodBefore(payPeriod, now, 1);
@@ -101,6 +100,7 @@ export class GoalPaceService {
       fullMonths: Math.min(HISTORY_MONTHS, months - (startedMidMonth ? 1 : 0)),
       movedThisMonth: movedNow.has(goal.id) ? (movedNow.get(goal.id) ?? null) : 0,
       hasRecentData: movedLast.has(goal.id) || days.some(row => period(row.day) === lastMonth.key),
+      rounding: { ...payment, months: months + 1 },
     };
   }
 

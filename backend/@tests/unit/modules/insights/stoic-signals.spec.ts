@@ -586,6 +586,8 @@ describe('Stoic signals — goals and commitments', () => {
     for (const verdict of ['stalled', 'restarted', 'unknown'] as const) {
       expect(keys({ goals: [goal({ verdict })] })).not.toContain('stoic.praise_goal_on_track');
     }
+    // On schedule by its whole months, while its plan card still shows it late.
+    expect(keys({ goals: [goal({ monthsLate: 6 })] })).not.toContain('stoic.praise_goal_on_track');
   });
 
   it('asks for a date only when nothing goes into an undated goal', () => {

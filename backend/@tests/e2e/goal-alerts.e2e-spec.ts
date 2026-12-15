@@ -37,11 +37,18 @@ describe('Goal alerts (e2e)', () => {
     targetDate?: string;
     /** Put aside on the 5th of February, March and April. */
     monthly?: number;
+    currency?: string;
   }
 
-  async function makeGoal({ name, target = 1200, targetDate = '2026-10-31', monthly = 100 }: GoalInput) {
+  async function makeGoal({
+    name,
+    target = 1200,
+    targetDate = '2026-10-31',
+    monthly = 100,
+    currency = 'USD',
+  }: GoalInput) {
     const created = await as(request(server()).post('/goals'))
-      .send({ name, targetAmount: target, currency: 'USD', targetDate })
+      .send({ name, targetAmount: target, currency, targetDate })
       .expect(201);
     const id = created.body.id as string;
     await dataSource.query(`UPDATE goals SET created_at = '2025-01-01' WHERE id = $1`, [id]);
@@ -128,6 +135,17 @@ describe('Goal alerts (e2e)', () => {
     await makeGoal({ name: 'Exact saver', target: 1000, targetDate: '2027-01-31', monthly: 83.33 });
 
     expect(await check(DAY_1)).toBeNull();
+  });
+
+  it('says nothing to an exact saver in a currency without cents', async () => {
+    await dataSource.query(`UPDATE workspaces SET currency = 'JPY' WHERE id = $1`, [account.workspaceId]);
+    // 1 000 000 over twelve months is 83 333 a month, four yen short in all.
+    const goal = { target: 1_000_000, targetDate: '2027-01-31', currency: 'JPY' };
+    await makeGoal({ ...goal, name: 'Exact saver', monthly: 83_333 });
+    expect(await check(DAY_1)).toBeNull();
+
+    const late = await makeGoal({ ...goal, name: 'Late', monthly: 70_000 });
+    expect(await check(DAY_1)).toBe(late);
   });
 
   it('calls a goal impossible only when every month has income', async () => {
@@ -334,6 +352,57 @@ describe('Goal alerts (e2e)', () => {
     expect(await check(daysLater(8))).toBe(id);
     expect((await sent()).map(n => n.type)).toEqual(['goal.not_feasible']);
   });
+
+  it('tells again when the goal is back to what the lost message replaced', async () => {
+    const id = await makeGoal({ name: 'House', target: 60000 });
+    for (const month of ['03', '04']) await income(`2026-${month}-01`, 3000);
+    expect(await check(DAY_1)).toBe(id);
+    const extra = await income('2026-02-01', 3000);
+    const failing = vi
+      .spyOn(app.get(NotificationsService), 'create')
+      .mockRejectedValue(new Error('database is away'));
+    await expect(check(daysLater(7))).rejects.toThrow('database is away');
+    failing.mockRestore();
+    await dataSource.getRepository(Transaction).delete(extra.id);
+
+    expect(await check(daysLater(8))).toBe(id);
+    expect((await sent()).map(n => n.type)).toEqual(['goal.behind']);
+  });
+
+  it.each(['the goal was edited meanwhile', 'the old message could not be removed'])(
+    'leaves no old message behind when %s and the goal then recovers',
+    async reason => {
+      const id = await makeGoal({ name: 'House', target: 60000 });
+      for (const month of ['03', '04']) await income(`2026-${month}-01`, 3000);
+      expect(await check(DAY_1)).toBe(id);
+      await income('2026-02-01', 3000);
+
+      if (reason.startsWith('the goal')) {
+        // A new cover changes the goal without changing its terms, so nothing else takes the message back.
+        const pace = app.get(GoalPaceService);
+        const assess = pace.assess.bind(pace);
+        const slow = vi.spyOn(pace, 'assess').mockImplementation(async (...args) => {
+          const assessment = await assess(...args);
+          await dataSource.query('UPDATE goals SET updated_at = now() WHERE id = $1', [id]);
+          return assessment;
+        });
+        expect(await check(daysLater(7))).toBeNull();
+        slow.mockRestore();
+      } else {
+        const failing = vi
+          .spyOn(app.get(NotificationsService), 'removeForWorkspace')
+          .mockRejectedValue(new Error('database is away'));
+        await expect(check(daysLater(7))).rejects.toThrow('database is away');
+        failing.mockRestore();
+        expect(await sent()).toHaveLength(1);
+      }
+      // 400 left at 100 a month, with six months to go.
+      await contribute(id, 59_300, '2026-05-17');
+      await check(daysLater(8));
+
+      expect(await sent()).toEqual([]);
+    },
+  );
 
   it.each(['deleted', 'edited'])('says nothing about a goal %s after it was assessed', async change => {
     const id = await makeGoal({ name: 'Kayak' });

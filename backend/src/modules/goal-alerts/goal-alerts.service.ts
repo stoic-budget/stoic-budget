@@ -176,12 +176,16 @@ export class GoalAlertsService {
       await this.alertRepository.delete(mine);
       return;
     }
-    // The message before it may be gone already: it is not counted as said either.
-    await this.alertRepository.update(mine, {
-      problem: null,
-      forecastMonth: null,
-      sentAt: alert.sentAt,
-    });
+    const { problem, forecastMonth, sentAt } = alert;
+    try {
+      // Sending may have taken the message before it away already: let neither stand.
+      await this.removeNotifications(goal.workspaceId, goal.id);
+      await this.alertRepository.update(mine, { problem: null, forecastMonth: null, sentAt });
+    } catch (error) {
+      // It may still be there: remembered, so that it is taken back once the goal recovers.
+      await this.alertRepository.update(mine, { problem, forecastMonth, sentAt });
+      throw error;
+    }
   }
 
   private async isAsAssessed({ id, workspaceId, updatedAt }: Goal): Promise<boolean> {

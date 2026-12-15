@@ -85,6 +85,21 @@ describe('GoalPlanCard', () => {
     }
   });
 
+  it('does not say "On track" over a forecast that is late', () => {
+    const late = plan({
+      status: 'on_track',
+      verdict: 'fine',
+      gap: -100,
+      pace: { perMonth: 65, monthsObserved: 2 },
+      forecast: { month: '2027-12', monthsLate: 6 },
+    });
+    render(<GoalPlanCard plan={late} locale="en" formatAmount={money} />);
+
+    expect(screen.getByText('6 months later than the target date')).toBeInTheDocument();
+    expect(screen.queryByText('On track')).toBeNull();
+    expect(screen.queryByText('Behind schedule')).toBeNull();
+  });
+
   it('puts the deadline in the subtitle with a pluralised month count', () => {
     render(<GoalPlanCard plan={plan()} locale="en" formatAmount={money} />);
 

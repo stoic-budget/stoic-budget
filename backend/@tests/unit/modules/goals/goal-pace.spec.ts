@@ -32,7 +32,7 @@ const solid: GoalPaceEvidence = {
   fullMonths: 3,
   movedThisMonth: 0,
   hasRecentData: true,
-  rounding: { target: 1500, unit: 0.01 },
+  rounding: { target: 1500, unit: 0.01, months: 12 },
 };
 
 const verdict = (overrides: Overrides = {}, evidence: Partial<GoalPaceEvidence> = {}) =>
@@ -120,7 +120,12 @@ describe('isWorse', () => {
 });
 
 describe('monthsToSave', () => {
-  const cents = { target: 1000, unit: 0.01 };
+  const cents = { target: 1000, unit: 0.01, months: 12 };
+
+  it('forgives only what the payments made could have rounded away', () => {
+    // 9895 of 10000 came as one sum four months ago; at 20 a month five payments leave 5 missing.
+    expect(monthsToSave(105, 20, { target: 10_000, unit: 0.01, months: 4 })).toBe(6);
+  });
 
   it('counts whole months, the last one partly used', () => {
     expect(monthsToSave(900, 100, cents)).toBe(9);
@@ -145,7 +150,8 @@ describe('monthsToSave', () => {
     const pace = Math.round(payment * rate * 100) / 100;
     const rounding = { target: target * rate, unit: unit * rate };
     for (let paid = 0; paid < months; paid++) {
-      expect(monthsToSave((target - payment * paid) * rate, pace, rounding)).toBe(months - paid);
+      const left = (target - payment * paid) * rate;
+      expect(monthsToSave(left, pace, { ...rounding, months: paid + 1 })).toBe(months - paid);
     }
   });
 });
