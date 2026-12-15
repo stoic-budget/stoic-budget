@@ -1,0 +1,211 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { IsNull, LessThanOrEqual, Not, type Repository } from 'typeorm';
+import { clockDate } from '../../common/utils/workspace-clock.util';
+import { Goal } from '../../entities';
+import { GoalPaceAlert } from '../../entities/goal-pace-alert.entity';
+import { NotificationCategory, NotificationSeverity } from '../../entities/notification.entity';
+import { Transaction } from '../../entities/transaction.entity';
+import { Workspace } from '../../entities/workspace.entity';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import {
+  type GoalPaceProblem,
+  type GoalPaceState,
+  isPaceProblem,
+  isWorse,
+  paceSeverity,
+} from '../goals/goal-pace';
+import { type GoalPaceAssessment, GoalPaceService } from '../goals/goal-pace.service';
+import type { NotificationParam } from '../notifications/notification-params';
+import { NotificationsService } from '../notifications/notifications.service';
+import { localMidnight } from '../pay-period/pay-period-dates';
+import { categorySpike } from './category-spike';
+import { GOAL_ALERT_TYPES, goalAlertParams } from './goal-alert-message';
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** The same goal is brought up at most this often, however fast it gets worse. */
+const GOAL_INTERVAL_MS = 7 * DAY_MS;
+/** One goal a day per workspace; short of a day, so the daily sweep itself never misses its turn. */
+const WORKSPACE_INTERVAL_MS = 20 * HOUR_MS;
+/** A date that passed longer ago is history, not news. */
+const OVERDUE_NEWS_DAYS = 7;
+
+interface Candidate {
+  goal: Goal;
+  plan: GoalPaceAssessment['plan'];
+  state: GoalPaceState;
+}
+
+/** Tells a workspace's members, sparingly, that a goal will not make its date. */
+@Injectable()
+export class GoalAlertsService {
+  private readonly logger = new Logger(GoalAlertsService.name);
+
+  constructor(
+    @InjectRepository(Goal)
+    private readonly goalRepository: Repository<Goal>,
+    @InjectRepository(GoalPaceAlert)
+    private readonly alertRepository: Repository<GoalPaceAlert>,
+    @InjectRepository(Transaction)
+    private readonly transactionRepository: Repository<Transaction>,
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository: Repository<Workspace>,
+    private readonly exchangeRatesService: ExchangeRatesService,
+    private readonly paceService: GoalPaceService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
+
+  /** Takes back what no longer holds, then tells the gravest new problem. Returns the goal told about. */
+  async checkWorkspace(workspaceId: string, at = new Date()): Promise<string | null> {
+    const today = await clockDate(this.workspaceRepository, workspaceId, at);
+    const [goals, alerts] = await Promise.all([
+      this.goalRepository.find({
+        where: { workspaceId, targetDate: Not(IsNull()) },
+        order: { createdAt: 'ASC' },
+      }),
+      this.alertRepository.find({ where: { workspaceId } }),
+    ]);
+    const told = new Map(alerts.map(alert => [alert.goalId, alert]));
+
+    const candidates: Candidate[] = [];
+    for (const goal of goals) {
+      const alert = told.get(goal.id);
+      const candidate = await this.review(goal, alert, today).catch((error: unknown) => {
+        // One goal failing must not cost the others their turn.
+        this.logger.error(`Goal ${goal.id} could not be assessed: ${messageOf(error)}`);
+        return null;
+      });
+      if (candidate && (!alert || at.getTime() - alert.sentAt.getTime() >= GOAL_INTERVAL_MS)) {
+        candidates.push(candidate);
+      }
+    }
+
+    const toldToday = alerts.some(
+      alert => at.getTime() - alert.sentAt.getTime() < WORKSPACE_INTERVAL_MS,
+    );
+    const [gravest] = candidates.sort(
+      (a, b) => paceSeverity(b.state.problem) - paceSeverity(a.state.problem),
+    );
+    if (toldToday || !gravest || !(await this.claim(gravest, at))) return null;
+    await this.tell(gravest, today);
+    return gravest.goal.id;
+  }
+
+  /** Removes what was said about a goal, keeping when it was said. */
+  async retire(workspaceId: string, goalId: string): Promise<void> {
+    await this.alertRepository.update(
+      { goalId, workspaceId },
+      { problem: null, forecastMonth: null },
+    );
+    await this.removeNotifications(workspaceId, goalId);
+  }
+
+  /** The goal when there is something new to say about it; takes the last message back if it got better. */
+  private async review(
+    goal: Goal,
+    alert: GoalPaceAlert | undefined,
+    today: Date,
+  ): Promise<Candidate | null> {
+    const { plan, verdict } = await this.paceService.assess(goal.id, goal.workspaceId, today);
+    // No verdict is not good news: what was said stays said.
+    if (verdict === 'unknown') return null;
+    const previous = stateOf(alert);
+    if (!isPaceProblem(verdict)) {
+      if (previous) await this.retire(goal.workspaceId, goal.id);
+      return null;
+    }
+    const state = { problem: verdict, forecastMonth: plan.forecast.month };
+    if (previous && paceSeverity(verdict) < paceSeverity(previous.problem)) {
+      await this.retire(goal.workspaceId, goal.id);
+      // Remembered as the milder problem, so that one is not announced as news.
+      await this.alertRepository.update({ goalId: goal.id, workspaceId: goal.workspaceId }, state);
+      return null;
+    }
+    if (verdict === 'overdue' && daysPast(goal.targetDate, today) > OVERDUE_NEWS_DAYS) return null;
+    return isWorse(previous, state) ? { goal, plan, state } : null;
+  }
+
+  /** True for the one caller whose write went through. */
+  private async claim({ goal, state }: Candidate, at: Date): Promise<boolean> {
+    const row = { goalId: goal.id, workspaceId: goal.workspaceId, ...state, sentAt: at };
+    const inserted = await this.alertRepository
+      .createQueryBuilder()
+      .insert()
+      .values(row)
+      .orIgnore()
+      .returning('goal_id')
+      .execute();
+    if ((inserted.raw as unknown[]).length > 0) return true;
+    const updated = await this.alertRepository.update(
+      {
+        goalId: goal.id,
+        workspaceId: goal.workspaceId,
+        sentAt: LessThanOrEqual(new Date(at.getTime() - GOAL_INTERVAL_MS)),
+      },
+      { ...state, sentAt: at },
+    );
+    return (updated.affected ?? 0) > 0;
+  }
+
+  private async tell({ goal, plan, state }: Candidate, today: Date): Promise<void> {
+    const { workspaceId } = goal;
+    const type = GOAL_ALERT_TYPES[state.problem];
+    const note = state.problem === 'overdue' ? null : await this.spendingNote(workspaceId, today);
+    // One line per goal: the new message replaces the one before it.
+    await this.removeNotifications(workspaceId, goal.id);
+    await this.notificationsService.createForWorkspaceMembers({
+      workspaceId,
+      type,
+      category: NotificationCategory.WORKSPACE_ACTIVITY,
+      severity: NotificationSeverity.WARN,
+      messageKey: type,
+      messageParams: goalAlertParams(goal.name, plan, note),
+      entityType: 'goal',
+      entityId: goal.id,
+      meta: { goalId: goal.id },
+    });
+  }
+
+  /** The note is an extra: failing to work it out must not hold back the message. */
+  private async spendingNote(workspaceId: string, today: Date): Promise<NotificationParam | null> {
+    try {
+      return await categorySpike(
+        {
+          transactionRepository: this.transactionRepository,
+          workspaceRepository: this.workspaceRepository,
+          exchangeRatesService: this.exchangeRatesService,
+        },
+        workspaceId,
+        today,
+      );
+    } catch (error) {
+      this.logger.warn(`No spending note for workspace ${workspaceId}: ${messageOf(error)}`);
+      return null;
+    }
+  }
+
+  private async removeNotifications(workspaceId: string, goalId: string): Promise<void> {
+    await this.notificationsService.removeForWorkspace(
+      workspaceId,
+      Object.values(GOAL_ALERT_TYPES),
+      { goalId },
+    );
+  }
+}
+
+function stateOf(alert: GoalPaceAlert | undefined): GoalPaceState | null {
+  return alert?.problem
+    ? { problem: alert.problem as GoalPaceProblem, forecastMonth: alert.forecastMonth }
+    : null;
+}
+
+function daysPast(targetDate: string | null, today: Date): number {
+  return targetDate
+    ? Math.round((today.getTime() - localMidnight(targetDate).getTime()) / DAY_MS)
+    : 0;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

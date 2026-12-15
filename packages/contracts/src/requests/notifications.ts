@@ -40,6 +40,7 @@ export const UpdateNotificationPreferencesBody = Schema.Struct({
   importFailures: optionalNullable(Schema.Boolean),
   uncategorizedItems: optionalNullable(Schema.Boolean),
   subscriptionPrompts: optionalNullable(Schema.Boolean),
+  goalPace: optionalNullable(Schema.Boolean),
 });
 export type UpdateNotificationPreferencesBody = Wire<typeof UpdateNotificationPreferencesBody>;
 

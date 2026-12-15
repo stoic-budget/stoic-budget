@@ -1,4 +1,5 @@
 import { InsightType } from '../../../entities/insight.entity';
+import type { GoalPaceVerdict } from '../../goals/goal-pace';
 import type { StoicSignal } from './stoic-signals';
 
 export interface StoicGoalView {
@@ -6,6 +7,8 @@ export interface StoicGoalView {
   name: string;
   percent: number;
   status: 'reached' | 'no_deadline' | 'on_track' | 'tight' | 'not_feasible' | 'overdue';
+  /** Whether it makes its date, as the goal notifications judge it. */
+  verdict: GoalPaceVerdict;
   requiredPerMonth: number | null;
   pacePerMonth: number;
   monthsLate: number | null;
@@ -28,7 +31,7 @@ export function goalSignals(goals: StoicGoalView[]): StoicSignal[] {
 }
 
 function datedGoalSignals(goals: StoicGoalView[]): StoicSignal[] {
-  const notFeasible = goals.find(goal => goal.status === 'not_feasible');
+  const notFeasible = goals.find(goal => goal.verdict === 'not_feasible');
   if (notFeasible && notFeasible.requiredPerMonth !== null) {
     return [
       {
@@ -49,10 +52,7 @@ function datedGoalSignals(goals: StoicGoalView[]): StoicSignal[] {
   // An overdue goal has no months left: its "per month" is the whole remainder,
   // so "behind by N months at X a month" would misstate it. Its plan card says it.
   const behind = goals
-    .filter(
-      goal =>
-        goal.status !== 'overdue' && (goal.monthsLate ?? 0) > 0 && goal.requiredPerMonth !== null,
-    )
+    .filter(goal => goal.verdict === 'behind' && goal.requiredPerMonth !== null)
     .sort((a, b) => (b.monthsLate ?? 0) - (a.monthsLate ?? 0))[0];
   if (behind) {
     return [

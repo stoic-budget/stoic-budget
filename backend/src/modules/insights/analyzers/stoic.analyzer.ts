@@ -5,7 +5,7 @@ import { computeMonthRange } from '../../budgets/budget-period.util';
 import { type StoicBalance, StoicLedgerService } from '../../budgets/stoic/stoic-ledger.service';
 import { RuleHealthService } from '../../classification/services/rule-health.service';
 import { ForecastService } from '../../forecast/forecast.service';
-import { GoalPlanService } from '../../goals/goal-plan.service';
+import { GoalPaceService } from '../../goals/goal-pace.service';
 import { GoalsService } from '../../goals/goals.service';
 import { localMidnight } from '../../pay-period/pay-period-dates';
 import { collectReflectionSignals } from '../stoic/reflection-signals';
@@ -52,7 +52,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
     private readonly stoicLedgerService: StoicLedgerService,
     private readonly stoicBehaviorService: StoicBehaviorService,
     private readonly goalsService: GoalsService,
-    private readonly goalPlanService: GoalPlanService,
+    private readonly goalPaceService: GoalPaceService,
     // Looked up when needed: ForecastModule reaches this module back through
     // Subscriptions → Notifications → Telegram, so it cannot be imported here.
     private readonly moduleRef: ModuleRef,
@@ -178,7 +178,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
           )
           .slice(0, MAX_UNDATED_GOALS),
       ].map(async goal => {
-        const plan = await this.goalPlanService.getPlan(goal.id, workspaceId, now);
+        const { plan, verdict } = await this.goalPaceService.assess(goal.id, workspaceId, now);
         // A plan with a currency that has no rate says nothing: no advice from an unknown status.
         if (plan.status === 'unknown') return null;
         return {
@@ -186,6 +186,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
           name: goal.name,
           percent: goal.percent,
           status: plan.status,
+          verdict,
           requiredPerMonth: plan.requiredPerMonth,
           pacePerMonth: plan.pace.perMonth,
           monthsLate: plan.forecast.monthsLate,

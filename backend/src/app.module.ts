@@ -86,7 +86,7 @@ import { DatevModule } from './modules/datev/datev.module';
 import { EntityImportsModule } from './modules/entity-imports/entity-imports.module';
 import { ExchangeRatesModule } from './modules/exchange-rates/exchange-rates.module';
 import { ForecastModule } from './modules/forecast/forecast.module';
-import { GoalsModule } from './modules/goals/goals.module';
+import { GoalAlertsModule } from './modules/goal-alerts/goal-alerts.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { InvestmentsModule } from './modules/investments/investments.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
@@ -237,7 +237,8 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     CategoriesModule,
     BranchesModule,
     BudgetsModule,
-    GoalsModule,
+    // Brings GoalsModule with it.
+    GoalAlertsModule,
     WalletsModule,
     TransactionsModule,
     ViewPreferencesModule,

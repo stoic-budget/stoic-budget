@@ -18,6 +18,7 @@ import { GoalContributionFollowSubscriber } from './goal-contribution-follow.sub
 import { GoalCoversService } from './goal-covers.service';
 import { GoalFlowService } from './goal-flow.service';
 import { GoalItemsService } from './goal-items.service';
+import { GoalPaceService } from './goal-pace.service';
 import { GoalPlanService } from './goal-plan.service';
 import { GoalProgressService } from './goal-progress.service';
 import { GoalTransactionLinkController } from './goal-transaction-link.controller';
@@ -50,12 +51,20 @@ import { GoalsService } from './goals.service';
     GoalFlowService,
     GoalItemsService,
     GoalPlanService,
+    GoalPaceService,
     GoalCoversService,
     GoalTransactionLinkService,
     GoalProgressService,
     GoalContributionFollowSubscriber,
     IdempotencyService,
   ],
-  exports: [GoalsService, GoalFlowService, GoalItemsService, GoalPlanService, GoalCoversService],
+  exports: [
+    GoalsService,
+    GoalFlowService,
+    GoalItemsService,
+    GoalPlanService,
+    GoalPaceService,
+    GoalCoversService,
+  ],
 })
 export class GoalsModule {}

@@ -55,7 +55,7 @@ import { GoalProgressService } from './goal-progress.service';
  * Three is short enough to react to a change in circumstances and long enough
  * that one large month does not become the forecast.
  */
-const HISTORY_MONTHS = 3;
+export const HISTORY_MONTHS = 3;
 
 /** Below this share of free cash flow the plan is called tight rather than safe. */
 const TIGHT_RATIO = 0.8;
@@ -315,7 +315,7 @@ function monthsUntil(now: Date, targetDate: string, payPeriod?: PayPeriodContext
 }
 
 /** Complete months of history the goal itself has, counting the current one. */
-function monthsSinceStart(createdAt: Date, now: Date, payPeriod?: PayPeriodContext): number {
+export function monthsSinceStart(createdAt: Date, now: Date, payPeriod?: PayPeriodContext): number {
   return monthsBetweenKeys(
     periodKeyAt(payPeriod, new Date(createdAt)),
     periodKeyAt(payPeriod, now),

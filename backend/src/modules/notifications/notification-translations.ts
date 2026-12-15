@@ -25,6 +25,10 @@ export type NotificationMessageKey =
   | 'budget.exceeded'
   | 'budget.exceeded.past'
   | 'budget.warning'
+  | 'goal.behind'
+  | 'goal.stalled'
+  | 'goal.not_feasible'
+  | 'goal.overdue'
   | 'subscription.detected'
   | 'subscription.upcoming'
   | 'subscription.upcoming.one'
@@ -150,6 +154,25 @@ const ru: TranslationMap = {
   'budget.warning': {
     title: 'Предупреждение о бюджете',
     message: 'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита',
+  },
+  'goal.behind': {
+    title: '«{{goal}}»: в таком темпе к сроку не успеть',
+    message:
+      'Откладывается в месяц: {{pace}}, нужно: {{required}}. Прогноз: {{forecast}}. Срок: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» не растёт',
+    message:
+      'За последние полные месяцы ({{months}}) накопления не выросли. Нужно в месяц: {{required}}. Срок: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: срок нереалистичен',
+    message:
+      'Нужно в месяц: {{required}}, свободно после бюджетов: {{free}}. Срок: {{dueDate}}. Можно сдвинуть срок или уменьшить сумму цели.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: срок прошёл',
+    message: 'Срок был {{dueDate}}. Осталось накопить: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Обнаружены подписки',
@@ -296,6 +319,25 @@ const en: TranslationMap = {
     title: 'Budget warning',
     message: 'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit',
   },
+  'goal.behind': {
+    title: '“{{goal}}” will miss its date at this pace',
+    message:
+      'Set aside a month: {{pace}}, needed: {{required}}. Forecast: {{forecast}}. Target date: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” is not growing',
+    message:
+      'Savings have not grown over the last complete months ({{months}}). Needed a month: {{required}}. Target date: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}” cannot realistically make its date',
+    message:
+      'Needed a month: {{required}}, free after budgets: {{free}}. Target date: {{dueDate}}. You can move the date or lower the target.{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}” is past its date',
+    message: 'The date was {{dueDate}}. Left to save: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Subscriptions detected',
     message: 'Found recurring payments: {{vendors}}',
@@ -435,6 +477,25 @@ const kk: TranslationMap = {
   'budget.warning': {
     title: 'Бюджет ескертуі',
     message: '"{{budgetName}}" бюджеті лимиттің {{percentUsed}}%-ына жетті',
+  },
+  'goal.behind': {
+    title: '«{{goal}}»: бұл қарқынмен мерзімге үлгермейді',
+    message:
+      'Айына жиналады: {{pace}}, қажет: {{required}}. Болжам: {{forecast}}. Мерзімі: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» өспей тұр',
+    message:
+      'Соңғы толық айларда ({{months}}) жинақ өспеді. Айына қажет: {{required}}. Мерзімі: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: мерзімі шынайы емес',
+    message:
+      'Айына қажет: {{required}}, бюджеттерден кейін бос: {{free}}. Мерзімі: {{dueDate}}. Мерзімді жылжытуға немесе мақсат сомасын азайтуға болады.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: мерзімі өтті',
+    message: 'Мерзімі болған күн: {{dueDate}}. Жинау керек: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Жазылымдар анықталды',
@@ -592,6 +653,25 @@ const de: TranslationMap = {
     title: 'Budget-Warnung',
     message: 'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits erreicht',
   },
+  'goal.behind': {
+    title: '„{{goal}}“ verfehlt in diesem Tempo den Termin',
+    message:
+      'Monatlich zurückgelegt: {{pace}}, nötig: {{required}}. Prognose: {{forecast}}. Zieldatum: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ wächst nicht',
+    message:
+      'In den letzten vollen Monaten ({{months}}) ist das Ersparte nicht gewachsen. Monatlich nötig: {{required}}. Zieldatum: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: Der Termin ist nicht realistisch',
+    message:
+      'Monatlich nötig: {{required}}, frei nach Budgets: {{free}}. Zieldatum: {{dueDate}}. Sie können den Termin verschieben oder den Zielbetrag senken.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: Der Termin ist vorbei',
+    message: 'Der Termin war am {{dueDate}}. Noch zu sparen: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abonnements erkannt',
     message: 'Wiederkehrende Zahlungen gefunden: {{vendors}}',
@@ -744,6 +824,25 @@ const fr: TranslationMap = {
   'budget.warning': {
     title: 'Alerte budget',
     message: 'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite',
+  },
+  'goal.behind': {
+    title: '« {{goal}} » manquera sa date à ce rythme',
+    message:
+      'Mis de côté par mois : {{pace}}, nécessaire : {{required}}. Prévision : {{forecast}}. Date cible : {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '« {{goal}} » ne progresse pas',
+    message:
+      'L’épargne n’a pas augmenté sur les derniers mois complets ({{months}}). Nécessaire par mois : {{required}}. Date cible : {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '« {{goal}} » : la date n’est pas réaliste',
+    message:
+      'Nécessaire par mois : {{required}}, disponible après les budgets : {{free}}. Date cible : {{dueDate}}. Vous pouvez repousser la date ou réduire le montant.{{note}}',
+  },
+  'goal.overdue': {
+    title: '« {{goal}} » : la date est passée',
+    message: 'La date était le {{dueDate}}. Reste à épargner : {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Abonnements détectés',
@@ -898,6 +997,25 @@ const es: TranslationMap = {
     title: 'Alerta de presupuesto',
     message: 'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite',
   },
+  'goal.behind': {
+    title: '«{{goal}}» no llegará a su fecha a este ritmo',
+    message:
+      'Ahorro al mes: {{pace}}, necesario: {{required}}. Previsión: {{forecast}}. Fecha objetivo: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» no crece',
+    message:
+      'El ahorro no ha crecido en los últimos meses completos ({{months}}). Necesario al mes: {{required}}. Fecha objetivo: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: la fecha no es realista',
+    message:
+      'Necesario al mes: {{required}}, libre tras los presupuestos: {{free}}. Fecha objetivo: {{dueDate}}. Puedes mover la fecha o reducir el importe.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: la fecha ha pasado',
+    message: 'La fecha era el {{dueDate}}. Falta por ahorrar: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Suscripciones detectadas',
     message: 'Pagos recurrentes encontrados: {{vendors}}',
@@ -1051,6 +1169,25 @@ const pt: TranslationMap = {
     title: 'Alerta de orçamento',
     message: 'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite',
   },
+  'goal.behind': {
+    title: '«{{goal}}» não chegará à data neste ritmo',
+    message:
+      'Guardado por mês: {{pace}}, necessário: {{required}}. Previsão: {{forecast}}. Data-alvo: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» não está crescendo',
+    message:
+      'A poupança não cresceu nos últimos meses completos ({{months}}). Necessário por mês: {{required}}. Data-alvo: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: a data não é realista',
+    message:
+      'Necessário por mês: {{required}}, livre após os orçamentos: {{free}}. Data-alvo: {{dueDate}}. Você pode adiar a data ou reduzir o valor.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: a data passou',
+    message: 'A data era {{dueDate}}. Falta guardar: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Assinaturas detectadas',
     message: 'Pagamentos recorrentes encontrados: {{vendors}}',
@@ -1198,6 +1335,25 @@ const tr: TranslationMap = {
     title: 'Bütçe uyarısı',
     message: '"{{budgetName}}" bütçesi limitinin {{percentUsed}}%\'ına ulaştı',
   },
+  'goal.behind': {
+    title: '“{{goal}}” bu hızla tarihine yetişmez',
+    message:
+      'Ayda biriken: {{pace}}, gereken: {{required}}. Tahmin: {{forecast}}. Hedef tarih: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” büyümüyor',
+    message:
+      'Son tam aylarda ({{months}}) birikim artmadı. Ayda gereken: {{required}}. Hedef tarih: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”: tarih gerçekçi değil',
+    message:
+      'Ayda gereken: {{required}}, bütçelerden sonra kalan: {{free}}. Hedef tarih: {{dueDate}}. Tarihi erteleyebilir veya hedef tutarı düşürebilirsiniz.{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”: tarihi geçti',
+    message: 'Hedef tarih: {{dueDate}}. Biriktirilmesi gereken: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abonelikler tespit edildi',
     message: 'Tekrarlayan ödemeler bulundu: {{vendors}}',
@@ -1344,6 +1500,25 @@ const uk: TranslationMap = {
     title: 'Попередження про бюджет',
     message: 'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту',
   },
+  'goal.behind': {
+    title: '«{{goal}}»: у такому темпі до терміну не встигнути',
+    message:
+      'Відкладається на місяць: {{pace}}, потрібно: {{required}}. Прогноз: {{forecast}}. Термін: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» не зростає',
+    message:
+      'За останні повні місяці ({{months}}) заощадження не зросли. Потрібно на місяць: {{required}}. Термін: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: термін нереалістичний',
+    message:
+      'Потрібно на місяць: {{required}}, вільно після бюджетів: {{free}}. Термін: {{dueDate}}. Можна перенести термін або зменшити суму цілі.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: термін минув',
+    message: 'Термін був {{dueDate}}. Залишилося накопичити: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Виявлено підписки',
     message: 'Знайдено регулярні платежі: {{vendors}}',
@@ -1464,6 +1639,25 @@ const zh: TranslationMap = {
   'budget.warning': {
     title: '预算预警',
     message: '预算 "{{budgetName}}" 已达到限额的 {{percentUsed}}%',
+  },
+  'goal.behind': {
+    title: '“{{goal}}”：照此速度无法按期完成',
+    message:
+      '每月存入：{{pace}}，需要：{{required}}。预计完成：{{forecast}}。目标日期：{{dueDate}}。{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}”没有增长',
+    message:
+      '最近的完整月份（{{months}}）里存款没有增加。每月需要：{{required}}。目标日期：{{dueDate}}。{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”：目标日期不现实',
+    message:
+      '每月需要：{{required}}，扣除预算后可用：{{free}}。目标日期：{{dueDate}}。您可以推迟日期或降低目标金额。{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”：已过目标日期',
+    message: '目标日期是 {{dueDate}}。还需存入：{{remaining}}。',
   },
   'subscription.detected': { title: '检测到订阅', message: '发现定期付款：{{vendors}}' },
   'subscription.upcoming': {
@@ -1615,6 +1809,25 @@ const pl: TranslationMap = {
   'budget.warning': {
     title: 'Ostrzeżenie budżetowe',
     message: 'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu',
+  },
+  'goal.behind': {
+    title: '„{{goal}}” w tym tempie nie zdąży na czas',
+    message:
+      'Odkładane miesięcznie: {{pace}}, potrzebne: {{required}}. Prognoza: {{forecast}}. Termin: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}” nie rośnie',
+    message:
+      'W ostatnich pełnych miesiącach ({{months}}) oszczędności nie wzrosły. Potrzebne miesięcznie: {{required}}. Termin: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}”: termin jest nierealny',
+    message:
+      'Potrzebne miesięcznie: {{required}}, wolne po budżetach: {{free}}. Termin: {{dueDate}}. Możesz przesunąć termin lub zmniejszyć kwotę celu.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}”: termin minął',
+    message: 'Termin był {{dueDate}}. Pozostało odłożyć: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Wykryto subskrypcje',
@@ -1768,6 +1981,25 @@ const it: TranslationMap = {
     title: 'Avviso budget',
     message: 'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite',
   },
+  'goal.behind': {
+    title: '«{{goal}}» non arriverà in tempo a questo ritmo',
+    message:
+      'Messi da parte al mese: {{pace}}, necessari: {{required}}. Previsione: {{forecast}}. Data obiettivo: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» non cresce',
+    message:
+      'Negli ultimi mesi completi ({{months}}) i risparmi non sono cresciuti. Necessari al mese: {{required}}. Data obiettivo: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: la data non è realistica',
+    message:
+      'Necessari al mese: {{required}}, liberi dopo i budget: {{free}}. Data obiettivo: {{dueDate}}. Puoi spostare la data o ridurre l’importo.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: la data è passata',
+    message: 'La data era {{dueDate}}. Ancora da risparmiare: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abbonamenti rilevati',
     message: 'Pagamenti ricorrenti trovati: {{vendors}}',
@@ -1917,6 +2149,25 @@ const sk: TranslationMap = {
   'budget.warning': {
     title: 'Upozornenie na rozpočet',
     message: 'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ týmto tempom termín nestihne',
+    message:
+      'Odložené mesačne: {{pace}}, potrebné: {{required}}. Prognóza: {{forecast}}. Termín: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ nerastie',
+    message:
+      'Za posledné celé mesiace ({{months}}) úspory nevzrástli. Potrebné mesačne: {{required}}. Termín: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: termín nie je reálny',
+    message:
+      'Potrebné mesačne: {{required}}, voľné po rozpočtoch: {{free}}. Termín: {{dueDate}}. Môžete posunúť termín alebo znížiť cieľovú sumu.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: termín uplynul',
+    message: 'Termín bol {{dueDate}}. Zostáva nasporiť: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Zistené predplatné',
@@ -2070,6 +2321,25 @@ const ja: TranslationMap = {
     title: '予算警告',
     message: '予算 "{{budgetName}}" が上限の {{percentUsed}}% に達しました',
   },
+  'goal.behind': {
+    title: '「{{goal}}」：このペースでは期日に間に合いません',
+    message:
+      '毎月の積立：{{pace}}、必要額：{{required}}。達成見込み：{{forecast}}。目標日：{{dueDate}}。{{note}}',
+  },
+  'goal.stalled': {
+    title: '「{{goal}}」が増えていません',
+    message:
+      '直近の完了した月（{{months}}）で貯蓄が増えていません。毎月の必要額：{{required}}。目標日：{{dueDate}}。{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '「{{goal}}」：期日が現実的ではありません',
+    message:
+      '毎月の必要額：{{required}}、予算を引いた残り：{{free}}。目標日：{{dueDate}}。期日を延ばすか、目標額を下げることができます。{{note}}',
+  },
+  'goal.overdue': {
+    title: '「{{goal}}」：期日を過ぎました',
+    message: '目標日：{{dueDate}}。残りの必要額：{{remaining}}。',
+  },
   'subscription.detected': {
     title: 'サブスクリプション検出',
     message: '定期支払いが見つかりました：{{vendors}}',
@@ -2218,6 +2488,25 @@ const ko: TranslationMap = {
     title: '예산 경고',
     message: '예산 "{{budgetName}}"이(가) 한도의 {{percentUsed}}%에 도달했습니다',
   },
+  'goal.behind': {
+    title: '‘{{goal}}’: 이 속도로는 기한을 맞출 수 없습니다',
+    message:
+      '월 저축액: {{pace}}, 필요 금액: {{required}}. 예상 달성: {{forecast}}. 목표일: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '‘{{goal}}’: 저축이 늘지 않고 있습니다',
+    message:
+      '최근 완료된 달({{months}}) 동안 저축이 늘지 않았습니다. 월 필요 금액: {{required}}. 목표일: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '‘{{goal}}’: 기한이 현실적이지 않습니다',
+    message:
+      '월 필요 금액: {{required}}, 예산 제외 후 여유: {{free}}. 목표일: {{dueDate}}. 기한을 미루거나 목표 금액을 낮출 수 있습니다.{{note}}',
+  },
+  'goal.overdue': {
+    title: '‘{{goal}}’: 목표일이 지났습니다',
+    message: '목표일: {{dueDate}}. 남은 금액: {{remaining}}.',
+  },
   'subscription.detected': { title: '구독 감지됨', message: '정기 결제 발견: {{vendors}}' },
   'subscription.upcoming': {
     title: '예정된 구독 결제',
@@ -2355,6 +2644,25 @@ const hi: TranslationMap = {
   'budget.warning': {
     title: 'बजट चेतावनी',
     message: 'बजट "{{budgetName}}" सीमा के {{percentUsed}}% तक पहुंच गया',
+  },
+  'goal.behind': {
+    title: '“{{goal}}” इस गति से तारीख तक पूरा नहीं होगा',
+    message:
+      'हर महीने बचत: {{pace}}, ज़रूरत: {{required}}। अनुमान: {{forecast}}। लक्ष्य तारीख: {{dueDate}}।{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” में बढ़ोतरी नहीं हो रही',
+    message:
+      'पिछले पूरे महीनों ({{months}}) में बचत नहीं बढ़ी। हर महीने ज़रूरत: {{required}}। लक्ष्य तारीख: {{dueDate}}।{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”: तारीख व्यावहारिक नहीं है',
+    message:
+      'हर महीने ज़रूरत: {{required}}, बजट के बाद बची राशि: {{free}}। लक्ष्य तारीख: {{dueDate}}। आप तारीख आगे बढ़ा सकते हैं या लक्ष्य राशि घटा सकते हैं।{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”: तारीख निकल गई',
+    message: 'लक्ष्य तारीख थी: {{dueDate}}। अभी बचाना बाकी: {{remaining}}।',
   },
   'subscription.detected': {
     title: 'सदस्यताएं पता चलीं',
@@ -2510,6 +2818,25 @@ const nl: TranslationMap = {
     title: 'Budgetwaarschuwing',
     message: 'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet bereikt',
   },
+  'goal.behind': {
+    title: '“{{goal}}” haalt in dit tempo de datum niet',
+    message:
+      'Per maand opzijgezet: {{pace}}, nodig: {{required}}. Prognose: {{forecast}}. Streefdatum: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” groeit niet',
+    message:
+      'In de laatste volledige maanden ({{months}}) is het spaargeld niet gegroeid. Nodig per maand: {{required}}. Streefdatum: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”: de datum is niet realistisch',
+    message:
+      'Nodig per maand: {{required}}, vrij na budgetten: {{free}}. Streefdatum: {{dueDate}}. Je kunt de datum verschuiven of het doelbedrag verlagen.{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”: de datum is voorbij',
+    message: 'De datum was {{dueDate}}. Nog te sparen: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abonnementen gedetecteerd',
     message: 'Terugkerende betalingen gevonden: {{vendors}}',
@@ -2659,6 +2986,25 @@ const sv: TranslationMap = {
   'budget.warning': {
     title: 'Budgetvarning',
     message: 'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av sin gräns',
+  },
+  'goal.behind': {
+    title: '”{{goal}}” hinner inte till sitt datum i den här takten',
+    message:
+      'Sparat per månad: {{pace}}, behövs: {{required}}. Prognos: {{forecast}}. Måldatum: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '”{{goal}}” växer inte',
+    message:
+      'Sparandet har inte vuxit under de senaste hela månaderna ({{months}}). Behövs per månad: {{required}}. Måldatum: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '”{{goal}}”: datumet är inte realistiskt',
+    message:
+      'Behövs per månad: {{required}}, ledigt efter budgetar: {{free}}. Måldatum: {{dueDate}}. Du kan flytta datumet eller sänka målbeloppet.{{note}}',
+  },
+  'goal.overdue': {
+    title: '”{{goal}}”: datumet har passerat',
+    message: 'Datumet var {{dueDate}}. Kvar att spara: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Prenumerationer upptäckta',
@@ -2810,6 +3156,25 @@ const vi: TranslationMap = {
     title: 'Cảnh báo ngân sách',
     message: 'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn',
   },
+  'goal.behind': {
+    title: '“{{goal}}” sẽ không kịp hạn với nhịp này',
+    message:
+      'Để dành mỗi tháng: {{pace}}, cần: {{required}}. Dự báo: {{forecast}}. Ngày mục tiêu: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” không tăng',
+    message:
+      'Khoản tiết kiệm không tăng trong các tháng trọn vẹn gần đây ({{months}}). Cần mỗi tháng: {{required}}. Ngày mục tiêu: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”: thời hạn không thực tế',
+    message:
+      'Cần mỗi tháng: {{required}}, còn lại sau ngân sách: {{free}}. Ngày mục tiêu: {{dueDate}}. Bạn có thể lùi ngày hoặc giảm số tiền mục tiêu.{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”: đã quá hạn',
+    message: 'Ngày mục tiêu là {{dueDate}}. Còn phải để dành: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Phát hiện đăng ký',
     message: 'Tìm thấy thanh toán định kỳ: {{vendors}}',
@@ -2955,6 +3320,25 @@ const id: TranslationMap = {
   'budget.warning': {
     title: 'Peringatan anggaran',
     message: 'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas',
+  },
+  'goal.behind': {
+    title: '“{{goal}}” tidak akan tercapai tepat waktu dengan laju ini',
+    message:
+      'Disisihkan per bulan: {{pace}}, diperlukan: {{required}}. Perkiraan: {{forecast}}. Tanggal target: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '“{{goal}}” tidak bertambah',
+    message:
+      'Tabungan tidak bertambah selama bulan penuh terakhir ({{months}}). Diperlukan per bulan: {{required}}. Tanggal target: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '“{{goal}}”: tanggalnya tidak realistis',
+    message:
+      'Diperlukan per bulan: {{required}}, sisa setelah anggaran: {{free}}. Tanggal target: {{dueDate}}. Anda bisa memundurkan tanggal atau menurunkan jumlah target.{{note}}',
+  },
+  'goal.overdue': {
+    title: '“{{goal}}”: tanggalnya sudah lewat',
+    message: 'Tanggal target: {{dueDate}}. Masih perlu ditabung: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Langganan terdeteksi',
@@ -3113,6 +3497,25 @@ const da: TranslationMap = {
   'budget.warning': {
     title: 'Budgetadvarsel',
     message: 'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af sin grænse',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ når ikke sin dato i dette tempo',
+    message:
+      'Lagt til side pr. måned: {{pace}}, nødvendigt: {{required}}. Prognose: {{forecast}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ vokser ikke',
+    message:
+      'Opsparingen er ikke vokset i de seneste hele måneder ({{months}}). Nødvendigt pr. måned: {{required}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: datoen er ikke realistisk',
+    message:
+      'Nødvendigt pr. måned: {{required}}, frit efter budgetter: {{free}}. Måldato: {{dueDate}}. Du kan flytte datoen eller sænke målbeløbet.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: datoen er passeret',
+    message: 'Datoen var {{dueDate}}. Mangler at spare op: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Abonnementer fundet',
@@ -3273,6 +3676,25 @@ const nb: TranslationMap = {
     title: 'Budsjettvarsel',
     message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen',
   },
+  'goal.behind': {
+    title: '«{{goal}}» rekker ikke datoen i dette tempoet',
+    message:
+      'Lagt til side per måned: {{pace}}, nødvendig: {{required}}. Prognose: {{forecast}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» vokser ikke',
+    message:
+      'Sparingen har ikke vokst de siste hele månedene ({{months}}). Nødvendig per måned: {{required}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: datoen er ikke realistisk',
+    message:
+      'Nødvendig per måned: {{required}}, ledig etter budsjetter: {{free}}. Måldato: {{dueDate}}. Du kan flytte datoen eller senke målbeløpet.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: datoen er passert',
+    message: 'Datoen var {{dueDate}}. Gjenstår å spare: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abonnementer oppdaget',
     message: 'Fant gjentakende betalinger: {{vendors}}',
@@ -3432,6 +3854,25 @@ const nn: TranslationMap = {
     title: 'Budsjettåtvaring',
     message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa',
   },
+  'goal.behind': {
+    title: '«{{goal}}» rekk ikkje datoen i dette tempoet',
+    message:
+      'Lagt til side per månad: {{pace}}, nødvendig: {{required}}. Prognose: {{forecast}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» veks ikkje',
+    message:
+      'Sparinga har ikkje vakse dei siste heile månadene ({{months}}). Nødvendig per månad: {{required}}. Måldato: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: datoen er ikkje realistisk',
+    message:
+      'Nødvendig per månad: {{required}}, ledig etter budsjett: {{free}}. Måldato: {{dueDate}}. Du kan flytte datoen eller senke målbeløpet.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: datoen er passert',
+    message: 'Datoen var {{dueDate}}. Står att å spare: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Abonnement oppdaga',
     message: 'Fann gjentakande betalingar: {{vendors}}',
@@ -3590,6 +4031,25 @@ const fi: TranslationMap = {
   'budget.warning': {
     title: 'Budjettivaroitus',
     message: 'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan',
+  },
+  'goal.behind': {
+    title: '”{{goal}}” ei ehdi määräpäiväänsä tällä tahdilla',
+    message:
+      'Säästetty kuukaudessa: {{pace}}, tarvitaan: {{required}}. Ennuste: {{forecast}}. Tavoitepäivä: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '”{{goal}}” ei kasva',
+    message:
+      'Säästöt eivät ole kasvaneet viimeisten kokonaisten kuukausien aikana ({{months}}). Tarvitaan kuukaudessa: {{required}}. Tavoitepäivä: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '”{{goal}}”: määräpäivä ei ole realistinen',
+    message:
+      'Tarvitaan kuukaudessa: {{required}}, vapaana budjettien jälkeen: {{free}}. Tavoitepäivä: {{dueDate}}. Voit siirtää päivää tai pienentää tavoitesummaa.{{note}}',
+  },
+  'goal.overdue': {
+    title: '”{{goal}}”: määräpäivä on mennyt',
+    message: 'Tavoitepäivä oli {{dueDate}}. Säästettävää jäljellä: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Tilauksia havaittu',
@@ -3751,6 +4211,25 @@ const is: TranslationMap = {
     title: 'Viðvörun fjárhagsáætlunar',
     message: 'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu',
   },
+  'goal.behind': {
+    title: '„{{goal}}“ nær ekki dagsetningunni á þessum hraða',
+    message:
+      'Lagt fyrir á mánuði: {{pace}}, þarf: {{required}}. Spá: {{forecast}}. Markdagur: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ vex ekki',
+    message:
+      'Sparnaðurinn hefur ekki vaxið síðustu heilu mánuði ({{months}}). Þarf á mánuði: {{required}}. Markdagur: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: dagsetningin er ekki raunhæf',
+    message:
+      'Þarf á mánuði: {{required}}, laust eftir fjárhagsáætlanir: {{free}}. Markdagur: {{dueDate}}. Þú getur fært dagsetninguna eða lækkað markupphæðina.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: dagsetningin er liðin',
+    message: 'Markdagurinn var {{dueDate}}. Eftir að spara: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Áskriftir greindar',
     message: 'Fundust endurteknar greiðslur: {{vendors}}',
@@ -3909,6 +4388,25 @@ const fo: TranslationMap = {
   'budget.warning': {
     title: 'Ávaring um fíggjarætlan',
     message: 'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ røkkur ikki dagfestingini við hesi ferð',
+    message:
+      'Lagt til síðis um mánaðin: {{pace}}, tørvur: {{required}}. Forsøgn: {{forecast}}. Máldagur: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ veksur ikki',
+    message:
+      'Uppsparingin er ikki vaksin seinastu heilu mánaðirnar ({{months}}). Tørvur um mánaðin: {{required}}. Máldagur: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: dagfestingin er ikki realistisk',
+    message:
+      'Tørvur um mánaðin: {{required}}, tøkt eftir fíggjarætlanir: {{free}}. Máldagur: {{dueDate}}. Tú kanst flyta dagfestingina ella lækka málupphæddina.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: dagfestingin er farin',
+    message: 'Máldagurin var {{dueDate}}. Eftir at spara: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Hald funnin',
@@ -4069,6 +4567,25 @@ const cs: TranslationMap = {
     title: 'Upozornění rozpočtu',
     message: 'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % svého limitu',
   },
+  'goal.behind': {
+    title: '„{{goal}}“ tímto tempem termín nestihne',
+    message:
+      'Odloženo měsíčně: {{pace}}, potřeba: {{required}}. Prognóza: {{forecast}}. Termín: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ neroste',
+    message:
+      'Za poslední celé měsíce ({{months}}) úspory nevzrostly. Potřeba měsíčně: {{required}}. Termín: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: termín není reálný',
+    message:
+      'Potřeba měsíčně: {{required}}, volné po rozpočtech: {{free}}. Termín: {{dueDate}}. Můžete posunout termín nebo snížit cílovou částku.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: termín uplynul',
+    message: 'Termín byl {{dueDate}}. Zbývá naspořit: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Zjištěno předplatné',
     message: 'Nalezeny opakované platby: {{vendors}}',
@@ -4226,6 +4743,25 @@ const bg: TranslationMap = {
   'budget.warning': {
     title: 'Предупреждение за бюджет',
     message: 'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“: с това темпо няма да успее навреме',
+    message:
+      'Заделяни на месец: {{pace}}, нужни: {{required}}. Прогноза: {{forecast}}. Срок: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ не расте',
+    message:
+      'През последните пълни месеци ({{months}}) спестяванията не са нараснали. Нужни на месец: {{required}}. Срок: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: срокът не е реалистичен',
+    message:
+      'Нужни на месец: {{required}}, свободни след бюджетите: {{free}}. Срок: {{dueDate}}. Можете да преместите срока или да намалите сумата на целта.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: срокът изтече',
+    message: 'Срокът беше {{dueDate}}. Остава да се спестят: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Открити са абонаменти',
@@ -4387,6 +4923,25 @@ const hr: TranslationMap = {
     title: 'Upozorenje proračuna',
     message: 'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % svojeg ograničenja',
   },
+  'goal.behind': {
+    title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
+    message:
+      'Odvojeno mjesečno: {{pace}}, potrebno: {{required}}. Prognoza: {{forecast}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ ne raste',
+    message:
+      'U zadnjim punim mjesecima ({{months}}) ušteđevina nije porasla. Potrebno mjesečno: {{required}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: rok nije realan',
+    message:
+      'Potrebno mjesečno: {{required}}, slobodno nakon proračuna: {{free}}. Rok: {{dueDate}}. Možete pomaknuti rok ili smanjiti ciljni iznos.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: rok je prošao',
+    message: 'Rok je bio {{dueDate}}. Preostalo za uštedjeti: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Otkrivene pretplate',
     message: 'Nađena ponavljajuća plaćanja: {{vendors}}',
@@ -4544,6 +5099,25 @@ const sr: TranslationMap = {
   'budget.warning': {
     title: 'Упозорење буџета',
     message: 'Буџет "{{budgetName}}" достигао је {{percentUsed}} % свог ограничења',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ овим темпом неће стићи на време',
+    message:
+      'Одвојено месечно: {{pace}}, потребно: {{required}}. Прогноза: {{forecast}}. Рок: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ не расте',
+    message:
+      'У последњим пуним месецима ({{months}}) уштеђевина није порасла. Потребно месечно: {{required}}. Рок: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: рок није реалан',
+    message:
+      'Потребно месечно: {{required}}, слободно после буџета: {{free}}. Рок: {{dueDate}}. Можете померити рок или смањити циљни износ.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: рок је прошао',
+    message: 'Рок је био {{dueDate}}. Преостало за уштеду: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Откривене претплате',
@@ -4704,6 +5278,25 @@ const sl: TranslationMap = {
     title: 'Opozorilo proračuna',
     message: 'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % svoje omejitve',
   },
+  'goal.behind': {
+    title: '»{{goal}}« v tem tempu ne bo pravočasno dosežen',
+    message:
+      'Odloženo na mesec: {{pace}}, potrebno: {{required}}. Napoved: {{forecast}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '»{{goal}}« ne raste',
+    message:
+      'V zadnjih polnih mesecih ({{months}}) prihranki niso zrasli. Potrebno na mesec: {{required}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '»{{goal}}«: rok ni realen',
+    message:
+      'Potrebno na mesec: {{required}}, prosto po proračunih: {{free}}. Rok: {{dueDate}}. Rok lahko prestavite ali znižate ciljni znesek.{{note}}',
+  },
+  'goal.overdue': {
+    title: '»{{goal}}«: rok je potekel',
+    message: 'Rok je bil {{dueDate}}. Še za privarčevati: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Zaznane naročnine',
     message: 'Najdena ponavljajoča se plačila: {{vendors}}',
@@ -4861,6 +5454,25 @@ const mk: TranslationMap = {
   'budget.warning': {
     title: 'Предупредување за буџет',
     message: 'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од својот лимит',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ со ова темпо нема да стигне навреме',
+    message:
+      'Одвоено месечно: {{pace}}, потребно: {{required}}. Прогноза: {{forecast}}. Рок: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ не расте',
+    message:
+      'Во последните полни месеци ({{months}}) заштедата не порасна. Потребно месечно: {{required}}. Рок: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: рокот не е реален',
+    message:
+      'Потребно месечно: {{required}}, слободно по буџетите: {{free}}. Рок: {{dueDate}}. Можете да го поместите рокот или да го намалите износот на целта.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: рокот помина',
+    message: 'Рокот беше {{dueDate}}. Останува да се заштеди: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Откриени претплати',
@@ -5021,6 +5633,25 @@ const be: TranslationMap = {
     title: 'Папярэджанне па бюджэце',
     message: 'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % свайго ліміту',
   },
+  'goal.behind': {
+    title: '«{{goal}}»: у такім тэмпе да тэрміну не паспець',
+    message:
+      'Адкладаецца на месяц: {{pace}}, патрэбна: {{required}}. Прагноз: {{forecast}}. Тэрмін: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '«{{goal}}» не расце',
+    message:
+      'За апошнія поўныя месяцы ({{months}}) зберажэнні не выраслі. Патрэбна на месяц: {{required}}. Тэрмін: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '«{{goal}}»: тэрмін нерэалістычны',
+    message:
+      'Патрэбна на месяц: {{required}}, вольна пасля бюджэтаў: {{free}}. Тэрмін: {{dueDate}}. Можна перанесці тэрмін або паменшыць суму мэты.{{note}}',
+  },
+  'goal.overdue': {
+    title: '«{{goal}}»: тэрмін мінуў',
+    message: 'Тэрмін быў {{dueDate}}. Засталося назапасіць: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Выяўлены падпіскі',
     message: 'Знойдзены паўтаральныя плацяжы: {{vendors}}',
@@ -5179,6 +5810,25 @@ const bs: TranslationMap = {
     title: 'Upozorenje budžeta',
     message: 'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % svog ograničenja',
   },
+  'goal.behind': {
+    title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
+    message:
+      'Odvojeno mjesečno: {{pace}}, potrebno: {{required}}. Prognoza: {{forecast}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ ne raste',
+    message:
+      'U posljednjim punim mjesecima ({{months}}) ušteđevina nije porasla. Potrebno mjesečno: {{required}}. Rok: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: rok nije realan',
+    message:
+      'Potrebno mjesečno: {{required}}, slobodno nakon budžeta: {{free}}. Rok: {{dueDate}}. Možete pomjeriti rok ili smanjiti ciljni iznos.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: rok je prošao',
+    message: 'Rok je bio {{dueDate}}. Preostalo za uštedjeti: {{remaining}}.',
+  },
   'subscription.detected': {
     title: 'Otkrivene pretplate',
     message: 'Nađena ponavljajuća plaćanja: {{vendors}}',
@@ -5336,6 +5986,25 @@ const hsb: TranslationMap = {
   'budget.warning': {
     title: 'Warnowanje budgeta',
     message: 'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita docpěł',
+  },
+  'goal.behind': {
+    title: '„{{goal}}“ w tutym tempje termin njedocpěje',
+    message:
+      'Měsačnje wotpołožene: {{pace}}, trěbne: {{required}}. Prognoza: {{forecast}}. Termin: {{dueDate}}.{{note}}',
+  },
+  'goal.stalled': {
+    title: '„{{goal}}“ njerosće',
+    message:
+      'W poslednich połnych měsacach ({{months}}) zalutowane pjenjezy njejsu přirostli. Měsačnje trěbne: {{required}}. Termin: {{dueDate}}.{{note}}',
+  },
+  'goal.not_feasible': {
+    title: '„{{goal}}“: termin njeje realistiski',
+    message:
+      'Měsačnje trěbne: {{required}}, swobodne po budgetach: {{free}}. Termin: {{dueDate}}. Móžeće termin přestorčić abo cilowu sumu pomjeńšić.{{note}}',
+  },
+  'goal.overdue': {
+    title: '„{{goal}}“: termin je nimo',
+    message: 'Termin bě {{dueDate}}. Hišće zalutować: {{remaining}}.',
   },
   'subscription.detected': {
     title: 'Spóznate abonementy',

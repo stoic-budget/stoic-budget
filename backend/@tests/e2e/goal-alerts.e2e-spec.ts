@@ -1,0 +1,300 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { AddGoalPaceAlerts1796250600000 } from '../../src/migrations/1796250600000-AddGoalPaceAlerts';
+import { GoalAlertsScheduler } from '../../src/modules/goal-alerts/goal-alerts.scheduler';
+import { GoalAlertsService } from '../../src/modules/goal-alerts/goal-alerts.service';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+/** A goal that will not make its date is told about once, in the plan's own figures, and taken back when it recovers. */
+describe('Goal alerts (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  let alerts: GoalAlertsService;
+  let account: E2eAccount;
+  const emails: string[] = [];
+  const server = () => app.getHttpServer();
+  const as = (req: request.Test) =>
+    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', account.workspaceId);
+
+  /** The pace reads February through April; every goal here is older than that. */
+  const DAY_1 = new Date('2026-05-10T09:00:00Z');
+  const daysLater = (days: number) => new Date(DAY_1.getTime() + days * 86_400_000);
+
+  interface GoalInput {
+    name: string;
+    target?: number;
+    targetDate?: string;
+    /** Put aside on the 5th of February, March and April. */
+    monthly?: number;
+  }
+
+  async function makeGoal({ name, target = 1200, targetDate = '2026-10-31', monthly = 100 }: GoalInput) {
+    const created = await as(request(server()).post('/goals'))
+      .send({ name, targetAmount: target, currency: 'USD', targetDate })
+      .expect(201);
+    const id = created.body.id as string;
+    await dataSource.query(`UPDATE goals SET created_at = '2025-01-01' WHERE id = $1`, [id]);
+    for (const month of monthly ? ['02', '03', '04'] : []) await contribute(id, monthly, `2026-${month}-05`);
+    return id;
+  }
+
+  const contribute = (goalId: string, amount: number, contributionDate: string) =>
+    as(request(server()).post(`/goals/${goalId}/contributions`))
+      .send({ amount, contributionDate })
+      .expect(201);
+
+  const row = (overrides: Partial<Transaction>) =>
+    dataSource.getRepository(Transaction).save({
+      workspaceId: account.workspaceId,
+      counterpartyName: 'ACME Payroll',
+      paymentPurpose: 'salary',
+      currency: 'USD',
+      transactionType: TransactionType.INCOME,
+      isVerified: true,
+      ...overrides,
+    } as Transaction);
+  const income = (day: string, amount: number) =>
+    row({ transactionDate: new Date(`${day}T00:00:00`), amount, credit: amount, debit: null });
+
+  const sent = async () =>
+    (await dataSource.query(
+      `SELECT type, title, message, entity_id AS "goalId" FROM notifications
+       WHERE workspace_id = $1 AND type LIKE 'goal.%' ORDER BY created_at`,
+      [account.workspaceId],
+    )) as Array<{ type: string; title: string; message: string; goalId: string }>;
+  const check = (at: Date) => alerts.checkWorkspace(account.workspaceId, at);
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    alerts = app.get(GoalAlertsService);
+  });
+
+  // Each case has a workspace of its own: one goal a day is the limit being tested.
+  beforeEach(async () => {
+    const email = `goal-alerts-${Date.now()}-${emails.length}@example.com`;
+    emails.push(email);
+    account = await registerAccount(app, email, 'Member One');
+    await dataSource.query(`UPDATE workspaces SET currency = 'USD' WHERE id = $1`, [account.workspaceId]);
+  });
+
+  afterAll(async () => {
+    for (const email of emails) await deleteUserByEmail(dataSource, email);
+    await app.close();
+  });
+
+  it('tells a goal that is behind once, with the figures of its plan card', async () => {
+    const id = await makeGoal({ name: 'Kayak' });
+
+    expect(await check(DAY_1)).toBe(id);
+    expect(await check(daysLater(1))).toBeNull();
+    expect(await check(daysLater(8))).toBeNull();
+
+    // 900 left over May through October is 150 a month; at 100 it takes nine: January.
+    const [only, ...rest] = await sent();
+    expect(rest).toEqual([]);
+    expect(only).toMatchObject({ type: 'goal.behind', goalId: id });
+    expect(only.message).toMatch(/\$100\.00, needed: \$150\.00\. Forecast: January 2027\./);
+  });
+
+  it('says nothing about a goal on schedule, or one with no recent data', async () => {
+    await makeGoal({ name: 'On schedule', target: 900 });
+    const quiet = await makeGoal({ name: 'Old data', monthly: 0 });
+
+    expect(await check(DAY_1)).toBeNull();
+
+    // One counted row last month, and the silence about the second goal is over.
+    await income('2026-04-10', 10);
+    expect(await check(DAY_1)).toBe(quiet);
+    expect((await sent()).map(n => n.type)).toEqual(['goal.stalled']);
+  });
+
+  it('calls a goal impossible only when every month has income', async () => {
+    const id = await makeGoal({ name: 'House', target: 60000 });
+    for (const month of ['03', '04']) await income(`2026-${month}-01`, 3000);
+    await check(DAY_1);
+    expect((await sent())[0]).toMatchObject({ type: 'goal.behind', goalId: id });
+
+    await income('2026-02-01', 3000);
+    expect(await check(daysLater(3))).toBeNull();
+    expect(await check(daysLater(7))).toBe(id);
+    const now = await sent();
+    expect(now.map(n => n.type)).toEqual(['goal.not_feasible']);
+    expect(now[0].message).toContain('free after budgets: $3,000.00');
+  });
+
+  it('tells one goal a day, the gravest first, and keeps both messages', async () => {
+    const behind = await makeGoal({ name: 'Kayak' });
+    const stalled = await makeGoal({ name: 'Piano', monthly: 0 });
+    await income('2026-04-10', 10);
+
+    expect(await check(DAY_1)).toBe(stalled);
+    expect(await check(new Date(DAY_1.getTime() + 3_600_000))).toBeNull();
+    expect(await check(daysLater(1))).toBe(behind);
+    expect((await sent()).map(n => n.goalId)).toEqual([stalled, behind]);
+  });
+
+  it('tells it once when two backends check at the same time', async () => {
+    await makeGoal({ name: 'Kayak' });
+
+    const told = await Promise.all([check(DAY_1), check(DAY_1), check(DAY_1)]);
+
+    expect(told.filter(Boolean)).toHaveLength(1);
+    expect(await sent()).toHaveLength(1);
+  });
+
+  it('tells only the workspace the goal belongs to', async () => {
+    await makeGoal({ name: 'Kayak' });
+    const owner = account;
+    const email = `goal-alerts-other-${Date.now()}@example.com`;
+    emails.push(email);
+    account = await registerAccount(app, email, 'Member Two');
+
+    expect(await check(DAY_1)).toBeNull();
+    expect(await alerts.checkWorkspace(owner.workspaceId, DAY_1)).not.toBeNull();
+
+    expect(await sent()).toEqual([]);
+    const told = await dataSource.query(
+      `SELECT DISTINCT recipient_id FROM notifications WHERE workspace_id = $1 AND type LIKE 'goal.%'`,
+      [owner.workspaceId],
+    );
+    expect(told).toEqual([{ recipient_id: owner.userId }]);
+  });
+
+  it('takes the message back once the goal is on schedule again', async () => {
+    const id = await makeGoal({ name: 'Kayak' });
+    await check(DAY_1);
+    await contribute(id, 800, '2026-05-11');
+
+    await check(daysLater(1));
+
+    expect(await sent()).toEqual([]);
+  });
+
+  it('takes the message back when the goal is edited or deleted, and the week still holds', async () => {
+    const id = await makeGoal({ name: 'Kayak' });
+    const until = async (count: number) => {
+      for (let i = 0; i < 40 && (await sent()).length !== count; i++)
+        await new Promise(r => setTimeout(r, 50));
+      expect(await sent()).toHaveLength(count);
+    };
+    await check(DAY_1);
+
+    await as(request(server()).put(`/goals/${id}`)).send({ targetDate: '2026-09-30' }).expect(200);
+    await until(0);
+    expect(await check(daysLater(2))).toBeNull();
+    expect(await check(daysLater(7))).toBe(id);
+
+    await as(request(server()).delete(`/goals/${id}`));
+    await until(0);
+    expect(await check(daysLater(20))).toBeNull();
+  });
+
+  it('mentions a date that has just passed, and not one long gone', async () => {
+    await makeGoal({ name: 'Long gone', targetDate: '2026-04-01' });
+    const passed = await makeGoal({ name: 'Tent', targetDate: '2026-05-08' });
+
+    expect(await check(DAY_1)).toBe(passed);
+    expect(await check(daysLater(1))).toBeNull();
+    const [only] = await sent();
+    expect(only.type).toBe('goal.overdue');
+    expect(only.message).toContain('Left to save: $900.00.');
+  });
+
+  it('adds the category that is far above its usual month', async () => {
+    const category = await as(request(server()).post('/categories'))
+      .send({ name: 'Canoe rental', type: 'expense' })
+      .expect(201);
+    const spend = (day: string, amount: number) =>
+      row({
+        transactionDate: new Date(`${day}T00:00:00`),
+        transactionType: TransactionType.EXPENSE,
+        counterpartyName: 'ACME Store',
+        paymentPurpose: 'purchase',
+        amount,
+        debit: amount,
+        credit: null,
+        categoryId: category.body.id,
+      });
+    for (const month of ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04'])
+      await spend(`${month}-01`, 400);
+    await spend('2026-05-03', 900);
+    await makeGoal({ name: 'Kayak' });
+
+    await check(DAY_1);
+
+    expect((await sent())[0].message).toMatch(
+      /Separately: spending on “Canoe rental” since May 1(, 2026)? is \$900\.00, a usual month is about \$400\.00\.$/,
+    );
+  });
+
+  it('follows the switch of its own, whatever the sweep finds', async () => {
+    await makeGoal({ name: 'Kayak' });
+    const off = { inApp: false, email: false, telegram: false, push: false };
+    await as(request(server()).patch('/notifications/preferences')).send({ channels: { goalPace: off } }).expect(200);
+
+    await check(DAY_1);
+
+    expect(await sent()).toEqual([]);
+  });
+
+  it('leaves demo workspaces out of the daily sweep', async () => {
+    await makeGoal({ name: 'Kayak' });
+    const mine = vi.spyOn(alerts, 'checkWorkspace').mockResolvedValue(null);
+    const seen = () => mine.mock.calls.some(([id]) => id === account.workspaceId);
+
+    await app.get(GoalAlertsScheduler).checkAll();
+    expect(seen()).toBe(true);
+
+    mine.mockClear();
+    await dataSource.query('UPDATE workspaces SET demo_of_user_id = $2 WHERE id = $1', [
+      account.workspaceId,
+      account.userId,
+    ]);
+    await app.get(GoalAlertsScheduler).checkAll();
+    expect(seen()).toBe(false);
+    mine.mockRestore();
+    await dataSource.query('UPDATE workspaces SET demo_of_user_id = NULL WHERE id = $1', [account.workspaceId]);
+  });
+
+  it('copies the channels budget alerts use, and undoes it', async () => {
+    const migration = new AddGoalPaceAlerts1796250600000();
+    const phone = { inApp: true, email: false, telegram: true, push: true };
+    const runner = dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    try {
+      await runner.query('DELETE FROM notification_preferences WHERE user_id = $1', [account.userId]);
+      await migration.down(runner);
+      await runner.query(
+        `INSERT INTO notification_preferences (user_id, workspace_updated, channels) VALUES ($1, false, $2)`,
+        [account.userId, JSON.stringify({ workspaceUpdated: phone })],
+      );
+      await migration.up(runner);
+      const read = () =>
+        runner.query('SELECT * FROM notification_preferences WHERE user_id = $1', [account.userId]);
+      expect((await read())[0]).toMatchObject({
+        goal_pace: false,
+        channels: { workspaceUpdated: phone, goalPace: phone },
+      });
+      await migration.down(runner);
+      expect((await read())[0].channels).toEqual({ workspaceUpdated: phone });
+      expect((await read())[0]).not.toHaveProperty('goal_pace');
+    } finally {
+      await runner.rollbackTransaction();
+      await runner.release();
+    }
+  });
+});

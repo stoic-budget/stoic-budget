@@ -43,6 +43,7 @@ describe('notificationActionKey', () => {
     expect(notificationActionKey('subscription.upcoming')).toBe('actionViewSubscriptions');
     expect(notificationActionKey('tax.rates.official_changed')).toBe('actionReviewRates');
     expect(notificationActionKey('budget.exceeded')).toBe('actionViewBudget');
+    expect(notificationActionKey('goal.behind')).toBe('actionViewGoal');
     expect(notificationActionKey('receipt.uncategorized')).toBe('actionReview');
     expect(notificationActionKey('member.joined')).toBe('actionOpen');
   });

@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
@@ -10,6 +11,7 @@ import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
+import type { GoalChangedEvent } from '../notifications/events/notification-events';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
@@ -41,6 +43,7 @@ export class GoalsService {
     private readonly linkService: GoalTransactionLinkService,
     private readonly progressService: GoalProgressService,
     @Optional() private readonly payPeriods?: PayPeriodService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   async create(
@@ -179,6 +182,7 @@ export class GoalsService {
     }
 
     await this.goalRepository.save(goal);
+    this.events?.emit('goal.changed', { workspaceId, goalId: id } satisfies GoalChangedEvent);
     await this.audit({
       workspaceId,
       actorType: ActorType.USER,
@@ -222,6 +226,7 @@ export class GoalsService {
     assertFound(goal, 'Goal');
     const before = goalSnapshot(goal);
     await this.goalRepository.softRemove(goal);
+    this.events?.emit('goal.changed', { workspaceId, goalId: id } satisfies GoalChangedEvent);
     await this.audit({
       workspaceId,
       actorType: ActorType.USER,

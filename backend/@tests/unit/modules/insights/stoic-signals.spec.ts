@@ -530,6 +530,7 @@ describe('Stoic signals — goals and commitments', () => {
     name: 'Lisbon',
     percent: 40,
     status: 'on_track',
+    verdict: 'fine',
     requiredPerMonth: 300,
     pacePerMonth: 300,
     monthsLate: 0,
@@ -541,26 +542,35 @@ describe('Stoic signals — goals and commitments', () => {
     const signal = find(
       {
         goals: [
-          goal({ id: 'late', monthsLate: 2, pacePerMonth: 150 }),
-          goal({ id: 'g2', name: 'House', status: 'not_feasible', requiredPerMonth: 1200 }),
+          goal({ id: 'late', verdict: 'behind', monthsLate: 2, pacePerMonth: 150 }),
+          goal({ id: 'g2', name: 'House', status: 'not_feasible', verdict: 'not_feasible', requiredPerMonth: 1200 }),
         ],
       },
       'stoic.goal_not_feasible',
     );
     expect(signal?.params).toEqual({ goal: 'House', requiredAmount: 1200, freeAmount: 900 });
-    expect(keys({ goals: [goal({ status: 'not_feasible' })] })).not.toContain('stoic.goal_behind');
+    expect(
+      keys({ goals: [goal({ status: 'not_feasible', verdict: 'not_feasible' })] }),
+    ).not.toContain('stoic.goal_behind');
+  });
+
+  // It takes more than the budgets leave free, yet the money is being put aside.
+  it('does not call a goal that is on schedule impossible', () => {
+    expect(keys({ goals: [goal({ status: 'not_feasible', verdict: 'fine' })] })).not.toContain(
+      'stoic.goal_not_feasible',
+    );
   });
 
   // Past its date the "per month" is the whole remainder: no "behind at X a month".
   it('does not call an overdue goal behind', () => {
     expect(
-      keys({ goals: [goal({ status: 'overdue', monthsLate: 7, requiredPerMonth: 650, pacePerMonth: 100 })] }),
+      keys({ goals: [goal({ status: 'overdue', verdict: 'overdue', monthsLate: 7, requiredPerMonth: 650, pacePerMonth: 100 })] }),
     ).not.toContain('stoic.goal_behind');
   });
 
   it('says how late a goal will be at the current pace', () => {
     expect(
-      find({ goals: [goal({ monthsLate: 2, pacePerMonth: 150 })] }, 'stoic.goal_behind')?.params,
+      find({ goals: [goal({ verdict: 'behind', monthsLate: 2, pacePerMonth: 150 })] }, 'stoic.goal_behind')?.params,
     ).toEqual({ goal: 'Lisbon', requiredAmount: 300, paceAmount: 150, monthsLate: 2 });
   });
 
@@ -595,7 +605,7 @@ describe('Stoic signals — goals and commitments', () => {
   it('works without any budgets at all', () => {
     const found = keys({
       balance: balance([month(0, onPlan, { intended: totals({}) })]),
-      goals: [goal({ monthsLate: 1 })],
+      goals: [goal({ verdict: 'behind', monthsLate: 1 })],
       outlook: { shortfallDate: '2026-10-05', lowestBalance: -1, reserve: 500 },
     });
     expect(found).toEqual(expect.arrayContaining(['stoic.goal_behind', 'stoic.shortfall']));

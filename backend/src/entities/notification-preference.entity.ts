@@ -79,6 +79,10 @@ export class NotificationPreference {
   @Column({ name: 'subscription_prompts', type: 'boolean', default: true })
   subscriptionPrompts: boolean;
 
+  /** "This goal will not make its date" and its kin. */
+  @Column({ name: 'goal_pace', type: 'boolean', default: true })
+  goalPace: boolean;
+
   /**
    * Per-event delivery matrix, the source of truth since the channels migration.
    * The booleans above are kept only so a rollback does not lose settings.

@@ -33,6 +33,7 @@ export type NotificationPreferences = {
   importFailures: boolean;
   uncategorizedItems: boolean;
   subscriptionPrompts: boolean;
+  goalPace: boolean;
 };
 
 export const notificationChannels = ['inApp', 'email', 'telegram', 'push'] as const;
@@ -71,6 +72,7 @@ export const defaultNotificationPreferences: NotificationPreferences = {
   importFailures: true,
   uncategorizedItems: true,
   subscriptionPrompts: true,
+  goalPace: true,
 };
 
 export const defaultNotificationChannels: NotificationChannelMatrix = Object.fromEntries(
@@ -101,6 +103,7 @@ export const systemNotificationSettings: Array<{ key: keyof NotificationPreferen
   { key: 'importFailures' },
   { key: 'uncategorizedItems' },
   { key: 'subscriptionPrompts' },
+  { key: 'goalPace' },
 ];
 
 export const getApiErrorMessage = (error: unknown, fallback: string) => {

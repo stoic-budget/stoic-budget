@@ -310,3 +310,9 @@ export interface TaxDeadlineResolvedEvent {
   kind: 'vat_return' | 'income_tax';
   periodEnd: string;
 }
+
+/** A goal's terms were edited or it was deleted: what was said about it may no longer be true. */
+export interface GoalChangedEvent {
+  workspaceId: string;
+  goalId: string;
+}
