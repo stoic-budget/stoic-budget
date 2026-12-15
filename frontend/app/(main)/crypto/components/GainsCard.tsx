@@ -323,7 +323,6 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
                               alignItems: 'center',
                               gap: 0.5,
                               p: 0,
-                              ml: -0.5,
                               border: 0,
                               background: 'none',
                               font: 'inherit',

@@ -81,7 +81,17 @@ export function ActivityCard({
         )}
       </Box>
 
-      <Box role="tabpanel" sx={{ mt: 2 }}>
+      <Box
+        role="tabpanel"
+        sx={{
+          mt: 2,
+          // Both tables run from the tabs' left edge to the card's padding.
+          '& th:first-of-type, & td:first-of-type': { pl: 0 },
+          '& th:last-of-type, & td:last-of-type': { pr: 0 },
+          // At the edge the scroll box would cut a focus ring drawn outside.
+          '& td:is(:first-of-type, :last-of-type) :focus-visible': { outlineOffset: '-2px' },
+        }}
+      >
         {tab === 'transactions' ? (
           <CryptoTransactionsTable
             embedded

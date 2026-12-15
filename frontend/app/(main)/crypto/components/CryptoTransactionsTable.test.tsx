@@ -134,5 +134,7 @@ describe('CryptoTransactionsTable', () => {
     );
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // Nor an empty column for the missing icons: Value is the last one.
+    expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Value');
   });
 });

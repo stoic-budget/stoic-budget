@@ -18,6 +18,8 @@ import { TokenIcon } from './TokenIcon';
 
 type HoldingsTableLabels = {
   title: string;
+  /** In place of the table; it must not say there are no coins, which may be untrue. */
+  empty: string;
   asset: string;
   balance: string;
   price: string;
@@ -151,7 +153,7 @@ export function HoldingsTable({
         : money(value);
 
   return (
-    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+    <Paper variant="outlined" sx={{ overflow: 'hidden', pb: 3 }}>
       <Box
         sx={{
           display: 'flex',
@@ -175,88 +177,94 @@ export function HoldingsTable({
           {labels.addHolding}
         </Button>
       </Box>
-      <Box role="group" aria-label={labels.asset} tabIndex={0} sx={{ overflowX: 'auto' }}>
-        <Table size="small" sx={{ '& td, & th': { px: 3 } }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>{labels.asset}</TableCell>
-              <TableCell align="right">{labels.balance}</TableCell>
-              <TableCell align="right">{labels.price}</TableCell>
-              <TableCell align="right">{labels.avgCost}</TableCell>
-              <TableCell align="right">{labels.unrealized}</TableCell>
-              <TableCell align="right">{labels.share}</TableCell>
-              <TableCell align="right">{labels.worth}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {holdings.map(holding => (
-              <TableRow key={holding.asset} sx={{ '&:last-child td': { borderBottom: 0 } }}>
-                <TableCell>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <TokenIcon asset={holding.asset} />
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontWeight: 500,
-                      }}
-                    >
-                      {holding.asset}
-                    </Typography>
-                  </Box>
-                </TableCell>
-                <TableCell align="right" sx={numberCell}>
-                  {amountFormat.format(Number(holding.amount))}
-                </TableCell>
-                <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
-                  {unitPrice(holding.asset, holding.price)}
-                  {/* An old price must not read as today's (#696). */}
-                  {holding.priceAsOf && (
-                    <Typography
-                      variant="caption"
-                      sx={{ display: 'block', color: 'text.secondary' }}
-                      data-testid="crypto-price-from"
-                    >
-                      {priceFrom.replace('{{date}}', formatDayLabel(holding.priceAsOf, locale))}
-                    </Typography>
-                  )}
-                </TableCell>
-                <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
-                  {holding.avgCost === null ? (
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      sx={{
-                        color: 'text.disabled',
-                      }}
-                    >
-                      {labels.basisUnknown}
-                    </Typography>
-                  ) : (
-                    <PrivateAmount>{unitPrice(holding.asset, holding.avgCost)}</PrivateAmount>
-                  )}
-                </TableCell>
-                <TableCell align="right" sx={numberCell}>
-                  <GainCell holding={holding} money={money} />
-                </TableCell>
-                <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
-                  {holding.value === null || total === null ? (
-                    '—'
-                  ) : (
-                    <ShareCell share={total > 0 ? (holding.value / total) * 100 : 0} />
-                  )}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  className={PRIVATE_CLASS}
-                  sx={{ ...numberCell, fontWeight: 500 }}
-                >
-                  {holding.value === null ? '—' : money(holding.value)}
-                </TableCell>
+      {holdings.length === 0 ? (
+        <Typography variant="body2" sx={{ px: 3, color: 'var(--text-muted)' }}>
+          {labels.empty}
+        </Typography>
+      ) : (
+        <Box role="group" aria-label={labels.asset} tabIndex={0} sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ '& td, & th': { px: 3 } }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>{labels.asset}</TableCell>
+                <TableCell align="right">{labels.balance}</TableCell>
+                <TableCell align="right">{labels.price}</TableCell>
+                <TableCell align="right">{labels.avgCost}</TableCell>
+                <TableCell align="right">{labels.unrealized}</TableCell>
+                <TableCell align="right">{labels.share}</TableCell>
+                <TableCell align="right">{labels.worth}</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Box>
+            </TableHead>
+            <TableBody>
+              {holdings.map(holding => (
+                <TableRow key={holding.asset} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                      <TokenIcon asset={holding.asset} />
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 500,
+                        }}
+                      >
+                        {holding.asset}
+                      </Typography>
+                    </Box>
+                  </TableCell>
+                  <TableCell align="right" sx={numberCell}>
+                    {amountFormat.format(Number(holding.amount))}
+                  </TableCell>
+                  <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
+                    {unitPrice(holding.asset, holding.price)}
+                    {/* An old price must not read as today's (#696). */}
+                    {holding.priceAsOf && (
+                      <Typography
+                        variant="caption"
+                        sx={{ display: 'block', color: 'text.secondary' }}
+                        data-testid="crypto-price-from"
+                      >
+                        {priceFrom.replace('{{date}}', formatDayLabel(holding.priceAsOf, locale))}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
+                    {holding.avgCost === null ? (
+                      <Typography
+                        component="span"
+                        variant="body2"
+                        sx={{
+                          color: 'text.disabled',
+                        }}
+                      >
+                        {labels.basisUnknown}
+                      </Typography>
+                    ) : (
+                      <PrivateAmount>{unitPrice(holding.asset, holding.avgCost)}</PrivateAmount>
+                    )}
+                  </TableCell>
+                  <TableCell align="right" sx={numberCell}>
+                    <GainCell holding={holding} money={money} />
+                  </TableCell>
+                  <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
+                    {holding.value === null || total === null ? (
+                      '—'
+                    ) : (
+                      <ShareCell share={total > 0 ? (holding.value / total) * 100 : 0} />
+                    )}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    className={PRIVATE_CLASS}
+                    sx={{ ...numberCell, fontWeight: 500 }}
+                  >
+                    {holding.value === null ? '—' : money(holding.value)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
+      )}
     </Paper>
   );
 }

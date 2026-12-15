@@ -1,11 +1,12 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoHolding } from '../hooks/useCrypto';
 import { HoldingsTable } from './HoldingsTable';
 
 const labels = {
   title: 'Holdings',
+  empty: 'Coins with a known price appear here',
   asset: 'Asset',
   balance: 'Balance',
   price: 'Price',
@@ -146,5 +147,25 @@ describe('HoldingsTable', () => {
     );
 
     expect(screen.queryByText('100%')).not.toBeInTheDocument();
+  });
+
+  it('keeps its title and button with no coins, and one line instead of the table', () => {
+    const onAddHolding = vi.fn();
+    render(
+      <HoldingsTable
+        holdings={[]}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={onAddHolding}
+      />,
+    );
+
+    expect(screen.getByText(labels.title)).toBeInTheDocument();
+    expect(screen.getByText(labels.empty)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: labels.addHolding }));
+    expect(onAddHolding).toHaveBeenCalledOnce();
   });
 });
