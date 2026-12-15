@@ -197,7 +197,7 @@ export function AccountMenu({
           </MenuItem>
         ) : null}
 
-        {canOpenApps ? (
+        {variant === 'mobile' && canOpenApps ? (
           <MenuItem
             onClick={() => {
               openPanel('plugins');
@@ -224,29 +224,32 @@ export function AccountMenu({
           </MenuItem>
         ) : null}
 
-        {/* With a release not seen yet, Settings leads to the changelog, where it lives. */}
-        <MenuItem
-          onClick={() => {
-            pick();
-            router.push(
-              whatsNew.unseen ? buildSettingsHref('advanced', 'changelog') : SETTINGS_PATH,
-            );
-          }}
-        >
-          <ListItemIcon>
-            <Settings size={18} />
-          </ListItemIcon>
-          <ListItemText>
-            {userMenu.settings}
-            {whatsNew.unseen ? (
-              <span
-                className="seneca-account__dot seneca-account__dot--inline"
-                role="img"
-                aria-label={whatsNewText.newBadge.value}
-              />
-            ) : null}
-          </ListItemText>
-        </MenuItem>
+        {/* With a release not seen yet, Settings leads to the changelog, where it lives.
+            The sidebar has its own Settings and Plugins rows above the account entry. */}
+        {variant === 'mobile' ? (
+          <MenuItem
+            onClick={() => {
+              pick();
+              router.push(
+                whatsNew.unseen ? buildSettingsHref('advanced', 'changelog') : SETTINGS_PATH,
+              );
+            }}
+          >
+            <ListItemIcon>
+              <Settings size={18} />
+            </ListItemIcon>
+            <ListItemText>
+              {userMenu.settings}
+              {whatsNew.unseen ? (
+                <span
+                  className="seneca-account__dot seneca-account__dot--inline"
+                  role="img"
+                  aria-label={whatsNewText.newBadge.value}
+                />
+              ) : null}
+            </ListItemText>
+          </MenuItem>
+        ) : null}
 
         <Divider />
 

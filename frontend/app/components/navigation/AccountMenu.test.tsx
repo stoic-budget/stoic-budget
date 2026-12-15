@@ -73,7 +73,7 @@ describe('AccountMenu', () => {
 
   it('opens the admin page for whoever may read the audit log, in place of what was new', () => {
     permissions.granted = ['audit_log.view'];
-    render(<AccountMenu />);
+    render(<AccountMenu variant="mobile" />);
     fireEvent.click(screen.getByRole('button', { name: /Administrator/ }));
 
     const items = screen.getAllByRole('menuitem').map(item => item.textContent);
@@ -92,7 +92,7 @@ describe('AccountMenu', () => {
   });
 
   it('opens Settings as before while nothing is new, with no dot', () => {
-    render(<AccountMenu />);
+    render(<AccountMenu variant="mobile" />);
     expect(screen.queryByRole('img', { name: 'newBadge' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Administrator/ }));
 
@@ -103,7 +103,7 @@ describe('AccountMenu', () => {
 
   it('dots the avatar and Settings for a new release, and Settings leads to the changelog', () => {
     whatsNew.unseen = true;
-    render(<AccountMenu />);
+    render(<AccountMenu variant="mobile" />);
     expect(screen.getByRole('img', { name: 'newBadge' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Administrator/ }));
 
@@ -114,5 +114,17 @@ describe('AccountMenu', () => {
     fireEvent.click(settings);
 
     expect(push).toHaveBeenCalledWith('/settings/profile?tab=advanced&section=changelog');
+  });
+
+  it('leaves Plugins and Settings to the sidebar rows, keeping the rest in the menu', () => {
+    permissions.granted = ['audit_log.view', 'telegram.connect'];
+    render(<AccountMenu />);
+    fireEvent.click(screen.getByRole('button', { name: /Administrator/ }));
+
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+      'darkMode',
+      'admin',
+      'logout',
+    ]);
   });
 });
