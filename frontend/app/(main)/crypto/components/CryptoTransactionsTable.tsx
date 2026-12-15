@@ -68,6 +68,8 @@ export function CryptoTransactionsTable({
 }: CryptoTransactionsTableProps): React.JSX.Element {
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   const edge = embedded ? 0 : 2;
+  // A CSV's rows have no explorer: without links the icon column would be an empty strip.
+  const anyLinks = transactions.some(transaction => explorerLinks(transaction) !== null);
 
   const body =
     transactions.length === 0 ? (
@@ -92,7 +94,7 @@ export function CryptoTransactionsTable({
               <TableCell>{labels.wallet}</TableCell>
               <TableCell align="right">{labels.amount}</TableCell>
               <TableCell align="right">{labels.worth}</TableCell>
-              <TableCell padding="none" />
+              {anyLinks && <TableCell padding="none" />}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -140,28 +142,31 @@ export function CryptoTransactionsTable({
                       ? labels.noPrice
                       : formatMoney(transaction.amount, transaction.currency, locale)}
                   </TableCell>
-                  <TableCell padding="none" align="right" sx={{ width: 32 }}>
-                    {links && openLabel && (
-                      <Box
-                        component="a"
-                        href={links.transaction}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={openLabel}
-                        title={openLabel}
-                        sx={{
-                          display: 'inline-flex',
-                          p: 0.75,
-                          borderRadius: 1,
-                          color: 'var(--muted-foreground)',
-                          '&:hover': { color: 'var(--foreground)' },
-                          '&:active': { opacity: 0.6 },
-                        }}
-                      >
-                        <ExternalLink size={16} />
-                      </Box>
-                    )}
-                  </TableCell>
+                  {anyLinks && (
+                    <TableCell padding="none" align="right" sx={{ width: 32 }}>
+                      {links && openLabel && (
+                        <Box
+                          component="a"
+                          href={links.transaction}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={openLabel}
+                          title={openLabel}
+                          sx={{
+                            display: 'inline-flex',
+                            py: 0.75,
+                            pl: 1.5,
+                            borderRadius: 1,
+                            color: 'var(--muted-foreground)',
+                            '&:hover': { color: 'var(--foreground)' },
+                            '&:active': { opacity: 0.6 },
+                          }}
+                        >
+                          <ExternalLink size={16} />
+                        </Box>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}

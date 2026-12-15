@@ -86,40 +86,51 @@ export default function CryptoPage(): React.JSX.Element {
       component="main"
       sx={{ px: { xs: 2, md: 4 }, pt: 'var(--seneca-page-top, 24px)', pb: 3, width: '100%' }}
     >
-      <Box sx={{ mb: 2 }}>
-        <PageTitle path="/crypto" />
-      </Box>
       <Box
         sx={{
           display: 'flex',
-          justifyContent: { xs: 'stretch', sm: 'flex-end' },
+          justifyContent: 'flex-end',
           alignItems: 'center',
-          gap: 1.5,
+          gap: 2,
           mb: 3,
           flexWrap: 'wrap',
-          // On a phone the two actions share a row instead of stacking ragged
-          // against the right edge.
-          '& > *': { flex: { xs: '1 1 45%', sm: '0 0 auto' } },
+          // The import's result line is long: the actions wrap before the title is squeezed.
+          '& .seneca-page-title': { minWidth: 'max-content' },
         }}
       >
-        <ExchangeImportButton
-          importing={importing}
-          labels={{
-            button: t.importExchange.value,
-            hint: t.importHint.value,
-            failed: t.importFailed.value,
-            done: t.importDone.value,
+        <PageTitle path="/crypto" />
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: { xs: 'stretch', sm: 'flex-end' },
+            alignItems: 'center',
+            gap: 1.5,
+            flexWrap: 'wrap',
+            width: { xs: '100%', sm: 'auto' },
+            // On a phone the two actions share a row instead of stacking ragged
+            // against the right edge.
+            '& > *': { flex: { xs: '1 1 45%', sm: '0 0 auto' } },
           }}
-          onImport={importExchangeCsv}
-        />
-        <Button
-          variant="contained"
-          className="seneca-bottom-bar-source"
-          onClick={() => setDrawerOpen(true)}
         >
-          <Plus size={18} aria-hidden />
-          {t.connect}
-        </Button>
+          <ExchangeImportButton
+            importing={importing}
+            labels={{
+              button: t.importExchange.value,
+              hint: t.importHint.value,
+              failed: t.importFailed.value,
+              done: t.importDone.value,
+            }}
+            onImport={importExchangeCsv}
+          />
+          <Button
+            variant="contained"
+            className="seneca-bottom-bar-source"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Plus size={18} aria-hidden />
+            {t.connect}
+          </Button>
+        </Box>
       </Box>
 
       {isPending && <SnapshotSkeleton id="crypto" loading fallback="cards" />}
@@ -189,7 +200,6 @@ export default function CryptoPage(): React.JSX.Element {
                 display: 'grid',
                 gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 340px' },
                 gap: 3,
-                alignItems: 'start',
               }}
             >
               {summary && summary.holdings.length > 0 ? (

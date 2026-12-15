@@ -151,7 +151,7 @@ export function HoldingsTable({
         : money(value);
 
   return (
-    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+    <Paper variant="outlined" sx={{ overflow: 'hidden', pb: 3 }}>
       <Box
         sx={{
           display: 'flex',
