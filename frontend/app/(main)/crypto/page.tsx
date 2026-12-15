@@ -202,34 +202,26 @@ export default function CryptoPage(): React.JSX.Element {
                 gap: 3,
               }}
             >
-              {summary && summary.holdings.length > 0 ? (
-                <HoldingsTable
-                  holdings={summary.holdings}
-                  locale={locale}
-                  currency={currency}
-                  money={money}
-                  onAddHolding={() => setHoldingsOpen(true)}
-                  labels={{
-                    title: t.holdings.value,
-                    asset: t.asset.value,
-                    balance: t.balance.value,
-                    price: t.price.value,
-                    worth: t.worth.value,
-                    avgCost: t.avgCost.value,
-                    unrealized: t.unrealized.value,
-                    basisUnknown: t.basisUnknown.value,
-                    share: t.share.value,
-                    addHolding: t.addHolding.value,
-                  }}
-                />
-              ) : (
-                <Box>
-                  <Button variant="text" onClick={() => setHoldingsOpen(true)}>
-                    <Plus size={16} aria-hidden />
-                    {t.addHolding}
-                  </Button>
-                </Box>
-              )}
+              <HoldingsTable
+                holdings={summary?.holdings ?? []}
+                locale={locale}
+                currency={currency}
+                money={money}
+                onAddHolding={() => setHoldingsOpen(true)}
+                labels={{
+                  title: t.holdings.value,
+                  empty: t.holdingsEmpty.value,
+                  asset: t.asset.value,
+                  balance: t.balance.value,
+                  price: t.price.value,
+                  worth: t.worth.value,
+                  avgCost: t.avgCost.value,
+                  unrealized: t.unrealized.value,
+                  basisUnknown: t.basisUnknown.value,
+                  share: t.share.value,
+                  addHolding: t.addHolding.value,
+                }}
+              />
 
               <ConnectedWalletsCard
                 wallets={onChainWallets}
