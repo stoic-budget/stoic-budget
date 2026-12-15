@@ -35,6 +35,7 @@ export function StatusDot({
       component="button"
       type="button"
       onClick={onClick}
+      aria-pressed={onClick ? on : undefined}
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -47,6 +48,7 @@ export function StatusDot({
         fontSize: 13,
         color: 'var(--text-muted)',
         cursor: onClick ? 'pointer' : 'default',
+        '&:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: 1 },
         '&:hover': onClick ? { background: 'var(--surface-soft)', color: 'var(--foreground)' } : {},
         '&::before': {
           content: '""',
@@ -89,6 +91,7 @@ export function IconAction({
         background: 'none',
         color: 'var(--text-muted)',
         cursor: 'pointer',
+        '&:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: 1 },
         '&:hover': {
           background: 'var(--surface-soft)',
           color: danger ? 'var(--money-down)' : 'var(--foreground)',

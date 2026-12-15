@@ -34,7 +34,7 @@ export function NewEndpointToken({
       <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>
         {t.tokenOnce}
       </Typography>
-      <CodeLine value={token} copyLabel={t.toasts.tokenCopied.value} onCopy={onCopy} />
+      <CodeLine value={token} copyLabel={t.copy.value} onCopy={onCopy} />
       {urls ? (
         <>
           <CodeLine
