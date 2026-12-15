@@ -107,8 +107,8 @@ export default function CryptoPage(): React.JSX.Element {
             gap: 1.5,
             flexWrap: 'wrap',
             width: { xs: '100%', sm: 'auto' },
-            // On a phone the two actions share a row instead of stacking ragged
-            // against the right edge.
+            // On a phone an action takes the row's free width, so an import's result
+            // line fits beside its button. Connecting is under the bottom bar's plus there.
             '& > *': { flex: { xs: '1 1 45%', sm: '0 0 auto' } },
           }}
         >
