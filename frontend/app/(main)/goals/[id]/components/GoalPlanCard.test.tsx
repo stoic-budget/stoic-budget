@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { GoalPlanResponse } from '@/app/lib/goals-api';
+import type { GoalPlanResponse, GoalPlanStatus } from '@/app/lib/goals-api';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeLine } from '@/app/components/dashboard/__tests__/whole-line';
@@ -24,6 +24,7 @@ function plan(overrides: Partial<GoalPlanResponse> = {}): GoalPlanResponse {
     capacity: { income: 1000, committed: 1019.18, free: -19.18 },
     gap: 441.4,
     status: 'not_feasible',
+    verdict: 'unknown',
     ...overrides,
   };
 }
@@ -59,6 +60,44 @@ describe('GoalPlanCard', () => {
 
     expect(screen.getByText('Not feasible')).toBeInTheDocument();
     expect(container.querySelector('.MuiChip-root')).toBeNull();
+  });
+
+  // The goal notifications lead here and go by the same verdict: the word must not deny it.
+  it('says whether the money is put aside, not only that it could be found', () => {
+    const card = (status: GoalPlanStatus, verdict: GoalPlanResponse['verdict']) => (
+      <GoalPlanCard plan={plan({ status, verdict, gap: -100 })} locale="en" formatAmount={money} />
+    );
+    const { rerender } = render(card('on_track', 'behind'));
+    expect(screen.getByText('Behind schedule')).toBeInTheDocument();
+    expect(screen.queryByText('On track')).toBeNull();
+
+    rerender(card('tight', 'stalled'));
+    expect(screen.getByText('Behind schedule')).toBeInTheDocument();
+
+    rerender(card('on_track', 'fine'));
+    expect(screen.getByText('On track')).toBeInTheDocument();
+
+    // Too little to go by: neither word.
+    for (const verdict of ['unknown', 'restarted'] as const) {
+      rerender(card('on_track', verdict));
+      expect(screen.queryByText('On track')).toBeNull();
+      expect(screen.queryByText('Behind schedule')).toBeNull();
+    }
+  });
+
+  it('does not say "On track" over a forecast that is late', () => {
+    const late = plan({
+      status: 'on_track',
+      verdict: 'fine',
+      gap: -100,
+      pace: { perMonth: 65, monthsObserved: 2 },
+      forecast: { month: '2027-12', monthsLate: 6 },
+    });
+    render(<GoalPlanCard plan={late} locale="en" formatAmount={money} />);
+
+    expect(screen.getByText('6 months later than the target date')).toBeInTheDocument();
+    expect(screen.queryByText('On track')).toBeNull();
+    expect(screen.queryByText('Behind schedule')).toBeNull();
   });
 
   it('puts the deadline in the subtitle with a pluralised month count', () => {
@@ -112,6 +151,7 @@ describe('GoalPlanCard', () => {
 
     expect(screen.getByText('No contributions in the last complete months')).toBeInTheDocument();
     expect(screen.getByText('$0.00')).toBeInTheDocument();
+    expect(screen.queryByText('Not enough history to judge the pace yet')).toBeNull();
   });
 });
 

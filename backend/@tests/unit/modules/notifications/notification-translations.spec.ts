@@ -107,6 +107,61 @@ describe('renderNotification', () => {
     ).toBe('€297.50 to Steuerberatung Schmidt & Partner was due Oct 15');
   });
 
+  const goal = {
+    goal: 'Kayak',
+    pace: { kind: 'money', amount: 400, currency: 'EUR' },
+    required: { kind: 'money', amount: 650, currency: 'EUR' },
+    free: { kind: 'money', amount: 500, currency: 'EUR' },
+    remaining: { kind: 'money', amount: 1800, currency: 'EUR' },
+    months: 3,
+    dueDate: { kind: 'date', value: '2027-07-01' },
+    forecast: { kind: 'taxPeriod', start: '2027-09-01', end: '2027-09-30' },
+    note: '',
+  } as const;
+  const spike = {
+    kind: 'categorySpike',
+    category: 'Restaurants',
+    since: '2026-10-01',
+    amount: 640,
+    usual: 400,
+    currency: 'EUR',
+  } as const;
+
+  it('does not name a month that is more than a lifetime away', () => {
+    const far = { ...goal, forecast: { kind: 'moreThanYears', years: 100 } } as const;
+    expect(renderNotification('en', 'goal.behind', far, now).message).toContain('Forecast: > 100 years.');
+    expect(renderNotification('ru', 'goal.behind', far, now).message).toContain('Прогноз: > 100 лет.');
+  });
+
+  it('says what a goal gets, what it needs and when it would really arrive', () => {
+    expect(renderNotification('en', 'goal.behind', goal, now)).toEqual({
+      title: '“Kayak” will miss its date at this pace',
+      message:
+        'Set aside a month: €400.00, needed: €650.00. Forecast: September 2027. Target date: Jul 1, 2027.',
+    });
+    expect(renderNotification('ru', 'goal.behind', goal, now).message).toBe(
+      'Откладывается в месяц: 400,00 €, нужно: 650,00 €. Прогноз: сентябрь 2027 г. Срок: 1 июл. 2027 г.',
+    );
+  });
+
+  it('adds the unusual category as a sentence of its own', () => {
+    const { message } = renderNotification('en', 'goal.stalled', { ...goal, note: spike }, now);
+    expect(message).toMatch(
+      /Jul 1, 2027\. Separately: spending on “Restaurants” since Oct 1 is €640\.00, a usual month is about €400\.00\.$/,
+    );
+  });
+
+  it('fills every goal message in every locale', () => {
+    for (const locale of Object.keys(NOTIFICATION_TRANSLATIONS)) {
+      for (const key of ['goal.behind', 'goal.stalled', 'goal.not_feasible', 'goal.overdue'] as const) {
+        const { title, message } = renderNotification(locale, key, { ...goal, note: spike }, now);
+        expect(title, `${locale} ${key}`).toContain('Kayak');
+        expect(`${title} ${message}`, `${locale} ${key}`).not.toMatch(/[{}]|\.\./);
+        expect(message.includes('Restaurants'), `${locale} ${key}`).toBe(key !== 'goal.overdue');
+      }
+    }
+  });
+
   it('has every changed key in every locale, with no ISO placeholders left', () => {
     for (const [locale, map] of Object.entries(NOTIFICATION_TRANSLATIONS)) {
       for (const key of [

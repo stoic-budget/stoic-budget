@@ -33,6 +33,12 @@ describe('notificationUrl', () => {
     ).toBe('/review');
   });
 
+  it('opens the goal that will not make its date', () => {
+    for (const type of ['goal.behind', 'goal.stalled', 'goal.not_feasible', 'goal.overdue']) {
+      expect(notificationUrl(link({ type, entityType: 'goal', entityId: 'g-1' }))).toBe('/goals/g-1');
+    }
+  });
+
   it('opens a receivable on its own page with the row focused', () => {
     expect(
       notificationUrl(

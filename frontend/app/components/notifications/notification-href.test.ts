@@ -45,6 +45,12 @@ describe('notificationHref', () => {
     ).toBe('/statements/pay?status=paid&focus=payable%3Ap-3');
   });
 
+  it('opens the goal that will not make its date', () => {
+    for (const type of ['goal.behind', 'goal.stalled', 'goal.not_feasible', 'goal.overdue']) {
+      expect(notificationHref(make({ type, entityType: 'goal', entityId: 'g-1' }))).toBe('/goals/g-1');
+    }
+  });
+
   it('rings the budget card by category, or opens budgets when the category is unknown', () => {
     expect(
       notificationHref(

@@ -89,6 +89,18 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
 
   const free = plan.capacity.free ?? 0;
 
+  // "On track" and "Tight" only say the money could be found. Whether it is being put aside is
+  // the verdict's to say; while there is none, no word at all rather than one that may mislead.
+  // The same for a young goal whose partial first month still makes the forecast below late.
+  const badge =
+    plan.status !== 'on_track' && plan.status !== 'tight'
+      ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
+      : plan.verdict === 'behind' || plan.verdict === 'stalled'
+        ? { label: t.statusBehind.value, tone: 'var(--attention)' }
+        : plan.verdict === 'fine' && !plan.forecast.monthsLate
+          ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
+          : null;
+
   return (
     <Box
       sx={{
@@ -122,24 +134,26 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
         </Box>
         {/* The one signal on the card: a dot and a word. Every figure below
             stays ink, so the verdict is not repeated three times in red. */}
-        <Box
-          component="span"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: 14 }}
-        >
+        {badge && (
           <Box
             component="span"
-            aria-hidden
-            sx={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              bgcolor: statusTone(plan.status),
-            }}
-          />
-          <Box component="span" sx={{ color: 'var(--foreground)' }}>
-            {statusLabels[plan.status]}
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: 14 }}
+          >
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                bgcolor: badge.tone,
+              }}
+            />
+            <Box component="span" sx={{ color: 'var(--foreground)' }}>
+              {badge.label}
+            </Box>
           </Box>
-        </Box>
+        )}
       </Box>
 
       <Box
@@ -176,7 +190,10 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
           value={plan.forecast.month ? formatGoalMonth(plan.forecast.month, locale) : '—'}
           hint={
             !plan.forecast.month
-              ? t.planNoHistory.value
+              ? // With months behind it the pace column already says nothing came in.
+                plan.pace.monthsObserved === 0
+                ? t.planNoHistory.value
+                : undefined
               : plan.forecast.monthsLate
                 ? t.planLate.value.replace('{{count}}', String(plan.forecast.monthsLate))
                 : undefined

@@ -55,13 +55,16 @@ function analyzerWith(
       return options.goals ?? [];
     }),
   };
-  const goalPlanService = {
-    getPlan: vi.fn(async () => ({
-      status: 'no_deadline',
-      requiredPerMonth: null,
-      pace: { perMonth: 0 },
-      forecast: { monthsLate: null },
-      capacity: { free: 0 },
+  const goalPaceService = {
+    assess: vi.fn(async () => ({
+      verdict: 'fine',
+      plan: {
+        status: 'no_deadline',
+        requiredPerMonth: null,
+        pace: { perMonth: 0 },
+        forecast: { monthsLate: null },
+        capacity: { free: 0 },
+      },
     })),
   };
   const forecastService = {
@@ -89,7 +92,7 @@ function analyzerWith(
     ledger as any,
     behaviorService as any,
     goalsService as any,
-    goalPlanService as any,
+    goalPaceService as any,
     { get: () => forecastService } as any,
     ruleHealthService as any,
   );

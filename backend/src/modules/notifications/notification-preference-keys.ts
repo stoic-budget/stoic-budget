@@ -14,7 +14,8 @@ export type NotificationPreferenceKey =
   | 'parsingErrors'
   | 'importFailures'
   | 'uncategorizedItems'
-  | 'subscriptionPrompts';
+  | 'subscriptionPrompts'
+  | 'goalPace';
 
 export const NOTIFICATION_PREFERENCE_KEYS: NotificationPreferenceKey[] = [
   'statementUploaded',
@@ -27,6 +28,7 @@ export const NOTIFICATION_PREFERENCE_KEYS: NotificationPreferenceKey[] = [
   'importFailures',
   'uncategorizedItems',
   'subscriptionPrompts',
+  'goalPace',
 ];
 
 export const NOTIFICATION_PREFERENCE_MAP: Record<NotificationType, NotificationPreferenceKey> = {
@@ -54,6 +56,10 @@ export const NOTIFICATION_PREFERENCE_MAP: Record<NotificationType, NotificationP
   [NotificationType.TAX_DEADLINE_OVERDUE]: 'workspaceUpdated',
   [NotificationType.TAX_RATES_OFFICIAL_CHANGED]: 'workspaceUpdated',
   [NotificationType.BUDGET_EXCEEDED]: 'workspaceUpdated',
+  [NotificationType.GOAL_BEHIND]: 'goalPace',
+  [NotificationType.GOAL_STALLED]: 'goalPace',
+  [NotificationType.GOAL_NOT_FEASIBLE]: 'goalPace',
+  [NotificationType.GOAL_OVERDUE]: 'goalPace',
   [NotificationType.SUBSCRIPTION_DETECTED]: 'subscriptionPrompts',
   [NotificationType.SUBSCRIPTION_UPCOMING]: 'workspaceUpdated',
   [NotificationType.SUBSCRIPTION_PRICE_CHANGED]: 'workspaceUpdated',

@@ -50,6 +50,7 @@ export type NotificationActionKey =
   | 'actionViewSubscriptions'
   | 'actionReviewRates'
   | 'actionViewBudget'
+  | 'actionViewGoal'
   | 'actionReview'
   | 'actionOpen';
 
@@ -69,6 +70,9 @@ export function notificationActionKey(type: string): NotificationActionKey {
   }
   if (type.startsWith('budget.')) {
     return 'actionViewBudget';
+  }
+  if (type.startsWith('goal.')) {
+    return 'actionViewGoal';
   }
   if (type.endsWith('.uncategorized') || type === 'review.waiting') {
     return 'actionReview';

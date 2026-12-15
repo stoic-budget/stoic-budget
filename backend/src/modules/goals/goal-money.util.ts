@@ -1,5 +1,6 @@
 import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { GoalAccount } from '../../contracts';
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import type { MissingRate } from '../../contracts/money/rated';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { gapOf } from '../exchange-rates/missing-days';
@@ -37,6 +38,9 @@ export function accountGaps(
 export function normalizeCurrency(currency: string | null | undefined): string {
   return currencyOrOwn(currency, appDefaultCurrency());
 }
+
+/** The smallest amount people pay in a currency: a cent, but a whole yen, though both are stored in hundredths. */
+export const smallestPayment = (currency: string): number => 10 ** -minorUnitsOf(currency);
 
 export function toNumber(value: unknown): number {
   const parsed = Number(value);

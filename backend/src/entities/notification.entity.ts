@@ -31,6 +31,11 @@ export enum NotificationType {
   PAYABLE_MARKED_PAID = 'payable.marked_paid',
   BUDGET_WARNING = 'budget.warning',
   BUDGET_EXCEEDED = 'budget.exceeded',
+  /** A goal will not make its date, see `GoalPaceProblem`. */
+  GOAL_BEHIND = 'goal.behind',
+  GOAL_STALLED = 'goal.stalled',
+  GOAL_NOT_FEASIBLE = 'goal.not_feasible',
+  GOAL_OVERDUE = 'goal.overdue',
   SUBSCRIPTION_DETECTED = 'subscription.detected',
   SUBSCRIPTION_UPCOMING = 'subscription.upcoming',
   SUBSCRIPTION_PRICE_CHANGED = 'subscription.price_changed',

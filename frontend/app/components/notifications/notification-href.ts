@@ -67,6 +67,9 @@ const budgetRoute = (notification: NotificationLink): string => {
 };
 
 /** Upcoming charges list the soonest subscription first; that is the one to show. */
+const goalRoute = (notification: NotificationLink): string =>
+  notification.entityId === null ? '/goals' : `/goals/${notification.entityId}`;
+
 const subscriptionRoute = (notification: NotificationLink): string =>
   withFocus(
     '/subscriptions',
@@ -94,6 +97,10 @@ const TYPE_ROUTES: Record<string, (notification: NotificationLink) => string | n
   'payable.marked_paid': payableRoute('paid'),
   'budget.warning': budgetRoute,
   'budget.exceeded': budgetRoute,
+  'goal.behind': goalRoute,
+  'goal.stalled': goalRoute,
+  'goal.not_feasible': goalRoute,
+  'goal.overdue': goalRoute,
   'subscription.upcoming': subscriptionRoute,
   'subscription.detected': subscriptionRoute,
   'tax.threshold.warning': taxRoute,

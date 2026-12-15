@@ -79,6 +79,8 @@ export interface CreateNotificationPayload {
 
 export interface WorkspaceNotificationPayload {
   workspaceId: string;
+  /** Called for each member whose notification could not be created; the others still get theirs. */
+  onError?: (error: unknown) => void;
   actorId?: string | null;
   type: NotificationType;
   category: NotificationCategory;
@@ -317,9 +319,7 @@ export class NotificationsService {
     // No one is told about a past version (see `create`).
     const members = await this.workspaceMemberRepository.find({
       where: { workspaceId: payload.workspaceId, workspace: STANDARD_WORKSPACE },
-      select: {
-        userId: true,
-      },
+      select: { userId: true },
     });
 
     const recipientIds = members
@@ -351,6 +351,7 @@ export class NotificationsService {
             `Failed to create notification for user ${recipientId}`,
             error instanceof Error ? error.stack : undefined,
           );
+          payload.onError?.(error);
           return null;
         }),
       ),

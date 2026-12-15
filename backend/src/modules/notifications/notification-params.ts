@@ -1,6 +1,8 @@
 import { toDay } from '../../common/recurrence/date-only';
 import { formatCurrency } from '../../common/utils/format-money.util';
 import { formatDecimal } from '../../common/utils/money.util';
+import { CATEGORY_SPIKE_NOTES } from './goal-note-translations';
+
 /**
  * Values a notification message is built from. Plain strings and numbers go in
  * as they are; the structured ones are formatted in the recipient's locale when
@@ -17,12 +19,23 @@ export type NotificationParam =
   | { kind: 'region'; code: string }
   /** A tax period: "Q3", "September", "2025" — with the year when it is not this one. */
   | { kind: 'taxPeriod'; start: string; end: string }
+  /** "> 100 years": too far off to name a month. */
+  | { kind: 'moreThanYears'; years: number }
   /** Several periods in one sentence: "April, May and June"; `days` reads one as its days (a week). */
   | { kind: 'periods'; items: Array<{ start: string; end: string; days?: boolean }> }
   /** "Dropbox €11.99 and Adobe Creative Cloud €66.45". */
   | {
       kind: 'charges';
       items: Array<{ name: string; amount: number | string; currency: string }>;
+    }
+  /** A closing sentence of its own: this month's unusual category, with the space before it. */
+  | {
+      kind: 'categorySpike';
+      category: string;
+      since: string;
+      amount: number;
+      usual: number;
+      currency: string;
     };
 
 export type NotificationParams = Record<string, NotificationParam>;
@@ -189,6 +202,8 @@ export function formatParam(
       return formatRegion(param.code, locale);
     case 'taxPeriod':
       return formatTaxPeriod(param.start, param.end, locale, now);
+    case 'moreThanYears':
+      return `> ${new Intl.NumberFormat(safeLocale(locale), { style: 'unit', unit: 'year', unitDisplay: 'long' }).format(param.years)}`;
     case 'periods':
       return new Intl.ListFormat(safeLocale(locale), { type: 'conjunction' }).format(
         param.items.map(item =>
@@ -201,5 +216,12 @@ export function formatParam(
       return new Intl.ListFormat(safeLocale(locale), { type: 'conjunction' }).format(
         param.items.map(item => `${item.name} ${formatMoney(item.amount, item.currency, locale)}`),
       );
+    case 'categorySpike':
+      return ` ${fill(CATEGORY_SPIKE_NOTES[locale] ?? CATEGORY_SPIKE_NOTES.en, {
+        since: formatDay(param.since, locale, now),
+        amount: formatMoney(param.amount, param.currency, locale),
+        category: param.category,
+        usual: formatMoney(param.usual, param.currency, locale),
+      })}`;
   }
 }
