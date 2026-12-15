@@ -3,8 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { flowsSql, incomeSideSql } from '../../common/utils/counted-transactions.util';
+import { minorPerMajor } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
-import { type GoalPlanResponse, type PayPeriodContext, periodOf } from '../../contracts';
+import { type PayPeriodContext, periodOf } from '../../contracts';
 import { Goal } from '../../entities';
 import { Transaction } from '../../entities/transaction.entity';
 import { DAY_SQL } from '../exchange-rates/day-converter';
@@ -16,12 +17,18 @@ import {
   periodBefore,
   periodRangeAt,
 } from '../pay-period/pay-period-dates';
-import { type GoalPaceEvidence, type GoalPaceVerdict, goalPaceVerdict } from './goal-pace';
+import { toNumber } from './goal-money.util';
+import {
+  type GoalPaceEvidence,
+  type GoalPaceVerdict,
+  type GoalPlan,
+  goalPaceVerdict,
+} from './goal-pace';
 import { GoalPlanService, HISTORY_MONTHS, monthsSinceStart } from './goal-plan.service';
 import { GoalProgressService } from './goal-progress.service';
 
 export interface GoalPaceAssessment {
-  plan: GoalPlanResponse;
+  plan: GoalPlan;
   verdict: GoalPaceVerdict;
   /** Complete months the verdict rests on; the plan's own count includes the one the goal was made in. */
   fullMonths: number;
@@ -50,7 +57,12 @@ export class GoalPaceService {
     assertFound(goal, 'Goal');
     const plan = await this.planService.getPlan(goalId, workspaceId, now);
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
-    const evidence = await this.evidence(goal, now, payPeriod);
+    const target = plan.target.declared ?? 0;
+    const rate = target / (toNumber(goal.targetAmount) || 1);
+    const evidence = {
+      ...(await this.evidence(goal, now, payPeriod)),
+      rounding: { target, unit: rate / minorPerMajor(goal.currency) },
+    };
     return {
       plan,
       verdict: goalPaceVerdict(plan, evidence, HISTORY_MONTHS),
@@ -62,7 +74,7 @@ export class GoalPaceService {
     goal: Goal,
     now: Date,
     payPeriod?: PayPeriodContext,
-  ): Promise<GoalPaceEvidence> {
+  ): Promise<Omit<GoalPaceEvidence, 'rounding'>> {
     const { workspaceId } = goal;
     const thisMonth = dayKey(periodBefore(payPeriod, now, 0).start);
     const lastMonth = periodBefore(payPeriod, now, 1);

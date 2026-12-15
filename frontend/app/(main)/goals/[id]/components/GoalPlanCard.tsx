@@ -89,12 +89,16 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
 
   const free = plan.capacity.free ?? 0;
 
-  // "On track" and "Tight" only say the money could be found. Next to a forecast past the
-  // date, or months that brought nothing in, that word would contradict the figures below.
-  const behind =
-    (plan.status === 'on_track' || plan.status === 'tight') &&
-    ((plan.forecast.monthsLate ?? 0) > 0 ||
-      (plan.pace.monthsObserved > 0 && (plan.pace.perMonth ?? 0) <= 0));
+  // "On track" and "Tight" only say the money could be found. Whether it is being put aside is
+  // the verdict's to say; while there is none, no word at all rather than one that may mislead.
+  const badge =
+    plan.status !== 'on_track' && plan.status !== 'tight'
+      ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
+      : plan.verdict === 'behind' || plan.verdict === 'stalled'
+        ? { label: t.statusBehind.value, tone: 'var(--attention)' }
+        : plan.verdict === 'fine'
+          ? { label: statusLabels[plan.status], tone: statusTone(plan.status) }
+          : null;
 
   return (
     <Box
@@ -129,24 +133,26 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
         </Box>
         {/* The one signal on the card: a dot and a word. Every figure below
             stays ink, so the verdict is not repeated three times in red. */}
-        <Box
-          component="span"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: 14 }}
-        >
+        {badge && (
           <Box
             component="span"
-            aria-hidden
-            sx={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              bgcolor: behind ? 'var(--attention)' : statusTone(plan.status),
-            }}
-          />
-          <Box component="span" sx={{ color: 'var(--foreground)' }}>
-            {behind ? t.statusBehind.value : statusLabels[plan.status]}
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: 14 }}
+          >
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                bgcolor: badge.tone,
+              }}
+            />
+            <Box component="span" sx={{ color: 'var(--foreground)' }}>
+              {badge.label}
+            </Box>
           </Box>
-        </Box>
+        )}
       </Box>
 
       <Box

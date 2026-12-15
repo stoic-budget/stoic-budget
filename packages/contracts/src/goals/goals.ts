@@ -235,6 +235,23 @@ export const GoalPlanStatus = Schema.Literals([
 ]);
 export type GoalPlanStatus = Wire<typeof GoalPlanStatus>;
 
+/**
+ * Whether the goal makes its date, said only as far as the data supports it;
+ * the goal notifications go by the same one. `restarted`: nothing came in over
+ * the months the pace reads, and money has this month. `unknown`: too little
+ * data, which is not the same as good news.
+ */
+export const GoalPaceVerdict = Schema.Literals([
+  'behind',
+  'stalled',
+  'not_feasible',
+  'overdue',
+  'fine',
+  'restarted',
+  'unknown',
+]);
+export type GoalPaceVerdict = Wire<typeof GoalPaceVerdict>;
+
 /** `GET /goals/:id/plan`: whether the goal is reachable, and on what terms. */
 export const GoalPlanResponse = Schema.Struct({
   goalId: Schema.String,
@@ -273,7 +290,9 @@ export const GoalPlanResponse = Schema.Struct({
   }),
   /** Required minus free. Positive is the shortfall to close. */
   gap: Schema.NullOr(Schema.Number),
+  /** Whether the money could be found; `verdict` says whether it is being put aside. */
   status: GoalPlanStatus,
+  verdict: GoalPaceVerdict,
 });
 export type GoalPlanResponse = Wire<typeof GoalPlanResponse>;
 

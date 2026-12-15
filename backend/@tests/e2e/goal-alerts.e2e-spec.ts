@@ -7,6 +7,7 @@ import { Transaction, TransactionType } from '../../src/entities/transaction.ent
 import { AddGoalPaceAlerts1796250600000 } from '../../src/migrations/1796250600000-AddGoalPaceAlerts';
 import { GoalAlertsScheduler } from '../../src/modules/goal-alerts/goal-alerts.scheduler';
 import { GoalAlertsService } from '../../src/modules/goal-alerts/goal-alerts.service';
+import { GoalPaceService } from '../../src/modules/goals/goal-pace.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import {
   deleteUserByEmail,
@@ -296,8 +297,8 @@ describe('Goal alerts (e2e)', () => {
   it('tries again when the message could not be sent', async () => {
     const id = await makeGoal({ name: 'Kayak' });
     const failing = vi
-      .spyOn(app.get(NotificationsService), 'createForWorkspaceMembers')
-      .mockRejectedValueOnce(new Error('database is away'));
+      .spyOn(app.get(NotificationsService), 'create')
+      .mockRejectedValue(new Error('database is away'));
     await expect(check(DAY_1)).rejects.toThrow('database is away');
     failing.mockRestore();
 
@@ -317,6 +318,66 @@ describe('Goal alerts (e2e)', () => {
     expect(await check(DAY_1)).toBeNull();
     slow.mockRestore();
     expect(await sent()).toEqual([]);
+  });
+
+  it('tells again when a graver message could not be sent and took the old one with it', async () => {
+    const id = await makeGoal({ name: 'House', target: 60000 });
+    for (const month of ['03', '04']) await income(`2026-${month}-01`, 3000);
+    expect(await check(DAY_1)).toBe(id);
+    await income('2026-02-01', 3000);
+    const failing = vi
+      .spyOn(app.get(NotificationsService), 'create')
+      .mockRejectedValue(new Error('database is away'));
+    await expect(check(daysLater(7))).rejects.toThrow('database is away');
+    failing.mockRestore();
+
+    expect(await check(daysLater(8))).toBe(id);
+    expect((await sent()).map(n => n.type)).toEqual(['goal.not_feasible']);
+  });
+
+  it.each(['deleted', 'edited'])('says nothing about a goal %s after it was assessed', async change => {
+    const id = await makeGoal({ name: 'Kayak' });
+    // The goals are assessed one by one: the last one takes its time.
+    await makeGoal({ name: 'On schedule', target: 900 });
+    const pace = app.get(GoalPaceService);
+    const assess = pace.assess.bind(pace);
+    const slow = vi.spyOn(pace, 'assess').mockImplementation(async (goalId, workspaceId, at) => {
+      if (goalId !== id) {
+        const goal = request(server());
+        if (change === 'deleted') await as(goal.delete(`/goals/${id}`));
+        else await as(goal.put(`/goals/${id}`)).send({ targetAmount: 900 }).expect(200);
+        await new Promise(r => setTimeout(r, 200));
+      }
+      return assess(goalId, workspaceId, at);
+    });
+    expect(await check(DAY_1)).toBeNull();
+    slow.mockRestore();
+
+    expect(await sent()).toEqual([]);
+    expect(await check(daysLater(1))).toBeNull();
+    expect(await sent()).toEqual([]);
+  });
+
+  it('gives the plan card the verdict it goes by', async () => {
+    const late = await makeGoal({ name: 'Kayak' });
+    const fine = await makeGoal({ name: 'On schedule', target: 900 });
+    // The card is read today: move the fixed months next to it.
+    await dataSource.query(
+      `UPDATE goal_contributions SET contribution_date = date_trunc('month', now())::date
+         - make_interval(months => 5 - extract(month FROM contribution_date)::int) + interval '4 days'
+       WHERE goal_id = ANY($1)`,
+      [[late, fine]],
+    );
+    await dataSource.query(
+      `UPDATE goals SET target_date = (date_trunc('month', now()) + interval '6 months - 1 day')::date
+       WHERE id = ANY($1)`,
+      [[late, fine]],
+    );
+    const card = async (id: string) =>
+      (await as(request(server()).get(`/goals/${id}/plan`)).expect(200)).body;
+
+    expect(await card(late)).toMatchObject({ verdict: 'behind' });
+    expect(await card(fine)).toMatchObject({ status: expect.any(String), verdict: 'fine' });
   });
 
   it('mentions a date that has just passed, and not one long gone', async () => {

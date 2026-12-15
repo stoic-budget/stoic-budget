@@ -1,27 +1,36 @@
-import { type GoalPlanResponse, monthsBetweenKeys } from '../../contracts';
+import { type GoalPaceVerdict, type GoalPlanResponse, monthsBetweenKeys } from '../../contracts';
+
+export type { GoalPaceVerdict };
+/** The plan's figures, before a verdict is given on them. */
+export type GoalPlan = Omit<GoalPlanResponse, 'verdict'>;
 
 /** Why a goal will not make its date, the mildest first. */
 export const GOAL_PACE_PROBLEMS = ['behind', 'stalled', 'not_feasible', 'overdue'] as const;
 export type GoalPaceProblem = (typeof GOAL_PACE_PROBLEMS)[number];
 
-/**
- * `fine`: it makes its date, has none, or is reached. `restarted`: nothing came
- * in over the months the pace reads, and money has this month. `unknown`: the
- * data does not support a verdict, which is not the same as good news.
- */
-export type GoalPaceVerdict = GoalPaceProblem | 'fine' | 'restarted' | 'unknown';
+/** What a monthly amount is rounded by, in the currency the plan is in. */
+export interface PaymentRounding {
+  /** The whole sum the goal is for. */
+  target: number;
+  /** The smallest unit of the goal's own currency. */
+  unit: number;
+}
 
 /**
- * What rounding the monthly amount can leave over is not one more month: up to
- * 1% of a payment, and never more than one unit of the currency.
+ * How many months of `perMonth` cover what is left; null when nothing is put
+ * aside. Someone who pays the rounded amount the app asks for ends up to half a
+ * unit short per payment: that is not one more month.
  */
-const roundingLeftover = (perMonth: number): number => Math.min(perMonth * 0.01, 1);
-
-/** How many months of `perMonth` cover what is left; null when nothing is put aside. */
-export function monthsToSave(remaining: number, perMonth: number): number | null {
+export function monthsToSave(
+  remaining: number,
+  perMonth: number,
+  { target, unit }: PaymentRounding,
+): number | null {
   if (remaining === 0) return 0;
   if (perMonth <= 0) return null;
-  return Math.max(Math.ceil((remaining - roundingLeftover(perMonth)) / perMonth), 1);
+  // The pace itself is rounded to a hundredth, whatever the currency.
+  const short = (target / perMonth) * (unit / 2 + 0.005);
+  return Math.max(Math.ceil((remaining - Math.min(short, perMonth / 2)) / perMonth), 1);
 }
 
 /** An arrival this many months late is "more than 100 years" away, not a date. */
@@ -37,6 +46,7 @@ export interface GoalPaceEvidence {
   movedThisMonth: number | null;
   /** Whether the last complete month has any counted row, or the goal moved in it. */
   hasRecentData: boolean;
+  rounding: PaymentRounding;
 }
 
 /**
@@ -45,7 +55,7 @@ export interface GoalPaceEvidence {
  * is in fact being put aside.
  */
 export function goalPaceVerdict(
-  plan: GoalPlanResponse,
+  plan: GoalPlan,
   evidence: GoalPaceEvidence,
   historyMonths: number,
 ): GoalPaceVerdict {
@@ -59,7 +69,7 @@ export function goalPaceVerdict(
   if (perMonth > 0) {
     // The month the goal was made in is rarely a whole one and drags the average down.
     const withoutPartialMonth = (perMonth * monthsObserved) / evidence.fullMonths;
-    const needed = monthsToSave(plan.remaining, withoutPartialMonth) ?? 0;
+    const needed = monthsToSave(plan.remaining, withoutPartialMonth, evidence.rounding) ?? 0;
     const left = plan.monthsLeft ?? 0;
     if (!plan.forecast.monthsLate || needed <= left) {
       // The plan counts this month as one still to come. With its money already in, a goal
@@ -86,13 +96,21 @@ export const paceSeverity = (problem: GoalPaceProblem): number =>
 
 export interface GoalPaceState {
   problem: GoalPaceProblem;
-  /** The month the goal arrives at its pace, `YYYY-MM`; null when it never does, or not in a lifetime. */
+  /** The month the goal arrives at its pace, `YYYY-MM`; null when it never does. */
   forecastMonth: string | null;
 }
 
+/** What is kept of an arrival centuries away: later than any other, and never later again. */
+const REMOTE_MONTH = '9999-12';
+
 /** Whether the goal grows so slowly that naming the month it arrives in says nothing. */
-export const isRemote = (plan: GoalPlanResponse): boolean =>
+export const isRemote = (plan: GoalPlan): boolean =>
   (plan.forecast.monthsLate ?? 0) > REMOTE_MONTHS;
+
+export const paceState = (problem: GoalPaceProblem, plan: GoalPlan): GoalPaceState => ({
+  problem,
+  forecastMonth: isRemote(plan) ? REMOTE_MONTH : plan.forecast.month,
+});
 
 /**
  * Whether `next` is worth telling someone who was told `previous`: a graver

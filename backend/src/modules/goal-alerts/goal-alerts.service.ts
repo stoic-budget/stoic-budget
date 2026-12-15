@@ -12,9 +12,9 @@ import {
   type GoalPaceProblem,
   type GoalPaceState,
   isPaceProblem,
-  isRemote,
   isWorse,
   paceSeverity,
+  paceState,
 } from '../goals/goal-pace';
 import { type GoalPaceAssessment, GoalPaceService } from '../goals/goal-pace.service';
 import type { NotificationParam } from '../notifications/notification-params';
@@ -94,6 +94,11 @@ export class GoalAlertsService {
     );
     if (toldToday || !gravest || !(await this.claim(gravest, at))) return null;
     try {
+      // Its terms may have changed, or it may be gone, since it was assessed.
+      if (!(await this.isAsAssessed(gravest.goal))) {
+        await this.unclaim(gravest, at);
+        return null;
+      }
       await this.tell(gravest, today);
     } catch (error) {
       await this.unclaim(gravest, at);
@@ -130,10 +135,7 @@ export class GoalAlertsService {
       if (previous) await this.retire(goal.workspaceId, goal.id);
       return null;
     }
-    const state = {
-      problem: verdict,
-      forecastMonth: isRemote(plan) ? null : plan.forecast.month,
-    };
+    const state = paceState(verdict, plan);
     if (previous && paceSeverity(verdict) < paceSeverity(previous.problem)) {
       // The plan still cannot be carried; a month of income is only missing from the data.
       if (previous.problem === 'not_feasible' && plan.status === 'not_feasible') return null;
@@ -167,15 +169,27 @@ export class GoalAlertsService {
     return (updated.affected ?? 0) > 0;
   }
 
-  /** Gives the turn back, so a message that could not be sent is tried again by the next sweep. */
+  /** Gives the turn back with nothing said, so the next sweep judges the goal afresh. */
   private async unclaim({ goal, alert }: Candidate, at: Date): Promise<void> {
     const mine = { goalId: goal.id, workspaceId: goal.workspaceId, sentAt: at };
     if (!alert) {
       await this.alertRepository.delete(mine);
       return;
     }
-    const { problem, forecastMonth, sentAt } = alert;
-    await this.alertRepository.update(mine, { problem, forecastMonth, sentAt });
+    // The message before it may be gone already: it is not counted as said either.
+    await this.alertRepository.update(mine, {
+      problem: null,
+      forecastMonth: null,
+      sentAt: alert.sentAt,
+    });
+  }
+
+  private async isAsAssessed({ id, workspaceId, updatedAt }: Goal): Promise<boolean> {
+    const now = await this.goalRepository.findOne({
+      where: { id, workspaceId },
+      select: { id: true, updatedAt: true },
+    });
+    return now?.updatedAt.getTime() === updatedAt.getTime();
   }
 
   /** The goal may have been edited or deleted while its message was written: then the message goes too. */
@@ -197,7 +211,8 @@ export class GoalAlertsService {
     const note = state.problem === 'overdue' ? null : await this.spendingNote(workspaceId, today);
     // One line per goal: the new message replaces the one before it.
     await this.removeNotifications(workspaceId, goal.id);
-    await this.notificationsService.createForWorkspaceMembers({
+    const failures: unknown[] = [];
+    const sent = await this.notificationsService.createForWorkspaceMembers({
       workspaceId,
       type,
       category: NotificationCategory.WORKSPACE_ACTIVITY,
@@ -207,7 +222,10 @@ export class GoalAlertsService {
       entityType: 'goal',
       entityId: goal.id,
       meta: { goalId: goal.id },
+      onError: error => failures.push(error),
     });
+    // Nobody got it, and not because they switched it off. Those who did are not told twice.
+    if (sent === 0 && failures.length > 0) throw failures[0];
   }
 
   /** The note is an extra: failing to work it out must not hold back the message. */

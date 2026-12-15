@@ -7,10 +7,9 @@ import {
   flowsSql,
   incomeSideSql,
 } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { minorPerMajor, roundToScale } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
-  type GoalPlanResponse,
   type GoalPlanStatus,
   monthsBetweenKeys,
   type PayPeriodContext,
@@ -47,7 +46,7 @@ import {
   toDateOnly,
   toNumber,
 } from './goal-money.util';
-import { monthsToSave } from './goal-pace';
+import { type GoalPlan, monthsToSave } from './goal-pace';
 import { GoalProgressService } from './goal-progress.service';
 
 /**
@@ -61,7 +60,7 @@ export const HISTORY_MONTHS = 3;
 /** Below this share of free cash flow the plan is called tight rather than safe. */
 const TIGHT_RATIO = 0.8;
 
-export type { GoalPlanResponse, GoalPlanStatus };
+export type { GoalPlanStatus };
 
 /**
  * Whether a goal is reachable, and on what terms.
@@ -92,7 +91,7 @@ export class GoalPlanService {
     @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
-  async getPlan(goalId: string, workspaceId: string, at?: Date): Promise<GoalPlanResponse> {
+  async getPlan(goalId: string, workspaceId: string, at?: Date): Promise<GoalPlan> {
     const now = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
@@ -147,7 +146,10 @@ export class GoalPlanService {
     const perMonth =
       monthsObserved === 0 ? 0 : roundToScale(fromGoal(contributedInHistory) / monthsObserved);
 
-    const monthsNeeded = monthsToSave(remaining, perMonth);
+    const monthsNeeded = monthsToSave(remaining, perMonth, {
+      target: declared,
+      unit: fromGoal(1 / minorPerMajor(goalCurrency)),
+    });
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.
     const forecastMonth =

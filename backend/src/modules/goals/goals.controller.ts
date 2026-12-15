@@ -55,7 +55,7 @@ import { GOAL_COVER_PRESETS } from './goal-cover.constants';
 import { GoalCoversService } from './goal-covers.service';
 import { GoalFlowService } from './goal-flow.service';
 import { GoalItemsService } from './goal-items.service';
-import { GoalPlanService } from './goal-plan.service';
+import { GoalPaceService } from './goal-pace.service';
 import { GoalsService } from './goals.service';
 
 // A key without `wallet.view` sees no followed account's name or balance.
@@ -66,7 +66,7 @@ export class GoalsController {
     private readonly goalsService: GoalsService,
     private readonly goalFlowService: GoalFlowService,
     private readonly goalItemsService: GoalItemsService,
-    private readonly goalPlanService: GoalPlanService,
+    private readonly goalPaceService: GoalPaceService,
     private readonly goalCoversService: GoalCoversService,
     private readonly idempotencyService: IdempotencyService,
   ) {}
@@ -170,7 +170,8 @@ export class GoalsController {
   @WorkspaceAuth(Permission.GOAL_VIEW, Permission.BUDGET_VIEW)
   @SchemaResponse(GoalPlanResponse)
   async getPlan(@SchemaParams(GoalParams) { id }: GoalParams, @WorkspaceId() workspaceId: string) {
-    return this.goalPlanService.getPlan(id, workspaceId);
+    const { plan, verdict } = await this.goalPaceService.assess(id, workspaceId);
+    return { ...plan, verdict };
   }
 
   /** The goal's cost breakdown: what the move is made of, line by line. */

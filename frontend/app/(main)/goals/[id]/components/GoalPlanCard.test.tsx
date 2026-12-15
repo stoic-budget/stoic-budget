@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { GoalPlanResponse } from '@/app/lib/goals-api';
+import type { GoalPlanResponse, GoalPlanStatus } from '@/app/lib/goals-api';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeLine } from '@/app/components/dashboard/__tests__/whole-line';
@@ -24,6 +24,7 @@ function plan(overrides: Partial<GoalPlanResponse> = {}): GoalPlanResponse {
     capacity: { income: 1000, committed: 1019.18, free: -19.18 },
     gap: 441.4,
     status: 'not_feasible',
+    verdict: 'unknown',
     ...overrides,
   };
 }
@@ -61,31 +62,27 @@ describe('GoalPlanCard', () => {
     expect(container.querySelector('.MuiChip-root')).toBeNull();
   });
 
-  // The goal notifications lead here: the word must not deny what they said.
-  it('does not call a goal on track when its own forecast misses the date', () => {
-    const affordable = { status: 'on_track', gap: -100 } as const;
-    const card = (overrides: Partial<GoalPlanResponse>) => (
-      <GoalPlanCard plan={plan({ ...affordable, ...overrides })} locale="en" formatAmount={money} />
+  // The goal notifications lead here and go by the same verdict: the word must not deny it.
+  it('says whether the money is put aside, not only that it could be found', () => {
+    const card = (status: GoalPlanStatus, verdict: GoalPlanResponse['verdict']) => (
+      <GoalPlanCard plan={plan({ status, verdict, gap: -100 })} locale="en" formatAmount={money} />
     );
-    const { rerender } = render(
-      card({
-        pace: { perMonth: 100, monthsObserved: 3 },
-        forecast: { month: '2029-11', monthsLate: 29 },
-      }),
-    );
+    const { rerender } = render(card('on_track', 'behind'));
     expect(screen.getByText('Behind schedule')).toBeInTheDocument();
     expect(screen.queryByText('On track')).toBeNull();
 
-    rerender(card({ pace: { perMonth: 0, monthsObserved: 3 } }));
+    rerender(card('tight', 'stalled'));
     expect(screen.getByText('Behind schedule')).toBeInTheDocument();
 
-    rerender(
-      card({
-        pace: { perMonth: 500, monthsObserved: 3 },
-        forecast: { month: '2027-04', monthsLate: 0 },
-      }),
-    );
+    rerender(card('on_track', 'fine'));
     expect(screen.getByText('On track')).toBeInTheDocument();
+
+    // Too little to go by: neither word.
+    for (const verdict of ['unknown', 'restarted'] as const) {
+      rerender(card('on_track', verdict));
+      expect(screen.queryByText('On track')).toBeNull();
+      expect(screen.queryByText('Behind schedule')).toBeNull();
+    }
   });
 
   it('puts the deadline in the subtitle with a pluralised month count', () => {

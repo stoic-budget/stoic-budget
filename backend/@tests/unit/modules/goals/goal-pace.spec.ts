@@ -1,10 +1,17 @@
-import type { GoalPlanResponse } from '@/contracts';
-import { type GoalPaceEvidence, goalPaceVerdict, isRemote, isWorse, monthsToSave } from '@/modules/goals/goal-pace';
+import {
+  type GoalPaceEvidence,
+  type GoalPlan,
+  goalPaceVerdict,
+  isRemote,
+  isWorse,
+  monthsToSave,
+  paceState,
+} from '@/modules/goals/goal-pace';
 
 const HISTORY_MONTHS = 3;
 
-type Overrides = Partial<Omit<GoalPlanResponse, 'pace' | 'forecast'>> & {
-  pace?: Partial<GoalPlanResponse['pace']>;
+type Overrides = Partial<Omit<GoalPlan, 'pace' | 'forecast'>> & {
+  pace?: Partial<GoalPlan['pace']>;
   monthsLate?: number | null;
 };
 
@@ -18,13 +25,14 @@ const plan = ({ pace, monthsLate = 6, ...rest }: Overrides = {}) =>
     pace: { perMonth: 100, monthsObserved: 3, ...pace },
     forecast: { month: '2027-04', monthsLate },
     ...rest,
-  }) as GoalPlanResponse;
+  }) as GoalPlan;
 
 const solid: GoalPaceEvidence = {
   incomeMonths: 3,
   fullMonths: 3,
   movedThisMonth: 0,
   hasRecentData: true,
+  rounding: { target: 1500, unit: 0.01 },
 };
 
 const verdict = (overrides: Overrides = {}, evidence: Partial<GoalPaceEvidence> = {}) =>
@@ -112,26 +120,32 @@ describe('isWorse', () => {
 });
 
 describe('monthsToSave', () => {
+  const cents = { target: 1000, unit: 0.01 };
+
   it('counts whole months, the last one partly used', () => {
-    expect(monthsToSave(900, 100)).toBe(9);
-    expect(monthsToSave(901, 100)).toBe(9);
-    expect(monthsToSave(910, 100)).toBe(10);
-    expect(monthsToSave(0, 100)).toBe(0);
-    expect(monthsToSave(0.5, 100)).toBe(1);
-    expect(monthsToSave(900, 0)).toBeNull();
+    expect(monthsToSave(900, 100, cents)).toBe(9);
+    expect(monthsToSave(901, 100, cents)).toBe(10);
+    expect(monthsToSave(0, 100, cents)).toBe(0);
+    expect(monthsToSave(0.5, 100, cents)).toBe(1);
+    expect(monthsToSave(900, 0, cents)).toBeNull();
+    // A pace of cents is not forgiven its whole goal.
+    expect(monthsToSave(1000, 0.01, cents)).toBeGreaterThan(99_000);
   });
 
-  it('forgives cents, not a share of a large amount', () => {
-    expect(monthsToSave(90001, 10000)).toBe(9);
-    expect(monthsToSave(90002, 10000)).toBe(10);
-  });
-
-  it('does not add a month for the cents a monthly amount was rounded by', () => {
-    for (const [target, months] of [[1000, 12], [2000, 7], [550, 24]]) {
-      const monthly = Math.round((target / months) * 100) / 100;
-      for (let paid = 0; paid < months; paid++) {
-        expect(monthsToSave(target - monthly * paid, monthly)).toBe(months - paid);
-      }
+  // In the plan's currency: a goal in dollars is worth `rate` times as much there.
+  it.each([
+    ['USD over a year', 1000, 12, 0.01, 1],
+    ['USD over twenty years', 5000, 240, 0.01, 1],
+    ['a small USD goal', 300, 36, 0.01, 1],
+    ['JPY, which has no cents', 1_000_000, 12, 1, 1],
+    ['USD in a KZT workspace', 1000, 12, 0.01, 520],
+    ['JPY in a USD workspace', 1_000_000, 36, 1, 0.0065],
+  ])('adds no month for paying the rounded amount: %s', (_, target, months, unit, rate) => {
+    const payment = Math.round(target / months / unit) * unit;
+    const pace = Math.round(payment * rate * 100) / 100;
+    const rounding = { target: target * rate, unit: unit * rate };
+    for (let paid = 0; paid < months; paid++) {
+      expect(monthsToSave((target - payment * paid) * rate, pace, rounding)).toBe(months - paid);
     }
   });
 });
@@ -140,4 +154,12 @@ it('calls an arrival more than a hundred years late remote', () => {
   expect(isRemote(plan({ monthsLate: 1200 }))).toBe(false);
   expect(isRemote(plan({ monthsLate: 1201 }))).toBe(true);
   expect(isRemote(plan({ monthsLate: null }))).toBe(false);
+});
+
+it('takes a goal that slips out of sight as worse, and only once', () => {
+  const dated = paceState('behind', plan());
+  const remote = paceState('behind', plan({ monthsLate: 1694 }));
+  expect(isWorse(dated, remote)).toBe(true);
+  expect(isWorse(remote, remote)).toBe(false);
+  expect(isWorse(remote, dated)).toBe(false);
 });
