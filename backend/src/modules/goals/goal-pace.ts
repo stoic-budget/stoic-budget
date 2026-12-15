@@ -11,6 +11,16 @@ export type GoalPaceProblem = (typeof GOAL_PACE_PROBLEMS)[number];
  */
 export type GoalPaceVerdict = GoalPaceProblem | 'fine' | 'restarted' | 'unknown';
 
+/** Cents lost to rounding the monthly amount do not add a month: under 1% of one payment is not one more. */
+const ROUNDING_SHARE = 0.01;
+
+/** How many months of `perMonth` cover what is left; null when nothing is put aside. */
+export function monthsToSave(remaining: number, perMonth: number): number | null {
+  if (remaining === 0) return 0;
+  if (perMonth <= 0) return null;
+  return Math.max(Math.ceil(remaining / perMonth - ROUNDING_SHARE), 1);
+}
+
 /** An arrival this many months late is "more than 100 years" away, not a date. */
 const REMOTE_MONTHS = 1200;
 
@@ -46,7 +56,7 @@ export function goalPaceVerdict(
   if (perMonth > 0) {
     // The month the goal was made in is rarely a whole one and drags the average down.
     const withoutPartialMonth = (perMonth * monthsObserved) / evidence.fullMonths;
-    const needed = Math.ceil(plan.remaining / withoutPartialMonth);
+    const needed = monthsToSave(plan.remaining, withoutPartialMonth) ?? 0;
     const left = plan.monthsLeft ?? 0;
     if (!plan.forecast.monthsLate || needed <= left) {
       // The plan counts this month as one still to come. With its money already in, a goal

@@ -47,6 +47,7 @@ import {
   toDateOnly,
   toNumber,
 } from './goal-money.util';
+import { monthsToSave } from './goal-pace';
 import { GoalProgressService } from './goal-progress.service';
 
 /**
@@ -146,8 +147,7 @@ export class GoalPlanService {
     const perMonth =
       monthsObserved === 0 ? 0 : roundToScale(fromGoal(contributedInHistory) / monthsObserved);
 
-    const monthsNeeded =
-      remaining === 0 ? 0 : perMonth > 0 ? Math.ceil(remaining / perMonth) : null;
+    const monthsNeeded = monthsToSave(remaining, perMonth);
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.
     const forecastMonth =

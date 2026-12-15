@@ -122,6 +122,13 @@ describe('Goal alerts (e2e)', () => {
     expect((await sent()).map(n => n.type)).toEqual(['goal.stalled']);
   });
 
+  it('says nothing to someone who puts aside exactly what the app asks for', async () => {
+    // 1000 over the twelve months from February is 83.33 a month, four cents short in all.
+    await makeGoal({ name: 'Exact saver', target: 1000, targetDate: '2027-01-31', monthly: 83.33 });
+
+    expect(await check(DAY_1)).toBeNull();
+  });
+
   it('calls a goal impossible only when every month has income', async () => {
     const id = await makeGoal({ name: 'House', target: 60000 });
     for (const month of ['03', '04']) await income(`2026-${month}-01`, 3000);
@@ -341,6 +348,11 @@ describe('Goal alerts (e2e)', () => {
     for (const month of ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04'])
       await spend(`${month}-01`, 400);
     await spend('2026-05-03', 900);
+    // Members other than its owner may not learn of a private row, not even as part of a sum.
+    await row({
+      ...(await spend('2026-05-04', 5000)),
+      isPrivate: true,
+    });
     await makeGoal({ name: 'Kayak' });
 
     await check(DAY_1);

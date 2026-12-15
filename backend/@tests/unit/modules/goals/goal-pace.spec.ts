@@ -1,5 +1,5 @@
 import type { GoalPlanResponse } from '@/contracts';
-import { type GoalPaceEvidence, goalPaceVerdict, isRemote, isWorse } from '@/modules/goals/goal-pace';
+import { type GoalPaceEvidence, goalPaceVerdict, isRemote, isWorse, monthsToSave } from '@/modules/goals/goal-pace';
 
 const HISTORY_MONTHS = 3;
 
@@ -108,6 +108,26 @@ describe('isWorse', () => {
     expect(isWorse({ problem: 'stalled', forecastMonth: null }, told)).toBe(false);
     const stalled = { problem: 'stalled', forecastMonth: null } as const;
     expect(isWorse(stalled, stalled)).toBe(false);
+  });
+});
+
+describe('monthsToSave', () => {
+  it('counts whole months, the last one partly used', () => {
+    expect(monthsToSave(900, 100)).toBe(9);
+    expect(monthsToSave(901, 100)).toBe(9);
+    expect(monthsToSave(910, 100)).toBe(10);
+    expect(monthsToSave(0, 100)).toBe(0);
+    expect(monthsToSave(0.5, 100)).toBe(1);
+    expect(monthsToSave(900, 0)).toBeNull();
+  });
+
+  it('does not add a month for the cents a monthly amount was rounded by', () => {
+    for (const [target, months] of [[1000, 12], [2000, 7], [550, 24]]) {
+      const monthly = Math.round((target / months) * 100) / 100;
+      for (let paid = 0; paid < months; paid++) {
+        expect(monthsToSave(target - monthly * paid, monthly)).toBe(months - paid);
+      }
+    }
   });
 });
 
