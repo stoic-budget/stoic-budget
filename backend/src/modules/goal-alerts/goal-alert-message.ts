@@ -1,6 +1,6 @@
-import type { GoalPlanResponse } from '../../contracts';
 import { NotificationType } from '../../entities/notification.entity';
-import type { GoalPaceProblem } from '../goals/goal-pace';
+import { type GoalPaceProblem, isRemote } from '../goals/goal-pace';
+import type { GoalPaceAssessment } from '../goals/goal-pace.service';
 import type { NotificationParam, NotificationParams } from '../notifications/notification-params';
 
 export const GOAL_ALERT_TYPES = {
@@ -10,8 +10,11 @@ export const GOAL_ALERT_TYPES = {
   overdue: NotificationType.GOAL_OVERDUE,
 } as const satisfies Record<GoalPaceProblem, NotificationType>;
 
-/** A month as the notification names it: "September 2027". */
-function monthParam(month: string): NotificationParam {
+/** When the goal arrives, as the notification names it: "September 2027". */
+function arrivalParam(plan: GoalPaceAssessment['plan']): NotificationParam {
+  const { month } = plan.forecast;
+  if (!month) return '';
+  if (isRemote(plan)) return { kind: 'moreThanYears', years: 100 };
   const [year, number] = month.split('-').map(Number);
   const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
   return { kind: 'taxPeriod', start: `${month}-01`, end: `${month}-${last}` };
@@ -20,7 +23,7 @@ function monthParam(month: string): NotificationParam {
 /** Every figure is one the goal's plan card shows, in the plan's currency. */
 export function goalAlertParams(
   name: string,
-  plan: GoalPlanResponse,
+  { plan, fullMonths }: Pick<GoalPaceAssessment, 'plan' | 'fullMonths'>,
   note: NotificationParam | null,
 ): NotificationParams {
   const money = (amount: number | null): NotificationParam => ({
@@ -32,12 +35,11 @@ export function goalAlertParams(
     goal: name,
     pace: money(plan.pace.perMonth),
     required: money(plan.requiredPerMonth),
-    // Budgets above the income leave nothing free; "−200 free" would only puzzle.
-    free: money(Math.max(plan.capacity.free ?? 0, 0)),
+    free: money(plan.capacity.free),
     remaining: money(plan.remaining),
-    months: plan.pace.monthsObserved,
+    months: fullMonths,
     dueDate: plan.targetDate ? { kind: 'date', value: plan.targetDate } : '',
-    forecast: plan.forecast.month ? monthParam(plan.forecast.month) : '',
+    forecast: arrivalParam(plan),
     note: note ?? '',
   };
 }

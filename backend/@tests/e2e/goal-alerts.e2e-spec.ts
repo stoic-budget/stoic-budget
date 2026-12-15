@@ -7,6 +7,7 @@ import { Transaction, TransactionType } from '../../src/entities/transaction.ent
 import { AddGoalPaceAlerts1796250600000 } from '../../src/migrations/1796250600000-AddGoalPaceAlerts';
 import { GoalAlertsScheduler } from '../../src/modules/goal-alerts/goal-alerts.scheduler';
 import { GoalAlertsService } from '../../src/modules/goal-alerts/goal-alerts.service';
+import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -200,6 +201,115 @@ describe('Goal alerts (e2e)', () => {
     await as(request(server()).delete(`/goals/${id}`));
     await until(0);
     expect(await check(daysLater(20))).toBeNull();
+  });
+
+  it('takes "is not growing" back once money comes in', async () => {
+    const id = await makeGoal({ name: 'Piano', monthly: 0 });
+    await income('2026-04-10', 10);
+    expect(await check(DAY_1)).toBe(id);
+
+    await contribute(id, 50, '2026-05-11');
+    await check(daysLater(1));
+
+    expect(await sent()).toEqual([]);
+  });
+
+  it('counts only whole months, and not the one the goal was made in', async () => {
+    const still = await makeGoal({ name: 'Piano', monthly: 0 });
+    const young = await makeGoal({ name: 'Lisbon', target: 900, monthly: 0 });
+    await dataSource.query(`UPDATE goals SET created_at = '2026-03-20' WHERE id = ANY($1)`, [[still, young]]);
+    await income('2026-04-10', 10);
+    // 130 a month is needed and April brought it; averaged with March it would be 65.
+    await contribute(young, 130, '2026-04-05');
+
+    expect(await check(DAY_1)).toBe(still);
+    expect((await sent())[0].message).toContain('last complete months (1)');
+    expect(await check(daysLater(1))).toBeNull();
+  });
+
+  it('says it once to someone who puts the same sum aside every month', async () => {
+    const late = await makeGoal({ name: 'Kayak' });
+    await contribute(late, 100, '2026-05-05');
+    expect(await check(DAY_1)).toBe(late);
+
+    expect(await check(new Date('2026-06-01T09:00:00Z'))).toBeNull();
+    expect(await sent()).toHaveLength(1);
+  });
+
+  it('keeps the message of a goal one month late when that month is paid in', async () => {
+    // 700 left over six months at 100: one late, and after May's 100 it only just seems to fit.
+    const id = await makeGoal({ name: 'Kayak', target: 1000 });
+    expect(await check(new Date('2026-05-01T09:00:00Z'))).toBe(id);
+    await contribute(id, 100, '2026-05-05');
+
+    expect(await check(DAY_1)).toBeNull();
+    expect(await check(new Date('2026-06-01T09:00:00Z'))).toBeNull();
+    expect(await sent()).toHaveLength(1);
+  });
+
+  it('keeps "cannot make its date" while a month of income is only missing', async () => {
+    const id = await makeGoal({ name: 'House', target: 60000 });
+    for (const month of ['02', '03', '04']) await income(`2026-${month}-01`, 3000);
+    expect(await check(DAY_1)).toBe(id);
+    await contribute(id, 100, '2026-05-05');
+
+    expect(await check(new Date('2026-06-02T09:00:00Z'))).toBeNull();
+    expect((await sent()).map(n => n.type)).toEqual(['goal.not_feasible']);
+    await income('2026-05-01', 3000);
+    expect(await check(new Date('2026-06-03T09:00:00Z'))).toBeNull();
+  });
+
+  it('names no month for a goal centuries away, and goes on to the next one', async () => {
+    const far = await makeGoal({ name: 'Dream house', target: 3_000_000, monthly: 10 });
+    const kayak = await makeGoal({ name: 'Kayak' });
+
+    const told = [await check(DAY_1), await check(daysLater(1))];
+
+    expect(told.sort()).toEqual([far, kayak].sort());
+    expect((await sent()).find(n => n.goalId === far)?.message).toContain('Forecast: > 100 years.');
+  });
+
+  it('does not wait another day when the sweep runs a moment earlier than last week', async () => {
+    const id = await makeGoal({ name: 'Tent', targetDate: '2026-05-10' });
+    expect(await check(new Date(DAY_1.getTime() + 60_000))).toBe(id);
+
+    expect(await check(daysLater(1))).toBeNull();
+    expect(await check(daysLater(7))).toBe(id);
+    expect((await sent()).map(n => n.type)).toEqual(['goal.overdue']);
+  });
+
+  it('takes "will miss its date" back when the date is long past', async () => {
+    const id = await makeGoal({ name: 'Tent', targetDate: '2026-05-31' });
+    expect(await check(DAY_1)).toBe(id);
+
+    expect(await check(new Date('2026-06-20T09:00:00Z'))).toBeNull();
+    expect(await sent()).toEqual([]);
+  });
+
+  it('tries again when the message could not be sent', async () => {
+    const id = await makeGoal({ name: 'Kayak' });
+    const failing = vi
+      .spyOn(app.get(NotificationsService), 'createForWorkspaceMembers')
+      .mockRejectedValueOnce(new Error('database is away'));
+    await expect(check(DAY_1)).rejects.toThrow('database is away');
+    failing.mockRestore();
+
+    expect(await check(daysLater(1))).toBe(id);
+    expect(await sent()).toHaveLength(1);
+  });
+
+  it('leaves no message about a goal deleted while it was being written', async () => {
+    const id = await makeGoal({ name: 'Kayak' });
+    const notifications = app.get(NotificationsService);
+    const create = notifications.createForWorkspaceMembers.bind(notifications);
+    const slow = vi.spyOn(notifications, 'createForWorkspaceMembers').mockImplementationOnce(async payload => {
+      await as(request(server()).delete(`/goals/${id}`));
+      return create(payload);
+    });
+
+    expect(await check(DAY_1)).toBeNull();
+    slow.mockRestore();
+    expect(await sent()).toEqual([]);
   });
 
   it('mentions a date that has just passed, and not one long gone', async () => {

@@ -1,5 +1,5 @@
 import type { GoalPlanResponse } from '@/contracts';
-import { type GoalPaceEvidence, goalPaceVerdict, isWorse } from '@/modules/goals/goal-pace';
+import { type GoalPaceEvidence, goalPaceVerdict, isRemote, isWorse } from '@/modules/goals/goal-pace';
 
 const HISTORY_MONTHS = 3;
 
@@ -71,9 +71,17 @@ describe('goalPaceVerdict', () => {
 
   it('does not call a goal stalled once money came in this month, or when that cannot be told', () => {
     const still = { pace: { perMonth: 0 }, monthsLate: null };
-    expect(verdict(still, { movedThisMonth: 50 })).toBe('unknown');
+    expect(verdict(still, { movedThisMonth: 50 })).toBe('restarted');
     expect(verdict(still, { movedThisMonth: null })).toBe('unknown');
     expect(verdict(still, { movedThisMonth: -50 })).toBe('stalled');
+  });
+
+  // 600 left, 100 a month, 6 months: fits only while this month is counted as still to come.
+  it('does not call a goal on schedule when this month is already paid in and it only just fits', () => {
+    const justFits = { remaining: 600, monthsLate: 0 };
+    expect(verdict(justFits)).toBe('fine');
+    expect(verdict(justFits, { movedThisMonth: 100 })).toBe('unknown');
+    expect(verdict({ remaining: 500, monthsLate: 0 }, { movedThisMonth: 100 })).toBe('fine');
   });
 
   it('says nothing from old statements or without a rate', () => {
@@ -88,14 +96,23 @@ describe('isWorse', () => {
   it('is news when the problem is graver or the arrival later', () => {
     expect(isWorse(null, told)).toBe(true);
     expect(isWorse(told, { problem: 'not_feasible', forecastMonth: '2027-04' })).toBe(true);
-    expect(isWorse(told, { ...told, forecastMonth: '2027-05' })).toBe(true);
+    expect(isWorse(told, { ...told, forecastMonth: '2027-06' })).toBe(true);
+    expect(isWorse({ ...told, forecastMonth: '2027-11' }, { ...told, forecastMonth: '2028-01' })).toBe(true);
   });
 
   it('is not news when nothing got worse', () => {
     expect(isWorse(told, told)).toBe(false);
     expect(isWorse(told, { ...told, forecastMonth: '2027-03' })).toBe(false);
+    // The month a steady saver's forecast moves by between a contribution and the 1st.
+    expect(isWorse(told, { ...told, forecastMonth: '2027-05' })).toBe(false);
     expect(isWorse({ problem: 'stalled', forecastMonth: null }, told)).toBe(false);
     const stalled = { problem: 'stalled', forecastMonth: null } as const;
     expect(isWorse(stalled, stalled)).toBe(false);
   });
+});
+
+it('calls an arrival more than a hundred years late remote', () => {
+  expect(isRemote(plan({ monthsLate: 1200 }))).toBe(false);
+  expect(isRemote(plan({ monthsLate: 1201 }))).toBe(true);
+  expect(isRemote(plan({ monthsLate: null }))).toBe(false);
 });

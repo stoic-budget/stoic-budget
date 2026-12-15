@@ -1,14 +1,18 @@
-import type { GoalPlanResponse } from '../../contracts';
+import { type GoalPlanResponse, monthsBetweenKeys } from '../../contracts';
 
 /** Why a goal will not make its date, the mildest first. */
 export const GOAL_PACE_PROBLEMS = ['behind', 'stalled', 'not_feasible', 'overdue'] as const;
 export type GoalPaceProblem = (typeof GOAL_PACE_PROBLEMS)[number];
 
 /**
- * `fine`: it makes its date, has none, or is reached. `unknown`: the data does
- * not support a verdict, which is not the same as good news.
+ * `fine`: it makes its date, has none, or is reached. `restarted`: nothing came
+ * in over the months the pace reads, and money has this month. `unknown`: the
+ * data does not support a verdict, which is not the same as good news.
  */
-export type GoalPaceVerdict = GoalPaceProblem | 'fine' | 'unknown';
+export type GoalPaceVerdict = GoalPaceProblem | 'fine' | 'restarted' | 'unknown';
+
+/** An arrival this many months late is "more than 100 years" away, not a date. */
+const REMOTE_MONTHS = 1200;
 
 /** What the plan's averages rest on. The plan shows figures; telling someone they will fail needs these too. */
 export interface GoalPaceEvidence {
@@ -38,14 +42,19 @@ export function goalPaceVerdict(
   if (plan.status === 'overdue') return 'overdue';
   if (evidence.fullMonths < 1 || !evidence.hasRecentData) return 'unknown';
 
+  const grewThisMonth = evidence.movedThisMonth === null || evidence.movedThisMonth > 0;
   if (perMonth > 0) {
-    if (!plan.forecast.monthsLate) return 'fine';
     // The month the goal was made in is rarely a whole one and drags the average down.
     const withoutPartialMonth = (perMonth * monthsObserved) / evidence.fullMonths;
-    if (Math.ceil(plan.remaining / withoutPartialMonth) <= (plan.monthsLeft ?? 0)) return 'fine';
-  } else if (evidence.movedThisMonth === null || evidence.movedThisMonth > 0) {
-    // Money came in after the months the pace reads: it has just started to grow.
-    return 'unknown';
+    const needed = Math.ceil(plan.remaining / withoutPartialMonth);
+    const left = plan.monthsLeft ?? 0;
+    if (!plan.forecast.monthsLate || needed <= left) {
+      // The plan counts this month as one still to come. With its money already in, a goal
+      // that only just fits would be late again on the 1st: too close to call.
+      return grewThisMonth && needed >= left ? 'unknown' : 'fine';
+    }
+  } else if (grewThisMonth) {
+    return evidence.movedThisMonth === null ? 'unknown' : 'restarted';
   }
 
   // Without income in every month "free" is too low, and any goal would look impossible.
@@ -56,7 +65,7 @@ export function goalPaceVerdict(
 }
 
 export function isPaceProblem(verdict: GoalPaceVerdict): verdict is GoalPaceProblem {
-  return verdict !== 'fine' && verdict !== 'unknown';
+  return (GOAL_PACE_PROBLEMS as readonly string[]).includes(verdict);
 }
 
 export const paceSeverity = (problem: GoalPaceProblem): number =>
@@ -64,11 +73,19 @@ export const paceSeverity = (problem: GoalPaceProblem): number =>
 
 export interface GoalPaceState {
   problem: GoalPaceProblem;
-  /** The month the goal arrives at its pace, `YYYY-MM`; null when it never does. */
+  /** The month the goal arrives at its pace, `YYYY-MM`; null when it never does, or not in a lifetime. */
   forecastMonth: string | null;
 }
 
-/** Whether `next` is worth telling someone who was told `previous`: a graver problem, or a later arrival. */
+/** Whether the goal grows so slowly that naming the month it arrives in says nothing. */
+export const isRemote = (plan: GoalPlanResponse): boolean =>
+  (plan.forecast.monthsLate ?? 0) > REMOTE_MONTHS;
+
+/**
+ * Whether `next` is worth telling someone who was told `previous`: a graver
+ * problem, or a later arrival. One month later is not: the forecast moves by
+ * that much between a steady saver's contribution and the 1st of the next month.
+ */
 export function isWorse(previous: GoalPaceState | null, next: GoalPaceState): boolean {
   if (!previous) return true;
   const step = paceSeverity(next.problem) - paceSeverity(previous.problem);
@@ -76,6 +93,6 @@ export function isWorse(previous: GoalPaceState | null, next: GoalPaceState): bo
   return (
     previous.forecastMonth !== null &&
     next.forecastMonth !== null &&
-    next.forecastMonth > previous.forecastMonth
+    monthsBetweenKeys(previous.forecastMonth, next.forecastMonth) > 1
   );
 }

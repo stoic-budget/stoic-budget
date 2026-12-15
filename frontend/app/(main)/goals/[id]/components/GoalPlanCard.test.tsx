@@ -61,6 +61,33 @@ describe('GoalPlanCard', () => {
     expect(container.querySelector('.MuiChip-root')).toBeNull();
   });
 
+  // The goal notifications lead here: the word must not deny what they said.
+  it('does not call a goal on track when its own forecast misses the date', () => {
+    const affordable = { status: 'on_track', gap: -100 } as const;
+    const card = (overrides: Partial<GoalPlanResponse>) => (
+      <GoalPlanCard plan={plan({ ...affordable, ...overrides })} locale="en" formatAmount={money} />
+    );
+    const { rerender } = render(
+      card({
+        pace: { perMonth: 100, monthsObserved: 3 },
+        forecast: { month: '2029-11', monthsLate: 29 },
+      }),
+    );
+    expect(screen.getByText('Behind schedule')).toBeInTheDocument();
+    expect(screen.queryByText('On track')).toBeNull();
+
+    rerender(card({ pace: { perMonth: 0, monthsObserved: 3 } }));
+    expect(screen.getByText('Behind schedule')).toBeInTheDocument();
+
+    rerender(
+      card({
+        pace: { perMonth: 500, monthsObserved: 3 },
+        forecast: { month: '2027-04', monthsLate: 0 },
+      }),
+    );
+    expect(screen.getByText('On track')).toBeInTheDocument();
+  });
+
   it('puts the deadline in the subtitle with a pluralised month count', () => {
     render(<GoalPlanCard plan={plan()} locale="en" formatAmount={money} />);
 

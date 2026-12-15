@@ -127,6 +127,12 @@ describe('renderNotification', () => {
     currency: 'EUR',
   } as const;
 
+  it('does not name a month that is more than a lifetime away', () => {
+    const far = { ...goal, forecast: { kind: 'moreThanYears', years: 100 } } as const;
+    expect(renderNotification('en', 'goal.behind', far, now).message).toContain('Forecast: > 100 years.');
+    expect(renderNotification('ru', 'goal.behind', far, now).message).toContain('Прогноз: > 100 лет.');
+  });
+
   it('says what a goal gets, what it needs and when it would really arrive', () => {
     expect(renderNotification('en', 'goal.behind', goal, now)).toEqual({
       title: '“Kayak” will miss its date at this pace',

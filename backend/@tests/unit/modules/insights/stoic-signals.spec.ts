@@ -581,6 +581,13 @@ describe('Stoic signals — goals and commitments', () => {
     });
   });
 
+  // `on_track` says the money could be found, not that the goal is getting it.
+  it('does not praise a goal it cannot call on schedule', () => {
+    for (const verdict of ['stalled', 'restarted', 'unknown'] as const) {
+      expect(keys({ goals: [goal({ verdict })] })).not.toContain('stoic.praise_goal_on_track');
+    }
+  });
+
   it('asks for a date only when nothing goes into an undated goal', () => {
     const undated = { status: 'no_deadline', requiredPerMonth: null, monthsLate: null } as const;
     expect(

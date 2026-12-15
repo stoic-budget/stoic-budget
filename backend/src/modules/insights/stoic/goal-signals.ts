@@ -72,8 +72,9 @@ function datedGoalSignals(goals: StoicGoalView[]): StoicSignal[] {
     ];
   }
 
+  // `on_track` only says the money could be found; praise is for a goal that is getting it.
   const onTrack = goals
-    .filter(goal => goal.status === 'on_track')
+    .filter(goal => goal.status === 'on_track' && goal.verdict === 'fine')
     .sort((a, b) => b.percent - a.percent)[0];
   return onTrack
     ? [

@@ -89,6 +89,13 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
 
   const free = plan.capacity.free ?? 0;
 
+  // "On track" and "Tight" only say the money could be found. Next to a forecast past the
+  // date, or months that brought nothing in, that word would contradict the figures below.
+  const behind =
+    (plan.status === 'on_track' || plan.status === 'tight') &&
+    ((plan.forecast.monthsLate ?? 0) > 0 ||
+      (plan.pace.monthsObserved > 0 && (plan.pace.perMonth ?? 0) <= 0));
+
   return (
     <Box
       sx={{
@@ -133,11 +140,11 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
               width: 8,
               height: 8,
               borderRadius: '50%',
-              bgcolor: statusTone(plan.status),
+              bgcolor: behind ? 'var(--attention)' : statusTone(plan.status),
             }}
           />
           <Box component="span" sx={{ color: 'var(--foreground)' }}>
-            {statusLabels[plan.status]}
+            {behind ? t.statusBehind.value : statusLabels[plan.status]}
           </Box>
         </Box>
       </Box>

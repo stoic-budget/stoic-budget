@@ -23,6 +23,8 @@ import { GoalProgressService } from './goal-progress.service';
 export interface GoalPaceAssessment {
   plan: GoalPlanResponse;
   verdict: GoalPaceVerdict;
+  /** Complete months the verdict rests on; the plan's own count includes the one the goal was made in. */
+  fullMonths: number;
 }
 
 /**
@@ -49,7 +51,11 @@ export class GoalPaceService {
     const plan = await this.planService.getPlan(goalId, workspaceId, now);
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const evidence = await this.evidence(goal, now, payPeriod);
-    return { plan, verdict: goalPaceVerdict(plan, evidence, HISTORY_MONTHS) };
+    return {
+      plan,
+      verdict: goalPaceVerdict(plan, evidence, HISTORY_MONTHS),
+      fullMonths: evidence.fullMonths,
+    };
   }
 
   private async evidence(
