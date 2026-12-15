@@ -111,7 +111,9 @@ function SidebarContent({ collapsed }: { collapsed: boolean }) {
   // The rows share the window height (CSS sizes them from the count), counted with
   // every group folded: opening a group or switching to the rail never shrinks the
   // rows, the nav scrolls instead. Only a really short window makes them smaller.
-  const rowCount = (isLoading ? NAV_ITEM_SKELETON_KEYS.length : entries.length) + 4;
+  // Footer rows: Settings, the account and support, plus Plugins for whoever may open it.
+  const footerRows = hasPermission('telegram.connect') ? 4 : 3;
+  const rowCount = (isLoading ? NAV_ITEM_SKELETON_KEYS.length : entries.length) + footerRows;
   const rowsStyle = { '--seneca-sidebar-rows': rowCount } as React.CSSProperties;
 
   const renderItem = (item: NavItem) => {
