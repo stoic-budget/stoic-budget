@@ -14,7 +14,7 @@ import { useIntlayer } from '@/app/i18n';
 import { useExperimentalMode } from '@/app/lib/experimental-mode';
 import { togglePrivacyMode, usePrivacyMode } from '@/app/lib/privacy-mode';
 import { openCommandPalette } from './command-palette/command-palette-store';
-import { Bell, ChevronDown, CircleHelp, Eye, EyeOff, Heart, Search, Settings } from './icons';
+import { Bell, ChevronDown, CircleHelp, Eye, EyeOff, Heart, Search } from './icons';
 import { AccountMenu } from './navigation/AccountMenu';
 import {
   activeNavPath,
@@ -26,6 +26,7 @@ import {
   type NavItem,
   workspaceProfileOf,
 } from './navigation/helpers/navigation-config';
+import { SidebarShortcuts } from './navigation/SidebarShortcuts';
 import { toggleSidebarCollapsed, useSidebarCollapsed } from './navigation/sidebar-collapsed-store';
 import { openAppPanel } from './panels/app-panels-store';
 import { useReviewInboxTotal } from './review/useReviewInboxTotal';
@@ -110,7 +111,9 @@ function SidebarContent({ collapsed }: { collapsed: boolean }) {
   // The rows share the window height (CSS sizes them from the count), counted with
   // every group folded: opening a group or switching to the rail never shrinks the
   // rows, the nav scrolls instead. Only a really short window makes them smaller.
-  const rowCount = (isLoading ? NAV_ITEM_SKELETON_KEYS.length : entries.length) + 2;
+  // Footer rows: Settings, the account and support, plus Plugins for whoever may open it.
+  const footerRows = hasPermission('telegram.connect') ? 4 : 3;
+  const rowCount = (isLoading ? NAV_ITEM_SKELETON_KEYS.length : entries.length) + footerRows;
   const rowsStyle = { '--seneca-sidebar-rows': rowCount } as React.CSSProperties;
 
   const renderItem = (item: NavItem) => {
@@ -194,14 +197,6 @@ function SidebarContent({ collapsed }: { collapsed: boolean }) {
             <Bell size={17} />
             {unreadCount > 0 ? <span className="seneca-sidebar__brand-action-dot" /> : null}
           </button>
-          <Link
-            href="/settings/profile"
-            className="seneca-sidebar__brand-action"
-            title={userMenu.settings.value}
-            aria-label={userMenu.settings.value}
-          >
-            <Settings size={17} />
-          </Link>
         </div>
       </div>
 
@@ -256,6 +251,7 @@ function SidebarContent({ collapsed }: { collapsed: boolean }) {
       </nav>
 
       <div className="seneca-sidebar__footer" style={rowsStyle}>
+        <SidebarShortcuts collapsed={collapsed} />
         <AccountMenu />
 
         <a

@@ -357,7 +357,7 @@ $seneca-sidebar-brand-height: 44px;
 // ── Row scale ──
 // On a short window — a laptop, more so at 125% display scaling — the sidebar
 // shrinks as a whole instead of growing a scrollbar: the brand row, every nav row
-// and the two footer rows share the height (Sidebar.tsx sets the row count), and
+// and the footer rows share the height (Sidebar.tsx sets the row count), and
 // type and icons keep their proportion to the row. The brand counts as 1.1 rows;
 // the fixed part is the focus-ring insets, the footer's padding and border, and
 // room for the brand's own floor. Only below the 20px floor does the nav scroll.

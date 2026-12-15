@@ -25,6 +25,7 @@ vi.mock('@/app/hooks/usePermissions', () => ({
 }));
 vi.mock('@/app/lib/experimental-mode', () => ({ useExperimentalMode: () => false }));
 vi.mock('./navigation/AccountMenu', () => ({ AccountMenu: () => null }));
+vi.mock('./navigation/SidebarShortcuts', () => ({ SidebarShortcuts: () => null }));
 // Menu labels render as nodes (plain strings here); every other label is read as `{ value }`.
 vi.mock('@/app/i18n', () => {
   const label = (name: string): unknown =>
