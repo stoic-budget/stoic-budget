@@ -2,15 +2,7 @@
 
 import Box from '@mui/material/Box';
 import Link from 'next/link';
-import {
-  Bug,
-  Globe,
-  PlayCircle,
-  ScrollText,
-  Shield,
-  Trash2,
-  UserCircle,
-} from '@/app/components/icons';
+import { Bug, Globe, PlayCircle, ScrollText, Shield, UserCircle } from '@/app/components/icons';
 import { useLanguageSelection } from '@/app/components/navigation/hooks/useLanguageSelection';
 import { LanguageDrawer } from '@/app/components/navigation/LanguageDrawer';
 import { type AppPanelKey, openAppPanel } from '@/app/components/panels/app-panels-store';
@@ -42,8 +34,8 @@ const BUG_REPORT_URL =
 
 /**
  * Settings that live outside this page. The account menu in the sidebar is kept
- * short on purpose, so everything it does not carry — the trash, the activity
- * log, the language, the guide — is reachable from here.
+ * short on purpose, so everything it does not carry — the activity log, the
+ * language, the guide — is reachable from here.
  */
 export function SettingsElsewhereLinks({ tx }: { tx: Tx }) {
   const { hasPermission } = usePermissions();
@@ -76,12 +68,6 @@ export function SettingsElsewhereLinks({ tx }: { tx: Tx }) {
       label: `${resolveLabel(userMenu.language)} · ${langProps.languageLabel}`,
       icon: Globe,
       onClick: langProps.openLanguageMenu,
-    },
-    {
-      href: '/statements/trash',
-      key: 'trash',
-      label: resolveLabel(userMenu.trash),
-      icon: Trash2,
     },
     {
       href: '/admin',
