@@ -1,4 +1,4 @@
-import { getStatementDisplayMerchant } from '@/app/lib/statement-status';
+import { getStatementDisplayMerchant, isManualExpenseStatement } from '@/app/lib/statement-status';
 import { getBankDisplayName } from '../statement-state';
 import type { StatementAmountView } from './amount-view';
 import {
@@ -35,14 +35,13 @@ const resolveShownStatus = (s: StatementFilterItem): string => {
   return hasErrors(s) ? 'error' : (SHOWN_STATUS[status] ?? status);
 };
 
-/** The bank, and inside "Other bank" the name a statement gives itself, which is what its row prints. */
+/**
+ * The bank, and inside "Other bank" the name the row prints. An expense typed in
+ * by hand prints a shop, which is no bank.
+ */
 const resolveShownBank = (s: StatementFilterItem): string => {
   const bank = s.bankName ? getBankDisplayName(s.bankName) : '';
-  const metadataExtracted = s.parsingDetails?.metadataExtracted;
-  const printed = getStatementDisplayMerchant(
-    { bankName: s.bankName, parsingDetails: { metadataExtracted } },
-    bank,
-  );
+  const printed = isManualExpenseStatement(s) ? bank : getStatementDisplayMerchant(s, bank);
   return `${bank} ${printed}`.toLowerCase();
 };
 

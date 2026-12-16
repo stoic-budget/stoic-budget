@@ -265,17 +265,33 @@ describe('Group by on the documents list', () => {
         bankName: 'other',
         parsingDetails: { metadataExtracted: { institution } },
       });
+    const typedIn = (id: string, addedOn: number, merchant: string) =>
+      statement(id, addedOn, {
+        bankName: 'other',
+        parsingDetails: { importPreview: { source: 'manual-expense', merchant } },
+      });
     serve(
       [
         other('st-alpha-new', 14, 'Alpha Example'),
         other('st-zeta', 13, 'Zeta Example'),
         other('st-alpha-old', 12, 'Alpha Example'),
         statement('st-wise', 11),
+        typedIn('typed-shop-b', 10, 'ACME Store'),
+        typedIn('typed-shop-a', 9, 'ACME Kiosk'),
+        typedIn('typed-shop-b-old', 8, 'ACME Store'),
       ],
       [],
     );
     const list = await openList({ groupBy: 'bank' });
-    expect(list.ids()).toEqual(['st-alpha-new', 'st-alpha-old', 'st-zeta', 'st-wise']);
+    expect(list.ids()).toEqual([
+      'st-alpha-new',
+      'st-alpha-old',
+      'typed-shop-b',
+      'typed-shop-a',
+      'typed-shop-b-old',
+      'st-zeta',
+      'st-wise',
+    ]);
   });
 
   it('groups by the amount the column shows', async () => {
