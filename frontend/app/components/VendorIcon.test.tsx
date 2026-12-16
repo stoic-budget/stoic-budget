@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { VendorIcon } from './VendorIcon';
 
@@ -27,5 +27,36 @@ describe('VendorIcon', () => {
     render(<VendorIcon vendorName="Claude Martin" />);
 
     expect(screen.getByRole('img', { name: 'Claude Martin' }).textContent).toBe('C');
+  });
+
+  describe('with a logo of the payee’s own', () => {
+    const logo = { logoUrl: '/uploads/payee-logos/a.webp', website: 'example.org' };
+    const shown = () => screen.getByRole('img', { name: 'LIDL' });
+
+    it('tries the picture, the website, the brand, in that order', () => {
+      render(<VendorIcon vendorName="LIDL" logo={logo} />);
+
+      expect(shown().getAttribute('src')).toBe(logo.logoUrl);
+      fireEvent.error(shown());
+      expect(shown().getAttribute('src')).toMatch(/\/vendor-icons\/example\.org$/);
+      fireEvent.error(shown());
+      expect(shown().style.getPropertyValue('--vendor-mark')).toContain('lidl.svg');
+    });
+
+    it('tries a new picture after the old one failed', () => {
+      const { rerender } = render(<VendorIcon vendorName="LIDL" logo={logo} />);
+      fireEvent.error(shown());
+      rerender(
+        <VendorIcon vendorName="LIDL" logo={{ ...logo, logoUrl: '/uploads/payee-logos/b.webp' }} />,
+      );
+
+      expect(shown().getAttribute('src')).toMatch(/b\.webp$/);
+    });
+
+    it('keeps the brand while nothing was set', () => {
+      render(<VendorIcon vendorName="LIDL" logo={{ logoUrl: null, website: null }} />);
+
+      expect(shown().style.getPropertyValue('--vendor-mark')).toContain('lidl.svg');
+    });
   });
 });

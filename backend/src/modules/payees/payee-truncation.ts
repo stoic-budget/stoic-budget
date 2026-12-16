@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { keepLogoOfMerged } from './payee-logo';
 
 /** Shortest name, spaces left out, that a cut-off may stand for a longer one. */
 const MIN_PREFIX = 8;
@@ -72,13 +73,14 @@ export async function truncatedTwinId(
 /**
  * Moves payees' rows, aliases, subscription links and the rules that name
  * them to `targetId`, then deletes them. The data half of a merge; the caller audits it.
+ * Answers the sources' logo files, for `deleteUnnamedLogos` after the commit.
  */
 export async function movePayeesInto(
   manager: EntityManager,
   workspaceId: string,
   targetId: string,
   sourceIds: string[],
-): Promise<void> {
+): Promise<string[]> {
   await manager.query(
     'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])',
     [targetId, workspaceId, sourceIds],
@@ -112,11 +114,24 @@ export async function movePayeesInto(
     [targetId, workspaceId, sourceIds],
   );
   await movePayeeConditionsInto(manager, workspaceId, targetId, sourceIds);
+  await keepLogoOfMerged(manager, workspaceId, targetId, sourceIds);
+  const named: Array<{ logo_file: string }> = await manager.query(
+    `SELECT logo_file FROM payees
+      WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND logo_file IS NOT NULL`,
+    [workspaceId, sourceIds],
+  );
   await manager.query('DELETE FROM payees WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
     workspaceId,
     sourceIds,
   ]);
+  return named.map(row => row.logo_file);
 }
+
+type TruncatedMerge = {
+  targetId: string;
+  sources: Array<{ id: string; name: string }>;
+  logoFiles: string[];
+};
 
 type PayeeRow = {
   id: string;
@@ -130,13 +145,14 @@ type PayeeRow = {
  * Merges payees of a workspace that are one name cut short by a bank: each
  * group joins its fullest name (the one with the most rows on a tie). Payees
  * pinned to different categories, or set to be left alone, are not merged:
- * a person told them apart. Answers the merges made, for the audit.
+ * a person told them apart. Answers the merges made, for the audit, with the
+ * logo files of the payees that went.
  */
 export async function mergeTruncatedPayees(
   manager: EntityManager,
   workspaceId: string,
   payeeIds: readonly string[],
-): Promise<Array<{ targetId: string; sources: Array<{ id: string; name: string }> }>> {
+): Promise<TruncatedMerge[]> {
   if (payeeIds.length === 0) {
     return [];
   }
@@ -163,7 +179,7 @@ export async function mergeTruncatedPayees(
         ),
     );
 
-  const merges: Array<{ targetId: string; sources: Array<{ id: string; name: string }> }> = [];
+  const merges: TruncatedMerge[] = [];
   const done = new Set<string>();
   for (const id of payeeIds) {
     const payee = payees.find(entry => entry.id === id);
@@ -184,7 +200,7 @@ export async function mergeTruncatedPayees(
     if (!target) {
       continue;
     }
-    await movePayeesInto(
+    const logoFiles = await movePayeesInto(
       manager,
       workspaceId,
       target.id,
@@ -193,7 +209,11 @@ export async function mergeTruncatedPayees(
     for (const entry of group) {
       done.add(entry.id);
     }
-    merges.push({ targetId: target.id, sources: sources.map(({ id, name }) => ({ id, name })) });
+    merges.push({
+      targetId: target.id,
+      sources: sources.map(({ id, name }) => ({ id, name })),
+      logoFiles,
+    });
   }
   return merges;
 }

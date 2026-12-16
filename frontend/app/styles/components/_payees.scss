@@ -98,3 +98,86 @@
   height: 100%;
   min-height: 240px;
 }
+
+// The payee's mark next to its name: pressing it opens the payee's own logo.
+.seneca-payee-logo {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+  }
+
+  &__edit {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--text-muted);
+    background: var(--card);
+  }
+
+  &:disabled &__edit {
+    display: none;
+  }
+}
+
+.seneca-payee-logo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  form {
+    margin-top: 16px;
+  }
+
+  &__picture {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__site {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  &__hint,
+  &__error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  &__site + &__hint {
+    margin-top: 8px;
+  }
+
+  &__error {
+    color: var(--destructive);
+  }
+}

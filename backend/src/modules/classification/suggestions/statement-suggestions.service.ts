@@ -4,10 +4,12 @@ import { IsNull, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { ActorType, AuditAction, EntityType } from '../../../entities/audit-event.entity';
 import { Category } from '../../../entities/category.entity';
+import { Payee } from '../../../entities/payee.entity';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Transaction, TransactionCategorySource } from '../../../entities/transaction.entity';
 import { AuditService } from '../../audit/audit.service';
+import { deleteUnnamedLogos } from '../../payees/payee-logo';
 import { mergeTruncatedPayees } from '../../payees/payee-truncation';
 import { TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { type AutoCategoryMatch, ClassificationService } from '../services/classification.service';
@@ -129,6 +131,10 @@ export class StatementSuggestionsService {
       mergeTruncatedPayees(manager, workspaceId, payeeIds),
     );
     const into = new Map<string, string>();
+    const logoFiles = merges.flatMap(merge => merge.logoFiles);
+    if (logoFiles.length > 0) {
+      await deleteUnnamedLogos(this.transactions.manager.getRepository(Payee), logoFiles);
+    }
     for (const merge of merges) {
       for (const source of merge.sources) {
         into.set(source.id, merge.targetId);

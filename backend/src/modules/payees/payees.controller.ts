@@ -31,6 +31,7 @@ import {
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PayeeEditsService } from './payee-edits.service';
+import { PayeeLogosService } from './payee-logos.service';
 import { PayeePeersService } from './payee-peers.service';
 import { PayeesService } from './payees.service';
 import { PayeesOverviewService } from './payees-overview.service';
@@ -42,6 +43,7 @@ export class PayeesController {
     private readonly overviewService: PayeesOverviewService,
     private readonly editsService: PayeeEditsService,
     private readonly peersService: PayeePeersService,
+    private readonly logosService: PayeeLogosService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -165,7 +167,12 @@ export class PayeesController {
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
   ) {
-    return this.payeesService.merge(workspaceId, user.id, id, body);
+    const pictures = await this.logosService.filesOf(workspaceId, body.sourceIds);
+    const merged = await this.payeesService.merge(workspaceId, user.id, id, body);
+    // After the merge is committed: the payees folded in are gone, and so are
+    // the logos of theirs the merge did not keep.
+    await this.logosService.deleteUnnamed(pictures);
+    return merged;
   }
 
   /** Rows of this payee in Review whose category nobody chose yet. */

@@ -16,8 +16,8 @@ interface ItemImageBadgeProps {
 
 /**
  * What a transaction is, at a glance, where a list or a drawer only reads: the
- * picture someone picked for it; else the mark of the subscription it paid (the
- * same one Subscriptions shows); else the mark of a brand it names. Picking a
+ * picture someone picked for it; else its payee's logo; else the mark of the
+ * subscription it paid (the same one Subscriptions shows); else the mark of a brand it names. Picking a
  * picture happens in Review and Pay/Receive.
  */
 export function ItemImageBadge({ transactionId, size, name, children }: ItemImageBadgeProps) {
@@ -34,9 +34,10 @@ export function ItemImageBadge({ transactionId, size, name, children }: ItemImag
   }
   const vendor = data?.vendor;
   // A vendor with neither a site nor a mark of ours would only be initials: the category says more.
-  const mark = vendor && (vendor.domain || resolveVendorIcon(vendor.name)) ? vendor : null;
-  const named = !mark && name && resolveVendorIcon(name) ? { name, domain: null } : null;
-  const shown = mark ?? named;
+  const known =
+    vendor && (vendor.logoUrl || vendor.website || vendor.domain || resolveVendorIcon(vendor.name));
+  const named = name && resolveVendorIcon(name) ? { name, domain: null } : null;
+  const shown = known ? vendor : named;
   if (!shown) {
     return <>{children}</>;
   }
@@ -48,6 +49,7 @@ export function ItemImageBadge({ transactionId, size, name, children }: ItemImag
       <VendorIcon
         vendorName={shown.name}
         vendorDomain={shown.domain}
+        logo={known ? vendor : null}
         size={Math.round(size * 0.6)}
       />
     </span>

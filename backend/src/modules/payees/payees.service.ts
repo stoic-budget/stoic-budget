@@ -17,6 +17,7 @@ import {
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type {
   MergePayeesBody,
+  PayeeLogo,
   PayeePendingReview,
   PayeesPage,
   PayeesQuery,
@@ -33,13 +34,15 @@ import { ClassificationService } from '../classification/services/classification
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { payeeLogoOf } from './payee-logo';
 import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
+import { PAYEE_VIEW_COLUMNS, type PayeeViewRow } from './payee-view-row';
 
 type CategoryRef = { id: string; name: string };
 
-export type PayeeView = {
+export type PayeeView = PayeeLogo & {
   id: string;
   name: string;
   mode: PayeeMode;
@@ -149,39 +152,13 @@ export class PayeesService {
           `transaction.payeeId = payee.id AND transaction.workspaceId = payee.workspaceId AND ${readablePrivateSql('transaction')}`,
           { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
         )
-        .select([
-          'payee.id AS id',
-          'payee.name AS name',
-          'payee.mode AS mode',
-          'payee.categoryId AS "categoryId"',
-          'payee.countryCode AS "countryCode"',
-          'payee.vatId AS "vatId"',
-          'payee.vatIdStatus AS "vatIdStatus"',
-          'payee.vatIdName AS "vatIdName"',
-          'payee.vatIdCheckedAt AS "vatIdCheckedAt"',
-          'payee.supplyType AS "supplyType"',
-          'COUNT(transaction.id)::int AS "transactionCount"',
-          'MAX(transaction.transactionDate) AS "lastSeen"',
-        ])
+        .select(PAYEE_VIEW_COLUMNS)
         .groupBy('payee.id')
         .orderBy('"lastSeen"', 'DESC', 'NULLS LAST')
         .addOrderBy('payee.name', 'ASC')
         .offset((page - 1) * limit)
         .limit(limit)
-        .getRawMany<{
-          id: string;
-          name: string;
-          mode: PayeeMode;
-          categoryId: string | null;
-          countryCode: string | null;
-          vatId: string | null;
-          vatIdStatus: 'valid' | 'invalid' | null;
-          vatIdName: string | null;
-          vatIdCheckedAt: Date | string | null;
-          supplyType: 'goods' | 'services' | null;
-          transactionCount: number;
-          lastSeen: Date | string | null;
-        }>(),
+        .getRawMany<PayeeViewRow>(),
     ]);
 
     const ids = rows.map(row => row.id);
@@ -229,6 +206,7 @@ export class PayeesService {
         vatIdName: row.vatIdName,
         vatIdCheckedAt: row.vatIdCheckedAt ? new Date(row.vatIdCheckedAt).toISOString() : null,
         supplyType: row.supplyType,
+        ...payeeLogoOf(row),
         transactionCount: Number(row.transactionCount),
         lastSeen: row.lastSeen ? columnDay(row.lastSeen) : null,
       };

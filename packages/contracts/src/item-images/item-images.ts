@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import type { Wire } from '../common/wire';
+import { PayeeLogo } from '../payees/payees';
 
 /** The picture of what a transaction or a bill was for. */
 export const ItemImage = Schema.Struct({
@@ -12,8 +13,12 @@ export const ItemImage = Schema.Struct({
 });
 export type ItemImage = Wire<typeof ItemImage>;
 
-/** Who a transaction paid, when it paid a subscription: the vendor's mark stands in for a picture. */
+/**
+ * Who a transaction paid, when its payee has a logo of its own or it paid a
+ * subscription: the vendor's mark stands in for a picture.
+ */
 export const ItemVendor = Schema.Struct({
+  ...PayeeLogo.fields,
   subjectId: Schema.String,
   name: Schema.String,
   /** For the favicon; null when the subscription has no site set. */

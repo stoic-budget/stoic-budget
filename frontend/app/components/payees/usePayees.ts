@@ -70,6 +70,8 @@ function useInvalidatePayees() {
       queryClient.invalidateQueries({ queryKey: ['payees'] }),
       queryClient.invalidateQueries({ queryKey: ['review-inbox'] }),
       queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+      // A row shows its payee's logo.
+      queryClient.invalidateQueries({ queryKey: ['item-images'] }),
     ]);
   }, [queryClient]);
 }
@@ -94,6 +96,40 @@ export function useUpdatePayee() {
         .then(response => checkContract('PayeeRecord', response.data, '/payees/:id')),
     onSuccess: invalidate,
   });
+}
+
+/** The payee's own logo: its website, whose icon stands for it, and an uploaded picture. */
+export function usePayeeLogoMutations(id: string) {
+  const onSuccess = useInvalidatePayees();
+  const checked = (response: { data: unknown }, route: string) =>
+    checkContract('PayeeLogo', response.data, route);
+  const setWebsite = useMutation({
+    mutationFn: (website: string | null) =>
+      apiClient
+        .put(`/payees/${id}/website`, {
+          website,
+        } satisfies ContractInput<'SetPayeeWebsiteBody'>)
+        .then(response => checked(response, '/payees/:id/website')),
+    onSuccess,
+  });
+  const upload = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append('logo', file);
+      return apiClient
+        .put(`/payees/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+        .then(response => checked(response, '/payees/:id/logo'));
+    },
+    onSuccess,
+  });
+  const remove = useMutation({
+    mutationFn: () =>
+      apiClient
+        .delete(`/payees/${id}/logo`)
+        .then(response => checked(response, '/payees/:id/logo')),
+    onSuccess,
+  });
+  return { setWebsite, upload, remove };
 }
 
 /** Asks VIES again whether the payee's VAT number is valid. */

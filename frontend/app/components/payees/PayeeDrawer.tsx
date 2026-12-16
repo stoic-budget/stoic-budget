@@ -126,7 +126,7 @@ export function PayeeDrawer({
                   onClick={() => onPick({ payeeId: payee.id }, payee.name)}
                   className={`seneca-cat-drawer__option${selected ? ' seneca-cat-drawer__option--selected' : ''}`}
                 >
-                  <VendorIcon vendorName={payee.name} size={20} />
+                  <VendorIcon vendorName={payee.name} logo={payee} size={20} />
                   <span className="seneca-cat-drawer__option-name">{payee.name}</span>
                   {selected ? <Check size={18} color="var(--primary)" /> : null}
                 </button>

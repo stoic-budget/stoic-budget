@@ -6,6 +6,7 @@ import { LOGO_DIRECTORY } from '../business-profile/business-profile.service';
 import { COVER_DIRECTORY } from '../goals/goal-cover.constants';
 import { PHOTO_DIRECTORY } from '../investments/metals.service';
 import { ITEM_IMAGE_DIRECTORY } from '../item-images/item-images.service';
+import { PAYEE_LOGO_DIRECTORY } from '../payees/payee-logo';
 
 /**
  * Columns that name one picture in a folder of the uploads directory (#677).
@@ -23,6 +24,7 @@ export const FILE_COLUMNS = [
   },
   { table: 'goals', column: 'coverFile', directory: COVER_DIRECTORY, key: 'id' },
   { table: 'investment_holdings', column: 'photoFile', directory: PHOTO_DIRECTORY, key: 'id' },
+  { table: 'payees', column: 'logoFile', directory: PAYEE_LOGO_DIRECTORY, key: 'id' },
   // The row is the picture: without its file there is nothing to restore.
   {
     table: 'item_images',

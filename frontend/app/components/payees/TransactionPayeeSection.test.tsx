@@ -40,6 +40,8 @@ const ACME = {
   vatIdName: null,
   vatIdCheckedAt: null,
   supplyType: null,
+  logoUrl: null,
+  website: null,
   transactionCount: 12,
   lastSeen: '2026-10-01',
 };
