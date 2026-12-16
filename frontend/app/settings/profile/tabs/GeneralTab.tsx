@@ -150,7 +150,7 @@ export function GeneralTab({ section, user, setUser }: SettingsTabProps): React.
     [setProfileTimeZone, setProfileMessage, setProfileError],
   );
 
-  const displayName = profileName || user?.name || user?.email?.split('@')[0] || '—';
+  const displayName = user?.name || user?.email?.split('@')[0] || '—';
   const avatarUrl = normalizeAvatarUrl(user?.avatarUrl);
 
   return (
