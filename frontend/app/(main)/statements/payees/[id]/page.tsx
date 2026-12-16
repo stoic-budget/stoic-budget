@@ -23,7 +23,6 @@ import {
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { Select } from '@/app/components/ui/select';
-import { VendorIcon } from '@/app/components/VendorIcon';
 import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -38,6 +37,7 @@ import {
   PayeeMonthsSkeleton,
 } from '../components/PayeeDetailSkeleton';
 import { PayeeFigures } from '../components/PayeeFigures';
+import { PayeeLogoButton } from '../components/PayeeLogoButton';
 import { PayeeMonthBars } from '../components/PayeeMonthBars';
 import { PayeePeersSection } from '../components/PayeePeersSection';
 import { PayeeTransactions } from '../components/PayeeTransactions';
@@ -128,11 +128,7 @@ export default function PayeePage(): React.JSX.Element {
       {data && (
         <>
           <header style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <VendorIcon
-              vendorName={data.name}
-              vendorDomain={summary.data?.vendorDomain}
-              size={44}
-            />
+            <PayeeLogoButton payee={data} vendorDomain={summary.data?.vendorDomain} />
             {renaming === null ? (
               // At least 160px, so on a phone the buttons wrap under the name instead of over it.
               <h1

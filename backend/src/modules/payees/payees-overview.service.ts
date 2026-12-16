@@ -31,6 +31,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
+import { payeeLogoOf } from './payee-logo';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
 import {
   categoryNamesOf,
@@ -165,6 +166,7 @@ export class PayeesOverviewService {
                 ? { id: categoryId, name: categoryNames.get(categoryId) as string }
                 : null,
             vendorDomain: domains.get(id) ?? null,
+            ...payeeLogoOf(payee),
             count: totals.count,
             amount: totals.unrated ? null : roundToScale(totals.amount),
             lastSeen: totals.lastSeen,

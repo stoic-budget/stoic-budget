@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { keepLogoOfMerged } from './payee-logo';
 
 /** Shortest name, spaces left out, that a cut-off may stand for a longer one. */
 const MIN_PREFIX = 8;
@@ -112,6 +113,7 @@ export async function movePayeesInto(
     [targetId, workspaceId, sourceIds],
   );
   await movePayeeConditionsInto(manager, workspaceId, targetId, sourceIds);
+  await keepLogoOfMerged(manager, workspaceId, targetId, sourceIds);
   await manager.query('DELETE FROM payees WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
     workspaceId,
     sourceIds,

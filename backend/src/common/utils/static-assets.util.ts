@@ -51,5 +51,12 @@ export function resolveStaticAssetMounts(
       prefix: '/uploads/item-images',
       ensure: true,
     },
+    // Logos uploaded for payees, redrawn on arrival. Same trade as the metal
+    // photos: an unguessable uuid name that only signed-in answers carry.
+    {
+      root: path.join(uploadsDir, 'payee-logos'),
+      prefix: '/uploads/payee-logos',
+      ensure: true,
+    },
   ];
 }

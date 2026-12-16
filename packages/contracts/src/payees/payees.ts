@@ -7,7 +7,19 @@ export type PayeeMode = Wire<typeof PayeeMode>;
 export const PayeeRef = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type PayeeRef = Wire<typeof PayeeRef>;
 
+/**
+ * The logo someone gave a payee, over any mark found for its name: a stored
+ * upload served from the API's /uploads, else the icon of this website.
+ */
+export const PayeeLogo = Schema.Struct({
+  logoUrl: Schema.NullOr(Schema.String),
+  /** A bare domain. */
+  website: Schema.NullOr(Schema.String),
+});
+export type PayeeLogo = Wire<typeof PayeeLogo>;
+
 export const Payee = Schema.Struct({
+  ...PayeeLogo.fields,
   id: Schema.String,
   name: Schema.String,
   mode: PayeeMode,
@@ -66,6 +78,7 @@ export type PayeeMerge = Wire<typeof PayeeMerge>;
 
 /** One payee on the Payees page: what went to it (or came from it) in the period. */
 export const PayeeOverviewRow = Schema.Struct({
+  ...PayeeLogo.fields,
   id: Schema.String,
   name: Schema.String,
   mode: PayeeMode,
@@ -133,7 +146,12 @@ export type PayeeSummary = Wire<typeof PayeeSummary>;
 export const PayeeDuplicateGroups = Schema.Array(
   Schema.Struct({
     payees: Schema.Array(
-      Schema.Struct({ id: Schema.String, name: Schema.String, count: Schema.Number }),
+      Schema.Struct({
+        ...PayeeLogo.fields,
+        id: Schema.String,
+        name: Schema.String,
+        count: Schema.Number,
+      }),
     ),
   }),
 );

@@ -92,6 +92,14 @@ export class Payee {
   @Column({ name: 'supply_type', type: 'varchar', length: 16, nullable: true })
   supplyType: 'goods' | 'services' | null;
 
+  /** The payee's website, set by hand: its icon is the payee's logo. A bare domain. */
+  @Column({ type: 'varchar', length: 253, nullable: true })
+  website: string | null;
+
+  /** An uploaded logo, which wins over the website's: a uuid name under uploads/payee-logos. */
+  @Column({ name: 'logo_file', type: 'varchar', length: 64, nullable: true })
+  logoFile: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
