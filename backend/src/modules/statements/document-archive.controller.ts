@@ -35,6 +35,10 @@ export class DocumentArchiveController {
   ) {
     const closed = new AbortController();
     res.once('close', () => closed.abort());
+    // Left while the guards were still running: the event is already gone.
+    if (res.destroyed) {
+      return;
+    }
     const built = await this.archives
       .build(workspaceId, selfMemberId, body, closed.signal)
       .catch((error: unknown) => {
@@ -48,15 +52,19 @@ export class DocumentArchiveController {
       return;
     }
     const { folder, file, missing } = built;
-    const remove = () => void fs.rm(folder, { recursive: true, force: true });
-    // Closed while the last bytes were written: the event is already gone.
+    // Closed while the last bytes were written: nothing is left to send it to.
     if (closed.signal.aborted) {
-      remove();
+      await fs.rm(folder, { recursive: true, force: true });
       return;
     }
-    res.once('close', remove);
+    const stream = createReadStream(file);
+    res.once('close', () => {
+      // A cancelled download does not end the stream, and an open file keeps its disk space.
+      stream.destroy();
+      void fs.rm(folder, { recursive: true, force: true });
+    });
     res.setHeader('X-Missing-Files', String(missing));
-    pipeFileStreamResponse(res, createReadStream(file), {
+    pipeFileStreamResponse(res, stream, {
       disposition: 'attachment',
       fileName: `${APP_SLUG}-documents.zip`,
       mimeType: 'application/zip',

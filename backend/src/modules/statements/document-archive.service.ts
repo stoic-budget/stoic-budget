@@ -40,17 +40,27 @@ const IDS_PER_QUERY = 500;
  */
 const HIDDEN_ROW_SQL = `${readablePrivateSql('hidden')} IS NOT TRUE`;
 
-/** A receipt's rows: the one it is attached to with its split parts, and its scan's own. */
-const receiptHoldsHiddenRowSql = (receipt: string): string => `EXISTS (
+/**
+ * A receipt's rows: the one it is attached to with its split parts, and its
+ * scan's own. Looked up one by one, as a single OR could use no index.
+ */
+const receiptHoldsHiddenRowSql = (receipt: string): string =>
+  `(${[
+    `hidden.id = ${receipt}.transaction_id`,
+    `hidden.statement_id = ${receipt}.statement_id`,
+    `hidden.split_group_id = (
+       SELECT booked.split_group_id FROM transactions booked
+        WHERE booked.id = ${receipt}.transaction_id
+          AND booked.workspace_id = ${receipt}.workspace_id)`,
+  ]
+    .map(
+      row => `EXISTS (
   SELECT 1 FROM transactions hidden
    WHERE hidden.workspace_id = ${receipt}.workspace_id
-     AND (hidden.id = ${receipt}.transaction_id
-       OR hidden.statement_id = ${receipt}.statement_id
-       OR hidden.split_group_id = (
-         SELECT booked.split_group_id FROM transactions booked
-          WHERE booked.id = ${receipt}.transaction_id
-            AND booked.workspace_id = ${receipt}.workspace_id))
-     AND ${HIDDEN_ROW_SQL})`;
+     AND ${row}
+     AND ${HIDDEN_ROW_SQL})`,
+    )
+    .join(' OR ')})`;
 
 /**
  * The files of chosen documents as one ZIP, in folders by month and vendor.
