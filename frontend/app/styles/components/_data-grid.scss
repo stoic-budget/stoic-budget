@@ -14,6 +14,8 @@
 
   &__scroll {
     overflow: auto;
+    // Clip to the card's rounded corners itself, so the sticky header fill reaches them.
+    border-radius: inherit;
     overscroll-behavior: contain;
   }
 
@@ -42,6 +44,22 @@
 
     @include dark {
       background-color: $seneca-color-ink-50-dk;
+    }
+  }
+
+  &__thead &__th {
+    background-color: $seneca-color-ink-50;
+
+    @include dark {
+      background-color: $seneca-color-ink-50-dk;
+    }
+
+    &:first-child {
+      border-top-left-radius: calc(#{$seneca-radius-lg} - 1px);
+    }
+
+    &:last-child {
+      border-top-right-radius: calc(#{$seneca-radius-lg} - 1px);
     }
   }
 
