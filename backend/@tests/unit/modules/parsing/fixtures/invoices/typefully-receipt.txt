@@ -1,0 +1,35 @@
+
+
+Page 1 of 1
+Receipt
+Invoice number QX7RMD2K0004
+Receipt number 30187742
+Date paid October 5, 2026
+Billing login Google:
+jane@example.com
+Typefully @typefully
+2803 Philadelphia Pike
+Suite B #302
+Claymont, Delaware 19703
+United States
+support@typefully.com
+Bill to
+Jane Doe
+Portugal
+jane@example.com
+$12.00 paid on October 5, 2026
+Description Qty
+Unit price Amount
+Pro
+Oct 5, 2026Nov 5, 2026
+1 $12.00 $12.00
+Subtotal $12.00
+Total $12.00
+Amount paid $12.00
+Payment history
+Payment method Date Amount paid Receipt number
+Mastercard - 0000 October 5, 2026 $12.00 30187742
+Charged €10.80 using 1 USD = 0.9 EUR
+Your free trial with Typefully started on September 21, 2026 and ended on October 5, 2026.
+Your card Mastercard •••• 0000 will be charged $12.00 every month.
+Visit https://typefully.com to update or cancel your subscription.

@@ -235,8 +235,21 @@ describe('UniversalExtractorService', () => {
       ['anthropic-invoice.txt', 'Anthropic, PBC'],
       ['anomaly-invoice.txt', 'Anomaly'],
       ['anthropic-receipt.txt', 'Anthropic, PBC'],
+      // A custom field ("Billing login Google:") is printed above the issuer.
+      ['typefully-receipt.txt', 'Typefully'],
     ])('reads the issuer of %s, not its number', async (file, vendor) => {
       const result = await service.extractFromText(invoice(file));
+
+      expect(result.vendor).toBe(vendor);
+    });
+
+    it('takes no line ending with a colon for the vendor, whatever it labels', async () => {
+      const vendor = 'Acme Tools, Inc.';
+      const text = ['Receipt', 'Account owner:', 'jane@example.com', vendor, 'Total: $10.00'].join(
+        '\n',
+      );
+
+      const result = await service.extractFromText(text);
 
       expect(result.vendor).toBe(vendor);
     });

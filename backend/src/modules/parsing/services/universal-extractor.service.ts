@@ -270,7 +270,8 @@ export class UniversalExtractorService {
       return undefined;
     }
 
-    if (/^(page\s+\d+|receipt|invoice|чек|квитанция)$/i.test(line)) {
+    // A line ending with a colon ("Billing login Google:") labels the one below it.
+    if (/^(page\s+\d+|receipt|invoice|чек|квитанция|.*:)$/i.test(line)) {
       return undefined;
     }
 
