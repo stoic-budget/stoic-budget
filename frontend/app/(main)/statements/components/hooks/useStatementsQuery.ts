@@ -13,9 +13,6 @@ import {
   type RowsFilter,
 } from '../StatementsListView.utils';
 
-/** A row of `GET /statements`, with the file kind the list shows. */
-export type StatementRecord = StatementListItem & { fileType: 'pdf' | 'file' };
-
 const POLL_INTERVAL_MS = 4000;
 
 /**
@@ -50,7 +47,7 @@ export function useStatementsQuery({
   rowsFilter,
   search,
   enabled,
-}: UseStatementsQueryParams): UseQueryResult<StatementRecord[], Error> {
+}: UseStatementsQueryParams): UseQueryResult<StatementListItem[], Error> {
   const workspaceId = useWorkspaceId();
   const params = buildStatementRequestParams({
     appliedFilters,
@@ -61,23 +58,13 @@ export function useStatementsQuery({
 
   return useQuery({
     queryKey: queryKeys.statements({ workspaceId, params }),
-    // fileType выводится здесь, а не в select: structural sharing должен
-    // применяться к уже производному массиву, иначе каждый опрос отдаёт новые
-    // референсы и перерисовывает весь список.
-    queryFn: async ({ signal }) => {
-      const rows = await apiQueryDecoded({
+    queryFn: ({ signal }) =>
+      apiQueryDecoded({
         url: '/statements',
         params,
         signal,
         contract: 'StatementList',
-      });
-      return rows.map(
-        (stmt): StatementRecord => ({
-          ...stmt,
-          fileType: stmt.fileName.toLowerCase().includes('pdf') ? 'pdf' : 'file',
-        }),
-      );
-    },
+      }),
     enabled: enabled && Boolean(workspaceId),
     refetchInterval: query => statementsRefetchInterval(query.state.data),
     // Смена фильтра или поиска не должна ронять список в скелетон.

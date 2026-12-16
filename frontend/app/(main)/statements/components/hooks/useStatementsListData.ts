@@ -3,14 +3,13 @@
 import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import type { StatementListItem } from '@/app/lib/contracts';
 import type { StatementFilters } from '../filters/statement-filters';
 import type { ReceiptDocument } from '../receipt-document-mapping';
 import type { RowsFilter } from '../StatementsListView.utils';
 import { useAutoOpenParsedStatement } from './useAutoOpenParsedStatement';
 import { useReceiptDocumentsQuery } from './useReceiptDocumentsQuery';
-import { type StatementRecord, useStatementsQuery } from './useStatementsQuery';
-
-export type { StatementRecord } from './useStatementsQuery';
+import { useStatementsQuery } from './useStatementsQuery';
 
 // Stable fallbacks: `data ?? []` would mint a new array on every render while a
 // query has no data, re-running every memo and effect keyed on the list.
@@ -32,7 +31,7 @@ interface UseStatementsListDataParams {
 }
 
 export interface UseStatementsListDataResult {
-  statements: StatementRecord[];
+  statements: StatementListItem[];
   receipts: ReceiptDocument[];
   isPending: boolean;
   isFetching: boolean;
@@ -68,7 +67,7 @@ export function useStatementsListData({
     enabled: Boolean(user),
   });
 
-  const statements: StatementRecord[] = statementsQuery.data ?? NO_STATEMENTS;
+  const statements: StatementListItem[] = statementsQuery.data ?? NO_STATEMENTS;
 
   useAutoOpenParsedStatement({ statements, enabled: Boolean(user), router });
 

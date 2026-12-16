@@ -77,7 +77,9 @@ export function DocumentTypeIcon(props: {
   }
 
   const isImage =
-    type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(type);
+    type === 'image' ||
+    type.startsWith('image/') ||
+    ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(type);
   if (isImage) {
     return <FileImage size={iconSize} className={props.className} />;
   }

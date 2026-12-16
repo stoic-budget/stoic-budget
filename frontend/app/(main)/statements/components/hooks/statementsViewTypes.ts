@@ -26,6 +26,8 @@ export interface StatementsStatement {
   statementId?: string | null;
   source?: 'statement' | 'scan';
   receiptSource?: string;
+  /** The format of a receipt's file, which the Type filter reads. */
+  receiptFormat?: 'pdf' | 'image' | null;
   fileName: string;
   subject?: string;
   sender?: string;

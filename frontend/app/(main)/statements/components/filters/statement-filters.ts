@@ -46,6 +46,8 @@ export type StatementFilterItem = {
   sender?: string | null;
   status?: string | null;
   fileType?: string | null;
+  /** The format of a receipt's file; its `fileType` only says that it is a receipt. */
+  receiptFormat?: string | null;
   createdAt?: string | null;
   statementDateFrom?: string | null;
   statementDateTo?: string | null;

@@ -211,6 +211,7 @@ const matchesDateMode = ({ dateValue, mode, filterDate, filterDateTo }: DateMode
   return dateValue.getTime() < beforeDate.getTime();
 };
 
+/** Receipt finds every receipt; a format finds each document whose file has it, receipts too. */
 export const applyTypeFilter = <T extends StatementFilterItem>(result: T[], type: string): T[] => {
   const typeValue = type.toLowerCase();
   const typeCheckers: Record<string, (s: T) => boolean> = {
@@ -220,7 +221,10 @@ export const applyTypeFilter = <T extends StatementFilterItem>(result: T[], type
   if (checker) {
     return result.filter(checker);
   }
-  return result.filter(s => (s.fileType || '').toLowerCase() === typeValue);
+  return result.filter(s => {
+    const format = isStoreReceipt(s) ? s.receiptFormat : s.fileType;
+    return (format || '').toLowerCase() === typeValue;
+  });
 };
 
 export const applyApprovedFilter = <T extends StatementFilterItem>(
