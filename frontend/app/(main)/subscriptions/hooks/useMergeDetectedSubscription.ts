@@ -5,7 +5,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { checkContract, type ContractInput } from '@/app/lib/query-fn-schema';
+import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { useKeptSubscriptions } from './useKeptSubscriptions';
 import type { SubscriptionItem } from './useSubscriptionsPage';
 import { useSubscriptionsRefresh } from './useSubscriptionsRefresh';

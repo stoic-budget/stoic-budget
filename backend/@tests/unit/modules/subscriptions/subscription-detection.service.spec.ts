@@ -28,7 +28,7 @@ describe('SubscriptionDetectionService price changes', () => {
   let service: SubscriptionDetectionService;
   let transactions: ReturnType<typeof queryBuilderMock>;
   const subscriptionRepository = { findOne: vi.fn(), create: vi.fn(), save: vi.fn() };
-  const workspaceRepository = { findOne: vi.fn(), update: vi.fn() };
+  const workspaceRepository = { findOne: vi.fn(), update: vi.fn(), query: vi.fn() };
   const notificationsService = { createForWorkspaceMembers: vi.fn() };
 
   function queryBuilderMock(rows: unknown[], waiting: string[] = []) {
@@ -103,14 +103,14 @@ describe('SubscriptionDetectionService price changes', () => {
 
     await expect(service.runDetection('ws-1')).resolves.toHaveLength(1);
 
-    workspaceRepository.findOne.mockResolvedValue({ settings: { theme: 'kept' } });
     await rememberDismissedVendors(workspaceRepository as never, 'ws-1', {
       vendorName: 'Spotify',
       vendorRaw: 'SPOTIFY P12345',
     });
-    const saved = workspaceRepository.update.mock.calls[0][1].settings;
-    expect(saved.theme).toBe('kept');
-    workspaceRepository.findOne.mockResolvedValue({ settings: saved });
+    const [, [, names]] = workspaceRepository.query.mock.calls[0];
+    workspaceRepository.findOne.mockResolvedValue({
+      settings: { dismissedSubscriptionVendors: JSON.parse(names) },
+    });
     subscriptionRepository.create.mockClear();
 
     await expect(service.runDetection('ws-1')).resolves.toEqual([]);

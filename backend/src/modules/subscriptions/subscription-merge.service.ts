@@ -11,10 +11,11 @@ import {
 } from '../../entities/subscription-charge.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { bankStatementSql } from '../ledger/moved-rows';
 import { settledDateOf } from './charge-calendar.util';
 import { toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
-import { rejectedRows } from './subscription-links';
+import { forgetPayeeRule, rejectedRows } from './subscription-links';
 import { matchHandPayments } from './subscription-merge-match';
 import {
   chargeDates,
@@ -49,18 +50,15 @@ export class SubscriptionMergeService {
     workspaceId: string,
     userId: string,
   ): Promise<SubscriptionMergeResult> {
-    if (sourceId === targetId) {
-      throw new BadRequestException(appError('SUBSCRIPTION_MERGE_TARGET_INVALID'));
-    }
     const done = await this.dataSource.transaction(async manager => {
       const { source, target } = await this.lockBoth(manager, sourceId, targetId, workspaceId);
       const removed = subscriptionSnapshot(source);
       const before = chargeDates(target);
-      const rows = await this.mergeableRows(manager, source, target);
+      const { rows, payeeRows } = await this.mergeableRows(manager, source, target);
       const { landed, leftOut } = await this.movePayments(manager, source, target, rows);
 
-      // Also for the rows left out: they are the same payee's, only which payment is open.
-      for (const row of rows) await learnPayeeRule(manager, target, row);
+      // Also for the rows left out and those the target already had: the payee is the same.
+      for (const row of payeeRows) await learnPayeeRule(manager, target, row);
       await manager.query(
         `INSERT INTO subscription_payees (workspace_id, subscription_id, payee_id)
          SELECT workspace_id, $2, payee_id FROM subscription_payees
@@ -74,7 +72,7 @@ export class SubscriptionMergeService {
         manager.getRepository(Workspace),
         workspaceId,
         source,
-        rows.map(row => row.vendorNormalized ?? row.counterpartyName),
+        payeeRows.map(row => row.vendorNormalized ?? row.counterpartyName),
       );
       return { removed, target, before, landed, leftOut };
     });
@@ -131,22 +129,23 @@ export class SubscriptionMergeService {
     if (source.status !== SubscriptionStatus.DETECTED) {
       throw new BadRequestException(appError('SUBSCRIPTION_MERGE_SOURCE_NOT_DETECTED'));
     }
-    if (target.status === SubscriptionStatus.CANCELLED) {
+    // Compared as stored: the same id can be written in capitals.
+    if (target.id === source.id || target.status === SubscriptionStatus.CANCELLED) {
       throw new BadRequestException(appError('SUBSCRIPTION_MERGE_TARGET_INVALID'));
     }
     return { source, target };
   }
 
   /**
-   * The bank rows detection found and those already recorded on the source,
-   * oldest first, less the ones that are another subscription's payment or
-   * were refused for either of the two.
+   * The rows detection found and those already recorded on the source, oldest
+   * first: `payeeRows` less the ones that are a third subscription's payment or
+   * were refused for either of the two, `rows` also less the target's own.
    */
   private async mergeableRows(
     manager: EntityManager,
     source: Subscription,
     target: Subscription,
-  ): Promise<Transaction[]> {
+  ): Promise<{ rows: Transaction[]; payeeRows: Transaction[] }> {
     const { workspaceId } = source;
     const charges = manager.getRepository(SubscriptionCharge);
     const recorded = await charges.find({ where: { workspaceId, subscriptionId: source.id } });
@@ -155,7 +154,7 @@ export class SubscriptionMergeService {
       ...(Array.isArray(detected) ? detected : []),
       ...recorded.map(charge => charge.transactionId),
     ].filter((id): id is string => typeof id === 'string');
-    if (ids.length === 0) return [];
+    if (ids.length === 0) return { rows: [], payeeRows: [] };
 
     const found = await manager.getRepository(Transaction).find({
       where: { workspaceId, id: In(ids) },
@@ -166,16 +165,18 @@ export class SubscriptionMergeService {
       ...(await rejectedRows(manager, source)),
       ...(await rejectedRows(manager, target)),
     ]);
-    const taken = new Set(
-      booked.filter(charge => charge.subscriptionId !== source.id).map(c => c.transactionId),
+    const paidTo = new Map(booked.map(charge => [charge.transactionId, charge.subscriptionId]));
+    const payeeRows = found.filter(
+      row => !refused.has(row.id) && [undefined, source.id, target.id].includes(paidTo.get(row.id)),
     );
-    return found.filter(row => !(taken.has(row.id) || refused.has(row.id)));
+    return { rows: payeeRows.filter(row => paidTo.get(row.id) !== target.id), payeeRows };
   }
 
   /**
-   * The source's payments on the target. A row that is a payment recorded by
-   * hand is linked to it; one that could be several is left out, since adding
-   * it could count one payment twice, and the person links it from the card.
+   * The source's payments on the target, each once. A payment typed in or read
+   * from a receipt is linked to its bank row; one there on both sides stays the
+   * target's. A row that could be several payments is left out, since adding it
+   * could count one payment twice, and the person links it from the card.
    */
   private async movePayments(
     manager: EntityManager,
@@ -185,30 +186,72 @@ export class SubscriptionMergeService {
   ): Promise<{ landed: SubscriptionCharge[]; leftOut: number }> {
     const { workspaceId } = target;
     const charges = manager.getRepository(SubscriptionCharge);
-    const kept = await charges.find({ where: { workspaceId, subscriptionId: target.id } });
-    const brought = await charges.find({
+    const onTarget = await charges.find({ where: { workspaceId, subscriptionId: target.id } });
+    const typedIn = await charges.find({
       where: { workspaceId, subscriptionId: source.id, transactionId: IsNull() },
     });
-    const byHand = [...kept.filter(charge => !charge.transactionId), ...brought];
-    const linkedAlready = kept.filter(charge => charge.transactionId);
-    const { pairs, unclear } = matchHandPayments(
-      [
-        ...linkedAlready.map(dayOfCharge),
-        ...rows.map(row => ({ id: row.id, day: paymentOf(row).chargeDate })),
-      ],
-      byHand.map(dayOfCharge),
+    const entries = await ownEntries(manager, workspaceId, [
+      ...onTarget.map(charge => charge.transactionId),
+      ...rows.map(row => row.id),
+    ]);
+    const kept = onTarget.map(charge => ({
+      ...dayOfCharge(charge),
+      charge,
+      row: undefined as Transaction | undefined,
+      byHand: !charge.transactionId || entries.has(charge.transactionId),
+    }));
+    const arriving = rows.map(row => ({
+      id: row.id,
+      day: paymentOf(row).chargeDate,
+      charge: undefined as SubscriptionCharge | undefined,
+      row: row as Transaction | undefined,
+      byHand: entries.has(row.id),
+    }));
+    const landing = new Set<(typeof kept)[number] | (typeof arriving)[number]>();
+    let leftOut = 0;
+
+    // Typed in or from a receipt: the target may have the same payment in any form.
+    const entered = [
+      ...typedIn.map(charge => ({
+        ...dayOfCharge(charge),
+        charge,
+        row: undefined as Transaction | undefined,
+        byHand: true,
+      })),
+      ...arriving.filter(payment => payment.byHand),
+    ];
+    const known = matchHandPayments(entered, kept, target);
+    for (const payment of entered) {
+      const same = kept.find(own => own.id === known.pairs.get(payment.id));
+      if (same && payment.row && !same.charge.transactionId) {
+        same.row = payment.row;
+        landing.add(same);
+      } else if (payment.row && known.unclear.has(payment.id)) {
+        leftOut += 1;
+      } else if (!same) {
+        landing.add(payment);
+      }
+    }
+
+    // From the bank: the payment it settles may be one of those, on either side.
+    const bank = arriving.filter(payment => !payment.byHand);
+    const byHand = [...new Set([...kept, ...landing])].filter(payment => payment.byHand);
+    const settled = matchHandPayments(
+      [...kept.filter(own => !own.byHand), ...bank],
+      byHand,
       target,
     );
-    // Dates are worked out on the schedule as it was, not as each payment moves it.
-    const schedule = { nextChargeDate: target.nextChargeDate, frequency: target.frequency };
-    // Older payments came at older prices: none of them is a price change of the kept one.
-    const onTarget = (day: string) => ({
-      workspaceId,
-      subscriptionId: target.id,
-      expectedAmount: target.amount,
-      expectedDate: settledDateOf(schedule, day),
-      matchStatus: SubscriptionChargeMatchStatus.MATCHED,
-    });
+    for (const payment of bank) {
+      const same = byHand.find(own => own.id === settled.pairs.get(payment.id));
+      if (same) {
+        same.row = payment.row;
+        landing.add(same);
+      } else if (settled.unclear.has(payment.id)) {
+        leftOut += 1;
+      } else {
+        landing.add(payment);
+      }
+    }
 
     // A row is one payment at most: the source lets go of its rows before the target takes them.
     await charges
@@ -221,25 +264,43 @@ export class SubscriptionMergeService {
       .andWhere('transaction_id IS NOT NULL')
       .execute();
 
+    // Dates are worked out on the schedule as it was, not as each payment moves it.
+    const schedule = { nextChargeDate: target.nextChargeDate, frequency: target.frequency };
     const landed: SubscriptionCharge[] = [];
-    for (const row of rows) {
-      if (unclear.has(row.id)) continue;
-      const paid = paymentOf(row);
-      const own = byHand.find(charge => charge.id === pairs.get(row.id)) ?? charges.create();
-      Object.assign(own, onTarget(paid.chargeDate), paid);
-      landed.push(await charges.save(own));
-      await this.subscriptions.categoriseForBudget(manager, target, row);
+    for (const { charge, row, day } of landing) {
+      const paid = row ? paymentOf(row) : { chargeDate: day };
+      const replaced = charge?.transactionId;
+      const saved = await charges.save(
+        Object.assign(charge ?? charges.create(), {
+          workspaceId,
+          subscriptionId: target.id,
+          expectedAmount: target.amount,
+          expectedDate: settledDateOf(schedule, paid.chargeDate),
+          // Older payments came at older prices: none of them is a price change of the kept one.
+          matchStatus: SubscriptionChargeMatchStatus.MATCHED,
+          ...paid,
+        }),
+      );
+      landed.push(saved);
+      if (row) await this.subscriptions.categoriseForBudget(manager, target, row);
+      if (replaced) await forgetPayeeRule(manager, target, replaced);
+      this.subscriptions.advancePastCharge(target, paid.chargeDate);
     }
-    // A payment by hand whose bank row the target already has is that same payment.
-    const recordedAlready = new Set(linkedAlready.map(charge => pairs.get(charge.id)));
-    for (const charge of brought) {
-      if (charge.transactionId || recordedAlready.has(charge.id)) continue;
-      Object.assign(charge, onTarget(dayOfCharge(charge).day));
-      landed.push(await charges.save(charge));
-    }
-    for (const charge of landed) {
-      this.subscriptions.advancePastCharge(target, dayOfCharge(charge).day);
-    }
-    return { landed, leftOut: rows.filter(row => unclear.has(row.id)).length };
+    return { landed, leftOut };
   }
+}
+
+/** Which of the rows a person entered (an expense, a receipt) rather than a bank's statement. */
+async function ownEntries(
+  manager: EntityManager,
+  workspaceId: string,
+  ids: Array<string | null>,
+): Promise<Set<string>> {
+  const rows: Array<{ id: string }> = await manager.query(
+    `SELECT t.id FROM transactions t
+       JOIN statements s ON s.id = t.statement_id AND s.workspace_id = t.workspace_id
+      WHERE t.workspace_id = $1 AND t.id = ANY($2::uuid[]) AND NOT (${bankStatementSql('s')})`,
+    [workspaceId, ids.filter(Boolean)],
+  );
+  return new Set(rows.map(row => row.id));
 }

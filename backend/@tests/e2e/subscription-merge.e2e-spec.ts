@@ -1,13 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { AuditEvent } from '../../src/entities/audit-event.entity';
+import { Category, CategoryType } from '../../src/entities/category.entity';
 import { Payee } from '../../src/entities/payee.entity';
+import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Subscription } from '../../src/entities/subscription.entity';
 import { SubscriptionCharge } from '../../src/entities/subscription-charge.entity';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { Workspace } from '../../src/entities/workspace.entity';
 import { WorkspaceMember, WorkspaceRole } from '../../src/entities/workspace-member.entity';
 import { SubscriptionDetectionService } from '../../src/modules/subscriptions/subscription-detection.service';
 import {
@@ -98,6 +102,32 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
       .expect(201);
     return res.body.id as string;
   };
+
+  /** What scanning a receipt books: a row of its own, on the scan's own statement. */
+  const receiptRow = async (payee: Payee, day: string, amount: number) => {
+    const statement = await dataSource.getRepository(Statement).save({
+      userId: owner.userId,
+      workspaceId: owner.workspaceId,
+      fileName: 'receipt.pdf',
+      filePath: '/dev/null',
+      fileType: FileType.PDF,
+      fileSize: 1,
+      fileHash: randomUUID(),
+      bankName: BankName.OTHER,
+      currency: 'USD',
+      status: StatementStatus.COMPLETED,
+      parsingDetails: { detectedBy: 'receipt-scan' },
+    });
+    return bankRow(payee, day, amount, { statementId: statement.id, currency: 'USD' });
+  };
+
+  const linkRow = (id: string, transactionId: string) =>
+    as(owner, request(server()).post(`/subscriptions/${id}/charges`))
+      .send({ transactionId })
+      .expect(201);
+
+  const runDetection = () =>
+    app.get(SubscriptionDetectionService).runDetection(owner.workspaceId);
 
   const merge = (sourceId: string, targetId: string, account = owner, workspaceId?: string) =>
     as(account, request(server()).post(`/subscriptions/${sourceId}/merge`), workspaceId).send({
@@ -208,7 +238,7 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
     await dataSource.getRepository(Subscription).update(source.id, { vendorRaw: null });
     await merge(source.id, target.id).expect(200);
 
-    const found = await app.get(SubscriptionDetectionService).runDetection(owner.workspaceId);
+    const found = await runDetection();
     expect(found).toEqual([]);
 
     const next = await bankRow(payee, on(0, 10), 75);
@@ -305,6 +335,145 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
     expect((await chargesOf(third.id)).map(charge => charge.transactionId)).toEqual([rows[0].id]);
   });
 
+  it('teaches the payee to a kept one that already has every row', async () => {
+    const { source: first, payee } = await detected();
+    await as(owner, request(server()).post(`/subscriptions/${first.id}/confirm`)).expect(201);
+    await as(owner, request(server()).put(`/subscriptions/${first.id}`))
+      .send({ vendorName: 'Clean name' })
+      .expect(200);
+    // Detection goes by the name, so the renamed vendor is found once more.
+    const [again] = await runDetection();
+    expect(again.vendorName).toBe(payee.name);
+
+    await merge(again.id, first.id).expect(200);
+
+    const next = await bankRow(payee, on(0, 10), 74);
+    const charges = await chargesOf(first.id);
+    expect(charges).toHaveLength(5);
+    expect(charges[4].transactionId).toBe(next.id);
+    expect(await runDetection()).toEqual([]);
+  });
+
+  it('links a payment recorded from a receipt to its bank row', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    const shop = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId: owner.workspaceId, name: `Receipt shop ${vendors}` });
+    const scan = await receiptRow(shop, on(-1, 8), 20);
+    const recorded = await linkRow(target.id, scan.id);
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ leftOut: 0 });
+    const charges = await chargesOf(target.id);
+    expect(charges.map(charge => charge.transactionId)).toEqual(rows.map(row => row.id));
+    expect(charges[3]).toMatchObject({ id: recorded.body.id, amount: '74.00', currency: 'ILS' });
+  });
+
+  it('does not add the detected one’s receipt when the bank row is already the payment', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    await linkRow(target.id, rows[3].id);
+    const shop = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId: owner.workspaceId, name: `Receipt shop ${vendors}` });
+    const scan = await receiptRow(shop, on(-1, 9), 20);
+    await linkRow(source.id, scan.id);
+
+    await merge(source.id, target.id).expect(200);
+
+    expect((await chargesOf(target.id)).map(charge => charge.transactionId)).toEqual(
+      rows.map(row => row.id),
+    );
+  });
+
+  it('keeps one of two payments typed in on both sides for the same charge', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    const onTarget = await recordByHand(target.id, on(-6, 8));
+    await recordByHand(source.id, on(-6, 10));
+    const other = await recordByHand(source.id, on(-7, 10));
+
+    await merge(source.id, target.id).expect(200);
+
+    const byHand = (await chargesOf(target.id)).filter(charge => !charge.transactionId);
+    expect(byHand.map(charge => charge.id)).toEqual([other, onTarget]);
+  });
+
+  it('remembers every vendor when several merges run at once', async () => {
+    const pairs: string[][] = [];
+    const workspaces = dataSource.getRepository(Workspace);
+    await workspaces.update(owner.workspaceId, { settings: { theme: 'kept' } });
+    for (let i = 0; i < 5; i += 1) pairs.push([(await detected()).source.id, (await kept()).id]);
+
+    const answers = await Promise.all(pairs.map(async ([from, to]) => merge(from, to)));
+
+    expect(answers.map(answer => answer.status)).toEqual(pairs.map(() => 200));
+    const { settings } = await workspaces.findOneByOrFail({ id: owner.workspaceId });
+    expect(settings).toMatchObject({ theme: 'kept' });
+    expect(settings?.dismissedSubscriptionVendors).toHaveLength(5);
+    expect(await runDetection()).toEqual([]);
+  });
+
+  it('waits for a change to the target under way, and goes by what it left', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    const runner = dataSource.createQueryRunner();
+    await runner.startTransaction();
+    await runner.query(`UPDATE subscriptions SET status = 'cancelled' WHERE id = $1`, [target.id]);
+    const merging = merge(source.id, target.id).then(res => res);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await runner.commitTransaction();
+    await runner.release();
+
+    expect((await merging).status).toBe(400);
+    expect(await exists(source.id)).toBe(true);
+  });
+
+  it('brings the payees already learned by the detected one', async () => {
+    const { source, payee } = await detected();
+    const target = await kept();
+    const second = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId: owner.workspaceId, name: `Other name ${vendors}` });
+    await dataSource.query(
+      `INSERT INTO subscription_payees (workspace_id, subscription_id, payee_id) VALUES ($1, $2, $3)`,
+      [owner.workspaceId, source.id, second.id],
+    );
+
+    await merge(source.id, target.id).expect(200);
+
+    const { autoLinkPayees } = await details(target.id);
+    expect(autoLinkPayees.map((rule: { payeeId: string }) => rule.payeeId).sort()).toEqual(
+      [payee.id, second.id].sort(),
+    );
+  });
+
+  it('gives the rows the category of the budget the kept one is paid from', async () => {
+    const { source, rows } = await detected();
+    const category = await dataSource.getRepository(Category).save({
+      workspaceId: owner.workspaceId,
+      name: `Tools ${vendors}`,
+      type: CategoryType.EXPENSE,
+    });
+    const budget = await as(owner, request(server()).post('/budgets'))
+      .send({
+        name: 'Tools',
+        categoryId: category.id,
+        limitAmount: 100,
+        periodType: 'monthly',
+        currency: 'USD',
+      })
+      .expect(201);
+    const target = await kept({ budgetId: budget.body.id });
+
+    await merge(source.id, target.id).expect(200);
+
+    const row = await dataSource.getRepository(Transaction).findOneByOrFail({ id: rows[3].id });
+    expect(row.categoryId).toBe(category.id);
+  });
+
   it('refuses a source that is not detected, and itself or a cancelled one as the target', async () => {
     const { source } = await detected();
     const target = await kept();
@@ -315,7 +484,7 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
 
     const active = await merge(target.id, cancelled.id).expect(400);
     expect(active.body.error.code).toBe('SUBSCRIPTION_MERGE_SOURCE_NOT_DETECTED');
-    for (const id of [source.id, cancelled.id]) {
+    for (const id of [source.id, source.id.toUpperCase(), cancelled.id]) {
       const res = await merge(source.id, id).expect(400);
       expect(res.body.error.code).toBe('SUBSCRIPTION_MERGE_TARGET_INVALID');
     }
