@@ -68,8 +68,8 @@ const overview: PayeesOverview = {
 const duplicates: PayeeDuplicateGroups = [
   {
     payees: [
-      { id: 'p-bakery', name: bakery, count: 3 },
-      { id: 'p-bakery-gmbh', name: 'Example Bakery GmbH', count: 1 },
+      { id: 'p-bakery', name: bakery, count: 3, logoUrl: null, website: null },
+      { id: 'p-bakery-gmbh', name: 'Example Bakery GmbH', count: 1, logoUrl: null, website: null },
     ],
   },
 ];

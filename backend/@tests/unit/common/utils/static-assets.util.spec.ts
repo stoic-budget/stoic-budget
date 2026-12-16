@@ -30,6 +30,11 @@ describe('static asset mounts', () => {
         prefix: '/uploads/item-images',
         ensure: true,
       },
+      {
+        root: '/srv/seneca/uploads/payee-logos',
+        prefix: '/uploads/payee-logos',
+        ensure: true,
+      },
     ]);
     // Stated as a property too, so a future mount cannot quietly widen this to
     // the whole uploads tree while still matching a list someone updated.
@@ -44,6 +49,7 @@ describe('static asset mounts', () => {
       '/uploads/workspace-backgrounds',
       '/uploads/metal-photos',
       '/uploads/item-images',
+      '/uploads/payee-logos',
     ]);
   });
 });

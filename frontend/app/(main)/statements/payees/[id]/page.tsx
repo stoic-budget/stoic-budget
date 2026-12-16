@@ -48,6 +48,7 @@ export default function PayeePage(): React.JSX.Element {
   const router = useRouter();
   const t = useIntlayer('payeesPage');
   const tPayees = useIntlayer('payees');
+  const tLogo = useIntlayer('payeeLogo');
   const { locale } = useLocale();
   const workspaceId = useWorkspaceId();
 
@@ -66,6 +67,7 @@ export default function PayeePage(): React.JSX.Element {
 
   const [renaming, setRenaming] = useState<string | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
   const [pickingAlways, setPickingAlways] = useState(false);
 
   const fail = (error: unknown) => toast.error(getApiErrorMessage(error, tPayees.failed.value));
@@ -128,7 +130,12 @@ export default function PayeePage(): React.JSX.Element {
       {data && (
         <>
           <header style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <PayeeLogoButton payee={data} vendorDomain={summary.data?.vendorDomain} />
+            <PayeeLogoButton
+              payee={data}
+              vendorDomain={summary.data?.vendorDomain}
+              open={logoOpen}
+              onOpenChange={setLogoOpen}
+            />
             {renaming === null ? (
               // At least 160px, so on a phone the buttons wrap under the name instead of over it.
               <h1
@@ -168,9 +175,12 @@ export default function PayeePage(): React.JSX.Element {
             )}
             {renaming === null && (
               <ReadOnlyHint>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <Button variant="outlined" onClick={() => setRenaming(data.name)}>
                     {t.rename}
+                  </Button>
+                  <Button variant="outlined" onClick={() => setLogoOpen(true)}>
+                    {tLogo.title}
                   </Button>
                   <Button variant="outlined" onClick={() => setMergeOpen(true)}>
                     {t.mergeWith}
