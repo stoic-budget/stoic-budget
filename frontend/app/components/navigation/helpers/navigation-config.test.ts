@@ -40,6 +40,7 @@ const nav = {
   review: 'Review',
   accounts: 'Accounts',
   payees: 'Payees',
+  trash: 'Trash',
   categories: 'Categories',
   tags: 'Tags',
   rules: 'Rules',
@@ -115,6 +116,18 @@ describe('buildNavItems', () => {
     expect(items.find(item => item.path === '/crypto')?.permission).toBe('wallet.view');
   });
 
+  it('offers the trash to whoever may list what is in it', () => {
+    const trash = buildNavItems(nav).find(item => item.path === '/statements/trash');
+
+    expect(trash?.label).toBe(nav.trash);
+    expect(trash?.permission).toBe('statement.view');
+    const visibleTo = (held: string) =>
+      trash &&
+      isNavItemVisible(trash, { hasPermission: p => p === held, experimentalMode: false, profile: 'home' });
+    expect(visibleTo('statement.view')).toBe(true);
+    expect(visibleTo('transaction.view')).toBe(false);
+  });
+
   it('puts net worth and the forecast built on it with the analytics', () => {
     const items = buildNavItems(nav);
 
@@ -155,7 +168,7 @@ describe('groupNavItems', () => {
   it('keeps standalone pages as rows and puts each group where its first page was', () => {
     expect(rows(buildNavItems(nav))).toEqual([
       '/dashboard',
-      'transactions: /statements /statements/pay /statements/receive /statements/transactions /statements/payees',
+      'transactions: /statements /statements/pay /statements/receive /statements/transactions /statements/payees /statements/trash',
       '/review',
       '/accounts',
       'classification: /categories /tags /rules',
@@ -199,6 +212,7 @@ describe('activeNavPath', () => {
     expect(activeNavPath('/statements/pay', items)).toBe('/statements/pay');
     expect(activeNavPath('/statements/transactions', items)).toBe('/statements/transactions');
     expect(activeNavPath('/statements/receive', items)).toBe('/statements/receive');
+    expect(activeNavPath('/statements/trash', items)).toBe('/statements/trash');
     // The bank check is opened from Expenses, and its breadcrumb leads back there.
     expect(activeNavPath('/statements/reconcile', items)).toBe('/statements/pay');
   });

@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import type { ReactNode } from 'react';
 import { formatRate } from '@/app/(main)/workspaces/components/tax-jurisdiction.helpers';
 import { Check } from '@/app/components/icons';
-import { buildNavItems } from '@/app/components/navigation/helpers/navigation-config';
+import { buildNavItems, TRASH_PATH } from '@/app/components/navigation/helpers/navigation-config';
 import { useIntlayer } from '@/app/i18n';
 import { formatTimeZoneLabel } from '@/app/lib/timezone';
 import { formatDate, resolveFirstDayOfWeek, resolveLocaleTag } from '@/app/lib/user-format';
@@ -125,8 +125,9 @@ function RegionPreview({ data, text }: { data: OnboardingData; text: OnboardingT
 function WorkspacePreview({ data, text }: { data: OnboardingData; text: OnboardingText }) {
   const { nav } = useIntlayer('navigation');
   // Experimental pages are off for a new account; the menu shows what they will see.
+  // The trash is left out: it says nothing about the workspace and costs the card a row.
   const items = buildNavItems(nav as Parameters<typeof buildNavItems>[0]).filter(
-    item => !item.experimental,
+    item => !item.experimental && item.path !== TRASH_PATH,
   );
 
   return (
