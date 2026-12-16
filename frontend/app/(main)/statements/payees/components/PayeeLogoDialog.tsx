@@ -117,7 +117,6 @@ export function PayeeLogoDialog({
               size="small"
               fullWidth
               label={t.website.value}
-              placeholder="example.org"
               value={site}
               error={setWebsite.isError}
               helperText={setWebsite.isError ? t.websiteInvalid.value : undefined}

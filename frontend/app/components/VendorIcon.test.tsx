@@ -36,7 +36,7 @@ describe('VendorIcon', () => {
     it('tries the picture, the website, the brand, in that order', () => {
       render(<VendorIcon vendorName="LIDL" logo={logo} />);
 
-      expect(shown().getAttribute('src')).toMatch(/[^1]\/uploads\/payee-logos\/a\.webp$/);
+      expect(shown().getAttribute('src')).toBe(logo.logoUrl);
       fireEvent.error(shown());
       expect(shown().getAttribute('src')).toMatch(/\/vendor-icons\/example\.org$/);
       fireEvent.error(shown());

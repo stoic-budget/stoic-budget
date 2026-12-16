@@ -40,6 +40,8 @@ const payee = (ref: { id: string; name: string }) => ({
   vatIdName: null,
   vatIdCheckedAt: null,
   supplyType: null,
+  logoUrl: null,
+  website: null,
   transactionCount: 1,
   lastSeen: null,
 });
