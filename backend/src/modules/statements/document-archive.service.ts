@@ -40,6 +40,18 @@ const IDS_PER_QUERY = 500;
  */
 const HIDDEN_ROW_SQL = `${readablePrivateSql('hidden')} IS NOT TRUE`;
 
+/** A receipt's rows: the one it is attached to with its split parts, and its scan's own. */
+const receiptHoldsHiddenRowSql = (receipt: string): string => `EXISTS (
+  SELECT 1 FROM transactions hidden
+   WHERE hidden.workspace_id = ${receipt}.workspace_id
+     AND (hidden.id = ${receipt}.transaction_id
+       OR hidden.statement_id = ${receipt}.statement_id
+       OR hidden.split_group_id = (
+         SELECT booked.split_group_id FROM transactions booked
+          WHERE booked.id = ${receipt}.transaction_id
+            AND booked.workspace_id = ${receipt}.workspace_id))
+     AND ${HIDDEN_ROW_SQL})`;
+
 /**
  * The files of chosen documents as one ZIP, in folders by month and vendor.
  * Every id is looked up in the caller's workspace; a trashed document, or one
@@ -59,12 +71,14 @@ export class DocumentArchiveService {
 
   /**
    * Writes the archive to a folder of its own, which the caller removes. Built
-   * before it is sent, so the answer can say how many files are missing.
+   * before it is sent, so the answer can say how many files are missing. Stops,
+   * and leaves nothing behind, once `cancelled` fires.
    */
   async build(
     workspaceId: string,
     viewerMemberId: string | null,
     ids: ExportDocumentsBody,
+    cancelled?: AbortSignal,
   ): Promise<{ folder: string; file: string; missing: number }> {
     const statementIds = [...new Set(ids.statementIds)];
     const receiptIds = [...new Set(ids.receiptIds)];
@@ -85,7 +99,7 @@ export class DocumentArchiveService {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'documents-'));
     try {
       const file = path.join(folder, 'documents.zip');
-      const packed = await this.pack(files, file);
+      const packed = await this.pack(files, file, cancelled);
       if (packed === 0) {
         throw new NotFoundException(appError('FILE_CONTENT_UNAVAILABLE'));
       }
@@ -97,14 +111,21 @@ export class DocumentArchiveService {
   }
 
   /** One file at a time, so a large selection is never in memory whole. Answers how many got in. */
-  private async pack(files: ArchivedFile[], target: string): Promise<number> {
+  private async pack(
+    files: ArchivedFile[],
+    target: string,
+    cancelled?: AbortSignal,
+  ): Promise<number> {
     const nameOf = documentArchiveNames();
-    const archive = new ZipArchive({ zlib: { level: 5 } });
-    const written = pipeline(archive, createWriteStream(target));
+    // Stored, not compressed: PDFs and photos hardly shrink, and the proxy in
+    // front waits only so long for the first byte.
+    const archive = new ZipArchive({ store: true });
+    const written = pipeline(archive, createWriteStream(target), { signal: cancelled });
     // Read below; a full disk while a file is being read must not be an unhandled rejection.
     written.catch(() => undefined);
     let packed = 0;
     for (const file of files) {
+      cancelled?.throwIfAborted();
       const content = await file.read().catch((error: unknown) => {
         this.logger.warn(
           `Documents ZIP: a file could not be read: ${error instanceof Error ? error.name : 'unknown error'}`,
@@ -138,38 +159,37 @@ export class DocumentArchiveService {
   }
 
   private statementQuery(workspaceId: string, viewerMemberId: string | null, ids: string[]) {
-    return this.statementRepository
-      .createQueryBuilder('statement')
-      .where({ workspaceId, id: In(ids) })
-      .andWhere('statement.deletedAt IS NULL')
-      .andWhere(
-        `NOT EXISTS (
+    return (
+      this.statementRepository
+        .createQueryBuilder('statement')
+        .where({ workspaceId, id: In(ids) })
+        .andWhere('statement.deletedAt IS NULL')
+        .andWhere(
+          `NOT EXISTS (
           SELECT 1 FROM transactions hidden
            WHERE hidden.workspace_id = statement.workspace_id
              AND hidden.statement_id = statement.id
              AND ${HIDDEN_ROW_SQL})`,
-        { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
-      );
+          { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
+        )
+        // A scan's statement is the receipt's file under another id.
+        .andWhere(
+          `NOT EXISTS (
+          SELECT 1 FROM receipts scanned
+           WHERE scanned.workspace_id = statement.workspace_id
+             AND scanned.statement_id = statement.id
+             AND ${receiptHoldsHiddenRowSql('scanned')})`,
+        )
+    );
   }
 
-  /** A receipt's rows: the one it is attached to with its split parts, and its scan's own. */
   private receiptQuery(workspaceId: string, viewerMemberId: string | null, ids: string[]) {
     return this.receiptRepository
       .createQueryBuilder('receipt')
       .where({ workspaceId, id: In(ids) })
-      .andWhere(
-        `NOT EXISTS (
-          SELECT 1 FROM transactions hidden
-           WHERE hidden.workspace_id = receipt.workspace_id
-             AND (hidden.id = receipt.transaction_id
-               OR hidden.statement_id = receipt.statement_id
-               OR hidden.split_group_id = (
-                 SELECT booked.split_group_id FROM transactions booked
-                  WHERE booked.id = receipt.transaction_id
-                    AND booked.workspace_id = receipt.workspace_id))
-             AND ${HIDDEN_ROW_SQL})`,
-        { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
-      );
+      .andWhere(`NOT ${receiptHoldsHiddenRowSql('receipt')}`, {
+        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
+      });
   }
 
   private receiptFiles(receipt: Receipt): ArchivedFile[] {

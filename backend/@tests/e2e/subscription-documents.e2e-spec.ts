@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
@@ -8,6 +9,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { resolveUploadsDir } from '../../src/common/utils/uploads.util';
+import { DocumentArchiveService } from '../../src/modules/statements/document-archive.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -408,6 +410,66 @@ describe('Subscription documents (e2e)', () => {
         'scanned',
         'shared',
       ]);
+    });
+
+    it('counts a private row on a split part, or on the scan’s receipt, as the document’s own', async () => {
+      const hidden = { owner_member_id: ownerMemberId, is_private: true };
+      const group = randomUUID();
+      const shown = await payment({ split_group_id: group });
+      await payment({ ...hidden, split_group_id: group });
+      const split = await receipt('split', {
+        transaction_id: shown,
+        attachment_paths: [storedFile('split')],
+      });
+      await exportZip({ receiptIds: [split] }, partner).expect(404);
+      await exportZip({ receiptIds: [split] }).expect(200);
+
+      const scan = (await manualExpense('Example Gift Shop', 'gift')).body.id;
+      await exportZip({ statementIds: [scan] }, partner).expect(200);
+      await receipt('scan of a private payment', {
+        statement_id: scan,
+        transaction_id: await payment(hidden),
+      });
+      await exportZip({ statementIds: [scan] }, partner).expect(404);
+      await exportZip({ statementIds: [scan] }).expect(200);
+    });
+
+    it('keeps a private row from a viewer who is no member, and one without an owner from all', async () => {
+      const archives = app.get(DocumentArchiveService);
+      const owned = await receipt('owned', {
+        transaction_id: await payment({ owner_member_id: ownerMemberId, is_private: true }),
+        attachment_paths: [storedFile('owned')],
+      });
+      const ownerless = await receipt('ownerless', {
+        transaction_id: await payment({ is_private: true }),
+        attachment_paths: [storedFile('ownerless')],
+      });
+      const build = (viewer: string | null, id: string) =>
+        archives.build(owner.workspaceId, viewer, { receiptIds: [id], statementIds: [] });
+
+      await expect(build(null, owned)).rejects.toMatchObject({ status: 404 });
+      await expect(build(ownerMemberId, ownerless)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('stops and leaves no file behind when the person cancels', async () => {
+      const big = 'x'.repeat(2_000_000);
+      const ids = await Promise.all(
+        Array.from({ length: 40 }, (_, index) =>
+          receipt(`big ${index}`, { attachment_paths: [storedFile(big)] }),
+        ),
+      );
+      const leftovers = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('documents-'));
+      const before = leftovers();
+      const sent = exportZip({ receiptIds: ids });
+      sent.then(
+        () => undefined,
+        () => undefined,
+      );
+      await vi.waitFor(() => expect(leftovers().length).toBeGreaterThan(before.length), {
+        interval: 1,
+      });
+      sent.abort();
+      await vi.waitFor(() => expect(leftovers()).toEqual(before), { timeout: 10_000 });
     });
 
     it('leaves out documents in the trash', async () => {

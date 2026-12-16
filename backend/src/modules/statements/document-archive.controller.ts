@@ -33,9 +33,28 @@ export class DocumentArchiveController {
     @WorkspaceMemberId() selfMemberId: string | null,
     @Res() res: Response,
   ) {
-    const { folder, file, missing } = await this.archives.build(workspaceId, selfMemberId, body);
-    // Also when the download is cancelled half-way.
-    res.once('close', () => void fs.rm(folder, { recursive: true, force: true }));
+    const closed = new AbortController();
+    res.once('close', () => closed.abort());
+    const built = await this.archives
+      .build(workspaceId, selfMemberId, body, closed.signal)
+      .catch((error: unknown) => {
+        // Nobody is left to answer; the build has cleaned up after itself.
+        if (closed.signal.aborted) {
+          return null;
+        }
+        throw error;
+      });
+    if (!built) {
+      return;
+    }
+    const { folder, file, missing } = built;
+    const remove = () => void fs.rm(folder, { recursive: true, force: true });
+    // Closed while the last bytes were written: the event is already gone.
+    if (closed.signal.aborted) {
+      remove();
+      return;
+    }
+    res.once('close', remove);
     res.setHeader('X-Missing-Files', String(missing));
     pipeFileStreamResponse(res, createReadStream(file), {
       disposition: 'attachment',
