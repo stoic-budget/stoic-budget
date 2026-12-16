@@ -1757,7 +1757,13 @@ describe('API contracts (e2e)', () => {
       matches(ItemImageList, rows.body);
       expect(rows.body.images[0].label).toBe('Example Mini');
       expect(rows.body.vendors).toEqual([
-        { subjectId: transaction.id, name: 'Contract Stream', domain: 'example.com' },
+        {
+          subjectId: transaction.id,
+          name: 'Contract Stream',
+          domain: 'example.com',
+          logoUrl: null,
+          website: null,
+        },
       ]);
     });
 
