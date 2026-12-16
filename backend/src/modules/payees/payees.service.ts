@@ -34,11 +34,11 @@ import { ClassificationService } from '../classification/services/classification
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { payeeLogoOf } from './payee-logo';
+import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
-import { PAYEE_VIEW_COLUMNS, type PayeeViewRow } from './payee-view-row';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
+import { PAYEE_VIEW_COLUMNS, type PayeeViewRow } from './payee-view-row';
 
 type CategoryRef = { id: string; name: string };
 

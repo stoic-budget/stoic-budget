@@ -41,9 +41,7 @@ export function PayeeLogoDialog({
     setPictureError(null);
     change
       .then(() => toast.success(tPayees.saved.value))
-      .catch((error: unknown) =>
-        setPictureError(getApiErrorMessage(error, tPayees.failed.value)),
-      );
+      .catch((error: unknown) => setPictureError(getApiErrorMessage(error, tPayees.failed.value)));
   };
 
   const pick = (file: File | undefined) => {
@@ -127,7 +125,9 @@ export function PayeeLogoDialog({
                 setSite(event.target.value);
                 setWebsite.reset();
               }}
-              slotProps={{ htmlInput: { maxLength: 2000, inputMode: 'url', autoCapitalize: 'none' } }}
+              slotProps={{
+                htmlInput: { maxLength: 2000, inputMode: 'url', autoCapitalize: 'none' },
+              }}
             />
             <Button type="submit" disabled={busy || site.trim() === (payee.website ?? '')}>
               {t.save}

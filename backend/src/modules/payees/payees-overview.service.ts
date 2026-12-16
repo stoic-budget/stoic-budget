@@ -31,7 +31,6 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
-import { payeeLogoOf } from './payee-logo';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
 import {
   categoryNamesOf,
@@ -44,6 +43,7 @@ import {
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
+import { payeeLogoOf } from './payee-logo';
 import { rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
