@@ -500,7 +500,7 @@ export class SubscriptionsService {
   }
 
   /** The audit trail is a side record: failing to write it must not fail the subscription change. */
-  private async audit(event: CreateAuditEventDto): Promise<void> {
+  async audit(event: CreateAuditEventDto): Promise<void> {
     try {
       await this.auditService.createEvent(event);
     } catch (error) {
@@ -1364,7 +1364,7 @@ export class SubscriptionsService {
    * subscribers on a row the caller may still be inserting, so the tax that
    * follows the category is worked out here instead.
    */
-  private async categoriseForBudget(
+  async categoriseForBudget(
     manager: EntityManager,
     subscription: Subscription,
     transaction: Transaction,
@@ -1401,7 +1401,7 @@ export class SubscriptionsService {
   }
 
   /** The subscription, locked so two payments recorded at once advance it one after the other. */
-  private async lockSubscription(
+  async lockSubscription(
     manager: EntityManager,
     id: string,
     workspaceId: string,
@@ -1435,7 +1435,7 @@ export class SubscriptionsService {
   }
 
   /** Last charge is the latest payment; the next one moves past a payment on or after it. */
-  private advancePastCharge(subscription: Subscription, chargeDay: string): void {
+  advancePastCharge(subscription: Subscription, chargeDay: string): void {
     // A charge came: whatever "missing" said about it is over.
     chargeArrived(subscription);
     const last = toDay(subscription.lastChargeDate);
@@ -1554,7 +1554,7 @@ type Payment = Pick<SubscriptionCharge, 'transactionId' | 'amount' | 'currency'>
 };
 
 /** What a bank row says about the payment it is. */
-function paymentOf(transaction: Transaction): Payment {
+export function paymentOf(transaction: Transaction): Payment {
   return {
     transactionId: transaction.id,
     chargeDate: toDay(transaction.transactionDate) ?? '',
@@ -1564,7 +1564,7 @@ function paymentOf(transaction: Transaction): Payment {
 }
 
 /** A person linked this row to the subscription: its payee's later rows become payments too. */
-async function learnPayeeRule(
+export async function learnPayeeRule(
   manager: EntityManager,
   subscription: Subscription,
   transaction: Transaction,
@@ -1579,7 +1579,7 @@ async function learnPayeeRule(
 }
 
 /** The charge in the audit trail. */
-function chargeMeta(charge: SubscriptionCharge) {
+export function chargeMeta(charge: SubscriptionCharge) {
   return {
     id: charge.id,
     transactionId: charge.transactionId ?? null,
@@ -1590,7 +1590,7 @@ function chargeMeta(charge: SubscriptionCharge) {
 }
 
 /** The dates a payment moves. */
-function chargeDates(subscription: Subscription) {
+export function chargeDates(subscription: Subscription) {
   return {
     lastChargeDate: toDay(subscription.lastChargeDate),
     nextChargeDate: toDay(subscription.nextChargeDate),
@@ -1598,7 +1598,7 @@ function chargeDates(subscription: Subscription) {
 }
 
 /** The fields a person edits or decides on, with decimals as numbers so unchanged values stay equal. */
-function subscriptionSnapshot(subscription: Subscription) {
+export function subscriptionSnapshot(subscription: Subscription) {
   return {
     vendorName: subscription.vendorName,
     amount: Number(subscription.amount),

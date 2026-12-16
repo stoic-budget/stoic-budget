@@ -1,0 +1,361 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { AuditEvent } from '../../src/entities/audit-event.entity';
+import { Payee } from '../../src/entities/payee.entity';
+import { Subscription } from '../../src/entities/subscription.entity';
+import { SubscriptionCharge } from '../../src/entities/subscription-charge.entity';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { WorkspaceMember, WorkspaceRole } from '../../src/entities/workspace-member.entity';
+import { SubscriptionDetectionService } from '../../src/modules/subscriptions/subscription-detection.service';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+/**
+ * "This detected subscription is the one I already keep": its payments and its
+ * payee go to the kept one, in one database transaction, and detection does
+ * not bring it back.
+ */
+describe('Merging a detected subscription into a kept one (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  const stamp = Date.now();
+  const accounts: Record<string, E2eAccount> = {};
+  let owner: E2eAccount;
+  let vendors = 0;
+
+  const server = () => app.getHttpServer();
+  const as = (account: E2eAccount, req: request.Test, workspaceId = account.workspaceId) =>
+    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', workspaceId);
+
+  /** A day of a month counted from this one: `on(-1, 10)` is the 10th of last month. */
+  const on = (months: number, day: number): string => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, day))
+      .toISOString()
+      .slice(0, 10);
+  };
+
+  const bankRow = (payee: Payee, day: string, amount: number, over: Partial<Transaction> = {}) =>
+    dataSource.getRepository(Transaction).save({
+      workspaceId: payee.workspaceId,
+      statementId: null,
+      transactionDate: day as unknown as Date,
+      counterpartyName: payee.name,
+      paymentPurpose: payee.name,
+      amount,
+      debit: amount,
+      currency: 'ILS',
+      transactionType: TransactionType.EXPENSE,
+      isVerified: true,
+      payeeId: payee.id,
+      ...over,
+    });
+
+  /** Charged on the 10th of each of the last `months` months at the bank, and found by detection. */
+  async function detected({ currency = 'ILS', amount = 74, months = 4 } = {}) {
+    vendors += 1;
+    const payee = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId: owner.workspaceId, name: `ACME CLOUD LTD ${vendors}` });
+    const rows: Transaction[] = [];
+    for (let back = months; back >= 1; back -= 1) {
+      rows.push(await bankRow(payee, on(-back, 10), amount, { currency }));
+    }
+    await app.get(SubscriptionDetectionService).runDetection(owner.workspaceId);
+    const source = await dataSource
+      .getRepository(Subscription)
+      .findOneByOrFail({ workspaceId: owner.workspaceId, vendorName: payee.name });
+    expect(source.status).toBe('detected');
+    return { payee, rows, source };
+  }
+
+  /** A subscription kept by hand in dollars, next charged on the 10th of next month. */
+  async function kept(body: Record<string, unknown> = {}, account = owner) {
+    vendors += 1;
+    const res = await as(account, request(server()).post('/subscriptions'))
+      .send({
+        vendorName: `Cloud plan ${vendors}`,
+        amount: 20,
+        currency: 'USD',
+        frequency: 'monthly',
+        nextChargeDate: on(1, 10),
+        ...body,
+      })
+      .expect(201);
+    return res.body as { id: string; vendorName: string };
+  }
+
+  const recordByHand = async (id: string, chargeDate: string) => {
+    const res = await as(owner, request(server()).post(`/subscriptions/${id}/charges`))
+      .send({ chargeDate })
+      .expect(201);
+    return res.body.id as string;
+  };
+
+  const merge = (sourceId: string, targetId: string, account = owner, workspaceId?: string) =>
+    as(account, request(server()).post(`/subscriptions/${sourceId}/merge`), workspaceId).send({
+      targetId,
+    });
+
+  const details = async (id: string) =>
+    (await as(owner, request(server()).get(`/subscriptions/${id}`)).expect(200)).body;
+
+  const chargesOf = (subscriptionId: string) =>
+    dataSource
+      .getRepository(SubscriptionCharge)
+      .find({ where: { subscriptionId }, order: { chargeDate: 'ASC' } });
+
+  const exists = (id: string) => dataSource.getRepository(Subscription).existsBy({ id });
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    for (const name of ['owner', 'viewer', 'other']) {
+      accounts[name] = await registerAccount(app, `merge-${name}-${stamp}@example.com`, name);
+    }
+    owner = accounts.owner;
+    await dataSource.getRepository(WorkspaceMember).save({
+      workspaceId: owner.workspaceId,
+      userId: accounts.viewer.userId,
+      role: WorkspaceRole.VIEWER,
+    });
+  });
+
+  afterAll(async () => {
+    for (const { email } of Object.values(accounts)) await deleteUserByEmail(dataSource, email);
+    await app.close();
+  });
+
+  it('moves the payments across currencies, links the one recorded by hand, and keeps the plan', async () => {
+    const { source, rows, payee } = await detected();
+    const target = await kept();
+    const byHand = await recordByHand(target.id, on(-1, 8));
+    const before = (await details(target.id)).subscription;
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ leftOut: 0 });
+    const after = await details(target.id);
+    const changing = ['lastChargeDate', 'updatedAt'];
+    for (const key of Object.keys(before).filter(name => !changing.includes(name))) {
+      expect([key, after.subscription[key]]).toEqual([key, before[key]]);
+    }
+    expect(after.subscription).toMatchObject({
+      amount: '20.00',
+      currency: 'USD',
+      status: 'active',
+      riskStatus: 'none',
+      lastChargeDate: on(-1, 10),
+      nextChargeDate: on(1, 10),
+    });
+    expect(
+      after.charges.map((charge: { transactionId: string }) => charge.transactionId).sort(),
+    ).toEqual(rows.map(row => row.id).sort());
+    // The hand-recorded payment became the bank's: its row, day, amount and currency.
+    expect(after.charges.find((charge: { id: string }) => charge.id === byHand)).toMatchObject({
+      transactionId: rows[3].id,
+      chargeDate: on(-1, 10),
+      amount: '74.00',
+      currency: 'ILS',
+    });
+    expect(after.charges.map((charge: { expectedDate: string }) => charge.expectedDate)).toEqual([
+      on(-1, 10),
+      on(-2, 10),
+      on(-3, 10),
+      on(-4, 10),
+    ]);
+    expect(after.autoLinkPayees).toEqual([{ payeeId: payee.id, name: payee.name, shared: false }]);
+    expect(await exists(source.id)).toBe(false);
+  });
+
+  it('is on the audit trail of both', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    await merge(source.id, target.id).expect(200);
+
+    const events = dataSource.getRepository(AuditEvent);
+    const onTarget = await events.findOneByOrFail({ entityId: target.id, action: 'update' as never });
+    expect(onTarget.meta).toMatchObject({
+      change: 'merged',
+      merged: { id: source.id, name: source.vendorName },
+    });
+    const onSource = await events.findOneByOrFail({ entityId: source.id, action: 'delete' as never });
+    expect(onSource.meta).toMatchObject({
+      change: 'merged_into',
+      mergedInto: { id: target.id, name: target.vendorName },
+    });
+  });
+
+  it('is not found again by detection, and the next row of the payee is the kept one’s payment', async () => {
+    const { source, payee } = await detected();
+    const target = await kept();
+    // Renamed by the person: detection goes by the name on the bank rows.
+    await as(owner, request(server()).put(`/subscriptions/${source.id}`))
+      .send({ vendorName: 'My renamed cloud' })
+      .expect(200);
+    await dataSource.getRepository(Subscription).update(source.id, { vendorRaw: null });
+    await merge(source.id, target.id).expect(200);
+
+    const found = await app.get(SubscriptionDetectionService).runDetection(owner.workspaceId);
+    expect(found).toEqual([]);
+
+    const next = await bankRow(payee, on(0, 10), 75);
+    const charges = await chargesOf(target.id);
+    expect(charges.map(charge => charge.transactionId)).toContain(next.id);
+    expect(charges).toHaveLength(5);
+  });
+
+  it('raises no price change for older payments at another price', async () => {
+    const { source } = await detected({ currency: 'USD', amount: 15 });
+    const target = await kept();
+
+    await merge(source.id, target.id).expect(200);
+
+    const { subscription, charges } = await details(target.id);
+    expect(charges).toHaveLength(4);
+    expect(subscription).toMatchObject({ riskStatus: 'none', amount: '20.00' });
+  });
+
+  it('leaves a row out when two payments by hand could be it, and says so', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    const first = await recordByHand(target.id, on(-1, 9));
+    const second = await recordByHand(target.id, on(-1, 11));
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ leftOut: 1 });
+    const charges = await chargesOf(target.id);
+    expect(charges).toHaveLength(5);
+    expect(charges.filter(charge => !charge.transactionId).map(charge => charge.id)).toEqual([
+      first,
+      second,
+    ]);
+    // It is free to be linked from the card.
+    await as(owner, request(server()).patch(`/subscriptions/${target.id}/charges/${first}`))
+      .send({ transactionId: rows[3].id })
+      .expect(200);
+  });
+
+  it('brings what was already recorded on the detected one', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    // A bank row linked by hand, and a payment typed in for a month the bank does not have.
+    await as(owner, request(server()).post(`/subscriptions/${source.id}/charges`))
+      .send({ transactionId: rows[0].id })
+      .expect(201);
+    const typed = await recordByHand(source.id, on(-6, 10));
+
+    await merge(source.id, target.id).expect(200);
+
+    const charges = await chargesOf(target.id);
+    expect(charges).toHaveLength(5);
+    expect(charges[0]).toMatchObject({ id: typed, transactionId: null });
+    expect(charges[1].transactionId).toBe(rows[0].id);
+  });
+
+  it('does not repeat a payment typed in on the detected one that the kept one has from the bank', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    await as(owner, request(server()).post(`/subscriptions/${target.id}/charges`))
+      .send({ transactionId: rows[3].id })
+      .expect(201);
+    await recordByHand(source.id, on(-1, 9));
+
+    await merge(source.id, target.id).expect(200);
+
+    const charges = await chargesOf(target.id);
+    expect(charges.map(charge => charge.transactionId).sort()).toEqual(
+      rows.map(row => row.id).sort(),
+    );
+  });
+
+  it('leaves alone rows that are another’s payment or were refused for either', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    const third = await kept();
+    await as(owner, request(server()).post(`/subscriptions/${third.id}/charges`))
+      .send({ transactionId: rows[0].id })
+      .expect(201);
+    for (const [id, row] of [
+      [source.id, rows[1]],
+      [target.id, rows[2]],
+    ] as const) {
+      await as(owner, request(server()).post(`/subscriptions/${id}/match-rejections`))
+        .send({ transactionId: row.id })
+        .expect(201);
+    }
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ leftOut: 0 });
+    expect((await chargesOf(target.id)).map(charge => charge.transactionId)).toEqual([rows[3].id]);
+    expect((await chargesOf(third.id)).map(charge => charge.transactionId)).toEqual([rows[0].id]);
+  });
+
+  it('refuses a source that is not detected, and itself or a cancelled one as the target', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    const cancelled = await kept();
+    await as(owner, request(server()).put(`/subscriptions/${cancelled.id}`))
+      .send({ status: 'cancelled' })
+      .expect(200);
+
+    const active = await merge(target.id, cancelled.id).expect(400);
+    expect(active.body.error.code).toBe('SUBSCRIPTION_MERGE_SOURCE_NOT_DETECTED');
+    for (const id of [source.id, cancelled.id]) {
+      const res = await merge(source.id, id).expect(400);
+      expect(res.body.error.code).toBe('SUBSCRIPTION_MERGE_TARGET_INVALID');
+    }
+    expect(await exists(source.id)).toBe(true);
+  });
+
+  it('refuses another workspace’s subscription on either side, and a viewer', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    const foreign = await kept({}, accounts.other);
+
+    await merge(source.id, foreign.id).expect(404);
+    await merge(source.id, foreign.id, accounts.other).expect(404);
+    await merge(source.id, target.id, accounts.viewer, owner.workspaceId).expect(403);
+
+    expect(await exists(source.id)).toBe(true);
+    expect(await chargesOf(target.id)).toEqual([]);
+    expect(await chargesOf(foreign.id)).toEqual([]);
+  });
+
+  it('changes nothing when a late step fails', async () => {
+    const { source, rows } = await detected();
+    const target = await kept();
+    await recordByHand(target.id, on(-1, 8));
+    await as(owner, request(server()).post(`/subscriptions/${source.id}/charges`))
+      .send({ transactionId: rows[0].id })
+      .expect(201);
+    const before = [await details(source.id), await details(target.id)];
+    // The source is removed after its payments have moved: that is the step that fails.
+    await dataSource.query(`
+      CREATE FUNCTION refuse_merge_delete() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'refused by the test'; END $$ LANGUAGE plpgsql;
+      CREATE TRIGGER refuse_merge_delete BEFORE DELETE ON subscriptions
+        FOR EACH ROW EXECUTE FUNCTION refuse_merge_delete();`);
+    try {
+      await merge(source.id, target.id).expect(500);
+    } finally {
+      await dataSource.query('DROP FUNCTION refuse_merge_delete() CASCADE');
+    }
+
+    expect([await details(source.id), await details(target.id)]).toEqual(before);
+  });
+});

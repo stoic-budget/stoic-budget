@@ -626,14 +626,12 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
       <SubscriptionDetailsDrawer
         subscription={selected}
         onClose={() => setSelected(null)}
-        // The form takes the card's place; saving refreshes the list it reopens from.
-        onEdit={() => {
-          if (!selected) return;
-          setSelected(null);
-          props.openEdit(selected);
-        }}
+        onEdit={props.openEdit}
         onDecision={props.recordDecision}
         onStatusChange={props.setStatus}
+        onConfirm={props.handleConfirm}
+        onDismiss={props.handleDismiss}
+        busy={props.isFetching}
       />
       <SubscriptionFormDrawer
         open={props.dialogOpen}

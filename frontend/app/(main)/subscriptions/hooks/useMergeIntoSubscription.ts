@@ -1,17 +1,13 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
-import { queryKeys } from '@/app/lib/query-keys';
+import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { clearSubscriptionDraft } from './subscription-draft';
-import {
-  normalizeSubscription,
-  type PendingPayment,
-  type SubscriptionItem,
-} from './useSubscriptionsPage';
+import { useKeptSubscriptions } from './useKeptSubscriptions';
+import type { PendingPayment, SubscriptionItem } from './useSubscriptionsPage';
 
 /**
  * The subscriptions a new one's payments can go to instead, and the merge
@@ -30,15 +26,7 @@ export function useMergeIntoSubscription(open: boolean): {
   const text = useIntlayer('mergeIntoSubscription');
   const paymentsText = useIntlayer('subscriptionPayments');
   const [merging, setMerging] = useState(false);
-  // The page's own list with no status filter: the two share one cache entry.
-  const list = useQuery({
-    queryKey: queryKeys.subscriptions({ workspaceId, status: 'all' }),
-    queryFn: ({ signal }) =>
-      apiQueryDecoded({ url: '/subscriptions', signal, contract: 'SubscriptionList' }).then(rows =>
-        rows.map(normalizeSubscription),
-      ),
-    enabled: open && Boolean(workspaceId),
-  });
+  const { subscriptions, loading } = useKeptSubscriptions(open);
 
   const merge = useCallback(
     async (target: SubscriptionItem, payments: PendingPayment[]): Promise<boolean> => {
@@ -74,5 +62,5 @@ export function useMergeIntoSubscription(open: boolean): {
     [queryClient, workspaceId, text, paymentsText],
   );
 
-  return { subscriptions: list.data ?? [], loading: list.isPending, merging, merge };
+  return { subscriptions, loading, merging, merge };
 }

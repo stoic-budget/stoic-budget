@@ -263,3 +263,13 @@ export const SinkingFundResult = Schema.Struct({
   created: Schema.Boolean,
 });
 export type SinkingFundResult = Wire<typeof SinkingFundResult>;
+
+/** `POST /subscriptions/:id/merge`. */
+export const SubscriptionMergeResult = Schema.Struct({
+  /**
+   * Bank rows that could be more than one payment recorded by hand: neither
+   * linked nor added, so nothing counts twice. The person links them.
+   */
+  leftOut: Schema.Number,
+});
+export type SubscriptionMergeResult = Wire<typeof SubscriptionMergeResult>;

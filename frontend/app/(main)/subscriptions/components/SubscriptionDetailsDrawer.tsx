@@ -18,6 +18,7 @@ import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { fetchBudgets } from '../../budgets/hooks/useBudgetsPage';
 import type { SubscriptionItem } from '../hooks/useSubscriptionsPage';
+import { MergeDetectedSubscription } from './MergeDetectedSubscription';
 import { RISK_LABELS, STATUS_LABELS } from './SubscriptionCard';
 import { SubscriptionPayments } from './SubscriptionPayments';
 
@@ -25,10 +26,15 @@ interface SubscriptionDetailsDrawerProps {
   subscription: SubscriptionItem | null;
   onClose: () => void;
   /** Opens the subscription's form: name, price, currency, frequency, dates. */
-  onEdit: () => void;
+  onEdit: (subscription: SubscriptionItem) => void;
   onDecision: (id: string, decision: 'cancelled') => Promise<void>;
   /** Pause, resume, or bring a cancelled one back. */
   onStatusChange: (id: string, status: 'active' | 'paused') => Promise<void>;
+  /** A detected one is a subscription after all, or is not one. */
+  onConfirm: (id: string) => void;
+  onDismiss: (id: string) => void;
+  /** A change is on its way. */
+  busy?: boolean;
 }
 
 /** The status as a dot and a word: sage while it runs, grey once it stops. */
@@ -49,6 +55,9 @@ export function SubscriptionDetailsDrawer({
   onEdit,
   onDecision,
   onStatusChange,
+  onConfirm,
+  onDismiss,
+  busy = false,
 }: SubscriptionDetailsDrawerProps) {
   const t = useIntlayer('subscriptionsPage');
   const paymentsText = useIntlayer('subscriptionPayments');
@@ -121,7 +130,11 @@ export function SubscriptionDetailsDrawer({
             className="seneca-sub-detail__edit"
             aria-label={t.editSubscription.value}
             title={t.editSubscription.value}
-            onClick={onEdit}
+            // The form takes the card's place.
+            onClick={() => {
+              onClose();
+              onEdit(subscription);
+            }}
           >
             <Pencil size={16} />
           </IconButton>
@@ -186,6 +199,37 @@ export function SubscriptionDetailsDrawer({
         />
 
         <div className="seneca-sub-detail__actions">
+          {status === 'detected' && (
+            <>
+              <Button
+                variant="contained"
+                disabled={busy}
+                onClick={() => onConfirm(subscription.id)}
+              >
+                {t.confirm.value}
+              </Button>
+              <MergeDetectedSubscription
+                subscription={subscription}
+                className="seneca-sub-detail__link"
+                sx={{ px: 1 }}
+                disabled={busy}
+                onMerged={onClose}
+              />
+              {/* Closed first: the refetch after it must not ask for a subscription that is gone. */}
+              <Button
+                variant="text"
+                className="seneca-sub-detail__destructive"
+                sx={{ px: 1 }}
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  onDismiss(subscription.id);
+                }}
+              >
+                {t.dismiss.value}
+              </Button>
+            </>
+          )}
           {/* Moving between running and stopped: quiet sage text. */}
           {status === 'active' && (
             <Button
@@ -215,7 +259,7 @@ export function SubscriptionDetailsDrawer({
             </Button>
           )}
           {/* Destructive, so text in terracotta rather than a framed button. */}
-          {status !== 'cancelled' && (
+          {(status === 'active' || status === 'paused') && (
             <Button
               variant="text"
               className="seneca-sub-detail__destructive"

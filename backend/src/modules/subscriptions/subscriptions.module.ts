@@ -24,6 +24,8 @@ import { SubscriptionDetectionService } from './subscription-detection.service';
 import { SubscriptionEventsListener } from './subscription-events.listener';
 import { SubscriptionMatchRejectionsController } from './subscription-match-rejections.controller';
 import { SubscriptionMatchRejectionsService } from './subscription-match-rejections.service';
+import { SubscriptionMergeController } from './subscription-merge.controller';
+import { SubscriptionMergeService } from './subscription-merge.service';
 import { SubscriptionsController } from './subscriptions.controller';
 import { SubscriptionsService } from './subscriptions.service';
 
@@ -50,7 +52,11 @@ import { SubscriptionsService } from './subscriptions.service';
     TaxModule,
     PayPeriodModule,
   ],
-  controllers: [SubscriptionsController, SubscriptionMatchRejectionsController],
+  controllers: [
+    SubscriptionsController,
+    SubscriptionMatchRejectionsController,
+    SubscriptionMergeController,
+  ],
   providers: [
     SubscriptionsService,
     SubscriptionDetectionService,
@@ -58,6 +64,7 @@ import { SubscriptionsService } from './subscriptions.service';
     SubscriptionEventsListener,
     SubscriptionAutoLinkSubscriber,
     SubscriptionMatchRejectionsService,
+    SubscriptionMergeService,
   ],
   exports: [SubscriptionsService],
 })
