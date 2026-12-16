@@ -243,6 +243,17 @@ describe('UniversalExtractorService', () => {
       expect(result.vendor).toBe(vendor);
     });
 
+    it('takes no line ending with a colon for the vendor, whatever it labels', async () => {
+      const vendor = 'Acme Tools, Inc.';
+      const text = ['Receipt', 'Account owner:', 'jane@example.com', vendor, 'Total: $10.00'].join(
+        '\n',
+      );
+
+      const result = await service.extractFromText(text);
+
+      expect(result.vendor).toBe(vendor);
+    });
+
     it('never takes the "Bill to" party, which is the user', async () => {
       const text = ['Invoice', 'Invoice No. 4711', 'Bill to', 'Jane Doe', 'Total: $10.00'].join('\n');
 
