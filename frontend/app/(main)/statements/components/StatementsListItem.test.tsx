@@ -608,6 +608,37 @@ describe('StatementsListItem', () => {
     expect(container.textContent).toContain('Needs review');
   });
 
+  it('leaves the colour of a failed row to the stylesheet, which knows the theme', () => {
+    const root = mount();
+    act(() => {
+      root.render(
+        <StatementsListItem
+          statement={{
+            id: 'failed-1',
+            fileName: 'statement.pdf',
+            status: 'error',
+            createdAt: '2026-02-01T00:00:00Z',
+            bankName: 'other',
+            fileType: 'pdf',
+          }}
+          viewLabel="View"
+          isReceipt={false}
+          isProcessing={false}
+          merchantLabel="Example Bank"
+          amountLabel="0EUR"
+          dateLabel="2/1/2026"
+          onView={() => undefined}
+          onIconClick={() => undefined}
+        />,
+      );
+    });
+
+    const row = container.querySelector<HTMLElement>('.seneca-stmt-list-item--error');
+    expect(row).not.toBeNull();
+    expect(row?.style.backgroundColor).toBe('');
+    expect(row?.style.borderColor).toBe('');
+  });
+
   it('does not call onView when view is disabled', () => {
     const root = mount();
     const onView = vi.fn();

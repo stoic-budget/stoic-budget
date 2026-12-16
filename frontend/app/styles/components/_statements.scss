@@ -3744,11 +3744,22 @@
     background: color-mix(in srgb, var(--primary) 5%, transparent);
   }
 
-  &--error {
+  // A failed document keeps its tint under the pointer and when selected.
+  &--error,
+  &--error:hover {
+    border-bottom-color: #fecaca;
     background: rgba(255, 241, 242, 0.4);
 
     @include dark {
-      background: rgba(220, 38, 38, 0.08);
+      border-bottom-color: var(--color-error-soft-border);
+      background: $seneca-color-danger-soft-dk;
+    }
+  }
+
+  // The badge's own tint on top of the row's would leave its text under 4.5:1.
+  @include dark {
+    .seneca-stmt-badge--error {
+      background: $seneca-color-surface-dk;
     }
   }
 
@@ -3925,6 +3936,11 @@
     @include dark {
       color: $seneca-color-ink-400-dk;
     }
+  }
+
+  // On the failed row's tint the quieter grey is under 4.5:1.
+  &--error &__mobile-meta {
+    color: var(--text-muted);
   }
 
   /* The date and category keep their full width; the rows toggle and the

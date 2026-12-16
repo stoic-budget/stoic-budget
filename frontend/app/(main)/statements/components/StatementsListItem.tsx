@@ -177,18 +177,12 @@ export function StatementsListItem(props: StatementsListItemProps) {
     return <PlainCell columnId={columnId} value={null} />;
   };
 
-  // Row styles based on duplicate/error/selected state
-  const rowStyle: React.CSSProperties =
-    hasError && !isPossibleDuplicate
-      ? { borderColor: '#fecaca', backgroundColor: 'rgba(255,241,242,0.4)' }
-      : {};
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: whole-row click is a shortcut for the buttons rendered inside this row. Giving the row role=button would nest interactive elements inside an interactive role, which is worse than the current state.
     <div
       data-tour-id={dataTourId}
       className={`seneca-stmt-list-item${selected ? ' seneca-stmt-list-item--selected' : ''}${hasError && !isPossibleDuplicate ? ' seneca-stmt-list-item--error' : ''}`}
-      style={{ ...rowStyle, cursor: viewDisabled ? 'default' : 'pointer' }}
+      style={{ cursor: viewDisabled ? 'default' : 'pointer' }}
       onClick={handleView}
     >
       {isPossibleDuplicate ? (
