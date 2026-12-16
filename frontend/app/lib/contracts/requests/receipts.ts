@@ -206,6 +206,8 @@ export const ReceiptDocumentsQuery = Schema.Struct({
   /** A category id, or `uncategorized` for receipts without one. */
   categoryId: Schema.optional(Schema.Union([Uuid, Schema.Literals(['uncategorized'])])),
   includeLinkedScans: Schema.optional(BooleanInput),
+  /** `true`: only receipts whose payment belongs to a subscription. */
+  subscription: Schema.optional(BooleanInput),
   stage: Schema.optional(Schema.Literals(['submit', 'approve', 'pay'])),
 });
 export type ReceiptDocumentsQuery = Wire<typeof ReceiptDocumentsQuery>;

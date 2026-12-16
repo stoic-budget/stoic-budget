@@ -17,7 +17,7 @@ import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import type { CreateTaxRatePayload, TaxRateOption } from '@/app/lib/statement-expense-drawer';
 import { DocumentDialogs } from './DocumentDialogs';
-import { useDocumentSelectionCommands } from './hooks/useDocumentSelectionCommands';
+import { useSelectionActions } from './hooks/useSelectionActions';
 import { type PreviewableStatement, previewOf } from './hooks/useStatementPreview';
 import { useStatementsView } from './hooks/useStatementsView';
 import { type ManualExpensePayload, submitManualExpense } from './manual-expense-submit';
@@ -88,7 +88,7 @@ export default function StatementsListView(): React.JSX.Element {
 
   useLockBodyScroll(v.expenseDrawerOpen);
 
-  const selectionActions = useDocumentSelectionCommands(v, router.push);
+  const selectionActions = useSelectionActions(v, router.push);
 
   const { t, filterState, listHeaderLabels, paginationLabels, uploadLabels } = v;
 

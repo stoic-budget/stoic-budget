@@ -21,7 +21,8 @@ export type StatementFilterScreen =
   | 'limit'
   | 'currency'
   | 'exported'
-  | 'paid';
+  | 'paid'
+  | 'subscription';
 
 const COLUMN_SCREEN_MAP: Record<string, StatementFilterScreen[]> = {
   receipt: ['type', 'status'],
@@ -44,6 +45,7 @@ const ALWAYS_VISIBLE_SCREENS: StatementFilterScreen[] = [
   'has',
   'keywords',
   'limit',
+  'subscription',
 ];
 
 /** The groupings the server sorts by; the rest are applied in the list. */
@@ -116,6 +118,9 @@ export const serializeStatementFiltersToQuery = (
   }
   if (filters.paid !== null) {
     params.paid = filters.paid;
+  }
+  if (filters.subscription) {
+    params.subscription = true;
   }
 
   return params;

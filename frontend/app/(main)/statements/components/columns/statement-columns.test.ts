@@ -126,6 +126,7 @@ describe('statement column storage', () => {
       'limit',
       'paid',
       'statuses',
+      'subscription',
       'type',
     ]);
   });

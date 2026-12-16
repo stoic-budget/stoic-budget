@@ -15,12 +15,15 @@ const RECEIPTS_PER_REQUEST = 100;
 export interface UseReceiptDocumentsQueryParams {
   categoryId?: string | null;
   receiptStatus?: string | null;
+  /** Only receipts whose payment belongs to a subscription. */
+  subscription?: boolean;
   enabled: boolean;
 }
 
 export function useReceiptDocumentsQuery({
   categoryId,
   receiptStatus,
+  subscription,
   enabled,
 }: UseReceiptDocumentsQueryParams): UseQueryResult<ReceiptDocument[], Error> {
   const workspaceId = useWorkspaceId();
@@ -32,6 +35,7 @@ export function useReceiptDocumentsQuery({
     includeLinkedScans: true,
     ...(categoryId ? { categoryId } : {}),
     ...(receiptStatus ? { status: receiptStatus } : {}),
+    ...(subscription ? { subscription } : {}),
   };
 
   // When a specific status is requested (e.g. needs_review), show all matching

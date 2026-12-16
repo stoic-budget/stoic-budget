@@ -14,11 +14,11 @@ import {
 } from '@/app/(main)/statements/components/filters/filter-summary';
 import { StatementsSearchPopover } from '@/app/(main)/statements/components/filters/StatementsSearchPopover';
 import type { StatementFilters } from '@/app/(main)/statements/components/filters/statement-filters';
+import { useSummaryLabels } from '@/app/(main)/statements/components/filters/useSummaryLabels';
 import type { Command } from '@/app/components/command-palette/command-registry';
 import { ChevronDown, SlidersHorizontal } from '@/app/components/icons';
-import { useIntlayer, useLocale } from '@/app/i18n';
+import { useLocale } from '@/app/i18n';
 import { SHORTCUT_EXPORT, SHORTCUT_OPEN_FILTERS } from '@/app/lib/keyboard-shortcuts';
-import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import { tokens } from '@/lib/theme-tokens';
 import { StatementsBulkActions } from './StatementsBulkActions';
 import { StatementsToolbarButton } from './StatementsToolbarButton';
@@ -232,7 +232,7 @@ export function StatementsListHeader({
   onColumnsReorder,
   onColumnsSave,
 }: Props): React.JSX.Element {
-  const titleText = useIntlayer('transactionsPageTitle');
+  const summaryLabels = useSummaryLabels(filterLabels, filterOptionLabels);
   const { locale } = useLocale();
   const titleSpan = statementFilterSpan(appliedFilters.date, new Date());
   const titleExtras = statementFilterExtras(appliedFilters, {
@@ -244,25 +244,7 @@ export function StatementsListHeader({
     toOptions,
     groupByOptions,
     hasOptions,
-    labels: {
-      search: resolveLabel(getNestedValue(titleText, ['search'])),
-      type: filterLabels.type,
-      status: filterLabels.status,
-      from: filterLabels.from,
-      to: filterOptionLabels.drawerTo,
-      keywords: filterOptionLabels.drawerKeywords,
-      amount: filterOptionLabels.drawerAmount,
-      limit: filterOptionLabels.drawerLimit,
-      groupBy: filterOptionLabels.drawerGroupBy,
-      has: filterOptionLabels.drawerHas,
-      currency: filterOptionLabels.hasCurrency,
-      approved: filterOptionLabels.drawerApproved,
-      billable: filterOptionLabels.drawerBillable,
-      exported: filterOptionLabels.columnExported,
-      paid: filterOptionLabels.paid,
-      yes: filterOptionLabels.yes,
-      no: filterOptionLabels.no,
-    },
+    labels: summaryLabels,
     formatNumber: value => new Intl.NumberFormat(locale).format(value),
   });
 

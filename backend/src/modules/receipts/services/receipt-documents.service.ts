@@ -14,6 +14,7 @@ import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
 import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
+import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
 import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
@@ -69,6 +70,7 @@ export class ReceiptDocumentsService {
       status,
       stage,
       categoryId,
+      subscription,
       includeInvalid: includeInvalidReceipts = false,
       hasAmount: hasAmountFilter,
       includeLinkedScans: includeLinkedScanReceipts = false,
@@ -117,6 +119,10 @@ export class ReceiptDocumentsService {
     // The Submit and Approve pages list only receipts in their own stage.
     if (stage) {
       queryBuilder.andWhere('receipt.stage = :stage', { stage });
+    }
+
+    if (subscription) {
+      queryBuilder.andWhere(SUBSCRIPTION_RECEIPT_SQL);
     }
 
     if (categoryId) {

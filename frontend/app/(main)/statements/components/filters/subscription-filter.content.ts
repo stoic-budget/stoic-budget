@@ -1,0 +1,46 @@
+import { type Dictionary, t } from 'intlayer';
+
+const content = {
+  key: 'statementSubscriptionFilter',
+  content: {
+    label: t({
+      ru: 'Только чеки подписок',
+      en: 'Subscription receipts only',
+      kk: 'Тек жазылым чектері',
+      de: 'Nur Belege von Abos',
+      fr: 'Reçus d’abonnements uniquement',
+      es: 'Solo recibos de suscripciones',
+      pt: 'Só recibos de assinaturas',
+      tr: 'Yalnızca abonelik fişleri',
+      uk: 'Лише чеки підписок',
+      zh: '仅订阅收据',
+      pl: 'Tylko paragony subskrypcji',
+      it: 'Solo ricevute di abbonamenti',
+      sk: 'Len bločky predplatného',
+      ja: 'サブスクの領収書のみ',
+      ko: '구독 영수증만',
+      hi: 'केवल सदस्यता की रसीदें',
+      nl: 'Alleen bonnen van abonnementen',
+      sv: 'Endast kvitton för prenumerationer',
+      vi: 'Chỉ biên lai đăng ký',
+      id: 'Hanya struk langganan',
+      da: 'Kun kvitteringer for abonnementer',
+      nb: 'Bare kvitteringer for abonnementer',
+      nn: 'Berre kvitteringar for abonnement',
+      fi: 'Vain tilausten kuitit',
+      is: 'Aðeins kvittanir áskrifta',
+      fo: 'Bara kvittanir fyri hald',
+      cs: 'Jen účtenky předplatného',
+      bg: 'Само касови бележки за абонаменти',
+      hr: 'Samo računi pretplata',
+      sr: 'Само рачуни претплата',
+      sl: 'Samo računi naročnin',
+      mk: 'Само сметки за претплати',
+      be: 'Толькі чэкі падпісак',
+      bs: 'Samo računi pretplata',
+      hsb: 'Jenož kwitowki abonementow',
+    }),
+  },
+} satisfies Dictionary;
+
+export default content;

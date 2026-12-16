@@ -46,6 +46,7 @@ const defaultFilters: StatementFilters = {
   currencies: [],
   exported: null,
   paid: null,
+  subscription: false,
 };
 
 describe('applyStatementsFilters', () => {

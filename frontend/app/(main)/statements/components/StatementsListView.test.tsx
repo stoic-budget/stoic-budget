@@ -21,6 +21,7 @@ const receiptMappingMocks = vi.hoisted(() => ({
 const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
+  loading: vi.fn(() => 'toast-1'),
 }));
 
 const statementsListItemPropsSpy = vi.hoisted(() => vi.fn());
@@ -44,6 +45,7 @@ vi.mock('react-hot-toast', () => ({
   default: {
     success: toastMocks.success,
     error: toastMocks.error,
+    loading: toastMocks.loading,
   },
 }));
 
@@ -519,6 +521,7 @@ describe('StatementsListView', () => {
       'keywords',
       'limit',
       'status',
+      'subscription',
       'type',
     ]);
     expect(lastFiltersDrawerProps?.statusOptions).toEqual([
@@ -531,11 +534,6 @@ describe('StatementsListView', () => {
     ]);
     expect(lastFiltersDrawerProps?.typeOptions).toEqual([
       { value: 'receipt', label: 'Receipt' },
-      { value: 'expense', label: 'Expense' },
-      { value: 'expense_report', label: 'Expense Report' },
-      { value: 'chat', label: 'Chat' },
-      { value: 'trip', label: 'Trip' },
-      { value: 'task', label: 'Task' },
       { value: 'pdf', label: 'PDF' },
       { value: 'xlsx', label: 'Excel' },
       { value: 'csv', label: 'CSV' },
@@ -1375,7 +1373,7 @@ describe('StatementsListView', () => {
     expect(statementA?.duplicateGroupLabel).toBe(statementB?.duplicateGroupLabel);
   });
 
-  it('exports successful selected files even when another selected file fails', async () => {
+  it('exports several selected documents as one ZIP and says how many files are missing', async () => {
     apiMocks.mockApiGet.mockImplementation((url: string) => {
       if (url === '/categories' || url === '/tax-rates') {
         return Promise.resolve({ data: [] });
@@ -1421,17 +1419,13 @@ describe('StatementsListView', () => {
         });
       }
 
-      if (url === '/statements/statement-ok/file') {
-        return Promise.resolve({ data: new Blob(['ok']) });
-      }
-
-      if (url === '/statements/statement-missing/file') {
-        return Promise.reject(new Error('missing-file'));
-      }
-
       return Promise.resolve({ data: [] });
     });
     apiMocks.mockListReceipts.mockResolvedValue({ data: { receipts: [] } });
+    apiMocks.mockApiPost.mockResolvedValue({
+      data: new Blob(['zip']),
+      headers: { 'x-missing-files': '1' },
+    });
 
     await act(async () => {
       renderView();
@@ -1463,14 +1457,18 @@ describe('StatementsListView', () => {
       await flushQueries();
     });
 
-    expect(apiMocks.mockApiGet).toHaveBeenCalledWith('/statements/statement-ok/file', {
+    const [url, body] = apiMocks.mockApiPost.mock.calls.at(-1) ?? [];
+    expect(url).toBe('/statements/export-zip');
+    expect(body.receiptIds).toEqual([]);
+    expect([...body.statementIds].sort()).toEqual(['statement-missing', 'statement-ok']);
+    expect(apiMocks.mockApiGet).not.toHaveBeenCalledWith('/statements/statement-ok/file', {
       responseType: 'blob',
     });
-    expect(apiMocks.mockApiGet).toHaveBeenCalledWith('/statements/statement-missing/file', {
-      responseType: 'blob',
-    });
-    expect(toastMocks.success).toHaveBeenCalled();
-    expect(toastMocks.error).not.toHaveBeenCalledWith('Failed to export selected statements');
+    expect(toastMocks.error).toHaveBeenCalledWith(
+      expect.stringContaining('1'),
+      expect.objectContaining({ id: 'toast-1' }),
+    );
+    expect(toastMocks.success).not.toHaveBeenCalled();
   });
 
   it('exports scanned receipts through the receipts file endpoint', async () => {

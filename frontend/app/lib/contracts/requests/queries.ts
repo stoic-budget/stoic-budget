@@ -245,39 +245,6 @@ export type ReviewInboxQuery = Wire<typeof ReviewInboxQuery>;
 export const NotesQuery = NoteTargetInput;
 export type NotesQuery = Wire<typeof NotesQuery>;
 
-/** `GET /statements`. */
-export const StatementsQuery = Schema.Struct({
-  page: Schema.optional(PageInput),
-  limit: Schema.optional(PageInput),
-  search: Schema.optional(Schema.String),
-  type: Schema.optional(Schema.String),
-  statuses: Schema.optional(StringListInput),
-  from: Schema.optional(StringListInput),
-  to: Schema.optional(StringListInput),
-  keywords: Schema.optional(Schema.String),
-  amountMin: Schema.optional(AtLeastZero),
-  amountMax: Schema.optional(AtLeastZero),
-  approved: Schema.optional(BooleanInput),
-  billable: Schema.optional(BooleanInput),
-  groupBy: Schema.optional(Schema.Literals(['date', 'status', 'type', 'bank', 'user', 'amount'])),
-  has: Schema.optional(StringListInput),
-  currencies: Schema.optional(StringListInput),
-  exported: Schema.optional(BooleanInput),
-  paid: Schema.optional(BooleanInput),
-  datePreset: Schema.optional(Schema.Literals(['thisMonth', 'lastMonth', 'yearToDate'])),
-  dateMode: Schema.optional(Schema.Literals(['on', 'after', 'before'])),
-  dateFrom: Schema.optional(IsoDateString),
-  dateTo: Schema.optional(IsoDateString),
-  /** A category with its subcategories, or `uncategorized`. */
-  categoryId: Schema.optional(Schema.String),
-  /** A merchant as the analytics charts key it (vendor or counterparty, lower-cased). */
-  merchant: Schema.optional(Schema.String),
-  /** With `categoryId` or `merchant`: only their transactions dated in this window count. */
-  transactionsFrom: Schema.optional(DateOnlyInput),
-  transactionsTo: Schema.optional(DateOnlyInput),
-});
-export type StatementsQuery = Wire<typeof StatementsQuery>;
-
 // Ledger
 
 const AllowStale = { allowStale: Schema.optional(BooleanInput) };

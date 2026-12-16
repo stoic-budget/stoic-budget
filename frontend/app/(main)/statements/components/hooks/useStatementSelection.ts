@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { blobOf } from '@/app/lib/blob-of';
 import {
   areAllVisibleSelected,
   toggleSelectAllVisible,
@@ -12,12 +11,12 @@ import {
 import {
   DUPLICATE_GROUP_TONES,
   type DuplicateGroupTone,
-  getExportEndpoint,
   isScanReceiptStatement,
   type StatementLike,
 } from '../StatementsListView.utils';
 import { type DeleteDocumentsPlan, tabulateDeleteResults } from './document-delete';
 import { useDocumentsDelete } from './useDocumentsDelete';
+import { useDocumentsExport } from './useDocumentsExport';
 
 // ---------------------------------------------------------------------------
 // Shared types (re-exported for use in StatementsListView)
@@ -160,6 +159,7 @@ export function useStatementSelection({
     duplicateMetaById.has(id),
   ).length;
   const hasSelectedDuplicates = selectedDuplicateCount > 0;
+  const exportDocuments = useDocumentsExport();
   const documentsDelete = useDocumentsDelete({
     displayStatements,
     selectedStatementIds,
@@ -195,62 +195,13 @@ export function useStatementSelection({
     setSelectedStatementIds(prev => toggleSelectAllVisible(prev, visibleStatementIds, checked));
   };
 
-  const triggerDownload = async (statement: StatementLike): Promise<boolean> => {
-    return await (async () => {
-      const response = await apiClient.get(getExportEndpoint(statement), {
-        responseType: 'blob',
-      });
-      const blob = blobOf(response);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = (statement as { fileName?: string }).fileName ?? `${statement.id}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      return true;
-    })().catch(async error => {
-      console.error(`Failed to export statement ${statement.id}:`, error);
-      return false;
-    });
-  };
-
   const handleExportSelected = async (): Promise<void> => {
-    if (selectedStatementIds.length === 0) {
-      return;
-    }
-
-    return await (async () => {
-      const exportableStatements = displayStatements.filter(statement =>
-        selectedStatementIds.includes(statement.id),
-      );
-
-      if (exportableStatements.length === 0) {
-        return;
-      }
-
-      const results = await Promise.all(
-        exportableStatements.map(statement => triggerDownload(statement)),
-      );
-      const exportedCount = results.filter(Boolean).length;
-      const failedCount = results.length - exportedCount;
-
-      if (exportedCount === 0) {
-        toast.error(selectionText.exportFailed.value);
-        return;
-      }
-
-      toast.success(
-        (failedCount > 0 ? selectionText.exportedPartial.value : selectionText.exported.value)
-          .replace('{count}', String(exportedCount))
-          .replace('{failed}', String(failedCount)),
-      );
+    const selected = displayStatements.filter(statement =>
+      selectedStatementIds.includes(statement.id),
+    );
+    if (await exportDocuments(selected)) {
       setSelectedActionsOpen(false);
-    })().catch(async error => {
-      console.error('Failed to export selected statements:', error);
-      toast.error(selectionText.exportFailed.value);
-    });
+    }
   };
 
   const handleMarkSelectedAsDuplicate = () => {
