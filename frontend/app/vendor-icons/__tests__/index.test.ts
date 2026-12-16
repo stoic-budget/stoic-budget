@@ -38,6 +38,15 @@ describe('resolveVendorIcon', () => {
     ['TARGET 00012345', 'target'],
     ['Otto GmbH', 'otto'],
     ['Paramount+', 'paramountplus'],
+    ['ALDI SAGT DANKE 123', 'aldisud'],
+    ['Otto GmbH & Co KG', 'otto'],
+    ['TARGET T-1234', 'target'],
+    ['MCDONALD S 1234', 'mcdonalds'],
+    ['VISA 4111 LIDL', 'lidl'],
+    ['CARD *1234 LIDL', 'lidl'],
+    ['KARTENZAHLUNG 12.03 LIDL', 'lidl'],
+    ['GOOGLE PAY LIDL 0042', 'lidl'],
+    ['PAYPAL *SPOTIFYAB', 'spotify'],
   ])('finds the shop in the statement wording %j', (name, slug) => {
     expect(slugOf(name)).toBe(slug);
   });
@@ -67,6 +76,10 @@ describe('resolveVendorIcon', () => {
     'Nike Example',
     'Kofi Example',
     'Zara Example',
+    'Aldi Example',
+    'Hetzner Example',
+    'Claude Max Example',
+    'GOOGLE PAY MEMBER ONE',
   ])('gives the person %j no brand', name => {
     expect(slugOf(name)).toBeNull();
   });
@@ -81,7 +94,14 @@ describe('resolveVendorIcon', () => {
     'Notional Ltd',
     'Orange Tree Cafe',
     'Shell Beach Hotel',
-    'Über den Wolken GmbH',
+    'Über GmbH',
+    'Just Eat It',
+    'Grab It',
+    'Orange Mobile Car Wash',
+    'Shell Station Road Cafe',
+    'Apple One Dental',
+    'Apple Music School',
+    'Linear App Example',
     'Medium Rare Steakhouse',
     'Railway Station Kiosk',
     'Telekom Example',

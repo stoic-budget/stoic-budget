@@ -42,10 +42,16 @@ const LEADING_NOISE = wordSet(
     'покупка http https www',
 );
 
-/** What may follow a name that stands alone: a company form or the end of a web address. */
+/** A phone wallet before the name: "GOOGLE PAY LIDL 0042". */
+const WALLETS = wordSet('google apple samsung');
+
+/**
+ * What may follow a name that stands alone: a company form or the end of a web address.
+ * Endings that are also English words ("it", "us", "at", "be") are left out.
+ */
 const COMPANY_WORDS = wordSet(
   'ag gmbh kg se inc llc ltd limited plc corp co company sa sas sarl srl spa bv nv ab as oy ' +
-    'com net org io app ai de at ch fr it es nl pl be ie uk us eu',
+    'com net org io app ai de ch fr es nl pl ie uk eu',
 );
 
 const BY_NAME = new Map<string, Entry>();
@@ -60,16 +66,28 @@ for (const { slug, names = [], alone = [] } of BRANDS) {
 const LONGEST = Math.max(...[...BY_NAME.keys()].map(name => name.split(' ').length));
 
 const standsAlone = (rest: string[]): boolean =>
-  rest.every(word => COMPANY_WORDS.has(word) || /\d/.test(word));
+  rest
+    .join(' ')
+    .replace(/^(gmbh|ag|se) and co\b/, '$1')
+    .split(' ')
+    .every(word => word === '' || COMPANY_WORDS.has(word) || /\d/.test(word));
 
-/** The brand whose name these words start with, the longest name first. */
-function brandAtStart(words: string[]): string | null {
-  const start = words.findIndex(word => !LEADING_NOISE.has(word));
+/** The words without the bank's own wording and card numbers before the name. */
+function withoutNoise(words: string[]): string[] {
+  const start = words.findIndex(
+    (word, index) => !(LEADING_NOISE.has(word) || (index > 0 && /^\d+$/.test(word))),
+  );
   const name = start === -1 ? [] : words.slice(start);
+  return name.length > 2 && WALLETS.has(name[0]) && name[1] === 'pay' ? name.slice(2) : name;
+}
+
+/** The brand whose name these words start with: the longest name that fits decides. */
+function brandAtStart(words: string[]): string | null {
+  const name = withoutNoise(words);
   for (let size = Math.min(LONGEST, name.length); size > 0; size -= 1) {
     const entry = BY_NAME.get(name.slice(0, size).join(' '));
-    if (entry && (!entry.alone || standsAlone(name.slice(size)))) {
-      return entry.slug;
+    if (entry) {
+      return !entry.alone || standsAlone(name.slice(size)) ? entry.slug : null;
     }
   }
   return null;

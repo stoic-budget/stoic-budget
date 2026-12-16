@@ -24,7 +24,8 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 The brand marks in `frontend/public/images/vendor-icons/` are from
 [simple-icons](https://simpleicons.org) 16.41.0 (downloaded by `frontend/scripts/build-vendor-icons.mjs`),
-released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The brands and their marks belong to
+a project
+under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The brands and their marks belong to
 their owners; a mark is shown only next to the name of the company it stands for.
 
 ## Item kinds: Wikidata and Unicode CLDR

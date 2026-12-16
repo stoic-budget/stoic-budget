@@ -19,6 +19,8 @@ describe('VendorIcon', () => {
 
     const mark = screen.getByRole('img', { name: 'LIDL SAGT DANKE 12345' });
     expect(mark.style.getPropertyValue('--vendor-mark')).toBe('url(/images/vendor-icons/lidl.svg)');
+    // Without this class the mark is an invisible box.
+    expect(mark.className).toContain('seneca-vendor-icon--mark');
   });
 
   it('gives a person named like a brand their letter', () => {
