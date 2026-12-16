@@ -235,6 +235,8 @@ describe('UniversalExtractorService', () => {
       ['anthropic-invoice.txt', 'Anthropic, PBC'],
       ['anomaly-invoice.txt', 'Anomaly'],
       ['anthropic-receipt.txt', 'Anthropic, PBC'],
+      // A custom field ("Billing login Google:") is printed above the issuer.
+      ['typefully-receipt.txt', 'Typefully'],
     ])('reads the issuer of %s, not its number', async (file, vendor) => {
       const result = await service.extractFromText(invoice(file));
 
