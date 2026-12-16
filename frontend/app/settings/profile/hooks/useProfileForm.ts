@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { User } from '@/app/hooks/useAuth';
 import apiClient from '@/app/lib/api';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
@@ -11,6 +11,13 @@ import { getApiErrorMessage } from '@/app/settings/profile/profileHelpers';
 export type UseProfileFormMessages = {
   successFallback: string;
   errorFallback: string;
+};
+
+type ProfileValues = {
+  name: string;
+  timeZone: string;
+  dateFormat: DateFormatPreference;
+  firstDayOfWeek: number | null;
 };
 
 export type UseProfileFormReturn = {
@@ -36,38 +43,32 @@ export function useProfileForm(
   setUser: (user: User) => void,
   messages: UseProfileFormMessages,
 ): UseProfileFormReturn {
-  const [profileName, setProfileName] = useState('');
-  const [profileTimeZone, setProfileTimeZone] = useState<string>('');
-  const [profileDateFormat, setProfileDateFormat] = useState<DateFormatPreference>('auto');
-  const [profileFirstDayOfWeek, setProfileFirstDayOfWeek] = useState<number | null>(null);
+  // Only what the person edited: the rest is read from `user`, so saving another
+  // setting (which replaces `user`) cannot overwrite an unsaved edit.
+  const [edits, setEdits] = useState<Partial<ProfileValues>>({});
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  useEffect(() => {
-    if (user?.name) setProfileName(user.name as string);
-    setProfileTimeZone(user?.timeZone ? (user.timeZone as string) : '');
-    setProfileDateFormat(user?.dateFormat ?? 'auto');
-    setProfileFirstDayOfWeek(user?.firstDayOfWeek ?? null);
-  }, [user]);
+  const stored: ProfileValues = {
+    name: user?.name ?? '',
+    timeZone: user?.timeZone ?? '',
+    dateFormat: user?.dateFormat ?? 'auto',
+    firstDayOfWeek: user?.firstDayOfWeek ?? null,
+  };
+  const {
+    name: profileName,
+    timeZone: profileTimeZone,
+    dateFormat: profileDateFormat,
+    firstDayOfWeek: profileFirstDayOfWeek,
+  } = { ...stored, ...edits };
+  const edit = (change: Partial<ProfileValues>) => setEdits(prev => ({ ...prev, ...change }));
 
-  const hasProfileChanges = useMemo(() => {
-    return (
-      profileName.trim() !== ((user?.name as string) || '').trim() ||
-      profileTimeZone !== ((user?.timeZone as string) || '') ||
-      profileDateFormat !== (user?.dateFormat ?? 'auto') ||
-      profileFirstDayOfWeek !== (user?.firstDayOfWeek ?? null)
-    );
-  }, [
-    profileName,
-    profileTimeZone,
-    profileDateFormat,
-    profileFirstDayOfWeek,
-    user?.name,
-    user?.timeZone,
-    user?.dateFormat,
-    user?.firstDayOfWeek,
-  ]);
+  const hasProfileChanges =
+    profileName.trim() !== stored.name.trim() ||
+    profileTimeZone !== stored.timeZone ||
+    profileDateFormat !== stored.dateFormat ||
+    profileFirstDayOfWeek !== stored.firstDayOfWeek;
 
   const handleProfileSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -105,6 +106,8 @@ export function useProfileForm(
 
       if (nextUser) {
         setUser(nextUser as User);
+        // Edits made while the save was on its way are not saved yet: keep them.
+        setEdits(current => (current === edits ? {} : current));
         localStorage.setItem('user', JSON.stringify(nextUser));
         notifyUserFormatChanged();
       }
@@ -121,13 +124,13 @@ export function useProfileForm(
 
   return {
     profileName,
-    setProfileName,
+    setProfileName: name => edit({ name }),
     profileTimeZone,
-    setProfileTimeZone,
+    setProfileTimeZone: timeZone => edit({ timeZone }),
     profileDateFormat,
-    setProfileDateFormat,
+    setProfileDateFormat: dateFormat => edit({ dateFormat }),
     profileFirstDayOfWeek,
-    setProfileFirstDayOfWeek,
+    setProfileFirstDayOfWeek: firstDayOfWeek => edit({ firstDayOfWeek }),
     profileMessage,
     setProfileMessage,
     profileError,
