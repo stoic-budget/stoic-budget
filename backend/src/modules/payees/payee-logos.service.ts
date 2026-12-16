@@ -5,12 +5,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { PayeeLogo } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Payee } from '../../entities/payee.entity';
 import { AuditService } from '../audit/audit.service';
-import { PAYEE_LOGO_DIRECTORY, payeeLogoOf, websiteDomain } from './payee-logo';
+import { deleteUnnamedLogos, payeeLogoOf, payeeLogoPath, websiteDomain } from './payee-logo';
 
 /** What may be uploaded. Never SVG: the stored file is served from our own origin. */
 export const PAYEE_LOGO_MIME_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
@@ -62,21 +61,24 @@ export class PayeeLogosService {
     const payee = await this.find(workspaceId, payeeId);
     const picture = await redraw(upload);
     const logoFile = `${randomUUID()}.webp`;
-    await fs.mkdir(this.directory(), { recursive: true });
-    await fs.writeFile(this.filePath(logoFile), picture);
-    await this.payees.update({ id: payee.id, workspaceId }, { logoFile });
+    await fs.mkdir(path.dirname(payeeLogoPath(logoFile)), { recursive: true });
+    await fs.writeFile(payeeLogoPath(logoFile), picture);
+    const previous = await this.swapPicture(workspaceId, payee.id, logoFile).catch(async error => {
+      await this.deleteUnnamed([logoFile]);
+      throw error;
+    });
     await this.audit(workspaceId, userId, payee.id, { logo: 'uploaded' });
     // Only once the row points at the new file.
-    await this.deleteUnnamed([payee.logoFile]);
+    await this.deleteUnnamed([previous]);
     return payeeLogoOf({ logoFile, website: payee.website });
   }
 
   async removePicture(workspaceId: string, userId: string, payeeId: string): Promise<PayeeLogo> {
     const payee = await this.find(workspaceId, payeeId);
-    if (payee.logoFile) {
-      await this.payees.update({ id: payee.id, workspaceId }, { logoFile: null });
+    const previous = await this.swapPicture(workspaceId, payee.id, null);
+    if (previous) {
       await this.audit(workspaceId, userId, payee.id, { logo: 'removed' });
-      await this.deleteUnnamed([payee.logoFile]);
+      await this.deleteUnnamed([previous]);
     }
     return payeeLogoOf({ logoFile: null, website: payee.website });
   }
@@ -92,13 +94,27 @@ export class PayeeLogosService {
 
   /** Removes pictures no payee names any more. */
   async deleteUnnamed(files: ReadonlyArray<string | null>): Promise<void> {
-    for (const file of files) {
-      if (!file || (await fileStillNamed(this.payees, 'logoFile', file))) {
-        continue;
+    await deleteUnnamedLogos(this.payees, files);
+  }
+
+  /** Names another picture and answers the one before it; locked, so each of two uploads at once sees the other's. */
+  private swapPicture(
+    workspaceId: string,
+    payeeId: string,
+    logoFile: string | null,
+  ): Promise<string | null> {
+    return this.payees.manager.transaction(async manager => {
+      const payee = await manager.findOne(Payee, {
+        where: { id: payeeId, workspaceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!payee) {
+        // Merged into another one since it was read.
+        throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
       }
-      // Already gone, or a read-only volume: an orphaned file is not worth an error.
-      await fs.unlink(this.filePath(file)).catch(() => undefined);
-    }
+      await manager.update(Payee, { id: payeeId, workspaceId }, { logoFile });
+      return payee.logoFile;
+    });
   }
 
   private async find(workspaceId: string, id: string): Promise<Payee> {
@@ -124,15 +140,6 @@ export class PayeeLogosService {
       action: AuditAction.UPDATE,
       meta,
     });
-  }
-
-  private directory(): string {
-    return path.join(resolveUploadsDir(), PAYEE_LOGO_DIRECTORY);
-  }
-
-  /** basename strips any traversal a malformed stored value could carry. */
-  private filePath(fileName: string): string {
-    return path.join(this.directory(), path.basename(fileName));
   }
 }
 

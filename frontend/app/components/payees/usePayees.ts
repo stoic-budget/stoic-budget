@@ -117,7 +117,7 @@ export function usePayeeLogoMutations(id: string) {
       const form = new FormData();
       form.append('logo', file);
       return apiClient
-        .put(`/payees/${id}/logo`, form)
+        .put(`/payees/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
         .then(response => checked(response, '/payees/:id/logo'));
     },
     onSuccess,

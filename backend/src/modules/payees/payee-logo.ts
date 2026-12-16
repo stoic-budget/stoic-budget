@@ -1,4 +1,7 @@
-import type { EntityManager } from 'typeorm';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import type { EntityManager, Repository } from 'typeorm';
+import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { PayeeLogo } from '../../contracts';
 import type { Payee } from '../../entities/payee.entity';
 import { isValidVendorDomain } from '../vendor-icons/vendor-domain.util';
@@ -10,6 +13,24 @@ export const payeeLogoOf = (payee: Pick<Payee, 'logoFile' | 'website'>): PayeeLo
   logoUrl: payee.logoFile ? `/uploads/${PAYEE_LOGO_DIRECTORY}/${payee.logoFile}` : null,
   website: payee.website,
 });
+
+/** Where a logo is stored; basename strips any traversal a malformed stored value could carry. */
+export const payeeLogoPath = (fileName: string): string =>
+  path.join(resolveUploadsDir(), PAYEE_LOGO_DIRECTORY, path.basename(fileName));
+
+/** Removes pictures no payee names any more. Call it once the change is committed. */
+export async function deleteUnnamedLogos(
+  payees: Repository<Payee>,
+  files: ReadonlyArray<string | null>,
+): Promise<void> {
+  for (const file of files) {
+    if (!file || (await fileStillNamed(payees, 'logoFile', file))) {
+      continue;
+    }
+    // Already gone, or a read-only volume: an orphaned file is not worth an error.
+    await fs.unlink(payeeLogoPath(file)).catch(() => undefined);
+  }
+}
 
 /**
  * The bare domain of what someone typed or pasted as a website:

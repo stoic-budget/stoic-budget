@@ -36,6 +36,8 @@ const open = (fields: Partial<Payee> = {}) => {
   );
   return onClose;
 };
+const refusal = (status: number) =>
+  Object.assign(new Error('refused'), { isAxiosError: true, response: { status, data: {} } });
 const pick = (file: File) =>
   fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
     target: { files: [file] },
@@ -66,13 +68,24 @@ describe('PayeeLogoDialog', () => {
   });
 
   it('stays open and marks the field when the address is refused', async () => {
-    api.put.mockRejectedValue(new Error('refused'));
+    api.put.mockRejectedValue(refusal(400));
     const onClose = open();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'nonsense' } });
     fireEvent.submit(screen.getByRole('textbox'));
 
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByText(/example\.org/)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('does not blame the address for another failure', async () => {
+    api.put.mockRejectedValue(refusal(500));
+    open();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'example.com' } });
+    fireEvent.submit(screen.getByRole('textbox'));
+
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.queryByText(/example\.org/)).toBeNull();
   });
 
   it('uploads a picture', async () => {
@@ -81,9 +94,11 @@ describe('PayeeLogoDialog', () => {
     pick(file);
 
     await waitFor(() => expect(api.put).toHaveBeenCalled());
-    const [url, form] = api.put.mock.calls[0];
+    const [url, form, config] = api.put.mock.calls[0];
     expect(url).toBe('/payees/p-1/logo');
     expect((form as FormData).get('logo')).toBe(file);
+    // The client sends JSON unless told otherwise, and the API then finds no file.
+    expect(config.headers['Content-Type']).toBe('multipart/form-data');
   });
 
   it('says what may be uploaded instead of sending anything else', async () => {

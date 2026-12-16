@@ -8,7 +8,7 @@ import { Button } from '@/app/components/ui/button';
 import { ModalShell } from '@/app/components/ui/modal-shell';
 import { VendorIcon } from '@/app/components/VendorIcon';
 import { useIntlayer } from '@/app/i18n';
-import { getApiErrorMessage } from '@/app/lib/api-error';
+import { getApiErrorMessage, getApiErrorStatus } from '@/app/lib/api-error';
 import type { Payee } from '@/app/lib/contracts';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
@@ -36,6 +36,13 @@ export function PayeeLogoDialog({
   const [pictureError, setPictureError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const busy = setWebsite.isPending || upload.isPending || remove.isPending;
+
+  const refused = setWebsite.error;
+  const siteError =
+    refused &&
+    (getApiErrorStatus(refused) === 400
+      ? t.websiteInvalid.value
+      : getApiErrorMessage(refused, tPayees.failed.value));
 
   const changePicture = (change: Promise<unknown>) => {
     setPictureError(null);
@@ -118,8 +125,8 @@ export function PayeeLogoDialog({
               fullWidth
               label={t.website.value}
               value={site}
-              error={setWebsite.isError}
-              helperText={setWebsite.isError ? t.websiteInvalid.value : undefined}
+              error={Boolean(siteError)}
+              helperText={siteError}
               onChange={event => {
                 setSite(event.target.value);
                 setWebsite.reset();

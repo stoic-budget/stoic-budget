@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
@@ -116,6 +117,15 @@ describe('Payee logos (e2e)', () => {
     expect(onDisk()).not.toContain(fileOf(second.logoUrl));
   });
 
+  it('leaves one file after several uploads at once', async () => {
+    const { id } = await payeeOf('Example Orchestra');
+    const before = onDisk();
+    const answers = await Promise.all([1, 2, 3, 4].map(() => upload(owner, id)));
+    expect(answers.map(answer => answer.status)).toEqual([200, 200, 200, 200]);
+    const left = onDisk().filter(file => !before.includes(file));
+    expect(left).toEqual([fileOf((await payee(id)).logoUrl)]);
+  });
+
   it('refuses what is not a small raster picture and keeps the logo there was', async () => {
     const { id } = await payeeOf('Example Choir');
     const { logoUrl } = (await upload(owner, id).expect(200)).body;
@@ -124,6 +134,13 @@ describe('Payee logos (e2e)', () => {
     await upload(owner, id, svg, { filename: 'a.svg', contentType: 'image/svg+xml' }).expect(400);
     // The declared type does not decide: the bytes do.
     await upload(owner, id, svg, { filename: 'a.png', contentType: 'image/png' }).expect(400);
+    // One with a size, which sharp could draw, and another kind of raster.
+    const sized = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
+    );
+    await upload(owner, id, sized, { filename: 'a.png', contentType: 'image/png' }).expect(400);
+    const gif = await sharp(png).gif().toBuffer();
+    await upload(owner, id, gif, { filename: 'a.png', contentType: 'image/png' }).expect(400);
     await upload(owner, id, png.subarray(0, 60)).expect(400);
     await upload(owner, id, Buffer.alloc(5 * 1024 * 1024 + 1)).expect(413);
     await as(owner, request(server()).put(`/payees/${id}/logo`)).expect(400);
@@ -209,5 +226,44 @@ describe('Payee logos (e2e)', () => {
     await merge(kept.id, [plain.id]);
     expect(await payee(kept.id)).toMatchObject({ logoUrl: null, website: 'alpha.example.org' });
     expect(onDisk()).not.toContain(fileOf(taken));
+  });
+
+  it('leaves no file of a name a bank cut short once it joins the full one', async () => {
+    const full = await payeeOf('Example Orchard Kitchen');
+    // A name of its own first, so that it gets a payee of its own.
+    const cut = await payeeOf('Other Bakehouse');
+    await dataSource.query(
+      "UPDATE payee_aliases SET payee_key = 'example orchard kit' WHERE payee_id = $1",
+      [cut.id],
+    );
+    await dataSource.query("UPDATE payees SET name = 'Example Orchard Kit' WHERE id = $1", [cut.id]);
+    const kept = (await upload(owner, full.id).expect(200)).body.logoUrl as string;
+    const dropped = (await upload(owner, cut.id).expect(200)).body.logoUrl as string;
+    const statement = await dataSource.getRepository(Statement).save({
+      workspaceId: owner.workspaceId,
+      userId: owner.userId,
+      fileName: 'example.csv',
+      filePath: '/tmp/example.csv',
+      fileType: FileType.CSV,
+      fileSize: 1,
+      fileHash: `payee-logos-${stamp}`,
+      bankName: BankName.OTHER,
+      currency: 'EUR',
+      status: StatementStatus.COMPLETED,
+    });
+    await dataSource.query(
+      'UPDATE transactions SET statement_id = $1, is_verified = false, category_id = NULL WHERE id = $2',
+      [statement.id, cut.transactionId],
+    );
+
+    await as(
+      owner,
+      request(server()).post(`/classification/statements/${statement.id}/suggestions`),
+    ).expect(200);
+
+    await as(owner, request(server()).get(`/payees/${cut.id}`)).expect(404);
+    expect((await payee(full.id)).logoUrl).toBe(kept);
+    expect(onDisk()).toContain(fileOf(kept));
+    expect(onDisk()).not.toContain(fileOf(dropped));
   });
 });
