@@ -28,7 +28,11 @@ for (const file of wanted) {
     throw new Error(`${file}: ${response.status}`);
   }
   const svg = await response.text();
-  if (!/^<svg [^>]*viewBox="0 0 24 24"[^>]*><title>[^<]*<\/title><path d="[^"]+"\/><\/svg>\s*$/.test(svg)) {
+  if (
+    !/^<svg [^>]*viewBox="0 0 24 24"[^>]*><title>[^<]*<\/title><path d="[^"]+"\/><\/svg>\s*$/.test(
+      svg,
+    )
+  ) {
     throw new Error(`${file}: not a plain one-path mark`);
   }
   await writeFile(new URL(file, OUT), svg);
