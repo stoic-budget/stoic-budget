@@ -89,6 +89,14 @@
   border-radius: 4px;
   object-fit: contain;
 
+  // A mark we ship: its shape in the colour of the text, so it suits both themes.
+  &--mark {
+    display: inline-block;
+    border-radius: 0;
+    background: currentColor;
+    mask: var(--vendor-mark) center / contain no-repeat;
+  }
+
   // No logo: the name's first letter in a neutral circle, like a category badge.
   &--initials {
     display: inline-flex;

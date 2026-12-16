@@ -1,5 +1,6 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import { apiBaseUrl } from '@/app/lib/api';
 import { resolveVendorIcon } from '@/app/vendor-icons';
 import { LogoAvatar } from './LogoAvatar';
@@ -15,7 +16,7 @@ const initialsOf = (vendorName: string): string =>
   vendorName.match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase() ?? '?';
 
 /**
- * A vendor's brand mark: a bundled SVG when we ship one, otherwise a favicon
+ * A vendor's brand mark: a one-colour mark when we ship one, otherwise a favicon
  * through the API's icon proxy, otherwise initials. The proxy answers 404 for a
  * domain with no icon, which is what makes the image fall through to initials.
  */
@@ -24,17 +25,13 @@ export function VendorIcon({ vendorName, vendorDomain, size = 24 }: VendorIconPr
 
   if (icon) {
     return (
-      <svg
+      <span
         role="img"
         aria-label={vendorName}
-        viewBox="0 0 24 24"
-        width={size}
-        height={size}
-        className="seneca-vendor-icon"
-      >
-        <title>{vendorName}</title>
-        <path d={icon.path} fill="currentColor" />
-      </svg>
+        title={vendorName}
+        className="seneca-vendor-icon seneca-vendor-icon--mark"
+        style={{ width: size, height: size, '--vendor-mark': `url(${icon.src})` } as CSSProperties}
+      />
     );
   }
 

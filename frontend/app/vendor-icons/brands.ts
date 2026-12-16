@@ -1,0 +1,237 @@
+/**
+ * Brands we ship a mark for, one line each.
+ *
+ * - `slug`: the simple-icons name and the file under /images/vendor-icons/.
+ *   After changing the list run `node scripts/build-vendor-icons.mjs`.
+ * - `names`: anything may follow them ("Lidl sagt Danke 12345").
+ * - `alone`: names that are also a person's name or an everyday word. Only a
+ *   company form, a web ending or a number may follow: "Otto GmbH" is the shop,
+ *   "Otto Example" is a person. Payment services are here too, because the name
+ *   after theirs is who was paid. When in doubt a name belongs here.
+ */
+export type Brand = {
+  slug: string;
+  names?: readonly string[];
+  alone?: readonly string[];
+};
+
+export const BRANDS: readonly Brand[] = [
+  // Software and online services
+  { slug: '1password', names: ['1password'] },
+  { slug: 'airtable', names: ['airtable'] },
+  { slug: 'anthropic', names: ['anthropic'] },
+  {
+    slug: 'apple',
+    names: [
+      ...['apple com', 'apple music', 'apple tv', 'apple one', 'apple store', 'apple arcade'],
+      ...['apple services', 'apple distribution', 'apple icloud', 'icloud', 'itunes'],
+    ],
+    alone: ['apple'],
+  },
+  { slug: 'asana', alone: ['asana'] },
+  { slug: 'atlassian', names: ['atlassian'] },
+  { slug: 'backblaze', names: ['backblaze'] },
+  { slug: 'bitbucket', names: ['bitbucket'] },
+  { slug: 'bitwarden', names: ['bitwarden'] },
+  {
+    slug: 'claude',
+    names: ['claude ai', 'claude pro', 'claude max', 'claude team', 'claude code'],
+    alone: ['claude', 'claude subscription'],
+  },
+  { slug: 'cloudflare', names: ['cloudflare'] },
+  { slug: 'cursor', names: ['cursor ai', 'cursor pro', 'cursor usage'], alone: ['cursor'] },
+  { slug: 'deepl', names: ['deepl'] },
+  { slug: 'digitalocean', names: ['digitalocean', 'digital ocean'] },
+  { slug: 'discord', names: ['discord'] },
+  { slug: 'dropbox', names: ['dropbox'] },
+  { slug: 'duolingo', names: ['duolingo'] },
+  { slug: 'expressvpn', names: ['expressvpn'] },
+  { slug: 'figma', names: ['figma'] },
+  { slug: 'flydotio', names: ['fly io'] },
+  { slug: 'github', names: ['github'] },
+  { slug: 'gitlab', names: ['gitlab'] },
+  { slug: 'godaddy', names: ['godaddy'] },
+  { slug: 'google', names: ['google'] },
+  { slug: 'googlecloud', names: ['google cloud'] },
+  { slug: 'googledrive', names: ['google drive'] },
+  { slug: 'googleplay', names: ['google play'] },
+  { slug: 'grammarly', names: ['grammarly'] },
+  { slug: 'hetzner', names: ['hetzner'] },
+  { slug: 'hubspot', names: ['hubspot'] },
+  { slug: 'jetbrains', names: ['jetbrains'] },
+  { slug: 'jira', names: ['jira software', 'jira cloud', 'jira service'], alone: ['jira'] },
+  { slug: 'linear', names: ['linear app', 'linear orbit'], alone: ['linear'] },
+  { slug: 'mailchimp', names: ['mailchimp'] },
+  { slug: 'medium', names: ['medium com', 'medium membership'] },
+  { slug: 'miro', alone: ['miro'] },
+  { slug: 'mullvad', names: ['mullvad'] },
+  { slug: 'namecheap', names: ['namecheap'] },
+  { slug: 'netlify', names: ['netlify'] },
+  { slug: 'nordvpn', names: ['nordvpn'] },
+  {
+    slug: 'notion',
+    names: ['notion labs', 'notion so', 'notion plus', 'notion ai'],
+    alone: ['notion'],
+  },
+  { slug: 'obsidian', names: ['obsidian md', 'obsidian sync'], alone: ['obsidian'] },
+  { slug: 'ovh', names: ['ovh', 'ovhcloud'] },
+  { slug: 'perplexity', names: ['perplexity ai', 'perplexity pro'], alone: ['perplexity'] },
+  { slug: 'porkbun', names: ['porkbun'] },
+  {
+    slug: 'proton',
+    names: ['proton mail', 'protonmail', 'proton vpn', 'protonvpn', 'proton unlimited'],
+    alone: ['proton'],
+  },
+  { slug: 'railway', names: ['railway app', 'railway usage'] },
+  { slug: 'sentry', names: ['sentry io'], alone: ['sentry'] },
+  { slug: 'shopify', alone: ['shopify'] },
+  { slug: 'squarespace', names: ['squarespace'] },
+  { slug: 'supabase', names: ['supabase'] },
+  { slug: 'tailscale', names: ['tailscale'] },
+  { slug: 'telegram', names: ['telegram premium', 'telegram messenger'], alone: ['telegram'] },
+  { slug: 'todoist', names: ['todoist'] },
+  { slug: 'trello', names: ['trello'] },
+  { slug: 'vercel', names: ['vercel'] },
+  { slug: 'wix', names: ['wix com'], alone: ['wix'] },
+  { slug: 'wordpress', names: ['wordpress'] },
+  {
+    slug: 'zoom',
+    names: ['zoom us', 'zoom video', 'zoom pro', 'zoom workplace', 'zoom communications'],
+    alone: ['zoom'],
+  },
+
+  // Films, music, games, reading and support for authors
+  { slug: 'audible', alone: ['audible'] },
+  { slug: 'buymeacoffee', names: ['buy me a coffee', 'buymeacoffee'] },
+  { slug: 'epicgames', names: ['epic games'] },
+  { slug: 'facebook', names: ['facebook', 'facebk'] },
+  { slug: 'hbomax', names: ['hbo max', 'hbomax'] },
+  { slug: 'kofi', alone: ['ko fi'] },
+  { slug: 'netflix', names: ['netflix'] },
+  { slug: 'opencollective', names: ['open collective', 'opencollective'] },
+  { slug: 'paramountplus', names: ['paramount plus'] },
+  { slug: 'patreon', names: ['patreon'] },
+  { slug: 'playstation', names: ['playstation', 'sony playstation'] },
+  { slug: 'spotify', names: ['spotify'] },
+  {
+    slug: 'steam',
+    names: ['steam games', 'steamgames', 'steam purchase', 'steampowered'],
+    alone: ['steam'],
+  },
+  { slug: 'strava', names: ['strava'] },
+  { slug: 'substack', names: ['substack'] },
+  { slug: 'twitch', names: ['twitch'] },
+  { slug: 'wikipedia', names: ['wikipedia'] },
+  { slug: 'youtube', names: ['youtube', 'youtubepremium', 'google youtube'] },
+
+  // Groceries and shops
+  { slug: 'adidas', names: ['adidas'] },
+  { slug: 'aldinord', names: ['aldi nord'] },
+  { slug: 'aldisud', names: ['aldi', 'aldi sued', 'aldi sud'] },
+  { slug: 'aliexpress', names: ['aliexpress'] },
+  { slug: 'asda', names: ['asda'] },
+  { slug: 'auchan', names: ['auchan'] },
+  { slug: 'carrefour', names: ['carrefour'] },
+  { slug: 'dm', names: ['dm drogerie', 'dm drogeriemarkt', 'dm filiale', 'dm fil'], alone: ['dm'] },
+  { slug: 'ebay', names: ['ebay'] },
+  { slug: 'edeka', names: ['edeka'] },
+  { slug: 'etsy', names: ['etsy'] },
+  { slug: 'handm', names: ['h and m hennes'], alone: ['h and m'] },
+  { slug: 'ikea', names: ['ikea'] },
+  { slug: 'kaufland', names: ['kaufland'] },
+  { slug: 'lidl', names: ['lidl'] },
+  { slug: 'mediamarkt', names: ['mediamarkt', 'media markt'] },
+  { slug: 'nike', names: ['nike store', 'nike factory'], alone: ['nike'] },
+  { slug: 'otto', names: ['otto versand'], alone: ['otto'] },
+  { slug: 'penny', names: ['penny markt', 'penny sagt'], alone: ['penny'] },
+  { slug: 'puma', names: ['puma store', 'puma outlet'], alone: ['puma'] },
+  { slug: 'rewe', names: ['rewe'] },
+  {
+    slug: 'rossmann',
+    names: ['dirk rossmann', 'rossmann drogerie', 'rossmann filiale'],
+    alone: ['rossmann'],
+  },
+  { slug: 'shopee', names: ['shopee'] },
+  { slug: 'target', names: ['target store', 'target t'], alone: ['target'] },
+  { slug: 'tesco', names: ['tesco'] },
+  { slug: 'uniqlo', names: ['uniqlo'] },
+  { slug: 'zalando', names: ['zalando'] },
+  { slug: 'zara', names: ['zara home'], alone: ['zara'] },
+
+  // Food and delivery
+  { slug: 'burgerking', names: ['burger king', 'burgerking'] },
+  { slug: 'deliveroo', names: ['deliveroo'] },
+  { slug: 'doordash', names: ['doordash'] },
+  { slug: 'foodpanda', names: ['foodpanda'] },
+  { slug: 'glovo', names: ['glovo'] },
+  { slug: 'instacart', names: ['instacart'] },
+  { slug: 'justeat', names: ['justeat', 'just eat takeaway'], alone: ['just eat'] },
+  { slug: 'kfc', names: ['kfc'] },
+  { slug: 'mcdonalds', names: ['mcdonalds', 'mc donalds'] },
+  { slug: 'starbucks', names: ['starbucks'] },
+  { slug: 'tacobell', names: ['taco bell'] },
+  { slug: 'ubereats', names: ['uber eats', 'ubereats'] },
+
+  // Getting around and travel
+  { slug: 'airbnb', names: ['airbnb'] },
+  { slug: 'aral', names: ['aral tankstelle', 'aral station'], alone: ['aral'] },
+  { slug: 'bookingdotcom', names: ['booking com'] },
+  {
+    slug: 'deutschebahn',
+    names: ['deutsche bahn', 'db vertrieb', 'db fernverkehr', 'db bahn'],
+  },
+  { slug: 'easyjet', names: ['easyjet'] },
+  {
+    slug: 'emirates',
+    names: ['emirates airline', 'emirates airlines'],
+    alone: ['emirates'],
+  },
+  { slug: 'expedia', names: ['expedia'] },
+  {
+    slug: 'grab',
+    names: ['grab food', 'grabfood', 'grab taxi', 'grabtaxi', 'grab rides'],
+    alone: ['grab'],
+  },
+  { slug: 'lufthansa', names: ['lufthansa', 'deutsche lufthansa'] },
+  { slug: 'lyft', names: ['lyft'] },
+  { slug: 'ryanair', names: ['ryanair'] },
+  {
+    slug: 'shell',
+    names: ['shell oil', 'shell station', 'shell tankstelle', 'shell recharge'],
+    alone: ['shell', 'shell deutschland'],
+  },
+  { slug: 'sncf', names: ['sncf'] },
+  {
+    slug: 'uber',
+    names: ['uber trip', 'uber ride', 'uber rides', 'uber one', 'uber technologies'],
+    alone: ['uber'],
+  },
+  { slug: 'wizzair', names: ['wizz air', 'wizzair'] },
+
+  // Phone, internet and parcels
+  { slug: 'atandt', names: ['at and t'] },
+  {
+    slug: 'deutschetelekom',
+    names: ['deutsche telekom', 'telekom deutschland'],
+    alone: ['telekom'],
+  },
+  { slug: 'dhl', names: ['dhl'] },
+  { slug: 'dpd', names: ['dpd'] },
+  { slug: 'fedex', names: ['fedex'] },
+  { slug: 'o2', alone: ['o2', 'o2 telefonica'] },
+  {
+    slug: 'orange',
+    names: ['orange france', 'orange polska', 'orange espagne', 'orange mobile'],
+    alone: ['orange'],
+  },
+  { slug: 'ups', names: ['ups store'], alone: ['ups'] },
+  { slug: 'verizon', names: ['verizon'] },
+  { slug: 'vodafone', names: ['vodafone'] },
+
+  // Payment services
+  { slug: 'klarna', alone: ['klarna', 'klarna bank'] },
+  { slug: 'paypal', alone: ['paypal', 'paypal europe'] },
+  { slug: 'revolut', alone: ['revolut', 'revolut bank'] },
+  { slug: 'stripe', alone: ['stripe', 'stripe payments'] },
+  { slug: 'wise', alone: ['wise', 'wise payments', 'wise europe', 'transferwise'] },
+];

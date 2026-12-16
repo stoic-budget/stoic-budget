@@ -13,4 +13,17 @@ describe('VendorIcon', () => {
 
     expect(screen.getByRole('img', { name: vendorName }).textContent).toBe(initial);
   });
+
+  it('draws the mark we ship, before any website icon', () => {
+    render(<VendorIcon vendorName="LIDL SAGT DANKE 12345" vendorDomain="lidl.example" />);
+
+    const mark = screen.getByRole('img', { name: 'LIDL SAGT DANKE 12345' });
+    expect(mark.style.getPropertyValue('--vendor-mark')).toBe('url(/images/vendor-icons/lidl.svg)');
+  });
+
+  it('gives a person named like a brand their letter', () => {
+    render(<VendorIcon vendorName="Claude Martin" />);
+
+    expect(screen.getByRole('img', { name: 'Claude Martin' }).textContent).toBe('C');
+  });
 });
