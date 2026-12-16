@@ -167,8 +167,8 @@ export function useStatementsView({
   );
 
   const sortedDisplayStatements = useMemo(
-    () => sortStatements(displayStatements, dateSortDirection),
-    [displayStatements, dateSortDirection],
+    () => sortStatements(displayStatements, dateSortDirection, filterState.appliedFilters),
+    [displayStatements, dateSortDirection, filterState.appliedFilters],
   );
 
   const paginatedDisplayStatements = useMemo(

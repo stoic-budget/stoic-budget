@@ -1,3 +1,5 @@
+import { compareGroupValues, resolveGroupSortValue } from '../filters/statement-filter-internals';
+import type { StatementFilters } from '../filters/statement-filters';
 import { isReceiptDerivedStatement } from '../StatementsListView.utils';
 import { resolveStatementAddedTime, resolveStatementSortDate } from '../statement-dates';
 import type { StatementsStatement as Statement } from './statementsViewTypes';
@@ -58,19 +60,41 @@ export function buildDocumentStatements({
   );
 }
 
-export function sortStatements(statements: Statement[], direction: 'asc' | 'desc'): Statement[] {
+function compareByDate(l: Statement, r: Statement): number {
+  const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
+  if (diff !== 0) {
+    return diff;
+  }
+  // Added together (the accounts of one file): the later period counts as the newer one,
+  // so the order does not hang on the ids, which are random.
+  const period = resolveStatementSortDate(l) - resolveStatementSortDate(r);
+  return period !== 0 ? period : l.id.localeCompare(r.id);
+}
+
+/**
+ * The order on screen: by date in the direction the Date header shows and, with
+ * Group by on, by the grouped value first. Days follow the header's direction too;
+ * the other groups always go up, A to Z and from the smallest amount.
+ */
+export function sortStatements(
+  statements: Statement[],
+  direction: 'asc' | 'desc',
+  { groupBy, amountView }: Pick<StatementFilters, 'groupBy' | 'amountView'>,
+): Statement[] {
   const factor = direction === 'asc' ? 1 : -1;
-  return [...statements].sort((l, r) => {
-    const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
-    if (diff !== 0) {
-      return diff * factor;
-    }
-    // Added together (the accounts of one file): the later period counts as the newer one,
-    // so the order does not hang on the ids, which are random.
-    const period = resolveStatementSortDate(l) - resolveStatementSortDate(r);
-    if (period !== 0) {
-      return period * factor;
-    }
-    return l.id.localeCompare(r.id) * factor;
-  });
+  if (!groupBy) {
+    return [...statements].sort((l, r) => compareByDate(l, r) * factor);
+  }
+  const groupFactor = groupBy === 'date' ? factor : 1;
+  return statements
+    .map(statement => ({
+      statement,
+      group: resolveGroupSortValue(statement, groupBy, amountView),
+    }))
+    .sort(
+      (l, r) =>
+        compareGroupValues(l.group, r.group) * groupFactor ||
+        compareByDate(l.statement, r.statement) * factor,
+    )
+    .map(({ statement }) => statement);
 }

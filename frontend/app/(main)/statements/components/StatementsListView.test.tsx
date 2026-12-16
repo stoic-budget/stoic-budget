@@ -385,6 +385,7 @@ describe('StatementsListView', () => {
   };
 
   it('sorts statements by date when date header clicked', async () => {
+    storedFilters.overrides = { groupBy: null };
     apiMocks.mockApiGet.mockImplementation((url: string) => {
       if (url === '/categories') {
         return Promise.resolve({ data: [] });
