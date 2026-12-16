@@ -1,5 +1,5 @@
 import type { Subscription } from '../../entities/subscription.entity';
-import { settledDateOf } from './charge-calendar.util';
+import { settledDateOf, subscriptionStep } from './charge-calendar.util';
 
 /** A payment and the day (YYYY-MM-DD) it was made. */
 export interface DatedPayment {
@@ -18,9 +18,27 @@ export interface PaymentMatches {
 const POSTING_DAYS = 3;
 const DAY = 86_400_000;
 
+const daysApart = (a: DatedPayment, b: DatedPayment) =>
+  Math.abs(Date.parse(a.day) - Date.parse(b.day)) / DAY;
+
+/**
+ * Enough to let one of two matched payments go: a few days apart, and one
+ * amount unless the currencies differ. Settling the same scheduled charge is
+ * not, when a record a person typed in would be lost with it.
+ */
+export function surelySame(
+  a: DatedPayment & { amount: number; currency: string },
+  b: DatedPayment & { amount: number; currency: string },
+): boolean {
+  return (
+    daysApart(a, b) <= POSTING_DAYS &&
+    (a.currency !== b.currency || Number(a.amount) === Number(b.amount))
+  );
+}
+
 /**
  * Which hand-recorded payments are which bank payments: the two settle the same
- * scheduled charge, or lie a few days apart when the schedule's halfway point
+ * scheduled charge and are at most half a period apart, or lie a few days apart when the schedule's halfway point
  * falls between them. Amounts are not compared, since a dollar plan is charged
  * in shekels. A pair is made only when each is the other's single match;
  * anything else is unclear and left to the person.
@@ -34,10 +52,11 @@ export function matchHandPayments(
     nextChargeDate: subscription.nextChargeDate ?? subscription.lastChargeDate,
     frequency: subscription.frequency,
   };
+  const step = subscriptionStep(subscription.frequency);
+  const halfPeriod = (step.unit === 'day' ? step.count : step.count * 30) / 2;
   const settled = (payment: DatedPayment) => String(settledDateOf(schedule, payment.day));
   const same = (a: DatedPayment, b: DatedPayment) =>
-    settled(a) === settled(b) ||
-    Math.abs(Date.parse(a.day) - Date.parse(b.day)) <= POSTING_DAYS * DAY;
+    daysApart(a, b) <= POSTING_DAYS || (daysApart(a, b) <= halfPeriod && settled(a) === settled(b));
 
   const pairs = new Map<string, string>();
   const unclear = new Set<string>();

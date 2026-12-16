@@ -1,5 +1,5 @@
 import { SubscriptionFrequency } from '@/entities/subscription.entity';
-import { matchHandPayments } from '@/modules/subscriptions/subscription-merge-match';
+import { matchHandPayments, surelySame } from '@/modules/subscriptions/subscription-merge-match';
 
 const on = (...days: string[]) => days.map(day => ({ id: day, day }));
 /** Charged on the 18th of each month. */
@@ -26,6 +26,13 @@ describe('matchHandPayments', () => {
     const { pairs } = matchHandPayments(on('2026-11-04'), on('2026-11-02'), monthly);
 
     expect([...pairs]).toEqual([['2026-11-04', '2026-11-02']]);
+  });
+
+  it('never pairs payments more than half a period apart', () => {
+    // Both lie nearest the charge of 18 October, a whole month apart.
+    const { pairs, unclear } = matchHandPayments(on('2026-10-04'), on('2026-11-01'), monthly);
+
+    expect(pairs.size + unclear.size).toBe(0);
   });
 
   it('is unclear with two payments by hand for one bank row', () => {
@@ -57,5 +64,23 @@ describe('matchHandPayments', () => {
     expect(matchHandPayments(on('2026-11-25'), on('2026-11-18'), lastKnown).pairs.size).toBe(1);
     expect(matchHandPayments(on('2026-11-25'), on('2026-11-18'), noNext).pairs.size).toBe(0);
     expect(matchHandPayments(on('2026-11-20'), on('2026-11-18'), noNext).pairs.size).toBe(1);
+  });
+});
+
+describe('surelySame', () => {
+  const payment = (day: string, amount: number, currency = 'USD') => ({
+    id: day,
+    day,
+    amount,
+    currency,
+  });
+
+  it.each([
+    ['days apart at one amount', payment('2026-11-18', 20), payment('2026-11-20', 20), true],
+    ['in two currencies', payment('2026-11-18', 20), payment('2026-11-20', 74, 'ILS'), true],
+    ['at another amount', payment('2026-11-18', 20), payment('2026-11-18', 8), false],
+    ['a week apart', payment('2026-11-18', 20), payment('2026-11-25', 20), false],
+  ])('%s', (_, a, b, same) => {
+    expect(surelySame(a, b)).toBe(same);
   });
 });

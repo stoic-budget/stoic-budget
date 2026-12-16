@@ -16,7 +16,7 @@ import { settledDateOf } from './charge-calendar.util';
 import { toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { forgetPayeeRule, rejectedRows } from './subscription-links';
-import { matchHandPayments } from './subscription-merge-match';
+import { matchHandPayments, surelySame } from './subscription-merge-match';
 import {
   chargeDates,
   chargeMeta,
@@ -26,9 +26,24 @@ import {
   subscriptionSnapshot,
 } from './subscriptions.service';
 
-const dayOfCharge = (charge: SubscriptionCharge) => ({
+/** A payment being merged: one already recorded, a row, or (once linked) both. */
+interface Payment {
+  id: string;
+  day: string;
+  amount: number;
+  currency: string;
+  charge?: SubscriptionCharge;
+  row?: Transaction;
+  byHand: boolean;
+}
+
+const recordedPayment = (charge: SubscriptionCharge, byHand: boolean): Payment => ({
   id: charge.id,
   day: toDay(charge.chargeDate) ?? '',
+  amount: charge.amount,
+  currency: charge.currency,
+  charge,
+  byHand,
 });
 
 /**
@@ -55,7 +70,7 @@ export class SubscriptionMergeService {
       const removed = subscriptionSnapshot(source);
       const before = chargeDates(target);
       const { rows, payeeRows } = await this.mergeableRows(manager, source, target);
-      const { landed, leftOut } = await this.movePayments(manager, source, target, rows);
+      const { landed, dropped, toCheck } = await this.movePayments(manager, source, target, rows);
 
       // Also for the rows left out and those the target already had: the payee is the same.
       for (const row of payeeRows) await learnPayeeRule(manager, target, row);
@@ -74,10 +89,10 @@ export class SubscriptionMergeService {
         source,
         payeeRows.map(row => row.vendorNormalized ?? row.counterpartyName),
       );
-      return { removed, target, before, landed, leftOut };
+      return { removed, target, before, landed, dropped, toCheck };
     });
 
-    const { removed, target, before, landed, leftOut } = done;
+    const { removed, target, before, landed, dropped, toCheck } = done;
     const common = {
       workspaceId,
       actorType: ActorType.USER,
@@ -95,7 +110,8 @@ export class SubscriptionMergeService {
         change: 'merged',
         merged: { id: sourceId, name: removed.vendorName },
         charges: landed.map(chargeMeta),
-        leftOut,
+        dropped: dropped.map(chargeMeta),
+        toCheck,
       },
     });
     await this.subscriptions.audit({
@@ -110,7 +126,7 @@ export class SubscriptionMergeService {
         mergedInto: { id: targetId, name: target.vendorName },
       },
     });
-    return { leftOut };
+    return { toCheck };
   }
 
   /** Both locked, always in the same order, so two merges crossing each other cannot deadlock. */
@@ -174,16 +190,17 @@ export class SubscriptionMergeService {
 
   /**
    * The source's payments on the target, each once. A payment typed in or read
-   * from a receipt is linked to its bank row; one there on both sides stays the
-   * target's. A row that could be several payments is left out, since adding it
-   * could count one payment twice, and the person links it from the card.
+   * from a receipt is linked to its bank row; one surely there on both sides
+   * stays the target's. `toCheck` counts what a person has to look at: a row
+   * that could be a payment already there is left out, to be linked from the
+   * card, and one they typed in is kept, since nothing else remembers it.
    */
   private async movePayments(
     manager: EntityManager,
     source: Subscription,
     target: Subscription,
     rows: Transaction[],
-  ): Promise<{ landed: SubscriptionCharge[]; leftOut: number }> {
+  ): Promise<{ landed: SubscriptionCharge[]; dropped: SubscriptionCharge[]; toCheck: number }> {
     const { workspaceId } = target;
     const charges = manager.getRepository(SubscriptionCharge);
     const onTarget = await charges.find({ where: { workspaceId, subscriptionId: target.id } });
@@ -194,42 +211,33 @@ export class SubscriptionMergeService {
       ...onTarget.map(charge => charge.transactionId),
       ...rows.map(row => row.id),
     ]);
-    const kept = onTarget.map(charge => ({
-      ...dayOfCharge(charge),
-      charge,
-      row: undefined as Transaction | undefined,
-      byHand: !charge.transactionId || entries.has(charge.transactionId),
-    }));
-    const arriving = rows.map(row => ({
-      id: row.id,
-      day: paymentOf(row).chargeDate,
-      charge: undefined as SubscriptionCharge | undefined,
-      row: row as Transaction | undefined,
-      byHand: entries.has(row.id),
-    }));
-    const landing = new Set<(typeof kept)[number] | (typeof arriving)[number]>();
-    let leftOut = 0;
+    const kept = onTarget.map(charge =>
+      recordedPayment(charge, !charge.transactionId || entries.has(charge.transactionId)),
+    );
+    const arriving = rows.map((row): Payment => {
+      const { chargeDate: day, amount, currency } = paymentOf(row);
+      return { id: row.id, day, amount, currency, row, byHand: entries.has(row.id) };
+    });
+    const landing = new Set<Payment>();
+    const dropped: SubscriptionCharge[] = [];
+    let toCheck = 0;
 
     // Typed in or from a receipt: the target may have the same payment in any form.
     const entered = [
-      ...typedIn.map(charge => ({
-        ...dayOfCharge(charge),
-        charge,
-        row: undefined as Transaction | undefined,
-        byHand: true,
-      })),
+      ...typedIn.map(charge => recordedPayment(charge, true)),
       ...arriving.filter(payment => payment.byHand),
     ];
     const known = matchHandPayments(entered, kept, target);
     for (const payment of entered) {
       const same = kept.find(own => own.id === known.pairs.get(payment.id));
-      if (same && payment.row && !same.charge.transactionId) {
+      if (same && payment.row && !same.charge?.transactionId) {
         same.row = payment.row;
         landing.add(same);
-      } else if (payment.row && known.unclear.has(payment.id)) {
-        leftOut += 1;
-      } else if (!same) {
-        landing.add(payment);
+      } else if (same && surelySame(payment, same)) {
+        if (payment.charge) dropped.push(payment.charge);
+      } else {
+        if (same || known.unclear.has(payment.id)) toCheck += 1;
+        if (payment.charge || !(same || known.unclear.has(payment.id))) landing.add(payment);
       }
     }
 
@@ -247,7 +255,7 @@ export class SubscriptionMergeService {
         same.row = payment.row;
         landing.add(same);
       } else if (settled.unclear.has(payment.id)) {
-        leftOut += 1;
+        toCheck += 1;
       } else {
         landing.add(payment);
       }
@@ -266,6 +274,11 @@ export class SubscriptionMergeService {
 
     // Dates are worked out on the schedule as it was, not as each payment moves it.
     const schedule = { nextChargeDate: target.nextChargeDate, frequency: target.frequency };
+    if (!target.nextChargeDate) {
+      // The bank's latest day sets the schedule, not the day of an old receipt.
+      const latest = bank.filter(payment => landing.has(payment)).at(-1);
+      if (latest) this.subscriptions.advancePastCharge(target, latest.day);
+    }
     const landed: SubscriptionCharge[] = [];
     for (const { charge, row, day } of landing) {
       const paid = row ? paymentOf(row) : { chargeDate: day };
@@ -286,7 +299,7 @@ export class SubscriptionMergeService {
       if (replaced) await forgetPayeeRule(manager, target, replaced);
       this.subscriptions.advancePastCharge(target, paid.chargeDate);
     }
-    return { landed, leftOut };
+    return { landed, dropped, toCheck };
   }
 }
 

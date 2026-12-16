@@ -58,7 +58,7 @@ describe('MergeDetectedSubscription', () => {
   });
 
   it('merges in one request, closes, then refreshes every figure', async () => {
-    api.post.mockResolvedValue(apiResponse({ leftOut: 0 }));
+    api.post.mockResolvedValue(apiResponse({ toCheck: 0 }));
     const { client, onMerged } = await openPicker();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
 
@@ -72,15 +72,15 @@ describe('MergeDetectedSubscription', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['subscriptions', 'ws-1'] });
   });
 
-  it('says how many payments are left to link by hand', async () => {
-    api.post.mockResolvedValue(apiResponse({ leftOut: 2 }));
+  it('says how many payments are left to check', async () => {
+    api.post.mockResolvedValue(apiResponse({ toCheck: 2 }));
     await openPicker();
 
     fireEvent.click(screen.getByText('Cloud plan'));
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Added to Cloud plan. Payments to link by hand: 2.',
+        'Added to Cloud plan. Payments to check: 2.',
       ),
     );
   });

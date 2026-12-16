@@ -96,9 +96,9 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
     return res.body as { id: string; vendorName: string };
   }
 
-  const recordByHand = async (id: string, chargeDate: string) => {
+  const recordByHand = async (id: string, chargeDate: string, amount?: number) => {
     const res = await as(owner, request(server()).post(`/subscriptions/${id}/charges`))
-      .send({ chargeDate })
+      .send({ chargeDate, amount })
       .expect(201);
     return res.body.id as string;
   };
@@ -176,7 +176,7 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
 
     const res = await merge(source.id, target.id).expect(200);
 
-    expect(res.body).toEqual({ leftOut: 0 });
+    expect(res.body).toEqual({ toCheck: 0 });
     const after = await details(target.id);
     const changing = ['lastChargeDate', 'updatedAt'];
     for (const key of Object.keys(before).filter(name => !changing.includes(name))) {
@@ -266,7 +266,7 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
 
     const res = await merge(source.id, target.id).expect(200);
 
-    expect(res.body).toEqual({ leftOut: 1 });
+    expect(res.body).toEqual({ toCheck: 1 });
     const charges = await chargesOf(target.id);
     expect(charges).toHaveLength(5);
     expect(charges.filter(charge => !charge.transactionId).map(charge => charge.id)).toEqual([
@@ -330,7 +330,7 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
 
     const res = await merge(source.id, target.id).expect(200);
 
-    expect(res.body).toEqual({ leftOut: 0 });
+    expect(res.body).toEqual({ toCheck: 0 });
     expect((await chargesOf(target.id)).map(charge => charge.transactionId)).toEqual([rows[3].id]);
     expect((await chargesOf(third.id)).map(charge => charge.transactionId)).toEqual([rows[0].id]);
   });
@@ -365,10 +365,13 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
 
     const res = await merge(source.id, target.id).expect(200);
 
-    expect(res.body).toEqual({ leftOut: 0 });
+    expect(res.body).toEqual({ toCheck: 0 });
     const charges = await chargesOf(target.id);
     expect(charges.map(charge => charge.transactionId)).toEqual(rows.map(row => row.id));
     expect(charges[3]).toMatchObject({ id: recorded.body.id, amount: '74.00', currency: 'ILS' });
+    // The receipt's own payee no longer has a payment here.
+    const { autoLinkPayees } = await details(target.id);
+    expect(autoLinkPayees.map((rule: { payeeId: string }) => rule.payeeId)).not.toContain(shop.id);
   });
 
   it('does not add the detected one’s receipt when the bank row is already the payment', async () => {
@@ -392,13 +395,79 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
     const { source } = await detected();
     const target = await kept();
     const onTarget = await recordByHand(target.id, on(-6, 8));
-    await recordByHand(source.id, on(-6, 10));
+    const onSource = await recordByHand(source.id, on(-6, 10));
     const other = await recordByHand(source.id, on(-7, 10));
 
-    await merge(source.id, target.id).expect(200);
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ toCheck: 0 });
 
     const byHand = (await chargesOf(target.id)).filter(charge => !charge.transactionId);
     expect(byHand.map(charge => charge.id)).toEqual([other, onTarget]);
+    const events = await dataSource.getRepository(AuditEvent).findBy({ entityId: target.id });
+    const merged = events.find(event => event.meta?.change === 'merged');
+    expect(merged?.meta).toMatchObject({ dropped: [{ id: onSource }] });
+  });
+
+  it('never drops a payment typed in on the detected one that may be another payment', async () => {
+    const { source } = await detected({ currency: 'USD', amount: 20 });
+    const target = await kept();
+    // Far apart in one period, days apart at another price, and two to choose from.
+    for (const day of [on(-6, 5), on(-7, 10), on(-8, 9), on(-8, 11)]) {
+      await recordByHand(target.id, day);
+    }
+    const typed = [
+      await recordByHand(source.id, on(-8, 10)),
+      await recordByHand(source.id, on(-7, 11), 8),
+      await recordByHand(source.id, on(-6, 14)),
+    ];
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ toCheck: 3 });
+    const ids = (await chargesOf(target.id)).map(charge => charge.id);
+    expect(ids).toHaveLength(11);
+    expect(ids).toEqual(expect.arrayContaining(typed));
+  });
+
+  it('links the detected one’s receipt to the payment typed in, and leaves out one that could be two', async () => {
+    const { source } = await detected();
+    const target = await kept();
+    const shop = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId: owner.workspaceId, name: `Receipt shop ${vendors}` });
+    const single = await receiptRow(shop, on(-6, 10), 20);
+    const either = await receiptRow(shop, on(-7, 10), 20);
+    await linkRow(source.id, single.id);
+    await linkRow(source.id, either.id);
+    const typed = await recordByHand(target.id, on(-6, 8));
+    await recordByHand(target.id, on(-7, 9));
+    await recordByHand(target.id, on(-7, 11));
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ toCheck: 1 });
+    const charges = await chargesOf(target.id);
+    expect(charges).toHaveLength(7);
+    expect(charges.find(charge => charge.id === typed)?.transactionId).toBe(single.id);
+    expect(charges.map(charge => charge.transactionId)).not.toContain(either.id);
+  });
+
+  it('takes the next charge from the bank’s day when the kept one has none', async () => {
+    const { source } = await detected();
+    const target = await kept({ nextChargeDate: undefined });
+    await recordByHand(source.id, on(-7, 3));
+    await dataSource
+      .getRepository(Subscription)
+      .update(target.id, { nextChargeDate: null, lastChargeDate: null, billingDay: null });
+
+    await merge(source.id, target.id).expect(200);
+
+    const { subscription } = await details(target.id);
+    expect(subscription).toMatchObject({
+      lastChargeDate: on(-1, 10),
+      nextChargeDate: on(0, 10),
+    });
   });
 
   it('remembers every vendor when several merges run at once', async () => {

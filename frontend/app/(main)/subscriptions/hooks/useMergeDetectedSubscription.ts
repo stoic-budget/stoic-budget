@@ -39,11 +39,11 @@ export function useMergeDetectedSubscription(
       const response = await apiClient.post(url, body);
       return checkContract('SubscriptionMergeResult', response.data, url);
     },
-    onSuccess: ({ leftOut }, { target, onMerged }) => {
+    onSuccess: ({ toCheck }, { target, onMerged }) => {
       const merged = text.merged.value.replace('{{vendor}}', target.vendorName);
       toast.success(
-        leftOut > 0
-          ? `${merged} ${text.leftOut.value.replace('{{count}}', String(leftOut))}`
+        toCheck > 0
+          ? `${merged} ${text.toCheck.value.replace('{{count}}', String(toCheck))}`
           : merged,
       );
       onMerged();
