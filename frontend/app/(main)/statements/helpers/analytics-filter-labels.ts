@@ -13,11 +13,6 @@ export function buildAnalyticsFilterLabels(tx: TxFn): Record<string, string> {
     any: tx(['filters', 'any']),
     yes: tx(['filters', 'yes']),
     no: tx(['filters', 'no']),
-    typeExpense: tx(['filters', 'typeExpense']),
-    typeReport: tx(['filters', 'typeReport']),
-    typeChat: tx(['filters', 'typeChat']),
-    typeTrip: tx(['filters', 'typeTrip']),
-    typeTask: tx(['filters', 'typeTask']),
     typeImage: tx(['filters', 'typeImage']),
     statusUnreported: tx(['filters', 'statusUnreported']),
     statusDraft: tx(['filters', 'statusDraft']),
@@ -74,11 +69,6 @@ export function buildAnalyticsFilterOptions(
   labels: AnalyticsFilterOptionLabels,
 ): BuildAnalyticsFilterOptionsResult {
   const typeOptions = [
-    { value: 'expense', label: labels.typeExpense },
-    { value: 'expense_report', label: labels.typeReport },
-    { value: 'chat', label: labels.typeChat },
-    { value: 'trip', label: labels.typeTrip },
-    { value: 'task', label: labels.typeTask },
     { value: 'pdf', label: 'PDF' },
     { value: 'xlsx', label: 'Excel' },
     { value: 'csv', label: 'CSV' },

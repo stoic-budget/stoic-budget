@@ -2,14 +2,53 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
   BooleanInput,
+  DateOnlyInput,
   IsoDateString,
   isAtMostThreeDecimals,
   NumericInput,
   optionalNullable,
+  PageInput,
   StringListInput,
 } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { CaptureLocationFieldsInput } from './receipts';
+
+const AtLeastZero = NumericInput.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** `GET /statements`. */
+export const StatementsQuery = Schema.Struct({
+  page: Schema.optional(PageInput),
+  limit: Schema.optional(PageInput),
+  search: Schema.optional(Schema.String),
+  type: Schema.optional(Schema.String),
+  statuses: Schema.optional(StringListInput),
+  from: Schema.optional(StringListInput),
+  to: Schema.optional(StringListInput),
+  keywords: Schema.optional(Schema.String),
+  amountMin: Schema.optional(AtLeastZero),
+  amountMax: Schema.optional(AtLeastZero),
+  approved: Schema.optional(BooleanInput),
+  billable: Schema.optional(BooleanInput),
+  groupBy: Schema.optional(Schema.Literals(['date', 'status', 'type', 'bank', 'user', 'amount'])),
+  has: Schema.optional(StringListInput),
+  currencies: Schema.optional(StringListInput),
+  exported: Schema.optional(BooleanInput),
+  paid: Schema.optional(BooleanInput),
+  /** `true`: only manual expenses with a file whose payment belongs to a subscription. */
+  subscription: Schema.optional(BooleanInput),
+  datePreset: Schema.optional(Schema.Literals(['thisMonth', 'lastMonth', 'yearToDate'])),
+  dateMode: Schema.optional(Schema.Literals(['on', 'after', 'before'])),
+  dateFrom: Schema.optional(IsoDateString),
+  dateTo: Schema.optional(IsoDateString),
+  /** A category with its subcategories, or `uncategorized`. */
+  categoryId: Schema.optional(Schema.String),
+  /** A merchant as the analytics charts key it (vendor or counterparty, lower-cased). */
+  merchant: Schema.optional(Schema.String),
+  /** With `categoryId` or `merchant`: only their transactions dated in this window count. */
+  transactionsFrom: Schema.optional(DateOnlyInput),
+  transactionsTo: Schema.optional(DateOnlyInput),
+});
+export type StatementsQuery = Wire<typeof StatementsQuery>;
 
 export const UploadStatementBody = Schema.Struct({
   walletId: optionalNullable(Schema.String.check(Schema.isUUID())),
@@ -48,6 +87,20 @@ export const UpdateStatementStageBody = Schema.Struct({
   stage: Schema.Literals(['submit', 'approve', 'pay']),
 });
 export type UpdateStatementStageBody = Wire<typeof UpdateStatementStageBody>;
+
+const DocumentIds = Schema.Array(Schema.String.check(Schema.isUUID())).check(
+  Schema.isMaxLength(10_000),
+);
+
+/**
+ * `POST /statements/export-zip`: the files of these documents as one ZIP. The
+ * `X-Missing-Files` header counts the ones that could not be put in it.
+ */
+export const ExportDocumentsBody = Schema.Struct({
+  statementIds: DocumentIds,
+  receiptIds: DocumentIds,
+});
+export type ExportDocumentsBody = Wire<typeof ExportDocumentsBody>;
 
 export const UpdateStatementBody = Schema.Struct({
   balanceStart: optionalNullable(NumericInput),

@@ -4,6 +4,7 @@ import { FileStorageService } from '../../common/services/file-storage.service';
 import { IdempotencyService } from '../../common/services/idempotency.service';
 import { Category, TaxRate, User, Wallet, WorkspaceMember } from '../../entities';
 import { IdempotencyKey } from '../../entities/idempotency-key.entity';
+import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditModule } from '../audit/audit.module';
@@ -12,6 +13,8 @@ import { ParsingModule } from '../parsing/parsing.module';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { TaxModule } from '../tax/tax.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
+import { DocumentArchiveController } from './document-archive.controller';
+import { DocumentArchiveService } from './document-archive.service';
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
 import { ReceiptStatementService } from './services/receipt-statement.service';
@@ -35,6 +38,7 @@ import { StatementsService } from './statements.service';
   imports: [
     TypeOrmModule.forFeature([
       Statement,
+      Receipt,
       Transaction,
       User,
       WorkspaceMember,
@@ -52,6 +56,7 @@ import { StatementsService } from './statements.service';
   ],
   controllers: [
     StatementUploadsController,
+    DocumentArchiveController,
     StatementsController,
     StatementTeachController,
     StatementRowsController,
@@ -62,6 +67,7 @@ import { StatementsService } from './statements.service';
     StatementsService,
     StatementRowsService,
     StatementFilesService,
+    DocumentArchiveService,
     StatementTrashService,
     ManualExpenseService,
     SmsTransactionService,

@@ -198,6 +198,7 @@ describe('StatementsListView utils', () => {
       'keywords',
       'limit',
       'status',
+      'subscription',
       'type',
     ]);
   });
@@ -234,6 +235,7 @@ describe('StatementsListView utils', () => {
       'limit',
       'paid',
       'statuses',
+      'subscription',
       'type',
     ]);
     expect(result.nextAppliedFilters).toEqual({

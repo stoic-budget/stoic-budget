@@ -13,6 +13,7 @@ import { getScreenTitle, ScreenContent } from './FilterScreenContent';
 import { FilterSection } from './FilterSection';
 import { buildFilterRows, RootFilterRows } from './filter-root-rows';
 import type { FiltersDrawerProps } from './filters-drawer.types';
+import { SubscriptionFilterSwitch } from './SubscriptionFilterSwitch';
 
 export function FiltersDrawer({
   open,
@@ -172,6 +173,12 @@ export function FiltersDrawer({
                 isScreenVisible={isScreenVisible}
                 onSelect={onSelect}
               />
+              {isScreenVisible('subscription') ? (
+                <SubscriptionFilterSwitch
+                  checked={filters.subscription}
+                  onChange={subscription => onUpdateFilters({ subscription })}
+                />
+              ) : null}
             </FilterSection>
             <FilterSection title={labels.expenses}>
               <RootFilterRows

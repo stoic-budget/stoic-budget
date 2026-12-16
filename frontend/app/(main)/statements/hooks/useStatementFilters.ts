@@ -5,6 +5,7 @@ import { monthDeepLinkFilters } from '@/app/(main)/statements/components/filters
 import {
   DEFAULT_STATEMENT_FILTERS,
   resetSingleStatementFilter,
+  restoreStatementFilters,
   type StatementFilters,
 } from '@/app/(main)/statements/components/filters/statement-filters';
 import { usePayPeriods } from '@/app/hooks/usePayPeriods';
@@ -18,8 +19,7 @@ const loadFilters = (storageKey: string): StatementFilters => {
     return DEFAULT_STATEMENT_FILTERS;
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<StatementFilters>;
-    return { ...DEFAULT_STATEMENT_FILTERS, ...parsed };
+    return restoreStatementFilters(JSON.parse(raw) as Partial<StatementFilters>);
   } catch {
     return DEFAULT_STATEMENT_FILTERS;
   }

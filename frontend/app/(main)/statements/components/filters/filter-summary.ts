@@ -111,6 +111,7 @@ export type StatementExtrasContext = {
     billable: string;
     exported: string;
     paid: string;
+    subscription: string;
     yes: string;
     no: string;
   };
@@ -159,6 +160,9 @@ export function statementFilterExtras(
     [labels.limit, filters.limit ? formatNumber(filters.limit) : null],
   ];
   const extras = rows.flatMap(([label, value]) => (value === null ? [] : [`${label}: ${value}`]));
+  if (filters.subscription) {
+    extras.push(labels.subscription);
+  }
   return context.routeFilterLabel ? [context.routeFilterLabel, ...extras] : extras;
 }
 

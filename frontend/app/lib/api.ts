@@ -267,6 +267,7 @@ export const receiptDocumentsApi = {
     includeLinkedScans?: boolean;
     hasAmount?: boolean;
     categoryId?: string;
+    subscription?: boolean;
   }): Promise<AxiosResponse> => apiClient.get('/receipts/documents', { params }),
 };
 

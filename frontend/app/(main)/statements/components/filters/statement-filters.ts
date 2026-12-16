@@ -27,6 +27,8 @@ export type StatementFilters = {
   currencies: string[];
   exported: boolean | null;
   paid: boolean | null;
+  /** Only documents whose payment belongs to a subscription; the server picks them. */
+  subscription: boolean;
 };
 
 export type StatementFilterUser = {
@@ -100,6 +102,7 @@ export const DEFAULT_STATEMENT_FILTERS: StatementFilters = {
   currencies: [],
   exported: null,
   paid: null,
+  subscription: false,
 };
 
 const cloneFilterValue = <K extends keyof StatementFilters>(
@@ -122,6 +125,16 @@ export const resetSingleStatementFilter = <K extends keyof StatementFilters>(
   [key]: cloneFilterValue(DEFAULT_STATEMENT_FILTERS[key]),
 });
 
+/** What a document's Type can be; a saved filter may still hold one that is gone. */
+const DOCUMENT_TYPES = ['receipt', 'pdf', 'xlsx', 'csv', 'image'];
+
+/** Filters saved in the browser, with a type no longer on offer read as Any. */
+export const restoreStatementFilters = (saved: Partial<StatementFilters>): StatementFilters => ({
+  ...DEFAULT_STATEMENT_FILTERS,
+  ...saved,
+  type: saved.type && DOCUMENT_TYPES.includes(saved.type) ? saved.type : null,
+});
+
 export const STATEMENT_FILTERS_STORAGE_KEY = 'seneca-statement-filters';
 
 export const loadStatementFilters = (): StatementFilters => {
@@ -133,8 +146,7 @@ export const loadStatementFilters = (): StatementFilters => {
     return DEFAULT_STATEMENT_FILTERS;
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<StatementFilters>;
-    return { ...DEFAULT_STATEMENT_FILTERS, ...parsed };
+    return restoreStatementFilters(JSON.parse(raw) as Partial<StatementFilters>);
   } catch {
     return DEFAULT_STATEMENT_FILTERS;
   }

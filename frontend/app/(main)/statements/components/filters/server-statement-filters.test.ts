@@ -7,6 +7,13 @@ import {
 import { DEFAULT_STATEMENT_FILTERS } from './statement-filters';
 
 describe('server statement filters', () => {
+  it('asks for subscription documents only while the switch is on', () => {
+    expect(serializeStatementFiltersToQuery(DEFAULT_STATEMENT_FILTERS)).toEqual({});
+    expect(
+      serializeStatementFiltersToQuery({ ...DEFAULT_STATEMENT_FILTERS, subscription: true }),
+    ).toEqual({ subscription: true });
+  });
+
   it('serializes statement filters into backend query params', () => {
     const params = serializeStatementFiltersToQuery({
       ...DEFAULT_STATEMENT_FILTERS,
@@ -82,6 +89,7 @@ describe('server statement filters', () => {
       'keywords',
       'limit',
       'status',
+      'subscription',
       'type',
     ]);
   });

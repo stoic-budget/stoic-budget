@@ -3,6 +3,7 @@ import type { StatementsQuery } from '../../contracts';
 import { BankName, type Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
+import { SUBSCRIPTION_EXPENSE_SQL } from '../subscriptions/subscription-documents.sql';
 import { statementIsMixedSql } from './helpers/mixed-totals';
 import { getDatePresetRange } from './statement-date-presets.util';
 import { buildStatementSearchClause } from './statement-search.util';
@@ -252,6 +253,10 @@ export function applyStatementFilters(
     qb.andWhere(
       filters.paid ? 'statement.statementDateTo IS NOT NULL' : 'statement.statementDateTo IS NULL',
     );
+  }
+
+  if (filters.subscription) {
+    qb.andWhere(SUBSCRIPTION_EXPENSE_SQL);
   }
 
   applyHasFilter(qb, filters.has);

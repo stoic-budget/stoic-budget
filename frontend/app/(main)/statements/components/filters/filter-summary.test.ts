@@ -55,6 +55,7 @@ const CONTEXT: StatementExtrasContext = {
     billable: 'Billable',
     exported: 'Exported',
     paid: 'Paid',
+    subscription: 'Subscription receipts only',
     yes: 'Yes',
     no: 'No',
   },
@@ -114,6 +115,13 @@ describe('summarizeFilters', () => {
 });
 
 describe('statementFilterExtras', () => {
+  it('names the subscription filter only while it is on', () => {
+    expect(statementFilterExtras(DEFAULT_STATEMENT_FILTERS, CONTEXT)).toEqual([]);
+    expect(
+      statementFilterExtras({ ...DEFAULT_STATEMENT_FILTERS, subscription: true }, CONTEXT),
+    ).toEqual(['Subscription receipts only']);
+  });
+
   it('has nothing to say about the default filters', () => {
     expect(statementFilterExtras(DEFAULT_STATEMENT_FILTERS, CONTEXT)).toEqual([]);
   });

@@ -34,7 +34,8 @@ export function corsOptionsFor(allowedOrigins: string[]): CorsOptionsDelegate<Re
     credentials: true,
     // content-disposition: file downloads read the server's file name from it;
     // hidden from cross-origin JS, every export fell back to a generic name.
-    exposedHeaders: ['x-request-id', 'x-trace-id', 'content-disposition'],
+    // x-missing-files: how many files a documents ZIP had to leave out.
+    exposedHeaders: ['x-request-id', 'x-trace-id', 'content-disposition', 'x-missing-files'],
   };
   return (request, callback) => {
     const method = PUBLIC_OAUTH_ROUTES.get(request.path);

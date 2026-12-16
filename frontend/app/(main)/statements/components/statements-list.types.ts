@@ -19,11 +19,6 @@ export type FilterOptionLabels = {
   any: string;
   yes: string;
   no: string;
-  typeExpense: string;
-  typeReport: string;
-  typeChat: string;
-  typeTrip: string;
-  typeTask: string;
   typeImage: string;
   statusUploaded: string;
   statusProcessing: string;

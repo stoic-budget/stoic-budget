@@ -7,11 +7,6 @@ export const buildTypeOptions = (
   labels: Record<string, string>,
 ): Array<{ value: string; label: string }> => [
   { value: 'receipt', label: labels.columnReceipt },
-  { value: 'expense', label: labels.typeExpense },
-  { value: 'expense_report', label: labels.typeReport },
-  { value: 'chat', label: labels.typeChat },
-  { value: 'trip', label: labels.typeTrip },
-  { value: 'task', label: labels.typeTask },
   { value: 'pdf', label: 'PDF' },
   { value: 'xlsx', label: 'Excel' },
   { value: 'csv', label: 'CSV' },
@@ -183,6 +178,9 @@ export const computeActiveFilterCount = (appliedFilters: StatementFilters): numb
     count += 1;
   }
   if (appliedFilters.limit !== null) {
+    count += 1;
+  }
+  if (appliedFilters.subscription) {
     count += 1;
   }
   return count;

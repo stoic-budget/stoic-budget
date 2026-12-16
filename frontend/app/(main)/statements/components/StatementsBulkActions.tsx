@@ -7,6 +7,7 @@ import { ShortcutHint } from '@/app/components/command-palette/ShortcutHint';
 import { ChevronDown, Copy, Download, GitMerge, Trash2, X } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
+import { DOWNLOAD_ALL_ACTION } from './hooks/useSelectionActions';
 
 interface Props {
   selectedCount: number;
@@ -207,6 +208,7 @@ export function StatementsBulkActions({
 }: Props): React.JSX.Element {
   const listText = useIntlayer('statementsListUi');
   const selectedLabel = listText.selectedCount.value.replace('{count}', String(selectedCount));
+  const downloadAll = selectionActions.find(action => action.id === DOWNLOAD_ALL_ACTION);
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   return (
@@ -245,6 +247,16 @@ export function StatementsBulkActions({
             <Download size={14} />
             {listText.export}
           </button>
+          {downloadAll ? (
+            <button
+              type="button"
+              onClick={downloadAll.run}
+              className="seneca-stmt-list-view__mobile-action-btn seneca-stmt-list-view__mobile-action-btn--secondary"
+            >
+              <Download size={14} />
+              {downloadAll.label}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onDelete}

@@ -80,6 +80,7 @@ const ALWAYS_AVAILABLE_FILTER_KEYS: Array<keyof StatementFilters> = [
   'limit',
   'paid',
   'exported',
+  'subscription',
 ];
 
 const sortColumns = (columns: StatementColumn[]) => [...columns].sort((a, b) => a.order - b.order);
