@@ -453,10 +453,30 @@ describe('Merging a detected subscription into a kept one (e2e)', () => {
     expect(charges.map(charge => charge.transactionId)).not.toContain(either.id);
   });
 
-  it('takes the next charge from the bank’s day when the kept one has none', async () => {
+  it('never writes a bank row over a payment typed in at another price days away', async () => {
+    const { source, rows } = await detected({ currency: 'USD', amount: 20 });
+    const target = await kept();
+    const typed = await recordByHand(target.id, on(-1, 16), 8);
+
+    const res = await merge(source.id, target.id).expect(200);
+
+    expect(res.body).toEqual({ toCheck: 1 });
+    const charges = await chargesOf(target.id);
+    expect(charges.map(charge => charge.transactionId)).toEqual([
+      ...rows.slice(0, 3).map(row => row.id),
+      null,
+    ]);
+    expect(charges[3]).toMatchObject({ id: typed, amount: '8.00', chargeDate: on(-1, 16) });
+  });
+
+  it.each([
+    ['on its own', []],
+    ['linked to a payment typed in', [1, 2, 3, 4]],
+  ])('takes the next charge from the bank’s day when the kept one has none: %s', async (_, back) => {
     const { source } = await detected();
     const target = await kept({ nextChargeDate: undefined });
     await recordByHand(source.id, on(-7, 3));
+    for (const months of back) await recordByHand(source.id, on(-months, 9));
     await dataSource
       .getRepository(Subscription)
       .update(target.id, { nextChargeDate: null, lastChargeDate: null, billingDay: null });

@@ -16,7 +16,7 @@ import { settledDateOf } from './charge-calendar.util';
 import { toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { forgetPayeeRule, rejectedRows } from './subscription-links';
-import { matchHandPayments, surelySame } from './subscription-merge-match';
+import { hardlySame, matchHandPayments, surelySame } from './subscription-merge-match';
 import {
   chargeDates,
   chargeMeta,
@@ -230,7 +230,7 @@ export class SubscriptionMergeService {
     const known = matchHandPayments(entered, kept, target);
     for (const payment of entered) {
       const same = kept.find(own => own.id === known.pairs.get(payment.id));
-      if (same && payment.row && !same.charge?.transactionId) {
+      if (same && payment.row && !same.charge?.transactionId && !hardlySame(payment, same)) {
         same.row = payment.row;
         landing.add(same);
       } else if (same && surelySame(payment, same)) {
@@ -249,16 +249,16 @@ export class SubscriptionMergeService {
       byHand,
       target,
     );
+    let latestBankDay: string | null = null;
     for (const payment of bank) {
       const same = byHand.find(own => own.id === settled.pairs.get(payment.id));
-      if (same) {
-        same.row = payment.row;
-        landing.add(same);
-      } else if (settled.unclear.has(payment.id)) {
+      if (settled.unclear.has(payment.id) || (same && hardlySame(payment, same))) {
         toCheck += 1;
-      } else {
-        landing.add(payment);
+        continue;
       }
+      if (same) same.row = payment.row;
+      landing.add(same ?? payment);
+      latestBankDay = payment.day;
     }
 
     // A row is one payment at most: the source lets go of its rows before the target takes them.
@@ -274,10 +274,9 @@ export class SubscriptionMergeService {
 
     // Dates are worked out on the schedule as it was, not as each payment moves it.
     const schedule = { nextChargeDate: target.nextChargeDate, frequency: target.frequency };
-    if (!target.nextChargeDate) {
+    if (!target.nextChargeDate && latestBankDay) {
       // The bank's latest day sets the schedule, not the day of an old receipt.
-      const latest = bank.filter(payment => landing.has(payment)).at(-1);
-      if (latest) this.subscriptions.advancePastCharge(target, latest.day);
+      this.subscriptions.advancePastCharge(target, latestBankDay);
     }
     const landed: SubscriptionCharge[] = [];
     for (const { charge, row, day } of landing) {

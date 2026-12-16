@@ -21,19 +21,24 @@ const DAY = 86_400_000;
 const daysApart = (a: DatedPayment, b: DatedPayment) =>
   Math.abs(Date.parse(a.day) - Date.parse(b.day)) / DAY;
 
+type PricedPayment = DatedPayment & { amount: number; currency: string };
+
+/** At another price in one currency; in two currencies amounts say nothing. */
+const pricedApart = (a: PricedPayment, b: PricedPayment) =>
+  a.currency === b.currency && Number(a.amount) !== Number(b.amount);
+
 /**
  * Enough to let one of two matched payments go: a few days apart, and one
  * amount unless the currencies differ. Settling the same scheduled charge is
  * not, when a record a person typed in would be lost with it.
  */
-export function surelySame(
-  a: DatedPayment & { amount: number; currency: string },
-  b: DatedPayment & { amount: number; currency: string },
-): boolean {
-  return (
-    daysApart(a, b) <= POSTING_DAYS &&
-    (a.currency !== b.currency || Number(a.amount) === Number(b.amount))
-  );
+export function surelySame(a: PricedPayment, b: PricedPayment): boolean {
+  return daysApart(a, b) <= POSTING_DAYS && !pricedApart(a, b);
+}
+
+/** Matched by the schedule alone, at another price: too little to write the one over the other. */
+export function hardlySame(a: PricedPayment, b: PricedPayment): boolean {
+  return daysApart(a, b) > POSTING_DAYS && pricedApart(a, b);
 }
 
 /**
