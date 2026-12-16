@@ -1,4 +1,3 @@
-import { getBankDisplayName } from '../statement-state';
 import { type StatementAmountView, statementAmountFor } from './amount-view';
 import type {
   StatementFilterDate,
@@ -32,7 +31,7 @@ export const hasNoTotal = (statement: StatementFilterItem): boolean =>
 
 const isReceiptDateSource = (source?: string | null): boolean => source === 'scan';
 
-const resolveReceiptDate = (s: StatementFilterItem): string =>
+export const resolveReceiptDate = (s: StatementFilterItem): string =>
   s.parsedData?.date || s.receivedAt || s.createdAt || '';
 
 export const resolveStatementDateValue = (statement: StatementFilterItem): string => {
@@ -123,7 +122,7 @@ export const matchesToken = (token: string, statement: StatementFilterItem): boo
   return false;
 };
 
-const hasErrors = (s: StatementFilterItem): boolean =>
+export const hasErrors = (s: StatementFilterItem): boolean =>
   s.status === 'error' || Boolean(s.errorMessage);
 
 const hasProcessingDetails = (s: StatementFilterItem): boolean =>
@@ -161,55 +160,6 @@ export const resolveStatementCurrency = (statement: StatementFilterItem): string
     getMetaCurrencyDisplay(statement) ||
     ''
   ).toString();
-
-type GroupSortValue = string | number;
-
-/** The day a row prints. A receipt prints when it came in, not the date on the paper. */
-const resolveShownDateValue = (s: StatementFilterItem): string =>
-  isStoreReceipt(s)
-    ? s.receivedAt || s.createdAt || resolveReceiptDate(s)
-    : resolveStatementDateValue(s);
-
-/** Stored statuses a row does not tell apart: it says "Completed", "Processing" or "To review". */
-const SHOWN_STATUS: Record<string, string> = {
-  parsed: 'completed',
-  validated: 'completed',
-  uploaded: 'processing',
-  new: 'processing',
-  draft: 'needs_review',
-  reviewed: 'needs_review',
-};
-
-const resolveShownStatus = (s: StatementFilterItem): string => {
-  const status = (s.status || '').toLowerCase();
-  return hasErrors(s) ? 'error' : (SHOWN_STATUS[status] ?? status);
-};
-
-/** Rows that read the same on screen get the same value. */
-const GROUP_SORT_RESOLVERS: Record<
-  string,
-  (s: StatementFilterItem, view: StatementAmountView | null) => GroupSortValue
-> = {
-  date: s => toDateOnly(resolveShownDateValue(s))?.getTime() ?? 0,
-  status: resolveShownStatus,
-  type: s => (s.fileType || '').toLowerCase(),
-  bank: s => (s.bankName ? getBankDisplayName(s.bankName).toLowerCase() : ''),
-  user: s => (s.user?.name || s.user?.email || '').toLowerCase(),
-  amount: (s, view) => (hasNoTotal(s) ? Number.POSITIVE_INFINITY : resolveStatementAmount(s, view)),
-};
-
-export const resolveGroupSortValue = (
-  statement: StatementFilterItem,
-  groupBy: string,
-  view: StatementAmountView | null = null,
-): GroupSortValue => GROUP_SORT_RESOLVERS[groupBy]?.(statement, view) ?? 0;
-
-export const compareGroupValues = (a: unknown, b: unknown): number => {
-  if (typeof a === 'number' && typeof b === 'number') {
-    return a - b;
-  }
-  return String(a).localeCompare(String(b));
-};
 
 type DateModeInput = {
   dateValue: Date;

@@ -1,5 +1,5 @@
-import { compareGroupValues, resolveGroupSortValue } from '../filters/statement-filter-internals';
 import type { StatementFilters } from '../filters/statement-filters';
+import { sortByGroup } from '../filters/statement-groups';
 import { isReceiptDerivedStatement } from '../StatementsListView.utils';
 import { resolveStatementAddedTime, resolveStatementSortDate } from '../statement-dates';
 import type { StatementsStatement as Statement } from './statementsViewTypes';
@@ -79,22 +79,11 @@ function compareByDate(l: Statement, r: Statement): number {
 export function sortStatements(
   statements: Statement[],
   direction: 'asc' | 'desc',
-  { groupBy, amountView }: Pick<StatementFilters, 'groupBy' | 'amountView'>,
+  grouping: Pick<StatementFilters, 'groupBy' | 'amountView'>,
 ): Statement[] {
   const factor = direction === 'asc' ? 1 : -1;
-  if (!groupBy) {
-    return [...statements].sort((l, r) => compareByDate(l, r) * factor);
-  }
-  const groupFactor = groupBy === 'date' ? factor : 1;
-  return statements
-    .map(statement => ({
-      statement,
-      group: resolveGroupSortValue(statement, groupBy, amountView),
-    }))
-    .sort(
-      (l, r) =>
-        compareGroupValues(l.group, r.group) * groupFactor ||
-        compareByDate(l.statement, r.statement) * factor,
-    )
-    .map(({ statement }) => statement);
+  const byDate = (l: Statement, r: Statement): number => compareByDate(l, r) * factor;
+  return grouping.groupBy
+    ? sortByGroup(statements, grouping, grouping.groupBy === 'date' ? factor : 1, byDate)
+    : [...statements].sort(byDate);
 }

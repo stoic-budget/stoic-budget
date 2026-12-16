@@ -127,7 +127,12 @@ describe('Group by on the documents list', () => {
         statement('st-oct', 13, { statementDateTo: '2026-10-31' }),
         statement('st-nov-early', 2),
       ],
-      [receipt('rc-old', 3), receipt('rc-new', 9)],
+      [
+        receipt('rc-old', 3),
+        receipt('rc-new', 9, {
+          parsedData: { amount: 10, currency: 'EUR', vendor: 'ACME New', date: '2026-01-05' },
+        }),
+      ],
       ['rc-new', 'rc-old', 'st-nov-late', 'st-nov-early', 'st-oct'],
       ['st-oct', 'st-nov-early', 'st-nov-late', 'rc-old', 'rc-new'],
     ],
@@ -252,6 +257,43 @@ describe('Group by on the documents list', () => {
     expect(list.ids()).toEqual(newestFirst);
     list.sort('asc');
     expect(list.ids()).toEqual(oldestFirst);
+  });
+
+  it('keeps the statements of one bank no parser knows together', async () => {
+    const other = (id: string, addedOn: number, institution: string) =>
+      statement(id, addedOn, {
+        bankName: 'other',
+        parsingDetails: { metadataExtracted: { institution } },
+      });
+    serve(
+      [
+        other('st-alpha-new', 14, 'Alpha Example'),
+        other('st-zeta', 13, 'Zeta Example'),
+        other('st-alpha-old', 12, 'Alpha Example'),
+        statement('st-wise', 11),
+      ],
+      [],
+    );
+    const list = await openList({ groupBy: 'bank' });
+    expect(list.ids()).toEqual(['st-alpha-new', 'st-alpha-old', 'st-zeta', 'st-wise']);
+  });
+
+  it('groups by the amount the column shows', async () => {
+    // Net: 0.30 - 0.10 and 0.20 - 0 both print 0.20. Their spending would order them otherwise.
+    const net = (id: string, addedOn: number, totalCredit: string, totalDebit: string) =>
+      statement(id, addedOn, { totalCredit, totalDebit });
+    serve(
+      [
+        net('st-20-new', 14, '0.2000', '0.0000'),
+        net('st-5', 13, '5.0000', '0.0000'),
+        net('st-20-mid', 12, '0.3000', '0.1000'),
+        net('st-loss', 11, '1.0000', '9.0000'),
+        net('st-20-old', 10, '0.2000', '0.0000'),
+      ],
+      [],
+    );
+    const list = await openList({ groupBy: 'amount', amountView: 'net' });
+    expect(list.ids()).toEqual(['st-loss', 'st-20-new', 'st-20-mid', 'st-20-old', 'st-5']);
   });
 
   it('goes only by date without Group by', async () => {
