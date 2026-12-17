@@ -8,14 +8,17 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * a coin shared another. From now on the key is the network and the whole
  * address (`cryptoPayeeKey`), and an address has a payee only once named.
  *
- * The rows are keyed again. A row keeps its payee when the user chose it
- * (`payee_source`), or when the payee is one the user made their own (renamed,
- * a category or mode, a logo or website) and holds the rows of this one address
- * and nothing else. A payee shared by several addresses is not handed to any of
- * them: that is exactly the look-alike case. Other rows lose the payee, and the
- * payees left without rows that only crypto rows made and nobody touched go.
+ * The rows are keyed again, then:
+ * - a row whose payee someone picked (`payee_source`) keeps it;
+ * - a payee the user made their own (renamed, a mode or category, a logo or a
+ *   website, rows outside crypto) stays the name of each address it holds,
+ *   unless it holds two different addresses that print the same shortened
+ *   form: that is the look-alike case, and neither keeps it;
+ * - every other crypto row loses its payee, and a payee left without rows that
+ *   only crypto rows made and nobody touched goes.
  *
- * Keep the key expression in step with `crypto-payee-key.ts`.
+ * Keep the key expression in step with `crypto-payee-key.ts`. `down` is empty:
+ * the old keys named look-alike addresses alike and are not brought back.
  */
 export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface {
   name = 'KeyCryptoPayeesByAddress1796251000000';
@@ -24,7 +27,9 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
     await queryRunner.query(`
       UPDATE transactions
          SET payee_key = 'crypto:' || lower(btrim(counterparty_bank)) || ':' ||
-             CASE WHEN btrim(counterparty_account) ~* '^(0x[0-9a-f]{40}|(bc|tb)1[0-9a-z]+)$'
+             CASE WHEN btrim(counterparty_account) ~* '^0x[0-9a-f]{40}$'
+                    OR (lower(btrim(counterparty_bank)) = 'bitcoin'
+                        AND btrim(counterparty_account) ~* '^(bc|tb)1')
                   THEN lower(btrim(counterparty_account))
                   ELSE btrim(counterparty_account) END
        WHERE crypto_wallet_id IS NOT NULL
@@ -50,7 +55,8 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
               AND p.name IN (btrim(t.counterparty_name), left(btrim(t.payment_purpose), 200)))
     `);
 
-    // A payee the user made their own that stands for this one address alone.
+    // A payee the user made their own names each address it holds, unless it
+    // holds a look-alike: another address with the same shortened form.
     await queryRunner.query(`
       INSERT INTO payee_aliases (workspace_id, payee_key, payee_id)
       SELECT DISTINCT t.workspace_id, t.payee_key, t.payee_id
@@ -59,14 +65,25 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
          AND t.payee_id NOT IN (SELECT id FROM crypto_untouched_payees)
          AND NOT EXISTS (
            SELECT 1 FROM transactions o
-            WHERE o.payee_id = t.payee_id AND o.payee_key IS DISTINCT FROM t.payee_key)
+            WHERE o.payee_id = t.payee_id AND o.payee_key LIKE 'crypto:%'
+              AND o.counterparty_name = t.counterparty_name
+              AND lower(o.counterparty_account) <> lower(t.counterparty_account))
          AND NOT EXISTS (
            SELECT 1 FROM transactions o
             WHERE o.workspace_id = t.workspace_id AND o.payee_key = t.payee_key
-              AND o.payee_source IS NULL AND o.payee_id IS DISTINCT FROM t.payee_id)
+              AND o.payee_source IS NULL AND o.payee_id IS NOT NULL
+              AND o.payee_id <> t.payee_id)
       ON CONFLICT DO NOTHING
     `);
 
+    // Every crypto row follows its address: the kept name, or none.
+    await queryRunner.query(`
+      UPDATE transactions t SET payee_id = a.payee_id
+        FROM payee_aliases a
+       WHERE a.workspace_id = t.workspace_id AND a.payee_key = t.payee_key
+         AND t.payee_key LIKE 'crypto:%' AND t.payee_source IS NULL
+         AND t.payee_id IS DISTINCT FROM a.payee_id
+    `);
     await queryRunner.query(`
       UPDATE transactions t SET payee_id = NULL
        WHERE t.payee_key LIKE 'crypto:%' AND t.payee_source IS NULL AND t.payee_id IS NOT NULL
@@ -76,7 +93,7 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
     `);
 
     // Aliases go with the payee (ON DELETE CASCADE). One a subscription, a
-    // habit or a rule names is kept.
+    // habit or a rule (a condition or what it sets) names is kept.
     await queryRunner.query(`
       DELETE FROM payees p
        WHERE p.id IN (SELECT id FROM crypto_untouched_payees)
@@ -85,11 +102,11 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
          AND NOT EXISTS (SELECT 1 FROM habit_payees h WHERE h.payee_id = p.id)
          AND NOT EXISTS (
            SELECT 1 FROM categorization_rules r
-            WHERE r.workspace_id = p.workspace_id AND r.conditions::text LIKE '%' || p.id || '%')
+            WHERE r.workspace_id = p.workspace_id
+              AND (r.conditions::text LIKE '%' || p.id || '%' OR r.result::text LIKE '%' || p.id || '%'))
     `);
     await queryRunner.query('DROP TABLE crypto_untouched_payees');
   }
 
-  /** The old keys named look-alike addresses alike; they are not brought back. */
   public async down(): Promise<void> {}
 }

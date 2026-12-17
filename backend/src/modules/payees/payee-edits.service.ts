@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type { DataSource, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { isCryptoPayeeKey } from '../../common/utils/crypto-payee-key';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Payee, PayeeMode } from '../../entities/payee.entity';
 import { TransactionCategorySource } from '../../entities/transaction.entity';
@@ -96,12 +97,25 @@ export class PayeeEditsService {
         throw new NotFoundException(appError('PAYEE_ALIAS_NOT_FOUND'));
       }
       const [sample] = await manager.query(
-        `SELECT counterparty_name AS "counterpartyName", payment_purpose AS "paymentPurpose"
+        // The crypto columns too: without them a crypto row would be keyed by
+        // its shortened address, which a look-alike address shares.
+        `SELECT counterparty_name AS "counterpartyName", payment_purpose AS "paymentPurpose",
+                crypto_wallet_id AS "cryptoWalletId", counterparty_account AS "counterpartyAccount",
+                counterparty_bank AS "counterpartyBank"
            FROM transactions WHERE workspace_id = $1 AND payee_key = $2
           ORDER BY transaction_date DESC LIMIT 1`,
         [workspaceId, payeeKey],
       );
       const newPayeeId = sample ? await resolvePayeeId(manager, workspaceId, sample) : null;
+      if (!newPayeeId && isCryptoPayeeKey(payeeKey)) {
+        // An address that is not this payee is nobody's until it is named again.
+        const unnamed: unknown[] = await manager.query(
+          `UPDATE transactions SET payee_id = NULL
+            WHERE workspace_id = $1 AND payee_id = $2 AND payee_key = $3 RETURNING id`,
+          [workspaceId, payeeId, payeeKey],
+        );
+        return { newPayeeId: null, ids: returnedRows<{ id: string }>(unnamed).map(row => row.id) };
+      }
       if (!newPayeeId) {
         return { newPayeeId: null, ids: [] as string[] };
       }

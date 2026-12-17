@@ -577,6 +577,26 @@ describe('CryptoService.getRecentTransactions', () => {
 
     expect(row).toMatchObject({ counterparty: '0xdef', addressName: 'Cold Storage' });
   });
+
+  it("keeps the name of another member's private transfer to its owner", async () => {
+    const privateRow = {
+      id: 't-private',
+      transactionDate: new Date('2026-09-22T10:00:00Z'),
+      cryptoWalletId: 'w-1',
+      transactionType: TransactionType.EXPENSE,
+      counterpartyAccount: '0xdef',
+      isPrivate: true,
+      ownerMemberId: 'member-1',
+      payee: { id: 'p-1', name: 'Cold Storage' },
+    };
+    const owner = build({ transactions: [privateRow] }).service;
+    const other = build({ transactions: [privateRow] }).service;
+
+    expect((await owner.getRecentTransactions(WORKSPACE, 20, 'member-1'))[0].addressName).toBe(
+      'Cold Storage',
+    );
+    expect((await other.getRecentTransactions(WORKSPACE, 20, 'member-2'))[0].addressName).toBeNull();
+  });
 });
 
 describe('CryptoService.connect', () => {

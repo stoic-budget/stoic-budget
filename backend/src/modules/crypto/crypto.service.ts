@@ -415,8 +415,8 @@ export class CryptoService {
   }
 
   /** The most recent booked transfers across the workspace's wallets, newest first. */
-  getRecentTransactions(workspaceId: string, limit = 20): Promise<CryptoTransactionView[]> {
-    return recentTransfers(this.transactionRepo, this.walletRepo, workspaceId, limit);
+  getRecentTransactions(workspaceId: string, limit = 20, viewer: string | null = null) {
+    return recentTransfers(this.transactionRepo, this.walletRepo, { workspaceId, limit, viewer });
   }
 
   /**

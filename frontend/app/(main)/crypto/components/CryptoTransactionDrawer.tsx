@@ -18,6 +18,10 @@ export function CryptoTransactionDrawer({
   onClose,
 }: CryptoTransactionDrawerProps): React.JSX.Element {
   const details = useCryptoTransactionDetails(transactionId);
+  const changed = () => {
+    void details.refresh();
+    onClose();
+  };
   return (
     <DetailsDrawer
       open={open && details.transaction !== null}
@@ -25,8 +29,8 @@ export function CryptoTransactionDrawer({
       categories={details.categories}
       onClose={onClose}
       onUpdateCategory={details.setCategory}
-      onSplitDone={onClose}
-      onChanged={onClose}
+      onSplitDone={changed}
+      onChanged={changed}
     />
   );
 }

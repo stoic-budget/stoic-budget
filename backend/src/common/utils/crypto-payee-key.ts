@@ -10,8 +10,14 @@
  */
 const PREFIX = 'crypto:';
 
-/** Hex and bech32 read the same in any case; base58 (Tron, Solana, legacy Bitcoin) does not. */
-const CASE_INSENSITIVE = /^(0x[0-9a-f]{40}|(bc|tb)1[0-9a-z]+)$/i;
+/**
+ * Hex (EVM) and Bitcoin's bech32 read the same in any case; base58 (Tron,
+ * Solana, legacy Bitcoin) does not. Bech32 is told by the network, since a
+ * base58 address may start with "bc1" too. Base58 has no 0, so no Tron or
+ * Solana address looks like hex.
+ */
+const caseInsensitive = (network: string, address: string): boolean =>
+  /^0x[0-9a-f]{40}$/i.test(address) || (network === 'bitcoin' && /^(bc|tb)1/i.test(address));
 
 export type CryptoPayeeKeyInput = {
   cryptoWalletId?: string | null;
@@ -32,7 +38,7 @@ export function cryptoPayeeKey({
   if (!(cryptoWalletId && address && network)) {
     return null;
   }
-  const normalized = CASE_INSENSITIVE.test(address) ? address.toLowerCase() : address;
+  const normalized = caseInsensitive(network, address) ? address.toLowerCase() : address;
   return `${PREFIX}${network}:${normalized}`;
 }
 

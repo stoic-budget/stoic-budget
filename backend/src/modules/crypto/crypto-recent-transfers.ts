@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import type { CryptoTransaction as CryptoTransactionView } from '../../contracts';
 import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -6,13 +7,13 @@ import { CHAIN_NAMES } from './crypto.constants';
 
 /**
  * The most recent booked transfers across the workspace's wallets, newest
- * first, each with the name its counterparty address was given, if any.
+ * first, each with the name its counterparty address was given, if any and
+ * the viewer may see it.
  */
 export async function recentTransfers(
   transactionRepo: Repository<Transaction>,
   walletRepo: Repository<CryptoWallet>,
-  workspaceId: string,
-  limit: number,
+  { workspaceId, limit, viewer }: { workspaceId: string; limit: number; viewer: string | null },
 ): Promise<CryptoTransactionView[]> {
   const [transactions, wallets] = await Promise.all([
     transactionRepo
@@ -51,7 +52,8 @@ export async function recentTransfers(
       amount: transaction.amount === null ? null : Number(transaction.amount),
       currency: transaction.currency,
       counterparty: transaction.counterpartyAccount ?? transaction.counterpartyName ?? null,
-      addressName: transaction.payee?.name ?? null,
+      // Who a private row went to is its owner's to see.
+      addressName: canReadPrivate(transaction, viewer) ? (transaction.payee?.name ?? null) : null,
       txHash: transaction.cryptoTxHash,
     };
   });

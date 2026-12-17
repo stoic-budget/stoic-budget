@@ -34,6 +34,15 @@ describe('cryptoPayeeKey', () => {
     expect(payeeKeyOf(transfer(TRON.toLowerCase(), 'Tron'))).not.toBe(`crypto:tron:${TRON}`);
   });
 
+  it('reads bech32 in any case on Bitcoin only', () => {
+    const bech32 = 'bc1qexampleaddressmemberone0000000000000';
+    expect(payeeKeyOf(transfer(bech32.toUpperCase(), 'Bitcoin'))).toBe(`crypto:bitcoin:${bech32}`);
+    // A base58 address of another network that happens to start the same keeps its case.
+    expect(payeeKeyOf(transfer('Bc1KqWnD8xExampleSolanaMemberOne', 'Solana'))).toBe(
+      'crypto:solana:Bc1KqWnD8xExampleSolanaMemberOne',
+    );
+  });
+
   it('keeps one address on two networks apart', () => {
     expect(payeeKeyOf(transfer(REAL, 'Polygon'))).not.toBe(payeeKeyOf(transfer(REAL)));
   });

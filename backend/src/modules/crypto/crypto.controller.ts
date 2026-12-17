@@ -15,7 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
@@ -126,8 +126,13 @@ export class CryptoController {
   async getRecentTransactions(
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(CryptoTransactionsQuery) query: CryptoTransactionsQuery,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.cryptoService.getRecentTransactions(workspaceId, Math.min(query.limit ?? 20, 100));
+    return this.cryptoService.getRecentTransactions(
+      workspaceId,
+      Math.min(query.limit ?? 20, 100),
+      selfMemberId,
+    );
   }
 
   /** Names the transfer's counterparty address: every transfer with that whole address follows. */

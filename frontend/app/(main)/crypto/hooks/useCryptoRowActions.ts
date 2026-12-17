@@ -18,6 +18,7 @@ import { queryKeys } from '@/app/lib/query-keys';
  */
 export function useCryptoTransactionDetails(transactionId: string | null) {
   const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
   const record = useQuery({
     queryKey: queryKeys.transactionRecord({ workspaceId, transactionId: transactionId ?? '' }),
     queryFn: ({ signal }) =>
@@ -46,7 +47,8 @@ export function useCryptoTransactionDetails(transactionId: string | null) {
       await bulkUpdateCategory.mutateAsync({ txIds: [txId], categoryId });
       await record.refetch();
     },
-    refresh: () => record.refetch(),
+    /** After a delete, split or confirm in the drawer: the page's own list shows the row too. */
+    refresh: () => queryClient.invalidateQueries({ queryKey: ['crypto'] }),
   };
 }
 
