@@ -139,6 +139,8 @@ export const INTEGRATIONS_ERRORS = {
   SUBSCRIPTION_PAYMENT_NOT_FOUND: 'Subscription payment not found',
   SUBSCRIPTION_TRANSACTION_NOT_FOUND: 'Transaction not found',
   SUBSCRIPTION_TRANSACTION_ALREADY_PAYMENT: 'This transaction is already a subscription payment',
+  SUBSCRIPTION_MERGE_SOURCE_NOT_DETECTED: 'Only a detected subscription can be merged',
+  SUBSCRIPTION_MERGE_TARGET_INVALID: 'Merge with another subscription that is not cancelled',
   // ── telegram ────────────────────────────────────────────────────
   TELEGRAM_WEBHOOK_AUTH_INVALID: 'Invalid Telegram webhook authentication',
   TELEGRAM_BOT_NOT_CONFIGURED: 'Telegram bot is not configured',

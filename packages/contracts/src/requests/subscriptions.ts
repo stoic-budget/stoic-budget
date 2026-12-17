@@ -96,6 +96,12 @@ export const RejectSubscriptionMatchBody = Schema.Struct({
 });
 export type RejectSubscriptionMatchBody = Wire<typeof RejectSubscriptionMatchBody>;
 
+/** `POST /subscriptions/:id/merge`: the kept subscription a detected one's payments go to. */
+export const MergeSubscriptionBody = Schema.Struct({
+  targetId: Schema.String.check(Schema.isUUID()),
+});
+export type MergeSubscriptionBody = Wire<typeof MergeSubscriptionBody>;
+
 export const SubscriptionParams = Schema.Struct({ id: Uuid });
 export type SubscriptionParams = Wire<typeof SubscriptionParams>;
 

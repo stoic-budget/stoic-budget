@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubscriptionItem } from '../hooks/useSubscriptionsPage';
 import { normalizeSubscription } from '../hooks/useSubscriptionsPage';
 import { categoryRef, subscriptionRow } from '@/app/test/fixtures/contracts';
+import { renderWithQuery } from '@/app/test/query-wrapper';
 import { monthlySetAsideOf, SubscriptionCard } from './SubscriptionCard';
 
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
@@ -10,6 +11,7 @@ vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
   useLocale: () => ({ locale: appLocale.current }),
 }));
+vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 
 const base: SubscriptionItem = {
   ...normalizeSubscription(
@@ -24,7 +26,7 @@ const base: SubscriptionItem = {
 const renderCard = (overrides: Partial<SubscriptionItem> = {}, props: Record<string, unknown> = {}) => {
   const onUse = vi.fn();
   const onSinkingFund = vi.fn();
-  render(
+  const { unmount } = renderWithQuery(
     <SubscriptionCard
       subscription={{ ...base, ...overrides }}
       onEdit={vi.fn()}
@@ -36,12 +38,30 @@ const renderCard = (overrides: Partial<SubscriptionItem> = {}, props: Record<str
       {...props}
     />,
   );
-  return { onUse, onSinkingFund };
+  return { onUse, onSinkingFund, unmount };
 };
 
 describe('SubscriptionCard', () => {
   beforeEach(() => {
     appLocale.current = 'en';
+  });
+
+  it('offers to confirm, dismiss or merge a detected one, and no other', () => {
+    const onConfirm = vi.fn();
+    const onDismiss = vi.fn();
+    const { unmount } = renderCard({ status: 'detected' }, { onConfirm, onDismiss });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: 'Merge with an existing subscription' }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderCard({ status: 'active' });
+    expect(screen.queryByRole('button', { name: /Confirm|Dismiss|Merge/ })).toBeNull();
   });
 
   it('offers to set aside a monthly amount for an annual charge and records a tap', () => {

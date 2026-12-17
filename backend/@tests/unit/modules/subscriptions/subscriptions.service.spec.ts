@@ -66,6 +66,7 @@ describe('SubscriptionsService', () => {
     resolve: vi.fn(),
   };
   const workspaceRepository = {
+    query: vi.fn(),
     findOne: vi.fn(),
   };
   const exchangeRatesService = {

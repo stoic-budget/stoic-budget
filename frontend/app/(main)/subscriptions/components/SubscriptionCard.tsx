@@ -8,6 +8,7 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import { priceChangeOf, type SubscriptionItem } from '../hooks/useSubscriptionsPage';
+import { MergeDetectedSubscription } from './MergeDetectedSubscription';
 
 interface SubscriptionCardProps {
   subscription: SubscriptionItem;
@@ -214,13 +215,14 @@ export function SubscriptionCard({
         {/* Actions */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           {subscription.status === 'detected' ? (
-            <Box sx={{ display: 'flex', gap: 1 }}>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Button size="small" variant="contained" onClick={onConfirm}>
                 {t.confirm}
               </Button>
               <Button size="small" variant="outlined" color="inherit" onClick={onDismiss}>
                 {t.dismiss}
               </Button>
+              <MergeDetectedSubscription subscription={subscription} size="small" sx={{ px: 0 }} />
             </Box>
           ) : subscription.status === 'active' ? (
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -248,7 +250,7 @@ export function SubscriptionCard({
           ) : (
             <Box />
           )}
-          <Box>
+          <Box sx={{ flexShrink: 0 }}>
             <IconButton size="small" aria-label={t.editSubscription.value} onClick={onEdit}>
               <Pencil size={16} />
             </IconButton>

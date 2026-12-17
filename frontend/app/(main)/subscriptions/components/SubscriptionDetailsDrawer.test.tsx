@@ -63,16 +63,21 @@ function renderDrawer(overrides: Partial<SubscriptionItem> = {}) {
   const onDecision = vi.fn(async () => undefined);
   const onEdit = vi.fn();
   const onStatusChange = vi.fn(async () => undefined);
+  const onConfirm = vi.fn();
+  const onDismiss = vi.fn();
+  const onClose = vi.fn();
   renderWithQuery(
     <SubscriptionDetailsDrawer
       subscription={{ ...subscription, ...overrides }}
-      onClose={vi.fn()}
+      onClose={onClose}
       onEdit={onEdit}
       onDecision={onDecision}
       onStatusChange={onStatusChange}
+      onConfirm={onConfirm}
+      onDismiss={onDismiss}
     />,
   );
-  return { onDecision, onEdit, onStatusChange };
+  return { onDecision, onEdit, onStatusChange, onConfirm, onDismiss, onClose };
 }
 
 describe('SubscriptionDetailsDrawer', () => {
@@ -149,6 +154,42 @@ describe('SubscriptionDetailsDrawer', () => {
 
     expect(onEdit).toHaveBeenCalled();
   });
+
+  it('offers a detected one three ways on, one of them the main one, and no cancelling', () => {
+    const { onConfirm, onClose } = renderDrawer({ status: 'detected' });
+
+    const confirm = screen.getByRole('button', { name: 'Confirm' });
+    expect(confirm).toHaveClass('MuiButton-contained');
+    for (const name of ['Merge with an existing subscription', 'Dismiss']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('MuiButton-text');
+    }
+    expect(screen.queryByRole('button', { name: 'Record cancellation' })).toBeNull();
+
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledWith('sub-1');
+    // It stays open and shows the new status.
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes on a dismissal, before the subscription is gone', () => {
+    const { onDismiss, onClose } = renderDrawer({ status: 'detected' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(onDismiss).toHaveBeenCalledWith('sub-1');
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
+      onDismiss.mock.invocationCallOrder[0],
+    );
+  });
+
+  it.each(['active', 'paused', 'cancelled'] as const)(
+    'offers none of them on a subscription that is %s',
+    status => {
+      renderDrawer({ status });
+
+      expect(screen.queryByRole('button', { name: /Confirm|Dismiss|Merge/ })).toBeNull();
+    },
+  );
 
   it('pauses an active subscription', () => {
     const { onStatusChange } = renderDrawer();
