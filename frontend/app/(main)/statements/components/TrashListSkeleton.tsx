@@ -4,7 +4,7 @@ import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { Checkbox } from '@/app/components/ui/checkbox';
-import { tokens } from '@/lib/theme-tokens';
+import { TrashListHead } from './TrashListHead';
 
 const ROW_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 // File names differ in length from row to row, as real ones do.
@@ -28,22 +28,7 @@ interface TrashSkeletonLabels {
 export function TrashListSkeleton({ labels }: { labels: TrashSkeletonLabels }): React.JSX.Element {
   return (
     <div className="seneca-trash-list__items" aria-busy="true">
-      <div className="seneca-trash-list__select-all-mobile">
-        <Checkbox disabled style={{ height: 16, width: 16, borderRadius: tokens.radius.xs }} />
-        <span style={{ fontSize: 14, fontWeight: 500 }}>{labels.selectAll}</span>
-      </div>
-      <div className="seneca-trash-list__thead">
-        <div style={{ width: 16 }}>
-          <Checkbox disabled style={{ height: 16, width: 16, borderRadius: tokens.radius.xs }} />
-        </div>
-        <div style={{ width: 176 }}>{labels.typeHeader}</div>
-        <div style={{ width: 440, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <span>{labels.deletedAtHeader}</span>
-          <span>{labels.autoDeleteHeader}</span>
-        </div>
-        <div style={{ flex: 1 }}>{labels.nameHeader}</div>
-        <div style={{ width: 144, textAlign: 'right' }}>{labels.actionsHeader}</div>
-      </div>
+      <TrashListHead labels={labels} disabled />
       {ROW_KEYS.map((key, row) => (
         <div key={key} className="seneca-trash-item">
           <div className="seneca-trash-item__inner">
@@ -70,9 +55,13 @@ export function TrashListSkeleton({ labels }: { labels: TrashSkeletonLabels }): 
               </div>
             </div>
             <div className="seneca-trash-item__actions">
-              <button type="button" disabled className="seneca-trash-item__restore-btn">
-                <RotateCcw size={14} />
-                {labels.restore}
+              <button
+                type="button"
+                disabled
+                className="seneca-trash-item__restore-btn"
+                aria-label={labels.restore}
+              >
+                <RotateCcw size={16} />
               </button>
               <button
                 type="button"
@@ -80,7 +69,7 @@ export function TrashListSkeleton({ labels }: { labels: TrashSkeletonLabels }): 
                 className="seneca-trash-item__delete-btn"
                 aria-label={labels.delete}
               >
-                <Trash2 size={14} />
+                <Trash2 size={16} />
               </button>
             </div>
           </div>

@@ -108,6 +108,14 @@ export const DOCUMENT_BINDINGS = {
   deleteSelected: 'Shift+Delete',
 } as const satisfies Partial<Record<ShortcutLabelKey, string>>;
 
+/** The trash page's keys: the Documents list's own for picking and deleting, plus one for restoring. */
+export const TRASH_BINDINGS = {
+  selectAll: DOCUMENT_BINDINGS.selectAll,
+  clearSelection: DOCUMENT_BINDINGS.clearSelection,
+  restore: 'Shift+KeyR',
+  deleteSelected: DOCUMENT_BINDINGS.deleteSelected,
+} as const;
+
 /** Only the Documents list listens for these, so they live in its group. */
 export const STATEMENTS_SHORTCUTS: ShortcutEntry[] = [
   { binding: 'Shift+KeyF', labelKey: 'openFilters', category: 'action' },

@@ -56,7 +56,7 @@ export interface DocumentSelectionView {
 }
 
 /** A dialog, a drawer or a menu keeps its keys; Escape there closes it, not the selection. */
-function insideOverlay(event: KeyboardEvent): boolean {
+export function insideOverlay(event: KeyboardEvent): boolean {
   const target = event.target;
   return (
     event.defaultPrevented ||

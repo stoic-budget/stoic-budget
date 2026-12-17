@@ -18,6 +18,7 @@ import {
   SETTINGS_BINDING,
   type ShortcutEntry,
   STATEMENTS_SHORTCUTS,
+  TRASH_BINDINGS,
 } from '@/app/lib/keyboard-shortcuts';
 
 interface KeyboardShortcutsModalProps {
@@ -72,6 +73,23 @@ function BorrowedActionShortcuts(): React.JSX.Element {
   );
 }
 
+/** The trash page's keys, named by the words that page already shows. */
+function TrashShortcuts(): React.JSX.Element {
+  const { trash } = useIntlayer('statementsPage');
+  const { labels } = useIntlayer('keyboardShortcutsModal');
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 500 }}>
+        {trash.title}
+      </Typography>
+      <ShortcutLine label={labels.selectAll} binding={TRASH_BINDINGS.selectAll} />
+      <ShortcutLine label={trash.restore} binding={TRASH_BINDINGS.restore} />
+      <ShortcutLine label={trash.delete} binding={TRASH_BINDINGS.deleteSelected} />
+      <ShortcutLine label={labels.clearSelection} binding={TRASH_BINDINGS.clearSelection} />
+    </Box>
+  );
+}
+
 /** The group takes the dashboard's own name from the sidebar dictionary. */
 function DashboardShortcuts(): React.JSX.Element {
   const { nav } = useIntlayer('navigation');
@@ -120,6 +138,7 @@ export function KeyboardShortcutsModal({
           <BorrowedActionShortcuts />
         </ShortcutGroup>
         <ShortcutGroup title={t.groups.statements} entries={STATEMENTS_SHORTCUTS} />
+        <TrashShortcuts />
         <DashboardShortcuts />
       </Box>
     </ModalShell>
