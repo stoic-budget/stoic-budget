@@ -101,7 +101,7 @@ export class PayeeEditsService {
         // its shortened address, which a look-alike address shares.
         `SELECT counterparty_name AS "counterpartyName", payment_purpose AS "paymentPurpose",
                 crypto_wallet_id AS "cryptoWalletId", counterparty_account AS "counterpartyAccount",
-                counterparty_bank AS "counterpartyBank"
+                counterparty_bank AS "counterpartyBank", payee_key AS "payeeKey"
            FROM transactions WHERE workspace_id = $1 AND payee_key = $2
           ORDER BY transaction_date DESC LIMIT 1`,
         [workspaceId, payeeKey],

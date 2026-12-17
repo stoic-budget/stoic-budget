@@ -313,6 +313,22 @@ describe('crypto address names (real Postgres)', () => {
     expect(lookAlikePart).toMatchObject({ payeeKey: keyOf(LOOK_ALIKE), payeeId: null });
   });
 
+  it('"this name is somebody else" on a lone split part leaves it unnamed', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const named = await names.name(workspaceId, 'user-1', null, real.id, 'Cold Storage');
+    const source = await txRepo.findOneByOrFail({ id: real.id });
+    const part = await txRepo.save(txRepo.create({ ...cloneForSplit(source), amount: 1, debit: 1 }));
+    await txRepo.delete({ id: real.id });
+
+    const edits = new PayeeEditsService(dataSource.getRepository(Payee), dataSource, audit, tax);
+    await edits.splitAlias(workspaceId, 'user-1', named.payeeId, keyOf(REAL));
+
+    expect((await txRepo.findOneByOrFail({ id: part.id })).payeeId).toBeNull();
+    expect(await dataSource.getRepository(Payee).findOneBy({ workspaceId, name: '0xabcd…1234' })).toBeNull();
+  });
+
   it('renaming an address that joined an existing payee leaves that payee\'s name alone', async () => {
     const { workspaceId, wallet } = await walletWith();
     const exchange = await dataSource
@@ -386,7 +402,8 @@ describe('crypto address names (real Postgres)', () => {
       const ledger = await payees.save({ workspaceId, name: 'My Ledger' });
       // Renamed by the user, one address, one sibling row that had no payee.
       const renamed = await payees.save({ workspaceId, name: 'Exchange deposit' });
-      // The old purpose payee, given a mode by the user, over two different addresses.
+      // The old purpose payee, given a mode by the user, over two unrelated addresses: one old
+      // key for both, so neither keeps it.
       const purpose = await payees.save({ workspaceId, name: 'Sent 0.5 ETH', mode: 'never' as never });
       const picked = await payees.save({ workspaceId, name: 'Member One' });
 
@@ -420,8 +437,9 @@ describe('crypto address names (real Postgres)', () => {
       expect((await row(depositRow)).payeeId).toBe(renamed.id);
       expect((await row(siblingRow)).payeeId).toBe(renamed.id);
       for (const id of purposeRows) {
-        expect((await row(id)).payeeId).toBe(purpose.id);
+        expect((await row(id)).payeeId).toBeNull();
       }
+      expect(await payees.findOneBy({ id: purpose.id })).not.toBeNull();
       expect((await row(pickedRow)).payeeId).toBe(picked.id);
 
       // The kept name follows the address into the next sync.
@@ -486,6 +504,8 @@ describe('crypto address names (real Postgres)', () => {
       await migrate();
 
       expect(await payees.findOneBy({ id: ruled.id })).not.toBeNull();
+      const left = await dataSource.query('SELECT 1 FROM payee_aliases WHERE payee_key = $1', [oldKey]);
+      expect(left).toEqual([]);
       const renamed = await names.name(workspaceId, 'user-1', null, depositRow, 'Exchange hot wallet');
       expect(renamed.payeeId).toBe(kept.id);
       expect((await payees.findOneByOrFail({ id: kept.id })).name).toBe('Exchange hot wallet');
@@ -502,6 +522,20 @@ describe('crypto address names (real Postgres)', () => {
 
       expect((await row(realRow)).payeeId).toBeNull();
       expect((await row(lookAlikeRow)).payeeId).toBeNull();
+    });
+
+    it('never keeps a payee on two addresses that only the old key confused', async () => {
+      const { workspaceId, wallet } = await walletWith();
+      // Same first six characters, different last four: the old key dropped the digits.
+      const sameStart = '0xabcdef9999999999999999999999999999995678';
+      const renamed = await dataSource.getRepository(Payee).save({ workspaceId, name: 'Member One' });
+      const realRow = await oldRow(workspaceId, wallet.id, REAL, renamed.id);
+      const otherRow = await oldRow(workspaceId, wallet.id, sameStart, renamed.id);
+
+      await migrate();
+
+      expect((await row(realRow)).payeeId).toBeNull();
+      expect((await row(otherRow)).payeeId).toBeNull();
     });
 
     it('keys the parts of a transfer split before the upgrade by its address', async () => {

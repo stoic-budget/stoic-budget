@@ -1,4 +1,8 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
+import { payeeKeyOf } from '../common/utils/payee-key.util';
+
+/** Rows per INSERT when the old keys are written down. */
+const CHUNK = 5000;
 
 /**
  * Synced crypto transfers were keyed to payees by their shortened address
@@ -13,10 +17,11 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * - a payee the user made their own (renamed, a mode or category, a logo, a
  *   website or tax details, a row categorised by hand, rows outside crypto)
  *   stays the name of each address it holds, unless it holds two different
- *   addresses that print the same shortened form: that is the look-alike
- *   case, and neither keeps it;
+ *   addresses with one old key (a look-alike, or unrelated addresses under
+ *   one purpose): neither keeps it;
  * - every other crypto row loses its payee, and a payee left without rows that
- *   only crypto rows made and nobody touched goes.
+ *   only crypto rows made and nobody touched goes;
+ * - the old keys go from the aliases, unless a bank row still uses one.
  *
  * Keep the key expression in step with `crypto-payee-key.ts`. `down` is empty:
  * the old keys named look-alike addresses alike and are not brought back.
@@ -46,6 +51,8 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
          AND t.crypto_wallet_id IS NULL AND t.split_group_id IS NOT NULL
     `);
 
+    await this.writeOldKeys(queryRunner);
+
     // Payees that crypto rows made and nobody touched: all their rows are
     // address-keyed and their name is still one of those rows' descriptors.
     await queryRunner.query(`
@@ -67,7 +74,7 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
     `);
 
     // A payee the user made their own names each address it holds, unless it
-    // holds a look-alike: another address with the same shortened form.
+    // holds a look-alike: another address the old key could not tell apart.
     await queryRunner.query(`
       INSERT INTO payee_aliases (workspace_id, payee_key, payee_id)
       SELECT DISTINCT t.workspace_id, t.payee_key, t.payee_id
@@ -76,8 +83,10 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
          AND t.payee_id NOT IN (SELECT id FROM crypto_untouched_payees)
          AND NOT EXISTS (
            SELECT 1 FROM transactions o
+             JOIN crypto_old_keys ko ON ko.id = o.id
+             JOIN crypto_old_keys kt ON kt.id = t.id
             WHERE o.payee_id = t.payee_id AND o.payee_key LIKE 'crypto:%'
-              AND o.counterparty_name = t.counterparty_name
+              AND ko.old_key = kt.old_key
               AND lower(o.counterparty_account) <> lower(t.counterparty_account))
          AND NOT EXISTS (
            SELECT 1 FROM transactions o
@@ -116,8 +125,43 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
             WHERE r.workspace_id = p.workspace_id
               AND (r.conditions::text LIKE '%' || p.id || '%' OR r.result::text LIKE '%' || p.id || '%'))
     `);
+    // The old keys left as aliases would still lead a look-alike to the payee
+    // (the tax lookup of an unnamed row). One a bank row still uses stays.
+    await queryRunner.query(`
+      DELETE FROM payee_aliases a
+       USING (SELECT DISTINCT t.workspace_id, k.old_key FROM crypto_old_keys k
+                JOIN transactions t ON t.id = k.id) old
+       WHERE a.workspace_id = old.workspace_id AND a.payee_key = old.old_key
+         AND NOT EXISTS (
+           SELECT 1 FROM transactions b
+            WHERE b.workspace_id = a.workspace_id AND b.payee_key = a.payee_key)
+    `);
     await queryRunner.query('DROP TABLE crypto_untouched_payees');
+    await queryRunner.query('DROP TABLE crypto_old_keys');
   }
 
   public async down(): Promise<void> {}
+
+  /** The key each crypto row had under the old rule, worked out by the old rule's code. */
+  private async writeOldKeys(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(
+      'CREATE TEMP TABLE crypto_old_keys (id uuid PRIMARY KEY, old_key text NOT NULL)',
+    );
+    const rows: Array<{ id: string; name: string | null; purpose: string | null }> =
+      await queryRunner.query(
+        `SELECT id, counterparty_name AS name, payment_purpose AS purpose
+           FROM transactions WHERE payee_key LIKE 'crypto:%'`,
+      );
+    const keyed = rows.flatMap(row => {
+      const key = payeeKeyOf({ counterpartyName: row.name, paymentPurpose: row.purpose });
+      return key ? [{ id: row.id, key }] : [];
+    });
+    for (let start = 0; start < keyed.length; start += CHUNK) {
+      const chunk = keyed.slice(start, start + CHUNK);
+      await queryRunner.query(
+        'INSERT INTO crypto_old_keys (id, old_key) SELECT * FROM unnest($1::uuid[], $2::text[])',
+        [chunk.map(row => row.id), chunk.map(row => row.key)],
+      );
+    }
+  }
 }
