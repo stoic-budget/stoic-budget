@@ -23,6 +23,12 @@ describe('welcome tutorial steps', () => {
     expect(sidebar.filter(p => paths.includes(p))).toEqual(paths);
   });
 
+  it('gives the trash no step of its own', () => {
+    const steps = buildTutorialSteps(buildNavItems(nav), id => id);
+    expect(steps).toHaveLength(TUTORIAL_PAGES.length);
+    expect(steps.map(step => step.path)).not.toContain('/statements/trash');
+  });
+
   it('skips pages the sidebar hides and keeps the order of the rest', () => {
     const visible = buildNavItems(nav).filter(item => item.path !== '/goals');
     const steps = buildTutorialSteps(visible, id => `title:${id}`);

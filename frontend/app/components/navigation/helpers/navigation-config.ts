@@ -21,6 +21,7 @@ import {
   Store,
   Table,
   Tag,
+  Trash2,
   TrendingUp,
   Wallet,
   Workflow,
@@ -48,6 +49,8 @@ export interface NavItem {
   /** The sidebar folds the item under this group; without one it stays a row of its own. */
   group?: NavGroupId;
 }
+
+export const TRASH_PATH = '/statements/trash';
 
 export type WorkspaceProfile = 'home' | 'business';
 
@@ -96,6 +99,7 @@ export function buildNavItems(nav: {
   review: unknown;
   accounts: unknown;
   payees: unknown;
+  trash: unknown;
   categories: unknown;
   tags: unknown;
   rules: unknown;
@@ -141,6 +145,14 @@ export function buildNavItems(nav: {
       group: 'transactions',
       icon: React.createElement(Store, { size: 18 }),
       permission: 'transaction.view',
+    },
+    {
+      label: nav.trash as ReactNode,
+      path: TRASH_PATH,
+      group: 'transactions',
+      icon: React.createElement(Trash2, { size: 18 }),
+      // Deleted statements and receipts, listed under the same guard as the living ones.
+      permission: 'statement.view',
     },
     {
       label: nav.review as ReactNode,
