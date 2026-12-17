@@ -37,6 +37,14 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
          AND btrim(coalesce(counterparty_account, '')) <> ''
          AND btrim(coalesce(counterparty_bank, '')) <> ''
     `);
+    // A split part has no wallet of its own: it takes its transfer's key.
+    await queryRunner.query(`
+      UPDATE transactions t SET payee_key = s.payee_key
+        FROM transactions s
+       WHERE s.workspace_id = t.workspace_id AND s.split_group_id = t.split_group_id
+         AND s.crypto_wallet_id IS NOT NULL AND s.payee_key LIKE 'crypto:%'
+         AND t.crypto_wallet_id IS NULL AND t.split_group_id IS NOT NULL
+    `);
 
     // Payees that crypto rows made and nobody touched: all their rows are
     // address-keyed and their name is still one of those rows' descriptors.

@@ -504,6 +504,35 @@ describe('crypto address names (real Postgres)', () => {
       expect((await row(lookAlikeRow)).payeeId).toBeNull();
     });
 
+    it('keys the parts of a transfer split before the upgrade by its address', async () => {
+      const { workspaceId, wallet } = await walletWith();
+      const fragment = await dataSource.getRepository(Payee).save({ workspaceId, name: '0xabcd…1234' });
+      const part = async (address: string) => {
+        const whole = await oldRow(workspaceId, wallet.id, address, fragment.id);
+        const [{ id }] = await dataSource.query(
+          `WITH s AS (UPDATE transactions SET split_group_id = gen_random_uuid() WHERE id = $1
+                      RETURNING *)
+           INSERT INTO transactions (workspace_id, crypto_asset, crypto_amount, transaction_date,
+             counterparty_name, counterparty_account, counterparty_bank, payment_purpose, amount,
+             debit, currency, transaction_type, payee_id, split_group_id, is_verified)
+           SELECT workspace_id, crypto_asset, crypto_amount, transaction_date, counterparty_name,
+             counterparty_account, counterparty_bank, payment_purpose, 1, 1, currency,
+             transaction_type, payee_id, split_group_id, true FROM s
+           RETURNING id`,
+          [whole],
+        );
+        return id as string;
+      };
+      const realPart = await part(REAL);
+      const lookAlikePart = await part(LOOK_ALIKE);
+
+      await migrate();
+
+      expect(await row(realPart)).toMatchObject({ payeeKey: keyOf(REAL), payeeId: null });
+      expect(await row(lookAlikePart)).toMatchObject({ payeeKey: keyOf(LOOK_ALIKE), payeeId: null });
+      expect(await dataSource.getRepository(Payee).findOneBy({ id: fragment.id })).toBeNull();
+    });
+
     it('keeps an address payee with tax details or a category picked by hand', async () => {
       const { workspaceId, wallet } = await walletWith();
       const payees = dataSource.getRepository(Payee);
