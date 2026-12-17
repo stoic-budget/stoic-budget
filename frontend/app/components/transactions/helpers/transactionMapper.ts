@@ -80,6 +80,8 @@ export function mapApiRecordToTransaction(tx: TransactionApiRecord): Transaction
     investmentAccountId: tx.investmentAccountId ?? null,
     reimbursementOfId: tx.reimbursementOfId,
     reimbursementOf: tx.reimbursementOf,
+    // The drawer's Payee field reads it; without it every opened row showed "—".
+    payee: tx.payee ?? null,
     isVerified: tx.isVerified,
   };
 }

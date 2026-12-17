@@ -20,6 +20,11 @@ describe('mapApiRecordToTransaction', () => {
   it('reads a row without a comment as none', () => {
     expect(mapApiRecordToTransaction(row).comments).toBeNull();
   });
+
+  it('keeps the row’s payee, which the drawer’s Payee field shows', () => {
+    const payee = { id: 'payee-1', name: 'Cold Storage' };
+    expect(mapApiRecordToTransaction({ ...row, payee }).payee).toEqual(payee);
+  });
 });
 
 describe('a list row mapped for the drawer', () => {
