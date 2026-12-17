@@ -1,3 +1,5 @@
+import { type CryptoPayeeKeyInput, cryptoPayeeKey } from './crypto-payee-key';
+
 /**
  * Turns the string a bank put on a transaction into a stable key for one payee.
  *
@@ -177,7 +179,7 @@ const dropAcquirerPrefix = (value: string): string => {
   return ACQUIRER_PREFIXES.has(match[1].toLowerCase()) ? value.slice(match[0].length) : value;
 };
 
-export type PayeeKeyInput = {
+export type PayeeKeyInput = CryptoPayeeKeyInput & {
   counterpartyName?: string | null;
   /** Only read when the counterparty names nobody (see `payeeKeyOf`). */
   paymentPurpose?: string | null;
@@ -204,10 +206,11 @@ const keyOf = (value: string | null | undefined): string | null => {
  * The payee key, or `null` when the descriptor holds no name to key on. The
  * payment purpose is only read when the counterparty names nobody: missing, a
  * parser placeholder, or only document or operation words like "Invoice
- * number 2955" or "POS Purchase".
+ * number 2955" or "POS Purchase". A synced crypto transfer is keyed by its
+ * network and full address instead (`cryptoPayeeKey`).
  */
-export function payeeKeyOf({ counterpartyName, paymentPurpose }: PayeeKeyInput): string | null {
-  return keyOf(counterpartyName) ?? keyOf(paymentPurpose);
+export function payeeKeyOf(input: PayeeKeyInput): string | null {
+  return cryptoPayeeKey(input) ?? keyOf(input.counterpartyName) ?? keyOf(input.paymentPurpose);
 }
 
 /**

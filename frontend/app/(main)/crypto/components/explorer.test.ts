@@ -15,6 +15,7 @@ const row = (walletChainName: string, counterparty: string | null): CryptoTransa
   amount: 1,
   currency: 'USD',
   counterparty,
+  addressName: null,
   txHash: '0xabc',
 });
 

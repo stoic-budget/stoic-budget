@@ -7,6 +7,7 @@ import {
   Get,
   NotFoundException,
   Post,
+  Put,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -14,7 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
@@ -25,6 +26,8 @@ import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ConnectCryptoWalletBody,
+  CryptoAddressNameBody,
+  CryptoAddressNamed,
   CryptoGains,
   CryptoGainsByOwner,
   CryptoGainsQuery,
@@ -38,6 +41,7 @@ import {
   CryptoSummaryQuery,
   CryptoSyncResult,
   CryptoTransactionList,
+  CryptoTransactionParams,
   CryptoTransactionsQuery,
   CryptoWallet,
   CryptoWalletList,
@@ -48,6 +52,7 @@ import {
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CryptoService } from './crypto.service';
+import { CryptoAddressNamesService } from './crypto-address-names.service';
 import { CryptoIconsService } from './crypto-icons.service';
 import { CryptoImportService } from './crypto-import.service';
 
@@ -57,6 +62,7 @@ export class CryptoController {
     private readonly cryptoService: CryptoService,
     private readonly importService: CryptoImportService,
     private readonly iconsService: CryptoIconsService,
+    private readonly addressNames: CryptoAddressNamesService,
   ) {}
 
   /**
@@ -120,8 +126,27 @@ export class CryptoController {
   async getRecentTransactions(
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(CryptoTransactionsQuery) query: CryptoTransactionsQuery,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.cryptoService.getRecentTransactions(workspaceId, Math.min(query.limit ?? 20, 100));
+    return this.cryptoService.getRecentTransactions(
+      workspaceId,
+      Math.min(query.limit ?? 20, 100),
+      selfMemberId,
+    );
+  }
+
+  /** Names the transfer's counterparty address: every transfer with that whole address follows. */
+  @Put('transactions/:id/address-name')
+  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
+  @SchemaResponse(CryptoAddressNamed)
+  async nameAddress(
+    @WorkspaceId() workspaceId: string,
+    @CurrentUser() user: User,
+    @WorkspaceMemberId() viewer: string | null,
+    @SchemaParams(CryptoTransactionParams) { id }: CryptoTransactionParams,
+    @SchemaBody(CryptoAddressNameBody) body: CryptoAddressNameBody,
+  ) {
+    return this.addressNames.name(workspaceId, user.id, viewer, id, body.name);
   }
 
   @Get('history')

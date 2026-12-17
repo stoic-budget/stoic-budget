@@ -23,6 +23,9 @@ export function cloneForSplit(source: Transaction): Partial<Transaction> {
     counterpartyBin: source.counterpartyBin,
     counterpartyAccount: source.counterpartyAccount,
     counterpartyBank: source.counterpartyBank,
+    // A crypto transfer's parts keep its address key (see cryptoPayeeKey);
+    // any other row's key is derived again from the descriptor.
+    payeeKey: source.payeeKey,
     counterpartyCountry: source.counterpartyCountry,
     counterpartyVatId: source.counterpartyVatId,
     currency: source.currency,

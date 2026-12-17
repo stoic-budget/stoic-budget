@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoTransaction } from '../hooks/useCrypto';
 import { CryptoTransactionsTable } from './CryptoTransactionsTable';
@@ -18,6 +18,8 @@ const labels = {
   receivedFrom: 'Received from {counterparty}',
   sentTo: 'Sent to {counterparty}',
   openInExplorer: 'Open in {explorer}',
+  nameAddress: 'Name address',
+  renameAddress: 'Rename address',
 };
 
 const base: CryptoTransaction = {
@@ -34,6 +36,7 @@ const base: CryptoTransaction = {
   amount: 12.5,
   currency: 'USD',
   counterparty: 'TWBPuiVYJNx7vsp1VsZvDZRxtyZr7nW1JJ',
+  addressName: null,
   txHash: null,
 };
 
@@ -136,5 +139,61 @@ describe('CryptoTransactionsTable', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     // Nor an empty column for the missing icons: Value is the last one.
     expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Value');
+  });
+
+  it('reads a named address by its name, the full address still under it', () => {
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[{ ...base, txHash: 'abc123', addressName: 'Cold Storage' }]}
+        onName={vi.fn()}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: 'Cold Storage' });
+    expect(link).toHaveAttribute('href', `https://tronscan.org/#/address/${base.counterparty}`);
+    expect(link.getAttribute('title')).toContain(base.counterparty);
+    expect(screen.getByRole('button', { name: 'Rename address' })).toBeInTheDocument();
+  });
+
+  it('opens the transaction from the row, but not from its links or the name button', () => {
+    const onOpen = vi.fn();
+    const onName = vi.fn();
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[{ ...base, txHash: 'abc123' }]}
+        onOpen={onOpen}
+        onName={onName}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open in Tronscan' }));
+    fireEvent.click(screen.getByRole('link', { name: /TWBP.+W1JJ/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Name address' }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onName).toHaveBeenCalledWith(expect.objectContaining({ id: 'tx-1' }));
+
+    // The date is a real button, the keyboard's way in.
+    fireEvent.click(screen.getByRole('button', { name: 'Oct 7, 2026' }));
+    expect(onOpen).toHaveBeenCalledWith('tx-1');
+  });
+
+  it('offers no name for an exchange, only for an address', () => {
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[{ ...base, txHash: 'csv:binance:0f', counterparty: 'Binance' }]}
+        onName={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Name address' })).not.toBeInTheDocument();
   });
 });

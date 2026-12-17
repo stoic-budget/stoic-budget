@@ -13,6 +13,7 @@ function queryBuilder(result: { rows?: unknown[]; many?: unknown[] }) {
   for (const method of [
     'select',
     'addSelect',
+    'leftJoinAndSelect',
     'where',
     'andWhere',
     'groupBy',
@@ -529,6 +530,7 @@ describe('CryptoService.getRecentTransactions', () => {
         amount: 150.25,
         currency: 'EUR',
         counterparty: '0xdef',
+        addressName: null,
         txHash: '0xhash',
       },
     ]);
@@ -555,6 +557,45 @@ describe('CryptoService.getRecentTransactions', () => {
     const [row] = await service.getRecentTransactions(WORKSPACE);
 
     expect(row).toMatchObject({ cryptoAmount: '10', amount: null });
+  });
+
+  it('reads a named address by the name its payee carries', async () => {
+    const { service } = build({
+      transactions: [
+        {
+          id: 't-named',
+          transactionDate: new Date('2026-09-21T10:00:00Z'),
+          cryptoWalletId: 'w-1',
+          transactionType: TransactionType.EXPENSE,
+          counterpartyAccount: '0xdef',
+          payee: { id: 'p-1', name: 'Cold Storage' },
+        },
+      ],
+    });
+
+    const [row] = await service.getRecentTransactions(WORKSPACE);
+
+    expect(row).toMatchObject({ counterparty: '0xdef', addressName: 'Cold Storage' });
+  });
+
+  it("keeps the name of another member's private transfer to its owner", async () => {
+    const privateRow = {
+      id: 't-private',
+      transactionDate: new Date('2026-09-22T10:00:00Z'),
+      cryptoWalletId: 'w-1',
+      transactionType: TransactionType.EXPENSE,
+      counterpartyAccount: '0xdef',
+      isPrivate: true,
+      ownerMemberId: 'member-1',
+      payee: { id: 'p-1', name: 'Cold Storage' },
+    };
+    const owner = build({ transactions: [privateRow] }).service;
+    const other = build({ transactions: [privateRow] }).service;
+
+    expect((await owner.getRecentTransactions(WORKSPACE, 20, 'member-1'))[0].addressName).toBe(
+      'Cold Storage',
+    );
+    expect((await other.getRecentTransactions(WORKSPACE, 20, 'member-2'))[0].addressName).toBeNull();
   });
 });
 

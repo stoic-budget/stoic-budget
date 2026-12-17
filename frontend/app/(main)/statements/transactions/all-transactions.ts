@@ -68,6 +68,8 @@ export function rowSides(row: ListedRow): { source: string | null; destination: 
   const own = row.wallet?.name?.trim() || null;
   const other =
     (row.transferPairId ? row.transferPairWallet?.name?.trim() : null) ||
+    // A crypto row's counterparty is a shortened address; the name given to it reads better.
+    (row.cryptoWalletId ? row.payee?.name?.trim() : null) ||
     row.counterpartyName?.trim() ||
     null;
   return row.transactionType === 'expense'

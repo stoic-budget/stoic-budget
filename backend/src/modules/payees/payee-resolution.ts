@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { isCryptoPayeeKey } from '../../common/utils/crypto-payee-key';
 import { type PayeeKeyInput, payeeKeyOf, payeeNameOf } from '../../common/utils/payee-key.util';
 import { localDay, toDay } from '../../contracts/money/day';
 import { Payee } from '../../entities/payee.entity';
@@ -10,7 +11,8 @@ import { truncatedTwinId } from './payee-truncation';
 /**
  * The payee a descriptor belongs to in this workspace, creating it (named
  * after the descriptor) the first time the descriptor is seen. `null` when the
- * descriptor names nobody ("Invoice 4711", a bare reference number).
+ * descriptor names nobody ("Invoice 4711", a bare reference number), and for
+ * a crypto address nobody has named yet.
  *
  * Runs on whatever manager the caller writes with, so a payee created for an
  * import lands in the import's transaction and goes away if it rolls back.
@@ -26,7 +28,9 @@ export async function resolvePayeeId(
   }
 
   const existing = await findPayeeId(manager, workspaceId, payeeKey);
-  if (existing) {
+  if (existing || isCryptoPayeeKey(payeeKey)) {
+    // An address has a payee only once the user names it: a payee for every
+    // address would bury the Payees page in dust and spam senders.
     return existing;
   }
 
