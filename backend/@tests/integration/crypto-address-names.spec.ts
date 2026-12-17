@@ -19,10 +19,12 @@ import {
   User,
   Workspace,
 } from '../../src/entities';
+import { payeeKeyOf } from '../../src/common/utils/payee-key.util';
 import { KeyCryptoPayeesByAddress1796251000000 } from '../../src/migrations/1796251000000-KeyCryptoPayeesByAddress';
 import { CryptoAddressNamesService } from '../../src/modules/crypto/crypto-address-names.service';
 import { CryptoNamedTransfersListener } from '../../src/modules/crypto/crypto-named-transfers.listener';
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
+import { cloneForSplit } from '../../src/modules/transactions/helpers/transaction-split-clone';
 import { PayeeEditsService } from '../../src/modules/payees/payee-edits.service';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 import { TransactionPayeeSubscriber } from '../../src/modules/payees/transaction-payee.subscriber';
@@ -182,7 +184,7 @@ describe('crypto address names (real Postgres)', () => {
     await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE, 'in')]);
     const [real] = await rowsTo(workspaceId, REAL);
 
-    const named = await names.name(workspaceId, 'user-1', real.id, '  Cold Storage ');
+    const named = await names.name(workspaceId, 'user-1', null, real.id, '  Cold Storage ');
     expect(named.name).toBe('Cold Storage');
 
     await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE, 'in')]);
@@ -194,7 +196,7 @@ describe('crypto address names (real Postgres)', () => {
     expect(lookAlikeRows.map(row => row.payeeId)).toEqual([null, null]);
 
     // Naming the look-alike too gives it a payee of its own.
-    const other = await names.name(workspaceId, 'user-1', lookAlikeRows[0].id, 'Unknown sender');
+    const other = await names.name(workspaceId, 'user-1', null, lookAlikeRows[0].id, 'Unknown sender');
     expect(other.payeeId).not.toBe(named.payeeId);
   });
 
@@ -202,7 +204,7 @@ describe('crypto address names (real Postgres)', () => {
     const { workspaceId, wallet } = await walletWith();
     await sync(wallet, [transfer(REAL), transfer(REAL)]);
     const [first, second] = await rowsTo(workspaceId, REAL);
-    const named = await names.name(workspaceId, 'user-1', first.id, 'Cold Storage');
+    const named = await names.name(workspaceId, 'user-1', null, first.id, 'Cold Storage');
 
     const loaded = await txRepo.findOneByOrFail({ id: first.id });
     loaded.counterpartyName = 'Corrected descriptor';
@@ -214,7 +216,7 @@ describe('crypto address names (real Postgres)', () => {
 
     const picked = await dataSource.getRepository(Payee).save({ workspaceId, name: 'Member One' });
     await txRepo.update(second.id, { payeeId: picked.id, payeeSource: 'manual' });
-    await names.name(workspaceId, 'user-1', first.id, 'Cold Wallet');
+    await names.name(workspaceId, 'user-1', null, first.id, 'Cold Wallet');
     expect((await txRepo.findOneByOrFail({ id: second.id })).payeeId).toBe(picked.id);
     // The address's own payee, used by nothing else, was renamed rather than duplicated.
     expect((await dataSource.getRepository(Payee).findOneByOrFail({ id: named.payeeId })).name).toBe(
@@ -227,7 +229,18 @@ describe('crypto address names (real Postgres)', () => {
     await sync(wallet, [transfer(REAL)]);
     const [row] = await rowsTo(workspaceId, REAL);
     const stranger = await walletWith();
-    await expect(names.name(stranger.workspaceId, 'user-2', row.id, 'Mine now')).rejects.toThrow();
+    await expect(names.name(stranger.workspaceId, 'user-2', null, row.id, 'Mine now')).rejects.toThrow();
+  });
+
+  it('refuses another member\'s private transfer, as if it were not there', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL)]);
+    const [row] = await rowsTo(workspaceId, REAL);
+    await dataSource.query('UPDATE transactions SET is_private = true WHERE id = $1', [row.id]);
+    await expect(
+      names.name(workspaceId, 'user-2', '00000000-0000-4000-8000-000000000002', row.id, 'Mine now'),
+    ).rejects.toThrow();
+    expect((await txRepo.findOneByOrFail({ id: row.id })).payeeId).toBeNull();
   });
 
   it('files transfers to a named address under the payee\'s pinned category, past and synced later', async () => {
@@ -241,7 +254,7 @@ describe('crypto address names (real Postgres)', () => {
     await sync(wallet, [transfer(REAL)]);
     const [past] = await rowsTo(workspaceId, REAL);
 
-    await names.name(workspaceId, 'user-1', past.id, 'cold storage');
+    await names.name(workspaceId, 'user-1', null, past.id, 'cold storage');
     expect((await txRepo.findOneByOrFail({ id: past.id })).categoryId).toBe(category.id);
 
     await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE, 'in')]);
@@ -265,8 +278,8 @@ describe('crypto address names (real Postgres)', () => {
     await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE, 'in')]);
     const [real] = await rowsTo(workspaceId, REAL);
     const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
-    const realName = await names.name(workspaceId, 'user-1', real.id, 'Cold Storage');
-    const fakeName = await names.name(workspaceId, 'user-1', lookAlike.id, 'Spam');
+    const realName = await names.name(workspaceId, 'user-1', null, real.id, 'Cold Storage');
+    const fakeName = await names.name(workspaceId, 'user-1', null, lookAlike.id, 'Spam');
 
     const edits = new PayeeEditsService(dataSource.getRepository(Payee), dataSource, audit, tax);
     await edits.splitAlias(workspaceId, 'user-1', realName.payeeId, keyOf(REAL));
@@ -279,6 +292,48 @@ describe('crypto address names (real Postgres)', () => {
       [workspaceId],
     );
     expect(aliases).toEqual([]);
+  });
+
+  it('a split part keeps its transfer\'s address, never the shortened form', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE, 'in')]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
+    const realName = await names.name(workspaceId, 'user-1', null, real.id, 'Cold Storage');
+
+    // What split() saves for each new part.
+    const part = async (id: string) => {
+      const source = await txRepo.findOneByOrFail({ id });
+      return txRepo.save(txRepo.create({ ...cloneForSplit(source), amount: 1, debit: 1 }));
+    };
+    const realPart = await part(real.id);
+    const lookAlikePart = await part(lookAlike.id);
+
+    expect(realPart).toMatchObject({ payeeKey: keyOf(REAL), payeeId: realName.payeeId });
+    expect(lookAlikePart).toMatchObject({ payeeKey: keyOf(LOOK_ALIKE), payeeId: null });
+  });
+
+  it('renaming an address that joined an existing payee leaves that payee\'s name alone', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    const exchange = await dataSource
+      .getRepository(Payee)
+      .save({ workspaceId, name: 'Example Exchange' });
+    await dataSource.query(
+      'INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)',
+      [workspaceId, 'example exchange', exchange.id],
+    );
+    await sync(wallet, [transfer(OTHER)]);
+    const [row] = await rowsTo(workspaceId, OTHER);
+
+    expect((await names.name(workspaceId, 'user-1', null, row.id, 'Example Exchange')).payeeId).toBe(
+      exchange.id,
+    );
+    const renamed = await names.name(workspaceId, 'user-1', null, row.id, 'My Vault');
+
+    expect(renamed.payeeId).not.toBe(exchange.id);
+    expect((await dataSource.getRepository(Payee).findOneByOrFail({ id: exchange.id })).name).toBe(
+      'Example Exchange',
+    );
   });
 
   describe('the migration from the old keys', () => {
@@ -422,17 +477,70 @@ describe('crypto address names (real Postgres)', () => {
       const kept = await payees.save({ workspaceId, name: 'Exchange deposit' });
       const depositRow = await oldRow(workspaceId, wallet.id, DEPOSIT, kept.id);
       // The descriptor alias the old key left behind.
+      const oldKey = payeeKeyOf({ counterpartyName: '0x6666…6666', paymentPurpose: 'Sent 0.5 ETH' });
       await dataSource.query(
         'INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)',
-        [workspaceId, '0x6666 6666', kept.id],
+        [workspaceId, oldKey, kept.id],
       );
 
       await migrate();
 
       expect(await payees.findOneBy({ id: ruled.id })).not.toBeNull();
-      const renamed = await names.name(workspaceId, 'user-1', depositRow, 'Exchange hot wallet');
+      const renamed = await names.name(workspaceId, 'user-1', null, depositRow, 'Exchange hot wallet');
       expect(renamed.payeeId).toBe(kept.id);
       expect((await payees.findOneByOrFail({ id: kept.id })).name).toBe('Exchange hot wallet');
+    });
+
+    it('never names a look-alike after a renamed payee that held both', async () => {
+      const { workspaceId, wallet } = await walletWith();
+      const payees = dataSource.getRepository(Payee);
+      const ledger = await payees.save({ workspaceId, name: 'My Ledger' });
+      const realRow = await oldRow(workspaceId, wallet.id, REAL, ledger.id);
+      const lookAlikeRow = await oldRow(workspaceId, wallet.id, LOOK_ALIKE, ledger.id);
+
+      await migrate();
+
+      expect((await row(realRow)).payeeId).toBeNull();
+      expect((await row(lookAlikeRow)).payeeId).toBeNull();
+    });
+
+    it('keeps an address payee with tax details or a category picked by hand', async () => {
+      const { workspaceId, wallet } = await walletWith();
+      const payees = dataSource.getRepository(Payee);
+      const taxed = await payees.save({ workspaceId, name: '0x6666…6666', countryCode: 'DE', vatId: 'DE000000000' });
+      const learned = await payees.save({ workspaceId, name: '0x7777…7777' });
+      const taxedRow = await oldRow(workspaceId, wallet.id, DEPOSIT, taxed.id);
+      const learnedRow = await oldRow(workspaceId, wallet.id, SECOND, learned.id);
+      const category = await dataSource
+        .getRepository(Category)
+        .save({ workspaceId, name: 'Savings', type: CategoryType.EXPENSE });
+      await dataSource.query(
+        `UPDATE transactions SET category_id = $2, category_source = 'manual' WHERE id = $1`,
+        [learnedRow, category.id],
+      );
+
+      await migrate();
+
+      expect((await row(taxedRow)).payeeId).toBe(taxed.id);
+      expect((await row(learnedRow)).payeeId).toBe(learned.id);
+    });
+
+    it('does not rename a payee a bank descriptor still points at', async () => {
+      const { workspaceId, wallet } = await walletWith();
+      const payees = dataSource.getRepository(Payee);
+      const exchange = await payees.save({ workspaceId, name: 'Example Exchange' });
+      const depositRow = await oldRow(workspaceId, wallet.id, DEPOSIT, exchange.id);
+      await dataSource.query(
+        'INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)',
+        [workspaceId, 'example exchange', exchange.id],
+      );
+
+      await migrate();
+      const named = await names.name(workspaceId, 'user-1', null, depositRow, 'My cold wallet');
+
+      expect(named.payeeId).not.toBe(exchange.id);
+      expect((await payees.findOneByOrFail({ id: exchange.id })).name).toBe('Example Exchange');
+      expect((await row(depositRow)).payeeId).toBe(named.payeeId);
     });
   });
 });

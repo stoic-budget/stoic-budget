@@ -25,18 +25,25 @@ export type CryptoPayeeKeyInput = {
   counterpartyAccount?: string | null;
   /** The network's name, as the sync wrote it. */
   counterpartyBank?: string | null;
+  /** The key the row already has: a split part keeps its transfer's address key. */
+  payeeKey?: string | null;
 };
 
-/** The key of a synced transfer with a counterparty address, else null. */
+/**
+ * The key of a synced transfer with a counterparty address, else null. A row
+ * with no wallet of its own that already holds an address key (a split part)
+ * keeps it, so it never falls back to the shortened form.
+ */
 export function cryptoPayeeKey({
   cryptoWalletId,
   counterpartyAccount,
   counterpartyBank,
+  payeeKey,
 }: CryptoPayeeKeyInput): string | null {
   const address = counterpartyAccount?.trim();
   const network = counterpartyBank?.trim().toLowerCase();
   if (!(cryptoWalletId && address && network)) {
-    return null;
+    return !cryptoWalletId && isCryptoPayeeKey(payeeKey) ? (payeeKey as string) : null;
   }
   const normalized = caseInsensitive(network, address) ? address.toLowerCase() : address;
   return `${PREFIX}${network}:${normalized}`;

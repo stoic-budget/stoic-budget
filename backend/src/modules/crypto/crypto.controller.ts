@@ -142,10 +142,11 @@ export class CryptoController {
   async nameAddress(
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
+    @WorkspaceMemberId() viewer: string | null,
     @SchemaParams(CryptoTransactionParams) { id }: CryptoTransactionParams,
     @SchemaBody(CryptoAddressNameBody) body: CryptoAddressNameBody,
   ) {
-    return this.addressNames.name(workspaceId, user.id, id, body.name);
+    return this.addressNames.name(workspaceId, user.id, viewer, id, body.name);
   }
 
   @Get('history')

@@ -10,10 +10,11 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * The rows are keyed again, then:
  * - a row whose payee someone picked (`payee_source`) keeps it;
- * - a payee the user made their own (renamed, a mode or category, a logo or a
- *   website, rows outside crypto) stays the name of each address it holds,
- *   unless it holds two different addresses that print the same shortened
- *   form: that is the look-alike case, and neither keeps it;
+ * - a payee the user made their own (renamed, a mode or category, a logo, a
+ *   website or tax details, a row categorised by hand, rows outside crypto)
+ *   stays the name of each address it holds, unless it holds two different
+ *   addresses that print the same shortened form: that is the look-alike
+ *   case, and neither keeps it;
  * - every other crypto row loses its payee, and a payee left without rows that
  *   only crypto rows made and nobody touched goes.
  *
@@ -44,11 +45,13 @@ export class KeyCryptoPayeesByAddress1796251000000 implements MigrationInterface
       SELECT p.id FROM payees p
        WHERE p.mode = 'auto' AND p.category_id IS NULL
          AND p.website IS NULL AND p.logo_file IS NULL
+         AND p.country_code IS NULL AND p.vat_id IS NULL AND p.supply_type IS NULL
          AND EXISTS (SELECT 1 FROM transactions t WHERE t.payee_id = p.id)
          AND NOT EXISTS (
            SELECT 1 FROM transactions t
             WHERE t.payee_id = p.id
-              AND (t.payee_key IS NULL OR t.payee_key NOT LIKE 'crypto:%' OR t.payee_source IS NOT NULL))
+              AND (t.payee_key IS NULL OR t.payee_key NOT LIKE 'crypto:%' OR t.payee_source IS NOT NULL
+                   OR t.category_source = 'manual'))
          AND EXISTS (
            SELECT 1 FROM transactions t
             WHERE t.payee_id = p.id

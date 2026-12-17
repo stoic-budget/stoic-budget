@@ -3,6 +3,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { cryptoPayeeKey } from '../../common/utils/crypto-payee-key';
+import { payeeKeyOf } from '../../common/utils/payee-key.util';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
@@ -36,6 +38,7 @@ export class CryptoAddressNamesService {
   async name(
     workspaceId: string,
     userId: string,
+    viewerMemberId: string | null,
     transactionId: string,
     rawName: string,
   ): Promise<CryptoAddressNamed> {
@@ -55,9 +58,12 @@ export class CryptoAddressNamesService {
           cryptoWalletId: true,
           counterpartyAccount: true,
           counterpartyBank: true,
+          isPrivate: true,
+          ownerMemberId: true,
         },
       });
-      const payeeKey = row ? cryptoPayeeKey(row) : null;
+      // Another member's private transfer reads as missing, as on every edit.
+      const payeeKey = row && canReadPrivate(row, viewerMemberId) ? cryptoPayeeKey(row) : null;
       if (!payeeKey) {
         throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
       }
@@ -110,8 +116,10 @@ export class CryptoAddressNamesService {
 
   /**
    * The payee of that name when the workspace has one (two addresses of one
-   * exchange can share it); else the address's own payee renamed, when no other
-   * address uses it; else a new payee.
+   * exchange can share it); else the address's own payee renamed, when nothing
+   * else uses it; else a new payee. An alias the address's own rows were keyed
+   * by before (their shortened form or purpose) is not something else; a bank
+   * descriptor, another address, a subscription, a habit or a rule is.
    */
   private async payeeNamed(
     manager: EntityManager,
@@ -128,15 +136,7 @@ export class CryptoAddressNamesService {
       return taken.id;
     }
     if (current) {
-      const [shared] = await manager.query(
-        `SELECT 1 FROM payee_aliases WHERE workspace_id = $1 AND payee_id = $2
-           AND payee_key LIKE 'crypto:%' AND payee_key <> $3
-         UNION ALL
-         SELECT 1 FROM transactions WHERE workspace_id = $1 AND payee_id = $2
-           AND payee_key IS DISTINCT FROM $3
-         LIMIT 1`,
-        [workspaceId, current, payeeKey],
-      );
+      const shared = await this.usedElsewhere(manager, workspaceId, payeeKey, current);
       if (!shared) {
         await manager.query('UPDATE payees SET name = $3 WHERE workspace_id = $1 AND id = $2', [
           workspaceId,
@@ -151,5 +151,46 @@ export class CryptoAddressNamesService {
       [workspaceId, name],
     );
     return created.id;
+  }
+
+  private async usedElsewhere(
+    manager: EntityManager,
+    workspaceId: string,
+    payeeKey: string,
+    payeeId: string,
+  ): Promise<boolean> {
+    // Other rows, or a subscription, a habit or a rule that names the payee.
+    const [otherRow] = await manager.query(
+      `SELECT 1 FROM transactions WHERE workspace_id = $1 AND payee_id = $2
+         AND payee_key IS DISTINCT FROM $3
+       UNION ALL SELECT 1 FROM subscription_payees WHERE payee_id = $2
+       UNION ALL SELECT 1 FROM habit_payees WHERE payee_id = $2
+       UNION ALL SELECT 1 FROM categorization_rules WHERE workspace_id = $1
+         AND (conditions::text LIKE '%' || $4::text || '%' OR result::text LIKE '%' || $4::text || '%')
+       LIMIT 1`,
+      [workspaceId, payeeId, payeeKey, payeeId],
+    );
+    if (otherRow) {
+      return true;
+    }
+    const aliases: Array<{ payee_key: string }> = await manager.query(
+      'SELECT payee_key FROM payee_aliases WHERE workspace_id = $1 AND payee_id = $2 AND payee_key <> $3',
+      [workspaceId, payeeId, payeeKey],
+    );
+    const own: Array<{ counterparty_name: string | null; payment_purpose: string | null }> =
+      await manager.query(
+        `SELECT DISTINCT counterparty_name, payment_purpose FROM transactions
+          WHERE workspace_id = $1 AND payee_key = $2`,
+        [workspaceId, payeeKey],
+      );
+    const oldKeys = new Set(
+      own.map(row =>
+        payeeKeyOf({
+          counterpartyName: row.counterparty_name,
+          paymentPurpose: row.payment_purpose,
+        }),
+      ),
+    );
+    return aliases.some(alias => !oldKeys.has(alias.payee_key));
   }
 }
