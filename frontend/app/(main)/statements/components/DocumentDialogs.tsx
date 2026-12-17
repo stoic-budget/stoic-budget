@@ -47,6 +47,7 @@ function MergeDuplicatesSummary({
 /** What the delete does, in plain words: the documents, and the expenses that go with them. */
 function DeleteDocumentsSummary({ plan }: { plan: DeleteDocumentsPlan }): React.JSX.Element {
   const text = useIntlayer('statementsSelection');
+  const { confirmDelete } = useIntlayer('statementsPage');
   const count = (template: string, value: number) => template.replace('{count}', String(value));
   return (
     <div style={{ color: 'var(--text-secondary)', lineHeight: 1.625 }}>
@@ -60,6 +61,7 @@ function DeleteDocumentsSummary({ plan }: { plan: DeleteDocumentsPlan }): React.
       {(plan.copies ?? 0) > 0 && (
         <p style={{ marginTop: 12 }}>{count(text.confirmDeleteCopies.value, plan.copies ?? 0)}</p>
       )}
+      <p style={{ marginTop: 12 }}>{confirmDelete.message.value}</p>
     </div>
   );
 }

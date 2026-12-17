@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import navigation from '@/app/components/navigation.content';
+import { statementsConfirmDelete } from '../translations/confirm-delete-translations';
 import { DocumentDialogs } from './DocumentDialogs';
 import type { StatementLike } from './StatementsListView.utils';
 
@@ -37,6 +39,23 @@ describe('DocumentDialogs: the delete question', () => {
 
     expect(screen.getByText('deleteExpensesGo (1)')).toBeTruthy();
     expect(screen.getByText('confirmDeleteCopies (2)')).toBeTruthy();
+  });
+
+  it('says where the deleted documents can be restored', () => {
+    render(<DocumentDialogs v={view(0) as never} mergeLabel="Merge" />);
+
+    expect(screen.getByText(/^message/)).toBeTruthy();
+  });
+
+  it('names the trash in every language by the word the menu has for it', () => {
+    const byLocale = (node: unknown) => (node as { translation: Record<string, string> }).translation;
+    const menu = byLocale(navigation.content.nav.trash);
+    const hint = byLocale(statementsConfirmDelete.message);
+
+    expect(Object.keys(hint).sort()).toEqual(Object.keys(menu).sort());
+    for (const [locale, word] of Object.entries(menu)) {
+      expect(hint[locale], locale).toContain(word);
+    }
   });
 
   it('leaves the copies line out when nothing copies the selection', () => {
