@@ -134,6 +134,18 @@ describe('Sidebar groups', () => {
     expect(analytics.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('lights Trash, the last row of its group, on the trash page', () => {
+    route.pathname = '/statements/trash';
+    const { container } = renderWithQuery(<Sidebar />);
+
+    const group = screen.getByRole('button', { name: 'transactions' });
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    const lit = container.querySelectorAll('a.seneca-sidebar__nav-item--active');
+    expect([...lit].map(row => row.getAttribute('href'))).toEqual(['/statements/trash']);
+    const rows = group.parentElement?.querySelectorAll('a') ?? [];
+    expect([...rows].at(-1)).toBe(lit[0]);
+  });
+
   it('keeps several groups open at once', () => {
     renderWithQuery(<Sidebar />);
 
