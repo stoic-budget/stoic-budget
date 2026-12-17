@@ -31,7 +31,7 @@ export const hasNoTotal = (statement: StatementFilterItem): boolean =>
 
 const isReceiptDateSource = (source?: string | null): boolean => source === 'scan';
 
-const resolveReceiptDate = (s: StatementFilterItem): string =>
+export const resolveReceiptDate = (s: StatementFilterItem): string =>
   s.parsedData?.date || s.receivedAt || s.createdAt || '';
 
 export const resolveStatementDateValue = (statement: StatementFilterItem): string => {
@@ -122,7 +122,7 @@ export const matchesToken = (token: string, statement: StatementFilterItem): boo
   return false;
 };
 
-const hasErrors = (s: StatementFilterItem): boolean =>
+export const hasErrors = (s: StatementFilterItem): boolean =>
   s.status === 'error' || Boolean(s.errorMessage);
 
 const hasProcessingDetails = (s: StatementFilterItem): boolean =>
@@ -160,33 +160,6 @@ export const resolveStatementCurrency = (statement: StatementFilterItem): string
     getMetaCurrencyDisplay(statement) ||
     ''
   ).toString();
-
-type GroupSortValue = string | number;
-
-const GROUP_SORT_RESOLVERS: Record<
-  string,
-  (s: StatementFilterItem, view: StatementAmountView | null) => GroupSortValue
-> = {
-  date: s => toDateOnly(resolveStatementDateValue(s))?.getTime() ?? 0,
-  status: s => (s.status || '').toLowerCase(),
-  type: s => (s.fileType || '').toLowerCase(),
-  bank: s => (s.bankName || '').toLowerCase(),
-  user: s => (s.user?.name || s.user?.email || '').toLowerCase(),
-  amount: (s, view) => (hasNoTotal(s) ? Number.POSITIVE_INFINITY : resolveStatementAmount(s, view)),
-};
-
-export const resolveGroupSortValue = (
-  statement: StatementFilterItem,
-  groupBy: string,
-  view: StatementAmountView | null = null,
-): GroupSortValue => GROUP_SORT_RESOLVERS[groupBy]?.(statement, view) ?? 0;
-
-export const compareGroupValues = (a: unknown, b: unknown): number => {
-  if (typeof a === 'number' && typeof b === 'number') {
-    return a - b;
-  }
-  return String(a).localeCompare(String(b));
-};
 
 type DateModeInput = {
   dateValue: Date;

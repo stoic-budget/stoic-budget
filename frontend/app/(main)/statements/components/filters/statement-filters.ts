@@ -76,15 +76,14 @@ import {
   applyDateModeFilter,
   applyDatePresetFilter,
   applyTypeFilter,
-  compareGroupValues,
   hasNoTotal,
   matchesHas,
   matchesKeywords,
   matchesToken,
-  resolveGroupSortValue,
   resolveStatementAmount,
   resolveStatementCurrency,
 } from './statement-filter-internals';
+import { sortByGroup } from './statement-groups';
 
 export const DEFAULT_STATEMENT_FILTERS: StatementFilters = {
   type: null,
@@ -233,12 +232,7 @@ export const applyStatementsFilters = <T extends StatementFilterItem>(
   let result = applyBasicFilters([...statements], filters, now);
   result = applyAdvancedFilters(result, filters);
   if (filters.groupBy) {
-    result = [...result].sort((a, b) =>
-      compareGroupValues(
-        resolveGroupSortValue(a, filters.groupBy || '', filters.amountView),
-        resolveGroupSortValue(b, filters.groupBy || '', filters.amountView),
-      ),
-    );
+    result = sortByGroup(result, filters);
   }
   if (filters.limit !== null && Number.isFinite(filters.limit)) {
     result = result.slice(0, Math.max(0, filters.limit));
