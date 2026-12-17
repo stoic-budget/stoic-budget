@@ -55,7 +55,7 @@ function GroupCard({ group, onDone }: { group: Group; onDone: () => void }): Rea
             checked={keep === payee.id}
             onChange={() => setKeep(payee.id)}
           />
-          <VendorIcon vendorName={payee.name} size={24} />
+          <VendorIcon vendorName={payee.name} logo={payee} size={24} />
           <span style={{ flex: 1, fontSize: 14, color: 'var(--foreground)' }}>{payee.name}</span>
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{payee.count}</span>
         </label>

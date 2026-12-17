@@ -43,6 +43,7 @@ import {
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
+import { payeeLogoOf } from './payee-logo';
 import { rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
@@ -165,6 +166,7 @@ export class PayeesOverviewService {
                 ? { id: categoryId, name: categoryNames.get(categoryId) as string }
                 : null,
             vendorDomain: domains.get(id) ?? null,
+            ...payeeLogoOf(payee),
             count: totals.count,
             amount: totals.unrated ? null : roundToScale(totals.amount),
             lastSeen: totals.lastSeen,

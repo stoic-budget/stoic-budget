@@ -70,6 +70,8 @@ const CAFE = {
   vatIdName: null,
   vatIdCheckedAt: null,
   supplyType: null,
+  logoUrl: null,
+  website: null,
   transactionCount: 3,
   lastSeen: null,
 };

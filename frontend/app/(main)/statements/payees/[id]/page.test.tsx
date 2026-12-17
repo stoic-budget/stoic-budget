@@ -42,6 +42,8 @@ vi.mock('@/app/i18n', async () => {
     useIntlayer: () =>
       autoDictionary({
         rename: value('Rename'),
+        title: value('Logo'),
+        website: value('Website'),
         comparisonTitle: value('Against others in {{category}}'),
         comparisonEmpty: value('No other payees in this category yet.'),
         save: value('Save'),
@@ -65,6 +67,8 @@ const payee: Payee = {
   vatIdName: null,
   vatIdCheckedAt: null,
   supplyType: null,
+  logoUrl: null,
+  website: null,
   transactionCount: 3,
   lastSeen: '2026-05-10',
 };
@@ -144,6 +148,13 @@ describe('PayeePage', () => {
     await waitFor(() =>
       expect(document.querySelector(`img[src*="/vendor-icons/${domain}"]`)).not.toBeNull(),
     );
+  });
+
+  it('opens the logo from the button beside Rename', async () => {
+    renderWithQuery(<PayeePage />);
+    await screen.findByRole('heading', { name: store });
+    fireEvent.click(screen.getByRole('button', { name: 'Logo' }));
+    expect(await screen.findByRole('textbox', { name: 'Website' })).toBeInTheDocument();
   });
 
   it('draws the payee against the others of its category', async () => {

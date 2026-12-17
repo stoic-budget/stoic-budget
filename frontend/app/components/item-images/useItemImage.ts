@@ -2,19 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
-import apiClient, { apiBaseUrl } from '@/app/lib/api';
+import apiClient from '@/app/lib/api';
 import type { ItemImage, ItemVendor } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
+import { uploadSrc } from '@/app/lib/upload-src';
 
 export type ItemSubject = 'transaction' | 'payable';
 
-/**
- * Where the browser loads a stored picture from: the API serves /uploads as
- * static files, one level above its /api/v1 base. Read on use, not at import,
- * so a test that mocks the api module without `apiBaseUrl` can still load this.
- */
-export const itemImageSrc = (image: ItemImage): string =>
-  `${apiBaseUrl.replace(/\/api\/v1$/, '')}${image.url}`;
+export const itemImageSrc = (image: ItemImage): string => uploadSrc(image.url);
 
 const PATH: Record<ItemSubject, string> = {
   transaction: '/item-images/transactions',
@@ -22,8 +17,8 @@ const PATH: Record<ItemSubject, string> = {
 };
 
 /**
- * What stands for a row: its own picture; for a transaction that paid a
- * subscription, the vendor; and the kind of thing its note names, for an icon.
+ * What stands for a row: its own picture; for a transaction whose
+ * payee has a logo or that paid a subscription, the vendor; and the kind of thing its note names, for an icon.
  */
 export type ItemVisual = {
   image: ItemImage | null;

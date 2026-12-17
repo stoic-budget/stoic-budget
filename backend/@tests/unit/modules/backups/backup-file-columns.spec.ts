@@ -139,6 +139,33 @@ describe('pictures in a backup', () => {
     expect(staged[0].targetPath).toBe(path.join(uploads, 'metal-photos', mapped.photoFile as string));
   });
 
+  it("carries a payee's logo, gives the copy its own, and keeps its website", async () => {
+    await fs.mkdir(path.join(uploads, 'payee-logos'), { recursive: true });
+    await fs.writeFile(path.join(uploads, 'payee-logos', 'aid.webp'), 'Example Aid');
+    const files: Array<{ path: string; contents: Buffer }> = [];
+
+    const [record] = await collectColumnFiles(
+      'payees',
+      [{ id: 'payee-1', logoFile: 'aid.webp', website: 'example.org' }],
+      files,
+    );
+    const mapped: Record<string, unknown> = { id: 'payee-2', website: record.website };
+    const staged: Array<{ stagedPath: string; targetPath: string }> = [];
+    await prepareDocumentPaths(
+      'payees',
+      record,
+      mapped,
+      new Map(files.map(file => [file.path, file.contents])),
+      uploads,
+      staged,
+    );
+
+    expect(record.logoFile).toBe('payee-logos/payee-1/aid.webp');
+    expect(mapped.logoFile).toMatch(/^[0-9a-f-]{36}\.webp$/);
+    expect(mapped.website).toBe('example.org');
+    expect(staged[0].targetPath).toBe(path.join(uploads, 'payee-logos', mapped.logoFile as string));
+  });
+
   it('names every picture a discarded copy owns, in its own folder', async () => {
     const asked: string[] = [];
     const files = await columnFilesOf(async (sql, params) => {
@@ -151,8 +178,8 @@ describe('pictures in a backup', () => {
 
     expect(asked.join(' ')).toMatch(/FROM workspace_business_profiles[\s\S]*FROM goals[\s\S]*ws-copy/);
     // Each table only for this workspace, and never a file another one still names.
-    expect(asked[0].match(/WHERE t\.workspace_id = \$1/g)).toHaveLength(4);
-    expect(asked[0].match(/o\.workspace_id <> \$1/g)).toHaveLength(4);
+    expect(asked[0].match(/WHERE t\.workspace_id = \$1/g)).toHaveLength(5);
+    expect(asked[0].match(/o\.workspace_id <> \$1/g)).toHaveLength(5);
     expect(files).toEqual([
       path.join(uploads, 'workspace-logos', 'logo.png'),
       path.join(uploads, 'goal-covers', 'trip.jpg'),

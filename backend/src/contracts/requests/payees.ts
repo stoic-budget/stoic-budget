@@ -18,6 +18,12 @@ export const UpdatePayeeBody = Schema.Struct({
 });
 export type UpdatePayeeBody = Wire<typeof UpdatePayeeBody>;
 
+/** `PUT /payees/:id/website`: as typed or pasted, reduced to its domain; null or blank clears it. */
+export const SetPayeeWebsiteBody = Schema.Struct({
+  website: Schema.NullOr(Schema.String.check(Schema.isMaxLength(2000))),
+});
+export type SetPayeeWebsiteBody = Wire<typeof SetPayeeWebsiteBody>;
+
 export const MergePayeesBody = Schema.Struct({
   sourceIds: Schema.Array(Schema.String.check(Schema.isUUID())).check(
     Schema.isMinLength(1),

@@ -39,6 +39,7 @@ export function PayeeMonthsSkeleton(): React.JSX.Element {
 export function PayeeDetailSkeleton({ payeeId }: { payeeId: string }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
   const tPayees = useIntlayer('payees');
+  const tLogo = useIntlayer('payeeLogo');
   return (
     <>
       <header
@@ -49,9 +50,12 @@ export function PayeeDetailSkeleton({ payeeId }: { payeeId: string }): React.JSX
         <div style={{ flex: 1, minWidth: 0 }}>
           <Skeleton variant="text" width={240} height={30} />
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <Button variant="outlined" disabled>
             {t.rename}
+          </Button>
+          <Button variant="outlined" disabled>
+            {tLogo.title}
           </Button>
           <Button variant="outlined" disabled>
             {t.mergeWith}

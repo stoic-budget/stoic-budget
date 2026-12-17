@@ -88,6 +88,21 @@
   flex: 0 0 auto;
   border-radius: 4px;
   object-fit: contain;
+  vertical-align: middle;
+
+  // A mark we ship: its shape in the colour of the text, so it suits both themes.
+  &--mark {
+    display: inline-block;
+    border-radius: 0;
+    background: currentColor;
+    mask: var(--vendor-mark) center / contain no-repeat;
+
+    // High contrast replaces backgrounds, which would leave the mark empty.
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
 
   // No logo: the name's first letter in a neutral circle, like a category badge.
   &--initials {

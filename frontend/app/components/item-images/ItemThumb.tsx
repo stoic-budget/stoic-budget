@@ -23,8 +23,8 @@ interface ItemThumbProps {
 
 /**
  * The square on the left of a row that has no document: the picture of what
- * was bought or sold once someone picked one; until then the mark of the
- * subscription it paid, a line icon for the kind of thing the note names, or
+ * was bought or sold once someone picked one; until then its payee's
+ * logo, the mark of the subscription it paid, a line icon for the kind of thing the note names, or
  * its first letter. Clicking it opens the
  * picture search; nothing is looked up before that.
  */
@@ -32,7 +32,8 @@ export function ItemThumb({ subject, id, name, size = 40 }: ItemThumbProps) {
   const t = useIntlayer('itemImages');
   const { data: visual } = useItemVisual(subject, id);
   const image = visual?.image ?? null;
-  const vendor = visual?.vendor?.domain ? visual.vendor : null;
+  const paid = visual?.vendor;
+  const vendor = paid && (paid.logoUrl || paid.website || paid.domain) ? paid : null;
   const [open, setOpen] = useState(false);
   const Icon = visual?.kind ? (KIND_ICONS[visual.kind] ?? null) : null;
   const initial = name.trim().charAt(0).toUpperCase();
@@ -73,10 +74,11 @@ export function ItemThumb({ subject, id, name, size = 40 }: ItemThumbProps) {
           ) : (
             <span className="seneca-item-thumb__tile" aria-hidden="true">
               {vendor ? (
-                // The subscription it paid: the same mark Subscriptions shows.
+                // Its payee's logo, or the subscription it paid, as Subscriptions shows it.
                 <VendorIcon
                   vendorName={vendor.name}
                   vendorDomain={vendor.domain}
+                  logo={vendor}
                   size={Math.round(size * 0.6)}
                 />
               ) : Icon ? (
