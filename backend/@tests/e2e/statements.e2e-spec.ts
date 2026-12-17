@@ -324,6 +324,22 @@ describe('StatementsController (e2e)', () => {
       await categoryRepo.delete({ id: parent.id });
     });
 
+    it.each(['date', 'status', 'type', 'bank', 'user', 'amount'])(
+      'should keep every field of the rows grouped by %s, with and without pages',
+      async groupBy => {
+        for (const pages of ['', '&page=1&limit=5']) {
+          const res = await request(app.getHttpServer())
+            .get(`/statements?groupBy=${groupBy}${pages}`)
+            .set('Authorization', `Bearer ${accessToken}`)
+            .set('x-workspace-id', workspaceId)
+            .expect(200);
+          const uploaded = res.body.data.find((row: { id: string }) => row.id === statementId);
+          expect(uploaded).toMatchObject({ fileType: 'pdf', status: expect.any(String) });
+          expect(uploaded.bankName).toEqual(expect.any(String));
+        }
+      },
+    );
+
     it('should reject request without authentication', () => {
       return request(app.getHttpServer()).get('/statements').expect(401);
     });

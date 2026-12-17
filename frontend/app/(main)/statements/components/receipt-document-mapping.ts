@@ -11,6 +11,8 @@ export interface ReceiptDocument {
   sender: string;
   receivedAt: string;
   status: string;
+  /** The stored files, the receipt itself first. */
+  metadata?: { attachments?: Array<{ mimeType?: string }> } | null;
   parsedData?: {
     amount?: number | string | null;
     currency?: string;
@@ -24,6 +26,9 @@ export interface ReceiptDocument {
   category?: { id: string; name: string; color: string | null; icon: string | null } | null;
   tags?: Array<{ id: string; name: string; color: string | null }>;
 }
+
+/** The document types a receipt's file can have; an e-invoice's XML has none. */
+type ReceiptFormat = 'pdf' | 'image';
 
 interface ReceiptMappedParsedData {
   amount?: number;
@@ -55,6 +60,7 @@ export interface ReceiptMappedStatement {
   statementDateTo: null;
   bankName: string;
   fileType: string;
+  receiptFormat: ReceiptFormat | null;
   currency: string;
   user: null;
   errorMessage: string | null;
@@ -110,6 +116,14 @@ const parseAmountValue = (value?: number | string | null) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const receiptFormatOf = (receipt: ReceiptDocument): ReceiptFormat | null => {
+  const mimeType = receipt.metadata?.attachments?.[0]?.mimeType;
+  if (mimeType === 'application/pdf') {
+    return 'pdf';
+  }
+  return mimeType?.startsWith('image/') ? 'image' : null;
+};
+
 export const hasReceiptAmount = (receipt: ReceiptDocument): boolean => {
   if (parseAmountValue(receipt.parsedData?.amount ?? null) !== null) {
     return true;
@@ -154,6 +168,7 @@ export const mapReceiptToStatement = (
     statementDateTo: null,
     bankName: detectBankFromVendor(receipt.parsedData?.vendor) ?? 'receipt',
     fileType: 'receipt',
+    receiptFormat: receiptFormatOf(receipt),
     currency: receipt.parsedData?.currency || ownCurrency,
     user: null,
     errorMessage: receipt.status === 'failed' ? 'Failed to parse' : null,

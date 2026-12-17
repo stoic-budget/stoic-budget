@@ -322,20 +322,28 @@ export function applyStatementRowFilters(
   );
 }
 
-const GROUP_ORDER: Record<string, string> = {
-  date: STATEMENT_DATE_SQL,
+/** Grouped by a column of the statement itself. */
+const GROUP_COLUMN: Record<string, string> = {
   status: 'statement.status',
   type: 'statement.fileType',
   bank: 'statement.bankName',
+};
+
+const GROUP_EXPRESSION: Record<string, string> = {
+  date: STATEMENT_DATE_SQL,
   user: `LOWER(COALESCE(user.name, user.email, ''))`,
   amount: STATEMENT_AMOUNT_SQL,
 };
 
 /** Grouping sorts by the grouped value; otherwise the newest upload comes first. */
 export function orderStatementList(qb: StatementQuery, groupBy: string | undefined): void {
-  const order = groupBy ? GROUP_ORDER[groupBy] : undefined;
-  if (order) {
+  const column = groupBy ? GROUP_COLUMN[groupBy] : undefined;
+  const expression = groupBy ? GROUP_EXPRESSION[groupBy] : undefined;
+  if (column) {
+    // Never by an alias: selecting a column under another name takes it out of the rows.
+    qb.orderBy(column, 'ASC');
+  } else if (expression) {
     // By a selected alias: with pages TypeORM reads an order expression as `alias.column` and fails.
-    qb.addSelect(order, 'group_order').orderBy('group_order', 'ASC');
+    qb.addSelect(expression, 'group_order').orderBy('group_order', 'ASC');
   }
 }
