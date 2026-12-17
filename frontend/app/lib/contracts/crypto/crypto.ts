@@ -104,10 +104,17 @@ export const CryptoTransaction = Schema.Struct({
   /** Booked value in `currency`; null when no price exists for its day (#692). */
   amount: Schema.NullOr(Schema.Number),
   currency: Schema.String,
+  /** The counterparty's full address (or an exchange's name for an imported row). */
   counterparty: Schema.NullOr(Schema.String),
+  /** The payee the address was named as; null while nobody has named it. */
+  addressName: Schema.NullOr(Schema.String),
   txHash: Schema.NullOr(Schema.String),
 });
 export type CryptoTransaction = Wire<typeof CryptoTransaction>;
+
+/** `PUT /crypto/transactions/:id/address-name`: the payee the address's transfers now belong to. */
+export const CryptoAddressNamed = Schema.Struct({ payeeId: Schema.String, name: Schema.String });
+export type CryptoAddressNamed = Wire<typeof CryptoAddressNamed>;
 
 export const CryptoTransactionList = Schema.Array(CryptoTransaction);
 export type CryptoTransactionList = Wire<typeof CryptoTransactionList>;

@@ -1,4 +1,5 @@
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
+import { cryptoPayeeKey } from '../../common/utils/crypto-payee-key';
 import { roundToScale } from '../../common/utils/money.util';
 import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -44,6 +45,8 @@ export function transferRow(
     : null;
   const feeFiat = price && fee ? roundToScale(fee.usdValue * price.usdRate) : null;
   const isIncome = transfer.direction === 'in';
+  const counterpartyAccount = transfer.counterparty || null;
+  const counterpartyBank = CHAIN_NAMES[wallet.chainId] ?? 'Blockchain';
   return {
     workspaceId: wallet.workspaceId,
     cryptoWalletId: wallet.id,
@@ -56,8 +59,10 @@ export function transferRow(
     cryptoFeeFiat: feeFiat,
     transactionDate: new Date(transfer.timestamp * 1000),
     counterpartyName: shortenAddress(transfer.counterparty) || 'Unknown address',
-    counterpartyAccount: transfer.counterparty || null,
-    counterpartyBank: CHAIN_NAMES[wallet.chainId] ?? 'Blockchain',
+    counterpartyAccount,
+    counterpartyBank,
+    // A query-builder insert skips the entity's own hook that derives it.
+    payeeKey: cryptoPayeeKey({ cryptoWalletId: wallet.id, counterpartyAccount, counterpartyBank }),
     paymentPurpose: price
       ? describeTransfer(transfer)
       : `${describeTransfer(transfer)} · no price for this date`,

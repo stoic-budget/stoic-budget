@@ -28,7 +28,7 @@ import {
   type CryptoWalletBalance,
   CryptoWalletKind,
 } from '../../entities/crypto-wallet.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -42,6 +42,7 @@ import { cryptoFlows } from './crypto-flows';
 import type { CryptoHolding } from './crypto-holdings.service';
 import { CryptoHoldingsService, portfolioTotal, rateNotes } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
+import { recentTransfers } from './crypto-recent-transfers';
 import type { WalletSyncResult } from './crypto-sync.service';
 import { CryptoSyncService } from './crypto-sync.service';
 import { totalGain } from './crypto-total-gain';
@@ -414,46 +415,8 @@ export class CryptoService {
   }
 
   /** The most recent booked transfers across the workspace's wallets, newest first. */
-  async getRecentTransactions(workspaceId: string, limit = 20): Promise<CryptoTransactionView[]> {
-    const [transactions, wallets] = await Promise.all([
-      this.transactionRepo
-        .createQueryBuilder('t')
-        .where('t.workspace_id = :workspaceId', { workspaceId })
-        .andWhere('t.crypto_wallet_id IS NOT NULL')
-        .orderBy('t.transaction_date', 'DESC')
-        .addOrderBy('t.id', 'DESC')
-        .take(limit)
-        .getMany(),
-      this.walletRepo.find({
-        where: { workspaceId },
-        select: {
-          id: true,
-          label: true,
-          address: true,
-          chainId: true,
-        },
-      }),
-    ]);
-    const walletById = new Map(wallets.map(wallet => [wallet.id, wallet]));
-
-    return transactions.map(transaction => {
-      const wallet = walletById.get(transaction.cryptoWalletId as string);
-      return {
-        id: transaction.id,
-        date: new Date(transaction.transactionDate).toISOString(),
-        walletId: transaction.cryptoWalletId as string,
-        walletLabel: wallet?.label ?? null,
-        walletAddress: wallet?.address ?? null,
-        walletChainName: wallet ? (CHAIN_NAMES[wallet.chainId] ?? null) : null,
-        direction: transaction.transactionType === TransactionType.INCOME ? 'in' : 'out',
-        asset: transaction.cryptoAsset,
-        cryptoAmount: transaction.cryptoAmount,
-        amount: transaction.amount === null ? null : Number(transaction.amount),
-        currency: transaction.currency,
-        counterparty: transaction.counterpartyAccount ?? transaction.counterpartyName ?? null,
-        txHash: transaction.cryptoTxHash,
-      };
-    });
+  getRecentTransactions(workspaceId: string, limit = 20): Promise<CryptoTransactionView[]> {
+    return recentTransfers(this.transactionRepo, this.walletRepo, workspaceId, limit);
   }
 
   /**

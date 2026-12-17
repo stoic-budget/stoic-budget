@@ -7,6 +7,7 @@ import {
   Get,
   NotFoundException,
   Post,
+  Put,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -25,6 +26,8 @@ import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ConnectCryptoWalletBody,
+  CryptoAddressNameBody,
+  CryptoAddressNamed,
   CryptoGains,
   CryptoGainsByOwner,
   CryptoGainsQuery,
@@ -38,6 +41,7 @@ import {
   CryptoSummaryQuery,
   CryptoSyncResult,
   CryptoTransactionList,
+  CryptoTransactionParams,
   CryptoTransactionsQuery,
   CryptoWallet,
   CryptoWalletList,
@@ -48,6 +52,7 @@ import {
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CryptoService } from './crypto.service';
+import { CryptoAddressNamesService } from './crypto-address-names.service';
 import { CryptoIconsService } from './crypto-icons.service';
 import { CryptoImportService } from './crypto-import.service';
 
@@ -57,6 +62,7 @@ export class CryptoController {
     private readonly cryptoService: CryptoService,
     private readonly importService: CryptoImportService,
     private readonly iconsService: CryptoIconsService,
+    private readonly addressNames: CryptoAddressNamesService,
   ) {}
 
   /**
@@ -122,6 +128,19 @@ export class CryptoController {
     @SchemaQuery(CryptoTransactionsQuery) query: CryptoTransactionsQuery,
   ) {
     return this.cryptoService.getRecentTransactions(workspaceId, Math.min(query.limit ?? 20, 100));
+  }
+
+  /** Names the transfer's counterparty address: every transfer with that whole address follows. */
+  @Put('transactions/:id/address-name')
+  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
+  @SchemaResponse(CryptoAddressNamed)
+  async nameAddress(
+    @WorkspaceId() workspaceId: string,
+    @CurrentUser() user: User,
+    @SchemaParams(CryptoTransactionParams) { id }: CryptoTransactionParams,
+    @SchemaBody(CryptoAddressNameBody) body: CryptoAddressNameBody,
+  ) {
+    return this.addressNames.name(workspaceId, user.id, id, body.name);
   }
 
   @Get('history')

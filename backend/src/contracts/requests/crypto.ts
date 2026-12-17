@@ -63,6 +63,16 @@ export type ConnectCryptoWalletBody = Wire<typeof ConnectCryptoWalletBody>;
 export const CryptoWalletParams = Schema.Struct({ id: Uuid });
 export type CryptoWalletParams = Wire<typeof CryptoWalletParams>;
 
+/** `PUT /crypto/transactions/:id/address-name`: the transfer whose counterparty address is named. */
+export const CryptoTransactionParams = Schema.Struct({ id: Uuid });
+export type CryptoTransactionParams = Wire<typeof CryptoTransactionParams>;
+
+/** `PUT /crypto/transactions/:id/address-name`. */
+export const CryptoAddressNameBody = Schema.Struct({
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type CryptoAddressNameBody = Wire<typeof CryptoAddressNameBody>;
+
 /** `DELETE /crypto/holdings/:asset`: the ticker of a manual holding. */
 export const CryptoHoldingParams = Schema.Struct({ asset: Ticker });
 export type CryptoHoldingParams = Wire<typeof CryptoHoldingParams>;

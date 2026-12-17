@@ -20,6 +20,17 @@ export function useActivityLabels(): ActivityCardLabels {
       receivedFrom: t.receivedFrom.value,
       sentTo: t.sentTo.value,
       openInExplorer: t.openInExplorer.value,
+      nameAddress: t.nameAddress.value,
+      renameAddress: t.renameAddress.value,
+    },
+    naming: {
+      name: t.nameAddress.value,
+      rename: t.renameAddress.value,
+      field: t.addressNameLabel.value,
+      hint: t.addressNameHint.value,
+      failed: t.addressNameFailed.value,
+      save: t.save.value,
+      cancel: t.cancel.value,
     },
     gains: {
       title: t.gains.value,

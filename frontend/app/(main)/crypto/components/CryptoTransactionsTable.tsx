@@ -1,4 +1,5 @@
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -7,10 +8,12 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
-import { ArrowDownRight, ArrowUpRight, ExternalLink } from '@/app/components/icons';
+import { ArrowDownRight, ArrowUpRight, ExternalLink, Pencil } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { RowButton } from '@/app/components/ui/row-button';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
+import { isSupportedAddress } from '../hooks/address-family';
 import type { CryptoTransaction } from '../hooks/useCrypto';
 import { shortenAddress } from './address';
 import { CounterpartyText } from './CounterpartyText';
@@ -34,6 +37,8 @@ export type CryptoTransactionsTableLabels = {
   sentTo: string;
   /** "Open in {explorer}". */
   openInExplorer: string;
+  nameAddress: string;
+  renameAddress: string;
 };
 
 type CryptoTransactionsTableProps = {
@@ -42,6 +47,10 @@ type CryptoTransactionsTableProps = {
   locale: string;
   /** Inside another card: no frame of its own and no title. */
   embedded?: boolean;
+  /** Opens the transaction drawer for a row. */
+  onOpen?: (transactionId: string) => void;
+  /** Asks for a name for the row's counterparty address. */
+  onName?: (transaction: CryptoTransaction) => void;
 };
 
 const numberCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
@@ -65,6 +74,8 @@ export function CryptoTransactionsTable({
   labels,
   locale,
   embedded = false,
+  onOpen,
+  onName,
 }: CryptoTransactionsTableProps): React.JSX.Element {
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   const edge = embedded ? 0 : 2;
@@ -103,10 +114,29 @@ export function CryptoTransactionsTable({
               const sign = incoming ? '+' : '−';
               const links = explorerLinks(transaction);
               const openLabel = links && labels.openInExplorer.replace('{explorer}', links.name);
+              const nameable = Boolean(
+                transaction.counterparty && isSupportedAddress(transaction.counterparty),
+              );
+              const nameLabel = transaction.addressName ? labels.renameAddress : labels.nameAddress;
               return (
-                <TableRow key={transaction.id} sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                <TableRow
+                  key={transaction.id}
+                  hover={Boolean(onOpen)}
+                  onClick={onOpen ? () => onOpen(transaction.id) : undefined}
+                  sx={{
+                    '&:last-child td': { borderBottom: 0 },
+                    ...(onOpen ? { cursor: 'pointer' } : {}),
+                  }}
+                >
                   <TableCell sx={{ ...numberCell, color: 'var(--muted-foreground)' }}>
-                    {formatStoredDateWithOptions(transaction.date, DAY_FORMAT, locale)}
+                    {onOpen ? (
+                      // The keyboard's way in; its click reaches the row's.
+                      <RowButton>
+                        {formatStoredDateWithOptions(transaction.date, DAY_FORMAT, locale)}
+                      </RowButton>
+                    ) : (
+                      formatStoredDateWithOptions(transaction.date, DAY_FORMAT, locale)
+                    )}
                   </TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -117,6 +147,20 @@ export function CryptoTransactionsTable({
                         {incoming ? <ArrowDownRight size={16} /> : <ArrowUpRight size={16} />}
                       </Box>
                       <CounterpartyText transaction={transaction} links={links} labels={labels} />
+                      {onName && nameable && (
+                        <IconButton
+                          size="small"
+                          aria-label={nameLabel}
+                          title={nameLabel}
+                          onClick={event => {
+                            event.stopPropagation();
+                            onName(transaction);
+                          }}
+                          sx={{ color: 'var(--muted-foreground)', p: 0.5 }}
+                        >
+                          <Pencil size={14} />
+                        </IconButton>
+                      )}
                     </Box>
                   </TableCell>
                   <TableCell sx={{ color: 'var(--muted-foreground)', whiteSpace: 'nowrap' }}>
@@ -152,6 +196,7 @@ export function CryptoTransactionsTable({
                           rel="noopener noreferrer"
                           aria-label={openLabel}
                           title={openLabel}
+                          onClick={event => event.stopPropagation()}
                           sx={{
                             display: 'inline-flex',
                             py: 0.75,

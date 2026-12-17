@@ -18,7 +18,10 @@ type CounterpartyTextProps = {
   };
 };
 
-/** "Sent to TLz1…Kw33" on one line, the address leading to its page on the explorer. */
+/**
+ * "Sent to TLz1…Kw33" (or to the name the address was given) on one line, the
+ * address leading to its page on the explorer.
+ */
 export function CounterpartyText({
   transaction,
   links,
@@ -33,7 +36,10 @@ export function CounterpartyText({
       </Typography>
     );
   }
-  const party = isSupportedAddress(counterparty) ? shortenAddress(counterparty) : counterparty;
+  // A named address reads by its name; the full address stays in the tooltip and the link.
+  const party =
+    transaction.addressName ??
+    (isSupportedAddress(counterparty) ? shortenAddress(counterparty) : counterparty);
   const sentence = incoming ? labels.receivedFrom : labels.sentTo;
   if (!links?.counterparty) {
     return (
@@ -52,6 +58,8 @@ export function CounterpartyText({
         target="_blank"
         rel="noopener noreferrer"
         title={`${counterparty}\n${labels.openInExplorer.replace('{explorer}', links.name)}`}
+        // The row opens the transaction; the address opens the explorer, and only that.
+        onClick={event => event.stopPropagation()}
         sx={{
           color: 'inherit',
           textDecoration: 'underline',

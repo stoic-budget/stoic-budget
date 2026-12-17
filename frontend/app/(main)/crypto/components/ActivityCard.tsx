@@ -7,11 +7,13 @@ import type React from 'react';
 import { useState } from 'react';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import type { CryptoGains, CryptoTransaction } from '../hooks/useCrypto';
+import { CryptoTransactionDrawer } from './CryptoTransactionDrawer';
 import {
   CryptoTransactionsTable,
   type CryptoTransactionsTableLabels,
 } from './CryptoTransactionsTable';
 import { GainsBody, type GainsCardLabels, GainsControls } from './GainsCard';
+import { NameAddressDialog, type NameAddressLabels } from './NameAddressDialog';
 
 type ActivityTab = 'transactions' | 'gains';
 
@@ -34,6 +36,7 @@ export type ActivityCardLabels = {
   transactions: CryptoTransactionsTableLabels;
   /** `title` is the tab's label; `hint` sits under the tabs on this tab. */
   gains: GainsCardLabels;
+  naming: NameAddressLabels;
 };
 
 /** Wallet activity in one card: the raw transfers, or the sales they add up to. */
@@ -48,6 +51,12 @@ export function ActivityCard({
   labels,
 }: ActivityCardProps): React.JSX.Element {
   const [tab, setTab] = useState<ActivityTab>('transactions');
+  // The row stays in the drawer until its close animation is over.
+  const [opened, setOpened] = useState<{ id: string | null; open: boolean }>({
+    id: null,
+    open: false,
+  });
+  const [naming, setNaming] = useState<CryptoTransaction | null>(null);
 
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
@@ -98,6 +107,8 @@ export function ActivityCard({
             transactions={transactions}
             labels={labels.transactions}
             locale={locale}
+            onOpen={id => setOpened({ id, open: true })}
+            onName={setNaming}
           />
         ) : (
           <>
@@ -113,6 +124,18 @@ export function ActivityCard({
           </>
         )}
       </Box>
+      <CryptoTransactionDrawer
+        transactionId={opened.id}
+        open={opened.open}
+        onClose={() => setOpened(current => ({ ...current, open: false }))}
+      />
+      {naming && (
+        <NameAddressDialog
+          transaction={naming}
+          labels={labels.naming}
+          onClose={() => setNaming(null)}
+        />
+      )}
     </Paper>
   );
 }

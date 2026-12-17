@@ -51,6 +51,7 @@ import {
   CreatedFromSource,
   CreatedWebhookEndpoint,
   CreditNoteList,
+  CryptoAddressNamed,
   CryptoGains,
   CryptoHistory,
   CryptoNetworkList,
@@ -787,7 +788,30 @@ describe('API contracts (e2e)', () => {
       matches(CryptoSummary, (await get('/crypto/summary')).body);
       const month = new Date().toISOString().slice(0, 7);
       matches(CryptoSummary, (await get(`/crypto/summary?month=${month}`)).body);
-      matches(CryptoTransactionList, (await get('/crypto/transactions')).body);
+      // A synced transfer to an address, then that address named.
+      const address = '0x00000000000000000000000000000000c0ffee01';
+      const [transfer] = await dataSource.query(
+        `INSERT INTO transactions (workspace_id, crypto_wallet_id, crypto_asset, crypto_amount,
+           transaction_date, counterparty_name, counterparty_account, counterparty_bank,
+           payment_purpose, amount, debit, currency, transaction_type, payee_key, is_verified)
+         VALUES ($1, $2, 'ETH', '0.1', now(), '0x0000…ee01', $3, 'Ethereum', 'Sent 0.1 ETH',
+           10, 10, 'USD', 'expense', $4, true)
+         RETURNING id`,
+        [owner.workspaceId, wallets.body[0].id, address, `crypto:ethereum:${address}`],
+      );
+      const named = await request(app.getHttpServer())
+        .put(`/crypto/transactions/${transfer.id}/address-name`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .send({ name: 'Cold Storage' })
+        .expect(200);
+      matches(CryptoAddressNamed, named.body);
+      const transfers = (await get('/crypto/transactions')).body;
+      matches(CryptoTransactionList, transfers);
+      expect(transfers.find((row: { id: string }) => row.id === transfer.id)).toMatchObject({
+        counterparty: address,
+        addressName: 'Cold Storage',
+      });
       matches(CryptoHistory, (await get('/crypto/history')).body);
       matches(CryptoGains, (await get('/crypto/gains?year=2026')).body);
       matches(CryptoNetworkList, (await get('/crypto/networks')).body);

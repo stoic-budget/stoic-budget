@@ -16,6 +16,7 @@ import { TransactionsModule } from '../transactions/transactions.module';
 import { BitcoinClient } from './bitcoin.client';
 import { CryptoController } from './crypto.controller';
 import { CryptoService } from './crypto.service';
+import { CryptoAddressNamesService } from './crypto-address-names.service';
 import { CryptoAwaitingRateListener } from './crypto-awaiting-rate.listener';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { CryptoFirstSyncProcessor } from './crypto-first-sync.processor';
@@ -50,6 +51,7 @@ import { TronGridClient } from './tron-grid.client';
   controllers: [CryptoController],
   providers: [
     CryptoService,
+    CryptoAddressNamesService,
     CryptoSyncService,
     CryptoAwaitingRateListener,
     CryptoFirstSyncQueue,

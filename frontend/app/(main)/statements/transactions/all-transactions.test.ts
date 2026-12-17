@@ -65,6 +65,18 @@ describe('rowSides', () => {
     });
   });
 
+  it('names a crypto counterparty by the name its address was given', () => {
+    const named = 'Cold Storage';
+    const transfer = row({
+      cryptoWalletId: 'cw-1',
+      counterpartyName: '0xabcd…1234',
+      payee: { id: 'p-1', name: named },
+    });
+    expect(rowSides(transfer).destination).toBe(named);
+    // A bank row keeps its own descriptor: its payee may be named after something else.
+    expect(rowSides(row({ payee: { id: 'p-1', name: named } })).destination).toBe(merchant);
+  });
+
   it("names a transfer's other wallet", () => {
     const leg = row({
       transferPairId: 'pair-1',

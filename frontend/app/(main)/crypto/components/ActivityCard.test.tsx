@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CryptoGains } from '../hooks/useCrypto';
 import { ActivityCard } from './ActivityCard';
 
+// The drawer and the name dialog fetch; this card only lays out the tabs.
+vi.mock('./CryptoTransactionDrawer', () => ({ CryptoTransactionDrawer: () => null }));
+vi.mock('./NameAddressDialog', () => ({ NameAddressDialog: () => null }));
+
 const transactionLabels = {
   title: 'Transactions',
   empty: 'No transactions yet',
@@ -17,6 +21,18 @@ const transactionLabels = {
   receivedFrom: 'Received from {counterparty}',
   sentTo: 'Sent to {counterparty}',
   openInExplorer: 'Open in {explorer}',
+  nameAddress: 'Name address',
+  renameAddress: 'Rename address',
+};
+
+const namingLabels = {
+  name: 'Name address',
+  rename: 'Rename address',
+  field: 'Name',
+  hint: 'Only this exact address gets the name.',
+  failed: 'Could not save the name',
+  save: 'Save',
+  cancel: 'Cancel',
 };
 
 const gainLabels = {
@@ -63,7 +79,12 @@ describe('ActivityCard', () => {
         onGainsYearChange={vi.fn()}
         locale="en"
         money={value => `€${value}`}
-        labels={{ tabs: 'Wallet activity', transactions: transactionLabels, gains: gainLabels }}
+        labels={{
+          tabs: 'Wallet activity',
+          transactions: transactionLabels,
+          gains: gainLabels,
+          naming: namingLabels,
+        }}
       />,
     );
 
