@@ -835,7 +835,7 @@ export class LedgerPostingService {
     if (tx.walletId) {
       const wallet = await this.walletRepository.findOne({
         where: { id: tx.walletId, workspaceId: tx.workspaceId },
-        select: { id: true, name: true, currency: true },
+        select: { id: true, name: true, currency: true, type: true },
       });
       if (wallet) {
         return this.accountsService.walletCashAccountId(tx.workspaceId, wallet, currency);

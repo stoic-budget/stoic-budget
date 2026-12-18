@@ -16,14 +16,16 @@ import {
   JournalLine,
   LedgerAccount,
   LedgerAccountType,
-  NormalBalance,
   normalBalanceFor,
 } from '../../entities';
+import type { WalletType } from '../../entities/wallet.entity';
 import { LedgerAccountResponseDto } from './dto/ledger-account-response.dto';
+import { cashAccountRow } from './ledger-cash-account-row';
 import {
   categoryAccountCode,
   DEFAULT_LEDGER_ACCOUNTS,
   LEDGER_ACCOUNT_CODES,
+  walletParentCode,
 } from './ledger-default-accounts';
 
 const UNIQUE_VIOLATION = '23505';
@@ -415,7 +417,7 @@ export class LedgerAccountsService {
   /** A wallet's cash account, or null when the wallet holds another currency. */
   async walletCashAccountId(
     workspaceId: string,
-    wallet: { id: string; name: string; currency: string },
+    wallet: { id: string; name: string; currency: string; type?: WalletType },
     currency: string,
   ): Promise<string | null> {
     if (wallet.currency.toUpperCase() !== currency.toUpperCase()) {
@@ -427,6 +429,7 @@ export class LedgerAccountsService {
       `CASH_W_${wallet.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       `${wallet.name} · ${currency.toUpperCase()}`,
       currency,
+      walletParentCode(wallet.type),
     );
   }
 
@@ -478,18 +481,9 @@ export class LedgerAccountsService {
       .createQueryBuilder()
       .insert()
       .into(LedgerAccount)
-      .values({
-        workspaceId,
-        parentId: cashHeader ?? null,
-        code,
-        name: name.slice(0, 255),
-        accountType: LedgerAccountType.ASSET,
-        normalBalance: NormalBalance.DEBIT,
-        currency: currency?.toUpperCase() ?? null,
-        isPostable: true,
-        isSystem: false,
-        ...match,
-      })
+      .values(
+        cashAccountRow(workspaceId, cashHeader ?? null, code, name, currency, match, parentCode),
+      )
       .orIgnore()
       .execute();
 
