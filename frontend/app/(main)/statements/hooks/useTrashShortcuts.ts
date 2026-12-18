@@ -13,7 +13,7 @@ type Props = {
   onDelete: () => void;
 };
 
-/** The trash page's keys. `/` for search comes from the app-wide shortcut the search button listens to. */
+/** The trash page's keys; none of them act while a dialog or popover has focus. `/` for search comes from the app-wide shortcut the search button listens to. */
 export function useTrashShortcuts({
   enabled,
   selectedCount,
@@ -25,6 +25,9 @@ export function useTrashShortcuts({
   useKeyboardShortcuts(
     {
       [TRASH_BINDINGS.selectAll]: event => {
+        if (insideOverlay(event)) {
+          return;
+        }
         event.preventDefault();
         onSelectAll();
       },
@@ -35,12 +38,18 @@ export function useTrashShortcuts({
         }
       },
       [TRASH_BINDINGS.restore]: event => {
+        if (insideOverlay(event)) {
+          return;
+        }
         event.preventDefault();
         if (selectedCount > 0) {
           onRestore();
         }
       },
       [TRASH_BINDINGS.deleteSelected]: event => {
+        if (insideOverlay(event)) {
+          return;
+        }
         event.preventDefault();
         if (selectedCount > 0) {
           onDelete();
