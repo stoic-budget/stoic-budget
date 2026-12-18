@@ -31,6 +31,7 @@ import { GoalItemsCard } from './components/GoalItemsCard';
 import { GoalMovementsCard } from './components/GoalMovementsCard';
 import { GoalPlanCard } from './components/GoalPlanCard';
 import { GoalProgressHeader } from './components/GoalProgressHeader';
+import { formatGoalMoment } from './components/goal-dates';
 import { useGoalDetail } from './hooks/useGoalDetail';
 import { useGoalFlow } from './hooks/useGoalFlow';
 import { useGoalItems } from './hooks/useGoalItems';
@@ -112,6 +113,14 @@ export default function GoalDetailPage(): React.JSX.Element {
             locale={locale}
             formatAmount={money}
           />
+          {detail.data?.completedAt && (
+            <Typography variant="body2" sx={{ color: 'var(--text-muted)', mt: -2, mb: 3 }}>
+              {goalsT.completedOn.value.replace(
+                '{date}',
+                formatGoalMoment(detail.data.completedAt, locale),
+              )}
+            </Typography>
+          )}
 
           {/* With no budget attached every month is the same zero, so the totals
               and the month strip only appear once there is something to show. */}

@@ -18,6 +18,8 @@ export interface GoalWithProgress {
   createdAt: Date;
   cover: GoalCover | null;
   account: GoalAccount | null;
+  /** When someone marked the goal done; null while it is open. */
+  completedAt: Date | null;
   /** Only set when the list was asked for one month: what was put aside in it, null while unknown. */
   contributedInMonth?: number | null;
 }
@@ -65,6 +67,7 @@ export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): Go
     createdAt: goal.createdAt,
     cover: toCover(goal),
     account: progress.account,
+    completedAt: goal.completedAt ?? null,
   };
 }
 
@@ -92,6 +95,7 @@ export function goalSnapshot(goal: Goal) {
     currency: goal.currency,
     targetDate: goal.targetDate ?? null,
     walletId: goal.walletId ?? null,
+    completedAt: goal.completedAt ?? null,
   };
 }
 

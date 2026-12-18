@@ -66,7 +66,8 @@ export class GoalAlertsService {
     const today = await clockDate(this.workspaceRepository, workspaceId, at);
     const [goals, alerts] = await Promise.all([
       this.goalRepository.find({
-        where: { workspaceId, targetDate: Not(IsNull()) },
+        // A goal marked done is over, whatever its date or balance says now.
+        where: { workspaceId, targetDate: Not(IsNull()), completedAt: IsNull() },
         order: { createdAt: 'ASC' },
       }),
       this.alertRepository.find({ where: { workspaceId } }),

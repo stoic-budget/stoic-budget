@@ -1007,7 +1007,7 @@ export class TelegramService {
     const { user, workspaceId } = sender;
 
     const locale = user.locale || 'en';
-    const goals = await this.goalsService.findAll(workspaceId);
+    const goals = (await this.goalsService.findAll(workspaceId)).filter(g => !g.completedAt);
 
     if (goals.length === 0) {
       await this.sendMessage(chatId, renderTelegramMessage(locale, 'goals_empty'), user);

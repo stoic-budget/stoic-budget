@@ -12,6 +12,7 @@ import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { CompletedGoals } from './components/CompletedGoals';
 import { ContributionDrawer } from './components/ContributionDrawer';
 import { GoalCard } from './components/GoalCard';
 import { GoalCardSkeleton } from './components/GoalCardSkeleton';
@@ -32,6 +33,7 @@ export default function GoalsPage() {
     createGoal,
     updateGoal,
     deleteGoal,
+    setCompleted,
     addContribution,
   } = useGoals({ saveFailed: t.saveFailed.value, coverFailed: t.coverFailed.value });
   const [deleting, setDeleting] = useState<Goal | null>(null);
@@ -90,6 +92,9 @@ export default function GoalsPage() {
   };
 
   const noGoals = !(isPending || error) && goals.length === 0;
+  // Never closed by itself: a goal following an account drops back once the money is spent.
+  const openGoals = goals.filter(goal => !goal.completedAt);
+  const doneGoals = goals.filter(goal => goal.completedAt);
 
   return (
     <Box
@@ -172,7 +177,7 @@ export default function GoalsPage() {
           transition: 'opacity 150ms ease',
         }}
       >
-        {goals.map(goal => (
+        {openGoals.map(goal => (
           <GoalCard
             key={goal.id}
             goal={goal}
@@ -191,6 +196,14 @@ export default function GoalsPage() {
                     {t.addContribution}
                   </Button>
                 )}
+                {/* Once the money is there, marking it done is the next step. */}
+                <Button
+                  size="small"
+                  variant={goal.isReached ? 'contained' : 'text'}
+                  onClick={() => void setCompleted(goal.id, true)}
+                >
+                  {t.markDone}
+                </Button>
                 <Button size="small" onClick={() => openEdit(goal)}>
                   {t.edit}
                 </Button>
@@ -202,6 +215,17 @@ export default function GoalsPage() {
           />
         ))}
       </Box>
+
+      <CompletedGoals
+        goals={doneGoals}
+        locale={locale}
+        labels={{
+          section: t.completedSection.value,
+          completedOn: t.completedOn.value,
+          reopen: t.reopen.value,
+        }}
+        onReopen={goal => void setCompleted(goal.id, false)}
+      />
 
       <ConfirmModal
         isOpen={deleting !== null}

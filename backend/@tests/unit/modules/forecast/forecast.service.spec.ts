@@ -376,3 +376,36 @@ describe('ForecastService goals without a rate', () => {
     await expect(events([goal({ targetDate: '2026-01-01' })])).resolves.toEqual({ planned: [] });
   });
 });
+
+describe('ForecastService goals marked done', () => {
+  const goal = (id: string, completedAt: string | null) => ({
+    id,
+    name: id,
+    currency: 'EUR',
+    targetDate: '2027-06-01',
+    isReached: false,
+    // Spent from the followed account after the purchase: short of the target again.
+    remaining: 600,
+    account: null,
+    completedAt,
+  });
+  const plannedFor = async (goals: unknown[]) => {
+    const service = new ForecastService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { findAll: async () => goals } as any,
+      { getRateOrNull: async () => 1 } as any,
+    );
+    const planned = await service.goalEvents('ws-1', 'EUR', '2026-12-10', '2027-03-10');
+    return new Set(planned.map(event => event.sourceId));
+  };
+
+  it('sets nothing aside for a goal marked done, however far short it is', async () => {
+    const sources = await plannedFor([goal('Bought', '2026-12-01T10:00:00Z'), goal('Saving', null)]);
+
+    expect([...sources]).toEqual(['Saving']);
+  });
+});

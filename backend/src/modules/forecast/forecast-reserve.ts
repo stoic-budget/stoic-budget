@@ -22,6 +22,7 @@ export async function reserveToHold(
 interface PlannedGoal {
   targetDate: string | null;
   isReached: boolean;
+  completedAt: Date | string | null;
   remaining: number | null;
   currency: string;
   account: { currency: string; unconvertedCurrencies?: readonly string[] } | null;
@@ -37,7 +38,8 @@ export function goalTarget(
   goal: PlannedGoal,
   { today, currency }: { today: string; currency: string },
 ): string | null {
-  if (!goal.targetDate || goal.isReached) return null;
+  // A goal marked done holds nothing back, even when spending it left it short.
+  if (!goal.targetDate || goal.isReached || goal.completedAt) return null;
   const target = String(goal.targetDate).slice(0, 10);
   if (target <= today) return null;
   if (goal.remaining !== null) return target;

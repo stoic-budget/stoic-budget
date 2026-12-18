@@ -59,6 +59,8 @@ export const UpdateGoalBody = Schema.Struct({
   targetDate: optionalNullable(IsoDateString),
   /** Explicit null stops following the account; omitting the field leaves it alone. */
   walletId: optionalNullable(Uuid),
+  /** True marks the goal done (a repeat keeps the first date), false reopens it. */
+  completed: optionalNullable(Schema.Boolean),
 });
 export type UpdateGoalBody = Wire<typeof UpdateGoalBody>;
 

@@ -246,6 +246,24 @@ describe('TelegramService /goals', () => {
     expect(calls[0].text).toContain('Emergency fund: 5,000.00 / 10,000.00 KZT (50%)');
   });
 
+  it('leaves out a goal marked done', async () => {
+    const calls = mockFetchOk();
+    const { service } = createService({
+      users: [user({ locale: 'en', telegramId: 'tg-9' })],
+      goals: [
+        { name: 'Emergency fund', currentAmount: 5000, targetAmount: 10000, currency: 'KZT', percent: 50, completedAt: null },
+        { name: 'New laptop', currentAmount: 100, targetAmount: 900, currency: 'KZT', percent: 11, completedAt: '2026-12-01T10:00:00.000Z' },
+      ],
+    });
+
+    await service.handleUpdate({
+      message: { chat: { id: 'chat-1' }, text: '/goals', from: { id: 'tg-9' } },
+    });
+
+    expect(calls[0].text).toContain('Emergency fund');
+    expect(calls[0].text).not.toContain('New laptop');
+  });
+
   it('tells an unconnected chat to link their account first', async () => {
     const calls = mockFetchOk();
     const { service } = createService({ users: [] });

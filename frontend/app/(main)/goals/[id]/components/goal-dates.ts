@@ -14,6 +14,15 @@ export function formatGoalDate(isoDate: string, locale: string): string {
   );
 }
 
+/** A moment (an ISO timestamp) as the reader's local day, e.g. "18 декабря 2026 г.". */
+export function formatGoalMoment(iso: string, locale: string): string {
+  return formatStoredDateWithOptions(
+    new Date(iso),
+    { day: 'numeric', month: 'long', year: 'numeric' },
+    locale,
+  );
+}
+
 /** `YYYY-MM` as a month the reader recognises, e.g. "октябрь 2026". */
 export function formatGoalMonth(month: string, locale: string): string {
   const [year, index] = month.split('-').map(Number);

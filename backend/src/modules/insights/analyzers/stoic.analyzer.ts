@@ -166,7 +166,9 @@ export class StoicAnalyzer implements InsightAnalyzer {
   }
 
   private async loadGoals(workspaceId: string, now: Date): Promise<StoicGoalView[]> {
-    const open = (await this.goalsService.findAll(workspaceId)).filter(goal => !goal.isReached);
+    const open = (await this.goalsService.findAll(workspaceId)).filter(
+      goal => !goal.isReached && !goal.completedAt,
+    );
     const views = await Promise.all(
       [
         ...open.filter(goal => goal.targetDate).slice(0, MAX_DATED_GOALS),

@@ -13,7 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import type { GoalChangedEvent } from '../notifications/events/notification-events';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { periodDaysOfKey } from '../pay-period/pay-period-dates';
+import { localMidnight, periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { countedLinkSql } from './counted-contribution';
 import { normalizeCurrency, toNumber } from './goal-money.util';
@@ -93,7 +93,11 @@ export class GoalsService {
     const monthly = period
       ? await this.progressService.movedBetween(workspaceId, all, period.from, period.until)
       : null;
-    const goals = monthly ? all.filter(goal => monthly.has(goal.id)) : all;
+    // A month's card shows the goals still open when it ended: one marked done by then is over.
+    // `until` is the day after the month (exclusive).
+    const openThen = (goal: Goal) =>
+      !goal.completedAt || !end || goal.completedAt >= localMidnight(end);
+    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && openThen(goal)) : all;
 
     if (goals.length === 0) {
       return [];
@@ -179,6 +183,10 @@ export class GoalsService {
     }
     if (dto.targetDate !== undefined) {
       goal.targetDate = dto.targetDate;
+    }
+    // Done twice keeps the first day; false reopens.
+    if (dto.completed != null) {
+      goal.completedAt = dto.completed ? (goal.completedAt ?? new Date()) : null;
     }
 
     await this.goalRepository.save(goal);

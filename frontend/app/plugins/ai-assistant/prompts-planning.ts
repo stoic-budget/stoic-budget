@@ -139,7 +139,7 @@ function goalLine(
   const planned = forecast?.events.find(
     event => event.kind === 'goal' && event.sourceId === goal.id,
   );
-  return `- ${goal.name}: ${goal.currentAmount === null || goal.percent === null ? `unknown (the followed account has no exchange rate${unrated ? ` for ${unrated}` : ''})` : money(goal.currentAmount, goal.currency)} of ${money(goal.targetAmount, goal.currency)}${goal.percent === null ? '' : ` (${Math.round(goal.percent)}%)`}${goal.targetDate ? `, target date ${goal.targetDate}` : ''}${goal.isReached ? ', reached' : ''}${paceText(detail)}${planned && forecast ? `, needs ${money(Math.abs(planned.amount), forecast.currency)} a month to make the date` : ''}`;
+  return `- ${goal.name}: ${goal.currentAmount === null || goal.percent === null ? `unknown (the followed account has no exchange rate${unrated ? ` for ${unrated}` : ''})` : money(goal.currentAmount, goal.currency)} of ${money(goal.targetAmount, goal.currency)}${goal.percent === null ? '' : ` (${Math.round(goal.percent)}%)`}${goal.targetDate ? `, target date ${goal.targetDate}` : ''}${goal.completedAt ? `, marked done on ${goal.completedAt.slice(0, 10)}` : goal.isReached ? ', reached' : ''}${paceText(detail)}${planned && forecast ? `, needs ${money(Math.abs(planned.amount), forecast.currency)} a month to make the date` : ''}`;
 }
 
 /** With no account and no asset the figure is an empty ledger, not a net worth of zero. */
@@ -156,7 +156,9 @@ async function goalsPrompt() {
     optional(fetchForecast),
     optional(fetchNetWorth),
   ]);
-  const open = (goals ?? []).filter(goal => !goal.isReached).slice(0, MAX_GOALS_WITH_PACE);
+  const open = (goals ?? [])
+    .filter(goal => !goal.isReached && !goal.completedAt)
+    .slice(0, MAX_GOALS_WITH_PACE);
   const details = await Promise.all(open.map(goal => optional(() => fetchGoalDetail(goal.id))));
   const detailOf = new Map(open.map((goal, i) => [goal.id, details[i]]));
   const goalLines = (goals ?? [])
