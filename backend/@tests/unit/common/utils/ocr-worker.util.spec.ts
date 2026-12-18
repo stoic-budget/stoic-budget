@@ -45,24 +45,44 @@ describe('createOcrWorker', () => {
     }
   });
 
-  it('reads the language data from OCR_LANG_PATH with the LSTM engine', async () => {
+  const ship = (...langs: string[]) => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const lang of langs) {
+      fs.writeFileSync(path.join(dir, `${lang}.traineddata`), '');
+    }
+  };
+
+  it('reads the language data from OCR_LANG_PATH on disk with the LSTM engine, never from the CDN', async () => {
+    ship('eng', 'rus');
     await createOcrWorker('eng+rus');
     // The options go third: in second place they would select another engine and data set.
-    expect(createWorker).toHaveBeenCalledWith('eng+rus', 1, expect.objectContaining({ cachePath: dir }));
+    expect(createWorker).toHaveBeenCalledWith(
+      'eng+rus',
+      1,
+      expect.objectContaining({ langPath: dir, cacheMethod: 'none', gzip: false }),
+    );
+  });
+
+  it('leaves out a language whose file is missing instead of downloading it', async () => {
+    ship('eng');
+    await createOcrWorker('rus+eng');
+    expect(createWorker).toHaveBeenCalledWith('eng', 1, expect.anything());
+  });
+
+  it('reads English when none of the requested languages is there', async () => {
+    ship('eng');
+    await createOcrWorker('jpn');
+    expect(createWorker).toHaveBeenCalledWith('eng', 1, expect.anything());
   });
 
   it('rejects when tesseract.js reports a failed load, instead of ending the process or hanging', async () => {
+    ship('rus');
     // tesseract.js 7 reports a failed language load to errorHandler and never settles createWorker.
     vi.mocked(createWorker).mockImplementationOnce((_langs, _oem, options) => {
-      options?.errorHandler?.('TypeError: fetch failed');
+      options?.errorHandler?.('Error: ENOENT');
       return new Promise(() => undefined);
     });
-    await expect(createOcrWorker('rus')).rejects.toThrow('OCR could not load rus: TypeError: fetch failed');
-  });
-
-  it('creates the folder, so a downloaded language is kept there', async () => {
-    await createOcrWorker('eng');
-    expect(fs.statSync(dir).isDirectory()).toBe(true);
+    await expect(createOcrWorker('rus')).rejects.toThrow('OCR could not load rus: Error: ENOENT');
   });
 });
 

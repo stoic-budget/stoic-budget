@@ -33,9 +33,9 @@ These were checked on a stack with no route out:
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
 
-If you run the backend on the host instead of Docker, it has English and Hebrew OCR data; any other
-language is downloaded the first time a scan needs it. Offline, that scan fails with an error and
-the rest of the app carries on. Fetch every language beforehand with `npm --prefix backend run ocr:data`.
+If you run the backend on the host instead of Docker, it has English and Hebrew OCR data. OCR never
+downloads a language: a scan in any other language is read with the languages that are there (English
+when none is) and the backend logs a warning. Fetch every language once with `npm --prefix backend run ocr:data`.
 
 ## Setting exchange rates by hand
 
