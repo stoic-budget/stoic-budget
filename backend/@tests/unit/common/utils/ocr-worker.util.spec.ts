@@ -75,6 +75,12 @@ describe('createOcrWorker', () => {
     expect(createWorker).toHaveBeenCalledWith('eng', 1, expect.anything());
   });
 
+  it('fails before starting a worker when not even English is there', async () => {
+    ship();
+    await expect(createOcrWorker('jpn')).rejects.toThrow(`OCR has no language data: jpn and eng are not in ${dir}`);
+    expect(createWorker).not.toHaveBeenCalled();
+  });
+
   it('rejects when tesseract.js reports a failed load, instead of ending the process or hanging', async () => {
     ship('rus');
     // tesseract.js 7 reports a failed language load to errorHandler and never settles createWorker.
