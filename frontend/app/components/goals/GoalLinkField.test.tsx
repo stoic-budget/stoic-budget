@@ -26,6 +26,7 @@ const goal: GoalWithProgress = {
   remaining: 900,
   percent: 10,
   isReached: false,
+  completedAt: null,
   createdAt: '2026-10-01T10:00:00.000Z',
   cover: null,
   account: null,

@@ -606,3 +606,78 @@ describe('GoalsService', () => {
     });
   });
 });
+
+describe('GoalsService marking a goal done', () => {
+  it('marks a goal done, keeps the first day on a repeat, and reopens it', async () => {
+    const open = goal();
+    const { service, auditService } = createService({ goals: [open] });
+
+    const done = await service.update('goal-1', WORKSPACE_ID, USER_ID, { completed: true });
+    const first = done.completedAt;
+    expect(first).toBeInstanceOf(Date);
+    expect(auditService.createEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        diff: { before: expect.objectContaining({ completedAt: null }), after: expect.objectContaining({ completedAt: first }) },
+      }),
+    );
+
+    const again = await service.update('goal-1', WORKSPACE_ID, USER_ID, { completed: true });
+    expect(again.completedAt).toBe(first);
+
+    const reopened = await service.update('goal-1', WORKSPACE_ID, USER_ID, { completed: false });
+    expect(reopened.completedAt).toBeNull();
+  });
+
+  it('leaves the mark alone when an edit does not mention it', async () => {
+    const completedAt = new Date('2026-11-02T08:00:00.000Z');
+    const { service } = createService({ goals: [goal({ completedAt })] });
+
+    const result = await service.update('goal-1', WORKSPACE_ID, USER_ID, { name: 'Новое имя', completed: null });
+
+    expect(result.completedAt).toBe(completedAt);
+  });
+
+  it("leaves out of a month's list a goal marked done by that month's end, not one marked after", async () => {
+    const { service } = createService({
+      goals: [
+        goal({ id: 'goal-1', completedAt: new Date('2026-02-20T10:00:00.000Z') }),
+        goal({ id: 'goal-2', completedAt: new Date('2026-03-01T10:00:00.000Z') }),
+        goal({ id: 'goal-3', completedAt: null }),
+      ],
+      monthlyTotals: [
+        { goalId: 'goal-1', total: '100' },
+        { goalId: 'goal-2', total: '100' },
+        { goalId: 'goal-3', total: '100' },
+      ],
+    });
+
+    const results = await service.findAll(WORKSPACE_ID, '2026-02');
+
+    expect(results.map(item => item.id)).toEqual(['goal-2', 'goal-3']);
+  });
+
+  it("reads the mark on the workspace's own calendar, not the server's", async () => {
+    // 21:00 UTC on 28 February is already 1 March in Almaty (UTC+5): done in March, so February keeps it.
+    const { service, goalRepository } = createService({
+      goals: [goal({ completedAt: new Date('2026-02-28T21:00:00.000Z') })],
+      monthlyTotals: [{ goalId: 'goal-1', total: '100' }],
+    });
+    goalRepository.manager.getRepository = () => ({
+      findOne: async () => ({ settings: { timeZone: 'Asia/Almaty' }, owner: null }),
+    });
+
+    const results = await service.findAll(WORKSPACE_ID, '2026-02');
+
+    expect(results.map(item => item.id)).toEqual(['goal-1']);
+  });
+
+  it('keeps goals marked done in the whole list, with the day they were marked', async () => {
+    const completedAt = new Date('2026-02-20T10:00:00.000Z');
+    const { service } = createService({ goals: [goal({ completedAt }), goal({ id: 'goal-2' })] });
+
+    const results = await service.findAll(WORKSPACE_ID);
+
+    expect(results.map(item => item.completedAt)).toEqual([completedAt, null]);
+  });
+});
+

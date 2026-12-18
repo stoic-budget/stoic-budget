@@ -78,6 +78,13 @@ export class Goal {
   @Column({ name: 'wallet_id', type: 'uuid', nullable: true })
   walletId: string | null;
 
+  /**
+   * When someone marked the goal done; null while it is open. Set by hand only:
+   * a goal following an account loses its progress once the money is spent.
+   */
+  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
+  completedAt: Date | null;
+
   @OneToMany(
     () => GoalContribution,
     contribution => contribution.goal,

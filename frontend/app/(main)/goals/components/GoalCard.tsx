@@ -161,7 +161,8 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
           <GoalAccountNote account={goal.account} goalCurrency={goal.currency} />
         </Box>
 
-        {actions && <Box sx={{ display: 'flex', gap: 1 }}>{actions}</Box>}
+        {/* Four buttons do not fit one phone row: they wrap instead of running off the card. */}
+        {actions && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{actions}</Box>}
       </Box>
     </Box>
   );

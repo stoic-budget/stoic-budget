@@ -27,6 +27,7 @@ export class GoalAlertsScheduler {
       .innerJoin('goal.workspace', 'workspace')
       .select('DISTINCT goal.workspace_id', 'workspaceId')
       .where('goal.target_date IS NOT NULL')
+      .andWhere('goal.completed_at IS NULL')
       .andWhere('workspace.kind = :kind', { kind: WorkspaceKind.STANDARD })
       .andWhere('workspace.demo_of_user_id IS NULL')
       .getRawMany<{ workspaceId: string }>();

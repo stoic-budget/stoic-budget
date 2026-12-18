@@ -96,7 +96,7 @@ function analyzerWith(
     { get: () => forecastService } as any,
     ruleHealthService as any,
   );
-  return { analyzer, ledger, behaviorService };
+  return { analyzer, ledger, behaviorService, goalPaceService };
 }
 
 const context = { userId: 'user-1', workspaceId: 'ws-1' };
@@ -201,6 +201,31 @@ describe('StoicAnalyzer', () => {
 
     const card = insights.find(item => item.messageKey === 'stoic.goal_no_date');
     expect(card?.messageParams).toMatchObject({ goal: 'Old', percent: 10 });
+  });
+
+  it('asks nothing of a goal marked done, even one its spending left short', async () => {
+    const goal = (id: string, completedAt: string | null) => ({
+      id,
+      name: id,
+      percent: 10,
+      isReached: false,
+      targetDate: null,
+      createdAt: new Date(2026, 5, 1),
+      completedAt,
+    });
+    const { analyzer, goalPaceService } = analyzerWith(balance([month(0, onPlan)]), {
+      goals: [goal('Bought already', '2026-09-01T10:00:00Z'), goal('Still saving', null)],
+    });
+
+    const insights = await analyzer.analyze(context, SEPT_20);
+
+    const card = insights.find(item => item.messageKey === 'stoic.goal_no_date');
+    expect(card?.messageParams).toMatchObject({ goal: 'Still saving' });
+    expect(goalPaceService.assess).not.toHaveBeenCalledWith(
+      'Bought already',
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it('keeps going when the rules cannot be read', async () => {

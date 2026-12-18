@@ -5,7 +5,8 @@ import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { clockToday } from '../../common/utils/workspace-clock.util';
+import { clockToday, clockZone } from '../../common/utils/workspace-clock.util';
+import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -93,7 +94,12 @@ export class GoalsService {
     const monthly = period
       ? await this.progressService.movedBetween(workspaceId, all, period.from, period.until)
       : null;
-    const goals = monthly ? all.filter(goal => monthly.has(goal.id)) : all;
+    // A month's card shows the goals still open when it ended: one marked done by then is over.
+    // `until` is the day after the month (exclusive); the mark is read on the workspace's calendar.
+    const zone = end ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
+    const openThen = (goal: Goal) =>
+      !goal.completedAt || !end || dayInZone(goal.completedAt, zone) >= end;
+    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && openThen(goal)) : all;
 
     if (goals.length === 0) {
       return [];
@@ -179,6 +185,10 @@ export class GoalsService {
     }
     if (dto.targetDate !== undefined) {
       goal.targetDate = dto.targetDate;
+    }
+    // Done twice keeps the first day; false reopens.
+    if (dto.completed != null) {
+      goal.completedAt = dto.completed ? (goal.completedAt ?? new Date()) : null;
     }
 
     await this.goalRepository.save(goal);

@@ -21,6 +21,7 @@ const goal = (overrides: Partial<Goal> = {}): Goal => ({
   remaining: 12.6,
   percent: 99.48,
   isReached: false,
+  completedAt: null,
   cover: null,
   account: null,
   ...overrides,

@@ -60,6 +60,8 @@ export const GoalWithProgress = Schema.Struct({
    * also for a caller that may not read accounts (an API key without `wallet.view`).
    */
   account: Schema.NullOr(GoalAccount),
+  /** When someone marked the goal done; null while it is open. Never set by itself. */
+  completedAt: Schema.NullOr(Timestamp),
   /** Only set when the list was asked for one month: what was put aside in it. */
   contributedInMonth: Schema.optional(Schema.NullOr(Schema.Number)),
 });

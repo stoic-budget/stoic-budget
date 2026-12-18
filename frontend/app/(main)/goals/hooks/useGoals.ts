@@ -35,6 +35,8 @@ export interface Goal {
   cover: GoalCover | null;
   /** The account whose balance is the goal's progress, if it follows one. */
   account: GoalAccount | null;
+  /** When someone marked it done; null while it is open. */
+  completedAt: string | null;
 }
 
 export interface GoalFormData {
@@ -68,6 +70,8 @@ interface UseGoalsState {
   createGoal: (form: GoalFormData) => Promise<boolean>;
   updateGoal: (id: string, form: GoalFormData) => Promise<boolean>;
   deleteGoal: (id: string) => Promise<void>;
+  /** True marks the goal done, false reopens it. */
+  setCompleted: (id: string, completed: boolean) => Promise<boolean>;
   /** `idempotencyKey`: one per opened form, so a second Save answers the first contribution. */
   addContribution: (
     id: string,
@@ -197,6 +201,14 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
     [submit],
   );
 
+  const setCompleted = useCallback(
+    (id: string, completed: boolean) =>
+      submit(() =>
+        apiClient.put(`/goals/${id}`, { completed } satisfies ContractInput<'UpdateGoalBody'>),
+      ),
+    [submit],
+  );
+
   const addContribution = useCallback(
     (id: string, amount: number, note: string, idempotencyKey: string) =>
       submit(() =>
@@ -228,6 +240,7 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
     createGoal,
     updateGoal,
     deleteGoal,
+    setCompleted,
     addContribution,
   };
 }

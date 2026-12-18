@@ -44,6 +44,7 @@ const goal = (account: unknown) => ({
   remaining: 530,
   percent: 41.11,
   isReached: false,
+  completedAt: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   cover: null,
   account,

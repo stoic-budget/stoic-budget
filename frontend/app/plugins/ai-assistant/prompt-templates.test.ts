@@ -183,6 +183,7 @@ const goal = (id: string, name: string) => ({
   remaining: 4000,
   percent: 33.3,
   isReached: false,
+  completedAt: null,
   createdAt: TIMESTAMP,
   cover: null,
   account: null,
@@ -588,6 +589,16 @@ describe('AI assistant prompts', () => {
     ]);
 
     expect(await build('goals-runway')).toContain('no exchange rate for XTS');
+  });
+
+  it('names a goal marked done as done and reads no pace for it', async () => {
+    responses.set('/goals', [
+      { ...goal('g1', 'ACME Camera'), completedAt: '2026-11-02T10:00:00.000Z' },
+    ]);
+    const prompt = await build('goals-runway');
+
+    expect(prompt).toContain('ACME Camera: 2,000 EUR of 6,000 EUR (33%), target date 2027-06-30, marked done on 2026-11-02');
+    expect(requested.map(request => request.url)).not.toContain('/goals/g1');
   });
 
   it('weighs goals by their real pace against the forecast and what it may be missing', async () => {
