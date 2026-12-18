@@ -663,6 +663,36 @@ describe('ledger sync (real Postgres)', () => {
       });
     });
 
+    it('opens a credit card and a loan under Liabilities, a checking account under Cash (#1376)', async () => {
+      const wallets = dataSource.getRepository(Wallet);
+      const open = async (name: string, type: Wallet['type']) => {
+        const walletId = (
+          await wallets.save(wallets.create({ userId, workspaceId, name, type, currency: 'EUR', initialBalance: 0 }))
+        ).id;
+        await insertTransaction({ amount: 7, debit: 7, walletId, statementId: null });
+        return walletId;
+      };
+      const card = await open('ACME Card', 'credit_card');
+      const loan = await open('ACME Loan', 'loan');
+      const checking = await open('ACME Checking', 'checking');
+
+      await sync.syncWorkspace(workspaceId);
+
+      const placed = async (walletId: string) =>
+        (
+          await query<{ parent: string; type: string; balance: string }>(
+            `SELECT p."code" AS parent, a."account_type" AS type, a."normal_balance" AS balance
+               FROM "ledger_accounts" a JOIN "ledger_accounts" p ON p."id" = a."parent_id"
+              WHERE a."wallet_id" = $1 AND a."workspace_id" = $2`,
+            [walletId, workspaceId],
+          )
+        )[0];
+      const owed = { parent: 'LIABILITIES', type: 'liability', balance: 'credit' };
+      expect(await placed(card)).toEqual(owed);
+      expect(await placed(loan)).toEqual(owed);
+      expect(await placed(checking)).toEqual({ parent: 'ASSET_CASH', type: 'asset', balance: 'debit' });
+    });
+
     it('books the other openings when one lacks a rate, and retries that one later', async () => {
       const wallets = dataSource.getRepository(Wallet);
       const euro = (
