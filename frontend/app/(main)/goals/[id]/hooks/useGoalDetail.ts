@@ -35,6 +35,7 @@ export function useGoalDetail(goalId: string) {
 
   return {
     data: query.data,
+    isPending: query.isPending,
     removing: removal.isPending,
     removeContribution: (contributionId: string) => removal.mutate(contributionId),
   };

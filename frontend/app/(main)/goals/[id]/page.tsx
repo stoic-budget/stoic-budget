@@ -198,10 +198,10 @@ export default function GoalDetailPage(): React.JSX.Element {
 
       {/* План и позиции грузятся отдельными запросами; их скелеты держат место,
           пока не сядут все три. */}
-      {showSkeleton || plan.isPending ? (
+      {/* The plan waits for the goal too: a goal marked done shows none. */}
+      {showSkeleton || plan.isPending || detail.isPending ? (
         <GoalPlanSkeleton />
       ) : (
-        // A goal marked done needs no monthly plan any more.
         plan.data &&
         !detail.data?.completedAt && (
           <GoalPlanCard plan={plan.data} locale={locale} formatAmount={money} />
