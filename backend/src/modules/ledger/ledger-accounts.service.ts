@@ -20,7 +20,7 @@ import {
 } from '../../entities';
 import type { WalletType } from '../../entities/wallet.entity';
 import { LedgerAccountResponseDto } from './dto/ledger-account-response.dto';
-import { cashAccountRow } from './ledger-cash-account-row';
+import { cashAccountRow, settleAccountKind } from './ledger-cash-account-row';
 import {
   categoryAccountCode,
   DEFAULT_LEDGER_ACCOUNTS,
@@ -469,11 +469,10 @@ export class LedgerAccountsService {
     const cashHeader = (await this.systemAccountIds(workspaceId))[parentCode];
     const existing = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
-      select: {
-        id: true,
-      },
+      select: { id: true, accountType: true },
     });
     if (existing) {
+      await settleAccountKind(this.accountRepository, existing, cashHeader, parentCode);
       return existing.id;
     }
 

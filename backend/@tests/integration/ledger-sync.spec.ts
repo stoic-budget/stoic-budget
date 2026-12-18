@@ -693,6 +693,33 @@ describe('ledger sync (real Postgres)', () => {
       expect(await placed(checking)).toEqual({ parent: 'ASSET_CASH', type: 'asset', balance: 'debit' });
     });
 
+    it('moves a wallet account between Cash and Liabilities when the wallet changes type (#1376)', async () => {
+      const wallets = dataSource.getRepository(Wallet);
+      const walletId = (
+        await wallets.save(
+          wallets.create({ userId, workspaceId, name: 'ACME Switch', currency: 'EUR', initialBalance: 0 }),
+        )
+      ).id;
+      await insertTransaction({ amount: 7, debit: 7, walletId, statementId: null });
+      await sync.syncWorkspace(workspaceId);
+      const parentOf = async () =>
+        (
+          await query<{ parent: string }>(
+            `SELECT p."code" AS parent FROM "ledger_accounts" a
+               JOIN "ledger_accounts" p ON p."id" = a."parent_id"
+              WHERE a."wallet_id" = $1 AND a."workspace_id" = $2`,
+            [walletId, workspaceId],
+          )
+        )[0]?.parent;
+      expect(await parentOf()).toBe('ASSET_CASH');
+
+      await wallets.update({ id: walletId, workspaceId }, { type: 'credit_card' });
+      await insertTransaction({ amount: 3, debit: 3, walletId, statementId: null });
+      await sync.syncWorkspace(workspaceId);
+
+      expect(await parentOf()).toBe('LIABILITIES');
+    });
+
     it('books the other openings when one lacks a rate, and retries that one later', async () => {
       const wallets = dataSource.getRepository(Wallet);
       const euro = (
