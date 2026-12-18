@@ -839,21 +839,23 @@
 }
 
 /* ── Trash list ──────────────────────────────── */
+// A row is flat inside the white block (.seneca-trash-list__block), divided by hairlines like the statements list.
 .seneca-trash-item {
   position: relative;
-  border-radius: $seneca-radius-lg;
-  border: 1px solid $seneca-color-hairline;
-  background: $seneca-color-surface;
-  padding: 16px;
-  transition: border-color 0.15s;
+  padding: 12px 16px;
+  border-bottom: 1px solid $seneca-color-ink-150;
+  transition: background-color 0.15s;
 
   @include dark {
-    border-color: $seneca-color-border-dk;
-    background: $seneca-color-surface-dk;
+    border-bottom-color: $seneca-color-ink-150-dk;
+  }
+
+  &:last-child {
+    border-bottom: none;
   }
 
   &:hover {
-    border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+    background: var(--surface-soft);
   }
 
   &__inner {
@@ -886,12 +888,7 @@
     align-items: center;
     gap: 8px;
     font-size: 14px;
-    font-weight: 500;
-    color: $seneca-color-text-muted;
-
-    @include dark {
-      color: $seneca-color-ink-700-dk;
-    }
+    color: var(--text-muted);
   }
 
   &__dates-col {
@@ -899,11 +896,8 @@
     grid-template-columns: 1fr;
     gap: 8px;
     font-size: 14px;
-    color: $seneca-color-text-muted;
-
-    @include dark {
-      color: $seneca-color-ink-600-dk;
-    }
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground);
 
     @media (min-width: 640px) {
       grid-template-columns: 1fr 1fr;
@@ -915,13 +909,13 @@
     }
   }
 
+  // Phones have no column titles, so each date carries its own.
   &__date-label {
     font-size: 12px;
-    font-weight: 500;
-    color: $seneca-color-text-muted;
+    color: var(--text-muted);
 
-    @include dark {
-      color: $seneca-color-ink-400-dk;
+    @media (min-width: 768px) {
+      display: none;
     }
   }
 
@@ -932,11 +926,7 @@
     align-items: center;
     gap: 8px;
     font-size: 14px;
-    color: $color-foreground;
-
-    @include dark {
-      color: $seneca-color-ink-900-dk;
-    }
+    color: var(--foreground);
   }
 
   &__actions {
@@ -944,71 +934,41 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    gap: 4px;
 
     @media (min-width: 768px) {
       width: 144px;
     }
   }
 
-  &__restore-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border-radius: $seneca-radius-md;
-    border: 1px solid $seneca-color-primary-200;
-    padding: 4px 10px;
-    font-size: 12px;
-    font-weight: 500;
-    color: $seneca-color-money-up;
-    cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-    background: none;
-
-    @include dark {
-      border-color: $seneca-color-success-dk;
-      color: $seneca-color-success-dk;
-    }
-
-    &:hover {
-      border-color: var(--primary);
-      background: $seneca-color-primary-50;
-
-      @include dark {
-        border-color: $seneca-color-success-dk;
-        background: $seneca-color-success-soft-dk;
-      }
-    }
-  }
-
+  // Restore and delete: icon buttons with no outline, a soft fill on hover.
+  &__restore-btn,
   &__delete-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
     border-radius: $seneca-radius-md;
-    border: 1px solid #fecaca;
-    padding: 6px;
-    color: $seneca-color-danger;
-    cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
 
-    @include dark {
-      border-color: $seneca-color-danger-soft-dk;
-      color: $seneca-color-danger-dk;
+    &:hover:not(:disabled) {
+      background: var(--surface-soft);
+      color: var(--foreground);
     }
 
-    &:hover {
-      border-color: $seneca-color-danger;
-      background: $seneca-color-surface-muted;
-      color: $seneca-color-danger;
-
-      @include dark {
-        border-color: $seneca-color-danger-dk;
-        background: $seneca-color-danger-soft-dk;
-        color: $seneca-color-danger-dk;
-      }
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
     }
+  }
+
+  &__delete-btn:hover:not(:disabled) {
+    color: var(--money-down);
   }
 }
 
@@ -3282,71 +3242,17 @@
     padding: var(--seneca-page-top, 24px) 32px 24px;
   }
 
-  &__header {
-    margin-bottom: 24px;
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  &__search-row {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-
-    @media (min-width: 640px) {
-      flex-direction: row;
-      align-items: center;
-    }
-  }
-
-  &__search {
-    position: relative;
-    flex: 1;
-  }
-
-  &__search-input {
-    width: 100%;
-    border-radius: $seneca-radius-md;
-    border: 1px solid $seneca-color-hairline;
+  // One white block for the list, as on Statements: the actions on its first
+  // row, the column titles under them, the rows flat below.
+  &__block {
+    border: 1px solid $seneca-color-ink-150;
+    border-radius: $seneca-radius-lg;
     background: $seneca-color-surface;
-    padding: 12px 16px 12px 44px;
-    font-size: 14px;
-    color: $color-foreground;
-    transition: border-color 0.15s;
+    overflow: hidden;
 
     @include dark {
-      border-color: $seneca-color-border-dk;
+      border-color: $seneca-color-ink-150-dk;
       background: $seneca-color-surface-dk;
-      color: $seneca-color-ink-900-dk;
-    }
-
-    &::placeholder {
-      color: $seneca-color-slot-text;
-
-      @include dark {
-        color: $seneca-color-ink-400-dk;
-      }
-    }
-
-    &:focus {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 10%, transparent);
-    }
-  }
-
-  &__search-icon {
-    position: absolute;
-    left: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: $seneca-color-slot-text;
-    pointer-events: none;
-
-    @include dark {
-      color: $seneca-color-ink-400-dk;
     }
   }
 
@@ -3354,106 +3260,58 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-  }
-
-  &__restore-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border-radius: $seneca-radius-md;
-    border: 1px solid $seneca-color-primary-200;
-    padding: 6px 10px;
-    font-size: 13px;
-    font-weight: 500;
-    color: $seneca-color-money-up;
-    cursor: pointer;
-    background: none;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    gap: 4px;
+    padding: 8px 16px;
+    border-bottom: 1px solid $seneca-color-ink-150;
 
     @include dark {
-      border-color: $seneca-color-success-dk;
-      color: $seneca-color-success-dk;
-    }
-
-    &:hover:not(:disabled) {
-      border-color: var(--primary);
-      background: $seneca-color-primary-50;
-
-      @include dark {
-        border-color: $seneca-color-success-dk;
-        background: $seneca-color-success-soft-dk;
-      }
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
+      border-bottom-color: $seneca-color-ink-150-dk;
     }
   }
 
-  &__delete-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border-radius: $seneca-radius-md;
-    border: 1px solid #fecaca;
-    padding: 6px 10px;
+  &__selected {
+    margin-right: 8px;
     font-size: 13px;
-    font-weight: 500;
-    color: $seneca-color-danger;
-    cursor: pointer;
-    background: none;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-
-    @include dark {
-      border-color: $seneca-color-danger-soft-dk;
-      color: $seneca-color-danger-dk;
-    }
-
-    &:hover:not(:disabled) {
-      border-color: $seneca-color-danger;
-      background: $seneca-color-surface-muted;
-
-      @include dark {
-        border-color: $seneca-color-danger-dk;
-        background: $seneca-color-danger-soft-dk;
-      }
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 
+  // Actions are text buttons with no outline; the one that empties the trash sits on the right.
+  &__restore-btn,
+  &__delete-btn,
   &__empty-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    border: none;
     border-radius: $seneca-radius-md;
-    border: 1px solid $seneca-color-hairline;
     padding: 6px 10px;
     font-size: 13px;
     font-weight: 500;
-    color: $seneca-color-text-muted;
+    color: var(--foreground);
     cursor: pointer;
     background: none;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-
-    @include dark {
-      border-color: $seneca-color-border-dk;
-      color: $seneca-color-ink-700-dk;
-    }
+    transition: background-color 0.15s, color 0.15s;
 
     &:hover:not(:disabled) {
-      border-color: var(--primary);
-      color: var(--link);
+      background: var(--surface-soft);
     }
 
     &:disabled {
       cursor: not-allowed;
       opacity: 0.5;
+    }
+  }
+
+  &__delete-btn:hover:not(:disabled) {
+    color: var(--money-down);
+  }
+
+  &__empty-btn {
+    color: var(--text-muted);
+
+    &:hover:not(:disabled) {
+      color: var(--money-down);
     }
   }
 
@@ -3496,14 +3354,18 @@
   &__items {
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
 
   &__select-all-mobile {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 16px;
+    padding: 10px 16px;
+    border-bottom: 1px solid $seneca-color-ink-150;
+
+    @include dark {
+      border-bottom-color: $seneca-color-ink-150-dk;
+    }
 
     @media (min-width: 768px) {
       display: none;
@@ -3514,13 +3376,13 @@
     display: none;
     align-items: center;
     gap: 12px;
-    padding: 0 16px;
-    font-size: 12px;
-    font-weight: 500;
-    color: $seneca-color-text-muted;
+    padding: 10px 16px;
+    border-bottom: 1px solid $seneca-color-ink-150;
+    font-size: 13px;
+    color: var(--text-muted);
 
     @include dark {
-      color: $seneca-color-ink-500-dk;
+      border-bottom-color: $seneca-color-ink-150-dk;
     }
 
     @media (min-width: 768px) {

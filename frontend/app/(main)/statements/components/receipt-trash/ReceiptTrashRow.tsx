@@ -90,9 +90,9 @@ export function ReceiptTrashRow({
             onClick={onRestore}
             className="seneca-trash-item__restore-btn"
             title={restoreLabel}
+            aria-label={restoreLabel}
           >
-            <RotateCcw size={14} />
-            {restoreLabel}
+            <RotateCcw size={16} />
           </button>
           <button
             type="button"
@@ -101,7 +101,7 @@ export function ReceiptTrashRow({
             title={deleteLabel}
             aria-label={deleteLabel}
           >
-            <Trash2 size={14} />
+            <Trash2 size={16} />
           </button>
         </div>
       </div>

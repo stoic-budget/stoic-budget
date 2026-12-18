@@ -3,7 +3,6 @@
 import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmModal from '@/app/components/ConfirmModal';
-import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage, translateErrorCode } from '@/app/lib/api-error';
@@ -11,6 +10,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { RECEIPT_TRASH_PAGE_SIZE, useReceiptTrash } from '../../hooks/useReceiptTrash';
+import { TrashActionsRow } from '../TrashActionsRow';
 import { ReceiptTrashRow } from './ReceiptTrashRow';
 import { type RestoreNoticeLabels, restoreNotice } from './restore-notice';
 
@@ -121,35 +121,6 @@ export function ReceiptTrashSection() {
         <h2 className="seneca-receipt-trash__title">
           {text(t.title)} ({data?.total ?? 0})
         </h2>
-        <div className="seneca-trash-list__actions-row">
-          <button
-            type="button"
-            disabled={busy || chosen.length === 0}
-            onClick={() => void restoreIds(chosen)}
-            className="seneca-trash-list__restore-btn"
-          >
-            <RotateCcw size={14} />
-            {label('restore')}
-          </button>
-          <button
-            type="button"
-            disabled={busy || chosen.length === 0}
-            onClick={() => setPendingDelete(chosen)}
-            className="seneca-trash-list__delete-btn"
-          >
-            <Trash2 size={14} />
-            {label('delete')}
-          </button>
-          <button
-            type="button"
-            disabled={busy || receipts.length === 0}
-            onClick={() => setEmptyOpen(true)}
-            className="seneca-trash-list__empty-btn"
-          >
-            <Trash2 size={14} />
-            {text(t.emptyReceiptTrash)}
-          </button>
-        </div>
       </div>
 
       {notices.map(notice => (
@@ -173,37 +144,49 @@ export function ReceiptTrashSection() {
         </div>
       ))}
 
-      <div className="seneca-trash-list__items">
-        {receipts.map(receipt => (
-          <ReceiptTrashRow
-            key={receipt.id}
-            receipt={receipt}
-            selected={chosen.includes(receipt.id)}
-            onToggleSelect={() =>
-              setSelected(prev =>
-                prev.includes(receipt.id)
-                  ? prev.filter(id => id !== receipt.id)
-                  : [...prev, receipt.id],
-              )
-            }
-            onRestore={() => void restoreIds([receipt.id])}
-            onDelete={() => setPendingDelete([receipt.id])}
-            amountLabel={
-              receipt.amount !== null && receipt.currency
-                ? formatMoney(receipt.amount, receipt.currency, locale)
-                : ''
-            }
-            dateLabel={receipt.date ?? ''}
-            deletedAtLabel={when(receipt.deletedAt)}
-            purgesAtLabel={when(receipt.purgesAt)}
-            deletedAtCaption={text(trash.listHeader.deletedAt)}
-            purgesAtCaption={text(trash.listHeader.willDeleteAt)}
-            typeLabel={text(trash.listHeader.receipt)}
-            restoreLabel={label('restore')}
-            deleteLabel={label('delete')}
-            expenseHint={text(t.expenseHint)}
-          />
-        ))}
+      <div className="seneca-trash-list__block">
+        <TrashActionsRow
+          restoreLabel={label('restore')}
+          deleteLabel={label('delete')}
+          emptyLabel={text(t.emptyReceiptTrash)}
+          selectionDisabled={busy || chosen.length === 0}
+          emptyDisabled={busy || receipts.length === 0}
+          onRestore={() => void restoreIds(chosen)}
+          onDelete={() => setPendingDelete(chosen)}
+          onEmpty={() => setEmptyOpen(true)}
+        />
+        <div className="seneca-trash-list__items">
+          {receipts.map(receipt => (
+            <ReceiptTrashRow
+              key={receipt.id}
+              receipt={receipt}
+              selected={chosen.includes(receipt.id)}
+              onToggleSelect={() =>
+                setSelected(prev =>
+                  prev.includes(receipt.id)
+                    ? prev.filter(id => id !== receipt.id)
+                    : [...prev, receipt.id],
+                )
+              }
+              onRestore={() => void restoreIds([receipt.id])}
+              onDelete={() => setPendingDelete([receipt.id])}
+              amountLabel={
+                receipt.amount !== null && receipt.currency
+                  ? formatMoney(receipt.amount, receipt.currency, locale)
+                  : ''
+              }
+              dateLabel={receipt.date ?? ''}
+              deletedAtLabel={when(receipt.deletedAt)}
+              purgesAtLabel={when(receipt.purgesAt)}
+              deletedAtCaption={text(trash.listHeader.deletedAt)}
+              purgesAtCaption={text(trash.listHeader.willDeleteAt)}
+              typeLabel={text(trash.listHeader.receipt)}
+              restoreLabel={label('restore')}
+              deleteLabel={label('delete')}
+              expenseHint={text(t.expenseHint)}
+            />
+          ))}
+        </div>
       </div>
 
       {pages > 1 ? <AppPagination page={page} total={pages} onChange={setPage} /> : null}
