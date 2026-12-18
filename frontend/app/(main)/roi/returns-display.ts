@@ -44,6 +44,11 @@ function counts(source: ReturnsSource): boolean {
  * be zeros summed over nothing. A missing rate is not that: its figures are dashes.
  */
 export function nothingCounted(data: ReturnsData): boolean {
+  // The server's answer has no figures at all (#1377): with only crypto listed there is nothing
+  // to explain; with an account left out, the cards say why and name what is held.
+  if (unmeasuredReason(data) === 'none' && onlyCrypto(data)) {
+    return true;
+  }
   const { gain, netInvested } = data.summary;
   return gain !== null && !netInvested && !data.sources.some(counts);
 }

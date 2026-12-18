@@ -325,6 +325,26 @@ describe('PerformanceTab', () => {
     expect(screen.getByTestId('returns-sources')).toHaveTextContent('Crypto');
   });
 
+  it('shows the empty state, not dashes, when the answer has no figures and only crypto is listed', () => {
+    const base = nothingCounted({ kind: 'crypto', id: 'crypto', scope: 'all_time' });
+    hook.data = {
+      ...base,
+      summary: {
+        ...base.summary,
+        startValue: null,
+        endValue: null,
+        income: null,
+        gain: null,
+        netInvested: null,
+      },
+    };
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByTestId('returns-kpis')).toBeNull();
+    expect(screen.getByText(/No return to show yet/)).toBeInTheDocument();
+  });
+
   it('keeps the period switcher when an account is left out: another window may count it', () => {
     hook.data = nothingCounted({ flags: ['opening_value_unknown'] });
 
