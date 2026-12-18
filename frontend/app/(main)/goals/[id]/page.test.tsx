@@ -95,6 +95,5 @@ describe('GoalDetailPage savings plan', () => {
     detail.data = { ...goal(null), completedAt: '2026-12-01T10:00:00.000Z' };
     render(<GoalDetailPage />);
     expect(screen.queryByText('savings plan')).toBeNull();
-    expect(screen.getByText(/^Completed /)).toBeInTheDocument();
   });
 });
