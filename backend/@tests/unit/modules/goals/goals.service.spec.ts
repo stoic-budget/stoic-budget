@@ -656,6 +656,21 @@ describe('GoalsService marking a goal done', () => {
     expect(results.map(item => item.id)).toEqual(['goal-2', 'goal-3']);
   });
 
+  it("reads the mark on the workspace's own calendar, not the server's", async () => {
+    // 21:00 UTC on 28 February is already 1 March in Almaty (UTC+5): done in March, so February keeps it.
+    const { service, goalRepository } = createService({
+      goals: [goal({ completedAt: new Date('2026-02-28T21:00:00.000Z') })],
+      monthlyTotals: [{ goalId: 'goal-1', total: '100' }],
+    });
+    goalRepository.manager.getRepository = () => ({
+      findOne: async () => ({ settings: { timeZone: 'Asia/Almaty' }, owner: null }),
+    });
+
+    const results = await service.findAll(WORKSPACE_ID, '2026-02');
+
+    expect(results.map(item => item.id)).toEqual(['goal-1']);
+  });
+
   it('keeps goals marked done in the whole list, with the day they were marked', async () => {
     const completedAt = new Date('2026-02-20T10:00:00.000Z');
     const { service } = createService({ goals: [goal({ completedAt }), goal({ id: 'goal-2' })] });

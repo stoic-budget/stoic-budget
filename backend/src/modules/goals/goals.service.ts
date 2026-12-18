@@ -5,7 +5,8 @@ import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { clockToday } from '../../common/utils/workspace-clock.util';
+import { clockToday, clockZone } from '../../common/utils/workspace-clock.util';
+import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -13,7 +14,7 @@ import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import type { GoalChangedEvent } from '../notifications/events/notification-events';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { localMidnight, periodDaysOfKey } from '../pay-period/pay-period-dates';
+import { periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { countedLinkSql } from './counted-contribution';
 import { normalizeCurrency, toNumber } from './goal-money.util';
@@ -94,9 +95,10 @@ export class GoalsService {
       ? await this.progressService.movedBetween(workspaceId, all, period.from, period.until)
       : null;
     // A month's card shows the goals still open when it ended: one marked done by then is over.
-    // `until` is the day after the month (exclusive).
+    // `until` is the day after the month (exclusive); the mark is read on the workspace's calendar.
+    const zone = end ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
     const openThen = (goal: Goal) =>
-      !goal.completedAt || !end || goal.completedAt >= localMidnight(end);
+      !goal.completedAt || !end || dayInZone(goal.completedAt, zone) >= end;
     const goals = monthly ? all.filter(goal => monthly.has(goal.id) && openThen(goal)) : all;
 
     if (goals.length === 0) {
