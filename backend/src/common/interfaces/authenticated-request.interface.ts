@@ -24,6 +24,8 @@ export interface AuthenticatedRequest extends Request {
     workspaceId: string;
     scopes: string[];
   };
+  /** What a handler read before it changed or deleted a record: the audit trail's "before". */
+  auditBefore?: Record<string, unknown>;
   requestId?: string;
   traceId?: string;
 }
