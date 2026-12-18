@@ -201,7 +201,11 @@ export default function GoalDetailPage(): React.JSX.Element {
       {showSkeleton || plan.isPending ? (
         <GoalPlanSkeleton />
       ) : (
-        plan.data && <GoalPlanCard plan={plan.data} locale={locale} formatAmount={money} />
+        // A goal marked done needs no monthly plan any more.
+        plan.data &&
+        !detail.data?.completedAt && (
+          <GoalPlanCard plan={plan.data} locale={locale} formatAmount={money} />
+        )
       )}
 
       {!showSkeleton && detail.data && (

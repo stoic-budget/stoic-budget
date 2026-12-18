@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GoalDetailPage from './page';
 
 const detail = vi.hoisted(() => ({ data: null as unknown }));
+const plan = vi.hoisted(() => ({ data: undefined as unknown }));
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'goal-1' }) }));
 vi.mock('./hooks/useMonthParam', () => ({
@@ -12,13 +13,14 @@ vi.mock('./hooks/useMonthParam', () => ({
 vi.mock('./hooks/useGoalFlow', () => ({
   useGoalFlow: () => ({ data: undefined, isPending: false, error: null }),
 }));
-vi.mock('./hooks/useGoalPlan', () => ({ useGoalPlan: () => ({ data: undefined, isPending: false }) }));
+vi.mock('./hooks/useGoalPlan', () => ({ useGoalPlan: () => ({ data: plan.data, isPending: false }) }));
 vi.mock('./hooks/useGoalItems', () => ({
   useGoalItems: () => ({ data: undefined, isPending: false }),
 }));
 vi.mock('./hooks/useGoalDetail', () => ({
   useGoalDetail: () => ({ data: detail.data, removing: false, removeContribution: vi.fn() }),
 }));
+vi.mock('./components/GoalPlanCard', () => ({ GoalPlanCard: () => <div>savings plan</div> }));
 vi.mock('./components/GoalMovementsCard', () => ({
   GoalMovementsCard: () => <div>movements listed</div>,
 }));
@@ -75,5 +77,24 @@ describe('GoalDetailPage movements', () => {
     detail.data = goal({ ...savings, status: 'archived' });
     render(<GoalDetailPage />);
     expect(screen.getByText('movements listed')).toBeInTheDocument();
+  });
+});
+
+describe('GoalDetailPage savings plan', () => {
+  beforeEach(() => {
+    plan.data = { monthlyNeeded: 100 };
+  });
+
+  it('shows the plan for an open goal', () => {
+    detail.data = goal(null);
+    render(<GoalDetailPage />);
+    expect(screen.getByText('savings plan')).toBeInTheDocument();
+  });
+
+  it('hides it once the goal is marked done', () => {
+    detail.data = { ...goal(null), completedAt: '2026-12-01T10:00:00.000Z' };
+    render(<GoalDetailPage />);
+    expect(screen.queryByText('savings plan')).toBeNull();
+    expect(screen.getByText(/^Completed /)).toBeInTheDocument();
   });
 });

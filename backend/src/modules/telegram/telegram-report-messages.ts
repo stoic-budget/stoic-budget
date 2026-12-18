@@ -219,3 +219,10 @@ export function formatGoalsMessage(locale: string, goals: GoalWithProgress[]): s
   lines.push(...missingRateLines(locale, [...unrated].sort()));
   return lines.join('\n');
 }
+
+/** The /goals reply: the open goals, or an empty state telling "none yet" from "all done". */
+export function formatGoalsReply(locale: string, goals: GoalWithProgress[]): string {
+  const open = goals.filter(goal => !goal.completedAt);
+  if (open.length > 0) return formatGoalsMessage(locale, open);
+  return renderTelegramMessage(locale, goals.length > 0 ? 'goals_all_done' : 'goals_empty');
+}
