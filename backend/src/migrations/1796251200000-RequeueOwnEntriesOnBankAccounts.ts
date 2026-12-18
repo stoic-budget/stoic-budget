@@ -7,8 +7,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * this queues those rows so the next sync books them there.
  * Data only, and safe to run twice.
  */
-export class RequeueOwnEntriesOnBankAccounts1796250600000 implements MigrationInterface {
-  name = 'RequeueOwnEntriesOnBankAccounts1796250600000';
+export class RequeueOwnEntriesOnBankAccounts1796251200000 implements MigrationInterface {
+  name = 'RequeueOwnEntriesOnBankAccounts1796251200000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
