@@ -7,6 +7,7 @@ import { AppModule } from '../../src/app.module';
 import { GoalWithProgress } from '../../src/contracts';
 import { Transaction } from '../../src/entities/transaction.entity';
 import { readCommitmentCurrencies } from '../../src/modules/forecast/paycheck-data';
+import { GoalAlertsScheduler } from '../../src/modules/goal-alerts/goal-alerts.scheduler';
 import { GoalAlertsService } from '../../src/modules/goal-alerts/goal-alerts.service';
 import {
   deleteUserByEmail,
@@ -102,6 +103,21 @@ describe('Goal marked done (e2e)', () => {
 
     await markDone(id, false);
     expect(await alerts.checkWorkspace(account.workspaceId, day)).toBe(id);
+  });
+
+  it('leaves a workspace whose only dated goal is done out of the daily sweep', async () => {
+    const alerts = app.get(GoalAlertsService);
+    const checked = vi.spyOn(alerts, 'checkWorkspace').mockResolvedValue(null);
+    const id = await behindGoal('ACME Kite');
+    await markDone(id, true);
+
+    await app.get(GoalAlertsScheduler).checkAll();
+    expect(checked).not.toHaveBeenCalledWith(account.workspaceId);
+
+    await markDone(id, false);
+    await app.get(GoalAlertsScheduler).checkAll();
+    expect(checked).toHaveBeenCalledWith(account.workspaceId);
+    checked.mockRestore();
   });
 
   it('converts no currency for the paycheck plan for a goal marked done', async () => {
