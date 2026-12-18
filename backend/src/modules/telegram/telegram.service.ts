@@ -39,7 +39,7 @@ import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
 import {
   formatDailyReportMessage,
-  formatGoalsMessage,
+  formatGoalsReply,
   formatMonthlyReportMessage,
   formatNetWorthMessage,
 } from './telegram-report-messages';
@@ -1007,14 +1007,8 @@ export class TelegramService {
     const { user, workspaceId } = sender;
 
     const locale = user.locale || 'en';
-    const goals = (await this.goalsService.findAll(workspaceId)).filter(g => !g.completedAt);
-
-    if (goals.length === 0) {
-      await this.sendMessage(chatId, renderTelegramMessage(locale, 'goals_empty'), user);
-      return;
-    }
-
-    await this.sendMessage(chatId, formatGoalsMessage(locale, goals), user);
+    const goals = await this.goalsService.findAll(workspaceId);
+    await this.sendMessage(chatId, formatGoalsReply(locale, goals), user);
   }
 
   private async handleNetWorthCommand(
