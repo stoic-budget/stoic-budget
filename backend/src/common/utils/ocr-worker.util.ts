@@ -29,7 +29,8 @@ export async function createOcrWorker(languages: string): Promise<Worker> {
   const loading = present.length > 0 ? present.join('+') : 'eng';
   if (present.length === 0 && !fs.existsSync(path.join(langPath, 'eng.traineddata'))) {
     // Checked here because a worker that fails to load is never handed back, so it cannot be ended.
-    throw new Error(`OCR has no language data: ${languages} and eng are not in ${langPath}`);
+    const wanted = [...new Set([...requested, 'eng'])].join(', ');
+    throw new Error(`OCR has no language data: ${wanted} not in ${langPath}`);
   }
   if (missing.length > 0) {
     logger.warn(

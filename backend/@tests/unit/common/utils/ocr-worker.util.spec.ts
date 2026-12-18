@@ -77,7 +77,7 @@ describe('createOcrWorker', () => {
 
   it('fails before starting a worker when not even English is there', async () => {
     ship();
-    await expect(createOcrWorker('jpn')).rejects.toThrow(`OCR has no language data: jpn and eng are not in ${dir}`);
+    await expect(createOcrWorker('jpn')).rejects.toThrow(`OCR has no language data: jpn, eng not in ${dir}`);
     expect(createWorker).not.toHaveBeenCalled();
   });
 
