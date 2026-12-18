@@ -15,7 +15,6 @@ import { RETURNS_RANGES, type ReturnsRange } from '../helpers/roi-url-state';
 import { type ReturnsData, type ReturnsSource, useReturns } from '../hooks/useReturns';
 import { useUnmeasuredText, useValueCaption } from '../hooks/useValueCaption';
 import {
-  excludesCrypto,
   formatSignedPercent,
   hasNothingToShow,
   nothingCounted,
