@@ -15,32 +15,43 @@ export function ocrLangDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * A tesseract.js worker that reads the language data from {@link ocrLangDir}.
- * tesseract.js reads that folder before anything else; only a language missing there is
- * downloaded from cdn.jsdelivr.net (and saved there, so it happens once).
+ * A tesseract.js worker that reads the language data from {@link ocrLangDir} and never from the
+ * internet. A requested language whose file is not there is left out with a warning, and when
+ * none is there it reads English, so a missing file costs accuracy instead of a download.
  */
 export async function createOcrWorker(languages: string): Promise<Worker> {
-  const cachePath = ocrLangDir();
-  // A missing folder would make tesseract.js download the data again on every run.
-  await fs.promises.mkdir(cachePath, { recursive: true }).catch(() => undefined);
-  const missing = languages
-    .split('+')
-    .filter(lang => !fs.existsSync(path.join(cachePath, `${lang}.traineddata`)));
+  const langPath = ocrLangDir();
+  const requested = languages.split('+');
+  const present = requested.filter(lang =>
+    fs.existsSync(path.join(langPath, `${lang}.traineddata`)),
+  );
+  const missing = requested.filter(lang => !present.includes(lang));
+  const loading = present.length > 0 ? present.join('+') : 'eng';
+  if (present.length === 0 && !fs.existsSync(path.join(langPath, 'eng.traineddata'))) {
+    // Checked here because a worker that fails to load is never handed back, so it cannot be ended.
+    const wanted = [...new Set([...requested, 'eng'])].join(', ');
+    throw new Error(`OCR has no language data: ${wanted} not in ${langPath}`);
+  }
   if (missing.length > 0) {
     logger.warn(
-      `OCR data for ${missing.join(', ')} is not in ${cachePath}; downloading it from cdn.jsdelivr.net (npm run ocr:data fetches every language ahead)`,
+      `OCR data for ${missing.join(', ')} is not in ${langPath}; reading ${loading} instead (npm run ocr:data fetches every language)`,
     );
   }
   const { createWorker, OEM } = await import('tesseract.js');
-  // Without a handler tesseract.js throws a failed language load (no internet) out of its
-  // message listener, which ends the process; with one, its createWorker never settles. So the
-  // handler rejects this promise instead. Later failures (a recognize) reject their own call.
+  // Without a handler tesseract.js throws a failed language load out of its message listener,
+  // which ends the process; with one, its createWorker never settles. So the handler rejects
+  // this promise instead. Later failures (a recognize) reject their own call.
   return new Promise<Worker>((resolve, reject) => {
-    createWorker(languages, OEM.LSTM_ONLY, {
-      cachePath,
+    createWorker(loading, OEM.LSTM_ONLY, {
+      // A local langPath is read from disk; cacheMethod 'none' skips the cache, which would
+      // otherwise fall back to the CDN, write files into the working directory and delete
+      // them after a failed start. gzip: false because the files are stored unpacked.
+      langPath,
+      cacheMethod: 'none',
+      gzip: false,
       errorHandler: (error: unknown) => {
         logger.warn(`OCR worker: ${String(error)}`);
-        reject(new Error(`OCR could not load ${languages}: ${String(error)}`));
+        reject(new Error(`OCR could not load ${loading}: ${String(error)}`));
       },
     }).then(resolve, reject);
   });

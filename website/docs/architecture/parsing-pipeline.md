@@ -15,7 +15,7 @@ be previewed, audited, or reprocessed.
 
 2. **Queue**
    - Parsing runs asynchronously in the BullMQ statement parsing queue (`parsing/queue`)
-   - `STATEMENT_PARSING_CONCURRENCY` (default 5) limits how many statements are parsed at once
+   - `STATEMENT_PARSING_CONCURRENCY` (default 2) limits how many statements are parsed at once
 
 3. **Parser selection**
    - `ParserFactoryService` detects the bank from the document text (bank name, then BIC) and holds the parsers

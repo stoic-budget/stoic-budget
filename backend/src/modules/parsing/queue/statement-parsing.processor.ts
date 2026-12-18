@@ -32,7 +32,7 @@ function parsePositiveInt(value: string | undefined, fallback: number) {
  */
 export const STATEMENT_PARSING_CONCURRENCY = parsePositiveInt(
   process.env.STATEMENT_PARSING_CONCURRENCY,
-  5,
+  2,
 );
 
 @Processor(STATEMENT_PARSING_QUEUE, { concurrency: STATEMENT_PARSING_CONCURRENCY })
