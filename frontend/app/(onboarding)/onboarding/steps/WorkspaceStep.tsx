@@ -21,6 +21,8 @@ interface WorkspaceStepProps {
   locale: SupportedLocale;
   workspaceName: string;
   workspaceCurrency: string;
+  /** The currency is our guess from the time zone, not the person's pick. */
+  currencyGuessed?: boolean;
   profile: WorkspaceProfile | null;
   onWorkspaceNameChange: (value: string) => void;
   onWorkspaceCurrencyChange: (value: string) => void;
@@ -39,6 +41,7 @@ export function WorkspaceStep({
   locale,
   workspaceName,
   workspaceCurrency,
+  currencyGuessed,
   profile,
   onWorkspaceNameChange,
   onWorkspaceCurrencyChange,
@@ -91,7 +94,7 @@ export function WorkspaceStep({
             onOpen={() => picker.setCurrencyDrawerOpen(true)}
           />
           <Box component="p" sx={{ m: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>
-            {text(['workspace', 'currencyHint'])}
+            {text(['workspace', currencyGuessed ? 'currencyGuessHint' : 'currencyHint'])}
           </Box>
         </Box>
 
