@@ -46,5 +46,11 @@ describe('app formats', () => {
   it('says nothing for a file that resembles no export', () => {
     expect(nearestAppFormat(['Name', 'Qty', 'Price'])).toBeNull();
     expect(nearestAppFormat(['Date', 'Amount'])).toBeNull();
+    // an ordinary bank CSV shares common names with Actual, but is not its export
+    expect(nearestAppFormat(['Date', 'Payee', 'Category', 'Amount', 'Notes'])).toBeNull();
+    expect(nearestAppFormat(['Account', 'Date', 'Payee', 'Category', 'Amount'])).toBeNull();
+    expect(
+      nearestAppFormat(['Date', 'Payee', 'Category', 'Amount', 'Memo', 'Account']),
+    ).toBeNull();
   });
 });

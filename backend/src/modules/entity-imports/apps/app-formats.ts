@@ -105,7 +105,7 @@ export interface NearestFormat {
 
 /**
  * The listed format a header row comes closest to, when it holds all but a
- * few of its columns (at most two missing, and more than half present);
+ * few of its columns (at most one missing, and at least three quarters present);
  * null for a file that resembles none of them.
  */
 export function nearestAppFormat(headers: string[]): NearestFormat | null {
@@ -116,8 +116,8 @@ export function nearestAppFormat(headers: string[]): NearestFormat | null {
     const missing = signature.columns.filter(name => !columns.has(name));
     const present = signature.columns.length - missing.length;
     if (
-      missing.length <= 2 &&
-      present * 2 > signature.columns.length &&
+      missing.length <= 1 &&
+      present * 4 >= signature.columns.length * 3 &&
       missing.length < bestMissing
     ) {
       best = { app: signature.app, kind: signature.kind, missing };
