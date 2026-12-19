@@ -9,10 +9,6 @@ import {
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { applyOwnerFilter } from '../../../common/utils/transaction-owner.util';
-import {
-  PRIVACY_VIEWER_PARAM,
-  readablePrivateSql,
-} from '../../../common/utils/transaction-privacy.util';
 import type { TransactionTotals } from '../../../contracts';
 import { Transaction } from '../../../entities/transaction.entity';
 import { applyListFilters, type TransactionListFilters } from '../transaction-list-filters';
@@ -44,8 +40,7 @@ export class TransactionTotalsService {
       .leftJoin('transaction.statement', 'statement')
       .leftJoin('transaction.payee', 'payee')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
-      .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .andWhere(readablePrivateSql('transaction'), { [PRIVACY_VIEWER_PARAM]: viewerMemberId });
+      .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)');
     applyOwnerFilter(query, 'transaction', filters.owner ?? { kind: 'all' });
     applyListFilters(query, filters, viewerMemberId);
     if (ids) {

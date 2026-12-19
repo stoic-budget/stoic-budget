@@ -35,7 +35,9 @@ export function useTransactionTotals(options: {
         signal,
         contract: 'TransactionTotals',
       }),
-    placeholderData: keepPreviousData,
+    // A filter keeps its last figures while the next load; a selection must not show the old
+    // selection's money next to the new count.
+    placeholderData: ids ? undefined : keepPreviousData,
     enabled: options.enabled && Boolean(workspaceId),
   });
 }
