@@ -16,6 +16,7 @@ import {
 } from '@/app/lib/user-format';
 import { LocaleField } from '../components/LocaleField';
 import { FieldLabel } from '../components/OnboardingField';
+import { OnboardingInvite } from '../components/OnboardingInvite';
 import { StepHeading } from '../components/StepHeading';
 import { useOnboardingText } from '../lib/useOnboardingText';
 import type { SupportedLocale } from '../useOnboardingWizard';
@@ -135,6 +136,8 @@ export function LanguageStep({
         title={text(['language', 'title'])}
         subtitle={text(['language', 'subtitle'])}
       />
+
+      <OnboardingInvite locale={locale} timeZone={timeZone} />
 
       <LocaleField
         label={text(['language', 'localeLabel'])}
