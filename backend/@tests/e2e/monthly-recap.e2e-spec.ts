@@ -58,7 +58,7 @@ describe('Monthly recap (e2e)', () => {
     await book(asked, 'expense', 1200);
     await book(quiet, 'expense', 50);
     await as(asked, request(server()).patch('/notifications/preferences'))
-      .send({ monthlyRecap: true })
+      .send({ channels: { monthlyRecap: { inApp: true } } })
       .expect(200);
   });
 
@@ -72,7 +72,7 @@ describe('Monthly recap (e2e)', () => {
 
   it('is off until someone asks for it', async () => {
     const res = await as(quiet, request(server()).get('/notifications/preferences')).expect(200);
-    expect(res.body.monthlyRecap).toBe(false);
+    expect(res.body.channels.monthlyRecap?.inApp ?? false).toBe(false);
   });
 
   it('sends the month’s figures to who asked, once, and to nobody else', async () => {
@@ -92,7 +92,7 @@ describe('Monthly recap (e2e)', () => {
     try {
       await book(other, 'expense', 10);
       await as(other, request(server()).patch('/notifications/preferences'))
-        .send({ monthlyRecap: true })
+        .send({ channels: { monthlyRecap: { inApp: true } } })
         .expect(200);
       await recap.sendDue(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15, 12)));
       expect(await recapsOf(other)).toHaveLength(0);
@@ -105,7 +105,7 @@ describe('Monthly recap (e2e)', () => {
     const empty = await registerAccount(app, `recap-empty-${stamp}@example.com`, 'Member Four');
     try {
       await as(empty, request(server()).patch('/notifications/preferences'))
-        .send({ monthlyRecap: true })
+        .send({ channels: { monthlyRecap: { inApp: true } } })
         .expect(200);
       await recap.sendDue(now);
       expect(await recapsOf(empty)).toHaveLength(0);

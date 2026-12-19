@@ -36,11 +36,16 @@ export class MonthlyRecapService {
 
   /** Sends every recap that is due at `now`; returns how many went out. */
   async sendDue(now = new Date()): Promise<number> {
-    // Opted in either with the switch or through a channel of its own.
+    // Asked for: any channel switched on for the recap (the settings page saves every
+    // event's row, switched off ones included, so the key alone says nothing).
     const asked = await this.preferences
       .createQueryBuilder('preference')
-      .where('preference.monthly_recap = true')
-      .orWhere(`preference.channels ? 'monthlyRecap'`)
+      .where(
+        `EXISTS (
+          SELECT 1 FROM jsonb_each_text(preference.channels -> 'monthlyRecap') channel
+          WHERE channel.value = 'true'
+        )`,
+      )
       .getMany();
     let sent = 0;
     for (const preference of asked) {
