@@ -75,7 +75,7 @@ describe('All transactions filters and the URL', () => {
     expect(screen.getByRole('searchbox', { name: /Search payee/ })).toHaveProperty('value', 'ACME');
   });
 
-  it('asks the list for one account and one member, and sets Whose in the URL', () => {
+  it('asks the list for one account and one member, and shows the Whose picker', () => {
     const walletId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
     search.value = `month=2026-06&walletId=${walletId}&owner=shared`;
     preference.mockReturnValue(new Promise(() => undefined));
@@ -86,7 +86,7 @@ describe('All transactions filters and the URL', () => {
       1,
       expect.objectContaining({ walletId, owner: 'shared' }),
     );
-    expect(screen.getByRole('combobox', { name: 'Whose' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Whose spending' })).toBeTruthy();
   });
 
   it('puts a toggled filter in the URL and keeps the rest', () => {
