@@ -17,7 +17,7 @@ export function BusinessCategoriesNote({
   const { show, busy, turnOn } = useBusinessCategoriesNote(categories);
   if (!show) return null;
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2, px: 2.5 }}>
       <Typography variant="body2" color="text.secondary">
         {t.text.value}
       </Typography>
