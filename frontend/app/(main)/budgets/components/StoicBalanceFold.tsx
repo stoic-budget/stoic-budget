@@ -80,7 +80,7 @@ export function StoicBalanceFold(): React.JSX.Element | null {
         {open ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
-            {open ? fold.hide : t.stoicTitle}
+            {open ? fold.hide.value : t.stoicTitle.value}
             {open || !summary ? null : (
               <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
                 {' · '}
@@ -90,7 +90,7 @@ export function StoicBalanceFold(): React.JSX.Element | null {
           </Typography>
           {open ? null : (
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              {t.stoicSubtitle}
+              {t.stoicSubtitle.value}
             </Typography>
           )}
         </Box>
