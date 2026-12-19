@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import type { WorkspaceProfile } from '@/app/components/navigation/helpers/navigation-config';
+import type { MonthStartSetting } from '@/app/lib/contracts';
 import type { AppLocale as SupportedLocale } from '@/app/lib/locale';
 import type { DateFormatPreference } from '@/app/lib/user-format';
 
@@ -32,6 +33,8 @@ export interface OnboardingData {
   workspaceBackgroundImage: string | null;
   /** Null until answered: the question has no default. */
   profile: WorkspaceProfile | null;
+  /** Home workspaces only; unset means the default, the 1st. */
+  monthStart?: MonthStartSetting;
   /** ISO 3166-1 alpha-2; null for "not listed / decide later". */
   taxCountry: string | null;
   business: OnboardingBusinessDetails;

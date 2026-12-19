@@ -3,7 +3,6 @@
 import { Alert, Box } from '@mui/material';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import type { WorkspaceProfile } from '@/app/components/navigation/helpers/navigation-config';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { enterSx } from '@/app/components/welcome-tutorial/welcome-tutorial.styles';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
@@ -47,7 +46,6 @@ interface StepViewProps {
   userName?: string | null;
   updateData: (patch: Partial<OnboardingData>) => void;
   onLocaleChange: (locale: AppLocale) => void;
-  onProfileChange: (profile: WorkspaceProfile) => void;
   onDeferTax: () => void;
 }
 
@@ -59,7 +57,6 @@ function StepView({
   userName,
   updateData,
   onLocaleChange,
-  onProfileChange,
   onDeferTax,
 }: StepViewProps) {
   switch (stepKey) {
@@ -86,7 +83,9 @@ function StepView({
           profile={data.profile}
           onWorkspaceNameChange={workspaceName => updateData({ workspaceName })}
           onWorkspaceCurrencyChange={workspaceCurrency => updateData({ workspaceCurrency })}
-          onProfileChange={onProfileChange}
+          onProfileChange={profile => updateData({ profile })}
+          monthStart={data.monthStart}
+          onMonthStartChange={monthStart => updateData({ monthStart })}
           // Creating another workspace skips the language step, so it is asked here.
           onLocaleChange={mode === 'create-workspace' ? onLocaleChange : undefined}
         />
@@ -192,10 +191,6 @@ export default function OnboardingPage() {
     },
     [setCurrentStep, stepKeys.length],
   );
-
-  const handleProfileChange = (profile: WorkspaceProfile) => {
-    updateData({ profile });
-  };
 
   const handleFinish = async () => {
     setError('');
@@ -344,7 +339,6 @@ export default function OnboardingPage() {
               updateData({ locale: nextLocale });
               setLocale(nextLocale);
             }}
-            onProfileChange={handleProfileChange}
             onDeferTax={handleDeferTax}
           />
         </Box>
