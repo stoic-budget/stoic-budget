@@ -156,6 +156,40 @@ describe('Count a crypto row as income or spending (e2e)', () => {
     expect((await stored(id)).budgetsSetByHand).toBe(false);
   });
 
+  it('clears the tick when the row is linked as a transfer, so an unlink does not count it again', async () => {
+    const id = await cryptoRow();
+    const before = await monthlyExpense();
+    await setCounted(id, true).expect(200);
+    const arrival = await cryptoRow({
+      cryptoWalletId: null,
+      transactionType: TransactionType.INCOME,
+      debit: null,
+      credit: dinner,
+      paymentPurpose: 'Top-up from wallet',
+    });
+
+    await as(request(server()).post(`/transactions/${id}/link-transfer`))
+      .send({ otherId: arrival })
+      .expect(200);
+    expect((await stored(id)).countsAsFlow).toBe(false);
+
+    await as(request(server()).post(`/transactions/${id}/unlink-transfer`)).expect(200);
+    expect((await stored(id)).countsAsFlow).toBe(false);
+    expect(await monthlyExpense()).toBe(before);
+  });
+
+  it('clears the tick whatever pairs the row, a sync match as much as a hand link', async () => {
+    const id = await cryptoRow();
+    await setCounted(id, true).expect(200);
+
+    await dataSource.query('UPDATE transactions SET transfer_pair_id = $1 WHERE id = $2', [
+      randomUUID(),
+      id,
+    ]);
+
+    expect((await stored(id)).countsAsFlow).toBe(false);
+  });
+
   it('stops counting a row the person leaves out of budgets', async () => {
     const id = await cryptoRow();
     await setCounted(id, true).expect(200);

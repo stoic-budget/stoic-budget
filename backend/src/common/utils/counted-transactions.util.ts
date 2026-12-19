@@ -157,8 +157,9 @@ function whilePaymentCounts(link: string, paymentCheck: (alias: string) => strin
 
 /**
  * Not a crypto row; or one the person counts (`countsAsFlow`), unless it is a
- * transfer leg (flagged first, paired later: a move is never income or
- * spending); or one that settles a bill or a receivable. Columns by property
+ * transfer leg (a move is never income or spending; joining a pair also clears
+ * the flag in the database, so an unlink does not bring it back); or one that
+ * settles a bill or a receivable. Columns by property
  * path or by column name, as the caller's SQL reads them.
  */
 function settlesIfCrypto(
