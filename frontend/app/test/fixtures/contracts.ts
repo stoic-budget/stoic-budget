@@ -79,6 +79,7 @@ export function walletItem(
     unconvertedCurrencies: [],
     transactionCount: 0,
     pendingReviewCount: 0,
+    pendingReviewAmount: 0,
     lastActivityAt: null,
     reconciliation: null,
     balanceCheck: null,
