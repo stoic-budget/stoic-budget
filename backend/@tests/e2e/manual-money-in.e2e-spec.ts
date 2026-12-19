@@ -97,6 +97,14 @@ describe('Manual money in (e2e)', () => {
     await enter(shop, 77).expect(409);
   });
 
+  it('does not read a money-in entry again, which would turn it into an expense', async () => {
+    const shop = await category('Reread', 'expense');
+    const refund = await enter(shop, 15, 'in').expect(201);
+    await as(request(server()).post(`/statements/${refund.body.id}/reprocess`)).expect(400);
+    const expense = await enter(shop, 16).expect(201);
+    await as(request(server()).post(`/statements/${expense.body.id}/reprocess`)).expect(201);
+  });
+
   it('still refuses an income category for money out, and keeps money out as it was', async () => {
     const gifts = await category('Gifts out', 'income');
     await enter(gifts, 30).expect(400);

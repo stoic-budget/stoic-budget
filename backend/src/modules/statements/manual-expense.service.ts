@@ -219,6 +219,7 @@ export class ManualExpenseService {
           },
           importPreview: {
             source: 'manual-expense',
+            ...(moneyIn && { direction: 'in' }),
             merchant,
             description,
             attachments: normalizedFiles.length,
