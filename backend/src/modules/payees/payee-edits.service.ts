@@ -8,6 +8,7 @@ import { Payee, PayeeMode } from '../../entities/payee.entity';
 import { TransactionCategorySource } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { followPayeeFlags } from './payee-flow-rule';
 import { resolvePayeeId } from './payee-resolution';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
@@ -114,7 +115,10 @@ export class PayeeEditsService {
             WHERE workspace_id = $1 AND payee_id = $2 AND payee_key = $3 RETURNING id`,
           [workspaceId, payeeId, payeeKey],
         );
-        return { newPayeeId: null, ids: returnedRows<{ id: string }>(unnamed).map(row => row.id) };
+        const ids = returnedRows<{ id: string }>(unnamed).map(row => row.id);
+        // Off a payee, a row is no longer counted by its "every transfer" rule.
+        await followPayeeFlags(manager, workspaceId, ids);
+        return { newPayeeId: null, ids };
       }
       if (!newPayeeId) {
         return { newPayeeId: null, ids: [] as string[] };
@@ -124,7 +128,9 @@ export class PayeeEditsService {
           WHERE workspace_id = $2 AND payee_id = $3 AND payee_key = $4 RETURNING id`,
         [newPayeeId, workspaceId, payeeId, payeeKey],
       );
-      return { newPayeeId, ids: returnedRows<{ id: string }>(updated).map(row => row.id) };
+      const ids = returnedRows<{ id: string }>(updated).map(row => row.id);
+      await followPayeeFlags(manager, workspaceId, ids);
+      return { newPayeeId, ids };
     });
 
     await this.auditService.createEvent({
