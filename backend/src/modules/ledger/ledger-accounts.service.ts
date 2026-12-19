@@ -16,14 +16,16 @@ import {
   JournalLine,
   LedgerAccount,
   LedgerAccountType,
-  NormalBalance,
   normalBalanceFor,
 } from '../../entities';
+import type { WalletType } from '../../entities/wallet.entity';
 import { LedgerAccountResponseDto } from './dto/ledger-account-response.dto';
+import { cashAccountRow, settleAccountKind } from './ledger-cash-account-row';
 import {
   categoryAccountCode,
   DEFAULT_LEDGER_ACCOUNTS,
   LEDGER_ACCOUNT_CODES,
+  walletParentCode,
 } from './ledger-default-accounts';
 
 const UNIQUE_VIOLATION = '23505';
@@ -371,9 +373,7 @@ export class LedgerAccountsService {
       if (category.ledgerAccountId) {
         const account = await this.accountRepository.findOne({
           where: { id: category.ledgerAccountId, workspaceId, isPostable: true },
-          select: {
-            id: true,
-          },
+          select: { id: true },
         });
         return account?.id ?? null;
       }
@@ -401,6 +401,7 @@ export class LedgerAccountsService {
     bankName: string,
     accountNumber: string | null,
     currency: string,
+    walletType?: WalletType,
   ): Promise<string> {
     const key = statementCashKey(bankName, accountNumber, currency);
     return this.upsertCashAccount(
@@ -409,13 +410,14 @@ export class LedgerAccountsService {
       `CASH_${key.slice('statement:'.length, 'statement:'.length + 8).toUpperCase()}`,
       statementCashName(bankName, accountNumber, currency),
       currency,
+      walletType ? walletParentCode(walletType) : null,
     );
   }
 
   /** A wallet's cash account, or null when the wallet holds another currency. */
   async walletCashAccountId(
     workspaceId: string,
-    wallet: { id: string; name: string; currency: string },
+    wallet: { id: string; name: string; currency: string; type?: WalletType },
     currency: string,
   ): Promise<string | null> {
     if (wallet.currency.toUpperCase() !== currency.toUpperCase()) {
@@ -427,6 +429,7 @@ export class LedgerAccountsService {
       `CASH_W_${wallet.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       `${wallet.name} · ${currency.toUpperCase()}`,
       currency,
+      walletParentCode(wallet.type),
     );
   }
 
@@ -461,16 +464,17 @@ export class LedgerAccountsService {
     code: string,
     name: string,
     currency: string | null,
-    parentCode: string = LEDGER_ACCOUNT_CODES.CASH,
+    parentCode: string | null = LEDGER_ACCOUNT_CODES.CASH,
   ): Promise<string> {
-    const cashHeader = (await this.systemAccountIds(workspaceId))[parentCode];
+    const cashHeader = (await this.systemAccountIds(workspaceId))[
+      parentCode ?? LEDGER_ACCOUNT_CODES.CASH
+    ];
     const existing = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
-      select: {
-        id: true,
-      },
+      select: { id: true, accountType: true },
     });
     if (existing) {
+      await settleAccountKind(this.accountRepository, existing, cashHeader, parentCode);
       return existing.id;
     }
 
@@ -478,26 +482,15 @@ export class LedgerAccountsService {
       .createQueryBuilder()
       .insert()
       .into(LedgerAccount)
-      .values({
-        workspaceId,
-        parentId: cashHeader ?? null,
-        code,
-        name: name.slice(0, 255),
-        accountType: LedgerAccountType.ASSET,
-        normalBalance: NormalBalance.DEBIT,
-        currency: currency?.toUpperCase() ?? null,
-        isPostable: true,
-        isSystem: false,
-        ...match,
-      })
+      .values(
+        cashAccountRow(workspaceId, cashHeader ?? null, code, name, currency, match, parentCode),
+      )
       .orIgnore()
       .execute();
 
     const created = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
-      select: {
-        id: true,
-      },
+      select: { id: true },
     });
     if (!created) {
       // Only reachable if another account already holds the derived code.

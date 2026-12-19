@@ -75,9 +75,15 @@ import {
   assignmentInputOf,
   TaxAssignmentService,
 } from '../tax/tax-assignment.service';
+import {
+  advancePastCharge,
+  rebookOnSchedule,
+  settleOnSchedule,
+  unbookFromSchedule,
+} from './advance-past-charge';
 import * as calendar from './charge-calendar.util';
 import { CurrencyTotals } from './currency-totals';
-import { chargeArrived, rollForward } from './missed-charge';
+import { rollForward } from './missed-charge';
 import {
   chargesInMonth,
   isPastMonth,
@@ -1173,7 +1179,8 @@ export class SubscriptionsService {
         );
         const previousTransactionId = charge.transactionId;
         const paid = paymentOf(transaction);
-        Object.assign(charge, paid, { chargeDate: paid.chargeDate as unknown as Date });
+        const expectedDate = await rebookOnSchedule(manager, subscription, charge, paid.chargeDate);
+        Object.assign(charge, paid, { chargeDate: paid.chargeDate, expectedDate });
         charge.matchStatus = chargeMatchStatus(paid, {
           amount: Number(charge.expectedAmount),
           currency: subscription.currency,
@@ -1187,7 +1194,6 @@ export class SubscriptionsService {
         if (charge.matchStatus === SubscriptionChargeMatchStatus.PRICE_CHANGED) {
           flagPriceChange(subscription, paid.amount);
         }
-        this.advancePastCharge(subscription, paid.chargeDate);
         await manager.getRepository(Subscription).save(subscription);
         return { charge: saved, subscription, before };
       },
@@ -1232,6 +1238,7 @@ export class SubscriptionsService {
           order: { chargeDate: 'DESC' },
         });
         subscription.lastChargeDate = latest?.chargeDate ?? null;
+        await unbookFromSchedule(manager, subscription, charge);
         await manager.getRepository(Subscription).save(subscription);
         return { charge: removed, subscription, before };
       },
@@ -1263,6 +1270,8 @@ export class SubscriptionsService {
       amount: Number(subscription.amount),
       currency: subscription.currency,
     });
+    // What it settled moves the schedule.
+    const expectedDate = await settleOnSchedule(manager, subscription, paid.chargeDate);
     const charge = await charges.save(
       charges.create({
         workspaceId: subscription.workspaceId,
@@ -1270,14 +1279,13 @@ export class SubscriptionsService {
         ...paid,
         chargeDate: paid.chargeDate as unknown as Date,
         expectedAmount: subscription.amount,
-        expectedDate: calendar.settledDateOf(subscription, paid.chargeDate),
+        expectedDate: expectedDate as unknown as Date,
         matchStatus,
       }),
     );
     if (matchStatus === SubscriptionChargeMatchStatus.PRICE_CHANGED) {
       flagPriceChange(subscription, paid.amount);
     }
-    this.advancePastCharge(subscription, paid.chargeDate);
     await manager.getRepository(Subscription).save(subscription);
     return charge;
   }
@@ -1412,19 +1420,7 @@ export class SubscriptionsService {
 
   /** Last charge is the latest payment; the next one moves past a payment on or after it. */
   advancePastCharge(subscription: Subscription, chargeDay: string): void {
-    // A charge came: whatever "missing" said about it is over.
-    chargeArrived(subscription);
-    const last = toDay(subscription.lastChargeDate);
-    if (!last || last < chargeDay) {
-      subscription.lastChargeDate = chargeDay as unknown as Date;
-    }
-    const next = toDay(subscription.nextChargeDate);
-    if (next && next > chargeDay) return;
-    let date = calendar.columnDay(new Date(chargeDay));
-    do {
-      date = this.addInterval(date, subscription);
-    } while (localDay(date) <= chargeDay);
-    subscription.nextChargeDate = localDay(date) as unknown as Date;
+    advancePastCharge(subscription, chargeDay, []);
   }
 
   private normalizeToMonthly(amount: number, frequency: SubscriptionFrequency): number {

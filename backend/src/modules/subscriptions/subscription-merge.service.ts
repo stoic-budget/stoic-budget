@@ -12,6 +12,7 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { bankStatementSql } from '../ledger/moved-rows';
+import { advancePastCharge, paidCharges } from './advance-past-charge';
 import { settledDateOf } from './charge-calendar.util';
 import { toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
@@ -296,7 +297,8 @@ export class SubscriptionMergeService {
       landed.push(saved);
       if (row) await this.subscriptions.categoriseForBudget(manager, target, row);
       if (replaced) await forgetPayeeRule(manager, target, replaced);
-      this.subscriptions.advancePastCharge(target, paid.chargeDate);
+      // Like a payment booked by hand: one before the next charge pays it early (#1361).
+      advancePastCharge(target, paid.chargeDate, await paidCharges(manager, target));
     }
     return { landed, dropped, toCheck };
   }

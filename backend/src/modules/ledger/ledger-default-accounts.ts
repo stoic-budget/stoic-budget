@@ -1,4 +1,5 @@
 import { LedgerAccountType } from '../../entities/ledger-account.entity';
+import { DEBT_WALLET_TYPES, type WalletType } from '../../entities/wallet.entity';
 
 /** Codes the posting rules refer to. System accounts cannot be deleted or re-coded. */
 export const LEDGER_ACCOUNT_CODES = {
@@ -210,3 +211,8 @@ export function categoryAccountCode(type: 'income' | 'expense', categoryId: stri
 }
 
 export type { DefaultLedgerAccountDefinition };
+
+/** A card or a loan is owed, not held: its account opens under Liabilities, the rest under Cash. */
+export function walletParentCode(type?: WalletType): string {
+  return type && DEBT_WALLET_TYPES.includes(type) ? C.LIABILITIES : C.CASH;
+}
