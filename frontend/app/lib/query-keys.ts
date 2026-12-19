@@ -50,6 +50,8 @@ export const queryKeys = {
     ['review-inbox', workspaceId, 'counts', reviewer ?? 'anyone'] as const,
   reviewInboxByStatement: (workspaceId: string | null) =>
     ['review-inbox', workspaceId, 'statements'] as const,
+  recentManualEntries: (workspaceId: string | null) =>
+    ['recent-manual-entries', workspaceId] as const,
   wallets: (workspaceId: string | null) => ['wallets', workspaceId] as const,
   // Under the list prefix, so a change to any account refreshes all of these.
   walletsSummary: (workspaceId: string | null) => ['wallets', workspaceId, 'summary'] as const,

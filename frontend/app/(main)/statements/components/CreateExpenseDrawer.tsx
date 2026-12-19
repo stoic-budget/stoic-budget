@@ -6,7 +6,6 @@ import { useExpenseForm } from '@/app/(main)/statements/components/hooks/useExpe
 import {
   Camera,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -34,10 +33,12 @@ import { tokens } from '@/lib/theme-tokens';
 import { BudgetImpactNotice } from './BudgetImpactNotice';
 import { ExpenseAccountField } from './ExpenseAccountField';
 import { ExpenseAmountRow } from './ExpenseAmountRow';
+import { ExpenseCurrencyButton } from './ExpenseCurrencyButton';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
 import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
+import { RecentEntryChips } from './RecentEntryChips';
 import { ScanImportLinks } from './ScanImportLinks';
 import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
 
@@ -493,6 +494,7 @@ export default function CreateExpenseDrawer({
                   justifyContent: 'space-between',
                 }}
               >
+                <RecentEntryChips open={open} categories={allCategories} onPick={setManualDraft} />
                 <div
                   style={{
                     display: 'flex',
@@ -518,30 +520,10 @@ export default function CreateExpenseDrawer({
                       onChange={amount => setManualDraft(prev => ({ ...prev, amount }))}
                     />
 
-                    <button
-                      type="button"
+                    <ExpenseCurrencyButton
+                      currency={manualDraft.currency}
                       onClick={() => setCurrencyPickerOpen(true)}
-                      style={{
-                        marginTop: 48,
-                        display: 'inline-flex',
-                        height: 64,
-                        width: '100%',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        borderRadius: tokens.radius.md,
-                        border: '1px solid var(--border-color, var(--border-color))',
-                        background: 'var(--muted)',
-                        padding: '0 24px',
-                        fontSize: 18,
-                        fontWeight: 500,
-                        color: 'var(--foreground)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {manualDraft.currency}
-                      <ChevronDown size={20} style={{ color: 'var(--muted-foreground)' }} />
-                    </button>
+                    />
                   </div>
                 </div>
               </div>

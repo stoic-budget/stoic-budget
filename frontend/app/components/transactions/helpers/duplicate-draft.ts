@@ -4,7 +4,7 @@ import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import type { Transaction } from '../types';
 
 /** The amount as the form shows a typed one, with the currency's cents: 49.9 → "49.90". */
-function amountText(value: number, currency: string): string {
+export function amountText(value: number, currency: string): string {
   if (!(value > 0)) {
     return '';
   }
