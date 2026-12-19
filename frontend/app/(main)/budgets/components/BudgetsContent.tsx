@@ -21,6 +21,7 @@ import type { BudgetFormData, BudgetItem } from '../hooks/useBudgetsPage';
 import { useStoicBalance } from '../hooks/useStoicBalance';
 import { BudgetCard } from './BudgetCard';
 import { BudgetFormDrawer } from './BudgetFormDrawer';
+import { BudgetPlanStreak } from './BudgetPlanStreak';
 import { StoicBalance } from './StoicBalance';
 
 /** Anchor of the budget list; the dashboard's "View all" links to `/budgets#budget-list`. */
@@ -174,7 +175,12 @@ export function BudgetsContent({
 
       {/* Without a budget there is no plan to weigh: the invitation to make one
           comes first, the Stoic balance after it. */}
-      {noBudgets ? null : <StoicBalance />}
+      {noBudgets ? null : (
+        <>
+          <BudgetPlanStreak />
+          <StoicBalance />
+        </>
+      )}
 
       {isPending && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
