@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { maskedAccountNumber, statementBankLabel } from '@/app/(main)/accounts/account-types';
 import {
   type Account,
@@ -15,6 +15,7 @@ import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import {
   forgetUploadedStatement,
+  settleUploadedStatements,
   useUploadedStatementIds,
 } from '../components/uploaded-statements-store';
 
@@ -57,6 +58,15 @@ export function useUploadedStatementPrompt(failedText: string) {
     enabled: Boolean(workspaceId) && waiting,
     refetchInterval: waiting ? POLL_MS : false,
   });
+  const { data: unlinkedData, dataUpdatedAt } = unlinked;
+  useEffect(() => {
+    if (unlinkedData) {
+      settleUploadedStatements(
+        unlinkedData.map(item => item.id),
+        dataUpdatedAt,
+      );
+    }
+  }, [unlinkedData, dataUpdatedAt]);
   const accounts = useQuery({
     queryKey: queryKeys.wallets(workspaceId),
     queryFn: ({ signal }) => apiQueryDecoded({ url: '/wallets', signal, contract: 'WalletList' }),

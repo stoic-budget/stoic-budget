@@ -31,11 +31,14 @@ export function UploadedStatementAccountPrompt(): React.JSX.Element | null {
   if (!(statement && initial)) {
     return null;
   }
-  const choice = picked[statement.id] ?? statement.suggestedWalletId ?? '';
+  const wanted = picked[statement.id] ?? statement.suggestedWalletId ?? '';
+  // An inactive or other-currency suggestion is not in the list: nothing is chosen then.
+  const choice = prompt.options.some(account => account.id === wanted) ? wanted : '';
   return (
     <>
       <Box
         role="region"
+        aria-live="polite"
         aria-label={t.title.value}
         sx={{
           position: 'fixed',
@@ -65,7 +68,7 @@ export function UploadedStatementAccountPrompt(): React.JSX.Element | null {
           <Select
             size="small"
             fullWidth
-            aria-label={t.title.value}
+            aria-label={t.choose.value}
             value={choice}
             options={[
               { value: '', label: t.choose.value },
