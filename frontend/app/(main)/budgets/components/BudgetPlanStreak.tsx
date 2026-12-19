@@ -15,7 +15,7 @@ export function BudgetPlanStreak(): React.JSX.Element | null {
   const duration = new Intl.NumberFormat(locale, {
     style: 'unit',
     unit: 'month',
-    unitDisplay: 'short',
+    unitDisplay: 'long',
   }).format(months);
   return (
     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

@@ -19,7 +19,7 @@ describe('BudgetPlanStreak', () => {
     streak.months = 3;
     render(<BudgetPlanStreak />);
 
-    expect(screen.getByText('In a row within your plan: 3 mths')).toBeInTheDocument();
+    expect(screen.getByText('In a row within your plan: 3 months')).toBeInTheDocument();
   });
 
   it.each([0, 1])('says nothing for a streak of %i', months => {
