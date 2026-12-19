@@ -1,8 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import type { StatementCategoryNode } from '@/app/lib/statement-categories';
@@ -21,19 +19,23 @@ export function useMoneyDirection(
   created: StatementCategoryNode[],
 ) {
   const [direction, setDirection] = useState<MoneyDirection>('out');
-  const workspaceId = useWorkspaceId();
   const text = useIntlayer('expenseDirection');
-  const income = useQuery({
-    queryKey: ['categories', workspaceId, 'income-for-entry'],
-    queryFn: ({ signal }) =>
-      apiQueryDecoded({
-        url: '/categories',
-        params: { type: 'income' },
-        signal,
-        contract: 'CategoryList',
-      }),
-    enabled: Boolean(workspaceId) && direction === 'in',
-  });
+  const [income, setIncome] = useState<StatementCategoryNode[] | null>(null);
+  // Fetched once, when money in is first chosen (the drawer is mounted per workspace page).
+  useEffect(() => {
+    if (direction !== 'in' || income !== null) return;
+    const controller = new AbortController();
+    apiQueryDecoded({
+      url: '/categories',
+      params: { type: 'income' },
+      signal: controller.signal,
+      contract: 'CategoryList',
+    }).then(
+      rows => setIncome(filterEnabledCategories(rows)),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [direction, income]);
   // A drawer opened again starts with money out.
   useEffect(() => {
     if (!open) setDirection('out');
@@ -41,7 +43,7 @@ export function useMoneyDirection(
 
   const listed = [
     ...spending,
-    ...(direction === 'in' ? filterEnabledCategories(income.data ?? []) : []),
+    ...(direction === 'in' ? (income ?? []) : []),
   ];
   const categories = [
     ...listed,
