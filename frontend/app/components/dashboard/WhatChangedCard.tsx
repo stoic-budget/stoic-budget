@@ -55,7 +55,7 @@ export function WhatChangedCard(): React.JSX.Element | null {
           {rows(data.down, 'positive')}
         </>
       ) : (
-        <CardEmpty icon={TrendingUp}>{text.empty}</CardEmpty>
+        <CardEmpty icon={TrendingUp}>{text.empty.value}</CardEmpty>
       )}
     </DashboardCard>
   );
