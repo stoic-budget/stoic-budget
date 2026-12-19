@@ -9,13 +9,18 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * Pairs are written in many places (linking by hand, matching after a sync,
  * crypto moves between own wallets, "moved to another of my accounts",
  * investment contributions, imports), so the database clears it itself, as it
- * releases a partner on delete. Rows already paired never carried the tick:
- * the API refuses it on a transfer leg.
+ * releases a partner on delete. The API refuses the tick on a row already
+ * paired, but until now nothing stopped a ticked row from being paired: those
+ * rows lose the tick here too. `down` keeps them unticked, which they would
+ * have been had the rule been there from the start.
  */
 export class ClearCountsAsFlowOnPair1796251300000 implements MigrationInterface {
   name = 'ClearCountsAsFlowOnPair1796251300000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(
+      'UPDATE "transactions" SET "counts_as_flow" = false WHERE "transfer_pair_id" IS NOT NULL AND "counts_as_flow"',
+    );
     await queryRunner.query(`
       CREATE OR REPLACE FUNCTION "clear_counts_as_flow_on_pair"() RETURNS trigger
       LANGUAGE plpgsql AS $$
