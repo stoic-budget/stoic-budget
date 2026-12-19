@@ -148,6 +148,13 @@ function harness(options: {
 }
 
 describe('BankSyncPullService', () => {
+  // The rows are posted in September 2026; a first pull reaches back 90 days.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-01T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('imports each enabled account once, pending rows marked, skipping rows already known by id', async () => {
     const h = harness({
       accounts: [
@@ -303,6 +310,13 @@ describe('BankSyncPullService', () => {
 });
 
 describe('BankSyncPullService tolerant dedupe', () => {
+  // The rows are posted in September 2026; a first pull reaches back 90 days.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-01T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('does not import the same purchase again when a new provider numbers it differently', async () => {
     // The case every switch-provider flow gets wrong: same amount and merchant,
     // a different provider id, and a date one day off because the two providers
