@@ -16,7 +16,9 @@ export function monthlyBudgetTotal(
   let total: number | null = 0;
   for (const budget of monthly) {
     const own = budget.currency === workspaceCurrency;
-    const amount = own ? (budget.availableAmount ?? budget.limitAmount) : budget.limitAmountWorkspace;
+    const amount = own
+      ? (budget.availableAmount ?? budget.limitAmount)
+      : budget.limitAmountWorkspace;
     total = total === null || amount === undefined || amount === null ? null : total + amount;
   }
   return { total, count: monthly.length };

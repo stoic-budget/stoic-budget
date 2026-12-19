@@ -5,8 +5,8 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useDashboard } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import { dayKeyIn } from '../helpers/left-per-day';
 import { monthlyBudgetTotal } from '../helpers/income-line';
+import { dayKeyIn } from '../helpers/left-per-day';
 import type { BudgetItem } from '../hooks/useBudgetsPage';
 
 /**
@@ -23,7 +23,11 @@ export function BudgetIncomeLine({ budgets }: { budgets: BudgetItem[] }): React.
   const { total, count } = monthlyBudgetTotal(budgets, currency);
   if (count === 0) return null;
   const money = (amount: number | null): React.ReactNode =>
-    amount === null ? '—' : <PrivateAmount>{formatMoney(amount, currency, locale, { fractionDigits: 0 })}</PrivateAmount>;
+    amount === null ? (
+      '—'
+    ) : (
+      <PrivateAmount>{formatMoney(amount, currency, locale, { fractionDigits: 0 })}</PrivateAmount>
+    );
   if (income === 0) {
     return (
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
