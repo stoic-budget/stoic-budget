@@ -50,9 +50,7 @@ export function OwedToMeView(): React.JSX.Element {
             </div>
             {group.items.map(item => (
               <div key={item.transactionId} className="seneca-owed-page__item">
-                <span>
-                  {`${item.date} · ${item.payee} · ${owedOf(item, locale)}`}
-                </span>
+                <span>{`${item.date} · ${item.payee} · ${owedOf(item, locale)}`}</span>
                 {item.canWriteOff && (
                   <Button
                     variant="ghost"
