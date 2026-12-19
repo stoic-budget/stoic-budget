@@ -89,6 +89,14 @@ describe('All transactions filters and the URL', () => {
     expect(screen.getByRole('combobox', { name: 'Whose spending' })).toBeTruthy();
   });
 
+  it('keeps the Account picker, with a way out, for an account the link names but we lack', () => {
+    search.value = 'month=2026-06&walletId=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(screen.getByRole('combobox', { name: 'Account' })).toBeTruthy();
+  });
+
   it('puts a toggled filter in the URL and keeps the rest', () => {
     search.value = 'month=2026-06&q=ACME';
     preference.mockReturnValue(new Promise(() => undefined));
