@@ -4,9 +4,10 @@ import { Box, Button, TextField } from '@mui/material';
 import { useState } from 'react';
 import { useIntlayer } from '@/app/i18n';
 import { useJoinByInvitation } from '../hooks/useJoinByInvitation';
+import type { SupportedLocale } from '../useOnboardingWizard';
 
 interface OnboardingInviteProps {
-  locale: string;
+  locale: SupportedLocale;
   timeZone: string | null;
 }
 

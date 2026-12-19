@@ -8,6 +8,7 @@ import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { writeOpenWorkspaceId } from '@/app/lib/open-workspace';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { invitationTokenFrom } from '../lib/invitation-token';
+import type { SupportedLocale } from '../useOnboardingWizard';
 
 interface Messages {
   invalid: string;
@@ -20,7 +21,7 @@ interface Messages {
  * the invited address), marks onboarding done and opens the app in that workspace.
  */
 export function useJoinByInvitation(
-  answers: { locale: string; timeZone: string | null },
+  answers: { locale: SupportedLocale; timeZone: string | null },
   messages: Messages,
 ) {
   const { user } = useAuth();
