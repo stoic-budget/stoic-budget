@@ -67,9 +67,16 @@ export type CryptoWalletParams = Wire<typeof CryptoWalletParams>;
 export const CryptoTransactionParams = Schema.Struct({ id: Uuid });
 export type CryptoTransactionParams = Wire<typeof CryptoTransactionParams>;
 
-/** `PUT /crypto/transactions/:id/address-name`. */
+/**
+ * `PUT /crypto/transactions/:id/address-name`. `countTransfers` answers the
+ * question asked when the name is a payee whose rule counts its transfers and
+ * the address's own would start counting (409 CRYPTO_ADDRESS_STARTS_COUNTING,
+ * `params.count`): true joins and counts them, false joins and leaves them
+ * unticked. Left out, such a naming is refused.
+ */
 export const CryptoAddressNameBody = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  countTransfers: optionalNullable(Schema.Boolean),
 });
 export type CryptoAddressNameBody = Wire<typeof CryptoAddressNameBody>;
 

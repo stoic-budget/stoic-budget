@@ -2,7 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { applyRememberedHabits } from '../tags/habit-memory';
 
 /**
- * "Every transfer to this address counts as income or spending": the flag on
+ * "Every transfer with this address counts as income or spending": the flag on
  * an address's payee (`Payee.countsAsFlow`), carried onto its rows as
  * `Transaction.countsAsFlow`, which is all the flows predicate reads. A row not
  * set by hand follows its payee's flag; turning the flag on or off, a sync, a
@@ -105,6 +105,52 @@ export async function followPayeeFlags(
     [workspaceId, ids],
   );
   return [...returnedIds(followed), ...returnedIds(unnamed)];
+}
+
+/**
+ * Of rows that just joined a payee, the ones its rule would tick and are not
+ * ticked yet: what naming an address with the name of a payee that counts asks
+ * about before it joins. The payee is read `FOR SHARE`, as `followPayeeFlags`
+ * reads it, so the answer holds until the naming commits.
+ */
+export async function rowsTheRuleWouldTick(
+  manager: EntityManager,
+  workspaceId: string,
+  payeeId: string,
+  ids: readonly string[],
+): Promise<string[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const rows: Array<{ id: string }> = await manager.query(
+    `SELECT t.id FROM transactions t
+       JOIN payees p ON p.id = t.payee_id AND p.workspace_id = $1 AND p.counts_as_flow
+      WHERE t.workspace_id = $1 AND t.payee_id = $2 AND t.id = ANY($3::uuid[])
+        AND t.counts_as_flow = false AND ${COUNTABLE}
+        FOR SHARE OF p`,
+    [workspaceId, payeeId, ids],
+  );
+  return rows.map(row => row.id);
+}
+
+/**
+ * Leaves unticked rows unticked as the person's own choice ("join without
+ * counting"), so the payee's rule, now or after it is turned off and on, never
+ * ticks them; ticking one in its drawer still does.
+ */
+export async function keepRowsUnticked(
+  manager: EntityManager,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) {
+    return;
+  }
+  await manager.query(
+    `UPDATE transactions SET budgets_set_by_hand = true
+      WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND counts_as_flow = false`,
+    [workspaceId, ids],
+  );
 }
 
 /** Files rows a person moved to a payee: a habit that remembers it marks them, its rule ticks them. */

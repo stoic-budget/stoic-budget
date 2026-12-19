@@ -15,7 +15,9 @@ export const DOCUMENTS_ERRORS = {
   PAYEE_CATEGORY_NOT_PINNED: 'Pin a category on the payee first',
   PAYEE_ALIAS_NOT_FOUND: 'Alias not found',
   PAYEE_FLOW_RULE_NOT_ADDRESS:
-    'Only a crypto address can count every transfer to it as income or spending',
+    'Only a crypto address can count every transfer with it as income or spending',
+  CRYPTO_ADDRESS_STARTS_COUNTING:
+    'This address will start counting: {{count}} transfers. Choose whether to count them',
   // ── storage ─────────────────────────────────────────────────────────────
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
