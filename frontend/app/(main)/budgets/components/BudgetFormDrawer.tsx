@@ -19,6 +19,7 @@ import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useIntlayer } from '@/app/i18n';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import type { BudgetFormData, BudgetItem } from '../hooks/useBudgetsPage';
+import { BudgetLimitField } from './BudgetLimitField';
 
 type CategoryOption = { id: string; name: string; type: string };
 type GoalOption = { id: string; name: string };
@@ -146,28 +147,6 @@ function CategoryField({
         disabled={disabled}
       />
     </div>
-  );
-}
-
-function LimitAmountField({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}): React.JSX.Element {
-  const t = useIntlayer('budgetsPage');
-  return (
-    <TextField
-      label={t.fieldLimitAmount.value}
-      type="number"
-      value={value || ''}
-      onChange={event => onChange(Number(event.target.value))}
-      fullWidth
-      slotProps={{
-        htmlInput: { min: 0, step: 1000 },
-      }}
-    />
   );
 }
 
@@ -342,9 +321,13 @@ function FormFields({
         categories={categories}
         onChange={value => onChange({ field: 'categoryId', value })}
       />
-      <LimitAmountField
+      <BudgetLimitField
         value={formData.limitAmount}
         onChange={value => onChange({ field: 'limitAmount', value })}
+        categoryId={formData.categoryId}
+        categoryName={categories.find(item => item.id === formData.categoryId)?.name ?? ''}
+        currency={formData.currency}
+        periodType={formData.periodType}
       />
       <PeriodField
         value={formData.periodType}
