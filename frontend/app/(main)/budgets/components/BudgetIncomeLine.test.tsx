@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetItem } from '../hooks/useBudgetsPage';
 import { BudgetIncomeLine } from './BudgetIncomeLine';
 
-const state = vi.hoisted(() => ({ income: 2150 as number | null, data: true }));
+const state = vi.hoisted(() => ({
+  income: 2150 as number | null,
+  data: true,
+  shifted: false,
+}));
 
 vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: 'en' }),
@@ -13,7 +17,12 @@ vi.mock('@/app/i18n', () => ({
 }));
 vi.mock('@/app/hooks/useDashboard', () => ({
   useDashboard: () => ({
-    data: state.data ? { snapshot: { income30d: state.income, currency: 'EUR' } } : undefined,
+    data: state.data
+      ? {
+          snapshot: { income30d: state.income, currency: 'EUR' },
+          effectiveEndDate: state.shifted ? '2026-11-30' : undefined,
+        }
+      : undefined,
   }),
 }));
 
@@ -29,6 +38,7 @@ describe('BudgetIncomeLine', () => {
   beforeEach(() => {
     state.income = 2150;
     state.data = true;
+    state.shifted = false;
   });
 
   it('puts income, what the budgets hold and the rest on one line', () => {
@@ -48,6 +58,13 @@ describe('BudgetIncomeLine', () => {
 
   it('asks for nothing before income arrives', () => {
     state.income = 0;
+    render(<BudgetIncomeLine budgets={[budget(1000)]} />);
+    expect(screen.getByText('none')).toBeTruthy();
+  });
+
+  it('says no income yet when the dashboard fell back to an earlier month', () => {
+    state.shifted = true;
+    state.income = 3000;
     render(<BudgetIncomeLine budgets={[budget(1000)]} />);
     expect(screen.getByText('none')).toBeTruthy();
   });

@@ -27,11 +27,12 @@ describe('monthlyBudgetTotal', () => {
     expect(monthlyBudgetTotal(rows, 'EUR')).toEqual({ total: 650, count: 2 });
   });
 
-  it('uses the converted limit for another currency, and is unknown without one', () => {
-    expect(
-      monthlyBudgetTotal([budget({ currency: 'USD', limitAmount: 100, limitAmountWorkspace: 92 })], 'EUR'),
-    ).toEqual({ total: 92, count: 1 });
+  it('is unknown for a budget in another currency, or one whose rollover has no rate', () => {
     expect(monthlyBudgetTotal([budget({ currency: 'USD' })], 'EUR')).toEqual({
+      total: null,
+      count: 1,
+    });
+    expect(monthlyBudgetTotal([budget({ availableAmount: null })], 'EUR')).toEqual({
       total: null,
       count: 1,
     });

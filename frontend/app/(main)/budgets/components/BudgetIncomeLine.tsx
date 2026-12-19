@@ -6,7 +6,6 @@ import { useDashboard } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { monthlyBudgetTotal } from '../helpers/income-line';
-import { dayKeyIn } from '../helpers/left-per-day';
 import type { BudgetItem } from '../hooks/useBudgetsPage';
 
 /**
@@ -16,10 +15,12 @@ import type { BudgetItem } from '../hooks/useBudgetsPage';
 export function BudgetIncomeLine({ budgets }: { budgets: BudgetItem[] }): React.JSX.Element | null {
   const t = useIntlayer('budgetIncomeLine');
   const { locale } = useLocale();
-  // A date, not the dashboard's own default, which may shift to a month with data.
-  const { data } = useDashboard('month', dayKeyIn(new Date()));
+  // No date: the period today falls in, as the budgets measure it.
+  const { data } = useDashboard('month');
   if (!data) return null;
-  const { income30d: income, currency } = data.snapshot;
+  const { currency } = data.snapshot;
+  // An empty period makes the dashboard show the latest month with data: this one had none.
+  const income = data.effectiveEndDate ? 0 : data.snapshot.income30d;
   const { total, count } = monthlyBudgetTotal(budgets, currency);
   if (count === 0) return null;
   const money = (amount: number | null): React.ReactNode =>
