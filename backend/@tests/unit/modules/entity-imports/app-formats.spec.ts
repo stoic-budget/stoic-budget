@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseAppFile } from './app-parse';
-import { detectAppFormat, nearestAppFormat } from './app-formats';
+import { detectAppFormat, nearestAppFormat } from '../../../../src/modules/entity-imports/apps/app-formats';
+import { parseAppFile } from '../../../../src/modules/entity-imports/apps/app-parse';
 
 const PLAN_HEADERS = ['Month', 'Category Group', 'Category', 'Assigned', 'Activity', 'Available'];
 const OLD_PLAN_HEADERS = ['Month', 'Category Group', 'Category', 'Budgeted', 'Activity', 'Available'];
