@@ -15,6 +15,10 @@ import {
  * "Someone owes me for this": the mark on an expense, the list per person, a
  * linked repayment closing it, a write-off, and another workspace seeing none.
  */
+/** A date this many days back, so "older than 90 days" holds whenever the test runs. */
+const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
 describe('Owed to me (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -76,7 +80,7 @@ describe('Owed to me (e2e)', () => {
   });
 
   it('lists what is owed per person and closes it as repayments are linked', async () => {
-    const dinner = await bookExpense('100', 'ACME Bistro', '2026-03-01');
+    const dinner = await bookExpense('100', 'ACME Bistro', daysAgo(20));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
       .send({ person: 'Guest One', amount: 40 })
       .expect(200);
@@ -85,7 +89,7 @@ describe('Owed to me (e2e)', () => {
     expect(first.people).toHaveLength(1);
     expect(first.people[0]).toMatchObject({ person: 'Guest One', currency: 'KZT', open: 40 });
 
-    const partial = await bookRepayment(25, '2026-03-05');
+    const partial = await bookRepayment(25, daysAgo(15));
     await as(owner, request(server()).post(`/transactions/${partial}/link-reimbursement`))
       .send({ expenseId: dinner })
       .expect(200);
@@ -93,7 +97,7 @@ describe('Owed to me (e2e)', () => {
     expect(stillOpen.open).toBe(15);
     expect(stillOpen.items[0].canWriteOff).toBe(false);
 
-    const rest = await bookRepayment(15, '2026-03-09');
+    const rest = await bookRepayment(15, daysAgo(10));
     await as(owner, request(server()).post(`/transactions/${rest}/link-reimbursement`))
       .send({ expenseId: dinner })
       .expect(200);
@@ -104,7 +108,7 @@ describe('Owed to me (e2e)', () => {
   });
 
   it('holds the amount to what the expense cost, and a write-off drops the debt from the list', async () => {
-    const tickets = await bookExpense('60', 'ACME Tickets', '2026-01-02');
+    const tickets = await bookExpense('60', 'ACME Tickets', daysAgo(120));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${tickets}`))
       .send({ person: 'Guest Two', amount: 500 })
       .expect(200);
@@ -120,7 +124,7 @@ describe('Owed to me (e2e)', () => {
   });
 
   it('is empty for another workspace, which cannot touch the expense either', async () => {
-    const lunch = await bookExpense('30', 'ACME Cafe', '2026-03-10');
+    const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))
       .send({ person: 'Guest Three', amount: 30 })
       .expect(200);
@@ -133,11 +137,11 @@ describe('Owed to me (e2e)', () => {
   });
 
   it('refuses an income row and an empty name', async () => {
-    const income = await bookRepayment(10, '2026-03-11');
+    const income = await bookRepayment(10, daysAgo(8));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${income}`))
       .send({ person: 'Guest One', amount: 10 })
       .expect(400);
-    const expense = await bookExpense('10', 'ACME Kiosk', '2026-03-12');
+    const expense = await bookExpense('10', 'ACME Kiosk', daysAgo(7));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
       .send({ person: '', amount: 10 })
       .expect(400);
