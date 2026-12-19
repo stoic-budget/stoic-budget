@@ -24,6 +24,7 @@ import { ForecastAddExpense } from './ForecastAddExpense';
 import { ForecastCaveats } from './ForecastCaveats';
 import { ForecastChart } from './ForecastChart';
 import { ForecastEvents } from './ForecastEvents';
+import { ForecastIncomeStopped } from './ForecastIncomeStopped';
 import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastSkeleton } from './ForecastSkeleton';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
@@ -224,6 +225,7 @@ export function ForecastContent() {
                   label={fill(t.closingBalance.value, { days: String(data.horizonDays) })}
                   value={<PrivateAmount>{formatAmount(data.closingBalance)}</PrivateAmount>}
                 />
+                {data.profile === 'home' && <ForecastIncomeStopped data={data} />}
               </Box>
 
               <Box sx={FORECAST_CARD_SX}>

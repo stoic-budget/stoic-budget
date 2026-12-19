@@ -125,6 +125,17 @@ describe('ForecastContent', () => {
     expect(screen.queryByText('Safe to spend')).not.toBeInTheDocument();
   });
 
+  it('shows how long the money lasts if income stopped, at home only', () => {
+    setState({ openingBalance: 1200, everydayMonthly: 300 });
+    const { unmount } = render(<ForecastContent />);
+    expect(screen.getByText('If income stopped')).toBeInTheDocument();
+    unmount();
+
+    setState({ profile: 'business', openingBalance: 1200, everydayMonthly: 300 });
+    render(<ForecastContent />);
+    expect(screen.queryByText('If income stopped')).not.toBeInTheDocument();
+  });
+
   it('rounds the runway to one decimal', () => {
     setState({ profile: 'business', runwayMonths: 18.09 });
     render(<ForecastContent />);
@@ -137,7 +148,7 @@ describe('ForecastContent', () => {
     render(<ForecastContent />);
 
     // Income sits on its own line under the spending one, whole sums without ".00".
-    expect(screen.getByText(/everyday spending/)).not.toHaveTextContent(/other income/);
+    expect(screen.getByText(/a month of everyday spending/)).not.toHaveTextContent(/other income/);
     expect(screen.getByText(/other income beyond regular paydays/)).toHaveTextContent(
       /\$450 a month of other income beyond regular paydays/,
     );
