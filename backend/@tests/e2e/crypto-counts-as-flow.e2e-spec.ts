@@ -148,6 +148,14 @@ describe('Count a crypto row as income or spending (e2e)', () => {
     expect((await stored(unpriced)).countsAsFlow).toBe(false);
   });
 
+  it('leaves the budgets choice to the rules when the tick does not change', async () => {
+    const id = await cryptoRow();
+
+    await setCounted(id, false).expect(200);
+
+    expect((await stored(id)).budgetsSetByHand).toBe(false);
+  });
+
   it('stops counting a row the person leaves out of budgets', async () => {
     const id = await cryptoRow();
     await setCounted(id, true).expect(200);

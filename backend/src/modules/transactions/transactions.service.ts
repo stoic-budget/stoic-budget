@@ -246,7 +246,7 @@ export class TransactionsService {
       transaction.ownerMember = undefined as unknown as WorkspaceMember | null;
     }
 
-    markChoicesByHand(transaction, updateDto, { previousCategoryId, movedForPrivacy });
+    markChoicesByHand(transaction, updateDto, { previousCategoryId, movedForPrivacy, before });
 
     const saved = await this.transactionRepository.save(transaction);
     await this.invalidateReports(workspaceId);
