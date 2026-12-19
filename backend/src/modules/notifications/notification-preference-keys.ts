@@ -15,7 +15,8 @@ export type NotificationPreferenceKey =
   | 'importFailures'
   | 'uncategorizedItems'
   | 'subscriptionPrompts'
-  | 'goalPace';
+  | 'goalPace'
+  | 'monthlyRecap';
 
 export const NOTIFICATION_PREFERENCE_KEYS: NotificationPreferenceKey[] = [
   'statementUploaded',
@@ -29,6 +30,7 @@ export const NOTIFICATION_PREFERENCE_KEYS: NotificationPreferenceKey[] = [
   'uncategorizedItems',
   'subscriptionPrompts',
   'goalPace',
+  'monthlyRecap',
 ];
 
 export const NOTIFICATION_PREFERENCE_MAP: Record<NotificationType, NotificationPreferenceKey> = {
@@ -60,6 +62,7 @@ export const NOTIFICATION_PREFERENCE_MAP: Record<NotificationType, NotificationP
   [NotificationType.GOAL_STALLED]: 'goalPace',
   [NotificationType.GOAL_NOT_FEASIBLE]: 'goalPace',
   [NotificationType.GOAL_OVERDUE]: 'goalPace',
+  [NotificationType.MONTHLY_RECAP]: 'monthlyRecap',
   [NotificationType.SUBSCRIPTION_DETECTED]: 'subscriptionPrompts',
   [NotificationType.SUBSCRIPTION_UPCOMING]: 'workspaceUpdated',
   [NotificationType.SUBSCRIPTION_PRICE_CHANGED]: 'workspaceUpdated',

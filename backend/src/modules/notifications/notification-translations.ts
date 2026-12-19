@@ -29,6 +29,8 @@ export type NotificationMessageKey =
   | 'goal.stalled'
   | 'goal.not_feasible'
   | 'goal.overdue'
+  | 'monthly.recap'
+  | 'monthly.recap.plain'
   | 'subscription.detected'
   | 'subscription.upcoming'
   | 'subscription.upcoming.one'
@@ -173,6 +175,16 @@ const ru: TranslationMap = {
   'goal.overdue': {
     title: '«{{goal}}»: срок прошёл',
     message: 'Срок был {{dueDate}}. Осталось накопить: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: итоги месяца',
+    message:
+      'Доходы {{income}}, расходы {{spent}}, итог {{net}}. Сильнее всего изменились: {{changes}}. Строк ждёт в Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: итоги месяца',
+    message:
+      'Доходы {{income}}, расходы {{spent}}, итог {{net}}. Строк ждёт в Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Обнаружены подписки',
@@ -338,6 +350,16 @@ const en: TranslationMap = {
     title: '“{{goal}}” is past its date',
     message: 'The date was {{dueDate}}. Left to save: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: your month in review',
+    message:
+      'Income {{income}}, spending {{spent}}, net {{net}}. Most changed: {{changes}}. Rows still waiting in Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: your month in review',
+    message:
+      'Income {{income}}, spending {{spent}}, net {{net}}. Rows still waiting in Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Subscriptions detected',
     message: 'Found recurring payments: {{vendors}}',
@@ -496,6 +518,16 @@ const kk: TranslationMap = {
   'goal.overdue': {
     title: '«{{goal}}»: мерзімі өтті',
     message: 'Мерзімі болған күн: {{dueDate}}. Жинау керек: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: айдың қорытындысы',
+    message:
+      'Кіріс {{income}}, шығыс {{spent}}, нәтиже {{net}}. Ең көп өзгергені: {{changes}}. Review-де күтіп тұрған жолдар: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: айдың қорытындысы',
+    message:
+      'Кіріс {{income}}, шығыс {{spent}}, нәтиже {{net}}. Review-де күтіп тұрған жолдар: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Жазылымдар анықталды',
@@ -672,6 +704,16 @@ const de: TranslationMap = {
     title: '„{{goal}}“: Der Termin ist vorbei',
     message: 'Der Termin war am {{dueDate}}. Noch zu sparen: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: Ihr Monat im Rückblick',
+    message:
+      'Einnahmen {{income}}, Ausgaben {{spent}}, Saldo {{net}}. Am stärksten verändert: {{changes}}. Zeilen, die in Review noch warten: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: Ihr Monat im Rückblick',
+    message:
+      'Einnahmen {{income}}, Ausgaben {{spent}}, Saldo {{net}}. Zeilen, die in Review noch warten: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Abonnements erkannt',
     message: 'Wiederkehrende Zahlungen gefunden: {{vendors}}',
@@ -843,6 +885,16 @@ const fr: TranslationMap = {
   'goal.overdue': {
     title: '« {{goal}} » : la date est passée',
     message: 'La date était le {{dueDate}}. Reste à épargner : {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: votre mois en bref',
+    message:
+      'Revenus {{income}}, dépenses {{spent}}, solde {{net}}. Plus fortes variations: {{changes}}. Lignes encore en attente dans Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: votre mois en bref',
+    message:
+      'Revenus {{income}}, dépenses {{spent}}, solde {{net}}. Lignes encore en attente dans Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Abonnements détectés',
@@ -1016,6 +1068,16 @@ const es: TranslationMap = {
     title: '«{{goal}}»: la fecha ha pasado',
     message: 'La fecha era el {{dueDate}}. Falta por ahorrar: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: tu mes en resumen',
+    message:
+      'Ingresos {{income}}, gastos {{spent}}, saldo {{net}}. Lo que más cambió: {{changes}}. Filas que aún esperan en Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: tu mes en resumen',
+    message:
+      'Ingresos {{income}}, gastos {{spent}}, saldo {{net}}. Filas que aún esperan en Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Suscripciones detectadas',
     message: 'Pagos recurrentes encontrados: {{vendors}}',
@@ -1188,6 +1250,16 @@ const pt: TranslationMap = {
     title: '«{{goal}}»: a data passou',
     message: 'A data era {{dueDate}}. Falta guardar: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: seu mês em resumo',
+    message:
+      'Receitas {{income}}, despesas {{spent}}, saldo {{net}}. O que mais mudou: {{changes}}. Linhas ainda à espera no Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: seu mês em resumo',
+    message:
+      'Receitas {{income}}, despesas {{spent}}, saldo {{net}}. Linhas ainda à espera no Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Assinaturas detectadas',
     message: 'Pagamentos recorrentes encontrados: {{vendors}}',
@@ -1354,6 +1426,16 @@ const tr: TranslationMap = {
     title: '“{{goal}}”: tarihi geçti',
     message: 'Hedef tarih: {{dueDate}}. Biriktirilmesi gereken: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: ayın özeti',
+    message:
+      "Gelir {{income}}, harcama {{spent}}, net {{net}}. En çok değişenler: {{changes}}. Review'da bekleyen satırlar: {{waiting}}.",
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: ayın özeti',
+    message:
+      "Gelir {{income}}, harcama {{spent}}, net {{net}}. Review'da bekleyen satırlar: {{waiting}}.",
+  },
   'subscription.detected': {
     title: 'Abonelikler tespit edildi',
     message: 'Tekrarlayan ödemeler bulundu: {{vendors}}',
@@ -1519,6 +1601,16 @@ const uk: TranslationMap = {
     title: '«{{goal}}»: термін минув',
     message: 'Термін був {{dueDate}}. Залишилося накопичити: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: підсумки місяця',
+    message:
+      'Доходи {{income}}, витрати {{spent}}, підсумок {{net}}. Найбільше змінилися: {{changes}}. Рядків чекає в Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: підсумки місяця',
+    message:
+      'Доходи {{income}}, витрати {{spent}}, підсумок {{net}}. Рядків чекає в Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Виявлено підписки',
     message: 'Знайдено регулярні платежі: {{vendors}}',
@@ -1658,6 +1750,16 @@ const zh: TranslationMap = {
   'goal.overdue': {
     title: '“{{goal}}”：已过目标日期',
     message: '目标日期是 {{dueDate}}。还需存入：{{remaining}}。',
+  },
+  'monthly.recap': {
+    title: '{{month}}：本月回顾',
+    message:
+      '收入 {{income}}，支出 {{spent}}，净额 {{net}}。 变化最大：{{changes}}。 仍在 Review 中等待的行：{{waiting}}。',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}：本月回顾',
+    message:
+      '收入 {{income}}，支出 {{spent}}，净额 {{net}}。 仍在 Review 中等待的行：{{waiting}}。',
   },
   'subscription.detected': { title: '检测到订阅', message: '发现定期付款：{{vendors}}' },
   'subscription.upcoming': {
@@ -1828,6 +1930,16 @@ const pl: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}”: termin minął',
     message: 'Termin był {{dueDate}}. Pozostało odłożyć: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: podsumowanie miesiąca',
+    message:
+      'Przychody {{income}}, wydatki {{spent}}, bilans {{net}}. Najbardziej się zmieniły: {{changes}}. Wiersze wciąż czekające w Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: podsumowanie miesiąca',
+    message:
+      'Przychody {{income}}, wydatki {{spent}}, bilans {{net}}. Wiersze wciąż czekające w Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Wykryto subskrypcje',
@@ -2000,6 +2112,16 @@ const it: TranslationMap = {
     title: '«{{goal}}»: la data è passata',
     message: 'La data era {{dueDate}}. Ancora da risparmiare: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: il tuo mese in sintesi',
+    message:
+      'Entrate {{income}}, spese {{spent}}, saldo {{net}}. Cosa è cambiato di più: {{changes}}. Righe ancora in attesa in Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: il tuo mese in sintesi',
+    message:
+      'Entrate {{income}}, spese {{spent}}, saldo {{net}}. Righe ancora in attesa in Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Abbonamenti rilevati',
     message: 'Pagamenti ricorrenti trovati: {{vendors}}',
@@ -2168,6 +2290,16 @@ const sk: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: termín uplynul',
     message: 'Termín bol {{dueDate}}. Zostáva nasporiť: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: súhrn mesiaca',
+    message:
+      'Príjmy {{income}}, výdavky {{spent}}, bilancia {{net}}. Najviac sa zmenili: {{changes}}. Riadky stále čakajúce v Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: súhrn mesiaca',
+    message:
+      'Príjmy {{income}}, výdavky {{spent}}, bilancia {{net}}. Riadky stále čakajúce v Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Zistené predplatné',
@@ -2340,6 +2472,16 @@ const ja: TranslationMap = {
     title: '「{{goal}}」：期日を過ぎました',
     message: '目標日：{{dueDate}}。残りの必要額：{{remaining}}。',
   },
+  'monthly.recap': {
+    title: '{{month}}：今月のまとめ',
+    message:
+      '収入 {{income}}，支出 {{spent}}，差引 {{net}}。 変化が大きい項目：{{changes}}。 Review で待機中の行：{{waiting}}。',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}：今月のまとめ',
+    message:
+      '収入 {{income}}，支出 {{spent}}，差引 {{net}}。 Review で待機中の行：{{waiting}}。',
+  },
   'subscription.detected': {
     title: 'サブスクリプション検出',
     message: '定期支払いが見つかりました：{{vendors}}',
@@ -2507,6 +2649,16 @@ const ko: TranslationMap = {
     title: '‘{{goal}}’: 목표일이 지났습니다',
     message: '목표일: {{dueDate}}. 남은 금액: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: 이달의 요약',
+    message:
+      '수입 {{income}}, 지출 {{spent}}, 순액 {{net}}. 가장 많이 달라진 항목: {{changes}}. Review에서 대기 중인 행: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: 이달의 요약',
+    message:
+      '수입 {{income}}, 지출 {{spent}}, 순액 {{net}}. Review에서 대기 중인 행: {{waiting}}.',
+  },
   'subscription.detected': { title: '구독 감지됨', message: '정기 결제 발견: {{vendors}}' },
   'subscription.upcoming': {
     title: '예정된 구독 결제',
@@ -2663,6 +2815,16 @@ const hi: TranslationMap = {
   'goal.overdue': {
     title: '“{{goal}}”: तारीख निकल गई',
     message: 'लक्ष्य तारीख थी: {{dueDate}}। अभी बचाना बाकी: {{remaining}}।',
+  },
+  'monthly.recap': {
+    title: '{{month}}: आपका महीना एक नज़र में',
+    message:
+      'आय {{income}}, खर्च {{spent}}, शुद्ध {{net}}. सबसे ज़्यादा बदले: {{changes}}. Review में अभी इंतज़ार कर रही पंक्तियाँ: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: आपका महीना एक नज़र में',
+    message:
+      'आय {{income}}, खर्च {{spent}}, शुद्ध {{net}}. Review में अभी इंतज़ार कर रही पंक्तियाँ: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'सदस्यताएं पता चलीं',
@@ -2837,6 +2999,16 @@ const nl: TranslationMap = {
     title: '“{{goal}}”: de datum is voorbij',
     message: 'De datum was {{dueDate}}. Nog te sparen: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: je maand in het kort',
+    message:
+      'Inkomen {{income}}, uitgaven {{spent}}, saldo {{net}}. Meest veranderd: {{changes}}. Regels die nog in Review wachten: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: je maand in het kort',
+    message:
+      'Inkomen {{income}}, uitgaven {{spent}}, saldo {{net}}. Regels die nog in Review wachten: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Abonnementen gedetecteerd',
     message: 'Terugkerende betalingen gevonden: {{vendors}}',
@@ -3005,6 +3177,16 @@ const sv: TranslationMap = {
   'goal.overdue': {
     title: '”{{goal}}”: datumet har passerat',
     message: 'Datumet var {{dueDate}}. Kvar att spara: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: din månad i korthet',
+    message:
+      'Inkomster {{income}}, utgifter {{spent}}, netto {{net}}. Mest förändrat: {{changes}}. Rader som fortfarande väntar i Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: din månad i korthet',
+    message:
+      'Inkomster {{income}}, utgifter {{spent}}, netto {{net}}. Rader som fortfarande väntar i Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Prenumerationer upptäckta',
@@ -3175,6 +3357,16 @@ const vi: TranslationMap = {
     title: '“{{goal}}”: đã quá hạn',
     message: 'Ngày mục tiêu là {{dueDate}}. Còn phải để dành: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: tổng kết tháng',
+    message:
+      'Thu nhập {{income}}, chi tiêu {{spent}}, ròng {{net}}. Thay đổi nhiều nhất: {{changes}}. Dòng còn chờ trong Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: tổng kết tháng',
+    message:
+      'Thu nhập {{income}}, chi tiêu {{spent}}, ròng {{net}}. Dòng còn chờ trong Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Phát hiện đăng ký',
     message: 'Tìm thấy thanh toán định kỳ: {{vendors}}',
@@ -3339,6 +3531,16 @@ const id: TranslationMap = {
   'goal.overdue': {
     title: '“{{goal}}”: tanggalnya sudah lewat',
     message: 'Tanggal target: {{dueDate}}. Masih perlu ditabung: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: ringkasan bulan Anda',
+    message:
+      'Pemasukan {{income}}, pengeluaran {{spent}}, bersih {{net}}. Paling berubah: {{changes}}. Baris yang masih menunggu di Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: ringkasan bulan Anda',
+    message:
+      'Pemasukan {{income}}, pengeluaran {{spent}}, bersih {{net}}. Baris yang masih menunggu di Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Langganan terdeteksi',
@@ -3516,6 +3718,16 @@ const da: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: datoen er passeret',
     message: 'Datoen var {{dueDate}}. Mangler at spare op: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: din måned i overblik',
+    message:
+      'Indtægter {{income}}, udgifter {{spent}}, netto {{net}}. Mest ændret: {{changes}}. Rækker der stadig venter i Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: din måned i overblik',
+    message:
+      'Indtægter {{income}}, udgifter {{spent}}, netto {{net}}. Rækker der stadig venter i Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Abonnementer fundet',
@@ -3695,6 +3907,16 @@ const nb: TranslationMap = {
     title: '«{{goal}}»: datoen er passert',
     message: 'Datoen var {{dueDate}}. Gjenstår å spare: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: måneden din i korte trekk',
+    message:
+      'Inntekter {{income}}, utgifter {{spent}}, netto {{net}}. Mest endret: {{changes}}. Rader som fortsatt venter i Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: måneden din i korte trekk',
+    message:
+      'Inntekter {{income}}, utgifter {{spent}}, netto {{net}}. Rader som fortsatt venter i Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Abonnementer oppdaget',
     message: 'Fant gjentakende betalinger: {{vendors}}',
@@ -3873,6 +4095,16 @@ const nn: TranslationMap = {
     title: '«{{goal}}»: datoen er passert',
     message: 'Datoen var {{dueDate}}. Står att å spare: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: månaden din i korte drag',
+    message:
+      'Inntekter {{income}}, utgifter {{spent}}, netto {{net}}. Mest endra: {{changes}}. Rader som framleis ventar i Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: månaden din i korte drag',
+    message:
+      'Inntekter {{income}}, utgifter {{spent}}, netto {{net}}. Rader som framleis ventar i Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Abonnement oppdaga',
     message: 'Fann gjentakande betalingar: {{vendors}}',
@@ -4050,6 +4282,16 @@ const fi: TranslationMap = {
   'goal.overdue': {
     title: '”{{goal}}”: määräpäivä on mennyt',
     message: 'Tavoitepäivä oli {{dueDate}}. Säästettävää jäljellä: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: kuukautesi yhteenveto',
+    message:
+      "Tulot {{income}}, menot {{spent}}, netto {{net}}. Eniten muuttuneet: {{changes}}. Review'ssa vielä odottavat rivit: {{waiting}}.",
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: kuukautesi yhteenveto',
+    message:
+      "Tulot {{income}}, menot {{spent}}, netto {{net}}. Review'ssa vielä odottavat rivit: {{waiting}}.",
   },
   'subscription.detected': {
     title: 'Tilauksia havaittu',
@@ -4230,6 +4472,16 @@ const is: TranslationMap = {
     title: '„{{goal}}“: dagsetningin er liðin',
     message: 'Markdagurinn var {{dueDate}}. Eftir að spara: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: mánuðurinn í stuttu máli',
+    message:
+      'Tekjur {{income}}, útgjöld {{spent}}, nettó {{net}}. Mest breytt: {{changes}}. Línur sem bíða enn í Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: mánuðurinn í stuttu máli',
+    message:
+      'Tekjur {{income}}, útgjöld {{spent}}, nettó {{net}}. Línur sem bíða enn í Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Áskriftir greindar',
     message: 'Fundust endurteknar greiðslur: {{vendors}}',
@@ -4407,6 +4659,16 @@ const fo: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: dagfestingin er farin',
     message: 'Máldagurin var {{dueDate}}. Eftir at spara: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: mánaðin í stuttum',
+    message:
+      'Inntøkur {{income}}, útreiðslur {{spent}}, netto {{net}}. Mest broytt: {{changes}}. Linjur sum enn bíða í Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: mánaðin í stuttum',
+    message:
+      'Inntøkur {{income}}, útreiðslur {{spent}}, netto {{net}}. Linjur sum enn bíða í Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Hald funnin',
@@ -4586,6 +4848,16 @@ const cs: TranslationMap = {
     title: '„{{goal}}“: termín uplynul',
     message: 'Termín byl {{dueDate}}. Zbývá naspořit: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: váš měsíc ve zkratce',
+    message:
+      'Příjmy {{income}}, výdaje {{spent}}, bilance {{net}}. Nejvíc se změnily: {{changes}}. Řádky stále čekající v Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: váš měsíc ve zkratce',
+    message:
+      'Příjmy {{income}}, výdaje {{spent}}, bilance {{net}}. Řádky stále čekající v Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Zjištěno předplatné',
     message: 'Nalezeny opakované platby: {{vendors}}',
@@ -4762,6 +5034,16 @@ const bg: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: срокът изтече',
     message: 'Срокът беше {{dueDate}}. Остава да се спестят: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: вашият месец накратко',
+    message:
+      'Приходи {{income}}, разходи {{spent}}, баланс {{net}}. Най-много се промениха: {{changes}}. Редове, които още чакат в Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: вашият месец накратко',
+    message:
+      'Приходи {{income}}, разходи {{spent}}, баланс {{net}}. Редове, които още чакат в Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Открити са абонаменти',
@@ -4942,6 +5224,16 @@ const hr: TranslationMap = {
     title: '„{{goal}}“: rok je prošao',
     message: 'Rok je bio {{dueDate}}. Preostalo za uštedjeti: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: vaš mjesec ukratko',
+    message:
+      'Prihodi {{income}}, troškovi {{spent}}, saldo {{net}}. Najviše se promijenilo: {{changes}}. Redaka koji još čekaju u Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: vaš mjesec ukratko',
+    message:
+      'Prihodi {{income}}, troškovi {{spent}}, saldo {{net}}. Redaka koji još čekaju u Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Otkrivene pretplate',
     message: 'Nađena ponavljajuća plaćanja: {{vendors}}',
@@ -5118,6 +5410,16 @@ const sr: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: рок је прошао',
     message: 'Рок је био {{dueDate}}. Преостало за уштеду: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: ваш месец укратко',
+    message:
+      'Приходи {{income}}, трошкови {{spent}}, салдо {{net}}. Највише се променило: {{changes}}. Редова који још чекају у Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: ваш месец укратко',
+    message:
+      'Приходи {{income}}, трошкови {{spent}}, салдо {{net}}. Редова који још чекају у Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Откривене претплате',
@@ -5297,6 +5599,16 @@ const sl: TranslationMap = {
     title: '»{{goal}}«: rok je potekel',
     message: 'Rok je bil {{dueDate}}. Še za privarčevati: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: vaš mesec na kratko',
+    message:
+      'Prihodki {{income}}, odhodki {{spent}}, saldo {{net}}. Najbolj se je spremenilo: {{changes}}. Vrstice, ki še čakajo v Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: vaš mesec na kratko',
+    message:
+      'Prihodki {{income}}, odhodki {{spent}}, saldo {{net}}. Vrstice, ki še čakajo v Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Zaznane naročnine',
     message: 'Najdena ponavljajoča se plačila: {{vendors}}',
@@ -5473,6 +5785,16 @@ const mk: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: рокот помина',
     message: 'Рокот беше {{dueDate}}. Останува да се заштеди: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: вашиот месец накратко',
+    message:
+      'Приходи {{income}}, трошоци {{spent}}, салдо {{net}}. Најмногу се смени: {{changes}}. Редови што сè уште чекаат во Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: вашиот месец накратко',
+    message:
+      'Приходи {{income}}, трошоци {{spent}}, салдо {{net}}. Редови што сè уште чекаат во Review: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Откриени претплати',
@@ -5652,6 +5974,16 @@ const be: TranslationMap = {
     title: '«{{goal}}»: тэрмін мінуў',
     message: 'Тэрмін быў {{dueDate}}. Засталося назапасіць: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: ваш месяц каротка',
+    message:
+      'Даходы {{income}}, расходы {{spent}}, вынік {{net}}. Больш за ўсё змяніліся: {{changes}}. Радкоў чакае ў Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: ваш месяц каротка',
+    message:
+      'Даходы {{income}}, расходы {{spent}}, вынік {{net}}. Радкоў чакае ў Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Выяўлены падпіскі',
     message: 'Знойдзены паўтаральныя плацяжы: {{vendors}}',
@@ -5829,6 +6161,16 @@ const bs: TranslationMap = {
     title: '„{{goal}}“: rok je prošao',
     message: 'Rok je bio {{dueDate}}. Preostalo za uštedjeti: {{remaining}}.',
   },
+  'monthly.recap': {
+    title: '{{month}}: vaš mjesec ukratko',
+    message:
+      'Prihodi {{income}}, troškovi {{spent}}, saldo {{net}}. Najviše se promijenilo: {{changes}}. Redova koji još čekaju u Review: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: vaš mjesec ukratko',
+    message:
+      'Prihodi {{income}}, troškovi {{spent}}, saldo {{net}}. Redova koji još čekaju u Review: {{waiting}}.',
+  },
   'subscription.detected': {
     title: 'Otkrivene pretplate',
     message: 'Nađena ponavljajuća plaćanja: {{vendors}}',
@@ -6005,6 +6347,16 @@ const hsb: TranslationMap = {
   'goal.overdue': {
     title: '„{{goal}}“: termin je nimo',
     message: 'Termin bě {{dueDate}}. Hišće zalutować: {{remaining}}.',
+  },
+  'monthly.recap': {
+    title: '{{month}}: twój měsac krótko',
+    message:
+      'Dochody {{income}}, wudawki {{spent}}, saldo {{net}}. Najbóle změnjene: {{changes}}. Linki, kotrež hišće w Review čakaja: {{waiting}}.',
+  },
+  'monthly.recap.plain': {
+    title: '{{month}}: twój měsac krótko',
+    message:
+      'Dochody {{income}}, wudawki {{spent}}, saldo {{net}}. Linki, kotrež hišće w Review čakaja: {{waiting}}.',
   },
   'subscription.detected': {
     title: 'Spóznate abonementy',
