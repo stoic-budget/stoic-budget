@@ -35,10 +35,24 @@ describe('subscription insights', () => {
     expect(costPerUse({ amount: 120, frequency: SubscriptionFrequency.ANNUAL, usageCount: 10, usageSince: since }, now)).toBe(3);
   });
 
-  it('spreads the next charge over the months until it is due', () => {
-    expect(monthlySetAside(120, new Date('2026-12-01'), new Date('2026-06-01'))).toBe(20);
-    expect(monthlySetAside(120, null)).toBe(120);
-    expect(monthlySetAside(120, new Date('2026-06-10'), new Date('2026-06-01'))).toBe(120);
+  it('spreads the next charge over the months until it is due, the current one counted', () => {
+    const clock = { now: new Date(2026, 5, 1) };
+    // June, July, August: three months, as the goal plan counts them.
+    expect(monthlySetAside({ amount: 120, nextChargeDate: '2026-08-15' } as any, clock)).toBe(40);
+    expect(monthlySetAside({ amount: 120, nextChargeDate: new Date(2026, 7, 15) } as any, clock)).toBe(40);
+    // No date, no figure: the goal plan has none either.
+    expect(monthlySetAside({ amount: 120, nextChargeDate: null } as any, clock)).toBeNull();
+    expect(monthlySetAside({ amount: 120, nextChargeDate: '2026-06-10' } as any, clock)).toBe(120);
+    // A charge already past leaves the whole amount for this month.
+    expect(monthlySetAside({ amount: 120, nextChargeDate: '2026-04-10' } as any, clock)).toBe(120);
+    // A linked goal decides: what it still needs, by its own date.
+    const goals = new Map([['goal-1', { left: 60, targetDate: '2026-08-15' }]]);
+    expect(
+      monthlySetAside(
+        { amount: 120, nextChargeDate: '2027-08-15', sinkingGoalId: 'goal-1' } as any,
+        { ...clock, goals },
+      ),
+    ).toBe(20);
   });
 
   it('groups the same service across plans, domains and spellings', () => {

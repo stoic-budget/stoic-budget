@@ -1,4 +1,8 @@
 import { InsightType } from '@/entities/insight.entity';
+import {
+  rowAwaitingCategorySql,
+  UNCATEGORIZED_SQL_PARAMS,
+} from '@/modules/categories/uncategorized-category';
 import { OperationalAnalyzer } from '@/modules/insights/analyzers/operational.analyzer';
 
 function createCountQueryBuilder(count: number) {
@@ -59,8 +63,11 @@ describe('OperationalAnalyzer', () => {
     for (const builder of [builders[0], builders[2]]) {
       expect(builder.andWhere).toHaveBeenCalledWith('(t.statementId IS NULL OR s.deletedAt IS NULL)');
     }
-    // …and a transfer has no category to give (uncategorized).
-    expect(builders[1].andWhere).toHaveBeenCalledWith('t.transferPairId IS NULL');
+    // …and a transfer has no category to give (uncategorized), by the shared rule.
+    expect(builders[1].andWhere).toHaveBeenCalledWith(
+      rowAwaitingCategorySql('t'),
+      UNCATEGORIZED_SQL_PARAMS,
+    );
   });
 
   it('returns no candidates when counts do not pass thresholds', async () => {

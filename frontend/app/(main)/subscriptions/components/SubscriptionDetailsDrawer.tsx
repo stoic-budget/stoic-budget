@@ -21,6 +21,7 @@ import type { SubscriptionItem } from '../hooks/useSubscriptionsPage';
 import { MergeDetectedSubscription } from './MergeDetectedSubscription';
 import { RISK_LABELS, STATUS_LABELS } from './SubscriptionCard';
 import { SubscriptionPayments } from './SubscriptionPayments';
+import { CostPerUseLine, SubscriptionUsageActions } from './SubscriptionUsage';
 
 interface SubscriptionDetailsDrawerProps {
   subscription: SubscriptionItem | null;
@@ -35,6 +36,9 @@ interface SubscriptionDetailsDrawerProps {
   onDismiss: (id: string) => void;
   /** A change is on its way. */
   busy?: boolean;
+  /** "Used it" and "Set aside", as on the phone card. */
+  onUse?: (id: string) => Promise<void>;
+  onSinkingFund?: (id: string) => Promise<void>;
 }
 
 /** The status as a dot and a word: sage while it runs, grey once it stops. */
@@ -58,6 +62,8 @@ export function SubscriptionDetailsDrawer({
   onConfirm,
   onDismiss,
   busy = false,
+  onUse,
+  onSinkingFund,
 }: SubscriptionDetailsDrawerProps) {
   const t = useIntlayer('subscriptionsPage');
   const paymentsText = useIntlayer('subscriptionPayments');
@@ -158,6 +164,14 @@ export function SubscriptionDetailsDrawer({
             </div>
           )}
         </dl>
+        <CostPerUseLine subscription={subscription} />
+        {status === 'active' && (
+          <SubscriptionUsageActions
+            subscription={subscription}
+            onUse={onUse && (() => void onUse(subscription.id))}
+            onSinkingFund={onSinkingFund && (() => void onSinkingFund(subscription.id))}
+          />
+        )}
 
         <SubscriptionPayments
           payments={(detail.data?.charges ?? []).map(charge => ({

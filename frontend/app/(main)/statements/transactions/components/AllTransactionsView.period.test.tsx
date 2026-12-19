@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { fireEvent, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithQuery } from '@/app/test/query-wrapper';
+import { AllTransactionsView } from './AllTransactionsView';
+
+const replace = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '' }));
+const overviewCurrency = vi.hoisted(() => ({ value: 'EUR' }));
+const payPeriods = vi.hoisted(() => ({
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
+const titleSpan = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace, push: vi.fn() }),
+  usePathname: () => '/statements/transactions',
+  useSearchParams: () => new URLSearchParams(search.value),
+}));
+vi.mock('../use-all-transactions', () => ({
+  PAGE_SIZE: 50,
+  useAllTransactions: () => ({ isPending: false, isError: false, data: { data: [], total: 0 } }),
+  useTransactionsOverview: () => ({
+    isPending: false,
+    data: { currency: overviewCurrency.value, months: [], categories: [] },
+  }),
+}));
+vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded: () => Promise.resolve([]) }));
+vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
+vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
+vi.mock('@/app/hooks/useTags', () => ({ useTags: () => ({ data: [] }) }));
+vi.mock('@/app/contexts/WorkspaceContext', () => ({
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
+vi.mock('@/app/components/transactions/DetailsDrawer', () => ({ default: () => null }));
+vi.mock('./OverviewPies', () => ({
+  OverviewPies: ({ formatAmount }: { formatAmount: (value: number) => string }) => (
+    <p data-testid="pie">{formatAmount(4800)}</p>
+  ),
+}));
+vi.mock('../../components/TransactionsPageTitle', () => ({
+  TransactionsPageTitle: ({ span }: { span: unknown }) => {
+    titleSpan(span);
+    return null;
+  },
+}));
+
+/** The query the page last put in the URL. */
+const lastUrl = () => new URLSearchParams(String(replace.mock.lastCall?.[0]).split('?')[1] ?? '');
+
+describe('All transactions period', () => {
+  beforeEach(() => {
+    replace.mockReset();
+    titleSpan.mockReset();
+    payPeriods.context = undefined;
+    overviewCurrency.value = 'EUR';
+  });
+
+  it("stops naming the dashboard's month once another period is picked", () => {
+    search.value = 'month=2026-02&asOf=2026-02';
+    renderWithQuery(<AllTransactionsView />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+
+    expect(Object.fromEntries(lastUrl())).toEqual({ all: '1' });
+  });
+
+  it("shows the workspace's own month when it starts on another day", () => {
+    search.value = 'month=2026-02';
+    payPeriods.context = { monthStart: { kind: 'day', day: 15 } };
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(titleSpan).toHaveBeenLastCalledWith({
+      kind: 'between',
+      from: new Date('2026-02-15T00:00:00'),
+      to: new Date('2026-03-14T00:00:00'),
+    });
+  });
+
+  it('formats the pies in the currency their figures are in', () => {
+    search.value = 'month=2026-02';
+    // Still the answer from before the workspace moved to EUR.
+    overviewCurrency.value = 'USD';
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(screen.getByTestId('pie').textContent).toContain('$');
+    expect(screen.getByTestId('pie').textContent).not.toContain('€');
+  });
+});

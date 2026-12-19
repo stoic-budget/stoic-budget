@@ -140,7 +140,24 @@ export function maskAccountNumber(accountNumber: string | null): string | null {
   if (!accountNumber) {
     return null;
   }
-  const digitsOnly = accountNumber.replace(/\D/g, '');
-  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
-  return `•••• ${last4}`;
+  // No digits: a placeholder such as "Unknown", not a number to mask.
+  const last4 = accountNumber.replace(/\D/g, '').slice(-4);
+  return last4 ? `•••• ${last4}` : null;
+}
+
+export interface RecentAccountRow {
+  /** The row's own account, else its statement's. */
+  walletName: string | null;
+  bankName: BankName;
+  accountNumber: string | null;
+}
+
+/** The account a recent row is shown under: its account's name, else the bank and the number's last four. */
+export function recentAccountLabel(row: RecentAccountRow): string {
+  if (row.walletName) {
+    return row.walletName;
+  }
+  const bankLabel = BANK_DISPLAY_NAMES[row.bankName] ?? BANK_DISPLAY_NAMES[BankName.OTHER];
+  const maskedAccount = maskAccountNumber(row.accountNumber);
+  return maskedAccount ? `${bankLabel} ${maskedAccount}` : bankLabel;
 }

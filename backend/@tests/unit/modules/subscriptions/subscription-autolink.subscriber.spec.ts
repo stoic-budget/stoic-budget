@@ -16,7 +16,7 @@ const vendorName = 'Example Cloud';
 
 describe('SubscriptionAutoLinkSubscriber', () => {
   const subscriptionRepository = { findOne: vi.fn(), save: vi.fn() };
-  const chargeRepository = { findOne: vi.fn(), create: vi.fn(), save: vi.fn() };
+  const chargeRepository = { find: vi.fn(), findOne: vi.fn(), create: vi.fn(), save: vi.fn() };
   const auditService = { createEvent: vi.fn() };
   const manager = {
     query: vi.fn(),
@@ -71,6 +71,7 @@ describe('SubscriptionAutoLinkSubscriber', () => {
     subscriptionRepository.findOne.mockResolvedValue(subscription());
     subscriptionRepository.save.mockImplementation(async value => value);
     chargeRepository.findOne.mockResolvedValue(null);
+    chargeRepository.find.mockResolvedValue([]);
     chargeRepository.create.mockImplementation(value => value);
     chargeRepository.save.mockImplementation(async value => ({
       id: 'charge-auto',

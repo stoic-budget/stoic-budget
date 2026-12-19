@@ -115,7 +115,7 @@ export type BudgetImpact = Wire<typeof BudgetImpact>;
 
 /**
  * `GET /budgets/left-to-spend`: what every budget still allows in a month, in
- * one currency. Weekly, quarterly and yearly budgets give the share of their
+ * the workspace's currency. Weekly, quarterly and yearly budgets give the share of their
  * money whose days fall in the month; each row is spent once. `budgeted` is
  * false when no budget governs the month. `unconverted` names currencies with
  * no rate, left out rather than counted one to one.

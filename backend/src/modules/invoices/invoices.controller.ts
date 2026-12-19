@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Post, Put, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Post, Put, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { WorkspaceId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
@@ -7,6 +7,7 @@ import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { buildContentDisposition } from '../../common/utils/http-file.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { deletedResponse } from '../../common/utils/responses.util';
@@ -37,6 +38,7 @@ import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreditNotesService } from './credit-notes.service';
 import { InvoiceAgeingService } from './invoice-ageing.service';
+import { invoiceSummary } from './invoice-audit-snapshot';
 import { InvoiceDeliveryService } from './invoice-delivery.service';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
@@ -279,12 +281,15 @@ export class InvoicesController {
 
   @Delete(':id')
   @WorkspaceAuth(Permission.INVOICE_DELETE)
-  @Audit({ entityType: EntityType.INVOICE, includeDiff: true, isUndoable: true })
+  @Audit({ entityType: EntityType.INVOICE, includeDiff: true, isUndoable: false })
   @SchemaResponse(MessageResult)
   async remove(
     @SchemaParams(InvoiceParams) { id }: InvoiceParams,
     @WorkspaceId() workspaceId: string,
+    @Req() request: AuthenticatedRequest,
   ) {
+    // The trail says which invoice went.
+    request.auditBefore = invoiceSummary(await this.invoicesService.findOne(id, workspaceId));
     await this.invoicesService.remove(id, workspaceId);
     return deletedResponse('Invoice');
   }

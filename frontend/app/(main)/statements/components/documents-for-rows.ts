@@ -4,14 +4,17 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 /** The charts' id for spending with no category. */
 const NO_CATEGORY = '__none__';
 
+const listCategoryId = (id: string) => (id === NO_CATEGORY ? 'none' : id);
+
 /** What a chart band stands for: a category, a merchant, or a merchant within a category. */
 export type RowsTarget = { categoryId?: string; merchant?: string };
 
 /** Documents filtered to the target's rows in the chart's period. */
 export function documentsHref(target: RowsTarget, from: string, to: string): string {
   const search = new URLSearchParams();
-  if (target.categoryId === NO_CATEGORY) search.set('missingCategory', 'true');
-  else if (target.categoryId) search.set('categoryId', target.categoryId);
+  // The band adds up rows with no category at all: `none`, not the list's
+  // `uncategorized` (which also takes the Uncategorized fallback).
+  if (target.categoryId) search.set('categoryId', listCategoryId(target.categoryId));
   if (target.merchant) search.set('merchant', target.merchant);
   search.set('transactionsFrom', from);
   search.set('transactionsTo', to);
@@ -29,9 +32,7 @@ export async function resolveDocumentsHref(
     const rows = await apiQueryDecoded({
       url: '/statements',
       params: {
-        ...(target.categoryId
-          ? { categoryId: target.categoryId === NO_CATEGORY ? 'uncategorized' : target.categoryId }
-          : {}),
+        ...(target.categoryId ? { categoryId: listCategoryId(target.categoryId) } : {}),
         ...(target.merchant ? { merchant: target.merchant } : {}),
         transactionsFrom: from,
         transactionsTo: to,

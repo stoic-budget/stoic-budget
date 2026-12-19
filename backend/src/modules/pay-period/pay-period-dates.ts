@@ -1,6 +1,7 @@
 import {
   addDays,
   isCalendarMonth,
+  monthsBetweenKeys,
   type PayPeriodContext,
   periodBounds,
   periodOf,
@@ -81,4 +82,13 @@ export function periodBefore(
 export function dayAfterPeriod(context: PayPeriodContext | null | undefined, date: Date): Date {
   const bounds = periodBounds(orCalendar(context), periodKeyAt(context, date));
   return localMidnight(addDays(bounds.to, 1));
+}
+
+/**
+ * Months from now to a day, counting the current one. A day inside this
+ * month leaves one month, not zero; a day already past leaves none.
+ */
+export function monthsUntil(now: Date, day: string, context?: PayPeriodContext | null): number {
+  const target = periodOf(orCalendar(context), day);
+  return Math.max(monthsBetweenKeys(periodKeyAt(context, now), target) + 1, 0);
 }

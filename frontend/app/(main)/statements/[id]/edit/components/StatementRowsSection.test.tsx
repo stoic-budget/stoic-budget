@@ -1,0 +1,51 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Transaction } from '../editHelpers';
+import { StatementRowsSection } from './StatementRowsSection';
+
+vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'statement-1' }) }));
+vi.mock('../hooks/useRowFixes', () => ({ useRowFixes: () => ({}) }));
+vi.mock('./SuggestionsHint', () => ({
+  SuggestionsHint: () => null,
+  useSuggestionsHint: () => ({ open: false, show: vi.fn(), close: vi.fn() }),
+}));
+vi.mock('./PayeeGroupsTable', () => ({ PayeeGroupsTable: () => null }));
+vi.mock('./EditTransactionsTable', () => ({ EditTransactionsTable: () => null }));
+
+const row = (id: string, extra: Partial<Transaction> = {}): Transaction => ({
+  id,
+  transactionDate: '2026-01-10',
+  counterpartyName: 'Someone',
+  paymentPurpose: 'Payment',
+  transactionType: 'expense',
+  debit: 10,
+  ...extra,
+});
+
+describe('StatementRowsSection', () => {
+  it('files the rest at once without the transfer, which needs no category', () => {
+    const onPickRows = vi.fn();
+    // Two shop rows without a payee or category, and the card repayment, a transfer.
+    const rows = [row('a'), row('b'), row('repayment', { transferPairId: 'pair-1' })];
+    render(
+      <StatementRowsSection
+        transactions={rows}
+        selectedRows={new Set()}
+        locale="en"
+        formatNumber={value => String(value ?? '')}
+        columns={{}}
+        labels={{}}
+        onSelectAll={vi.fn()}
+        onRowSelect={vi.fn()}
+        onCategoryClick={vi.fn()}
+        onDelete={vi.fn()}
+        onPickRows={onPickRows}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'By payee' }));
+
+    expect(screen.getByText(/2 rows still without a category/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'File them all at once' }));
+    expect(onPickRows.mock.calls[0][0].map((picked: Transaction) => picked.id)).toEqual(['a', 'b']);
+  });
+});

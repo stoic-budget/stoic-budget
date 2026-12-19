@@ -197,12 +197,13 @@ describe('API contracts: paycheck plan (e2e)', () => {
     expect(next).toMatchObject({ startingCash: 100, startingCashProjected: true });
   });
 
-  it('reads the starting cash from the chosen accounts only', async () => {
+  it('reads the starting cash from the chosen accounts, and keeps what no account holds', async () => {
     const plan = await answer(
       PaycheckPlanResponse,
       call('get', `/forecast/paychecks?walletIds=${checkingId}`),
     );
-    expect(plan.periods[0].startingCash).toBe(5000);
+    // The cash box is left out; the salaries booked to no account have no chip and stay (#1372).
+    expect(plan.periods[0].startingCash).toBe(5000 + 4 * 3000 + 4 * 9000);
     expect(plan.accounts).toEqual([
       expect.objectContaining({ id: cashBoxId, name: 'Cash box', balance: 1000, selected: false }),
       expect.objectContaining({ id: checkingId, name: 'Checking', balance: 5000, selected: true }),

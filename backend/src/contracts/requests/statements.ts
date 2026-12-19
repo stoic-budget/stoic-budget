@@ -42,7 +42,11 @@ export const StatementsQuery = Schema.Struct({
   dateMode: Schema.optional(Schema.Literals(['on', 'after', 'before'])),
   dateFrom: Schema.optional(IsoDateString),
   dateTo: Schema.optional(IsoDateString),
-  /** A category with its subcategories, or `uncategorized`. */
+  /**
+   * A category with its subcategories; `uncategorized` for rows waiting for a
+   * category (none or the fallback), `none` for rows with no category at all (a
+   * chart's "no category" band).
+   */
   categoryId: Schema.optional(Schema.String),
   /** A merchant as the analytics charts key it (vendor or counterparty, lower-cased). */
   merchant: Schema.optional(Schema.String),

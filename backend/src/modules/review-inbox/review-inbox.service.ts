@@ -21,7 +21,6 @@ import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
-import { isUncategorizedName } from '../categories/uncategorized-category';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
@@ -34,6 +33,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from './review-queue.queries';
+import { statementRowsToApprove } from './statement-rows-to-approve';
 
 /** No reviewer asked for: the whole workspace's backlog. */
 const ALL_OWNERS: OwnerFilter = { kind: 'all' };
@@ -329,9 +329,8 @@ export class ReviewInboxService {
   }
 
   /**
-   * Confirms every row of one statement that has a real category; rows without
-   * one, or still in the Uncategorized fallback, stay in the inbox, since
-   * confirming them would book spending nowhere.
+   * Confirms every row of one statement that has a real category or is a transfer;
+   * the rest stay in the inbox (see `statementRowsToApprove`).
    */
   async approveStatement(
     workspaceId: string,
@@ -346,19 +345,16 @@ export class ReviewInboxService {
     if (!statement) {
       throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
     }
-    const rows = await this.transactionRepository.find({
-      where: { workspaceId, statementId, isVerified: false, isDuplicate: false, isPending: false },
-      relations: { category: true },
-      select: { id: true, categoryId: true, category: { id: true, name: true } },
-    });
-    const ready = rows
-      .filter(row => row.categoryId && !isUncategorizedName(row.category?.name))
-      .map(row => row.id);
+    const { ready, uncategorized } = await statementRowsToApprove(
+      this.transactionRepository,
+      workspaceId,
+      statementId,
+    );
     const { approved } =
       ready.length > 0
         ? await this.approveTransactions(workspaceId, userId, viewerMemberId, ready)
         : { approved: 0 };
-    return { approved, uncategorized: rows.length - ready.length };
+    return { approved, uncategorized };
   }
 
   resolveDuplicate(

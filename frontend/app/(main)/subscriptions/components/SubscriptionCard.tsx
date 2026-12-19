@@ -9,6 +9,7 @@ import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import { priceChangeOf, type SubscriptionItem } from '../hooks/useSubscriptionsPage';
 import { MergeDetectedSubscription } from './MergeDetectedSubscription';
+import { CostPerUseLine, SubscriptionUsageActions } from './SubscriptionUsage';
 
 interface SubscriptionCardProps {
   subscription: SubscriptionItem;
@@ -19,14 +20,6 @@ interface SubscriptionCardProps {
   onUse?: () => void;
   onSinkingFund?: () => void;
   duplicate?: boolean;
-}
-
-/** What to put aside each month so a quarterly or annual charge does not land as a surprise. */
-export function monthlySetAsideOf(subscription: SubscriptionItem): number | null {
-  if (subscription.frequency === 'annual') return subscription.amount / 12;
-  if (subscription.frequency === 'semiannual') return subscription.amount / 6;
-  if (subscription.frequency === 'quarterly') return subscription.amount / 3;
-  return null;
 }
 
 const STATUS_COLORS: Record<string, 'warning' | 'success' | 'default' | 'error'> = {
@@ -81,13 +74,6 @@ export function SubscriptionCard({
   const formatAmount = (amount: number, currency: string) =>
     `${formatWholeNumber(amount)} ${currency}`;
   const priceChange = priceChangeOf(subscription);
-  const setAside = monthlySetAsideOf(subscription);
-  const fill = (template: string, values: Record<string, string>) =>
-    Object.entries(values).reduce(
-      (text, [key, value]) => text.replaceAll(`{{${key}}}`, value),
-      template,
-    );
-
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return '—';
     return formatStoredDateWithOptions(dateStr, { day: 'numeric', month: 'short' });
@@ -197,19 +183,7 @@ export function SubscriptionCard({
               {getCategoryDisplayName(subscription.category, locale)}
             </Typography>
           )}
-          {typeof subscription.costPerUse === 'number' && (
-            <Typography
-              variant="body2"
-              sx={{
-                color: 'text.secondary',
-              }}
-            >
-              {fillTemplateNodes(
-                fill(t.costPerUse.value, { count: String(subscription.usageCount ?? 0) }),
-                { amount: formatAmount(subscription.costPerUse, subscription.currency) },
-              )}
-            </Typography>
-          )}
+          <CostPerUseLine subscription={subscription} />
         </Box>
 
         {/* Actions */}
@@ -225,28 +199,11 @@ export function SubscriptionCard({
               <MergeDetectedSubscription subscription={subscription} size="small" sx={{ px: 0 }} />
             </Box>
           ) : subscription.status === 'active' ? (
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              {onUse && (
-                <Button size="small" variant="outlined" color="inherit" onClick={onUse}>
-                  {t.usedIt}
-                </Button>
-              )}
-              {setAside !== null &&
-                (subscription.sinkingGoalId ? (
-                  <Chip label={t.sinkingFundLinked.value} size="small" variant="outlined" />
-                ) : (
-                  onSinkingFund && (
-                    <Button size="small" variant="outlined" color="inherit" onClick={onSinkingFund}>
-                      {/* One text run: as flex items of the button its words lost their space. */}
-                      <span>
-                        {fillTemplateNodes(t.setAside.value, {
-                          amount: formatAmount(setAside, subscription.currency),
-                        })}
-                      </span>
-                    </Button>
-                  )
-                ))}
-            </Box>
+            <SubscriptionUsageActions
+              subscription={subscription}
+              onUse={onUse}
+              onSinkingFund={onSinkingFund}
+            />
           ) : (
             <Box />
           )}
