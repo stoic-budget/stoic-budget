@@ -49,6 +49,7 @@ export * from './receipts/receipt-trash';
 export * from './receipts/receipts';
 export * from './reference/balance-check';
 export * from './reference/category-summary';
+export * from './reference/what-changed';
 export * from './reference/reference';
 export * from './reference/statement-coverage';
 export * from './reference/tag-summary';
