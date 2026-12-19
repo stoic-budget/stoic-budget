@@ -70,7 +70,9 @@ export function CategoryMergeDialog({ source, categories, cancelText, onClose }:
         source ? (
           <div>
             <p style={{ margin: 0 }}>
-              {t.intro.value.replaceAll('{{from}}', name(source)).replaceAll('{{into}}', into ? name(into) : '…')}
+              {t.intro.value
+                .replaceAll('{{from}}', name(source))
+                .replaceAll('{{into}}', into ? name(into) : '…')}
             </p>
             <p style={{ ...muted, marginTop: 16 }}>{t.pick}</p>
             <Select
@@ -99,7 +101,13 @@ export function CategoryMergeDialog({ source, categories, cancelText, onClose }:
                 {(['keep', 'add'] as const).map(choice => (
                   <label
                     key={choice}
-                    style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: 14, opacity: choice === 'add' && !canAdd ? 0.5 : 1 }}
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      marginTop: 8,
+                      fontSize: 14,
+                      opacity: choice === 'add' && !canAdd ? 0.5 : 1,
+                    }}
                   >
                     <input
                       type="radio"

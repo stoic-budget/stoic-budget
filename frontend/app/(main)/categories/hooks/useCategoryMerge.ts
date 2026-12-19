@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
-import { apiQueryDecoded, checkContract, type ContractInput } from '@/app/lib/query-fn-schema';
+import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
 /** What merging `sourceId` into `intoId` would move, asked before anything does. */
@@ -34,7 +34,9 @@ export function useMergeCategory() {
     },
     onSuccess: async () => {
       // Rows, budgets, rules and every report read the category: all of it is stale.
-      await queryClient.invalidateQueries({ predicate: query => query.queryKey.includes(workspaceId) });
+      await queryClient.invalidateQueries({
+        predicate: query => query.queryKey.includes(workspaceId),
+      });
     },
   });
 }

@@ -4,11 +4,7 @@ import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { assertCategoryTypeChangeable } from '../../common/utils/tax-lock.util';
-import type {
-  CategoryMergePreview,
-  CategoryMergeResult,
-  MergeCategoryBody,
-} from '../../contracts';
+import type { CategoryMergePreview, CategoryMergeResult, MergeCategoryBody } from '../../contracts';
 import { Transaction, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category } from '../../entities/category.entity';
@@ -115,7 +111,11 @@ export class CategoryMergeService {
 
   /** Budgets of both categories for one period (and goal): one has to go. */
   private async conflicts(manager: EntityManager, workspaceId: string, from: string, to: string) {
-    const pairs: Array<{ source: Budget; kept: Budget; view: CategoryMergePreview['conflicts'][number] }> = [];
+    const pairs: Array<{
+      source: Budget;
+      kept: Budget;
+      view: CategoryMergePreview['conflicts'][number];
+    }> = [];
     const sources = await manager.query<Budget[]>(
       'SELECT id, name, period_type, currency, limit_amount, goal_id FROM budgets WHERE workspace_id = $1 AND category_id = $2',
       [workspaceId, from],
@@ -126,7 +126,8 @@ export class CategoryMergeService {
     );
     for (const source of sources) {
       const kept = targets.find(
-        t => t.period_type === source.period_type && (t.goal_id ?? null) === (source.goal_id ?? null),
+        t =>
+          t.period_type === source.period_type && (t.goal_id ?? null) === (source.goal_id ?? null),
       );
       if (kept) {
         pairs.push({
@@ -152,7 +153,13 @@ export class CategoryMergeService {
     id: string,
     body: MergeCategoryBody,
   ): Promise<CategoryMergeResult> {
-    await ensureCanEdit(this.members, workspaceId, userId, 'canEditCategories', 'CATEGORIES_EDIT_FORBIDDEN');
+    await ensureCanEdit(
+      this.members,
+      workspaceId,
+      userId,
+      'canEditCategories',
+      'CATEGORIES_EDIT_FORBIDDEN',
+    );
     const { source, target } = await this.pair(workspaceId, id, body.intoId);
     // A filed return was built from these rows: they are not moved to another category quietly.
     await assertCategoryTypeChangeable(this.transactions, workspaceId, source.id);
@@ -216,7 +223,10 @@ export class CategoryMergeService {
         [workspaceId, from, to],
       );
       for (const table of PLAIN_REFERENCES) {
-        await manager.query(`UPDATE ${table} SET category_id = $2 WHERE category_id = $1`, [from, to]);
+        await manager.query(`UPDATE ${table} SET category_id = $2 WHERE category_id = $1`, [
+          from,
+          to,
+        ]);
       }
       await manager.query('DELETE FROM categories WHERE id = $1 AND workspace_id = $2', [
         from,
