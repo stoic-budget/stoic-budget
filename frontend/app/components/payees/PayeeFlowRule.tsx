@@ -30,7 +30,16 @@ export function PayeeFlowRuleSwitch({ payeeId }: { payeeId: string }) {
     );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+    // minWidth 0 and wrapping buttons: the payee page's side column is 220px wide.
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+        alignItems: 'flex-start',
+        minWidth: 0,
+      }}
+    >
       {data.countsAsFlow && <span style={{ fontSize: 13 }}>{t.counting}</span>}
       {asking ? (
         <div role="group" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -40,7 +49,7 @@ export function PayeeFlowRuleSwitch({ payeeId }: { payeeId: string }) {
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             {target ? t.noteOn : t.noteOff}
           </span>
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
             <Button variant="contained" size="small" disabled={set.isPending} onClick={apply}>
               {target ? t.apply : t.stop}
             </Button>
@@ -54,7 +63,7 @@ export function PayeeFlowRuleSwitch({ payeeId }: { payeeId: string }) {
           <Button
             variant="text"
             size="small"
-            sx={{ px: 0, minWidth: 0 }}
+            sx={{ px: 0, minWidth: 0, whiteSpace: 'normal', textAlign: 'left' }}
             onClick={() => setAsking(true)}
           >
             {target ? t.toggle : t.stop}
