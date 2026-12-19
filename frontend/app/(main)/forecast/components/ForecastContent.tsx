@@ -20,6 +20,7 @@ import {
   type ForecastHorizon,
   useForecast,
 } from '../hooks/useForecast';
+import { ForecastAddExpense } from './ForecastAddExpense';
 import { ForecastCaveats } from './ForecastCaveats';
 import { ForecastChart } from './ForecastChart';
 import { ForecastEvents } from './ForecastEvents';
@@ -118,6 +119,8 @@ export function ForecastContent() {
           ariaLabel={t.title.value}
         />
       </Box>
+
+      <ForecastAddExpense />
 
       {isPending && (
         <ForecastSkeleton horizon={horizon} scenario={scenario} setFactor={setFactor} />
