@@ -89,7 +89,7 @@ export class AuditInterceptor implements NestInterceptor<unknown, unknown> {
 
           const diff: AuditEventDiff | null = metadata.includeDiff
             ? {
-                before: asDiffSide(bodySnapshot),
+                before: asDiffSide(request.auditBefore ?? bodySnapshot),
                 after: asDiffSide(response),
               }
             : null;

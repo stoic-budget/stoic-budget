@@ -5,7 +5,7 @@ import { statementCashKey } from './ledger-accounts.service';
 import type { SkipReason } from './ledger-posting.rules';
 
 /** What names a statement's cash account. */
-type CashHome = Pick<Statement, 'bankName' | 'accountNumber'>;
+type CashHome = Pick<Statement, 'walletId' | 'bankName' | 'accountNumber'>;
 
 /**
  * A manual expense, a receipt scan and a bank's text message are stored as
@@ -49,7 +49,7 @@ export const walletOwnRowSql = (
 export async function cashHomeOf(
   statements: Repository<Statement>,
   tx: Pick<Transaction, 'workspaceId' | 'walletId'>,
-  statement: (CashHome & Pick<Statement, 'walletId' | 'parsingDetails'>) | null,
+  statement: (CashHome & Pick<Statement, 'parsingDetails'>) | null,
 ): Promise<CashHome | null> {
   // An expense typed in on an account is that account's money: with its bank
   // statement rows when it has them, not in a second cash account beside them.
@@ -60,7 +60,7 @@ export async function cashHomeOf(
   // The account's latest bank statement: its own entries are not one.
   return statements
     .createQueryBuilder('statement')
-    .select(['statement.id', 'statement.bankName', 'statement.accountNumber'])
+    .select(['statement.id', 'statement.walletId', 'statement.bankName', 'statement.accountNumber'])
     .where('statement.workspaceId = :workspaceId', { workspaceId: tx.workspaceId })
     .andWhere('statement.walletId = :walletId', { walletId: tx.walletId })
     .andWhere('statement.deletedAt IS NULL')
