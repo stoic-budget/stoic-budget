@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/app/lib/api-error';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { writeOpenWorkspaceId } from '@/app/lib/open-workspace';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
+import { saveWorkspaceLocale } from '@/app/lib/workspace-locale-api';
 import { invitationTokenFrom } from '../lib/invitation-token';
 import type { SupportedLocale } from '../useOnboardingWizard';
 
@@ -18,7 +19,9 @@ interface Messages {
 /**
  * Joins the workspace an invitation link points to, in place of creating one:
  * accepts the invitation (the token stays the only key, the server still checks
- * the invited address), marks onboarding done and opens the app in that workspace.
+ * the invited address), makes it the workspace to open, marks onboarding done and
+ * opens the app there. Pressing Join again after a failure is safe: accepting twice
+ * adds no second membership.
  */
 export function useJoinByInvitation(
   answers: { locale: SupportedLocale; timeZone: string | null },
@@ -44,20 +47,19 @@ export function useJoinByInvitation(
           accepted.data,
           '/workspaces/invitations/:token/accept',
         );
-        writeOpenWorkspaceId(workspaceId);
-        const completed = await apiClient.patch(
-          '/users/me/onboarding',
-          {
-            locale: answers.locale,
-            timeZone: answers.timeZone || null,
-          } satisfies ContractInput<'CompleteOnboardingBody'>,
-          { headers: { 'X-Workspace-Id': workspaceId } },
-        );
+        // The server remembers the joined workspace as the one to open next, on every device.
+        await apiClient.post(`/workspaces/${workspaceId}/switch`);
+        await saveWorkspaceLocale(workspaceId, answers.locale);
+        const completed = await apiClient.patch('/users/me/onboarding', {
+          locale: answers.locale,
+          ...(answers.timeZone ? { timeZone: answers.timeZone } : {}),
+        } satisfies ContractInput<'CompleteOnboardingBody'>);
         const { user: saved } = await checkContract(
           'UserUpdateResponse',
           completed.data,
           '/users/me/onboarding',
         );
+        writeOpenWorkspaceId(workspaceId);
         localStorage.setItem('user', JSON.stringify({ ...(user ?? {}), ...saved, workspaceId }));
         window.location.href = DEFAULT_APP_ROUTE;
       } catch (err) {

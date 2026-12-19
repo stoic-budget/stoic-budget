@@ -25,8 +25,9 @@ export function OnboardingInvite({ locale, timeZone }: OnboardingInviteProps) {
     return (
       <Button
         variant="text"
+        aria-expanded={false}
         onClick={() => setOpen(true)}
-        sx={{ alignSelf: 'flex-start', px: 0, color: 'var(--link)' }}
+        sx={{ alignSelf: 'flex-start', px: 0, minHeight: 48, color: 'var(--link)' }}
       >
         {t.toggle.value}
       </Button>
@@ -50,6 +51,7 @@ export function OnboardingInvite({ locale, timeZone }: OnboardingInviteProps) {
         label={t.label.value}
         error={error !== ''}
         helperText={error || undefined}
+        slotProps={{ formHelperText: { role: 'alert' } }}
         disabled={joining}
         sx={{ '& .MuiInputBase-root': { minHeight: 48, fontSize: 16 } }}
       />
