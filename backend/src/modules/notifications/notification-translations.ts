@@ -2479,8 +2479,7 @@ const ja: TranslationMap = {
   },
   'monthly.recap.plain': {
     title: '{{month}}：今月のまとめ',
-    message:
-      '収入 {{income}}，支出 {{spent}}，差引 {{net}}。 Review で待機中の行：{{waiting}}。',
+    message: '収入 {{income}}，支出 {{spent}}，差引 {{net}}。 Review で待機中の行：{{waiting}}。',
   },
   'subscription.detected': {
     title: 'サブスクリプション検出',
@@ -2656,8 +2655,7 @@ const ko: TranslationMap = {
   },
   'monthly.recap.plain': {
     title: '{{month}}: 이달의 요약',
-    message:
-      '수입 {{income}}, 지출 {{spent}}, 순액 {{net}}. Review에서 대기 중인 행: {{waiting}}.',
+    message: '수입 {{income}}, 지출 {{spent}}, 순액 {{net}}. Review에서 대기 중인 행: {{waiting}}.',
   },
   'subscription.detected': { title: '구독 감지됨', message: '정기 결제 발견: {{vendors}}' },
   'subscription.upcoming': {

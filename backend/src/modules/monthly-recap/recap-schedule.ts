@@ -46,7 +46,11 @@ export function recapPeriod(timeZone: string | null, now: Date): string | null {
 }
 
 /** Whether `period` still has to be sent for a workspace, given what was sent before. */
-export function isRecapDue(sent: Record<string, string> | null, workspaceId: string, period: string) {
+export function isRecapDue(
+  sent: Record<string, string> | null,
+  workspaceId: string,
+  period: string,
+) {
   const last = sent?.[workspaceId];
   return !last || last < period;
 }

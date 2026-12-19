@@ -14,7 +14,10 @@ export class MonthlyRecapScheduler {
     try {
       await this.recap.sendDue();
     } catch (error) {
-      this.logger.error('Monthly recap sweep failed', error instanceof Error ? error.stack : undefined);
+      this.logger.error(
+        'Monthly recap sweep failed',
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 }

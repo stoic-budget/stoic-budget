@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { NotificationPreference } from '../../entities/notification-preference.entity';
 import { NotificationCategory, NotificationType } from '../../entities/notification.entity';
+import { NotificationPreference } from '../../entities/notification-preference.entity';
 import { User } from '../../entities/user.entity';
 import { WorkspaceKind } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
