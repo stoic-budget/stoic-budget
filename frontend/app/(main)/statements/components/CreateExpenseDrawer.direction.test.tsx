@@ -40,6 +40,7 @@ describe('CreateExpenseDrawer money in', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Money in' }));
 
     expect(await screen.findByText('Add money in')).toBeTruthy();
+    expect(screen.queryByText(/expense/)).toBeNull();
     await waitFor(() =>
       expect(income).toHaveBeenCalledWith(
         expect.objectContaining({ url: '/categories', params: { type: 'income' } }),

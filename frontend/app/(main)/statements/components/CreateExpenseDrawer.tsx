@@ -759,7 +759,7 @@ export default function CreateExpenseDrawer({
                   ? t.uploadReceipt
                   : manualStep === 'amount'
                     ? t.next
-                    : t.createAmountExpense.value.replace(
+                    : (money.createText ?? t.createAmountExpense.value).replace(
                         '{amount}',
                         `${selectedCurrencySymbol}${manualDraft.amount || '0.00'}`,
                       )}

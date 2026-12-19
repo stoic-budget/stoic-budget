@@ -51,6 +51,8 @@ export function useMoneyDirection(
     setDirection,
     categories,
     titleIn: direction === 'in' ? text.titleIn.value : null,
+    /** The Create button's wording, with `{amount}`; null keeps the expense one. */
+    createText: direction === 'in' ? text.createIn.value : null,
     /** What the server is told: only money in needs saying. */
     submit:
       <P extends object>(send: (payload: P & { direction?: 'in' }) => Promise<void>) =>
