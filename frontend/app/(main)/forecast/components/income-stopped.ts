@@ -1,4 +1,7 @@
-export type IncomeStopped = { kind: 'months'; months: number } | { kind: 'overTenYears' } | { kind: 'underOne' };
+export type IncomeStopped =
+  | { kind: 'months'; months: number }
+  | { kind: 'overTenYears' }
+  | { kind: 'underOne' };
 
 const MAX_MONTHS = 120;
 

@@ -4,8 +4,8 @@ import { Kpi } from '@/app/components/ui/kpi';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import { incomeStopped, incomeStoppedText } from './income-stopped';
 import type { KnownForecast } from './forecast-known';
+import { incomeStopped, incomeStoppedText } from './income-stopped';
 
 /** The home Forecast's one more figure: months the money would last with no income. */
 export function ForecastIncomeStopped({ data }: { data: KnownForecast }) {

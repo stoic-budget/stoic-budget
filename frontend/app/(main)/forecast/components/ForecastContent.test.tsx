@@ -136,7 +136,7 @@ describe('ForecastContent', () => {
     render(<ForecastContent />);
 
     // Income sits on its own line under the spending one, whole sums without ".00".
-    expect(screen.getByText(/everyday spending/)).not.toHaveTextContent(/other income/);
+    expect(screen.getByText(/a month of everyday spending/)).not.toHaveTextContent(/other income/);
     expect(screen.getByText(/other income beyond regular paydays/)).toHaveTextContent(
       /\$450 a month of other income beyond regular paydays/,
     );
