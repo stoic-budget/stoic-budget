@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, Box } from '@mui/material';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
@@ -119,6 +120,7 @@ export default function OnboardingPage() {
   const { setLocale, locale: appLocale } = useLocale();
   const { user, loading: authLoading, setUser } = useAuth();
   const { refreshWorkspaces } = useWorkspace();
+  const queryClient = useQueryClient();
   const flow = resolveOnboardingFlow(searchParams.get('mode'), user?.onboardingCompletedAt);
   const isCreateWorkspaceFlow = flow.mode === 'create-workspace';
 
@@ -217,6 +219,8 @@ export default function OnboardingPage() {
 
     // The sidebar reads the profile off the workspace list; a failed refresh only delays that.
     await refreshWorkspaces().catch(() => undefined);
+    // The month rule was just written: what was cached before it (the dashboard's period label) is stale.
+    await queryClient.invalidateQueries();
     router.replace(isCreateWorkspaceFlow ? '/workspaces' : DEFAULT_APP_ROUTE);
   };
 
