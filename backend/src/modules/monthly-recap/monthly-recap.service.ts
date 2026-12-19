@@ -155,7 +155,8 @@ export class MonthlyRecapService {
       .createQueryBuilder()
       .update()
       .set({
-        recapSent: () => `jsonb_set(recap_sent, ARRAY[:workspaceId]::text[], to_jsonb(:period::text))`,
+        recapSent: () =>
+          `jsonb_set(recap_sent, ARRAY[:workspaceId]::text[], to_jsonb(:period::text))`,
       })
       .where('id = :id', { id: preference.id })
       .andWhere('recap_sent ->> :workspaceId IS DISTINCT FROM :period')
