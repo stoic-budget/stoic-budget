@@ -68,7 +68,10 @@ export async function readManualExpenseInput(
 
   // Money in may name an income category too: a spending one makes it a refund.
   const moneyIn = payload.direction === 'in';
-  if (category.type !== CategoryType.EXPENSE && !(moneyIn && category.type === CategoryType.INCOME)) {
+  if (
+    category.type !== CategoryType.EXPENSE &&
+    !(moneyIn && category.type === CategoryType.INCOME)
+  ) {
     throw new BadRequestException(appError('EXPENSE_CATEGORY_NOT_EXPENSE'));
   }
 

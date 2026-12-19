@@ -41,10 +41,7 @@ export function useMoneyDirection(
     if (!open) setDirection('out');
   }, [open]);
 
-  const listed = [
-    ...spending,
-    ...(direction === 'in' ? (income ?? []) : []),
-  ];
+  const listed = [...spending, ...(direction === 'in' ? (income ?? []) : [])];
   const categories = [
     ...listed,
     ...created.filter(extra => !listed.some(category => category.id === extra.id)),
