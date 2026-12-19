@@ -33,7 +33,7 @@ describe('Recent manual entries (e2e)', () => {
   });
 
   afterAll(async () => {
-    for (const email of emails) await deleteUserByEmail(dataSource, email);
+    for (const email of [...emails].reverse()) await deleteUserByEmail(dataSource, email);
     await app.close();
   });
 
