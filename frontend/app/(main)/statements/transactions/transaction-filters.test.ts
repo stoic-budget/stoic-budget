@@ -94,6 +94,8 @@ describe('filtersToQuery', () => {
       untagged: true,
       noPayee: true,
       paymentType: 'card',
+      walletId: accountOne,
+      owner: 'shared',
     });
     expect(Object.values(filtersToQuery(EMPTY_FILTERS)).filter(v => v !== undefined)).toEqual([]);
   });
