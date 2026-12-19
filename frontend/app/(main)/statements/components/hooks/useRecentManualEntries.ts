@@ -18,7 +18,7 @@ export function useRecentManualEntries(open: boolean): {
   accounts: readonly WalletItem[];
 } {
   const workspaceId = useWorkspaceId();
-  const enabled = open && Boolean(workspaceId);
+  const ready = open && Boolean(workspaceId);
   const entries = useQuery({
     queryKey: queryKeys.recentManualEntries(workspaceId),
     queryFn: ({ signal }) =>
@@ -27,13 +27,13 @@ export function useRecentManualEntries(open: boolean): {
         signal,
         contract: 'RecentManualEntries',
       }),
-    enabled,
+    enabled: ready,
     staleTime: 0,
   });
   const accounts = useQuery({
     queryKey: queryKeys.wallets(workspaceId),
     queryFn: ({ signal }) => apiQueryDecoded({ url: '/wallets', signal, contract: 'WalletList' }),
-    enabled: enabled && (entries.data?.length ?? 0) > 0,
+    enabled: ready && (entries.data?.length ?? 0) > 0,
   });
   return { entries: entries.data ?? NONE, accounts: accounts.data ?? NONE };
 }
