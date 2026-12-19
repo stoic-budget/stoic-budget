@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import type React from 'react';
 import { useState } from 'react';
 import { ModalShell } from '@/app/components/ui/modal-shell';
+import { AppImportDialog } from '@/app/components/import-wizard/app-import/AppImportDialog';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useWorkspaceActions } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
@@ -79,6 +80,13 @@ const skipSx = {
   '&:hover': { color: 'var(--foreground)' },
 } satisfies SxProps<Theme>;
 
+const fromAppSx = {
+  ...skipSx,
+  textAlign: 'center',
+  lineHeight: 1.4,
+  '& .bring': { color: 'var(--foreground)', textDecoration: 'underline' },
+} satisfies SxProps<Theme>;
+
 const errorSx = { mt: 1.5, fontSize: 14, color: 'var(--destructive)' } satisfies SxProps<Theme>;
 
 function useTitle(): string {
@@ -126,8 +134,10 @@ function useOpenDemo(onClose: () => void): {
  */
 export default function WelcomeWindow({ open, onClose }: WelcomeWindowProps): React.JSX.Element {
   const t = useIntlayer('welcomeWindow');
+  const fromApp = useIntlayer('appImport');
   const router = useRouter();
   const title = useTitle();
+  const [importing, setImporting] = useState(false);
   const demo = useOpenDemo(onClose);
 
   const upload = (): void => {
@@ -142,47 +152,68 @@ export default function WelcomeWindow({ open, onClose }: WelcomeWindowProps): Re
   };
 
   return (
-    <ModalShell
-      demoNotice={false}
-      isOpen={open}
-      onClose={close}
-      title={title}
-      size="sm"
-      closeOnBackdropClick={false}
-      paperSx={paperSx}
-      contentSx={contentSx}
-    >
-      <Typography sx={subtitleSx}>{t.subtitle}</Typography>
-      <Box sx={actionsSx}>
-        <Button
-          variant="contained"
-          size="large"
-          onClick={upload}
-          disabled={demo.busy}
-          sx={actionSx}
-        >
-          {t.upload}
-        </Button>
-        <Button
-          variant="outlined"
-          size="large"
-          onClick={() => void demo.open()}
-          disabled={demo.busy}
-          aria-busy={demo.busy}
-          startIcon={demo.busy ? <Spinner size={16} /> : undefined}
-          sx={actionSx}
-        >
-          {t.demo}
-        </Button>
-        <Button variant="text" onClick={close} disabled={demo.busy} sx={skipSx}>
-          {t.skip}
-        </Button>
-      </Box>
-      {demo.failed && (
-        <Typography role="alert" sx={errorSx}>
-          {t.demoError}
-        </Typography>
+    <>
+      <ModalShell
+        demoNotice={false}
+        isOpen={open && !importing}
+        onClose={close}
+        title={title}
+        size="sm"
+        closeOnBackdropClick={false}
+        paperSx={paperSx}
+        contentSx={contentSx}
+      >
+        <Typography sx={subtitleSx}>{t.subtitle}</Typography>
+        <Box sx={actionsSx}>
+          <Button
+            variant="contained"
+            size="large"
+            onClick={upload}
+            disabled={demo.busy}
+            sx={actionSx}
+          >
+            {t.upload}
+          </Button>
+          <Button
+            variant="outlined"
+            size="large"
+            onClick={() => void demo.open()}
+            disabled={demo.busy}
+            aria-busy={demo.busy}
+            startIcon={demo.busy ? <Spinner size={16} /> : undefined}
+            sx={actionSx}
+          >
+            {t.demo}
+          </Button>
+          <Button
+            variant="text"
+            onClick={() => setImporting(true)}
+            disabled={demo.busy}
+            sx={fromAppSx}
+          >
+            <span>
+              {fromApp.offer} <span className="bring">{t.bring}</span>
+            </span>
+          </Button>
+          <Button variant="text" onClick={close} disabled={demo.busy} sx={skipSx}>
+            {t.skip}
+          </Button>
+        </Box>
+        {demo.failed && (
+          <Typography role="alert" sx={errorSx}>
+            {t.demoError}
+          </Typography>
+        )}
+      </ModalShell>
+      {importing && (
+        <AppImportDialog
+          isOpen
+          onClose={() => {
+            setImporting(false);
+            onClose();
+          }}
+        />
       )}
-    </ModalShell>
+    </>
   );
 }

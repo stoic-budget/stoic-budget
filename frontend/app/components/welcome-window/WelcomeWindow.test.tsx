@@ -19,6 +19,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
+vi.mock('@/app/components/import-wizard/app-import/AppImportDialog', () => ({
+  AppImportDialog: ({ onClose }: { onClose: () => void }) => (
+    <button type="button" onClick={onClose}>
+      app import dialog
+    </button>
+  ),
+}));
 vi.mock('@/app/lib/api', () => ({ default: { post: mocks.post } }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspaceActions: () => ({ switchWorkspace: mocks.switchWorkspace }),
@@ -35,7 +42,7 @@ function renderWindow(onClose = vi.fn()) {
   return onClose;
 }
 
-const click = (name: string): void => {
+const click = (name: string | RegExp): void => {
   fireEvent.click(screen.getByRole('button', { name }));
 };
 
@@ -83,6 +90,16 @@ describe('WelcomeWindow', () => {
     expect(screen.getByRole('button', { name: 'Explore with demo data' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
     expect(screen.queryByText(/tour|minute/i)).toBeNull();
+  });
+
+  it('names the apps people come from and opens their import in place of the window', () => {
+    const onClose = renderWindow();
+    click(/Moving from YNAB, Actual Budget or Firefly III\?.*Bring your history/);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    click('app import dialog');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('closes and opens the upload for the first statement', () => {
