@@ -92,4 +92,28 @@ describe('Home workspace categories (e2e)', () => {
     await new Promise(resolve => setTimeout(resolve, 600));
     expect((await enabled(id)).Advertising).toBe(true);
   });
+
+  it('does not undo a category switched on after the workspace became Home', async () => {
+    const id = await createWorkspace(`Again ${stamp}`);
+    await as(request(server()).patch(`/workspaces/${id}`), id).send({ profile: 'home' }).expect(200);
+    await untilOff(id, 'Advertising');
+    const categories = await as(request(server()).get('/categories'), id).expect(200);
+    const advertising = categories.body.find((c: { name: string }) => c.name === 'Advertising');
+    await as(request(server()).put(`/categories/${advertising.id}`), id).send({ isEnabled: true }).expect(200);
+    await as(request(server()).patch(`/workspaces/${id}`), id).send({ profile: 'home' }).expect(200);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect((await enabled(id)).Advertising).toBe(true);
+  });
+
+  it('keeps a category a budget already points at', async () => {
+    const id = await createWorkspace(`Budgeted ${stamp}`);
+    const categories = await as(request(server()).get('/categories'), id).expect(200);
+    const advertising = categories.body.find((c: { name: string }) => c.name === 'Advertising');
+    await as(request(server()).post('/budgets'), id)
+      .send({ categoryId: advertising.id, limitAmount: 100, periodType: 'monthly' })
+      .expect(201);
+    await as(request(server()).patch(`/workspaces/${id}`), id).send({ profile: 'home' }).expect(200);
+    expect((await untilOff(id, 'Payroll')).Payroll).toBe(false);
+    expect((await enabled(id)).Advertising).toBe(true);
+  });
 });

@@ -1184,7 +1184,7 @@ export class WorkspacesService {
       workspaceId: updated.id,
       actorId: userId,
       actorName: await this.resolveActorName(userId),
-      changedFields,
+      changedFields: becameHome ? [...changedFields, 'profile:home'] : changedFields,
     } satisfies WorkspaceUpdatedEvent);
 
     return {
