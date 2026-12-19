@@ -72,6 +72,28 @@ describe('CryptoFlowToggle', () => {
     );
   });
 
+  it('shows a bill-paying row left out of budgets as not counted, and lets the tick bring it back', async () => {
+    api.get.mockResolvedValue(
+      apiResponse(record({ settlesBill: true, excludedFromBudgets: true, countsAsFlow: true })),
+    );
+    renderWithQuery(
+      <CryptoFlowToggle transaction={row({ excludedFromBudgets: true, countsAsFlow: true })} />,
+    );
+
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(screen.queryByText('Counted because it pays a bill')).not.toBeInTheDocument();
+    expect(tick()).not.toBeChecked();
+    expect(tick()).toBeEnabled();
+
+    fireEvent.click(tick());
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/transactions/bulk-update', {
+        items: [{ id: ID, updates: { countsAsFlow: true } }],
+      }),
+    );
+  });
+
   it('shows a row that pays a bill counted, and why it cannot be unticked', async () => {
     api.get.mockResolvedValue(apiResponse(record({ settlesBill: true })));
     renderWithQuery(<CryptoFlowToggle transaction={row()} />);
