@@ -4,8 +4,8 @@ import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDr
 import { useWorkspaceMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
-import { useAccountOptions } from '../use-account-options';
 import type { TransactionFilters } from '../transaction-filters';
+import { useAccountOptions } from '../use-account-options';
 
 /**
  * Account and whose-row pickers. "Whose" shows only where there is someone to
