@@ -1,0 +1,46 @@
+import { type Dictionary, t } from 'intlayer';
+
+const content = {
+  key: 'stoicBalanceFold',
+  content: {
+    hide: t({
+      ru: 'Скрыть',
+      en: 'Hide',
+      kk: 'Жасыру',
+      de: 'Ausblenden',
+      fr: 'Masquer',
+      es: 'Ocultar',
+      pt: 'Ocultar',
+      tr: 'Gizle',
+      uk: 'Приховати',
+      zh: '隐藏',
+      pl: 'Ukryj',
+      it: 'Nascondi',
+      sk: 'Skryť',
+      ja: '隠す',
+      ko: '숨기기',
+      hi: 'छिपाएँ',
+      nl: 'Verbergen',
+      sv: 'Dölj',
+      vi: 'Ẩn',
+      id: 'Sembunyikan',
+      da: 'Skjul',
+      nb: 'Skjul',
+      nn: 'Skjul',
+      fi: 'Piilota',
+      is: 'Fela',
+      fo: 'Fjal',
+      cs: 'Skrýt',
+      bg: 'Скриване',
+      hr: 'Sakrij',
+      sr: 'Сакриј',
+      sl: 'Skrij',
+      mk: 'Сокриј',
+      be: 'Схаваць',
+      bs: 'Sakrij',
+      hsb: 'Schować',
+    }),
+  },
+} satisfies Dictionary;
+
+export default content;

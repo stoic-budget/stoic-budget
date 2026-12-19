@@ -23,6 +23,7 @@ import { BudgetCard } from './BudgetCard';
 import { BudgetFormDrawer } from './BudgetFormDrawer';
 import { BudgetPlanStreak } from './BudgetPlanStreak';
 import { StoicBalance } from './StoicBalance';
+import { StoicBalanceFold } from './StoicBalanceFold';
 
 /** Anchor of the budget list; the dashboard's "View all" links to `/budgets#budget-list`. */
 export const BUDGET_LIST_ID = 'budget-list';
@@ -173,14 +174,8 @@ export function BudgetsContent({
         </Box>
       </Box>
 
-      {/* Without a budget there is no plan to weigh: the invitation to make one
-          comes first, the Stoic balance after it. */}
-      {noBudgets ? null : (
-        <>
-          <BudgetPlanStreak />
-          <StoicBalance />
-        </>
-      )}
+      {/* The list answers "can I still spend on this?", so it comes first. */}
+      {noBudgets ? null : <BudgetPlanStreak />}
 
       {isPending && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -236,6 +231,9 @@ export function BudgetsContent({
           ))}
         </Box>
       )}
+
+      {/* Folded below the list; without a budget the invitation to make one leads. */}
+      {listReady && <StoicBalanceFold />}
 
       <BudgetFormDrawer
         open={dialogOpen}
