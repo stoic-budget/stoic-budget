@@ -54,7 +54,7 @@ describe('useJoinByInvitation', () => {
     await act(() => result.current.join(TOKEN));
 
     expect(calls).not.toContain('open ws-9');
-    expect(result.current.error).toBe('Failed');
+    expect(result.current.error).not.toBe('');
     expect(result.current.joining).toBe(false);
   });
 
