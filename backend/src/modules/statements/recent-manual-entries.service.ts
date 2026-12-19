@@ -49,7 +49,8 @@ export class RecentManualEntriesService {
       const entry: RecentManualEntry = {
         merchant: row.counterpartyName,
         description: row.paymentPurpose ?? '',
-        amount: String(row.debit),
+        // A plain decimal, never `1e-7`, which the contract would refuse.
+        amount: Number(row.debit).toFixed(8).replace(/\.?0+$/, ''),
         currency: row.currency,
         categoryId: row.categoryId ?? null,
         walletId: row.walletId ?? null,
