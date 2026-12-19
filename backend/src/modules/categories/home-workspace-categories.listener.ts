@@ -2,10 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import { BUSINESS_ONLY_CATEGORY_KEYS } from '../../contracts';
 import { Transaction, Workspace } from '../../entities';
 import { Category } from '../../entities/category.entity';
-import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import type { WorkspaceUpdatedEvent } from '../notifications/events/notification-events';
 
 /**
