@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
-  flowsSql,
-  netFlowAmountSql,
   flowAmountSql,
+  flowsSql,
   incomeSideSql,
+  netFlowAmountSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { applyOwnerFilter } from '../../../common/utils/transaction-owner.util';
@@ -16,7 +16,6 @@ import {
 import type { TransactionTotals } from '../../../contracts';
 import { Transaction } from '../../../entities/transaction.entity';
 import { applyListFilters, type TransactionListFilters } from '../transaction-list-filters';
-
 
 /**
  * What a filter, or a few ticked rows, add up to. The rows are the ones the
@@ -65,9 +64,15 @@ export class TransactionTotalsService {
         `COALESCE(SUM(${flowAmountSql('transaction')}) FILTER (WHERE ${counted} AND ${incomeSideSql('transaction')}), 0)`,
         'income',
       )
-      .addSelect('COUNT(*) FILTER (WHERE transaction.transfer_pair_id IS NOT NULL)::int', 'transfers')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE transaction.transfer_pair_id IS NOT NULL)::int',
+        'transfers',
+      )
       .addSelect('COUNT(*) FILTER (WHERE transaction.is_verified = false)::int', 'unconfirmed')
-      .addSelect('COUNT(*) FILTER (WHERE transaction.excluded_from_budgets = true)::int', 'excluded')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE transaction.excluded_from_budgets = true)::int',
+        'excluded',
+      )
       .groupBy('transaction.currency')
       .getRawMany<{
         currency: string | null;

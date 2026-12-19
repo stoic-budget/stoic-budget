@@ -24,7 +24,13 @@ vi.mock('../use-all-transactions', () => ({
 vi.mock('@/app/lib/api', () => ({ default: { put: apiPut } }));
 vi.mock('@/app/lib/query-fn-schema', () => ({
   apiQueryDecoded: ({ url }: { url: string }) =>
-    url === '/view-preferences/transactions' ? preference() : Promise.resolve([]),
+    url === '/view-preferences/transactions'
+      ? preference()
+      : Promise.resolve(
+          url === '/transactions/totals'
+            ? { rows: 0, transfers: 0, unconfirmed: 0, excluded: 0, currencies: [] }
+            : [],
+        ),
 }));
 vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));

@@ -44,7 +44,9 @@ export function TransactionTotalsLine({
     {
       template: t.spending.value,
       sign: '−',
-      amounts: money.filter(entry => entry.spending !== 0).map(e => [e.currency, e.spending] as const),
+      amounts: money
+        .filter(entry => entry.spending !== 0)
+        .map(e => [e.currency, e.spending] as const),
     },
     {
       template: t.income.value,
@@ -58,7 +60,10 @@ export function TransactionTotalsLine({
       side.template.replace(
         '{{amount}}',
         side.amounts
-          .map(([currency, value]) => `${value < 0 ? '+' : side.sign}${formatMoney(Math.abs(value), currency, locale)}`)
+          .map(
+            ([currency, value]) =>
+              `${value < 0 ? '+' : side.sign}${formatMoney(Math.abs(value), currency, locale)}`,
+          )
           .join(' · '),
       ),
     );
@@ -69,10 +74,7 @@ export function TransactionTotalsLine({
   ] as const;
   return (
     <span>
-      {[lead, ...parts].reduce<ReactNode[]>(
-        (all, part, index) => (index === 0 ? [part] : [...all, ' · ', part]),
-        [],
-      )}
+      {[lead, ...parts].flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}
       {notes
         .filter(([count]) => count > 0)
         .map(([count, template]) => (

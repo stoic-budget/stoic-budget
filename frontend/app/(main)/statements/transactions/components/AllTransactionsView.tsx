@@ -42,8 +42,8 @@ import {
 } from '../transaction-filters';
 import { PAGE_SIZE, useAllTransactions, useTransactionsOverview } from '../use-all-transactions';
 import { AllTransactionsTable } from './AllTransactionsTable';
-import { MonthsColumn } from './MonthsColumn';
 import { FilterTotals } from './FilterTotals';
+import { MonthsColumn } from './MonthsColumn';
 import { OverviewPies } from './OverviewPies';
 import { PaymentTypeFilter } from './PaymentTypeFilter';
 import { TransactionFiltersBar } from './TransactionFiltersBar';

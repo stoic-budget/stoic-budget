@@ -7,13 +7,7 @@ import { useTransactionTotals } from '../use-transaction-totals';
 import { TransactionTotalsLine } from './TransactionTotalsLine';
 
 /** The rows a filter holds and what they add up to, above the list; only while something is filtered. */
-export function FilterTotals({
-  period,
-  filters,
-}: {
-  period: Period;
-  filters: TransactionFilters;
-}) {
+export function FilterTotals({ period, filters }: { period: Period; filters: TransactionFilters }) {
   const t = useIntlayer('transactionTotals');
   const totals = useTransactionTotals({ period, filters, enabled: true });
   return (

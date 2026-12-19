@@ -18,7 +18,8 @@ export function useTransactionTotals(options: {
 }) {
   const workspaceId = useWorkspaceId();
   const { period, filters, ids } = options;
-  const bounds = period.kind === 'month' ? monthBounds(period.month) : {};
+  const bounds: { from?: string; to?: string } =
+    period.kind === 'month' ? monthBounds(period.month) : {};
   const params = {
     startDate: bounds.from,
     endDate: bounds.to,
@@ -28,7 +29,12 @@ export function useTransactionTotals(options: {
   return useQuery({
     queryKey: queryKeys.transactions({ workspaceId, params: { view: 'totals', ...params } }),
     queryFn: ({ signal }) =>
-      apiQueryDecoded({ url: '/transactions/totals', params, signal, contract: 'TransactionTotals' }),
+      apiQueryDecoded({
+        url: '/transactions/totals',
+        params,
+        signal,
+        contract: 'TransactionTotals',
+      }),
     placeholderData: keepPreviousData,
     enabled: options.enabled && Boolean(workspaceId),
   });

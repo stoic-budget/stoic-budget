@@ -24,11 +24,11 @@ import {
   SplitTransactionBody,
   TransactionListPage,
   TransactionListQuery,
-  TransactionTotals,
-  TransactionTotalsQuery,
   TransactionParams,
   TransactionsOverview,
   TransactionsOverviewQuery,
+  TransactionTotals,
+  TransactionTotalsQuery,
   UpdateTransactionBody,
 } from '../../contracts';
 import {
