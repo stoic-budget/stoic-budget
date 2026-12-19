@@ -33,7 +33,11 @@ export class OwedToMeService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async list(workspaceId: string, viewerMemberId: string | null, now = new Date()): Promise<OwedToMeList> {
+  async list(
+    workspaceId: string,
+    viewerMemberId: string | null,
+    now = new Date(),
+  ): Promise<OwedToMeList> {
     const rows: OwedRow[] = await this.dataSource.query(
       `${OWED_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
       [workspaceId, viewerMemberId],

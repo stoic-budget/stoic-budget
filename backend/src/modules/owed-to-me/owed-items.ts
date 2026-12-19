@@ -29,7 +29,10 @@ export function toOwedItem(row: OwedRow, now: Date): OwedItem {
     currency: (row.currency || '').trim().toUpperCase(),
     amount,
     open: Math.max(0, round2(amount - Number(row.repaid))),
-    ageDays: Math.max(0, Math.floor((now.getTime() - new Date(`${date}T00:00:00Z`).getTime()) / DAY_MS)),
+    ageDays: Math.max(
+      0,
+      Math.floor((now.getTime() - new Date(`${date}T00:00:00Z`).getTime()) / DAY_MS),
+    ),
     writtenOff: row.written_off_at !== null,
   };
 }
