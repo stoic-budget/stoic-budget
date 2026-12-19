@@ -28,6 +28,7 @@ import {
   unbudgetedSignal,
   virtueUnderPlan,
 } from './plan-basis';
+import { judgeable, streak, withinPlan } from './plan-streak';
 import { ruleSignals } from './rule-signals';
 import type { StoicBehavior } from './stoic-behavior.service';
 
@@ -93,26 +94,6 @@ export interface StoicSignal {
   /** Distinguishes two signals of the same key, e.g. two categories. */
   subject?: string;
 }
-
-const judgeable = (month: StoicMonth) =>
-  sumTotals(month.intended) > 0 && sumTotals(month.actual) > 0;
-
-export const withinPlan = (month: StoicMonth) =>
-  sumTotals(month.actual) <= sumTotals(month.intended) &&
-  !leisureOverPlan(month) &&
-  month.overBudgetCategoryIds.length === 0;
-
-/** How many months, newest first, satisfy `test` without a break. */
-const streak = (months: StoicMonth[], test: (month: StoicMonth) => boolean) => {
-  let count = 0;
-  for (const month of months) {
-    if (!(judgeable(month) && test(month))) {
-      break;
-    }
-    count += 1;
-  }
-  return count;
-};
 
 const daysIn = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
 

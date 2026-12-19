@@ -133,6 +133,7 @@ import {
   PaymentCandidateList,
   PeppolLookup,
   PeppolTransmissionList,
+  PlanStreak,
   PublicInvoiceView,
   PushPublicKey,
   ReceiptApproval,
@@ -2637,6 +2638,7 @@ describe('API contracts (e2e)', () => {
         (await get(`/budgets/impact?categoryId=${categories.body[0].id}&amount=500`)).body,
       );
       matches(StoicBalance, (await get('/budgets/stoic-balance')).body);
+      matches(PlanStreak, (await get('/budgets/plan-streak')).body);
     });
 
     it('GET a sent invoice through its public link', async () => {
