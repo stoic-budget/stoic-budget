@@ -7,8 +7,10 @@ import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDra
 import { ChoiceCards } from '@/app/components/ui/choice-cards';
 import { useCurrencyPickerState } from '@/app/hooks/useCurrencyPickerState';
 import { useIntlayer } from '@/app/i18n';
+import type { MonthStartSetting } from '@/app/lib/contracts';
 import { makeTx } from '@/app/lib/intlayer-resolve';
 import { LocaleField } from '../components/LocaleField';
+import { MonthStartField } from '../components/MonthStartField';
 import { FieldLabel, OnboardingTextField } from '../components/OnboardingField';
 import { PickerField } from '../components/PickerField';
 import { StepHeading } from '../components/StepHeading';
@@ -23,6 +25,9 @@ interface WorkspaceStepProps {
   onWorkspaceNameChange: (value: string) => void;
   onWorkspaceCurrencyChange: (value: string) => void;
   onProfileChange: (value: WorkspaceProfile) => void;
+  /** Asked of a home workspace only; unset is the 1st. */
+  monthStart?: MonthStartSetting;
+  onMonthStartChange: (value: MonthStartSetting) => void;
   /**
    * Given only when this flow skips the language step (another workspace is being
    * created): the language is then asked here instead.
@@ -38,6 +43,8 @@ export function WorkspaceStep({
   onWorkspaceNameChange,
   onWorkspaceCurrencyChange,
   onProfileChange,
+  monthStart,
+  onMonthStartChange,
   onLocaleChange,
 }: WorkspaceStepProps) {
   const text = useOnboardingText(locale);
@@ -126,6 +133,10 @@ export function WorkspaceStep({
           </Box>
         )}
       </Box>
+
+      {profile === 'home' ? (
+        <MonthStartField value={monthStart} onChange={onMonthStartChange} />
+      ) : null}
 
       <CurrencyDrawer
         isOpen={picker.currencyDrawerOpen}

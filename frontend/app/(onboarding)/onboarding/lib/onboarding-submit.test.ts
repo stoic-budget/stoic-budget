@@ -102,6 +102,37 @@ describe('submitOnboarding', () => {
     expect(calls.map(call => call.url)).not.toContain('/business-profile');
   });
 
+  it('writes the payday of a home workspace, scoped to it, and nothing for the default', async () => {
+    const payday = { kind: 'day', day: 28 } as const;
+    const home = { ...base, profile: 'home' as const };
+
+    const paid = fakeApi();
+    await submitOnboarding(paid.api, { ...home, monthStart: payday }, 'standard', 'ws-1');
+    const write = paid.calls.find(call => call.body && 'monthStart' in (call.body as object));
+    expect(write).toMatchObject({
+      method: 'patch',
+      url: '/workspaces/ws-1',
+      body: { monthStart: payday },
+      headers: { 'X-Workspace-Id': 'ws-1' },
+    });
+
+    const first = fakeApi();
+    await submitOnboarding(
+      first.api,
+      { ...home, monthStart: { kind: 'day', day: 1 } },
+      'standard',
+      'ws-1',
+    );
+    expect(first.calls.some(call => JSON.stringify(call.body).includes('monthStart'))).toBe(false);
+  });
+
+  it('does not write a payday for a business workspace', async () => {
+    const { api, calls } = fakeApi();
+    await submitOnboarding(api, { ...base, monthStart: { kind: 'last_day' } }, 'standard', 'ws-1');
+
+    expect(calls.some(call => JSON.stringify(call.body).includes('monthStart'))).toBe(false);
+  });
+
   it('skips the business profile when every field is blank', async () => {
     const { api, calls } = fakeApi();
     await submitOnboarding(
