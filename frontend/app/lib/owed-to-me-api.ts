@@ -9,7 +9,10 @@ export async function fetchOwedList(signal?: AbortSignal): Promise<OwedToMeList>
   return checkContract('OwedToMeList', data, '/owed-to-me');
 }
 
-export async function fetchOwedForRow(id: string, signal?: AbortSignal): Promise<OwedForTransaction> {
+export async function fetchOwedForRow(
+  id: string,
+  signal?: AbortSignal,
+): Promise<OwedForTransaction> {
   const { data } = await apiClient.get(forRow(id), { signal });
   return checkContract('OwedForTransaction', data, '/owed-to-me/transactions/:id');
 }

@@ -44,8 +44,7 @@ export function OwedToMeView(): React.JSX.Element {
             {group.items.map(item => (
               <div key={item.transactionId} className="seneca-owed-page__item">
                 <span>
-                  {item.date} · {item.payee} ·{' '}
-                  {formatMoney(item.open, item.currency, locale)} / {formatMoney(item.amount, item.currency, locale)}
+                  {`${item.date} · ${item.payee} · ${formatMoney(item.open, item.currency, locale)} / ${formatMoney(item.amount, item.currency, locale)}`}
                 </span>
                 {item.canWriteOff && (
                   <Button

@@ -14,6 +14,7 @@ import { rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { OwedToMeSection } from '../owed/OwedToMeSection';
 import { formatDate, isLinkedRow } from './helpers/transactionFormatters';
 import { useBulkUpdateOwner } from './hooks/useBulkUpdateOwner';
 import { useContributionLink } from './hooks/useContributionLink';
@@ -25,7 +26,6 @@ import {
   InvestmentLinkActions,
   isInvestmentIncome as linkedAsIncome,
 } from './InvestmentLinkActions';
-import { OwedToMeSection } from '../owed/OwedToMeSection';
 import { OWNER_SHARED, ownerValueToMemberId } from './OwnerFilterDropdown';
 import { OwnTransferActions } from './OwnTransferActions';
 import { PairBadge } from './PairBadge';
