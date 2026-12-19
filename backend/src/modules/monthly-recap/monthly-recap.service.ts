@@ -80,22 +80,29 @@ export class MonthlyRecapService {
       const recap = await this.compose(user, member, period);
       if ('skip' in recap) {
         // A month with nothing counted is skipped for good; one waiting on a rate is tried again.
-        if (recap.skip === 'empty') await this.remember(preference, workspaceId, period);
+        if (recap.skip === 'empty') await this.claim(preference, workspaceId, period);
         continue;
       }
-      const created = await this.notifications.create({
-        recipientId: user.id,
-        workspaceId,
-        type: NotificationType.MONTHLY_RECAP,
-        category: NotificationCategory.WORKSPACE_ACTIVITY,
-        messageKey: recap.key,
-        messageParams: recap.params,
-        entityType: 'workspace',
-        entityId: workspaceId,
-        meta: { period },
-      });
-      // Every channel off is an answer too: ask again next month, not every hour.
-      await this.remember(preference, workspaceId, period);
+      // Claim the month before sending, so two sweeps at once cannot both send it.
+      if (!(await this.claim(preference, workspaceId, period))) continue;
+      let created: unknown;
+      try {
+        created = await this.notifications.create({
+          recipientId: user.id,
+          workspaceId,
+          type: NotificationType.MONTHLY_RECAP,
+          category: NotificationCategory.WORKSPACE_ACTIVITY,
+          messageKey: recap.key,
+          messageParams: recap.params,
+          entityType: 'workspace',
+          entityId: workspaceId,
+          meta: { period },
+        });
+      } catch (error) {
+        await this.release(preference, workspaceId);
+        throw error;
+      }
+      // Every channel off is an answer too: it stays claimed until next month.
       if (created) sent += 1;
     }
     return sent;
@@ -138,12 +145,36 @@ export class MonthlyRecapService {
     return { params, key: changes.length > 0 ? 'monthly.recap' : 'monthly.recap.plain' };
   }
 
-  private async remember(
+  /** Writes this workspace's month alone; false when another sweep already has. */
+  private async claim(
     preference: NotificationPreference,
     workspaceId: string,
     period: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const result = await this.preferences
+      .createQueryBuilder()
+      .update()
+      .set({
+        recapSent: () => `jsonb_set(recap_sent, ARRAY[:workspaceId]::text[], to_jsonb(:period::text))`,
+      })
+      .where('id = :id', { id: preference.id })
+      .andWhere('recap_sent ->> :workspaceId IS DISTINCT FROM :period')
+      .setParameters({ workspaceId, period })
+      .execute();
+    if (!result.affected) return false;
     preference.recapSent = { ...preference.recapSent, [workspaceId]: period };
-    await this.preferences.update({ id: preference.id }, { recapSent: preference.recapSent });
+    return true;
+  }
+
+  private async release(preference: NotificationPreference, workspaceId: string): Promise<void> {
+    await this.preferences
+      .createQueryBuilder()
+      .update()
+      .set({ recapSent: () => `recap_sent - :workspaceId` })
+      .where('id = :id', { id: preference.id })
+      .setParameters({ workspaceId })
+      .execute();
+    const { [workspaceId]: _released, ...rest } = preference.recapSent;
+    preference.recapSent = rest;
   }
 }

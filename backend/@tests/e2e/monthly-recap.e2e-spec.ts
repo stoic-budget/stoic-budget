@@ -75,6 +75,11 @@ describe('Monthly recap (e2e)', () => {
     expect(res.body.channels.monthlyRecap?.inApp ?? false).toBe(false);
   });
 
+  it('sends once even when two sweeps run at the same time', async () => {
+    await Promise.all([recap.sendDue(now), recap.sendDue(now)]);
+    expect(await recapsOf(asked)).toHaveLength(1);
+  });
+
   it('sends the month’s figures to who asked, once, and to nobody else', async () => {
     await recap.sendDue(now);
     const mine = await recapsOf(asked);
