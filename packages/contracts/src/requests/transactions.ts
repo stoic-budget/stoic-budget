@@ -264,3 +264,16 @@ export const DuplicateDetectQuery = Schema.Struct({
   ),
 });
 export type DuplicateDetectQuery = Wire<typeof DuplicateDetectQuery>;
+
+/** `GET /transactions/totals`: the list's filters, or `ids` (comma-separated, at most 500) for a selection. */
+export const TransactionTotalsQuery = Schema.Struct({
+  ...TransactionListQuery.fields,
+  ids: Schema.optional(
+    Schema.String.check(
+      Schema.isPattern(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,499}$/i, {
+        message: 'Expected up to 500 comma-separated ids',
+      }),
+    ),
+  ),
+});
+export type TransactionTotalsQuery = Wire<typeof TransactionTotalsQuery>;

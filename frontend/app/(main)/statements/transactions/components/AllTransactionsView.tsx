@@ -43,6 +43,7 @@ import {
 import { PAGE_SIZE, useAllTransactions, useTransactionsOverview } from '../use-all-transactions';
 import { AllTransactionsTable } from './AllTransactionsTable';
 import { MonthsColumn } from './MonthsColumn';
+import { FilterTotals } from './FilterTotals';
 import { OverviewPies } from './OverviewPies';
 import { PaymentTypeFilter } from './PaymentTypeFilter';
 import { TransactionFiltersBar } from './TransactionFiltersBar';
@@ -223,6 +224,7 @@ export function AllTransactionsView(): React.JSX.Element {
               {t.createTransaction}
             </Button>
           </div>
+          {hasFilters(filters) ? <FilterTotals period={period} filters={filters} /> : null}
           {list.isError ? (
             <LoadError>{t.loadFailed}</LoadError>
           ) : !list.isPending && rows.length === 0 ? (

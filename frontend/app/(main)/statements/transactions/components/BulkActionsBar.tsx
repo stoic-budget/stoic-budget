@@ -14,7 +14,10 @@ import {
 } from '@/app/components/ui/dropdown-menu';
 import { useIntlayer } from '@/app/i18n';
 import type { CategoryList, StorageTag } from '@/app/lib/contracts';
+import { EMPTY_FILTERS } from '../transaction-filters';
+import { useTransactionTotals } from '../use-transaction-totals';
 import { BulkCommentDrawer } from './BulkCommentDrawer';
+import { TransactionTotalsLine } from './TransactionTotalsLine';
 
 type Picking = 'category' | 'tags' | 'comment' | null;
 
@@ -43,6 +46,12 @@ export function BulkActionsBar({
   const tBulk = useIntlayer('allTransactionsBulk');
   const tExcluded = useIntlayer('budgetExclusion');
   const annotate = useBulkAnnotate();
+  const totals = useTransactionTotals({
+    period: { kind: 'all' },
+    filters: EMPTY_FILTERS,
+    ids: [...selected],
+    enabled: selected.size > 0,
+  });
   const [picking, setPicking] = useState<Picking>(null);
   const [tags, setTags] = useState<StorageTag[]>([]);
   const close = () => setPicking(null);
@@ -88,7 +97,10 @@ export function BulkActionsBar({
     <>
       {selected.size > 0 ? (
         <div className="seneca-all-tx__bulk" role="status">
-          <span>{t.selected.value.replace('{count}', String(selected.size))}</span>
+          <TransactionTotalsLine
+            lead={t.selected.value.replace('{count}', String(selected.size))}
+            totals={totals.data}
+          />
           {/* The category drawer every other place uses, not a menu of its own. */}
           <button
             type="button"
