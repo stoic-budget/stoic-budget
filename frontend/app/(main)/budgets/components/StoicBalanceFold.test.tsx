@@ -4,11 +4,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoicBalanceFold, stoicSummary } from './StoicBalanceFold';
 
 const state = vi.hoisted(() => ({ params: new URLSearchParams() }));
+const names = vi.hoisted(() => ({
+  necessity: 'Necessity',
+  work: 'Work',
+  virtue: 'Virtue',
+  leisure: 'Leisure',
+  unclassified: 'Unclassified',
+}));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.params }));
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () =>
     new Proxy({}, { get: (_, key: string) => ({ value: key, toString: () => key }) }),
+}));
+vi.mock('../hooks/useStoicClassText', () => ({
+  useClassText: () => ({
+    names,
+    t: new Proxy({}, { get: (_, key: string) => ({ value: key }) }),
+  }),
 }));
 vi.mock('./StoicBalance', () => ({ StoicBalance: () => <p>the balance</p> }));
 vi.mock('../hooks/useStoicBalance', async importOriginal => ({
@@ -23,14 +36,6 @@ vi.mock('../hooks/useStoicBalance', async importOriginal => ({
     },
   }),
 }));
-
-const names = {
-  necessity: 'Necessity',
-  work: 'Work',
-  virtue: 'Virtue',
-  leisure: 'Leisure',
-  unclassified: 'Unclassified',
-};
 
 describe('stoicSummary', () => {
   it('names the two biggest classes of what was spent, never the unclassified', () => {

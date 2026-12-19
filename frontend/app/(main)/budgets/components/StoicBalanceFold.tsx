@@ -8,7 +8,12 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
-import { STOIC_CLASSES, type StoicTotals, toShares, useStoicBalance } from '../hooks/useStoicBalance';
+import {
+  STOIC_CLASSES,
+  type StoicTotals,
+  toShares,
+  useStoicBalance,
+} from '../hooks/useStoicBalance';
 import { useClassText } from '../hooks/useStoicClassText';
 import { StoicBalance } from './StoicBalance';
 
