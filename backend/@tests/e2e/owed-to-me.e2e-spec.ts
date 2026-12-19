@@ -89,7 +89,9 @@ describe('Owed to me (e2e)', () => {
     await as(owner, request(server()).post(`/transactions/${partial}/link-reimbursement`))
       .send({ expenseId: dinner })
       .expect(200);
-    expect((await listed(owner)).people[0].open).toBe(15);
+    const stillOpen = (await listed(owner)).people[0];
+    expect(stillOpen.open).toBe(15);
+    expect(stillOpen.items[0].canWriteOff).toBe(false);
 
     const rest = await bookRepayment(15, '2026-03-09');
     await as(owner, request(server()).post(`/transactions/${rest}/link-reimbursement`))
@@ -109,11 +111,12 @@ describe('Owed to me (e2e)', () => {
     const [guest] = (await listed(owner)).people;
     expect(guest.open).toBe(60);
     expect(guest.items[0].ageDays).toBeGreaterThan(90);
+    expect(guest.items[0].canWriteOff).toBe(true);
 
     await as(owner, request(server()).post(`/owed-to-me/transactions/${tickets}/write-off`)).expect(200);
     expect((await listed(owner)).people).toHaveLength(0);
     const row = await as(owner, request(server()).get(`/owed-to-me/transactions/${tickets}`)).expect(200);
-    expect(row.body.owed.writtenOff).toBe(true);
+    expect(row.body.owed).toMatchObject({ writtenOff: true, canWriteOff: false });
   });
 
   it('is empty for another workspace, which cannot touch the expense either', async () => {

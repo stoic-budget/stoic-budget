@@ -17,6 +17,8 @@ export const OwedItem = Schema.Struct({
   open: Schema.Number,
   ageDays: Schema.Number,
   writtenOff: Schema.Boolean,
+  /** Still open, not written off, and old enough that nobody is likely to pay it. */
+  canWriteOff: Schema.Boolean,
 });
 export type OwedItem = Wire<typeof OwedItem>;
 
@@ -33,11 +35,10 @@ const OwedPerson = Schema.Struct({
 
 /**
  * `GET /owed-to-me`: open debts per person and currency, oldest expense
- * first. Written-off debts are left out; closed ones too.
+ * first. Written-off debts are left out; closed ones too. A debt
+ * older than 90 days offers "Write off" (`canWriteOff`).
  */
 export const OwedToMeList = Schema.Struct({
-  /** A debt older than this many days offers "Write off". */
-  writeOffAfterDays: Schema.Number,
   people: Schema.Array(OwedPerson),
 });
 export type OwedToMeList = Wire<typeof OwedToMeList>;

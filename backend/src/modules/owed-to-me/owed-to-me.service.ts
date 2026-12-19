@@ -5,7 +5,7 @@ import { appError } from '../../common/errors/app-error';
 import type { OwedForTransaction, OwedToMeList } from '../../contracts';
 import { OwedAmount } from '../../entities/owed-amount.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
-import { groupByPerson, type OwedRow, toOwedItem, WRITE_OFF_AFTER_DAYS } from './owed-items';
+import { groupByPerson, type OwedRow, toOwedItem } from './owed-items';
 
 const OWED_SQL = `
   SELECT o.transaction_id, o.person_name, o.amount, o.written_off_at,
@@ -43,7 +43,7 @@ export class OwedToMeService {
       [workspaceId, viewerMemberId],
     );
     const open = rows.map(row => toOwedItem(row, now)).filter(item => item.open > 0);
-    return { writeOffAfterDays: WRITE_OFF_AFTER_DAYS, people: groupByPerson(open) };
+    return { people: groupByPerson(open) };
   }
 
   async forTransaction(

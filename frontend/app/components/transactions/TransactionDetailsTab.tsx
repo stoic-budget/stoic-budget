@@ -25,6 +25,7 @@ import {
   InvestmentLinkActions,
   isInvestmentIncome as linkedAsIncome,
 } from './InvestmentLinkActions';
+import { OwedToMeSection } from '../owed/OwedToMeSection';
 import { OWNER_SHARED, ownerValueToMemberId } from './OwnerFilterDropdown';
 import { OwnTransferActions } from './OwnTransferActions';
 import { PairBadge } from './PairBadge';
@@ -154,9 +155,7 @@ export function TransactionDetailsTab({
   const handleMarkIgnored = async () => {
     if (!onMarkIgnored) return;
 
-    await (async () => {
-      await onMarkIgnored(transaction.id);
-    })().catch(async error => {
+    await onMarkIgnored(transaction.id).catch(async error => {
       console.error('Failed to mark as ignored:', error);
     });
   };
@@ -283,6 +282,8 @@ export function TransactionDetailsTab({
                 disabled={splitSaving || splitTotal <= 0 || isLinkedRow(transaction)}
               />
             ))}
+
+          <OwedToMeSection transaction={transaction} enabled={Boolean(onSplitDone)} />
 
           {/* Reimbursement of an expense (incoming rows only) */}
           {onSplitDone &&

@@ -20,7 +20,13 @@ export type OwedRow = {
 /** One debt as people see it: what is still open after the repayments linked to the expense. */
 export function toOwedItem(row: OwedRow, now: Date): OwedItem {
   const amount = Number(row.amount);
+  const open = Math.max(0, round2(amount - Number(row.repaid)));
   const date = new Date(row.transaction_date).toISOString().slice(0, 10);
+  const ageDays = Math.max(
+    0,
+    Math.floor((now.getTime() - new Date(`${date}T00:00:00Z`).getTime()) / DAY_MS),
+  );
+  const writtenOff = row.written_off_at !== null;
   return {
     transactionId: row.transaction_id,
     person: row.person_name,
@@ -28,12 +34,10 @@ export function toOwedItem(row: OwedRow, now: Date): OwedItem {
     payee: row.counterparty_name,
     currency: (row.currency || '').trim().toUpperCase(),
     amount,
-    open: Math.max(0, round2(amount - Number(row.repaid))),
-    ageDays: Math.max(
-      0,
-      Math.floor((now.getTime() - new Date(`${date}T00:00:00Z`).getTime()) / DAY_MS),
-    ),
-    writtenOff: row.written_off_at !== null,
+    open,
+    ageDays,
+    writtenOff,
+    canWriteOff: open > 0 && !writtenOff && ageDays >= WRITE_OFF_AFTER_DAYS,
   };
 }
 

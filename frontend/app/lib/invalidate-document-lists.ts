@@ -26,6 +26,7 @@ export const FINANCIAL_QUERY_ROOTS = [
   'categories',
   'tags',
   'payees',
+  'owed-to-me',
   // Match counts and the preview of what a rule would file.
   'categorization-rules',
   'search',

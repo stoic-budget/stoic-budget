@@ -1,0 +1,65 @@
+// "Someone owes me for this": the mark in the expense drawer and the People who
+// owe me page (app/(main)/statements/owed).
+
+.seneca-owed-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.seneca-owed-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+
+  &__status {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+}
+
+.seneca-owed-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &__person {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+}
