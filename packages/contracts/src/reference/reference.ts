@@ -255,6 +255,41 @@ export const CategoryUsageCount = Schema.Struct({
 });
 export type CategoryUsageCount = Wire<typeof CategoryUsageCount>;
 
+/** What a merge moves, counted by kind. `other` is payees, subscriptions, tax rules, invoice lines and the like. */
+export const CategoryMergeCounts = Schema.Struct({
+  transactions: Schema.Number,
+  statements: Schema.Number,
+  rules: Schema.Number,
+  budgets: Schema.Number,
+  other: Schema.Number,
+});
+export type CategoryMergeCounts = Wire<typeof CategoryMergeCounts>;
+
+/** `GET /categories/:id/merge-preview`: what moves, and the budgets that need a decision. */
+export const CategoryMergePreview = Schema.Struct({
+  ...CategoryMergeCounts.fields,
+  /** Budgets of both categories for the same period: the person picks a limit. */
+  conflicts: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      periodType: Schema.String,
+      currency: Schema.String,
+      keptLimit: Schema.Number,
+      removedLimit: Schema.Number,
+      /** Adding the two is possible only in one currency. */
+      canAdd: Schema.Boolean,
+    }),
+  ),
+});
+export type CategoryMergePreview = Wire<typeof CategoryMergePreview>;
+
+/** `POST /categories/:id/merge`: what moved. */
+export const CategoryMergeResult = Schema.Struct({
+  ...CategoryMergeCounts.fields,
+  intoId: Schema.String,
+});
+export type CategoryMergeResult = Wire<typeof CategoryMergeResult>;
+
 /** `GET /categories/usage/counts`: the usage of every category, by id. */
 export const CategoryUsageCounts = Schema.Record(Schema.String, CategoryUsageCount);
 export type CategoryUsageCounts = Wire<typeof CategoryUsageCounts>;

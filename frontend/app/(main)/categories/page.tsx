@@ -11,6 +11,7 @@ import { useLocale } from '@/app/i18n';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import type { Category } from './category-labels';
 import { CategoryDisableMessage } from './components/CategoryDisableMessage';
+import { CategoryMergeDialog } from './components/CategoryMergeDialog';
 import { useCategoriesPage } from './hooks/useCategoriesPage';
 import { useCategoryColumns } from './hooks/useCategoryColumns';
 import { useCategoryDeleteImpact } from './hooks/useCategoryDeleteImpact';
@@ -33,6 +34,8 @@ export default function CategoriesPage() {
     openDialog,
     closeDialog,
     setDeleteTarget,
+    mergeTarget,
+    setMergeTarget,
     setDisableConfirm,
     handleDelete,
     setEnabled,
@@ -109,6 +112,13 @@ export default function CategoriesPage() {
       </section>
 
       <CategoryFormDialog open={dialogOpen} category={editing} onClose={closeDialog} />
+
+      <CategoryMergeDialog
+        source={mergeTarget}
+        categories={categories}
+        cancelText={t.dialog.cancel.value}
+        onClose={() => setMergeTarget(null)}
+      />
 
       <ConfirmModal
         isOpen={deleteTarget !== null}

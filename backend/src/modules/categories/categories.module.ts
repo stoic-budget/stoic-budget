@@ -7,6 +7,7 @@ import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
 import { CategoriesController } from './categories.controller';
 import { CategoriesService } from './categories.service';
+import { CategoryMergeService } from './category-merge.service';
 import { CategorySummaryService } from './category-summary.service';
 
 @Module({
@@ -17,7 +18,7 @@ import { CategorySummaryService } from './category-summary.service';
     WorkspaceCurrencyModule,
   ],
   controllers: [CategoriesController],
-  providers: [CategoriesService, CategorySummaryService],
+  providers: [CategoriesService, CategorySummaryService, CategoryMergeService],
   exports: [CategoriesService],
 })
 export class CategoriesModule {}

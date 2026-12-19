@@ -11,12 +11,16 @@ import {
   CategoriesQuery,
   CategoryItem,
   CategoryList,
+  CategoryMergePreview,
+  CategoryMergePreviewQuery,
+  CategoryMergeResult,
   CategoryParams,
   CategorySummary,
   CategorySummaryQuery,
   CategoryUsageCount,
   CategoryUsageCounts,
   CreateCategoryBody,
+  MergeCategoryBody,
   MessageResult,
   UpdateCategoryBody,
 } from '../../contracts';
@@ -24,6 +28,7 @@ import { CategoryType } from '../../entities/category.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CategoriesService } from './categories.service';
+import { CategoryMergeService } from './category-merge.service';
 import { CategorySummaryService } from './category-summary.service';
 
 @Controller('categories')
@@ -31,6 +36,7 @@ export class CategoriesController {
   constructor(
     private readonly categoriesService: CategoriesService,
     private readonly summaryService: CategorySummaryService,
+    private readonly mergeService: CategoryMergeService,
   ) {}
 
   @Post()
@@ -85,6 +91,30 @@ export class CategoriesController {
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     return this.summaryService.summary(workspaceId, id, selfMemberId);
+  }
+
+  /** What merging this category into another would move, before anything does. */
+  @Get(':id/merge-preview')
+  @WorkspaceAuth(Permission.CATEGORY_EDIT)
+  @SchemaResponse(CategoryMergePreview)
+  async mergePreview(
+    @SchemaParams(CategoryParams) { id }: CategoryParams,
+    @SchemaQuery(CategoryMergePreviewQuery) { intoId }: CategoryMergePreviewQuery,
+    @WorkspaceId() workspaceId: string,
+  ) {
+    return this.mergeService.preview(workspaceId, id, intoId);
+  }
+
+  @Post(':id/merge')
+  @WorkspaceAuth(Permission.CATEGORY_DELETE)
+  @SchemaResponse(CategoryMergeResult)
+  async merge(
+    @SchemaParams(CategoryParams) { id }: CategoryParams,
+    @SchemaBody(MergeCategoryBody) body: MergeCategoryBody,
+    @CurrentUser() user: User,
+    @WorkspaceId() workspaceId: string,
+  ) {
+    return this.mergeService.merge(workspaceId, user.id, id, body);
   }
 
   @Get(':id')
