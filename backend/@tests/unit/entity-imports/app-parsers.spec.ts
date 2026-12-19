@@ -290,4 +290,38 @@ describe('Monarch Money export', () => {
       { fileName: 'monarch-export.csv', row: 10, reason: 'date' },
     ]);
   });
+
+  it('pairs a card payment like a transfer, and never pairs two rows of one account', () => {
+    const header = 'Date,Merchant,Category,Account,Original Statement,Notes,Amount,Tags\n';
+    const { txns } = parseAppFile(
+      textFile(
+        'monarch-edge.csv',
+        `${header}2026-03-01,Card,Credit Card Payment,Checking,PAY,,-100,\n` +
+          `2026-03-01,Card,Credit Card Payment,Card,PAY,,100,\n` +
+          `2026-03-02,Transfer,Transfer,Checking,A,,-50,\n` +
+          `2026-03-02,Transfer,Transfer,Checking,B,,50,\n`,
+      ),
+      new Map<string, WalletType>(),
+    );
+    expect(txns.map(txn => [txn.account, txn.transferTo])).toEqual([
+      ['Checking', 'Card'],
+      ['Card', 'Checking'],
+      ['Checking', null],
+      ['Checking', null],
+    ]);
+  });
+
+  it('leaves a third equal row unpaired when two accounts could take it', () => {
+    const header = 'Date,Merchant,Category,Account,Original Statement,Notes,Amount,Tags\n';
+    const { txns } = parseAppFile(
+      textFile(
+        'monarch-three.csv',
+        `${header}2026-03-01,T,Transfer,Checking,A,,-100,\n` +
+          `2026-03-01,T,Transfer,Savings,B,,100,\n` +
+          `2026-03-01,T,Transfer,Card,C,,100,\n`,
+      ),
+      new Map<string, WalletType>(),
+    );
+    expect(txns.map(txn => txn.transferTo)).toEqual(['Savings', 'Checking', null]);
+  });
 });

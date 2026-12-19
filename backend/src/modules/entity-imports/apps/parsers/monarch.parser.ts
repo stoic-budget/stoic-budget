@@ -12,7 +12,8 @@ import { type AppProblem, type AppTxn, appTxn } from '../app-model';
  * other account, so the two legs are found by day and size. The file has no
  * balances and no currency.
  */
-const TRANSFER = 'transfer';
+/** Monarch files a card payment under its transfers too: money out of one account, in to another. */
+const TRANSFERS = new Set(['transfer', 'credit card payment']);
 const UNCATEGORIZED = 'uncategorized';
 
 export function parseMonarch(
@@ -45,7 +46,7 @@ export function parseMonarch(
       return;
     }
     const category = cell(row, 'category');
-    const isTransfer = category.toLowerCase() === TRANSFER;
+    const isTransfer = TRANSFERS.has(category.toLowerCase());
     const merchant = cell(row, 'merchant');
     const original = cell(row, 'original statement');
     const txn = appTxn({
