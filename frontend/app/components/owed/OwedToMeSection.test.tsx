@@ -45,12 +45,11 @@ describe('OwedToMeSection', () => {
   it('saves who owes and how much, starting from what the expense cost', () => {
     render(<OwedToMeSection transaction={expense()} enabled />);
     fireEvent.click(screen.getByText('action'));
-    const [who, howMuch] = screen.getAllByRole('textbox').length
-      ? [screen.getByLabelText('who'), screen.getByLabelText('howMuch')]
-      : [];
+    const who = screen.getByLabelText('who');
+    const howMuch = screen.getByLabelText('howMuch');
     expect((howMuch as HTMLInputElement).value).toBe('100');
-    fireEvent.change(who as HTMLInputElement, { target: { value: ' Guest One ' } });
-    fireEvent.change(howMuch as HTMLInputElement, { target: { value: '40' } });
+    fireEvent.change(who, { target: { value: ' Guest One ' } });
+    fireEvent.change(howMuch, { target: { value: '40' } });
     fireEvent.click(screen.getByText('save'));
     expect(save.mutate).toHaveBeenCalledWith(
       { person: 'Guest One', amount: 40 },
@@ -67,7 +66,7 @@ describe('OwedToMeSection', () => {
       canWriteOff: false,
     };
     const { rerender } = render(<OwedToMeSection transaction={expense()} enabled />);
-    expect(screen.getByText(/Guest One|owes/)).toBeTruthy();
+    expect(screen.getByText(/owes/)).toBeTruthy();
     expect(screen.queryByText('writeOff')).toBeNull();
     owed = { ...(owed as object), canWriteOff: true };
     rerender(<OwedToMeSection transaction={expense()} enabled />);

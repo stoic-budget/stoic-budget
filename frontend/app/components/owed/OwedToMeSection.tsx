@@ -70,10 +70,10 @@ export function OwedToMeSection({
         />
         <div className="seneca-owed-form__buttons">
           <Button onClick={submit} disabled={!valid || save.isPending}>
-            {t.save}
+            {t.save.value}
           </Button>
           <Button variant="ghost" onClick={() => setEditing(false)}>
-            {t.cancel}
+            {t.cancel.value}
           </Button>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function OwedToMeSection({
   }
 
   if (!owed) {
-    return <ActionRow label={t.action} hint={t.actionHint} onClick={startEditing} />;
+    return <ActionRow label={t.action.value} hint={t.actionHint.value} onClick={startEditing} />;
   }
 
   const status = owed.writtenOff
@@ -100,11 +100,11 @@ export function OwedToMeSection({
       <div className="seneca-owed-form__buttons">
         {owed.canWriteOff && (
           <Button variant="ghost" onClick={() => writeOff.mutate()} disabled={writeOff.isPending}>
-            {t.writeOff}
+            {t.writeOff.value}
           </Button>
         )}
         <Button variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>
-          {t.remove}
+          {t.remove.value}
         </Button>
       </div>
     </div>

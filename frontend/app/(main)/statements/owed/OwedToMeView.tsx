@@ -27,13 +27,13 @@ export function OwedToMeView(): React.JSX.Element {
     <div className="seneca-all-tx seneca-owed-page">
       <header className="seneca-all-tx__header">
         <div className="seneca-page-title">
-          <h1 className="seneca-page-title__heading">{t.title}</h1>
+          <h1 className="seneca-page-title__heading">{t.title.value}</h1>
         </div>
       </header>
       {list.isError ? (
-        <LoadError>{t.failed}</LoadError>
+        <LoadError>{t.failed.value}</LoadError>
       ) : list.isSuccess && people.length === 0 ? (
-        <p className="seneca-all-tx__state seneca-all-tx__muted">{t.empty}</p>
+        <p className="seneca-all-tx__state seneca-all-tx__muted">{t.empty.value}</p>
       ) : (
         people.map(group => (
           <section key={`${group.person}|${group.currency}`} className="seneca-owed-page__person">
@@ -52,7 +52,7 @@ export function OwedToMeView(): React.JSX.Element {
                     onClick={() => writeOff.mutate(item.transactionId)}
                     disabled={writeOff.isPending}
                   >
-                    {t.writeOff}
+                    {t.writeOff.value}
                   </Button>
                 )}
               </div>
@@ -60,7 +60,7 @@ export function OwedToMeView(): React.JSX.Element {
           </section>
         ))
       )}
-      {people.length > 0 && <p className="seneca-all-tx__muted">{t.repaymentHint}</p>}
+      {people.length > 0 && <p className="seneca-all-tx__muted">{t.repaymentHint.value}</p>}
     </div>
   );
 }
