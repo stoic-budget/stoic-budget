@@ -14,6 +14,8 @@ export const DOCUMENTS_ERRORS = {
   PAYEE_CATEGORY_NOT_FOUND: 'Category not found in this workspace',
   PAYEE_CATEGORY_NOT_PINNED: 'Pin a category on the payee first',
   PAYEE_ALIAS_NOT_FOUND: 'Alias not found',
+  PAYEE_FLOW_RULE_NOT_ADDRESS:
+    'Only a crypto address can count every transfer to it as income or spending',
   // ── storage ─────────────────────────────────────────────────────────────
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
