@@ -78,6 +78,12 @@ describe('StoicBalanceFold', () => {
     expect(screen.getByText('the balance')).toBeTruthy();
   });
 
+  it('stays folded for a month link that only wants the list', () => {
+    state.params = new URLSearchParams('month=2026-08&focus=budget:cat-1');
+    render(<StoicBalanceFold />);
+    expect(screen.queryByText('the balance')).toBeNull();
+  });
+
   it('opens by itself when the advice links into it', () => {
     state.params = new URLSearchParams('focus=stoic:leisure');
     render(<StoicBalanceFold />);

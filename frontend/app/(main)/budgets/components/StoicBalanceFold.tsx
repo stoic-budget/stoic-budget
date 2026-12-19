@@ -39,16 +39,15 @@ const remembered = (): boolean => {
 
 /**
  * The Stoic balance below the budget list: a line with the split, opened on
- * tap, remembered. Advice links into it (`?focus=stoic:…`, `?month=`), so those
- * open it.
+ * tap, remembered. Advice links into it (`?focus=stoic:…`, `category:…`), so those
+ * open it; `?month=` alone is a link to the list and leaves it folded.
  */
 export function StoicBalanceFold(): React.JSX.Element | null {
   const { t, names } = useClassText();
   const fold = useIntlayer('stoicBalanceFold');
   const { balance } = useStoicBalance();
   const params = useSearchParams();
-  const deepLinked =
-    params?.get('month') != null || /^(stoic|category):/.test(params?.get('focus') ?? '');
+  const deepLinked = /^(stoic|category):/.test(params?.get('focus') ?? '');
   const [open, setOpen] = useState(() => deepLinked || remembered());
   if (!balance || balance.categories.length === 0) {
     return null;
