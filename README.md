@@ -244,6 +244,13 @@ docker compose up -d
 
 `IMAGE_TAG` in `.env` pins a specific release (defaults to the newest one). To update later, run `make upgrade`; see [Upgrading](https://stoic-budget.github.io/stoic-budget/docs/deployment/docker#upgrading).
 
+### Server requirements
+
+- **Recommended**: 2 GB RAM, 1–2 vCPU. Idle, the whole stack (backend, frontend, PostgreSQL, Redis) uses about 0.6 GB.
+- **1 GB RAM**: only with `STATEMENT_PARSING_CONCURRENCY=1` in `.env`, and add swap: the OS needs room too. Parsing is slower but does not crash. Test: ten PDFs uploaded at once (four of them scans), backend container capped at 1 GB. The whole stack peaked at 791 MiB at concurrency 1 (178 s) and 930 MiB at 2 (113 s). At 5 the backend ran out of memory and was killed.
+- **Disk**: about 2.5 GB for images (backend ~1.5 GB, frontend ~0.6 GB, PostgreSQL and Redis ~0.5 GB), plus the database and uploaded files.
+- **Receipt maps** (optional): several GB of extra disk, and the first start imports map data: minutes for a small country, hours for a large one. See [receipt maps](https://stoic-budget.github.io/stoic-budget/docs/deployment/docker#optional-receipt-maps).
+
 ---
 
 ## Documentation
