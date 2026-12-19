@@ -65,6 +65,7 @@ export const queryKeys = {
   categoryUsage: (workspaceId: string | null) => ['categories', workspaceId, 'usage'] as const,
   category: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'one', id] as const,
+  whatChanged: (workspaceId: string | null) => ['categories', workspaceId, 'what-changed'] as const,
   categorySummary: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'summary', id] as const,
   // The Tags page list with usage counts; the tag pickers read it too.
