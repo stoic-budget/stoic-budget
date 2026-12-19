@@ -70,7 +70,8 @@ export class OwedToMeService {
     const cost = Number(expense.debit ?? 0);
     const asked = Math.min(Math.round(amount * 100) / 100, cost);
     // A free expense has nothing to be owed for.
-    if (asked <= 0) throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
+    if (asked <= 0)
+      throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
     await this.owed.upsert(
       {
         workspaceId,
