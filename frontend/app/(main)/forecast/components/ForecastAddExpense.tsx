@@ -3,10 +3,11 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+
 import { CreatePayableDrawer } from '@/app/(main)/statements/components/payables/CreatePayableDrawer';
 import { usePayableActions } from '@/app/(main)/statements/components/payables/hooks/usePayableActions';
 import { usePayablesLabels } from '@/app/(main)/statements/components/payables/hooks/usePayablesLabels';
+import { Plus } from '@/app/components/icons';
 import { Button } from '@/app/components/ui/button';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
