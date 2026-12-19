@@ -403,6 +403,7 @@ export class LedgerAccountsService {
     bankName: string,
     accountNumber: string | null,
     currency: string,
+    walletType?: WalletType,
   ): Promise<string> {
     const key = statementCashKey(bankName, accountNumber, currency);
     return this.upsertCashAccount(
@@ -411,6 +412,7 @@ export class LedgerAccountsService {
       `CASH_${key.slice('statement:'.length, 'statement:'.length + 8).toUpperCase()}`,
       statementCashName(bankName, accountNumber, currency),
       currency,
+      walletParentCode(walletType),
     );
   }
 
@@ -472,7 +474,7 @@ export class LedgerAccountsService {
       select: { id: true, accountType: true },
     });
     if (existing) {
-      await settleAccountKind(this.accountRepository, existing, cashHeader, parentCode);
+      await settleAccountKind(this.accountRepository, existing, match, cashHeader, parentCode);
       return existing.id;
     }
 
@@ -488,9 +490,7 @@ export class LedgerAccountsService {
 
     const created = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
-      select: {
-        id: true,
-      },
+      select: { id: true },
     });
     if (!created) {
       // Only reachable if another account already holds the derived code.

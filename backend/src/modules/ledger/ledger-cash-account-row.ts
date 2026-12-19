@@ -47,11 +47,14 @@ export function cashAccountRow(
 export async function settleAccountKind(
   accounts: Repository<LedgerAccount>,
   existing: Pick<LedgerAccount, 'id' | 'accountType'>,
+  match: CashAccountMatch,
   parentId: string | undefined,
   parentCode: string,
 ): Promise<void> {
   const wanted = kindUnder(parentCode);
-  if (!parentId || existing.accountType === wanted.accountType) {
+  // A bank account's statements may not know the wallet (no type): they never pull a debt back to Cash.
+  const unknown = 'statementAccountKey' in match && wanted.accountType === LedgerAccountType.ASSET;
+  if (!parentId || unknown || existing.accountType === wanted.accountType) {
     return;
   }
   await accounts.update(existing.id, { parentId, ...wanted });
