@@ -4,6 +4,7 @@ import { detectAppFormat } from './app-formats';
 import type { ParsedAppFile } from './app-model';
 import { parseActual } from './parsers/actual.parser';
 import { fireflyAccountTypes, parseFirefly } from './parsers/firefly.parser';
+import { parseMonarch } from './parsers/monarch.parser';
 import { parseYnabPlan, parseYnabRegister } from './parsers/ynab.parser';
 
 export interface AppUpload {
@@ -32,6 +33,8 @@ export function parseAppFile(
     case 'actual':
     case 'actual-basic':
       return { ...base, ...parseActual(fileName, format, table.rows) };
+    case 'monarch':
+      return { ...base, ...parseMonarch(fileName, format, table.rows) };
     case 'firefly':
       for (const [name, type] of fireflyAccountTypes(format, table.rows)) {
         accountTypes.set(name, type);
