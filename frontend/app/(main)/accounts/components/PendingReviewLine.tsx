@@ -38,7 +38,9 @@ export function PendingReviewLine({
       {showLink && (
         <>
           {' · '}
-          <NextLink href="/review">{tCheck.openReview}</NextLink>
+          <NextLink href="/review" style={{ color: 'inherit', textDecoration: 'underline' }}>
+            {tCheck.openReview}
+          </NextLink>
         </>
       )}
     </span>
