@@ -3,8 +3,8 @@ import { readExportTable } from './app-file-text';
 import { detectAppFormat } from './app-formats';
 import type { ParsedAppFile } from './app-model';
 import { parseActual } from './parsers/actual.parser';
-import { parseMonarch } from './parsers/monarch.parser';
 import { fireflyAccountTypes, parseFirefly } from './parsers/firefly.parser';
+import { parseMonarch } from './parsers/monarch.parser';
 import { parseYnabPlan, parseYnabRegister } from './parsers/ynab.parser';
 
 export interface AppUpload {
