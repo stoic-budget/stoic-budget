@@ -37,7 +37,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
-import { roundEditedAmounts } from './helpers/edited-amounts';
+import { assignEdit, roundEditedAmounts } from './helpers/edited-amounts';
 import { emitPosted } from './helpers/emit-posted';
 import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
@@ -227,7 +227,7 @@ export class TransactionsService {
       updateDto.amount = nativeAmount;
     }
 
-    Object.assign(transaction, updateDto);
+    assignEdit(this.transactionRepository.metadata, transaction, updateDto);
     await roundEditedAmounts(this.transactionRepository.manager, transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
