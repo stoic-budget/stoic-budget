@@ -101,6 +101,15 @@ describe('DetailsDrawer', () => {
     expect(header).not.toHaveTextContent(address);
   });
 
+  it('keeps the counterparty in the header when the payee has no usable name', () => {
+    const counterparty = 'ACME Store';
+    renderDrawer(
+      transaction({ counterpartyName: counterparty, payee: { id: 'payee-1', name: '  ' } }),
+    );
+
+    expect(document.querySelector('.seneca-tx-summary__merchant')).toHaveTextContent(counterparty);
+  });
+
   it('says which transaction it is before any action', () => {
     renderDrawer(transaction());
 
