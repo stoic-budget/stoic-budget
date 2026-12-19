@@ -82,7 +82,7 @@ describe('Audit log of report schedules and invoice deletes (e2e)', () => {
     }
   });
 
-  it('names the invoice a delete removed, so an undo has something to put back', async () => {
+  it('names the invoice a delete removed, and does not offer an undo it cannot do', async () => {
     const clientId = (
       await send('post', '/clients', {
         name: 'ACME Store',
@@ -104,7 +104,9 @@ describe('Audit log of report schedules and invoice deletes (e2e)', () => {
     const [event] = await eventually("action = 'delete' AND entity_type = 'invoice' AND entity_id = $2", [
       invoiceId,
     ]);
+    expect(event.is_undoable).toBe(false);
     expect(event.diff.before).toMatchObject({ id: invoiceId, clientId, currency: 'USD' });
+    expect(event.diff.before).not.toHaveProperty('shareToken');
     expect(event.diff.before).not.toHaveProperty('lineItems');
   });
 });

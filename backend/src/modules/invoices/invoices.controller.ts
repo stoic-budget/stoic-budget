@@ -38,7 +38,7 @@ import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreditNotesService } from './credit-notes.service';
 import { InvoiceAgeingService } from './invoice-ageing.service';
-import { invoiceColumns } from './invoice-audit-snapshot';
+import { invoiceSummary } from './invoice-audit-snapshot';
 import { InvoiceDeliveryService } from './invoice-delivery.service';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
@@ -281,15 +281,15 @@ export class InvoicesController {
 
   @Delete(':id')
   @WorkspaceAuth(Permission.INVOICE_DELETE)
-  @Audit({ entityType: EntityType.INVOICE, includeDiff: true, isUndoable: true })
+  @Audit({ entityType: EntityType.INVOICE, includeDiff: true, isUndoable: false })
   @SchemaResponse(MessageResult)
   async remove(
     @SchemaParams(InvoiceParams) { id }: InvoiceParams,
     @WorkspaceId() workspaceId: string,
     @Req() request: AuthenticatedRequest,
   ) {
-    // The trail says which invoice went, and an undo has something to put back.
-    request.auditBefore = invoiceColumns(await this.invoicesService.findOne(id, workspaceId));
+    // The trail says which invoice went.
+    request.auditBefore = invoiceSummary(await this.invoicesService.findOne(id, workspaceId));
     await this.invoicesService.remove(id, workspaceId);
     return deletedResponse('Invoice');
   }
