@@ -637,4 +637,22 @@ describe('crypto wallet sync (real Postgres)', () => {
     expect(result.imported).toBe(0);
     expect((await rows()).length).toBe(before);
   });
+
+  it('keeps a payment the person counts as spending counted through the next sync', async () => {
+    const payment = (await rows()).find(row => row.cryptoTxHash === SEND_HASH);
+    const card = await crypto.getSummary(workspaceId, 3650);
+    await txRepo.update(payment?.id as string, { countsAsFlow: true, budgetsSetByHand: true });
+
+    await sync.syncWallet(wallet);
+
+    expect(await txRepo.findOneByOrFail({ id: payment?.id })).toMatchObject({
+      countsAsFlow: true,
+      budgetsSetByHand: true,
+    });
+    // The crypto card shows the wallets' flows on its own: counting one changes nothing there.
+    expect(await crypto.getSummary(workspaceId, 3650)).toMatchObject({
+      income: card.income,
+      expense: card.expense,
+    });
+  });
 });

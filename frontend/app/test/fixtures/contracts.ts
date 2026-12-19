@@ -403,6 +403,7 @@ export function transactionItem(
     ownerMemberId: null,
     isPrivate: false,
     excludedFromBudgets: false,
+    countsAsFlow: false,
     isPending: false,
     privateCategoryId: null,
     transferPairId: null,

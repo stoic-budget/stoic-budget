@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TagListItem } from '@/app/lib/contracts';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { apiResponse } from '@/app/test/api-response';
+import { transactionItem } from '@/app/test/fixtures/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { BulkActionsBar } from './BulkActionsBar';
 
@@ -33,11 +34,12 @@ const trip = tag('9c1a7d0e-0000-4000-8000-000000000001', 'Summer Trip');
 const work = tag('9c1a7d0e-0000-4000-8000-000000000002', 'Work');
 const rowIds = ['row-one', 'row-two'];
 
-function renderBar() {
+function renderBar(cryptoIds?: string[]) {
   const onDone = vi.fn();
   renderWithQuery(
     <BulkActionsBar
       selected={new Set(rowIds)}
+      cryptoIds={cryptoIds}
       categories={[]}
       onSetCategory={vi.fn()}
       onSetExcluded={vi.fn()}
@@ -46,6 +48,17 @@ function renderBar() {
   );
   return { onDone };
 }
+
+/** A row as `POST /transactions/bulk-update` answers it. */
+const record = (id: string) => ({
+  ...transactionItem({ id, cryptoWalletId: 'wallet-1', countsAsFlow: true }),
+  payeeId: null,
+  payee: null,
+  categorySource: null,
+  splitGroupId: null,
+  splitIndex: null,
+  isDuplicate: false,
+});
 
 describe('BulkActionsBar', () => {
   beforeEach(() => {
@@ -172,5 +185,44 @@ describe('BulkActionsBar', () => {
     expect(within(menu).getByText('Add tags')).toBeInTheDocument();
     fireEvent.click(within(menu).getByText('Add a comment'));
     expect(await screen.findByRole('textbox', { name: 'Add a comment' })).toBeInTheDocument();
+  });
+  it('offers to count rows as income or spending only when crypto rows are ticked', () => {
+    renderBar();
+
+    expect(
+      screen.queryByRole('button', { name: 'Count in income and spending' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('counts the ticked crypto rows and says how many the server skipped', async () => {
+    api.post.mockResolvedValue(apiResponse([record('crypto-one')]));
+    const { onDone } = renderBar(['crypto-one', 'crypto-swap']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Count in income and spending' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.post).toHaveBeenCalledWith('/transactions/bulk-update', {
+      items: [
+        { id: 'crypto-one', updates: { countsAsFlow: true } },
+        { id: 'crypto-swap', updates: { countsAsFlow: true } },
+      ],
+    });
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('Now counted in income and spending: 1');
+    expect(toast).toHaveBeenCalledWith(
+      'Skipped 1: swaps, transfers and rows without a price',
+    );
+  });
+
+  it('stops counting the ticked crypto rows', async () => {
+    api.post.mockResolvedValue(apiResponse([record('crypto-one')]));
+    renderBar(['crypto-one']);
+
+    fireEvent.click(screen.getByRole('button', { name: "Don't count in income and spending" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('No longer counted in income and spending: 1'),
+    );
+    expect(toast).not.toHaveBeenCalled();
   });
 });

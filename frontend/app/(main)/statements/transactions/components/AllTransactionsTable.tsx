@@ -110,6 +110,9 @@ export function AllTransactionsTable({
     <div className="seneca-all-tx__table-wrap">
       <BulkActionsBar
         selected={selected}
+        cryptoIds={rows
+          .filter(row => row.cryptoWalletId && selected.has(row.id))
+          .map(row => row.id)}
         onSetExcluded={onSetExcluded}
         categories={choices}
         onSetCategory={onSetCategory}

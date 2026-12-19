@@ -54,6 +54,12 @@ export const UpdateTransactionBody = Schema.Struct({
    */
   excludedFromBudgets: Schema.optional(Schema.Boolean),
   /**
+   * Counts a crypto row as income or spending (a payment made in crypto), or
+   * stops counting it. Only an unpaired crypto row with an amount takes true;
+   * true also brings the row back into budgets. Not nullable, as above.
+   */
+  countsAsFlow: Schema.optional(Schema.Boolean),
+  /**
    * Marks this one row as mattering for the tax return, or not, whatever its
    * category says. Null hands the decision back to the category.
    */

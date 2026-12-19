@@ -6,8 +6,9 @@
  * (a cash payment, an approved receipt), never a duplicate, a row on a trashed or
  * failed statement, or a transfer between own accounts. Interest split off a loan
  * payment counts only while its payment does. A crypto row counts only
- * when it settles a bill or a receivable: a swap or a move between own wallets is
- * not money earned or spent. Seeding one set of rows and asking each service is
+ * when it settles a bill or a receivable, or when the person counts it and it is
+ * no transfer leg: a swap or a move between own wallets is not money earned or
+ * spent. Seeding one set of rows and asking each service is
  * the only way to see that they agree; the decisions are made in SQL.
  */
 import { randomUUID } from 'node:crypto';
@@ -116,7 +117,7 @@ const DAY = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15));
 
 /** What the seeded rows must add up to, wherever they are summed. */
 const INCOME = 1000 + 150 + 40;
-const EXPENSE = 200 + 60 + 7;
+const EXPENSE = 200 + 60 + 7 + 30;
 
 describe('one rule for income and spending (real Postgres)', () => {
   vi.setConfig({ testTimeout: 180_000 });
@@ -299,6 +300,8 @@ describe('one rule for income and spending (real Postgres)', () => {
     await income(150, { walletId }); // a cash payment: no statement
     await expense(60, { walletId });
     const settling = await income(40, { cryptoWalletId, cryptoAsset: 'USDT' });
+    // A dinner paid in crypto, which the person counts as spending.
+    await expense(30, { cryptoWalletId, cryptoAsset: 'USDT', countsAsFlow: true });
 
     // Not counted.
     const waiting = await expense(999, { statementId: bank, isVerified: false });
@@ -308,6 +311,13 @@ describe('one rule for income and spending (real Postgres)', () => {
     const moved = await expense(500, { statementId: bank, transferPairId: randomUUID() });
     await income(70, { cryptoWalletId, cryptoAsset: 'ETH' }); // a swap leg
     await expense(25, { cryptoWalletId, cryptoAsset: 'USDT' });
+    // Counted by hand, then linked as a move to the exchange: a move after all.
+    await expense(45, {
+      cryptoWalletId,
+      cryptoAsset: 'USDT',
+      countsAsFlow: true,
+      transferPairId: randomUUID(),
+    });
 
     linkedRows = {
       counted: subscribed.id,
