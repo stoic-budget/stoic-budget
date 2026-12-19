@@ -46,6 +46,7 @@ const row = (id: string, overrides: Partial<ReviewTransactionItem> = {}): Review
   ...overrides,
 });
 
+const keyRef = { current: null as (() => void) | null };
 const approve = vi.fn().mockResolvedValue(undefined);
 const items = [row('tx-1'), row('tx-2'), row('tx-3')];
 
@@ -65,6 +66,7 @@ const bar = (selected: string[], categoryId = 'cat-1', rows = items) => {
       categoryId={categoryId}
       setCategoryId={vi.fn()}
       categorySelectRef={{ current: null }}
+      approveKeyRef={keyRef}
     />
   );
 };
@@ -92,6 +94,26 @@ describe('ReviewBulkBar always file', () => {
         result: { categoryId: 'cat-1' },
       }),
     });
+  });
+
+  it('hands the a key the rule-saving approve only while the box is ticked', async () => {
+    render(bar(['tx-1']));
+    expect(keyRef.current).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(keyRef.current).not.toBeNull());
+    keyRef.current?.();
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+  });
+
+  it('does not carry a tick over to another payee', () => {
+    const { rerender } = render(bar(['tx-1']));
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('checkbox')).toBeChecked();
+
+    const other = [row('tx-9', { counterpartyName: 'Other Shop' })];
+    rerender(bar(['tx-9'], 'cat-1', other));
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
   it('saves no rule when the box is left unticked', async () => {

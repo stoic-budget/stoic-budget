@@ -31,9 +31,13 @@ const directionCondition = (value: 'income' | 'expense') => ({
 export function useAlwaysFile({ rows, categoryId, categoryName, failedText, approve }: Input) {
   const canEditRules = useWorkspacePermission('category.edit');
   const save = useSaveRule();
-  const [checked, setChecked] = useState(false);
+  // The payee and category the box was ticked for: a tick never carries over to another.
+  const [tickedFor, setTickedFor] = useState<string | null>(null);
   const target: AlwaysFileTarget | null =
     canEditRules && categoryId ? alwaysFileTarget(rows) : null;
+  const key = target ? `${target.counterparty.toLowerCase()}|${categoryId}` : null;
+  const checked = key !== null && tickedFor === key;
+  const setChecked = (value: boolean) => setTickedFor(value ? key : null);
 
   /** Saves the rule when ticked, then approves; a rule that fails stops the approval. */
   const approveWithRule = async () => {
@@ -56,14 +60,14 @@ export function useAlwaysFile({ rows, categoryId, categoryName, failedText, appr
         toast.error(getApiErrorMessage(error, failedText));
         return;
       }
-      setChecked(false);
+      setTickedFor(null);
     }
     await approve(categoryId, approvedIds);
   };
 
   return {
     target,
-    checked: checked && target !== null,
+    checked,
     setChecked,
     approveWithRule,
     saving: save.isPending,

@@ -213,6 +213,8 @@ export function ReviewInboxView({ state }: Props) {
     [approve, categoryId, selected, orderedItems, cursor],
   );
 
+  // Set by the bulk bar while "always file" is ticked: the `a` key saves the rule too.
+  const approveKeyRef = useRef<(() => void) | null>(null);
   useKeyboardShortcuts(
     {
       j: () => move(1),
@@ -221,9 +223,7 @@ export function ReviewInboxView({ state }: Props) {
         const current = orderedItems[cursor];
         if (current) toggle(current.id);
       },
-      a: () => {
-        if (kind === 'transaction') approveWithCategory();
-      },
+      a: () => void (kind === 'transaction' && (approveKeyRef.current ?? approveWithCategory)()),
       c: () => {
         categorySelectRef.current?.querySelector<HTMLElement>('button')?.focus();
       },
@@ -784,6 +784,7 @@ export function ReviewInboxView({ state }: Props) {
                 categoryId={categoryId}
                 setCategoryId={setCategoryId}
                 categorySelectRef={categorySelectRef}
+                approveKeyRef={approveKeyRef}
               />
             )}
           </Box>

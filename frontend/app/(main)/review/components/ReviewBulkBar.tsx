@@ -2,7 +2,7 @@
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import type { RefObject } from 'react';
+import { type MutableRefObject, type RefObject, useEffect } from 'react';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { useIntlayer } from '@/app/i18n';
@@ -22,6 +22,8 @@ interface Props {
   categoryId: string;
   setCategoryId: (id: string) => void;
   categorySelectRef: RefObject<HTMLDivElement | null>;
+  /** What the `a` key runs while the box is ticked, so the shortcut saves the rule too. */
+  approveKeyRef: MutableRefObject<(() => void) | null>;
 }
 
 /** The rows tab's bulk bar: pick a category, approve, optionally remember the payee. */
@@ -31,6 +33,7 @@ export function ReviewBulkBar({
   categoryId,
   setCategoryId,
   categorySelectRef,
+  approveKeyRef,
 }: Props): React.JSX.Element {
   const t = useIntlayer('reviewInbox');
   const tFile = useIntlayer('reviewAlwaysFile');
@@ -47,6 +50,12 @@ export function ReviewBulkBar({
     categoryName,
     failedText: tFile.ruleFailed.value,
     approve,
+  });
+  useEffect(() => {
+    approveKeyRef.current = always.checked ? () => void always.approveWithRule() : null;
+    return () => {
+      approveKeyRef.current = null;
+    };
   });
   const nothing = selected.size === 0 && cursor < 0;
 

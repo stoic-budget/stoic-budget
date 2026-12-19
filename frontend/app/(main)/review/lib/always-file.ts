@@ -38,7 +38,7 @@ export function alwaysFileTarget(rows: ReviewTransactionItem[]): AlwaysFileTarge
     return null;
   }
   const name = counterparty.toLowerCase();
-  if (PAYMENT_PROCESSORS.some(processor => name.includes(processor))) {
+  if (PAYMENT_PROCESSORS.some(processor => new RegExp(`\\b${processor}\\b`).test(name))) {
     return null;
   }
   const direction =

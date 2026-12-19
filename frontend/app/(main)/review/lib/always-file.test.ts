@@ -38,6 +38,7 @@ describe('alwaysFileTarget', () => {
 
   it('offers nothing for a payment processor, a different shop every time', () => {
     expect(alwaysFileTarget([row({ counterpartyName: 'PAYPAL *ACMEBOOKS' })])).toBeNull();
+    expect(alwaysFileTarget([row({ counterpartyName: 'Squarespace' })])).not.toBeNull();
   });
 
   it('offers nothing without rows or a payee', () => {
