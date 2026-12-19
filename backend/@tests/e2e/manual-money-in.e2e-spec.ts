@@ -89,6 +89,14 @@ describe('Manual money in (e2e)', () => {
     expect(Number(row.credit)).toBe(30);
   });
 
+  it('treats the same refund entered twice as a duplicate, and not as the expense', async () => {
+    const shop = await category('Shop', 'expense');
+    await enter(shop, 77, 'in').expect(201);
+    await enter(shop, 77, 'in').expect(409);
+    await enter(shop, 77).expect(201);
+    await enter(shop, 77).expect(409);
+  });
+
   it('still refuses an income category for money out, and keeps money out as it was', async () => {
     const gifts = await category('Gifts out', 'income');
     await enter(gifts, 30).expect(400);

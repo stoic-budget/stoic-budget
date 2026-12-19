@@ -282,6 +282,7 @@ export class ManualExpenseService {
       diff: { before: null, after: savedStatement },
       meta: {
         source: 'manual-expense',
+        direction: moneyIn ? 'in' : 'out',
         amount: amountValue,
         currency,
         merchant,

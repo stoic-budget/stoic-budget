@@ -55,4 +55,20 @@ describe('CreateExpenseDrawer money in', () => {
     rerender(<CreateExpenseDrawer {...props} open />);
     expect(screen.getByRole('tab', { name: 'Money out' }).getAttribute('aria-selected')).toBe('true');
   });
+
+  it('clears the chosen category when the direction changes, so a spending one is not carried over', async () => {
+    const categories = [{ id: 'food', name: 'Food' }];
+    render(<CreateExpenseDrawer {...props} categories={categories} />);
+    fireEvent.change(document.getElementById('expense-manual-amount') as HTMLInputElement, {
+      target: { value: '20' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByText('Select category…'));
+    fireEvent.click(await screen.findByText('Food'));
+    expect(await screen.findByText('Food')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Money in' }));
+
+    await waitFor(() => expect(screen.queryByText('Food')).toBeNull());
+  });
 });
