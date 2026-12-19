@@ -110,7 +110,13 @@ describe('Home workspace categories (e2e)', () => {
     const categories = await as(request(server()).get('/categories'), id).expect(200);
     const advertising = categories.body.find((c: { name: string }) => c.name === 'Advertising');
     await as(request(server()).post('/budgets'), id)
-      .send({ categoryId: advertising.id, limitAmount: 100, periodType: 'monthly' })
+      .send({
+        name: 'Ads',
+        categoryId: advertising.id,
+        limitAmount: 100,
+        periodType: 'monthly',
+        currency: 'USD',
+      })
       .expect(201);
     await as(request(server()).patch(`/workspaces/${id}`), id).send({ profile: 'home' }).expect(200);
     expect((await untilOff(id, 'Payroll')).Payroll).toBe(false);
