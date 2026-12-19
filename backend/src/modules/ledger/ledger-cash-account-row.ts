@@ -12,7 +12,7 @@ type CashAccountMatch =
   | { cryptoWalletId: string };
 
 /** The row of a cash account: owed under Liabilities (a card, a loan), held anywhere else. */
-const kindUnder = (parentCode: string) =>
+const kindUnder = (parentCode: string | null) =>
   parentCode === LEDGER_ACCOUNT_CODES.LIABILITIES
     ? { accountType: LedgerAccountType.LIABILITY, normalBalance: NormalBalance.CREDIT }
     : { accountType: LedgerAccountType.ASSET, normalBalance: NormalBalance.DEBIT };
@@ -24,7 +24,7 @@ export function cashAccountRow(
   name: string,
   currency: string | null,
   match: CashAccountMatch,
-  parentCode: string,
+  parentCode: string | null,
 ) {
   return {
     workspaceId,
@@ -48,10 +48,14 @@ export async function settleAccountKind(
   accounts: Repository<LedgerAccount>,
   existing: Pick<LedgerAccount, 'id' | 'accountType'>,
   parentId: string | undefined,
-  parentCode: string,
+  parentCode: string | null,
 ): Promise<void> {
+  // No parent code: a statement that does not know its wallet leaves the account where it is.
+  if (!(parentId && parentCode)) {
+    return;
+  }
   const wanted = kindUnder(parentCode);
-  if (!parentId || existing.accountType === wanted.accountType) {
+  if (existing.accountType === wanted.accountType) {
     return;
   }
   await accounts.update(existing.id, { parentId, ...wanted });

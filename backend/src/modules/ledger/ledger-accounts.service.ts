@@ -373,9 +373,7 @@ export class LedgerAccountsService {
       if (category.ledgerAccountId) {
         const account = await this.accountRepository.findOne({
           where: { id: category.ledgerAccountId, workspaceId, isPostable: true },
-          select: {
-            id: true,
-          },
+          select: { id: true },
         });
         return account?.id ?? null;
       }
@@ -403,6 +401,7 @@ export class LedgerAccountsService {
     bankName: string,
     accountNumber: string | null,
     currency: string,
+    walletType?: WalletType,
   ): Promise<string> {
     const key = statementCashKey(bankName, accountNumber, currency);
     return this.upsertCashAccount(
@@ -411,6 +410,7 @@ export class LedgerAccountsService {
       `CASH_${key.slice('statement:'.length, 'statement:'.length + 8).toUpperCase()}`,
       statementCashName(bankName, accountNumber, currency),
       currency,
+      walletType ? walletParentCode(walletType) : null,
     );
   }
 
@@ -464,9 +464,11 @@ export class LedgerAccountsService {
     code: string,
     name: string,
     currency: string | null,
-    parentCode: string = LEDGER_ACCOUNT_CODES.CASH,
+    parentCode: string | null = LEDGER_ACCOUNT_CODES.CASH,
   ): Promise<string> {
-    const cashHeader = (await this.systemAccountIds(workspaceId))[parentCode];
+    const cashHeader = (await this.systemAccountIds(workspaceId))[
+      parentCode ?? LEDGER_ACCOUNT_CODES.CASH
+    ];
     const existing = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
       select: { id: true, accountType: true },
@@ -488,9 +490,7 @@ export class LedgerAccountsService {
 
     const created = await this.accountRepository.findOne({
       where: { workspaceId, ...match },
-      select: {
-        id: true,
-      },
+      select: { id: true },
     });
     if (!created) {
       // Only reachable if another account already holds the derived code.
