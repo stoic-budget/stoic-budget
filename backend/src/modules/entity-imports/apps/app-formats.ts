@@ -5,7 +5,7 @@ import type { AppFileKind, AppName } from './app-model';
  * the app's documentation or source code (see the parsers). A file is
  * recognised only when every listed column is present; extra columns are fine.
  */
-export type AppFormat = 'ynab-register' | 'ynab-plan' | 'actual' | 'actual-basic' | 'firefly';
+export type AppFormat = 'ynab-register' | 'ynab-plan' | 'actual' | 'actual-basic' | 'firefly' | 'monarch';
 
 const SIGNATURES: Array<{ format: AppFormat; app: AppName; kind: AppFileKind; columns: string[] }> =
   [
@@ -41,6 +41,12 @@ const SIGNATURES: Array<{ format: AppFormat; app: AppName; kind: AppFileKind; co
       app: 'actual',
       kind: 'register',
       columns: ['account', 'date', 'payee', 'notes', 'category', 'amount', 'reconciled'],
+    },
+    {
+      format: 'monarch',
+      app: 'monarch',
+      kind: 'register',
+      columns: ['date', 'merchant', 'category', 'account', 'original statement', 'notes', 'amount'],
     },
     {
       format: 'firefly',

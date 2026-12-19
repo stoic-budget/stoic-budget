@@ -249,3 +249,45 @@ describe('Firefly III export', () => {
     expect(parsed.problems).toEqual([{ fileName: 'ff.csv', row: 2, reason: 'type' }]);
   });
 });
+
+describe('Monarch Money export', () => {
+  const file = fixture('monarch-export.csv');
+
+  it('is recognised by its header and read as one register of every account', () => {
+    const parsed = parseAppFile(file, new Map<string, WalletType>());
+    expect(parsed).toMatchObject({ app: 'monarch', kind: 'register' });
+    expect(parsed.txns).toHaveLength(7);
+  });
+
+  it('keeps merchant, notes, the bank text and the category, and drops "Uncategorized"', () => {
+    const { txns } = parseAppFile(file, new Map<string, WalletType>());
+    expect(txns[1]).toMatchObject({
+      account: 'Everyday Checking (...1111)',
+      payee: 'ACME Store',
+      memo: 'Wireless buds · ACME STORE #12',
+      category: 'Shopping',
+      amount: -61.2,
+    });
+    expect(txns[0].memo).toBe('March pay · EMPLOYER ONE PAYROLL');
+    expect(txns.find(txn => txn.payee === 'Mystery Shop')?.category).toBeNull();
+  });
+
+  it('pairs the two legs of a transfer by day and size, and leaves a lone leg ordinary', () => {
+    const { txns } = parseAppFile(file, new Map<string, WalletType>());
+    const legs = txns.filter(txn => txn.date === '2026-03-05');
+    expect(legs.map(leg => [leg.account, leg.transferTo])).toEqual([
+      ['Everyday Checking (...1111)', 'Savings (...3333)'],
+      ['Savings (...3333)', 'Everyday Checking (...1111)'],
+    ]);
+    const lone = txns.find(txn => txn.date === '2026-03-07');
+    expect(lone).toMatchObject({ transferTo: null, category: null });
+  });
+
+  it('names the rows it could not read instead of dropping them silently', () => {
+    const { problems } = parseAppFile(file, new Map<string, WalletType>());
+    expect(problems).toEqual([
+      { fileName: 'monarch-export.csv', row: 9, reason: 'amount' },
+      { fileName: 'monarch-export.csv', row: 10, reason: 'date' },
+    ]);
+  });
+});

@@ -554,6 +554,30 @@ describe('Import from another app (e2e)', () => {
     });
   });
 
+  describe('Monarch Money', () => {
+    it('books the paired transfer once, keeps a lone one ordinary, and skips a re-read file', async () => {
+      const res = await send(owner, [file('monarch-export.csv')], { categorize: 'false' }).expect(201);
+      expect(res.body.accounts.map((item: { name: string }) => item.name).sort()).toEqual([
+        'Everyday Checking (...1111)',
+        'Rewards Card (...2222)',
+        'Savings (...3333)',
+      ]);
+      expect(res.body.transactions).toMatchObject({ created: 7, transfers: 1 });
+      const legs = await q<{ amount: string; type: string }>(
+        `SELECT amount, transaction_type AS type FROM transactions
+          WHERE workspace_id = $1 AND transfer_pair_id IS NOT NULL ORDER BY transaction_type::text`,
+        [owner.workspaceId],
+      );
+      expect(legs.map(row => [Number(row.amount), row.type])).toEqual([
+        [300, 'expense'],
+        [300, 'income'],
+      ]);
+      const again = await send(owner, [file('monarch-export.csv')], { dryRun: 'true' }).expect(201);
+      expect(again.body.transactions).toMatchObject({ created: 0, skipped: 7 });
+      await undo(owner, res.body.batchId).expect(200);
+    });
+  });
+
   describe('workspaces and rights', () => {
     it("never matches or books into another workspace's accounts", async () => {
       const otherWallet = await request(server())

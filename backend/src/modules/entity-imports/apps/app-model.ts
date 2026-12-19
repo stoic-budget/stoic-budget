@@ -1,7 +1,7 @@
 import type { WalletType } from '../../../entities/wallet.entity';
 
 /** Apps whose export format was confirmed against their documentation or source. */
-export type AppName = 'ynab' | 'actual' | 'firefly';
+export type AppName = 'ynab' | 'actual' | 'firefly' | 'monarch';
 
 /** `register`: transactions; `plan`: amounts assigned per month and category. */
 export type AppFileKind = 'register' | 'plan';

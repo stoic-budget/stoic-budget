@@ -82,7 +82,7 @@ export const AppImportResult = Schema.Struct({
     Schema.Struct({
       fileName: Schema.String,
       /** Null: not an export this importer reads. */
-      app: Schema.NullOr(Schema.Literals(['ynab', 'actual', 'firefly'])),
+      app: Schema.NullOr(Schema.Literals(['ynab', 'actual', 'firefly', 'monarch'])),
       kind: Schema.NullOr(Schema.Literals(['register', 'plan'])),
       rows: Schema.Number,
     }),
