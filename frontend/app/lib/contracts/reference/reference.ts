@@ -125,6 +125,8 @@ export const WalletItem = Schema.Struct({
   transactionCount: Schema.Number,
   /** Rows of the account still waiting in Review: not in the balance until approved. */
   pendingReviewCount: Schema.Number,
+  /** What those rows add up to in the account's currency (income minus spending); null when a row has no rate. */
+  pendingReviewAmount: Schema.NullOr(Schema.Number),
   /** Date of the latest counted row, or null when there is none yet. */
   lastActivityAt: Schema.NullOr(DateOnly),
   reconciliation: Schema.NullOr(WalletReconciliation),
