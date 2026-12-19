@@ -115,7 +115,11 @@ export function nearestAppFormat(headers: string[]): NearestFormat | null {
   for (const signature of SIGNATURES) {
     const missing = signature.columns.filter(name => !columns.has(name));
     const present = signature.columns.length - missing.length;
-    if (missing.length <= 2 && present * 2 > signature.columns.length && missing.length < bestMissing) {
+    if (
+      missing.length <= 2 &&
+      present * 2 > signature.columns.length &&
+      missing.length < bestMissing
+    ) {
       best = { app: signature.app, kind: signature.kind, missing };
       bestMissing = missing.length;
     }
