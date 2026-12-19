@@ -6,9 +6,16 @@ import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import type { OwedItem } from '@/app/lib/contracts';
 import { formatMoney } from '@/app/lib/format-money';
 import { writeOffOwed } from '@/app/lib/owed-to-me-api';
 import { queryKeys } from '@/app/lib/query-keys';
+
+/** What is open, and of how much when part of it came back. */
+const owedOf = (item: OwedItem, locale: string) =>
+  item.open === item.amount
+    ? formatMoney(item.open, item.currency, locale)
+    : `${formatMoney(item.open, item.currency, locale)} / ${formatMoney(item.amount, item.currency, locale)}`;
 
 /** Who still owes you for expenses paid on their behalf, oldest first, per person. */
 export function OwedToMeView(): React.JSX.Element {
@@ -44,7 +51,7 @@ export function OwedToMeView(): React.JSX.Element {
             {group.items.map(item => (
               <div key={item.transactionId} className="seneca-owed-page__item">
                 <span>
-                  {`${item.date} · ${item.payee} · ${formatMoney(item.open, item.currency, locale)} / ${formatMoney(item.amount, item.currency, locale)}`}
+                  {`${item.date} · ${item.payee} · ${owedOf(item, locale)}`}
                 </span>
                 {item.canWriteOff && (
                   <Button

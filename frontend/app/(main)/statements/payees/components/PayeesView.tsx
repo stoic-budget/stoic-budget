@@ -109,7 +109,7 @@ export function PayeesView(): React.JSX.Element {
           slotProps={{ htmlInput: { 'aria-label': t.searchPlaceholder.value } }}
           sx={{ minWidth: 220 }}
         />
-        <Link href="/statements/owed" className="seneca-all-tx__text-link">
+        <Link href="/statements/payees/owed" className="seneca-all-tx__text-link">
           {owed.title}
         </Link>
       </div>
