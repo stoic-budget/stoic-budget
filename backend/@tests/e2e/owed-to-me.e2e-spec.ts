@@ -136,12 +136,18 @@ describe('Owed to me (e2e)', () => {
     expect((await listed(owner)).people[0].items.map((item: { transactionId: string }) => item.transactionId)).toContain(lunch);
   });
 
-  it('refuses an income row and an empty name', async () => {
+  it('refuses an income row, a blank name and an amount under a cent', async () => {
     const income = await bookRepayment(10, daysAgo(8));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${income}`))
       .send({ person: 'Guest One', amount: 10 })
       .expect(400);
     const expense = await bookExpense('10', 'ACME Kiosk', daysAgo(7));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
+      .send({ person: '   ', amount: 10 })
+      .expect(400);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
+      .send({ person: 'Guest One', amount: 0.004 })
+      .expect(400);
     await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
       .send({ person: '', amount: 10 })
       .expect(400);

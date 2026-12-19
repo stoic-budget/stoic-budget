@@ -43,7 +43,7 @@ export function OwedToMeSection({
       { onSuccess: () => setEditing(false) },
     );
   };
-  const valid = person.trim().length > 0 && Number(amount) > 0;
+  const valid = person.trim().length > 0 && Number(amount) >= 0.01;
 
   // A paired row is a transfer or a refunded expense: nobody owes for it.
   if (!enabled || transaction.transactionType !== 'expense' || transaction.transferPairId) {
