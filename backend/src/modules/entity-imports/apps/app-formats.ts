@@ -71,8 +71,14 @@ export interface DetectedFormat {
   columns: Map<string, number>;
 }
 
-/** The export a header row belongs to, or null when it matches none of them. */
-export function detectAppFormat(headers: string[]): DetectedFormat | null {
+/**
+ * Names an older export gave a column that a newer one calls something else
+ * (YNAB renamed "Budgeted" to "Assigned"); read as the current name, the
+ * amount is the same.
+ */
+const COLUMN_ALIASES: Record<string, string> = { budgeted: 'assigned' };
+
+function headerColumns(headers: string[]): Map<string, number> {
   const columns = new Map<string, number>();
   headers.forEach((header, index) => {
     const key = header.trim().toLowerCase();
@@ -80,6 +86,46 @@ export function detectAppFormat(headers: string[]): DetectedFormat | null {
       columns.set(key, index);
     }
   });
+  for (const [old, current] of Object.entries(COLUMN_ALIASES)) {
+    const index = columns.get(old);
+    if (index !== undefined && !columns.has(current)) {
+      columns.set(current, index);
+    }
+  }
+  return columns;
+}
+
+/** The export a file looks like when it is not quite one: which, and the columns it lacks. */
+export interface NearestFormat {
+  app: AppName;
+  kind: AppFileKind;
+  /** Column names as the export spells them. */
+  missing: string[];
+}
+
+/**
+ * The listed format a header row comes closest to, when it holds all but a
+ * few of its columns (at most two missing, and more than half present);
+ * null for a file that resembles none of them.
+ */
+export function nearestAppFormat(headers: string[]): NearestFormat | null {
+  const columns = headerColumns(headers);
+  let best: NearestFormat | null = null;
+  let bestMissing = Number.POSITIVE_INFINITY;
+  for (const signature of SIGNATURES) {
+    const missing = signature.columns.filter(name => !columns.has(name));
+    const present = signature.columns.length - missing.length;
+    if (missing.length <= 2 && present * 2 > signature.columns.length && missing.length < bestMissing) {
+      best = { app: signature.app, kind: signature.kind, missing };
+      bestMissing = missing.length;
+    }
+  }
+  return best;
+}
+
+/** The export a header row belongs to, or null when it matches none of them. */
+export function detectAppFormat(headers: string[]): DetectedFormat | null {
+  const columns = headerColumns(headers);
   const match = SIGNATURES.find(signature => signature.columns.every(name => columns.has(name)));
   return match ? { format: match.format, app: match.app, kind: match.kind, columns } : null;
 }

@@ -1,4 +1,5 @@
 import type { WalletType } from '../../../entities/wallet.entity';
+import type { NearestFormat } from './app-formats';
 
 /** Apps whose export format was confirmed against their documentation or source. */
 export type AppName = 'ynab' | 'actual' | 'firefly';
@@ -57,6 +58,8 @@ export interface ParsedAppFile {
   fileName: string;
   app: AppName | null;
   kind: AppFileKind | null;
+  /** For a file no format matched: the one it came closest to. */
+  nearest?: NearestFormat | null;
   txns: AppTxn[];
   budgets: AppBudgetRow[];
   problems: AppProblem[];
