@@ -748,6 +748,56 @@ describe('ledger sync (real Postgres)', () => {
       expect(placed).toEqual({ parent: 'LIABILITIES', type: 'liability' });
     });
 
+    it('lets a statement without a wallet leave the statement account of a card where it is (#1376)', async () => {
+      const wallets = dataSource.getRepository(Wallet);
+      const walletId = (
+        await wallets.save(
+          wallets.create({
+            userId,
+            workspaceId,
+            name: 'ACME Card',
+            type: 'credit_card',
+            currency: 'EUR',
+            initialBalance: 0,
+          }),
+        )
+      ).id;
+      const statements = dataSource.getRepository(Statement);
+      const statementOf = (name: string, owner: string | null) =>
+        statements.save(
+          statements.create({
+            userId,
+            workspaceId,
+            walletId: owner,
+            fileSize: 1,
+            bankName: BankName.OTHER,
+            status: StatementStatus.COMPLETED,
+            currency: 'EUR',
+            fileName: name,
+            filePath: `/tmp/${name}`,
+            fileType: FileType.PDF,
+            fileHash: randomUUID(),
+            accountNumber: 'DE00 5555 1212',
+            statementDateFrom: new Date('2026-06-01T00:00:00'),
+            statementDateTo: new Date('2026-06-30T00:00:00'),
+          }),
+        );
+      const withWallet = await statementOf('card-june.pdf', walletId);
+      const withoutWallet = await statementOf('card-july.pdf', null);
+      await insertTransaction({ amount: 25, debit: 25, walletId, statementId: withWallet.id });
+      await sync.syncWorkspace(workspaceId);
+      await insertTransaction({ amount: 5, debit: 5, walletId: null, statementId: withoutWallet.id });
+      await sync.syncWorkspace(workspaceId);
+
+      const placed = await query<{ type: string }>(
+        `SELECT a."account_type" AS type FROM "ledger_accounts" a
+          WHERE a."workspace_id" = $1 AND a."statement_account_key" IS NOT NULL
+            AND a."name" LIKE '%1212%'`,
+        [workspaceId],
+      );
+      expect(placed).toEqual([{ type: 'liability' }]);
+    });
+
     it('moves a wallet account between Cash and Liabilities when the wallet changes type (#1376)', async () => {
       const wallets = dataSource.getRepository(Wallet);
       const walletId = (
