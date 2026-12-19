@@ -1,7 +1,7 @@
 'use client';
 
-import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDropdown';
 import { useWorkspaceMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
+import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDropdown';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
 import type { TransactionFilters } from '../transaction-filters';
