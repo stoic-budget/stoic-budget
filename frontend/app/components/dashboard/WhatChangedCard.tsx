@@ -21,7 +21,8 @@ export function WhatChangedCard(): React.JSX.Element | null {
   const { locale } = useLocale();
   const answer = useWhatChanged();
   const data = answer.data;
-  if (!data) {
+  // No spending category at all: no month to name, and nothing to say.
+  if (!data?.month) {
     return null;
   }
   const money = (amount: number) => formatMoney(amount, data.currency, locale);

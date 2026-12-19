@@ -25,6 +25,14 @@ describe('WhatChangedCard', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('draws nothing for a workspace without a spending category', () => {
+    useWhatChanged.mockReturnValue({
+      data: { currency: '', month: '', from: null, enough: false, up: [], down: [] },
+    });
+    const { container } = renderWithQuery(<WhatChangedCard />);
+    expect(container.textContent).toBe('');
+  });
+
   it('lists the categories above, then those below, each with its usual month', () => {
     useWhatChanged.mockReturnValue({
       data: { currency: 'EUR', month: '2026-11', from: '2026-08', enough: true, up: [takeaways], down: [gym] },
