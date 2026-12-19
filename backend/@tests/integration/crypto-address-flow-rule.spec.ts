@@ -20,6 +20,7 @@ import { CryptoNamedTransfersListener } from '../../src/modules/crypto/crypto-na
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 import { PayeeEditsService } from '../../src/modules/payees/payee-edits.service';
+import { followPayeeFlags, setPayeeRows } from '../../src/modules/payees/payee-flow-rule';
 import { PayeeFlowRuleService } from '../../src/modules/payees/payee-flow-rule.service';
 import { PayeesService } from '../../src/modules/payees/payees.service';
 import { TransactionPayeeSubscriber } from '../../src/modules/payees/transaction-payee.subscriber';
@@ -186,9 +187,12 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
       transfer(REAL),
       transfer(REAL),
       transfer(REAL),
+      transfer(REAL),
+      transfer(REAL),
       transfer(LOOK_ALIKE),
     ]);
-    const [plain, byHandOff, byHandOn, swapLeg, unpriced, privateRow] = await rowsTo(workspaceId, REAL);
+    const [plain, byHandOff, byHandOn, swapLeg, unpriced, privateRow, leftOut, duplicate] =
+      await rowsTo(workspaceId, REAL);
     const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
     const named = await names.name(workspaceId, 'user-1', null, plain.id, 'Coffee Shop');
     // A person unticked one and ticked another by hand; the rest are not theirs to decide.
@@ -197,6 +201,9 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     await txRepo.update(swapLeg.id, { transferPairId: swapLeg.id });
     await txRepo.update(unpriced.id, { amount: null, debit: null });
     await txRepo.update(privateRow.id, { isPrivate: true });
+    // A rule left it out of budgets, or it is a suspected duplicate: it counts nowhere.
+    await txRepo.update(leftOut.id, { excludedFromBudgets: true });
+    await txRepo.update(duplicate.id, { isDuplicate: true });
 
     expect(await rule.get(workspaceId, named.payeeId)).toEqual({
       countsAsFlow: false,
@@ -204,13 +211,16 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
       willChange: 1,
     });
     expect(await rule.set(workspaceId, 'user-1', named.payeeId, true)).toEqual({ updated: 1 });
-    expect(await flags([plain.id, byHandOff.id, byHandOn.id, swapLeg.id, unpriced.id, privateRow.id, lookAlike.id])).toEqual({
+    const all = [plain, byHandOff, byHandOn, swapLeg, unpriced, privateRow, leftOut, duplicate];
+    expect(await flags([...all.map(row => row.id), lookAlike.id])).toEqual({
       [plain.id]: true,
       [byHandOff.id]: false,
       [byHandOn.id]: true,
       [swapLeg.id]: false,
       [unpriced.id]: false,
       [privateRow.id]: false,
+      [leftOut.id]: false,
+      [duplicate.id]: false,
       [lookAlike.id]: false,
     });
     expect(await rule.get(workspaceId, named.payeeId)).toMatchObject({ countsAsFlow: true, willChange: 1 });
@@ -314,5 +324,93 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     );
     await payees.merge(workspaceId, 'user-1', target.payeeId, { sourceIds: [shop.payeeId] });
     expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
+  });
+
+  it('unticks a row made private after the rule ticked it, when the rule goes off', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL)]);
+    const [row] = await rowsTo(workspaceId, REAL);
+    const named = await names.name(workspaceId, 'user-1', null, row.id, 'Coffee Shop');
+    await rule.set(workspaceId, 'user-1', named.payeeId, true);
+    await txRepo.update(row.id, { isPrivate: true });
+
+    expect(await rule.get(workspaceId, named.payeeId)).toMatchObject({ willChange: 1 });
+    expect(await rule.set(workspaceId, 'user-1', named.payeeId, false)).toEqual({ updated: 1 });
+    expect((await txRepo.findOneByOrFail({ id: row.id })).countsAsFlow).toBe(false);
+  });
+
+  it('never ticks a look-alike named as a payee of its own', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(LOOK_ALIKE)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+    await names.name(workspaceId, 'user-1', null, lookAlike.id, 'Unknown sender');
+    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+
+    await sync(wallet, [transfer(LOOK_ALIKE)]);
+    const fresh = await newRowsAfter(workspaceId, new Set([real.id, lookAlike.id]));
+    await listen(workspaceId, fresh.map(row => row.id));
+
+    expect(await flags([real.id, lookAlike.id, ...fresh.map(row => row.id)])).toEqual({
+      [real.id]: true,
+      [lookAlike.id]: false,
+      ...Object.fromEntries(fresh.map(row => [row.id, false])),
+    });
+  });
+
+  it('follows a row a person moves to another payee, off the rule or onto it', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(OTHER)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [other] = await rowsTo(workspaceId, OTHER);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+    const payees = new PayeesService(
+      dataSource.getRepository(Payee),
+      {} as never,
+      txRepo,
+      dataSource,
+      { categoryForPayee: async () => null } as never,
+      audit,
+      tax,
+      {} as never,
+    );
+
+    await payees.setTransactionPayee(workspaceId, 'user-1', real.id, { name: 'Member One' });
+    expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
+
+    await payees.setTransactionPayee(workspaceId, 'user-1', other.id, { payeeId: shop.payeeId });
+    expect((await txRepo.findOneByOrFail({ id: other.id })).countsAsFlow).toBe(true);
+  });
+
+  it('lets a sync that files rows while the rule is being turned off wait for it, and not tick', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL)]);
+    const [past] = await rowsTo(workspaceId, REAL);
+    const named = await names.name(workspaceId, 'user-1', null, past.id, 'Coffee Shop');
+    await rule.set(workspaceId, 'user-1', named.payeeId, true);
+    await sync(wallet, [transfer(REAL)]);
+    const [fresh] = await newRowsAfter(workspaceId, new Set([past.id]));
+
+    // What `set(false)` does, held open; the listener runs on another connection meanwhile.
+    const switching = dataSource.createQueryRunner();
+    await switching.connect();
+    await switching.startTransaction();
+    try {
+      await switching.manager.query('SELECT id FROM payees WHERE id = $1 FOR UPDATE', [named.payeeId]);
+      await switching.manager.query('UPDATE payees SET counts_as_flow = false WHERE id = $1', [
+        named.payeeId,
+      ]);
+      await setPayeeRows(switching.manager, workspaceId, named.payeeId, false);
+      const following = followPayeeFlags(dataSource.manager, workspaceId, [fresh.id]);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await switching.commitTransaction();
+      await following;
+    } finally {
+      await switching.release();
+    }
+
+    expect(await flags([past.id, fresh.id])).toEqual({ [past.id]: false, [fresh.id]: false });
   });
 });
