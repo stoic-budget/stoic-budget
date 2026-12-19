@@ -6,6 +6,8 @@ export const DOCUMENTS_ERRORS = {
   CATEGORY_SYSTEM_READ_ONLY: 'Cannot modify system category',
   CATEGORY_OWN_PARENT: 'A category cannot be its own parent',
   CATEGORY_SYSTEM_UNDELETABLE: 'Cannot delete system category',
+  CATEGORY_MERGE_INVALID:
+    'These categories cannot be merged: pick another category of the same type, and choose what to do with budgets for the same period',
   // ── payees ──────────────────────────────────────────────────────────────
   PAYEE_NOT_FOUND: 'Payee not found',
   PAYEE_NAME_REQUIRED: 'A payee needs a name',

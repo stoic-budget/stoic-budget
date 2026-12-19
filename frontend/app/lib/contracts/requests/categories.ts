@@ -40,3 +40,19 @@ export const CategoriesQuery = Schema.Struct({
   type: Schema.optional(Schema.Literals(['income', 'expense'])),
 });
 export type CategoriesQuery = Wire<typeof CategoriesQuery>;
+
+/** `GET /categories/:id/merge-preview`: the category that would be kept. */
+export const CategoryMergePreviewQuery = Schema.Struct({
+  intoId: Schema.String.check(Schema.isUUID()),
+});
+export type CategoryMergePreviewQuery = Wire<typeof CategoryMergePreviewQuery>;
+
+/**
+ * `POST /categories/:id/merge`: the category to keep, and what to do when both
+ * have a budget for the same period: keep the survivor's limit, or add the two.
+ */
+export const MergeCategoryBody = Schema.Struct({
+  intoId: Schema.String.check(Schema.isUUID()),
+  budgets: optionalNullable(Schema.Literals(['keep', 'add'])),
+});
+export type MergeCategoryBody = Wire<typeof MergeCategoryBody>;
