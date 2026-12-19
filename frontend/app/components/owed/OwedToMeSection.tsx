@@ -27,7 +27,8 @@ export function OwedToMeSection({
   const currency = transaction.currency ?? '';
   const { locale } = useLocale();
   // A paired row is a transfer or a refunded expense: nobody owes for it.
-  const eligible = enabled && transaction.transactionType === 'expense' && !transaction.transferPairId;
+  const eligible =
+    enabled && transaction.transactionType === 'expense' && !transaction.transferPairId;
   const { owed, save, remove, writeOff } = useRowOwed(transactionId, t.failed.value, eligible);
   const [editing, setEditing] = useState(false);
   const [person, setPerson] = useState('');
