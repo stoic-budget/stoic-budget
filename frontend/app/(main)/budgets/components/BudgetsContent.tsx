@@ -21,6 +21,7 @@ import type { BudgetFormData, BudgetItem } from '../hooks/useBudgetsPage';
 import { useStoicBalance } from '../hooks/useStoicBalance';
 import { BudgetCard } from './BudgetCard';
 import { BudgetFormDrawer } from './BudgetFormDrawer';
+import { BudgetIncomeLine } from './BudgetIncomeLine';
 import { BudgetPlanStreak } from './BudgetPlanStreak';
 import { StoicBalance } from './StoicBalance';
 
@@ -210,6 +211,8 @@ export function BudgetsContent({
           <StoicBalance />
         </>
       )}
+
+      {listReady && isCurrentPeriod && <BudgetIncomeLine budgets={budgets} />}
 
       {listReady && (
         // Удаление и сохранение перезагружают список в фоне, не гася карточки.
