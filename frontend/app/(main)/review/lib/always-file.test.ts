@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alwaysFileTarget, otherOpenRows } from './always-file';
+import { alwaysFileTarget } from './always-file';
 import type { ReviewTransactionItem } from './review-inbox-model';
 
 const PAYEE = 'ACME Store';
@@ -43,17 +43,5 @@ describe('alwaysFileTarget', () => {
   it('offers nothing without rows or a payee', () => {
     expect(alwaysFileTarget([])).toBeNull();
     expect(alwaysFileTarget([row({ counterpartyName: '  ' })])).toBeNull();
-  });
-});
-
-describe('otherOpenRows', () => {
-  it('lists the payee’s other rows, not the ones just approved or another payee’s', () => {
-    const items = [
-      row({ id: 'tx-1' }),
-      row({ id: 'tx-2', counterpartyName: PAYEE.toLowerCase() }),
-      row({ id: 'tx-3', counterpartyName: 'Other Shop' }),
-    ];
-
-    expect(otherOpenRows(items, PAYEE, new Set(['tx-1']))).toEqual(['tx-2']);
   });
 });

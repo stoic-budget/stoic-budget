@@ -5,21 +5,12 @@ import toast from 'react-hot-toast';
 import { useSaveRule } from '@/app/components/rules/useRules';
 import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { type AlwaysFileTarget, alwaysFileTarget, otherOpenRows } from '../lib/always-file';
-import type { ReviewInboxItem, ReviewTransactionItem } from '../lib/review-inbox-model';
-
-interface Filed {
-  counterparty: string;
-  categoryId: string;
-  categoryName: string;
-  /** The rows just approved: they may still be on screen until the queue reloads. */
-  approved: ReadonlySet<string>;
-}
+import { type AlwaysFileTarget, alwaysFileTarget } from '../lib/always-file';
+import type { ReviewTransactionItem } from '../lib/review-inbox-model';
 
 interface Input {
   /** The rows the bar would approve. */
   rows: ReviewTransactionItem[];
-  items: ReviewInboxItem[];
   categoryId: string;
   categoryName: string;
   failedText: string;
@@ -34,21 +25,13 @@ const directionCondition = (value: 'income' | 'expense') => ({
 
 /**
  * The bulk bar's "always file this payee under this category": the checkbox
- * (offered for one payee and one category), the rule it saves on approving, and
- * the offer to file the payee's other open rows the same way.
+ * (offered for one payee and one category) and the rule it saves on approving. The
+ * payee's other open rows are offered by the page's own "file them too" prompt.
  */
-export function useAlwaysFile({
-  rows,
-  items,
-  categoryId,
-  categoryName,
-  failedText,
-  approve,
-}: Input) {
+export function useAlwaysFile({ rows, categoryId, categoryName, failedText, approve }: Input) {
   const canEditRules = useWorkspacePermission('category.edit');
   const save = useSaveRule();
   const [checked, setChecked] = useState(false);
-  const [filed, setFiled] = useState<Filed | null>(null);
   const target: AlwaysFileTarget | null =
     canEditRules && categoryId ? alwaysFileTarget(rows) : null;
 
@@ -73,22 +56,9 @@ export function useAlwaysFile({
         toast.error(getApiErrorMessage(error, failedText));
         return;
       }
-      setFiled({
-        counterparty: target.counterparty,
-        categoryId,
-        categoryName,
-        approved: new Set(approvedIds),
-      });
       setChecked(false);
     }
     await approve(categoryId, approvedIds);
-  };
-
-  const others = filed ? otherOpenRows(items, filed.counterparty, filed.approved) : [];
-  const fileOthers = async () => {
-    if (!filed) return;
-    await approve(filed.categoryId, others);
-    setFiled(null);
   };
 
   return {
@@ -96,8 +66,6 @@ export function useAlwaysFile({
     checked: checked && target !== null,
     setChecked,
     approveWithRule,
-    offer: filed && others.length > 0 ? { ...filed, count: others.length } : null,
-    fileOthers,
     saving: save.isPending,
   };
 }

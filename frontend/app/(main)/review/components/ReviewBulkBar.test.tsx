@@ -23,7 +23,7 @@ vi.mock('@/app/components/categories/CategoryPickerField', () => ({
 // Every dictionary entry renders as its own key plus the values it is filled with.
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () =>
-    new Proxy({}, { get: (_, key: string) => ({ value: `${key} {{payee}} {{category}} {{count}}` }) }),
+    new Proxy({}, { get: (_, key: string) => ({ value: `${key} {{payee}} {{category}}` }) }),
 }));
 
 const row = (id: string, overrides: Partial<ReviewTransactionItem> = {}): ReviewTransactionItem => ({
@@ -76,8 +76,8 @@ describe('ReviewBulkBar always file', () => {
     mocks.canEdit.value = true;
   });
 
-  it('saves a payee → category rule when ticked, approves, then offers the payee’s other rows', async () => {
-    const { rerender } = render(bar(['tx-1']));
+  it('saves a payee → category rule when ticked, then approves', async () => {
+    render(bar(['tx-1']));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /approveWithCategory/ }));
 
@@ -92,10 +92,6 @@ describe('ReviewBulkBar always file', () => {
         result: { categoryId: 'cat-1' },
       }),
     });
-
-    rerender(bar([], 'cat-1', [row('tx-2'), row('tx-3')]));
-    fireEvent.click(await screen.findByRole('button', { name: /fileOthers/ }));
-    await waitFor(() => expect(approve).toHaveBeenLastCalledWith('cat-1', ['tx-2', 'tx-3']));
   });
 
   it('saves no rule when the box is left unticked', async () => {

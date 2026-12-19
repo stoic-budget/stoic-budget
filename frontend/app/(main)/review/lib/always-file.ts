@@ -1,4 +1,4 @@
-import type { ReviewInboxItem, ReviewTransactionItem } from './review-inbox-model';
+import type { ReviewTransactionItem } from './review-inbox-model';
 
 /** Payees that are a different shop every time: "always file PAYPAL" would be wrong. */
 const PAYMENT_PROCESSORS = [
@@ -46,20 +46,4 @@ export function alwaysFileTarget(rows: ReviewTransactionItem[]): AlwaysFileTarge
       ? first.transactionType
       : undefined;
   return { counterparty, ...(direction ? { direction } : {}) };
-}
-
-/** The other rows still waiting in Review from the same payee, never a confirmed one. */
-export function otherOpenRows(
-  items: ReviewInboxItem[],
-  counterparty: string,
-  except: ReadonlySet<string>,
-): string[] {
-  return items
-    .filter(
-      item =>
-        item.kind === 'transaction' &&
-        !except.has(item.id) &&
-        same(item.counterpartyName, counterparty),
-    )
-    .map(item => item.id);
 }

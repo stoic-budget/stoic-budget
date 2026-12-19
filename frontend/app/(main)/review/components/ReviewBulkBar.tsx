@@ -34,7 +34,7 @@ export function ReviewBulkBar({
 }: Props): React.JSX.Element {
   const t = useIntlayer('reviewInbox');
   const tFile = useIntlayer('reviewAlwaysFile');
-  const { items, categories, selected, cursor, busy, approve } = state;
+  const { categories, selected, cursor, busy, approve } = state;
   const targets = targetIds(selected, orderedItems, cursor);
   const rows = orderedItems.filter(
     (item): item is ReviewTransactionItem =>
@@ -43,7 +43,6 @@ export function ReviewBulkBar({
   const categoryName = categories.find(category => category.id === categoryId)?.name ?? '';
   const always = useAlwaysFile({
     rows,
-    items,
     categoryId,
     categoryName,
     failedText: tFile.ruleFailed.value,
@@ -91,14 +90,6 @@ export function ReviewBulkBar({
             category: categoryName,
           })}
         />
-      )}
-      {always.offer && (
-        <Button variant="text" disabled={busy} onClick={() => void always.fileOthers()}>
-          {fill(tFile.fileOthers.value, {
-            payee: always.offer.counterparty,
-            count: always.offer.count,
-          })}
-        </Button>
       )}
     </Box>
   );
