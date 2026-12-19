@@ -25,9 +25,7 @@ export function WhatChangedCard(): React.JSX.Element | null {
     return null;
   }
   const money = (amount: number) => formatMoney(amount, data.currency, locale);
-  const range = data.from
-    ? monthRange({ amount: 0, from: data.from, to: data.month }, locale)
-    : '';
+  const range = data.from ? monthRange({ amount: 0, from: data.from, to: data.month }, locale) : '';
   const month = monthRange({ amount: 0, from: data.month, to: data.month }, locale);
   const rows = (items: typeof data.up, tone: 'negative' | 'positive') =>
     items.map(item => (

@@ -55,12 +55,10 @@ export class WhatChangedService {
     let month = '';
     for (let start = 0; start < top.length; start += AT_ONCE) {
       const batch = await Promise.all(
-        top
-          .slice(start, start + AT_ONCE)
-          .map(async category => ({
-            category,
-            summary: await this.summaries.summary(workspaceId, category.id, viewerMemberId),
-          })),
+        top.slice(start, start + AT_ONCE).map(async category => ({
+          category,
+          summary: await this.summaries.summary(workspaceId, category.id, viewerMemberId),
+        })),
       );
       for (const { category, summary } of batch) {
         currency = summary.currency;
