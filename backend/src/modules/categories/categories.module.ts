@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Statement, Transaction, User, WorkspaceMember } from '../../entities';
+import { Statement, Transaction, User, Workspace, WorkspaceMember } from '../../entities';
 import { Category } from '../../entities/category.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
@@ -8,16 +8,17 @@ import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module
 import { CategoriesController } from './categories.controller';
 import { CategoriesService } from './categories.service';
 import { CategorySummaryService } from './category-summary.service';
+import { HomeWorkspaceCategories } from './home-workspace-categories.listener';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Category, User, WorkspaceMember, Transaction, Statement]),
+    TypeOrmModule.forFeature([Category, User, WorkspaceMember, Transaction, Statement, Workspace]),
     AuditModule,
     ExchangeRatesModule,
     WorkspaceCurrencyModule,
   ],
   controllers: [CategoriesController],
-  providers: [CategoriesService, CategorySummaryService],
+  providers: [CategoriesService, CategorySummaryService, HomeWorkspaceCategories],
   exports: [CategoriesService],
 })
 export class CategoriesModule {}

@@ -25,7 +25,7 @@ import { AuditService } from '../audit/audit.service';
 import type { CategoryChangedEvent } from '../notifications/events/notification-events';
 import { categoryChangesOf } from './category-changes';
 import { type CategoryUsage, mergeCategoryUsage } from './category-usage';
-import { DEFAULT_SYSTEM_CATEGORIES } from './system-categories';
+import { seedSystemCategories } from './system-category-seed';
 
 @Injectable()
 export class CategoriesService {
@@ -375,28 +375,11 @@ export class CategoriesService {
     } satisfies CategoryChangedEvent);
   }
 
-  async createSystemCategories(workspaceId: string, userId?: string): Promise<void> {
-    for (const { key, name, type } of DEFAULT_SYSTEM_CATEGORIES) {
-      const existing =
-        (await this.categoryRepository.findOne({ where: { workspaceId, systemKey: key } })) ??
-        (await this.categoryRepository.findOne({ where: { workspaceId, name, type } }));
-
-      if (existing && !existing.systemKey) {
-        // The user's own "Groceries" takes the role instead of a second one.
-        await this.categoryRepository.update({ id: existing.id, workspaceId }, { systemKey: key });
-      } else if (!existing) {
-        const category = this.categoryRepository.create({
-          workspaceId,
-          userId,
-          name,
-          type,
-          systemKey: key,
-          isSystem: true,
-          source: CategorySource.SYSTEM,
-          isEnabled: true,
-        });
-        await this.categoryRepository.save(category);
-      }
-    }
+  async createSystemCategories(
+    workspaceId: string,
+    userId?: string,
+    profile?: string | null,
+  ): Promise<void> {
+    await seedSystemCategories(this.categoryRepository, workspaceId, userId, profile === 'home');
   }
 }

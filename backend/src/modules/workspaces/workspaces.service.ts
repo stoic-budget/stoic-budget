@@ -1064,7 +1064,7 @@ export class WorkspacesService {
     });
 
     await this.userRepository.update(userId, { lastWorkspaceId: savedWorkspace.id });
-    await this.categoriesService.createSystemCategories(savedWorkspace.id, userId);
+    await this.categoriesService.createSystemCategories(savedWorkspace.id, userId, dto.profile);
     await this.taxRatesService.createDefaultTaxRates(savedWorkspace.id);
     await this.balanceService.seedDefaultAccounts(savedWorkspace.id);
 
