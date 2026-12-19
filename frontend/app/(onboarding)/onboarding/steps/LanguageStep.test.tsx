@@ -3,9 +3,21 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LanguageStep } from './LanguageStep';
 
+vi.mock('../hooks/useJoinByInvitation', () => ({
+  useJoinByInvitation: () => ({ join: vi.fn(), joining: false, error: '' }),
+}));
+
 vi.mock('@/app/i18n', () => ({
   useIntlayer: (key: string) =>
-    key === 'onboardingPage'
+    key === 'onboardingInvite'
+      ? {
+          toggle: { value: 'Were you invited?' },
+          label: { value: 'Invitation link' },
+          join: { value: 'Join' },
+          invalid: { value: 'Not a link' },
+          failed: { value: 'Failed' },
+        }
+      : key === 'onboardingPage'
       ? {
           language: {
             title: 'Language and timezone',
