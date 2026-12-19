@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { IntlayerProviderContent } from 'react-intlayer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@/app/contexts/AuthContext';
@@ -92,11 +92,11 @@ describe('WelcomeWindow', () => {
     expect(screen.queryByText(/tour|minute/i)).toBeNull();
   });
 
-  it('names the apps people come from and opens their import in place of the window', () => {
+  it('names the apps people come from and opens their import in place of the window', async () => {
     const onClose = renderWindow();
     click(/Moving from YNAB, Actual Budget or Firefly III\?.*Bring your history/);
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
     click('app import dialog');
     expect(onClose).toHaveBeenCalledTimes(1);
