@@ -20,6 +20,7 @@ vi.mock('../hooks/useForecast', async importOriginal => ({
 }));
 vi.mock('./ForecastChart', () => ({ ForecastChart: () => <div data-testid="forecast-chart" /> }));
 vi.mock('./PaycheckPlanner', () => ({ PaycheckPlanner: () => <div data-testid="paycheck-planner" /> }));
+vi.mock('./ForecastAddExpense', () => ({ ForecastAddExpense: () => null }));
 
 const data: ForecastData = {
   currency: 'USD',
