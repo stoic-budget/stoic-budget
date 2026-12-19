@@ -10,7 +10,7 @@ import { queryKeys } from '@/app/lib/query-keys';
 
 const urlOf = (payeeId: string) => `/payees/${payeeId}/counts-as-flow`;
 
-/** Whether every transfer to this address counts, and how many rows turning it over would change. */
+/** Whether every transfer with this address counts, and how many rows turning it over would change. */
 export function usePayeeFlowRule(payeeId: string | null) {
   const workspaceId = useWorkspaceId();
   return useQuery({

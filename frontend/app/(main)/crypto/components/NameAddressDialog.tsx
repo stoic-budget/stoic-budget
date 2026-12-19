@@ -7,7 +7,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import type { CryptoTransaction } from '../hooks/useCrypto';
-import { useNameCryptoAddress } from '../hooks/useCryptoRowActions';
+import { startsCountingOf, useNameCryptoAddress } from '../hooks/useCryptoRowActions';
 
 export type NameAddressLabels = {
   name: string;
@@ -15,13 +15,21 @@ export type NameAddressLabels = {
   field: string;
   hint: string;
   failed: string;
+  /** "This address will start counting …: {count} transfers. Count them?" */
+  startsCounting: string;
+  joinAndCount: string;
+  joinWithoutCounting: string;
   save: string;
   cancel: string;
 };
 
 const LABEL_ON_TOP = { inputLabel: { shrink: true } } as const;
 
-/** Gives the counterparty address of one transfer a name, or a new one. */
+/**
+ * Gives the counterparty address of one transfer a name, or a new one. A name
+ * that is a payee whose rule counts its transfers asks first how many of the
+ * address's transfers would start counting, and whether to count them.
+ */
 export function NameAddressDialog({
   transaction,
   onClose,
@@ -32,16 +40,23 @@ export function NameAddressDialog({
   labels: NameAddressLabels;
 }): React.JSX.Element {
   const [name, setName] = useState(transaction.addressName ?? '');
+  /** How many transfers would start counting, once the backend asked. */
+  const [asking, setAsking] = useState<number | null>(null);
   const naming = useNameCryptoAddress();
   const trimmed = name.trim();
 
-  const submit = async () => {
+  const submit = async (countTransfers?: boolean) => {
     if (!trimmed) return;
     try {
-      await naming.mutateAsync({ transactionId: transaction.id, name: trimmed });
+      await naming.mutateAsync({ transactionId: transaction.id, name: trimmed, countTransfers });
       onClose();
-    } catch {
-      toast.error(labels.failed);
+    } catch (error) {
+      const count = startsCountingOf(error);
+      if (count === null) {
+        toast.error(labels.failed);
+      } else {
+        setAsking(count);
+      }
     }
   };
 
@@ -55,8 +70,13 @@ export function NameAddressDialog({
         <ModalFooter
           onCancel={onClose}
           cancelText={labels.cancel}
-          onConfirm={() => void submit()}
-          confirmText={labels.save}
+          onConfirm={() => void submit(asking === null ? undefined : true)}
+          confirmText={asking === null ? labels.save : labels.joinAndCount}
+          secondary={
+            asking === null
+              ? undefined
+              : { text: labels.joinWithoutCounting, onClick: () => void submit(false) }
+          }
           isConfirmLoading={naming.isPending}
           isConfirmDisabled={!trimmed || naming.isPending}
         />
@@ -74,15 +94,23 @@ export function NameAddressDialog({
         size="small"
         label={labels.field}
         value={name}
-        onChange={event => setName(event.target.value)}
+        onChange={event => {
+          setName(event.target.value);
+          setAsking(null);
+        }}
         onKeyDown={event => {
-          if (event.key === 'Enter') void submit();
+          if (event.key === 'Enter' && asking === null) void submit();
         }}
         slotProps={{ ...LABEL_ON_TOP, htmlInput: { maxLength: 200 } }}
       />
       <Typography variant="body2" sx={{ fontSize: 13, color: 'var(--text-muted)', mt: 1.5 }}>
         {labels.hint}
       </Typography>
+      {asking !== null && (
+        <Typography role="status" variant="body2" sx={{ fontSize: 14, mt: 2 }}>
+          {labels.startsCounting.replace('{count}', String(asking))}
+        </Typography>
+      )}
     </ModalShell>
   );
 }

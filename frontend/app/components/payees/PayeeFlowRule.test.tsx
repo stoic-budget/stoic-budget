@@ -29,7 +29,7 @@ describe('PayeeFlowRuleSwitch', () => {
     api.get.mockResolvedValue(rule());
     renderWithQuery(<PayeeFlowRuleSwitch payeeId={PAYEE} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Count every transfer to this address' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Count all transfers with this address' }));
     expect(screen.getByText('Past transfers that change: 3')).toBeTruthy();
     expect(api.put).not.toHaveBeenCalled();
 
@@ -43,18 +43,18 @@ describe('PayeeFlowRuleSwitch', () => {
     api.get.mockResolvedValue(rule());
     renderWithQuery(<PayeeFlowRuleSwitch payeeId={PAYEE} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Count every transfer to this address' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Count all transfers with this address' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(api.put).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Count every transfer to this address' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Count all transfers with this address' })).toBeTruthy();
   });
 
   it('stops counting them when the rule is on', async () => {
     api.get.mockResolvedValue(rule({ countsAsFlow: true, willChange: 2 }));
     renderWithQuery(<PayeeFlowRuleSwitch payeeId={PAYEE} />);
 
-    expect(await screen.findByText('Every transfer to this address counts as income or spending.')).toBeTruthy();
+    expect(await screen.findByText('Every transfer with this address counts as income or spending.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop counting them' }));
     expect(screen.getByText('Past transfers that change: 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop counting them' }));
