@@ -2,8 +2,8 @@
 
 import Box from '@mui/material/Box';
 import { useState } from 'react';
-import { Select } from '@/app/components/ui/select';
 import { FORM_CONTROL_SX } from '@/app/components/ui/input';
+import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
 import type { MonthStartSetting } from '@/app/lib/contracts';
 import { FieldLabel, OnboardingTextField } from './OnboardingField';

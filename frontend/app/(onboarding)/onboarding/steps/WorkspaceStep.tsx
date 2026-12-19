@@ -7,8 +7,8 @@ import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDra
 import { ChoiceCards } from '@/app/components/ui/choice-cards';
 import { useCurrencyPickerState } from '@/app/hooks/useCurrencyPickerState';
 import { useIntlayer } from '@/app/i18n';
-import { makeTx } from '@/app/lib/intlayer-resolve';
 import type { MonthStartSetting } from '@/app/lib/contracts';
+import { makeTx } from '@/app/lib/intlayer-resolve';
 import { LocaleField } from '../components/LocaleField';
 import { MonthStartField } from '../components/MonthStartField';
 import { FieldLabel, OnboardingTextField } from '../components/OnboardingField';
