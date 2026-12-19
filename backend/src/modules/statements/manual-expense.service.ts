@@ -75,6 +75,7 @@ export class ManualExpenseService {
     await ensureCanEditStatements(this.workspaceMemberRepository, user.id, workspaceId);
 
     const {
+      moneyIn,
       amountValue,
       merchant,
       currency,
@@ -139,12 +140,13 @@ export class ManualExpenseService {
 
     // Resolved from the user's own choice where they made one, otherwise from
     // the workspace rules and default as they stood on the expense's date.
+    const kind = moneyIn ? TransactionType.INCOME : TransactionType.EXPENSE;
     const taxAssignment = await this.taxAssignmentService.resolve({
       workspaceId,
       transactionDate,
       ...assignmentAmount(amountValue, currency),
       categoryId: category.id,
-      transactionType: TransactionType.EXPENSE,
+      transactionType: kind,
       explicitTaxRateId: taxRateId || null,
       ...partyOf({ counterpartyName: merchant, paymentPurpose: description }),
     });
@@ -171,11 +173,11 @@ export class ManualExpenseService {
         const existingDuplicate = await manager.getRepository(Transaction).findOne({
           where: {
             workspaceId,
-            transactionType: TransactionType.EXPENSE,
+            transactionType: kind,
             transactionDate,
             currency,
             counterpartyName: merchant,
-            debit: amountValue,
+            ...(moneyIn ? { credit: amountValue } : { debit: amountValue }),
           },
         });
 
@@ -199,8 +201,8 @@ export class ManualExpenseService {
         statementDateFrom: transactionDate,
         statementDateTo: transactionDate,
         totalTransactions: 1,
-        totalDebit: amountValue,
-        totalCredit: 0,
+        totalDebit: moneyIn ? 0 : amountValue,
+        totalCredit: moneyIn ? amountValue : 0,
         currency,
         categoryId: category.id,
         walletId: accountId,
@@ -237,11 +239,11 @@ export class ManualExpenseService {
         transactionDate,
         counterpartyName: merchant,
         paymentPurpose: description || merchant,
-        debit: amountValue,
-        credit: null,
+        debit: moneyIn ? null : amountValue,
+        credit: moneyIn ? amountValue : null,
         amount: amountValue,
         currency,
-        transactionType: TransactionType.EXPENSE,
+        transactionType: kind,
         categoryId: category.id,
         // The person filling the form picked it, so the payee learns from it.
         categorySource: TransactionCategorySource.MANUAL,

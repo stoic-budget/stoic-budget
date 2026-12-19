@@ -66,7 +66,9 @@ export async function readManualExpenseInput(
     throw new BadRequestException(appError('EXPENSE_CATEGORY_DISABLED'));
   }
 
-  if (category.type !== CategoryType.EXPENSE) {
+  // Money in may name an income category too: a spending one makes it a refund.
+  const moneyIn = payload.direction === 'in';
+  if (category.type !== CategoryType.EXPENSE && !(moneyIn && category.type === CategoryType.INCOME)) {
     throw new BadRequestException(appError('EXPENSE_CATEGORY_NOT_EXPENSE'));
   }
 
@@ -98,6 +100,7 @@ export async function readManualExpenseInput(
   const transactionDate = new Date(formatDay(parsedDate));
 
   return {
+    moneyIn,
     amountValue,
     merchant,
     currency,
