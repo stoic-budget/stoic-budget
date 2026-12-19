@@ -24,13 +24,13 @@ export function useOwedList() {
 }
 
 /** One expense's debt, and what can be done to it. */
-export function useRowOwed(transactionId: string, failedText: string) {
+export function useRowOwed(transactionId: string, failedText: string, enabled: boolean) {
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [...queryKeys.owedToMe(workspaceId), 'row', transactionId] as const,
     queryFn: ({ signal }) => fetchOwedForRow(transactionId, signal),
-    enabled: Boolean(workspaceId),
+    enabled: enabled && Boolean(workspaceId),
   });
   const settled = {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.owedToMe(workspaceId) }),

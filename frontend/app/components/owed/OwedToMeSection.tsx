@@ -26,7 +26,9 @@ export function OwedToMeSection({
   const cost = transaction.debit;
   const currency = transaction.currency ?? '';
   const { locale } = useLocale();
-  const { owed, save, remove, writeOff } = useRowOwed(transactionId, t.failed.value);
+  // A paired row is a transfer or a refunded expense: nobody owes for it.
+  const eligible = enabled && transaction.transactionType === 'expense' && !transaction.transferPairId;
+  const { owed, save, remove, writeOff } = useRowOwed(transactionId, t.failed.value, eligible);
   const [editing, setEditing] = useState(false);
   const [person, setPerson] = useState('');
   const [amount, setAmount] = useState('');
@@ -45,10 +47,7 @@ export function OwedToMeSection({
   };
   const valid = person.trim().length > 0 && Number(amount) >= 0.01;
 
-  // A paired row is a transfer or a refunded expense: nobody owes for it.
-  if (!enabled || transaction.transactionType !== 'expense' || transaction.transferPairId) {
-    return null;
-  }
+  if (!eligible) return null;
 
   if (editing) {
     return (
