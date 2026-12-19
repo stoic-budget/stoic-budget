@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { AppImportDialog } from '@/app/components/import-wizard/app-import/AppImportDialog';
 import { ModalShell } from '@/app/components/ui/modal-shell';
 import { Spinner } from '@/app/components/ui/spinner';
+import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
 import { useWorkspaceActions } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer } from '@/app/i18n';
@@ -185,16 +186,18 @@ export default function WelcomeWindow({ open, onClose }: WelcomeWindowProps): Re
           >
             {t.demo}
           </Button>
-          <Button
-            variant="text"
-            onClick={() => setImporting(true)}
-            disabled={demo.busy}
-            sx={fromAppSx}
-          >
-            <span>
-              {fromApp.offer} <span className="bring">{t.bring}</span>
-            </span>
-          </Button>
+          <ReadOnlyHint>
+            <Button
+              variant="text"
+              onClick={() => setImporting(true)}
+              disabled={demo.busy}
+              sx={fromAppSx}
+            >
+              <span>
+                {fromApp.offer} <span className="bring">{t.bring}</span>
+              </span>
+            </Button>
+          </ReadOnlyHint>
           <Button variant="text" onClick={close} disabled={demo.busy} sx={skipSx}>
             {t.skip}
           </Button>

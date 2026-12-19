@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   switchWorkspace: vi.fn(),
   calls: [] as string[],
   user: null as User | null,
+  demo: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
@@ -26,9 +27,11 @@ vi.mock('@/app/components/import-wizard/app-import/AppImportDialog', () => ({
     </button>
   ),
 }));
+vi.mock('@/app/hooks/useDemoStatus', () => ({ useIsDemo: () => mocks.demo }));
 vi.mock('@/app/lib/api', () => ({ default: { post: mocks.post } }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspaceActions: () => ({ switchWorkspace: mocks.switchWorkspace }),
+  useReadOnlyWorkspace: () => ({ isReadOnly: false }),
 }));
 
 const person = (name: string): User => ({ id: 'user-1', email: 'mia@example.com', name, role: 'user' });
@@ -62,6 +65,7 @@ describe('greetingName', () => {
 describe('WelcomeWindow', () => {
   beforeEach(() => {
     mocks.user = person('Mia Hoffmann');
+    mocks.demo = false;
     mocks.calls = [];
     mocks.push.mockReset().mockImplementation((route: string) => mocks.calls.push(`push ${route}`));
     mocks.post.mockReset().mockImplementation(async (url: string, body: unknown) => {
@@ -100,6 +104,13 @@ describe('WelcomeWindow', () => {
     expect(onClose).not.toHaveBeenCalled();
     click('app import dialog');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer the import on a demo server, where nothing can be written', () => {
+    mocks.demo = true;
+    renderWindow();
+    const line = screen.getByRole('button', { name: /Bring your history/ });
+    expect(line.hasAttribute('disabled')).toBe(true);
   });
 
   it('closes and opens the upload for the first statement', () => {
