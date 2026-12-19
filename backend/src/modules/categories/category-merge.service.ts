@@ -25,7 +25,6 @@ const PLAIN_REFERENCES = [
   'subscriptions',
   'payees',
   'custom_tables',
-  'tax_rules',
   'journal_lines',
   'invoice_line_items',
   'credit_note_line_items',
@@ -71,12 +70,17 @@ export class CategoryMergeService {
   async preview(workspaceId: string, id: string, intoId: string): Promise<CategoryMergePreview> {
     const { source, target } = await this.pair(workspaceId, id, intoId);
     const manager = this.categories.manager;
-    const counts = await this.count(manager, workspaceId, source.id);
+    const counts = await this.count(manager, workspaceId, source.id, target.id);
     const conflicts = await this.conflicts(manager, workspaceId, source.id, target.id);
     return { ...counts, conflicts: conflicts.map(c => c.view) };
   }
 
-  private async count(manager: EntityManager, workspaceId: string, id: string): Promise<Counts> {
+  private async count(
+    manager: EntityManager,
+    workspaceId: string,
+    id: string,
+    into: string,
+  ): Promise<Counts> {
     const one = async (sql: string, params: unknown[]): Promise<number> =>
       Number((await manager.query(sql, params))[0].n);
     const others = await Promise.all(
@@ -84,9 +88,20 @@ export class CategoryMergeService {
         one(`SELECT count(*)::int n FROM ${table} WHERE category_id = $1`, [id]),
       ),
     );
+    // Rows the survivor already has an equal of stay behind and go with the category.
     const mappings = await one(
-      'SELECT count(*)::int n FROM income_tax_line_mappings WHERE workspace_id = $1 AND category_id = $2',
-      [workspaceId, id],
+      `SELECT count(*)::int n FROM income_tax_line_mappings m
+        WHERE m.workspace_id = $1 AND m.category_id = $2 AND NOT EXISTS (
+          SELECT 1 FROM income_tax_line_mappings o
+           WHERE o.workspace_id = $1 AND o.form_key = m.form_key AND o.category_id = $3)`,
+      [workspaceId, id, into],
+    );
+    const taxRules = await one(
+      `SELECT count(*)::int n FROM tax_rules r
+        WHERE r.workspace_id = $1 AND r.category_id = $2 AND NOT EXISTS (
+          SELECT 1 FROM tax_rules o
+           WHERE o.workspace_id = $1 AND o.category_id = $3 AND o.direction = r.direction)`,
+      [workspaceId, id, into],
     );
     return {
       transactions: await one(
@@ -105,7 +120,7 @@ export class CategoryMergeService {
         'SELECT count(*)::int n FROM budgets WHERE workspace_id = $1 AND category_id = $2',
         [workspaceId, id],
       ),
-      other: others.reduce((sum, n) => sum + n, 0) + mappings,
+      other: others.reduce((sum, n) => sum + n, 0) + mappings + taxRules,
     };
   }
 
@@ -165,7 +180,7 @@ export class CategoryMergeService {
     await assertCategoryTypeChangeable(this.transactions, workspaceId, source.id);
 
     const moved = await this.categories.manager.transaction(async manager => {
-      const counts = await this.count(manager, workspaceId, source.id);
+      const counts = await this.count(manager, workspaceId, source.id, target.id);
       const conflicts = await this.conflicts(manager, workspaceId, source.id, target.id);
       if (
         conflicts.length > 0 &&
@@ -220,6 +235,22 @@ export class CategoryMergeService {
           WHERE m.workspace_id = $1 AND m.category_id = $2 AND NOT EXISTS (
             SELECT 1 FROM income_tax_line_mappings o
              WHERE o.workspace_id = $1 AND o.form_key = m.form_key AND o.category_id = $3)`,
+        [workspaceId, from, to],
+      );
+      // A rule the survivor has an equal of (same direction) stays behind and goes with the category.
+      await manager.query(
+        `UPDATE tax_rules r SET category_id = $3
+          WHERE r.workspace_id = $1 AND r.category_id = $2 AND NOT EXISTS (
+            SELECT 1 FROM tax_rules o
+             WHERE o.workspace_id = $1 AND o.category_id = $3 AND o.direction = r.direction)`,
+        [workspaceId, from, to],
+      );
+      // The DATEV account of the category follows it, unless the survivor has its own.
+      await manager.query(
+        `UPDATE workspace_service_settings SET config = jsonb_set(config, '{accounts}',
+           CASE WHEN (config->'accounts') ? $3 THEN (config->'accounts') - $2::text
+                ELSE ((config->'accounts') - $2::text) || jsonb_build_object($3::text, config->'accounts'->$2::text) END)
+          WHERE workspace_id = $1 AND key = 'datev' AND (config->'accounts') ? $2`,
         [workspaceId, from, to],
       );
       for (const table of PLAIN_REFERENCES) {

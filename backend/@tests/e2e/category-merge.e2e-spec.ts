@@ -72,6 +72,18 @@ describe('Merging categories (e2e)', () => {
     );
     await budget(owner, from, 100);
     await budget(owner, into, 300);
+    // A tax rule of the same direction on both: the survivor's stays, the other goes with the category.
+    for (const categoryId of [from, into]) {
+      await dataSource.query(
+        "INSERT INTO tax_rules (workspace_id, category_id, tax_rate_code, direction) VALUES ($1, $2, 'VAT_STD', 'expense')",
+        [owner.workspaceId, categoryId],
+      );
+    }
+    // Its DATEV account follows the category.
+    await dataSource.query(
+      "INSERT INTO workspace_service_settings (workspace_id, key, config) VALUES ($1, 'datev', $2::jsonb)",
+      [owner.workspaceId, JSON.stringify({ chart: 'skr03', accounts: { [from]: '4400' } })],
+    );
 
     const preview = await as(
       owner,
@@ -100,6 +112,16 @@ describe('Merging categories (e2e)', () => {
       [owner.workspaceId, into],
     );
     expect(budgets.map((row: { limit_amount: string }) => Number(row.limit_amount))).toEqual([400]);
+    const [taxRules] = await dataSource.query(
+      'SELECT count(*)::int n FROM tax_rules WHERE workspace_id = $1 AND category_id = $2',
+      [owner.workspaceId, into],
+    );
+    expect(taxRules.n).toBe(1);
+    const [datev] = await dataSource.query(
+      "SELECT config FROM workspace_service_settings WHERE workspace_id = $1 AND key = 'datev'",
+      [owner.workspaceId],
+    );
+    expect(datev.config.accounts).toEqual({ [into]: '4400' });
     await as(owner, request(server()).get(`/categories/${from}`)).expect(404);
   });
 
