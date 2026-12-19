@@ -11,7 +11,10 @@ import {
   PayableStatus,
   Transaction,
   TransactionType,
+  TransferPairSource,
 } from '../../src/entities';
+import { ClearCountsAsFlowOnPair1796251300000 } from '../../src/migrations/1796251300000-ClearCountsAsFlowOnPair';
+import { writeTransferPairs } from '../../src/modules/transactions/services/transfer-pair-writer';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -69,6 +72,18 @@ describe('Count a crypto row as income or spending (e2e)', () => {
     );
     return saved.id;
   }
+
+  /** The bank side of a move, unpaired unless told otherwise. */
+  const arrivalRow = (fields: Partial<Transaction> = {}) =>
+    cryptoRow({
+      cryptoWalletId: null,
+      cryptoTxHash: null,
+      transactionType: TransactionType.INCOME,
+      debit: null,
+      credit: dinner,
+      paymentPurpose: 'Top-up from wallet',
+      ...fields,
+    });
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await e2eTestingModule({
@@ -154,6 +169,69 @@ describe('Count a crypto row as income or spending (e2e)', () => {
     await setCounted(id, false).expect(200);
 
     expect((await stored(id)).budgetsSetByHand).toBe(false);
+  });
+
+  it('clears the tick when the row is linked as a transfer, so an unlink does not count it again', async () => {
+    const id = await cryptoRow();
+    const before = await monthlyExpense();
+    await setCounted(id, true).expect(200);
+    const arrival = await arrivalRow();
+
+    await as(request(server()).post(`/transactions/${id}/link-transfer`))
+      .send({ otherId: arrival })
+      .expect(200);
+    expect((await stored(id)).countsAsFlow).toBe(false);
+
+    await as(request(server()).post(`/transactions/${id}/unlink-transfer`)).expect(200);
+    expect((await stored(id)).countsAsFlow).toBe(false);
+    expect(await monthlyExpense()).toBe(before);
+  });
+
+  it('clears the tick whatever pairs the row, a sync match as much as a hand link', async () => {
+    const matched = await cryptoRow();
+    await setCounted(matched, true).expect(200);
+    await writeTransferPairs(
+      dataSource.getRepository(Transaction),
+      [{ outgoing: { id: matched }, incoming: { id: await arrivalRow() } }],
+      TransferPairSource.AUTO,
+    );
+    // A row written already paired, and a tick written onto a paired row.
+    const born = await cryptoRow({ countsAsFlow: true, transferPairId: randomUUID() });
+    const ticked = await cryptoRow({ transferPairId: randomUUID() });
+    await dataSource.query('UPDATE transactions SET counts_as_flow = true WHERE id = $1', [ticked]);
+
+    for (const id of [matched, born, ticked]) {
+      expect((await stored(id)).countsAsFlow).toBe(false);
+    }
+  });
+
+  it('keeps the tick when the pairing loses its race to another one', async () => {
+    const id = await cryptoRow();
+    await setCounted(id, true).expect(200);
+    const taken = await arrivalRow({ transferPairId: randomUUID() });
+
+    const applied = await writeTransferPairs(
+      dataSource.getRepository(Transaction),
+      [{ outgoing: { id }, incoming: { id: taken } }],
+      TransferPairSource.AUTO,
+    );
+
+    expect(applied).toBe(0);
+    expect(await stored(id)).toMatchObject({ transferPairId: null, countsAsFlow: true });
+  });
+
+  it('unticks the rows that were ticked and paired before the rule', async () => {
+    const migration = new ClearCountsAsFlowOnPair1796251300000();
+    const runner = dataSource.createQueryRunner();
+    try {
+      await migration.down(runner);
+      const id = await cryptoRow({ countsAsFlow: true, transferPairId: randomUUID() });
+      await migration.up(runner);
+
+      expect((await stored(id)).countsAsFlow).toBe(false);
+    } finally {
+      await runner.release();
+    }
   });
 
   it('stops counting a row the person leaves out of budgets', async () => {
