@@ -26,7 +26,7 @@ import { applyRememberedHabits } from '../tags/habit-memory';
  * - a suspected duplicate, and a row a rule left out of budgets: it counts
  *   nowhere, and ticking would quietly undo the rule.
  */
-const FOLLOWS = `t.crypto_wallet_id IS NOT NULL AND t.budgets_set_by_hand = false`;
+const FOLLOWS = 't.crypto_wallet_id IS NOT NULL AND t.budgets_set_by_hand = false';
 const COUNTABLE = `${FOLLOWS} AND t.is_private = false AND t.transfer_pair_id IS NULL
   AND t.amount IS NOT NULL AND t.excluded_from_budgets = false AND t.is_duplicate = false`;
 
@@ -186,6 +186,12 @@ export async function confirmMergeJoin(
   if (!payee?.counts_as_flow) {
     return {};
   }
+  // The payees folded in are locked as the merge will delete them anyway: an
+  // address named into one meanwhile waits, and is then counted below.
+  await manager.query(
+    'SELECT id FROM payees WHERE workspace_id = $1 AND id = ANY($2::uuid[]) FOR UPDATE',
+    [workspaceId, sourceIds],
+  );
   const [row] = await manager.query(
     `SELECT (SELECT COUNT(*)::int FROM transactions t
               WHERE t.workspace_id = $1 AND t.payee_id = ANY($2::uuid[])

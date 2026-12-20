@@ -23,6 +23,7 @@ import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.map
 import { PayeeEditsService } from '../../src/modules/payees/payee-edits.service';
 import { followPayeeFlags, setPayeeRows } from '../../src/modules/payees/payee-flow-rule';
 import { PayeeFlowRuleService } from '../../src/modules/payees/payee-flow-rule.service';
+import { mergeTruncatedPayees } from '../../src/modules/payees/payee-truncation';
 import { PayeesService } from '../../src/modules/payees/payees.service';
 import { TransactionPayeeSubscriber } from '../../src/modules/payees/transaction-payee.subscriber';
 
@@ -172,6 +173,17 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     );
   const newRowsAfter = async (workspaceId: string, known: Set<string>) =>
     (await txRepo.find({ where: { workspaceId } })).filter(row => !known.has(row.id));
+  const mergingPayees = () =>
+    new PayeesService(
+      dataSource.getRepository(Payee),
+      {} as never,
+      txRepo,
+      dataSource,
+      {} as never,
+      audit,
+      tax,
+      {} as never,
+    );
   const listen = (workspaceId: string, transactionIds: string[]) =>
     new CryptoNamedTransfersListener(dataSource, classification as never, tax).onImported({
       workspaceId,
@@ -380,7 +392,7 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     const dust = await names.name(workspaceId, 'user-1', null, lookAlike.id, 'Dust');
     await rule.set(workspaceId, 'user-1', shop.payeeId, true);
     const payeeRepo = dataSource.getRepository(Payee);
-    const payees = new PayeesService(payeeRepo, {} as never, txRepo, dataSource, {} as never, audit, tax, {} as never);
+    const payees = mergingPayees();
     const refusal = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
     const aliasOf = async (address: string) =>
       (
@@ -408,6 +420,9 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     ).resolves.toMatchObject({ merged: 1 });
     expect(await txRepo.findOneByOrFail({ id: other.id })).toMatchObject({ payeeId: shop.payeeId, countsAsFlow: true });
     expect(await aliasOf(OTHER)).toBe(shop.payeeId);
+    expect((audit as unknown as { createEvent: ReturnType<typeof vi.fn> }).createEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ meta: expect.objectContaining({ countTransfers: true, transfers: 1 }) }),
+    );
 
     // An address with nothing to tick now (no price) is asked about all the same: later transfers would count.
     await txRepo.update({ id: lookAlike.id }, { amount: null as never });
@@ -564,5 +579,63 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
       code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
     });
     expect((await txRepo.findOneByOrFail({ id: other.id })).payeeId).toBeNull();
+  });
+
+  it('lets a merge wait for an address named into a payee it folds in, and ask', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+    const notes = await dataSource.getRepository(Payee).save({ workspaceId, name: 'Paper Notes' });
+
+    // An address named into Paper Notes, held open; the merge runs on another connection meanwhile.
+    const naming = dataSource.createQueryRunner();
+    await naming.connect();
+    await naming.startTransaction();
+    let merging: Promise<unknown> = Promise.resolve();
+    try {
+      await naming.manager.query(
+        'INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)',
+        [workspaceId, keyOf(OTHER), notes.id],
+      );
+      merging = mergingPayees()
+        .merge(workspaceId, 'user-1', shop.payeeId, { sourceIds: [notes.id] })
+        .catch((error: unknown) => error);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await naming.commitTransaction();
+    } finally {
+      await naming.release();
+    }
+
+    expect(((await merging) as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+    });
+    expect(await dataSource.getRepository(Payee).countBy({ id: notes.id })).toBe(1);
+  });
+
+  it('never folds a cut-off name into a payee that counts its transfers on its own: nobody is there to ask', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(OTHER)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [other] = await rowsTo(workspaceId, OTHER);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'ACME Trading House');
+    const cut = await names.name(workspaceId, 'user-1', null, other.id, 'ACME Trad');
+    // The same names in a bank statement, cut off by the bank in the second.
+    await dataSource.query(
+      `INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, 'acme trading house', $2), ($1, 'acme trad', $3)`,
+      [workspaceId, shop.payeeId, cut.payeeId],
+    );
+    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+
+    const merges = await dataSource.transaction(manager =>
+      mergeTruncatedPayees(manager, workspaceId, [cut.payeeId]),
+    );
+
+    expect(merges).toEqual([]);
+    expect(await txRepo.findOneByOrFail({ id: other.id })).toMatchObject({
+      payeeId: cut.payeeId,
+      countsAsFlow: false,
+    });
   });
 });
