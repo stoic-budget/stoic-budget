@@ -47,7 +47,10 @@ export function useConfirmStatement(
         response.data,
         '/review-inbox/statements/:id/approve',
       );
-      toast.success(labels.done.replace('{count}', String(approved)));
+      // "Confirmed 0 rows" beside "N rows still need a category" reads as success: say only the true one.
+      if (approved > 0 || uncategorized === 0) {
+        toast.success(labels.done.replace('{count}', String(approved)));
+      }
       if (uncategorized > 0) {
         toast.error(uncategorizedRows(locale, uncategorized, texts));
       }
