@@ -14,7 +14,11 @@ const receipt = {
   },
 };
 
-function setup(transaction: Record<string, unknown> = {}, workspaceCurrency = 'EUR') {
+function setup(
+  transaction: Record<string, unknown> = {},
+  workspaceCurrency = 'EUR',
+  paidBack = false,
+) {
   const receiptRepository = {
     findOne: vi.fn(async () => receipt),
     update: vi.fn(async () => undefined),
@@ -28,6 +32,7 @@ function setup(transaction: Record<string, unknown> = {}, workspaceCurrency = 'E
       splitGroupId: null,
       ...transaction,
     })),
+    exists: vi.fn(async () => paidBack),
   };
   const categoryRepository = {
     find: vi.fn(async () => [
@@ -61,6 +66,18 @@ describe('ReceiptSplitService', () => {
 
     const parts = (transactionsService.split.mock.calls[0] as any[])[3].parts;
     expect(parts.map((part: any) => part.amount)).toEqual([601, 400]);
+  });
+
+  it('offers no split while money paid back is linked to the row', async () => {
+    const byLine = (paidBack: boolean) => {
+      const built = setup({}, 'EUR', paidBack);
+      built.categoryService.matchByKeywords.mockImplementation(((text: string) =>
+        text === 'Milk' ? { id: 'food' } : { id: 'home' }) as any);
+      return built.service;
+    };
+
+    expect((await byLine(false).suggest('r1', 'w1')).splittable).toBe(true);
+    expect((await byLine(true).suggest('r1', 'w1')).splittable).toBe(false);
   });
 
   it('says a split transaction is split', async () => {

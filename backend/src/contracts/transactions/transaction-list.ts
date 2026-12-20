@@ -117,12 +117,19 @@ export const TransactionList = Schema.Array(TransactionListItem);
 export type TransactionList = Wire<typeof TransactionList>;
 
 /**
- * A row of `GET /transactions`, with the expense it pays back named by id only:
- * that other row may be private, and its merchant is not this answer's to give.
+ * A row of `GET /transactions`, with the expense it pays back: its day and
+ * merchant, or `hidden` with neither when it is another member's private row.
  */
 const ListedTransaction = Schema.Struct({
   ...TransactionListItem.fields,
-  reimbursementOf: Schema.NullOr(Schema.Struct({ id: Schema.String })),
+  reimbursementOf: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      transactionDate: Schema.NullOr(DateOnly),
+      counterpartyName: Schema.NullOr(Schema.String),
+      hidden: Schema.Boolean,
+    }),
+  ),
   /**
    * A copy of another row (a scan matched to its bank row, an overlapping
    * import): listed, but counted in no figure. The server always sends it;
@@ -166,10 +173,21 @@ export type TransactionListPage = Wire<typeof TransactionListPage>;
  * `GET /transactions/:id/transfer-candidates` and `/reimbursement-candidates`:
  * rows that could be the other side, without their category, branch or wallet.
  */
+const CandidateRow = TransactionListItem.mapFields(Struct.omit(['category', 'branch', 'wallet']));
+
 export const TransactionCandidates = Schema.Struct({
-  data: Schema.Array(TransactionListItem.mapFields(Struct.omit(['category', 'branch', 'wallet']))),
+  data: Schema.Array(CandidateRow),
 });
 export type TransactionCandidates = Wire<typeof TransactionCandidates>;
+
+/**
+ * `GET /transactions/:id/reimbursement-candidates`: the same rows, the expenses
+ * someone still owes for first (`owed`), then the nearest in amount.
+ */
+export const ReimbursementCandidates = Schema.Struct({
+  data: Schema.Array(Schema.Struct({ ...CandidateRow.fields, owed: Schema.Boolean })),
+});
+export type ReimbursementCandidates = Wire<typeof ReimbursementCandidates>;
 
 const DuplicateRow = Schema.Struct({
   id: Schema.String,

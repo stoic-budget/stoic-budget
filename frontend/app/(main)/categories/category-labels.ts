@@ -6,6 +6,7 @@ export interface CategoryRowActions {
   onEdit: (category: Category) => void;
   onToggle: (category: Category) => void;
   onDelete: (category: Category) => void;
+  onMerge: (category: Category) => void;
 }
 
 export interface CategoryLabels {

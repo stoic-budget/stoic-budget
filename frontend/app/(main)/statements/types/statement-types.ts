@@ -49,6 +49,8 @@ export type Transaction = {
   isDuplicate?: boolean;
   /** On interest split off a loan payment: that payment. It counts only while the payment does. */
   loanInterestOfId?: string | null;
+  /** Money paid back for this expense: spending taken off it, counted only while it counts. */
+  reimbursementOfId?: string | null;
   /** One leg of a transfer between own accounts (or a reimbursement): no income or spending. */
   transferPairId?: string | null;
   /** Left out of budgets and every income or spending figure (a one-off such as a car). */

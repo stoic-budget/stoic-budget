@@ -14,13 +14,18 @@ import {
 } from '../../contracts';
 import { ReportScheduleRemoved } from '../../contracts/reports/report-summaries';
 import type { User } from '../../entities/user.entity';
+import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { recordScheduleChange } from './report-schedule-audit';
 import { ReportSchedulesService } from './report-schedules.service';
 
 /** Reports e-mailed on a cadence. */
 @Controller('reports/schedules')
 export class ReportSchedulesController {
-  constructor(private readonly reportSchedules: ReportSchedulesService) {}
+  constructor(
+    private readonly reportSchedules: ReportSchedulesService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @WorkspaceAuth(Permission.REPORT_VIEW)
@@ -37,30 +42,44 @@ export class ReportSchedulesController {
     @WorkspaceId() workspaceId: string,
     @SchemaBody(CreateReportScheduleBody) dto: CreateReportScheduleBody,
   ) {
-    return this.reportSchedules.create(workspaceId, user.id, dto);
+    const schedule = await this.reportSchedules.create(workspaceId, user.id, dto);
+    await recordScheduleChange(this.audit, workspaceId, user.id, 'created', schedule);
+    return schedule;
   }
 
   @Patch(':scheduleId')
   @WorkspaceAuth(Permission.REPORT_EXPORT)
   @SchemaResponse(ReportScheduleItem)
   async updateScheduleActive(
-    @CurrentUser() _user: User,
+    @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @SchemaParams(ReportScheduleParams) { scheduleId }: ReportScheduleParams,
     @SchemaBody(UpdateReportScheduleActiveBody) dto: UpdateReportScheduleActiveBody,
   ) {
-    return this.reportSchedules.setActive(workspaceId, scheduleId, dto.isActive);
+    const schedule = await this.reportSchedules.setActive(workspaceId, scheduleId, dto.isActive);
+    await recordScheduleChange(
+      this.audit,
+      workspaceId,
+      user.id,
+      dto.isActive ? 'resumed' : 'paused',
+      schedule,
+    );
+    return schedule;
   }
 
   @Delete(':scheduleId')
   @WorkspaceAuth(Permission.REPORT_EXPORT)
   @SchemaResponse(ReportScheduleRemoved)
   async deleteSchedule(
-    @CurrentUser() _user: User,
+    @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @SchemaParams(ReportScheduleParams) { scheduleId }: ReportScheduleParams,
   ) {
+    const schedule = (await this.reportSchedules.list(workspaceId)).find(
+      ({ id }) => id === scheduleId,
+    );
     await this.reportSchedules.remove(workspaceId, scheduleId);
+    await recordScheduleChange(this.audit, workspaceId, user.id, 'deleted', schedule);
     return { success: true };
   }
 }

@@ -150,6 +150,9 @@ export class ReceiptSplitService {
     const fallback = receipt.parsedData?.categoryId ?? transaction.categoryId ?? null;
     const parts = groupLineItemsIntoParts(items, total, fallback, currency);
     const nameOf = new Map(categories.map(category => [category.id, category.name]));
+    const paidBack = await this.transactionRepository.exists({
+      where: { workspaceId, reimbursementOfId: transaction.id },
+    });
 
     return {
       transactionId: transaction.id,
@@ -159,13 +162,15 @@ export class ReceiptSplitService {
         ...part,
         categoryName: part.categoryId ? (nameOf.get(part.categoryId) ?? null) : null,
       })),
-      // A transfer, investment or reimbursement is unlinked before a split.
+      // A transfer, investment or reimbursement is unlinked before a split,
+      // and so is money paid back for this row.
       splittable:
         parts.length >= 2 &&
         !(
           transaction.transferPairId ||
           transaction.investmentAccountId ||
-          transaction.reimbursementOfId
+          transaction.reimbursementOfId ||
+          paidBack
         ),
       items,
       alreadySplit: false,

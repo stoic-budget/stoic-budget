@@ -82,6 +82,21 @@ export const ManualExpenseCreated = Schema.Struct({
 });
 export type ManualExpenseCreated = Wire<typeof ManualExpenseCreated>;
 
+/** One of the person's recent hand-made expenses, as the form's "again" chips offer it. */
+export const RecentManualEntry = Schema.Struct({
+  merchant: Schema.String,
+  description: Schema.String,
+  amount: DecimalString,
+  currency: Schema.String,
+  categoryId: Schema.NullOr(Schema.String),
+  walletId: Schema.NullOr(Schema.String),
+});
+export type RecentManualEntry = Wire<typeof RecentManualEntry>;
+
+/** `GET /statements/manual-expense/recent`: up to five, newest first, the caller's own. */
+export const RecentManualEntries = Schema.Array(RecentManualEntry);
+export type RecentManualEntries = Wire<typeof RecentManualEntries>;
+
 /** `POST /statements/upload-receipt`: one statement per scanned file. */
 export const ReceiptScanStatements = Schema.Struct({
   data: Schema.Array(StatementWritten),

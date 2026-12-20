@@ -7,6 +7,7 @@ import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import CreateExpenseDrawer from './CreateExpenseDrawer';
 
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
+vi.mock('./RecentEntryChips', () => ({ RecentEntryChips: () => null }));
 // The import links bring their own dialogs and React Query; the drawer only places them.
 vi.mock('./ScanImportLinks', () => ({
   ScanImportLinks: () => <div data-testid="scan-import-links" />,

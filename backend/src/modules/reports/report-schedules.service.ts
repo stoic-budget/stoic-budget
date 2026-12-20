@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'fs';
 import nodemailer from 'nodemailer';
-import { LessThanOrEqual, type Repository } from 'typeorm';
+import { In, LessThanOrEqual, type Repository } from 'typeorm';
 import { workspaceRoleAllows } from '../../common/authz/workspace-permissions';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
@@ -22,8 +23,10 @@ import {
   ApplicationSettingsService,
   smtpConnectTarget,
 } from '../application-settings/application-settings.service';
+import { USER_TIME_ZONE_CHANGED, type UserTimeZoneChanged } from '../users/user-events';
 import { renderTemplateLabels, templateTitle } from './report-template.translations';
 import { ReportsService } from './reports.service';
+import { rezonedRun, SEND_HOUR } from './schedule-rezone';
 
 /** Inclusive [from, to] ISO dates for the last completed period. */
 export interface SchedulePeriod {
@@ -35,8 +38,8 @@ function toIsoDate(date: Date): string {
   return formatDay(date);
 }
 
-/** Reports go out at 06:00 on the owner's clock, not on the server's. */
-const SEND_HOUR = 6;
+/** A schedule with the zone it is sent in, so the list can say whose 06:00 it is (#1394). */
+export type ZonedSchedule = ReportSchedule & { timeZone: string };
 
 @Injectable()
 export class ReportSchedulesService {
@@ -113,18 +116,30 @@ export class ReportSchedulesService {
     return zonedTime(local.year, local.month + 1, 1, SEND_HOUR, zone);
   }
 
-  async list(workspaceId: string): Promise<ReportSchedule[]> {
-    return this.scheduleRepository.find({
+  async list(workspaceId: string): Promise<ZonedSchedule[]> {
+    const schedules = await this.scheduleRepository.find({
       where: { workspaceId },
       order: { createdAt: 'DESC' },
     });
+    // Each goes out in its creator's zone, which need not be the viewer's.
+    const creators = [...new Set(schedules.map(schedule => schedule.userId))];
+    const users = creators.length
+      ? await this.userRepository.find({
+          where: { id: In(creators) },
+          select: { id: true, timeZone: true },
+        })
+      : [];
+    const zones = new Map(users.map(user => [user.id, resolveTimeZone(user.timeZone)]));
+    return schedules.map(schedule =>
+      Object.assign(schedule, { timeZone: zones.get(schedule.userId) ?? 'UTC' }),
+    );
   }
 
   async create(
     workspaceId: string,
     userId: string,
     dto: CreateReportScheduleBody,
-  ): Promise<ReportSchedule> {
+  ): Promise<ZonedSchedule> {
     if (dto.recipients.length === 0) {
       throw new BadRequestException(appError('REPORT_RECIPIENT_REQUIRED'));
     }
@@ -132,7 +147,7 @@ export class ReportSchedulesService {
 
     const now = new Date();
     const timeZone = await this.timeZoneOf(userId);
-    return this.scheduleRepository.save(
+    const saved = await this.scheduleRepository.save(
       this.scheduleRepository.create({
         workspaceId,
         userId,
@@ -148,13 +163,14 @@ export class ReportSchedulesService {
         nextRunAt: this.computeNextRunAt(toEnum(ReportScheduleCadence, dto.cadence), now, timeZone),
       }),
     );
+    return Object.assign(saved, { timeZone });
   }
 
   async setActive(
     workspaceId: string,
     scheduleId: string,
     isActive: boolean,
-  ): Promise<ReportSchedule> {
+  ): Promise<ZonedSchedule> {
     const schedule = await this.scheduleRepository.findOne({
       where: { id: scheduleId, workspaceId },
     });
@@ -162,16 +178,47 @@ export class ReportSchedulesService {
       throw new NotFoundException(appError('SCHEDULE_NOT_FOUND'));
     }
 
+    const timeZone = await this.timeZoneOf(schedule.userId);
     schedule.isActive = isActive;
     if (isActive) {
       // Resuming a long-paused schedule must not fire for every missed period.
-      schedule.nextRunAt = this.computeNextRunAt(
-        schedule.cadence,
-        new Date(),
-        await this.timeZoneOf(schedule.userId),
+      schedule.nextRunAt = this.computeNextRunAt(schedule.cadence, new Date(), timeZone);
+    }
+    return Object.assign(await this.scheduleRepository.save(schedule), { timeZone });
+  }
+
+  /**
+   * A new profile zone moves the next run of that person's own active schedules to 06:00
+   * there, so the list and "06:00 (zone)" agree before the next send (#1394). Only schedules
+   * still ahead (a due one is sent first), in real workspaces they still belong to; each row
+   * gets only its next run, and only while it still holds the value read here, so a pause or
+   * a send in between is never written over.
+   */
+  @OnEvent(USER_TIME_ZONE_CHANGED)
+  async rezone({ userId, previousTimeZone }: UserTimeZoneChanged, now = new Date()): Promise<void> {
+    const schedules = await this.scheduleRepository
+      .createQueryBuilder('schedule')
+      .innerJoin('schedule.workspace', 'workspace')
+      .innerJoin(
+        WorkspaceMember,
+        'member',
+        'member.workspaceId = schedule.workspaceId AND member.userId = schedule.userId',
+      )
+      .select(['schedule.id', 'schedule.nextRunAt'])
+      .where('schedule.userId = :userId', { userId })
+      .andWhere('schedule.isActive = true AND schedule.nextRunAt > :now', { now })
+      .andWhere('workspace.kind = :kind', { kind: STANDARD_WORKSPACE.kind })
+      .getMany();
+    if (schedules.length === 0) return;
+    const timeZone = await this.timeZoneOf(userId);
+    for (const { id, nextRunAt } of schedules) {
+      const moved = rezonedRun(nextRunAt, previousTimeZone, timeZone, now);
+      if (!moved) continue;
+      await this.scheduleRepository.update(
+        { id, userId, isActive: true, nextRunAt },
+        { nextRunAt: moved },
       );
     }
-    return this.scheduleRepository.save(schedule);
   }
 
   async remove(workspaceId: string, scheduleId: string): Promise<void> {

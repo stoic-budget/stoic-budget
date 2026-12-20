@@ -17,6 +17,7 @@ import { DocumentArchiveController } from './document-archive.controller';
 import { DocumentArchiveService } from './document-archive.service';
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
+import { RecentManualEntriesService } from './recent-manual-entries.service';
 import { ReceiptStatementService } from './services/receipt-statement.service';
 import { ScanUploadService } from './services/scan-upload.service';
 import { StatementStageService } from './services/statement-stage.service';
@@ -70,6 +71,7 @@ import { StatementsService } from './statements.service';
     DocumentArchiveService,
     StatementTrashService,
     ManualExpenseService,
+    RecentManualEntriesService,
     SmsTransactionService,
     StatementUploadService,
     DroppedSampleService,

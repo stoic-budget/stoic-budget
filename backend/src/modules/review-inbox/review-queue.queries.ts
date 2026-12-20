@@ -3,7 +3,7 @@ import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { type Receipt, ReceiptSource, ReceiptStatus } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import {
-  awaitingCategorySql,
+  rowAwaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
 import { HELD_FOR_REREAD } from '../loans/loan-interest-carry';
@@ -74,12 +74,13 @@ export function reviewHoldsStatementRows(
 }
 
 /**
- * Rows with no category or still in the Uncategorized fallback, confirmed or
- * not: the "categorised" step of the month close. Only rows that count once
- * confirmed (no duplicates, transfers, rows of a trashed or unread statement,
- * crypto that settles nothing), so every row here changes a number when it
- * gets one. A row left out of budgets stays: tax, DATEV and UStVA still read
- * its category, and the statement lists count it as waiting for one too.
+ * Rows waiting for a category (rowAwaitingCategorySql: none or the Uncategorized
+ * fallback, never a transfer, a duplicate or a pending row), confirmed or not: the
+ * "categorised" step of the month close, by the rule the statements list counts
+ * with. Only rows that count once confirmed (none of a trashed or unread
+ * statement, no crypto that settles nothing), so every row here changes a number
+ * when it gets one. A row left out of budgets stays: tax, DATEV and UStVA still
+ * read its category.
  */
 export function uncategorizedRowsQuery(
   transactions: Repository<Transaction>,
@@ -89,8 +90,7 @@ export function uncategorizedRowsQuery(
     .createQueryBuilder('t')
     .leftJoin('t.statement', 's')
     .where('t.workspaceId = :workspaceId', { workspaceId })
-    .andWhere(awaitingCategorySql('t'), UNCATEGORIZED_SQL_PARAMS)
-    .andWhere('t.transferPairId IS NULL');
+    .andWhere(rowAwaitingCategorySql('t'), UNCATEGORIZED_SQL_PARAMS);
   return onlyFlows(query, 't', { includeUnconfirmed: true, includeExcluded: true });
 }
 

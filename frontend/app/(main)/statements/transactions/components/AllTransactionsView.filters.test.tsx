@@ -35,6 +35,7 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
 }));
 vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => ({ context: undefined }) }));
 vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
   useWorkspaceMembers: () => [
     { memberId: memberId, label: 'Member One', isSelf: true },

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { StatementAmountCell } from './StatementAmountCell';
+import { hasNoRows, StatementAmountCell } from './StatementAmountCell';
 import type { StatementListItem } from './StatementsListItem';
 
 const statement = (over: Partial<StatementListItem> = {}): StatementListItem => ({
@@ -59,5 +59,101 @@ describe('StatementAmountCell', () => {
 
     const flagged = cell(unreconciled, vi.fn(), true);
     expect(flagged.container.querySelector('.seneca-stmt-badge--review')).toBeNull();
+  });
+
+});
+
+describe('a file with no transactions', () => {
+  const noRows = 'No transactions in this file';
+  // A CSV with only its header line: no data line under it, no row in the statement.
+  const headerOnly = (over: Partial<StatementListItem> = {}) =>
+    statement({
+      fileName: 'header-only.csv',
+      fileType: 'csv',
+      status: 'needs_review',
+      totalTransactions: 0,
+      parsingDetails: {
+        totalLinesProcessed: 0,
+        transactionsFound: 0,
+        validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
+      },
+      ...over,
+    });
+  // `Foo,Bar,Baz` and two lines the reader did not understand: the same parse
+  // result as a header-only file, but the file is not empty.
+  const unknownHeader = headerOnly({
+    fileName: 'unknown-header.csv',
+    parsingDetails: {
+      totalLinesProcessed: 2,
+      transactionsFound: 0,
+      validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
+    },
+  });
+
+  it('says so for a header-only CSV, in place of the amount and of Needs review', () => {
+    const { container } = cell(headerOnly());
+    expect(screen.getByText(noRows)).toBeTruthy();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--review')).toBeNull();
+  });
+
+  it('keeps Needs review for a file whose lines were not understood', () => {
+    const { container } = cell(unknownHeader);
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--review')).toBeTruthy();
+  });
+
+  it('keeps Needs review for a one-line CSV whose only line was taken for a header', () => {
+    // `02.03.2026,ACME Store,-12.50`: no header recognised, so the line counts.
+    const oneLine = headerOnly({
+      fileName: 'one-line.csv',
+      parsingDetails: {
+        totalLinesProcessed: 1,
+        transactionsFound: 0,
+        validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] },
+      },
+    });
+    const { container } = cell(oneLine);
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--review')).toBeTruthy();
+  });
+
+  it('shows the amount once a row was added by hand to a header-only file', () => {
+    cell(headerOnly({ totalTransactions: 1 }));
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(screen.getByText('-12.50')).toBeTruthy();
+  });
+
+  it('keeps Needs review when the file was read before data lines were counted', () => {
+    const older = headerOnly({
+      parsingDetails: { transactionsFound: 0, validation: { passed: false, warnings: [], reasonCodes: ['nothing_extracted'] } },
+    });
+    expect(hasNoRows(older)).toBe(false);
+  });
+
+  it('keeps the amount when every row of a read file was deleted', () => {
+    cell(headerOnly({ status: 'completed', parsingDetails: { totalLinesProcessed: 3, transactionsFound: 3 } }));
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(screen.getByText('-12.50')).toBeTruthy();
+  });
+
+  it('never on a PDF, failed or read', () => {
+    cell(headerOnly({ fileName: 'statement.pdf', fileType: 'pdf' }));
+    expect(screen.queryByText(noRows)).toBeNull();
+    expect(hasNoRows(headerOnly({ fileType: 'pdf', status: 'completed' }))).toBe(false);
+  });
+
+  it('says nothing while the file is read, after an error, or for a scanned receipt', () => {
+    expect(hasNoRows(headerOnly())).toBe(true);
+    for (const over of [
+      { status: 'processing' },
+      { errorMessage: 'Could not read the file' },
+      { source: 'scan' as const },
+    ]) {
+      expect(hasNoRows(headerOnly(over))).toBe(false);
+      const { unmount } = cell(headerOnly(over));
+      expect(screen.queryByText(noRows)).toBeNull();
+      unmount();
+    }
   });
 });
