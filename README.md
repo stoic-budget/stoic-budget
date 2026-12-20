@@ -157,7 +157,7 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 | Investment holdings | ✅ | ⚠️ balances only | ❌ | ✅ | ⚠️ balances only |
 | Crypto wallet sync | ✅ | ⚠️ community tool | — | ✅ | — |
 | Invoicing | ✅ | — | ❌ | — | — |
-| Native mobile app | ❌ installable web app | ⚠️ in testing | ⚠️ community apps | ⚠️ companion app | ✅ |
+| Native mobile app | in development | ⚠️ in testing | ⚠️ community apps | ⚠️ companion app | ✅ |
 | Works on a device with no connection to the server | ⚠️ new expenses and receipts only | ✅ | ⚠️ community apps | ⚠️ mobile app | ⚠️ limited |
 
 ✅ yes · ⚠️ partial or with a condition · ❌ no · — not mentioned in the product's documentation

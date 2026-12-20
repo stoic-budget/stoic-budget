@@ -354,6 +354,36 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
     await txRepo.delete({ id });
   });
 
+  it('refuses a new total on a row money was paid back for, and keeps the receipt as it was', async () => {
+    const id = await row({ amount: 40, debit: 40 });
+    const receiptId = await approvedReceipt({
+      source: ReceiptSource.IMAP,
+      transactionId: id,
+      parsedData: { date: LAST_MONTH, amount: 40, currency: 'USD', vendor: 'Example Bistro' },
+    });
+    const back = await row({
+      transactionType: TransactionType.INCOME,
+      amount: 15,
+      credit: 15,
+      debit: null,
+      reimbursementOfId: id,
+    });
+
+    await expect(
+      receipts.update(receiptId, workspaceId, { parsedData: { amount: 10 } }, userId),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'TRANSACTION_REIMBURSEMENT_LINKED_EDIT' }),
+    });
+    expect(Number((await txRepo.findOneByOrFail({ id })).debit)).toBe(40);
+    expect((await receiptRepo.findOneByOrFail({ id: receiptId })).parsedData?.amount).toBe(40);
+
+    // Fields that leave the money alone still reach the row.
+    await receipts.update(receiptId, workspaceId, { parsedData: { vendor: 'Example Grill' } }, userId);
+    expect((await txRepo.findOneByOrFail({ id })).counterpartyName).toBe('Example Grill');
+    await txRepo.delete({ id: back });
+    await txRepo.delete({ id });
+  });
+
   it('does not put back a category the row was given elsewhere when the form resends it (#688)', async () => {
     const id = await row({ amount: 12, debit: 12, categoryId: softwareId });
     const receiptId = await approvedReceipt({
