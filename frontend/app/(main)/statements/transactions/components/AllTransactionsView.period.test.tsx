@@ -29,6 +29,7 @@ vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded: () => Promise.res
 vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
+vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({ useWorkspaceMembers: () => [] }));
 vi.mock('@/app/hooks/useTags', () => ({ useTags: () => ({ data: [] }) }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
