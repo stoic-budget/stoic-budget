@@ -101,7 +101,7 @@
     "jose": "^6.3.1",
     "mailparser": "^3.9.20",
     "multer": "^2.5.0",
-    "nodemailer": "^10.1.4",
+    "nodemailer": "^10.6.7",
     "otplib": "^13.4.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
