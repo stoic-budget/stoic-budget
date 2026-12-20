@@ -12,7 +12,7 @@ import { walletStoredFields } from './wallet-stored-fields';
 export function walletItem(
   wallet: Wallet,
   ledger: WalletLedger | undefined,
-  pendingReviewCount: number,
+  pendingReview: { count: number; amount: number | null },
   reconciliations: Map<string, WalletReconciliation>,
 ): WalletItem {
   const unknown = (ledger?.unconverted.length ?? 0) > 0;
@@ -23,7 +23,8 @@ export function walletItem(
       : roundToScale((Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0), wallet.currency),
     unconvertedCurrencies: ledger?.unconverted ?? [],
     transactionCount: ledger?.count ?? 0,
-    pendingReviewCount,
+    pendingReviewCount: pendingReview.count,
+    pendingReviewAmount: pendingReview.amount,
     lastActivityAt: ledger?.lastDate ?? null,
     reconciliation: unknown ? null : (reconciliations.get(wallet.id) ?? null),
     balanceCheck: unknown ? null : balanceCheckOf(wallet, ledger?.days ?? []),

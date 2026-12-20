@@ -57,7 +57,7 @@ vi.mock('@/app/i18n', async () => {
 const preview = (walletId: string | null): AppImportResult => ({
   batchId: null,
   dryRun: true,
-  files: [{ fileName: 'register.csv', app: 'ynab', kind: 'register', rows: 2 }],
+  files: [{ fileName: 'register.csv', app: 'ynab', kind: 'register', nearest: null, rows: 2 }],
   accounts: [
     {
       name: 'Checking',

@@ -9,6 +9,7 @@ import { tokens } from '@/lib/theme-tokens';
 import { accountIconOf, accountSubtitle, countsInNetWorth, isDebtType } from '../account-types';
 import type { Account } from '../hooks/useAccounts';
 import { AccountCreditLimit } from './AccountCreditLimit';
+import { PendingReviewLine } from './PendingReviewLine';
 
 const formatDay = (date: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(
@@ -61,11 +62,7 @@ export function AccountStatusLine({ account }: { account: Account }): React.JSX.
   const muted = { fontSize: 13, color: 'var(--text-muted)' } as const;
 
   if (account.pendingReviewCount > 0) {
-    return (
-      <span style={muted}>
-        {t.pendingReview.value.replace('{{count}}', String(account.pendingReviewCount))}
-      </span>
-    );
+    return <PendingReviewLine account={account} style={muted} />;
   }
   const reconciliation = account.reconciliation;
   if (reconciliation && !reconciliation.matches) {

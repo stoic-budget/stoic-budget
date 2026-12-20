@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { IntlayerProviderContent } from 'react-intlayer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@/app/contexts/AuthContext';
@@ -15,13 +15,23 @@ const mocks = vi.hoisted(() => ({
   switchWorkspace: vi.fn(),
   calls: [] as string[],
   user: null as User | null,
+  demo: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
+vi.mock('@/app/components/import-wizard/app-import/AppImportDialog', () => ({
+  AppImportDialog: ({ onClose }: { onClose: () => void }) => (
+    <button type="button" onClick={onClose}>
+      app import dialog
+    </button>
+  ),
+}));
+vi.mock('@/app/hooks/useDemoStatus', () => ({ useIsDemo: () => mocks.demo }));
 vi.mock('@/app/lib/api', () => ({ default: { post: mocks.post } }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspaceActions: () => ({ switchWorkspace: mocks.switchWorkspace }),
+  useReadOnlyWorkspace: () => ({ isReadOnly: false }),
 }));
 
 const person = (name: string): User => ({ id: 'user-1', email: 'mia@example.com', name, role: 'user' });
@@ -35,7 +45,7 @@ function renderWindow(onClose = vi.fn()) {
   return onClose;
 }
 
-const click = (name: string): void => {
+const click = (name: string | RegExp): void => {
   fireEvent.click(screen.getByRole('button', { name }));
 };
 
@@ -55,6 +65,7 @@ describe('greetingName', () => {
 describe('WelcomeWindow', () => {
   beforeEach(() => {
     mocks.user = person('Mia Hoffmann');
+    mocks.demo = false;
     mocks.calls = [];
     mocks.push.mockReset().mockImplementation((route: string) => mocks.calls.push(`push ${route}`));
     mocks.post.mockReset().mockImplementation(async (url: string, body: unknown) => {
@@ -83,6 +94,23 @@ describe('WelcomeWindow', () => {
     expect(screen.getByRole('button', { name: 'Explore with demo data' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
     expect(screen.queryByText(/tour|minute/i)).toBeNull();
+  });
+
+  it('names the apps people come from and opens their import in place of the window', async () => {
+    const onClose = renderWindow();
+    click(/Moving from YNAB, Actual Budget or Firefly III\?.*Bring your history/);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    click('app import dialog');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer the import on a demo server, where nothing can be written', () => {
+    mocks.demo = true;
+    renderWindow();
+    const line = screen.getByRole('button', { name: /Bring your history/ });
+    expect(line.hasAttribute('disabled')).toBe(true);
   });
 
   it('closes and opens the upload for the first statement', () => {

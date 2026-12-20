@@ -41,6 +41,7 @@ export function appImportResult(
       fileName: file.fileName,
       app: file.app,
       kind: file.kind,
+      nearest: file.nearest ?? null,
       rows: outcome.rowsPerFile.get(file.fileName) ?? 0,
     })),
     accounts: [...outcome.accounts.values()].map(account => ({

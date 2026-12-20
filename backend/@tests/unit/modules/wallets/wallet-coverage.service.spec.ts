@@ -53,6 +53,7 @@ function account(overrides: Partial<WalletItem>): WalletItem {
     unconvertedCurrencies: [],
     transactionCount: 0,
     pendingReviewCount: 0,
+    pendingReviewAmount: 0,
     lastActivityAt: null,
     reconciliation: null,
     createdAt: '2026-01-01T00:00:00.000Z',

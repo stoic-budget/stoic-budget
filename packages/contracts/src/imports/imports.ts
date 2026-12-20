@@ -84,6 +84,14 @@ export const AppImportResult = Schema.Struct({
       /** Null: not an export this importer reads. */
       app: Schema.NullOr(Schema.Literals(['ynab', 'actual', 'firefly'])),
       kind: Schema.NullOr(Schema.Literals(['register', 'plan'])),
+      /** For a file not read: the export it came closest to, and the columns it lacks. */
+      nearest: Schema.NullOr(
+        Schema.Struct({
+          app: Schema.Literals(['ynab', 'actual', 'firefly']),
+          kind: Schema.Literals(['register', 'plan']),
+          missing: Schema.Array(Schema.String),
+        }),
+      ),
       rows: Schema.Number,
     }),
   ),

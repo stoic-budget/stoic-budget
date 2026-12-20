@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { rememberUploadedStatements } from './uploaded-statements-store';
 
 export type PendingUpload = {
   key: string;
@@ -67,6 +68,7 @@ export function resolvePendingUploads(keys: string[], statementIds: string[]): v
   if (idByKey.size === 0) {
     return;
   }
+  rememberUploadedStatements([...idByKey.values()]);
   emit(
     uploads.map(upload => {
       const statementId = idByKey.get(upload.key);
