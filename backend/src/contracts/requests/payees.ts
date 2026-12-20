@@ -33,6 +33,12 @@ export const MergePayeesBody = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(100),
   ),
+  /**
+   * Payees bringing an address into a payee whose rule counts its transfers
+   * are refused (409 CRYPTO_ADDRESS_STARTS_COUNTING, `params.count`) until
+   * this confirms, as naming the address is.
+   */
+  countTransfers: optionalNullable(Schema.Literal(true)),
 });
 export type MergePayeesBody = Wire<typeof MergePayeesBody>;
 
@@ -40,6 +46,12 @@ export type MergePayeesBody = Wire<typeof MergePayeesBody>;
 export const SetTransactionPayeeBody = Schema.Struct({
   payeeId: optionalNullable(Schema.String.check(Schema.isUUID())),
   name: optionalNullable(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+  /**
+   * A crypto row's address moves with it. Into a payee whose rule counts its
+   * transfers that is refused (409 CRYPTO_ADDRESS_STARTS_COUNTING,
+   * `params.count`) until this confirms, as naming the address is.
+   */
+  countTransfers: optionalNullable(Schema.Literal(true)),
 }).check(
   Schema.makeFilter(body =>
     body.payeeId !== undefined || body.name !== undefined

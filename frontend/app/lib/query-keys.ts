@@ -57,6 +57,8 @@ export const queryKeys = {
   walletsSummary: (workspaceId: string | null) => ['wallets', workspaceId, 'summary'] as const,
   walletsUnlinked: (workspaceId: string | null) => ['wallets', workspaceId, 'unlinked'] as const,
   wallet: (workspaceId: string | null, id: string) => ['wallets', workspaceId, 'one', id] as const,
+  // Under one root so a linked repayment or an edited expense refreshes all of it.
+  owedToMe: (workspaceId: string | null) => ['owed-to-me', workspaceId] as const,
   payablesList: (workspaceId: string | null) => ['payables', workspaceId, 'list'] as const,
   payablePaymentCandidates: (o: { workspaceId: string | null; payableId: string }) =>
     ['payables', o.workspaceId, o.payableId, 'payment-candidates'] as const,
@@ -67,6 +69,7 @@ export const queryKeys = {
   categoryUsage: (workspaceId: string | null) => ['categories', workspaceId, 'usage'] as const,
   category: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'one', id] as const,
+  whatChanged: (workspaceId: string | null) => ['categories', workspaceId, 'what-changed'] as const,
   categorySummary: (workspaceId: string | null, id: string) =>
     ['categories', workspaceId, 'summary', id] as const,
   // The Tags page list with usage counts; the tag pickers read it too.

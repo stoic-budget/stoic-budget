@@ -145,6 +145,7 @@ type PayeeRow = {
   name: string;
   mode: string;
   category_id: string | null;
+  counts_as_flow: boolean;
   rows: number;
 };
 
@@ -152,7 +153,8 @@ type PayeeRow = {
  * Merges payees of a workspace that are one name cut short by a bank: each
  * group joins its fullest name (the one with the most rows on a tie). Payees
  * pinned to different categories, or set to be left alone, are not merged:
- * a person told them apart. Answers the merges made, for the audit, with the
+ * a person told them apart. Nor is a group with a payee that counts every
+ * transfer with its address: merging it would carry that rule silently. Answers the merges made, for the audit, with the
  * logo files of the payees that went.
  */
 export async function mergeTruncatedPayees(
@@ -164,7 +166,7 @@ export async function mergeTruncatedPayees(
     return [];
   }
   const payees: PayeeRow[] = await manager.query(
-    `SELECT p.id, p.name, p.mode, p.category_id,
+    `SELECT p.id, p.name, p.mode, p.category_id, p.counts_as_flow,
             (SELECT COUNT(*)::int FROM transactions t WHERE t.payee_id = p.id) AS rows
      FROM payees p WHERE p.workspace_id = $1 AND p.mode <> 'never'`,
     [workspaceId],
@@ -197,7 +199,10 @@ export async function mergeTruncatedPayees(
     // Every member must be a twin of every other: a chain is not one name.
     const tight = group.every(a => group.every(b => a === b || twinsOf(a).includes(b)));
     const pinned = new Set(group.map(entry => entry.category_id).filter(Boolean));
-    if (group.length < 2 || !tight || pinned.size > 1) {
+    // A payee whose rule counts its transfers joins or takes in an address
+    // only when a person says so (`confirmMergeJoin`); nobody is asked here.
+    const counting = group.some(entry => entry.counts_as_flow);
+    if (group.length < 2 || !tight || pinned.size > 1 || counting) {
       continue;
     }
     const [target, ...sources] = [...group].sort(

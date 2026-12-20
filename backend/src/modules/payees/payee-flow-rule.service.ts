@@ -8,7 +8,7 @@ import { Payee } from '../../entities/payee.entity';
 import { AuditService } from '../audit/audit.service';
 import { countPayeeRowChanges, isAddressPayee, setPayeeRows } from './payee-flow-rule';
 
-/** The payee card's and the drawer's switch: count every transfer to this address, or stop. */
+/** The payee card's and the drawer's switch: count every transfer with this address, or stop. */
 @Injectable()
 export class PayeeFlowRuleService {
   constructor(

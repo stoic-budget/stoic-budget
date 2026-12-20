@@ -83,6 +83,14 @@ export class NotificationPreference {
   @Column({ name: 'goal_pace', type: 'boolean', default: true })
   goalPace: boolean;
 
+  /** The monthly recap: opt-in, so it starts off. */
+  @Column({ name: 'monthly_recap', type: 'boolean', default: false })
+  monthlyRecap: boolean;
+
+  /** The latest month (`YYYY-MM`) recapped for each workspace, so a month is sent once. */
+  @Column({ name: 'recap_sent', type: 'jsonb', default: () => "'{}'::jsonb" })
+  recapSent: Record<string, string>;
+
   /**
    * Per-event delivery matrix, the source of truth since the channels migration.
    * The booleans above are kept only so a rollback does not lose settings.

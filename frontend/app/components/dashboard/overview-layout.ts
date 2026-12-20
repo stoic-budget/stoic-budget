@@ -20,7 +20,12 @@ const LEAD_TILE_ID = 'kpi-spent';
  * Widgets someone switches on from the picker; until then they stay off the
  * Overview, so it does not fill up with cards most people never asked for.
  */
-export const OFF_BY_DEFAULT_SECTION_IDS = ['money-owed', 'taxes', 'habits'] as const;
+export const OFF_BY_DEFAULT_SECTION_IDS = [
+  'money-owed',
+  'taxes',
+  'habits',
+  'what-changed',
+] as const;
 
 /**
  * The crypto card is on for everyone and draws nothing until a wallet has
@@ -102,6 +107,7 @@ const PRESENT_SECTION_IDS = new Set<string>([
   'money-owed',
   'taxes',
   'advice',
+  'what-changed',
 ]);
 
 export const tellsThePresent = (id: string): boolean => PRESENT_SECTION_IDS.has(id);

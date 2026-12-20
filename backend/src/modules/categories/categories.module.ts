@@ -9,6 +9,7 @@ import { CategoriesController } from './categories.controller';
 import { CategoriesService } from './categories.service';
 import { CategorySummaryService } from './category-summary.service';
 import { HomeWorkspaceCategories } from './home-workspace-categories.listener';
+import { WhatChangedService } from './what-changed.service';
 
 @Module({
   imports: [
@@ -18,7 +19,12 @@ import { HomeWorkspaceCategories } from './home-workspace-categories.listener';
     WorkspaceCurrencyModule,
   ],
   controllers: [CategoriesController],
-  providers: [CategoriesService, CategorySummaryService, HomeWorkspaceCategories],
-  exports: [CategoriesService],
+  providers: [
+    CategoriesService,
+    CategorySummaryService,
+    HomeWorkspaceCategories,
+    WhatChangedService,
+  ],
+  exports: [CategoriesService, WhatChangedService],
 })
 export class CategoriesModule {}

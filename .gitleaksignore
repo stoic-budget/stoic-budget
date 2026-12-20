@@ -21,3 +21,6 @@ a55e73ce1c14b8ef09908d31446ce48fd302f33e:backend/@tests/unit/modules/auth/oidc-a
 27137d79cd0e37190832a7b9c7bb734c6a7036f9:backend/@tests/e2e/smtp-settings-password.e2e-spec.ts:generic-api-key:45
 # The expected S3 object name (a file name, not a key) in the auto-backup test; no secret.
 75de822e6d921cd1d03e66c5e2cf8eb28ffd956d:backend/@tests/unit/modules/open-protocol-integrations/s3-auto-backup.spec.ts:generic-api-key:108
+# A made-up invitation token (a random UUID) in the join-by-invitation tests; no secret.
+51df9486daa94f8cb0540216e919d87dd8dbf168:frontend/app/(onboarding)/onboarding/hooks/useJoinByInvitation.test.ts:generic-api-key:6
+3f2e7267216f4cdbcb3ede407946f08c4f4de298:frontend/app/(onboarding)/onboarding/lib/invitation-token.test.ts:generic-api-key:4

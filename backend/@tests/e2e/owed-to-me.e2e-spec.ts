@@ -1,0 +1,155 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+/**
+ * "Someone owes me for this": the mark on an expense, the list per person, a
+ * linked repayment closing it, a write-off, and another workspace seeing none.
+ */
+/** A date this many days back, so "older than 90 days" holds whenever the test runs. */
+const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+describe('Owed to me (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  const stamp = Date.now();
+  const emails = { owner: `owed-owner-${stamp}@example.com`, other: `owed-other-${stamp}@example.com` };
+  let owner: E2eAccount;
+  let other: E2eAccount;
+  let categoryId: string;
+
+  const as = (account: E2eAccount, req: request.Test) =>
+    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', account.workspaceId);
+  const server = () => app.getHttpServer();
+
+  async function bookExpense(amount: string, merchant: string, date: string) {
+    const statement = await as(owner, request(server()).post('/statements/manual-expense'))
+      .field('amount', amount)
+      .field('currency', 'KZT')
+      .field('merchant', merchant)
+      .field('categoryId', categoryId)
+      .field('date', date)
+      .expect(201);
+    const listed = await as(
+      owner,
+      request(server()).get(`/transactions?statementId=${statement.body.id}`),
+    ).expect(200);
+    return listed.body.data[0].id as string;
+  }
+
+  async function bookRepayment(amount: number, date: string) {
+    const id = await bookExpense(String(amount), 'Payment from Guest One', date);
+    await dataSource.getRepository(Transaction).update(id, {
+      transactionType: TransactionType.INCOME,
+      credit: amount,
+      debit: null,
+    });
+    return id;
+  }
+
+  const listed = async (account: E2eAccount) =>
+    (await as(account, request(server()).get('/owed-to-me')).expect(200)).body;
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    owner = await registerAccount(app, emails.owner, 'Member One');
+    other = await registerAccount(app, emails.other, 'Member Two');
+    const categories = await as(owner, request(server()).get('/categories?type=expense')).expect(200);
+    categoryId = categories.body[0].id;
+  });
+
+  afterAll(async () => {
+    if (dataSource) {
+      for (const email of Object.values(emails)) await deleteUserByEmail(dataSource, email);
+    }
+    await app.close();
+  });
+
+  it('lists what is owed per person and closes it as repayments are linked', async () => {
+    const dinner = await bookExpense('100', 'ACME Bistro', daysAgo(20));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Guest One', amount: 40 })
+      .expect(200);
+
+    const first = await listed(owner);
+    expect(first.people).toHaveLength(1);
+    expect(first.people[0]).toMatchObject({ person: 'Guest One', currency: 'KZT', open: 40 });
+
+    const partial = await bookRepayment(25, daysAgo(15));
+    await as(owner, request(server()).post(`/transactions/${partial}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(200);
+    const stillOpen = (await listed(owner)).people[0];
+    expect(stillOpen.open).toBe(15);
+    expect(stillOpen.items[0].canWriteOff).toBe(false);
+
+    const rest = await bookRepayment(15, daysAgo(10));
+    await as(owner, request(server()).post(`/transactions/${rest}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(200);
+    expect((await listed(owner)).people).toHaveLength(0);
+
+    const row = await as(owner, request(server()).get(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    expect(row.body.owed).toMatchObject({ amount: 40, open: 0 });
+  });
+
+  it('holds the amount to what the expense cost, and a write-off drops the debt from the list', async () => {
+    const tickets = await bookExpense('60', 'ACME Tickets', daysAgo(120));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${tickets}`))
+      .send({ person: 'Guest Two', amount: 500 })
+      .expect(200);
+    const [guest] = (await listed(owner)).people;
+    expect(guest.open).toBe(60);
+    expect(guest.items[0].ageDays).toBeGreaterThan(90);
+    expect(guest.items[0].canWriteOff).toBe(true);
+
+    await as(owner, request(server()).post(`/owed-to-me/transactions/${tickets}/write-off`)).expect(200);
+    expect((await listed(owner)).people).toHaveLength(0);
+    const row = await as(owner, request(server()).get(`/owed-to-me/transactions/${tickets}`)).expect(200);
+    expect(row.body.owed).toMatchObject({ writtenOff: true, canWriteOff: false });
+  });
+
+  it('is empty for another workspace, which cannot touch the expense either', async () => {
+    const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))
+      .send({ person: 'Guest Three', amount: 30 })
+      .expect(200);
+    expect((await listed(other)).people).toHaveLength(0);
+    await as(other, request(server()).put(`/owed-to-me/transactions/${lunch}`))
+      .send({ person: 'Guest Three', amount: 30 })
+      .expect(404);
+    await as(other, request(server()).delete(`/owed-to-me/transactions/${lunch}`)).expect(200);
+    expect((await listed(owner)).people[0].items.map((item: { transactionId: string }) => item.transactionId)).toContain(lunch);
+  });
+
+  it('refuses an income row, a blank name and an amount under a cent', async () => {
+    const income = await bookRepayment(10, daysAgo(8));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${income}`))
+      .send({ person: 'Guest One', amount: 10 })
+      .expect(400);
+    const expense = await bookExpense('10', 'ACME Kiosk', daysAgo(7));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
+      .send({ person: '   ', amount: 10 })
+      .expect(400);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
+      .send({ person: 'Guest One', amount: 0.004 })
+      .expect(400);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${expense}`))
+      .send({ person: '', amount: 10 })
+      .expect(400);
+  });
+});
