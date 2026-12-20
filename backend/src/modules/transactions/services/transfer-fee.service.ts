@@ -17,7 +17,7 @@ export class TransferFeeService {
     const legs = await this.transactions.find({ where: { workspaceId, id: In([idA, idB]) } });
     const outgoing = legs.find(leg => leg.transactionType === TransactionType.EXPENSE);
     const incoming = legs.find(leg => leg.transactionType === TransactionType.INCOME);
-    if (!outgoing || !incoming || feeBetween(outgoing, incoming) === null) {
+    if (!(outgoing && incoming) || feeBetween(outgoing, incoming) === null) {
       throw new BadRequestException(appError('TRANSFER_FEE_NOT_APPLICABLE'));
     }
   }

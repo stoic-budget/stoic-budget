@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
+import { roundToCurrency } from '../../../common/utils/money.util';
 import { Category } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
-import { roundToCurrency } from '../../../common/utils/money.util';
 import { absAmount } from '../services/transfer-pairing.matcher';
 
 /** A fee over this share of the sent amount is not a fee: those two rows are not one transfer. */
@@ -54,7 +54,7 @@ export async function bookTransferFee(
   const outgoing = legs.find(leg => leg.transactionType === TransactionType.EXPENSE);
   const incoming = legs.find(leg => leg.transactionType === TransactionType.INCOME);
   const fee = outgoing && incoming ? feeBetween(outgoing, incoming) : null;
-  if (!outgoing || !incoming || fee === null) return null;
+  if (!(outgoing && incoming) || fee === null) return null;
   const booked = await manager.count(Transaction, {
     where: { workspaceId, transferFeeOfId: outgoing.id },
   });

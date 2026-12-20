@@ -17,9 +17,8 @@ interface Props {
   owedIds: ReadonlySet<string>;
   mode: LinkMode;
   saving: boolean;
-  onPick: (candidate: Transaction) => void;
-  /** A transfer that lost a fee on the way can be linked with the difference booked as one. */
-  onPickWithFee?: (candidate: Transaction) => void;
+  /** `bookFee`: a transfer that lost a fee on the way is linked with the difference booked as one. */
+  onPick: (candidate: Transaction, bookFee: boolean) => void;
   onCancel: () => void;
 }
 
@@ -31,7 +30,6 @@ export function LinkCandidatesPicker({
   mode,
   saving,
   onPick,
-  onPickWithFee,
   onCancel,
 }: Props) {
   const t = useIntlayer('transactionsDrawer');
@@ -43,20 +41,20 @@ export function LinkCandidatesPicker({
   const others = candidates.filter(candidate => !owedIds.has(candidate.id));
   const button = (candidate: Transaction) => {
     const currency = rowCurrency(candidate.currency || transaction.currency, workspaceCurrency);
-    const lost = reimbursement || !onPickWithFee ? null : feeBetween(transaction, candidate);
+    const lost = reimbursement ? null : feeBetween(transaction, candidate);
     return (
       <div key={candidate.id}>
         <TransferCandidateButton
           candidate={candidate}
           currency={currency}
           disabled={saving}
-          onPick={() => onPick(candidate)}
+          onPick={() => onPick(candidate, false)}
         />
-        {lost !== null && onPickWithFee && (
+        {lost !== null && (
           <button
             type="button"
             disabled={saving}
-            onClick={() => onPickWithFee(candidate)}
+            onClick={() => onPick(candidate, true)}
             className="seneca-tx-detail__ignore-btn"
             style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 2 }}
           >

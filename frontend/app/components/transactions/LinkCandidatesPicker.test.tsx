@@ -78,8 +78,7 @@ describe('LinkCandidatesPicker fee', () => {
         owedIds={new Set()}
         mode="transfer"
         saving={false}
-        onPick={vi.fn()}
-        onPickWithFee={onPickWithFee}
+        onPick={onPickWithFee}
         onCancel={vi.fn()}
       />,
     );
@@ -91,7 +90,7 @@ describe('LinkCandidatesPicker fee', () => {
 
     fireEvent.click(screen.getByText(/difference as a fee/));
 
-    expect(link).toHaveBeenCalledWith(expect.objectContaining({ id: 'got' }));
+    expect(link).toHaveBeenCalledWith(expect.objectContaining({ id: 'got' }), true);
     expect(screen.getByText(/2\.50/)).toBeTruthy();
   });
 
@@ -105,7 +104,6 @@ describe('LinkCandidatesPicker fee', () => {
           mode="transfer"
           saving={false}
           onPick={vi.fn()}
-          onPickWithFee={vi.fn()}
           onCancel={vi.fn()}
         />,
       );

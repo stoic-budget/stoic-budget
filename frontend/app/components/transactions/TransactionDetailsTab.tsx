@@ -342,12 +342,11 @@ export function TransactionDetailsTab({
           owedIds={owedCandidateIds}
           mode={linkMode}
           saving={transferSaving}
-          onPick={candidate =>
+          onPick={(candidate, bookFee) =>
             linkMode === 'reimbursement'
               ? linkReimbursement(transaction.id, candidate.id)
-              : linkTransfer(transaction.id, candidate.id)
+              : linkTransfer(transaction.id, candidate.id, bookFee)
           }
-          onPickWithFee={candidate => linkTransfer(transaction.id, candidate.id, true)}
           onCancel={clearTransferCandidates}
         />
       )}

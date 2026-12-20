@@ -26,8 +26,8 @@ import {
 } from '../../contracts/transactions/transaction-record';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { TransferFeeService } from './services/transfer-fee.service';
 import { ReimbursementService } from './services/reimbursement.service';
+import { TransferFeeService } from './services/transfer-fee.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
 
