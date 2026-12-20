@@ -71,6 +71,7 @@ export const NON_FINANCIAL_QUERY_ROOTS = [
   'metals',
   'notes',
   'notifications',
+  'recent-manual-entries',
   'storage-files',
   'system-health',
   'system-update',
