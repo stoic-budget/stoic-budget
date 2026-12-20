@@ -106,6 +106,8 @@ export const WalletItem = Schema.Struct({
   initialBalance: DecimalString,
   isActive: Schema.Boolean,
   ownerMemberId: Schema.NullOr(Schema.String),
+  /** New rows of the account are born hidden from the other members. */
+  keepPrivate: Schema.Boolean,
   /** Whether the account counts in net worth; it counts everywhere else either way. */
   includeInNetWorth: Schema.Boolean,
   /**

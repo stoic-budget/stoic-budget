@@ -73,6 +73,7 @@ export function walletItem(
     initialBalance: '0.00',
     isActive: true,
     ownerMemberId: null,
+    keepPrivate: false,
     includeInNetWorth: true,
     creditLimit: null,
     balance: 0,

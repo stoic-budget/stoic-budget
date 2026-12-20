@@ -35,6 +35,7 @@ import { balanceDays, monthDates, unknownFromDay } from './wallet-balance-days';
 import { saveWalletChange } from './wallet-change';
 import { creditLimitPatch } from './wallet-credit-limit';
 import { walletItem } from './wallet-item';
+import { ensurePrivateCategories, nextKeepPrivate } from './wallet-keep-private';
 import { type WalletLedger, walletLedgers } from './wallet-ledger';
 import { pendingReviewByWallet } from './wallet-pending-review';
 
@@ -62,12 +63,19 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     super(repository, 'Wallet');
   }
 
-  async create(workspaceId: string, userId: string, createDto: CreateWalletBody): Promise<Wallet> {
+  async create(
+    workspaceId: string,
+    userId: string,
+    createDto: CreateWalletBody,
+    viewerMemberId: string | null = null,
+  ): Promise<Wallet> {
     await assertOwnerMemberInWorkspace(
       this.workspaceMemberRepository,
       workspaceId,
       createDto.ownerMemberId,
     );
+    const keepPrivate = nextKeepPrivate(null, createDto, viewerMemberId) ?? false;
+    if (keepPrivate) await ensurePrivateCategories(this.repository.manager, workspaceId);
 
     const { creditLimit, ...fields } = createDto;
     const type = fields.type ?? 'checking';
@@ -78,6 +86,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       workspaceId,
       userId,
       ...fields,
+      keepPrivate,
       type,
       ...creditLimitPatch(type, creditLimit),
       currency,
@@ -89,13 +98,29 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     return this.repository.save(wallet);
   }
 
-  override async update(id: string, workspaceId: string, dto: UpdateWalletBody): Promise<Wallet> {
+  override async update(
+    id: string,
+    workspaceId: string,
+    dto: UpdateWalletBody,
+    viewerMemberId: string | null = null,
+  ): Promise<Wallet> {
     await assertOwnerMemberInWorkspace(
       this.workspaceMemberRepository,
       workspaceId,
       dto.ownerMemberId,
     );
-    return saveWalletChange(this.repository, id, workspaceId, dto, this.entityName);
+    return saveWalletChange(
+      this.repository,
+      id,
+      workspaceId,
+      dto,
+      this.entityName,
+      async wallet => {
+        const keepPrivate = nextKeepPrivate(wallet, dto, viewerMemberId);
+        if (keepPrivate) await ensurePrivateCategories(this.repository.manager, workspaceId);
+        return keepPrivate;
+      },
+    );
   }
 
   /** Every account of the workspace with its balance, for `GET /wallets`. */

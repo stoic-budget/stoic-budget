@@ -36,6 +36,13 @@ export const CreateWalletBody = Schema.Struct({
    * imported into it start on the same person.
    */
   ownerMemberId: optionalNullable(Schema.String.check(Schema.isUUID())),
+  /**
+   * New transactions of this account are born hidden from the other members
+   * (their payee, details and category). Only its owner may change it, and
+   * only for an account that has one; changing the owner clears it. Existing
+   * rows are left as they are.
+   */
+  keepPrivate: optionalNullable(Schema.Boolean),
   /** Whether the account counts in net worth; on when left out. */
   includeInNetWorth: optionalNullable(Schema.Boolean),
   /**

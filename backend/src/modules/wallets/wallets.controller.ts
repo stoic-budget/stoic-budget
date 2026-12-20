@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Post, Put } from '@nestjs/common';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
@@ -47,9 +47,10 @@ export class WalletsController {
     @SchemaBody(CreateWalletRequest) createDto: CreateWalletRequest,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
   ) {
     const { statementIds, ...dto } = createDto;
-    const created = await this.walletsService.create(workspaceId, user.id, dto);
+    const created = await this.walletsService.create(workspaceId, user.id, dto, viewerMemberId);
     if (statementIds?.length) {
       await this.walletStatements.attach(created.id, workspaceId, statementIds);
     }
@@ -167,8 +168,9 @@ export class WalletsController {
     @SchemaBody(UpdateWalletBody) updateDto: UpdateWalletBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
   ) {
-    await this.walletsService.update(id, workspaceId, updateDto);
+    await this.walletsService.update(id, workspaceId, updateDto, viewerMemberId);
     return this.walletsService.findOneWithBalance(id, workspaceId);
   }
 
