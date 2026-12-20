@@ -4,13 +4,13 @@ import type { Repository } from 'typeorm';
 import {
   flowAmountOf,
   incomeSideSql,
+  isRefundRow,
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { TopLeaderboard, TopLeaderboardQuery } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
-import { CategoryType } from '../../entities/category.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { TagsService } from '../tags/tags.service';
 import { countedTransactions } from './helpers/report-query.util';
@@ -174,11 +174,9 @@ export class TopLeaderboardReport {
   }
 }
 
-/** A refund (income booked to an expense category) is negative spending. */
+/** A refund (`isRefundRow`) is negative spending. */
 function signedFaceAmount(row: Transaction): number {
-  const refund =
-    row.transactionType === TransactionType.INCOME && row.category?.type === CategoryType.EXPENSE;
-  return refund ? -flowAmountOf(row) : flowAmountOf(row);
+  return isRefundRow(row) ? -flowAmountOf(row) : flowAmountOf(row);
 }
 
 /**

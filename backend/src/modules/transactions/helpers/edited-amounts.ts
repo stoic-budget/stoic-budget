@@ -1,7 +1,9 @@
-import type { EntityManager, EntityMetadata } from 'typeorm';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
+import { appError } from '../../../common/errors/app-error';
 import { roundToCurrency } from '../../../common/utils/money.util';
-import type { Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
@@ -49,4 +51,117 @@ export async function roundEditedAmounts(
       row[key] = roundToCurrency(Number(value), currency);
     }
   }
+}
+
+type EditedRow = Pick<
+  Transaction,
+  'id' | 'workspaceId' | 'amount' | 'currency' | 'transactionType' | 'reimbursementOfId'
+>;
+
+/** Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. */
+export async function applyEdit(
+  repository: Repository<Transaction>,
+  row: Transaction,
+  edit: Parameters<typeof roundEditedAmounts>[2],
+): Promise<void> {
+  assignEdit(repository.metadata, row, edit);
+  await roundEditedAmounts(repository.manager, row, edit);
+}
+
+/** What `link` and `unlink` write on a row; an edit never sets them. */
+const LINK_KEYS = [
+  'reimbursementOfId',
+  'transferPairId',
+  'transferPairSource',
+  'transferPairKind',
+] as const;
+const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as const;
+
+/**
+ * Saves an edited row under a lock on it, after `assertRepaymentLinkKept`.
+ * Linking locks the expense and the repayment too, so an amount edit and a
+ * link made at the same moment wait for each other. The row is read again
+ * under the lock: a link or unlink that committed after the edit read it is
+ * kept (with the category it filed, unless the edit picks one), and the check
+ * sees it. `before` is brought up to the row as locked, since the caller writes it
+ * to the history.
+ */
+export function saveEdit(
+  repository: Repository<Transaction>,
+  row: Transaction,
+  before: EditedRow &
+    Pick<Transaction, (typeof LINK_KEYS)[number] | (typeof CATEGORY_KEYS)[number]>,
+): Promise<Transaction> {
+  return repository.manager.transaction(async manager => {
+    const rows = manager.getRepository(Transaction);
+    const current = await rows.findOne({
+      where: { id: row.id, workspaceId: row.workspaceId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!current) {
+      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    }
+    if (LINK_KEYS.some(key => current[key] !== before[key])) {
+      const picked = row.categoryId !== before.categoryId;
+      for (const key of LINK_KEYS) Object.assign(row, { [key]: current[key] });
+      if (!picked) {
+        for (const key of CATEGORY_KEYS) Object.assign(row, { [key]: current[key] });
+        // A loaded relation wins over the id on save.
+        row.category = undefined as unknown as Transaction['category'];
+      }
+      // The caller's snapshot is the history entry's "before": it starts from the
+      // linked row, so the entry shows only what the edit changed and its undo
+      // does not take the link's category back.
+      for (const key of [...LINK_KEYS, ...CATEGORY_KEYS]) {
+        Object.assign(before, { [key]: current[key] });
+      }
+      (before as Partial<Transaction>).category = undefined;
+    }
+    await assertRepaymentLinkKept(
+      manager,
+      { ...before, reimbursementOfId: current.reimbursementOfId },
+      row,
+    );
+    return rows.save(row);
+  });
+}
+
+/**
+ * While money paid back is linked to an expense, neither row changes its amount,
+ * currency or type: the expense would end up paid back by more than it cost, and
+ * count as negative spending. Unlinking first is the way, as for a split. An
+ * amount is compared in the row's minor units, so resending a stored 12.3456
+ * that rounds to 12.35 is no change.
+ */
+export async function assertRepaymentLinkKept(
+  manager: EntityManager,
+  before: EditedRow,
+  after: Pick<Transaction, 'amount' | 'currency' | 'transactionType' | 'workspaceId'>,
+): Promise<void> {
+  const changed =
+    before.transactionType !== after.transactionType ||
+    (before.currency !== after.currency &&
+      (await rowCurrency(manager, before)) !== (await rowCurrency(manager, after))) ||
+    (await amountChanged(manager, before, after));
+  if (!changed) return;
+  const linked =
+    Boolean(before.reimbursementOfId) ||
+    (await manager
+      .getRepository(Transaction)
+      .exists({ where: { workspaceId: before.workspaceId, reimbursementOfId: before.id } }));
+  if (linked) {
+    throw new ConflictException(appError('TRANSACTION_REIMBURSEMENT_LINKED_EDIT'));
+  }
+}
+
+async function amountChanged(
+  manager: EntityManager,
+  before: Pick<Transaction, 'amount'>,
+  after: Pick<Transaction, 'amount' | 'currency' | 'workspaceId'>,
+): Promise<boolean> {
+  const was = Math.abs(Number(before.amount ?? 0));
+  const now = Math.abs(Number(after.amount ?? 0));
+  if (was === now) return false;
+  const currency = await rowCurrency(manager, after);
+  return roundToCurrency(was, currency) !== roundToCurrency(now, currency);
 }

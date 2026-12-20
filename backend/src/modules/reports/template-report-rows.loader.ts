@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowAmountOf } from '../../common/utils/counted-transactions.util';
+import { flowAmountOf, isRefundRow } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
-import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
@@ -69,11 +68,7 @@ export class TemplateReportRowsLoader {
       );
       // Money back into a category that spending goes to lowers that category: it is a negative
       // expense, not income (the copy only; nothing is saved).
-      if (
-        options.netRefunds &&
-        row.transactionType === TransactionType.INCOME &&
-        row.category?.type === CategoryType.EXPENSE
-      ) {
+      if (options.netRefunds && isRefundRow(row)) {
         row.transactionType = TransactionType.EXPENSE;
         row.amount = -row.amount;
       }
@@ -137,9 +132,7 @@ export class TemplateReportRowsLoader {
     // 1,000 KZT in a document someone sends to their accountant.
     const rows: TemplateReportRow[] = transactions.map(transaction => {
       const categoryName = transaction.category?.name || UNCATEGORIZED_CATEGORY_NAME;
-      const refund =
-        transaction.transactionType === TransactionType.INCOME &&
-        transaction.category?.type === CategoryType.EXPENSE;
+      const refund = isRefundRow(transaction);
       return {
         id: transaction.id,
         date: toDateKey(transaction.transactionDate),

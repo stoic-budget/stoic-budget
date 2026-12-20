@@ -84,6 +84,7 @@ export class CategorySummaryService {
       // a count, so each converts and rounds on its own (convertedBucket).
       .addSelect(flowAmountSql('transaction'), 'amount')
       .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
+      .addSelect('transaction.reimbursementOfId IS NOT NULL', 'repaysExpense')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.categoryId IN (:...ids)', {
         ids: [...branchesOf(root.id, nodes).keys()],
@@ -100,6 +101,7 @@ export class CategorySummaryService {
       .addGroupBy('4')
       .addGroupBy('5')
       .addGroupBy('7')
+      .addGroupBy('9')
       .getRawMany<{
         day: string;
         type: TransactionType;
@@ -109,6 +111,7 @@ export class CategorySummaryService {
         count: string;
         purchases: string;
         amount: string;
+        repaysExpense: boolean;
       }>();
 
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
@@ -135,6 +138,7 @@ export class CategorySummaryService {
           type: row.type === TransactionType.INCOME ? 'income' : 'expense',
           isTransfer: false,
           categoryId: row.categoryId,
+          repaysExpense: row.repaysExpense,
         },
         true,
         id => expenseCategories.has(id),

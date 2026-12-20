@@ -1,6 +1,8 @@
 import apiClient from '@/app/lib/api';
 import { apiResponse } from '@/app/test/api-response';
+import { transactionItem } from '@/app/test/fixtures/contracts';
 import { act, renderHook } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
 import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTransferLink } from './useTransferLink';
@@ -80,6 +82,25 @@ describe('useTransferLink', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('marks the expenses someone still owes for among the repayment candidates', async () => {
+    const candidate = (id: string, owed: boolean) => {
+      const { category: _c, branch: _b, wallet: _w, ...row } = transactionItem({ id, isVerified: true });
+      return { ...row, owed };
+    };
+    const owedRow = candidate('loan', true);
+    const nearRow = candidate('dinner', false);
+    vi.mocked(apiClient.get).mockResolvedValue(apiResponse({ data: [owedRow, nearRow] }));
+    const { result } = renderHook(() => useTransferLink(vi.fn()));
+
+    await act(async () => {
+      await result.current.loadCandidates('back', 'reimbursement');
+    });
+
+    expect(apiClient.get).toHaveBeenCalledWith('/transactions/back/reimbursement-candidates');
+    expect(result.current.candidates?.map(row => row.id)).toEqual(['loan', 'dinner']);
+    expect([...result.current.owedIds]).toEqual(['loan']);
+  });
+
   it('links two legs, drops the picker and refetches', async () => {
     vi.mocked(apiClient.post).mockResolvedValue(apiResponse({ transferPairId: 'pair' }));
     const onDone = vi.fn().mockResolvedValue(undefined);
@@ -110,6 +131,23 @@ describe('useTransferLink', () => {
 
     expect(toast.error).toHaveBeenCalledWith('Transaction a is already part of a transfer');
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('says why a repayment is refused, in the person\'s language', async () => {
+    const refusal = new AxiosError('Conflict', '409', undefined, undefined, {
+      status: 409,
+      data: { error: { code: 'TRANSACTION_REIMBURSEMENT_OVER_COST', message: 'over' } },
+    } as AxiosResponse);
+    vi.mocked(apiClient.post).mockRejectedValue(refusal);
+    const { result } = renderHook(() => useTransferLink(vi.fn()));
+
+    await act(async () => {
+      await result.current.linkReimbursement('back', 'dinner');
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(
+      'With the earlier repayments this is more than the expense cost',
+    );
   });
 
   it('unlinks and refetches', async () => {
