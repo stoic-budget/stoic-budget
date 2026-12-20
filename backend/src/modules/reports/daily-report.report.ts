@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
+import { refundSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -54,7 +55,7 @@ export class DailyReportGenerator {
     const incomeTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
       .andWhere('transaction.transactionType = :type', { type: TransactionType.INCOME })
-      .andWhere("(category.id IS NULL OR category.type <> 'expense')")
+      .andWhere(`NOT ${refundSql('transaction')}`)
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();
@@ -62,11 +63,8 @@ export class DailyReportGenerator {
     // Get expense transactions
     const expenseTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
-      // A refund (income booked to an expense category) lowers spending: it is listed here.
-      .andWhere(
-        "(transaction.transactionType = :type OR (transaction.transactionType = 'income' AND category.type = 'expense'))",
-        { type: TransactionType.EXPENSE },
-      )
+      // A refund (income paid back for an expense, or booked to an expense category) lowers spending: it is listed here.
+      .andWhere(spendingSideSql('transaction'))
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();

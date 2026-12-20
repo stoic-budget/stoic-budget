@@ -76,7 +76,7 @@ describe('TransactionsService', () => {
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
     (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
     };
 
     const updated = await service.update('t1', 'w1', 'u1', { debit: 100 } as any);
@@ -103,7 +103,7 @@ describe('TransactionsService', () => {
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
     (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
     };
 
     const updated = await service.update('t1', 'w1', 'u1', {
@@ -122,7 +122,7 @@ describe('TransactionsService', () => {
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
     (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
     };
     const edit = async (currency: string, body: Record<string, number>) => {
       transactionRepository.findOne = vi.fn(async () => ({
@@ -151,7 +151,7 @@ describe('TransactionsService', () => {
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
     (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
     };
     transactionRepository.findOne = vi.fn(async () => ({
       id: 't1',
@@ -165,6 +165,38 @@ describe('TransactionsService', () => {
     const updated = await service.update('t1', 'w1', 'u1', { currency: 'EUR' } as any);
 
     expect([updated.debit, updated.credit, updated.amount]).toEqual([12.35, null, 12.35]);
+  });
+
+  it('refuses a new amount on an expense money was paid back for, until unlinked', async () => {
+    userRepository.findOne = vi.fn(async () => ({ id: 'u1', workspaceId: 'w1' }));
+    workspaceMemberRepository.findOne = vi.fn(async () => ({
+      role: WorkspaceRole.OWNER,
+      permissions: null,
+    }));
+    transactionRepository.save = vi.fn(async (tx: any) => tx);
+    const exists = vi.fn(async () => true);
+    (transactionRepository as any).manager = {
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists }),
+    };
+    transactionRepository.findOne = vi.fn(async () => ({
+      id: 't1',
+      workspaceId: 'w1',
+      currency: 'EUR',
+      transactionType: 'expense',
+      debit: '40',
+      credit: null,
+      amount: '40',
+      statement: { userId: 'u1' },
+    }));
+
+    await expect(service.update('t1', 'w1', 'u1', { debit: 10 } as any)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'TRANSACTION_REIMBURSEMENT_LINKED_EDIT' }),
+    });
+    expect(exists).toHaveBeenCalledWith({ where: { workspaceId: 'w1', reimbursementOfId: 't1' } });
+    expect(transactionRepository.save).not.toHaveBeenCalled();
+    // The same amount, sent again with a comment, is no change.
+    await service.update('t1', 'w1', 'u1', { debit: 40, comments: 'Trip' } as any);
+    expect(transactionRepository.save).toHaveBeenCalled();
   });
 
   it('returns transaction when found', async () => {

@@ -37,7 +37,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
-import { assignEdit, roundEditedAmounts } from './helpers/edited-amounts';
+import { applyEdit } from './helpers/edited-amounts';
 import { emitPosted } from './helpers/emit-posted';
 import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
@@ -227,8 +227,7 @@ export class TransactionsService {
       updateDto.amount = nativeAmount;
     }
 
-    assignEdit(this.transactionRepository.metadata, transaction, updateDto);
-    await roundEditedAmounts(this.transactionRepository.manager, transaction, updateDto);
+    await applyEdit(this.transactionRepository, transaction, updateDto, before);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be

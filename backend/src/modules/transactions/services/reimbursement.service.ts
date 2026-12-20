@@ -177,9 +177,9 @@ export class ReimbursementService {
         }
       }
       await rows.update({ id: income.id, workspaceId }, { reimbursementOfId: expense.id });
-      const categoryId = await categoryForRepayment(manager, income, expense);
-      if (categoryId) {
-        await setCategoryByLink(manager, this.audit, income, expense.id, categoryId, actorId);
+      const filed = await categoryForRepayment(manager, income, expense);
+      if (filed) {
+        await setCategoryByLink(manager, this.audit, income, expense.id, filed.categoryId, actorId);
       }
       return { full, transferPairId };
     });

@@ -11,6 +11,7 @@
  * in another currency at its day's rate, and the picker offers the expenses
  * still owed first, never another member's private one.
  */
+import { ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -51,6 +52,8 @@ import { CustomReportGenerator } from '../../src/modules/reports/custom-report.r
 import { CustomTablesDrillDownReport } from '../../src/modules/reports/custom-tables-drilldown.report';
 import { CustomTablesReport } from '../../src/modules/reports/custom-tables-report.report';
 import { CustomTablesSummaryReport } from '../../src/modules/reports/custom-tables-summary.report';
+import { assertRepaymentLinkKept } from '../../src/modules/transactions/helpers/edited-amounts';
+import { FileOldRepaymentsUnderExpense1796251800000 } from '../../src/migrations/1796251800000-FileOldRepaymentsUnderExpense';
 import { DailyReportGenerator } from '../../src/modules/reports/daily-report.report';
 import { MonthlyReportGenerator } from '../../src/modules/reports/monthly-report.report';
 import { ReportHistoryService } from '../../src/modules/reports/report-history.service';
@@ -130,6 +133,7 @@ describe('money paid back for an expense (real Postgres)', () => {
   let reimbursements: ReimbursementService;
   let owedToMe: OwedToMeService;
   let transactionTotals: TransactionTotalsService;
+  let daily: DailyReportGenerator;
 
   /** One workspace per case, so each one's totals are its own rows only. */
   type World = {
@@ -227,6 +231,10 @@ describe('money paid back for an expense (real Postgres)', () => {
     const summary = await reports.getStatementsSummary(w.workspaceId, 3650);
     expect(summary.totals.income ?? 0).toBe(month.snapshot.income30d);
     expect(summary.totals.expense ?? 0).toBe(month.snapshot.expense30d);
+    // Every row of a case is on DAY: that day's report has the month's figures.
+    const day = await daily.generateDailyReport(w.workspaceId, DAY);
+    expect(day.summary.incomeTotal ?? 0).toBe(month.snapshot.income30d);
+    expect(day.summary.expenseTotal ?? 0).toBe(month.snapshot.expense30d);
     const restaurants = top.categories.find(
       category => category.id === w.restaurantsId && category.type === 'expense',
     );
@@ -313,7 +321,7 @@ describe('money paid back for an expense (real Postgres)', () => {
         { provide: CustomTablesSummaryReport, useValue: {} },
         { provide: CustomTablesReport, useValue: {} },
         { provide: CustomTablesDrillDownReport, useValue: {} },
-        { provide: DailyReportGenerator, useValue: {} },
+        DailyReportGenerator,
         { provide: MonthlyReportGenerator, useValue: {} },
         { provide: CustomReportGenerator, useValue: {} },
         StatementsSummaryReport,
@@ -336,6 +344,7 @@ describe('money paid back for an expense (real Postgres)', () => {
     reimbursements = moduleRef.get(ReimbursementService);
     owedToMe = moduleRef.get(OwedToMeService);
     transactionTotals = moduleRef.get(TransactionTotalsService);
+    daily = moduleRef.get(DailyReportGenerator);
     txRepo = dataSource.getRepository(Transaction);
   });
 
@@ -387,12 +396,18 @@ describe('money paid back for an expense (real Postgres)', () => {
     await reimbursements.link(w.workspaceId, back.id, dinner.id, w.userId);
     expect((await reload(back.id)).categoryId).toBe(w.restaurantsId);
 
-    // An expense with no category: the link alone makes the repayment a refund.
+    // An expense with no category: the link alone makes the repayment a refund,
+    // and it leaves an income category, or it would show as negative Salary spending.
     const taxi = await expense(w, 30, { categoryId: null });
-    const fare = await repayment(w, 12);
+    const fare = await repayment(w, 12, { categoryId: w.salaryId });
     await reimbursements.link(w.workspaceId, fare.id, taxi.id, w.userId);
     expect((await reload(fare.id)).categoryId).toBeNull();
     expect(await totals(w)).toMatchObject({ income: 0, expense: 40 + 30 - 10 - 12 });
+    const top = await reports.getTopCategoriesReport(w.workspaceId, range);
+    expect(top.categories.some(category => category.id === w.salaryId)).toBe(false);
+
+    await reimbursements.unlink(w.workspaceId, fare.id, w.userId);
+    expect((await reload(fare.id)).categoryId).toBe(w.salaryId);
   });
 
   it('a repayment of a crypto expense nobody counts counts nowhere', async () => {
@@ -512,6 +527,79 @@ describe('money paid back for an expense (real Postgres)', () => {
     await reimbursements.link(w.workspaceId, back.id, dinner.id, w.userId);
     await reimbursements.unlink(w.workspaceId, back.id, w.userId);
     expect((await reload(back.id)).categoryId).toBe(w.restaurantsId);
+  });
+
+  it('keeps the amount and type of both rows while a part is paid back', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 15);
+    await reimbursements.link(w.workspaceId, back.id, dinner.id, w.userId);
+    const [linkedDinner, linkedBack] = [await reload(dinner.id), await reload(back.id)];
+    const kept = (before: Transaction, after: Partial<Transaction>) =>
+      assertRepaymentLinkKept(dataSource.manager, before, { ...before, ...after });
+
+    await expect(kept(linkedDinner, { amount: 10 })).rejects.toThrow(ConflictException);
+    await expect(kept(linkedDinner, { transactionType: TransactionType.INCOME })).rejects.toThrow(
+      ConflictException,
+    );
+    await expect(kept(linkedBack, { amount: 60 })).rejects.toThrow(ConflictException);
+    await expect(kept(linkedDinner, { comments: 'Trip' })).resolves.toBeUndefined();
+
+    await reimbursements.unlink(w.workspaceId, back.id, w.userId);
+    await expect(kept(await reload(dinner.id), { amount: 10 })).resolves.toBeUndefined();
+  });
+
+  it('files repayments linked before it under their expense, and puts them back on the way down', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const taxi = await expense(w, 30, { categoryId: null });
+    // Linked the old way: the link alone, the category left as it was.
+    const back = await repayment(w, 10, {
+      reimbursementOfId: dinner.id,
+      categoryId: w.salaryId,
+      categoryReason: 'Salary rule',
+    });
+    const unfiled = await repayment(w, 5, { reimbursementOfId: dinner.id });
+    const fare = await repayment(w, 12, { reimbursementOfId: taxi.id, categoryId: w.salaryId });
+    const chosen = await repayment(w, 8, { reimbursementOfId: taxi.id, categoryId: w.restaurantsId });
+    const migration = new FileOldRepaymentsUnderExpense1796251800000();
+    const runner = dataSource.createQueryRunner();
+    const backfilled = () =>
+      dataSource
+        .getRepository(AuditEvent)
+        .createQueryBuilder('event')
+        .where('event.workspace_id = :workspaceId', { workspaceId: w.workspaceId })
+        .andWhere(`event.meta ->> 'backfill' = :name`, { name: migration.name })
+        .getCount();
+    try {
+      await migration.up(runner);
+      expect((await reload(back.id)).categoryId).toBe(w.restaurantsId);
+      expect((await reload(unfiled.id)).categoryId).toBe(w.restaurantsId);
+      expect((await reload(fare.id)).categoryId).toBeNull();
+      expect((await reload(chosen.id)).categoryId).toBe(w.restaurantsId);
+      expect(await backfilled()).toBe(3);
+      expect(await totals(w)).toMatchObject({
+        income: 0,
+        expense: 40 + 30 - 10 - 5 - 12 - 8,
+        restaurants: 40 - 10 - 5 - 8,
+      });
+
+      // Unlinking one of them later puts its old category back, as for a new link.
+      await reimbursements.unlink(w.workspaceId, fare.id, w.userId);
+      expect((await reload(fare.id)).categoryId).toBe(w.salaryId);
+
+      await migration.down(runner);
+      expect(await reload(back.id)).toMatchObject({
+        categoryId: w.salaryId,
+        categoryReason: 'Salary rule',
+      });
+      expect((await reload(unfiled.id)).categoryId).toBeNull();
+      expect((await reload(fare.id)).categoryId).toBe(w.salaryId);
+      expect((await reload(chosen.id)).categoryId).toBe(w.restaurantsId);
+      expect(await backfilled()).toBe(0);
+    } finally {
+      await runner.release();
+    }
   });
 
   it('a linked repayment does not teach the payee the expense category', async () => {

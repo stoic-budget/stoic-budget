@@ -64,6 +64,8 @@ describe('TransactionsService.split — tax', () => {
     const repo = {
       findOne: vi.fn(async () => ({ ...original })),
       create: vi.fn((data: any) => ({ ...data })),
+      // No money is paid back for the row being split.
+      exists: vi.fn(async () => false),
       save: vi.fn(async (row: any) => {
         const stored = { ...row, id: row.id ?? `new-${savedRows.length}` };
         savedRows.push(stored);
@@ -72,7 +74,10 @@ describe('TransactionsService.split — tax', () => {
     };
     return {
       transaction: vi.fn(async (cb: any) => cb({ getRepository: () => repo })),
-      getRepository: () => ({ countBy: vi.fn(async ({ id }: any) => id.value.length) }),
+      getRepository: () => ({
+        countBy: vi.fn(async ({ id }: any) => id.value.length),
+        exists: vi.fn(async () => false),
+      }),
     };
   };
 
@@ -196,7 +201,9 @@ describe('TransactionsService.update — filed-return lock', () => {
     const repo = {
       findOne: vi.fn(async () => ({ ...row })),
       save: vi.fn(async (saved: any) => saved),
-      manager: { getRepository: () => ({ countBy: vi.fn(async () => 99) }) },
+      manager: {
+        getRepository: () => ({ countBy: vi.fn(async () => 99), exists: vi.fn(async () => false) }),
+      },
     };
     const service = new TransactionsService(
       repo as any,

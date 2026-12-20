@@ -18,15 +18,17 @@ type CategoryState = Pick<Transaction, 'categoryId' | 'categorySource'>;
 /**
  * The category a repayment takes when it is linked: the expense's, so it lowers
  * that category's spending as a refund does (`refundSql`). Only over no category
- * or an income one; an expense category the person already chose stays. Null
- * when nothing changes.
+ * or an income one; an expense category the person already chose stays. An
+ * expense with no category clears an income one: the link alone makes the
+ * repayment a refund, and under Salary it would read as negative Salary
+ * spending. Null when nothing changes.
  */
 export async function categoryForRepayment(
   manager: EntityManager,
   repayment: Transaction,
   expense: Transaction,
-): Promise<string | null> {
-  if (!expense.categoryId || repayment.categoryId === expense.categoryId) return null;
+): Promise<{ categoryId: string | null } | null> {
+  if (repayment.categoryId === expense.categoryId) return null;
   if (repayment.categoryId) {
     const current = await manager.getRepository(Category).findOne({
       where: { id: repayment.categoryId, workspaceId: repayment.workspaceId },
@@ -34,23 +36,26 @@ export async function categoryForRepayment(
     });
     if (current?.type === CategoryType.EXPENSE) return null;
   }
-  return expense.categoryId;
+  return { categoryId: expense.categoryId };
 }
 
-/** Files the repayment under `categoryId` and says so in its history, with the category it had. */
+/** Files the repayment under `categoryId` (none when null) and says so in its history, with the category it had. */
 export async function setCategoryByLink(
   manager: EntityManager,
   audit: AuditService,
   repayment: Transaction,
   expenseId: string,
-  categoryId: string,
+  categoryId: string | null,
   actorId: string | null,
 ): Promise<void> {
   const before: CategoryState = {
     categoryId: repayment.categoryId,
     categorySource: repayment.categorySource,
   };
-  const after: CategoryState = { categoryId, categorySource: TransactionCategorySource.MANUAL };
+  const after: CategoryState = {
+    categoryId,
+    categorySource: categoryId ? TransactionCategorySource.MANUAL : null,
+  };
   await manager
     .getRepository(Transaction)
     .update(
