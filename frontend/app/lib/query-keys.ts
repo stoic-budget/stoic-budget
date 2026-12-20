@@ -57,6 +57,8 @@ export const queryKeys = {
   walletsSummary: (workspaceId: string | null) => ['wallets', workspaceId, 'summary'] as const,
   walletsUnlinked: (workspaceId: string | null) => ['wallets', workspaceId, 'unlinked'] as const,
   wallet: (workspaceId: string | null, id: string) => ['wallets', workspaceId, 'one', id] as const,
+  // Under one root so a linked repayment or an edited expense refreshes all of it.
+  owedToMe: (workspaceId: string | null) => ['owed-to-me', workspaceId] as const,
   payablesList: (workspaceId: string | null) => ['payables', workspaceId, 'list'] as const,
   payablePaymentCandidates: (o: { workspaceId: string | null; payableId: string }) =>
     ['payables', o.workspaceId, o.payableId, 'payment-candidates'] as const,

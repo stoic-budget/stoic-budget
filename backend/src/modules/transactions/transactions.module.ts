@@ -13,6 +13,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
+import { OwedToMeModule } from '../owed-to-me/owed-to-me.module';
 import { PayeesModule } from '../payees/payees.module';
 import { TaxModule } from '../tax/tax.module';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
@@ -61,6 +62,7 @@ import { TransactionsService } from './transactions.service';
     ExchangeRatesModule,
     TaxModule,
     PayeesModule,
+    OwedToMeModule,
   ],
   controllers: [
     TransactionsController,

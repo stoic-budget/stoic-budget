@@ -16,6 +16,8 @@ vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
   useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
 }));
 vi.mock('./hooks/useWorkspaceMembers', () => ({ useWorkspaceMembers: () => [] }));
+// The owed-to-me mark has its own test and needs a query client.
+vi.mock('../owed/OwedToMeSection', () => ({ OwedToMeSection: () => null }));
 vi.mock('./hooks/useBulkUpdateOwner', () => ({ useBulkUpdateOwner: () => vi.fn() }));
 // The payee, rule and own-transfer sections fetch on their own; this file is about the investment actions.
 vi.mock('@/app/components/payees/TransactionPayeeSection', () => ({
