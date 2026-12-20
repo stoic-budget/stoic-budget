@@ -1,6 +1,9 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, EntityMetadata } from 'typeorm';
 import { describe, expect, it } from 'vitest';
-import { roundEditedAmounts } from '../../../../src/modules/transactions/helpers/edited-amounts';
+import {
+  assignEdit,
+  roundEditedAmounts,
+} from '../../../../src/modules/transactions/helpers/edited-amounts';
 
 const manager = (currency: string): EntityManager =>
   ({ getRepository: () => ({ findOne: async () => ({ currency }) }) }) as unknown as EntityManager;
@@ -31,5 +34,25 @@ describe('roundEditedAmounts', () => {
     const edited = row('KWD');
     await roundEditedAmounts(manager('EUR'), edited, { debit: 3.345 });
     expect(edited.debit).toBe(3.345);
+  });
+});
+
+describe('assignEdit', () => {
+  // currency is NOT NULL, comments is nullable: the shape of the transactions table.
+  const metadata = {
+    findColumnWithPropertyName: (key: string) =>
+      ({ currency: { isNullable: false }, comments: { isNullable: true } })[key],
+  } as unknown as EntityMetadata;
+
+  it('leaves a required column alone when the edit sends null, and clears a nullable one', () => {
+    const edited = { currency: 'EUR', comments: 'Lunch with Member One' };
+    assignEdit(metadata, edited, { currency: null, comments: null });
+    expect(edited).toEqual({ currency: 'EUR', comments: null });
+  });
+
+  it('writes the values an edit sends', () => {
+    const edited = { currency: 'EUR', comments: null as string | null };
+    assignEdit(metadata, edited, { currency: 'KWD', comments: 'Fee' });
+    expect(edited).toEqual({ currency: 'KWD', comments: 'Fee' });
   });
 });

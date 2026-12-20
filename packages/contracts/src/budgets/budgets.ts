@@ -174,3 +174,7 @@ export const StoicBalance = Schema.Struct({
   ),
 });
 export type StoicBalance = Wire<typeof StoicBalance>;
+
+/** `GET /budgets/plan-streak`: whole months in a row that ended within the plan (0 when none). */
+export const PlanStreak = Schema.Struct({ months: Schema.Number });
+export type PlanStreak = Wire<typeof PlanStreak>;

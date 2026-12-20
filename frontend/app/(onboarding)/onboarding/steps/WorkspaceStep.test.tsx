@@ -48,6 +48,7 @@ const props = {
   onWorkspaceNameChange: vi.fn(),
   onWorkspaceCurrencyChange: vi.fn(),
   onProfileChange: vi.fn(),
+  onMonthStartChange: vi.fn(),
 };
 
 describe('WorkspaceStep', () => {

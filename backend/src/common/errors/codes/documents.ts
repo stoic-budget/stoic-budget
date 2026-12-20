@@ -14,6 +14,8 @@ export const DOCUMENTS_ERRORS = {
   PAYEE_CATEGORY_NOT_FOUND: 'Category not found in this workspace',
   PAYEE_CATEGORY_NOT_PINNED: 'Pin a category on the payee first',
   PAYEE_ALIAS_NOT_FOUND: 'Alias not found',
+  PAYEE_FLOW_RULE_NOT_ADDRESS:
+    'Only a crypto address can count every transfer to it as income or spending',
   // ── storage ─────────────────────────────────────────────────────────────
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
@@ -88,6 +90,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_NOT_TRANSFER: 'Transaction is not part of a transfer',
   TRANSACTION_ADJUSTMENT_CATEGORY:
     'A balance adjustment takes no category or tax mark: it is neither spending nor income',
+  TRANSACTION_COUNTS_AS_FLOW_REFUSED:
+    'Only a crypto transaction with an amount, not part of a transfer, can count as income or spending',
   TRANSACTION_UNLINK_ADJUSTMENT: 'A balance adjustment is not a transfer; delete it to undo it',
   TRANSACTION_REIMBURSEMENT_NOT_INCOMING: 'Only an incoming transaction can be a reimbursement',
   TRANSACTION_REIMBURSEMENT_SAME_LEG: 'A reimbursement needs two different transactions',
@@ -108,6 +112,7 @@ export const DOCUMENTS_ERRORS = {
     'This PDF is no broker statement we read: a Revolut account statement or profit and loss statement',
   STATEMENT_AMOUNT_REQUIRED: 'Either debit or credit amount is required',
   STATEMENT_FILE_RESTORE_UNAVAILABLE: 'File data is unavailable for restore',
+  STATEMENT_MANUAL_IN_NOT_REREAD: 'A manual money-in entry cannot be read again',
   STATEMENT_SMS_NOT_REREAD: 'A bank text message has no file to read again',
   STATEMENT_FILE_DATA_UNAVAILABLE: 'File data not available',
   STATEMENT_THUMBNAIL_PDF_ONLY: 'Thumbnails are only available for PDF files',

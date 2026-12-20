@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import {
   ArrowLeftRight,
   Banknote,
+  Bitcoin,
   Calendar,
   CheckCircleOutline,
   CircleAlert,
@@ -36,7 +37,12 @@ type Entry = TransactionHistory['entries'][number];
 
 const TEXT_FIELDS = new Set<TransactionHistoryField>(['name', 'purpose', 'comment']);
 /** Yes/no fields: the new state alone says what happened. */
-const TOGGLE_FIELDS = new Set<TransactionHistoryField>(['confirmed', 'private', 'budgets']);
+const TOGGLE_FIELDS = new Set<TransactionHistoryField>([
+  'confirmed',
+  'private',
+  'budgets',
+  'flows',
+]);
 
 const FIELD_ICONS: Record<TransactionHistoryField, LucideIcon> = {
   category: Tag,
@@ -52,6 +58,7 @@ const FIELD_ICONS: Record<TransactionHistoryField, LucideIcon> = {
   private: EyeOff,
   confirmed: CheckCircleOutline,
   budgets: PiggyBank,
+  flows: Bitcoin,
   comment: MessageCircle,
   tags: Tag,
 };
@@ -121,6 +128,7 @@ export function TransactionHistoryTab({
     private: t.fieldPrivate.value,
     confirmed: t.fieldConfirmed.value,
     budgets: t.fieldBudgets.value,
+    flows: t.fieldFlows.value,
     comment: t.fieldComment.value,
     tags: t.fieldTags.value,
   };
@@ -137,6 +145,8 @@ export function TransactionHistoryTab({
         return value === 'true' ? t.confirmed.value : t.unconfirmed.value;
       case 'budgets':
         return value === 'true' ? t.outOfBudgets.value : t.inBudgets.value;
+      case 'flows':
+        return value === 'true' ? t.countedAsFlow.value : t.notCountedAsFlow.value;
       case 'type':
         return value === 'income' ? t.income.value : value === 'expense' ? t.expense.value : '–';
       case 'amount':

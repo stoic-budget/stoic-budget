@@ -44,6 +44,8 @@ describe('TransferPairingService', () => {
     update: vi.fn(),
     insertValues: vi.fn(),
     createQueryBuilder: vi.fn(),
+    /** Pairing writes through the transaction's own repository: the mock below. */
+    getRepository: vi.fn(() => repository),
   };
   const repository = {
     findOne: vi.fn(),
@@ -118,7 +120,7 @@ describe('TransferPairingService', () => {
       ]);
     });
 
-    it('undoes a half-written pair when one leg was taken meanwhile', async () => {
+    it('rolls back a half-written pair when one leg was taken meanwhile', async () => {
       const a = row({ id: 'a' });
       const b = row({
         id: 'b',
@@ -129,16 +131,13 @@ describe('TransferPairingService', () => {
       });
       queueQueries([a], [a, b]);
       repository.update.mockResolvedValueOnce({ affected: 1 });
-      repository.update.mockResolvedValueOnce({ affected: 1 });
 
       const result = await service.detectAndApply(WORKSPACE);
 
       expect(result).toEqual({ found: 1, paired: 0 });
-      const pairId = repository.update.mock.calls[0][1].transferPairId;
-      expect(repository.update.mock.calls[1]).toEqual([
-        { transferPairId: pairId },
-        { transferPairId: null, transferPairSource: null },
-      ]);
+      // The write ran in a transaction that throws on one leg, so no second write undoes it.
+      expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(repository.update).toHaveBeenCalledTimes(1);
     });
 
     it('skips a pair the user unlinked and pairs the row with its other counterpart', async () => {
@@ -242,14 +241,15 @@ describe('TransferPairingService', () => {
       await expect(service.link(WORKSPACE, 'a', 'b')).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('fails and cleans up when a leg was paired between the read and the write', async () => {
+    it('fails and rolls back when a leg was paired between the read and the write', async () => {
       repository.findOne
         .mockResolvedValueOnce(row({ id: 'a' }))
         .mockResolvedValueOnce(row({ id: 'b', transactionType: TransactionType.INCOME }));
-      repository.update.mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 1 });
+      repository.update.mockResolvedValueOnce({ affected: 1 });
 
       await expect(service.link(WORKSPACE, 'a', 'b')).rejects.toBeInstanceOf(ConflictException);
-      expect(repository.update).toHaveBeenCalledTimes(2);
+      expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(repository.update).toHaveBeenCalledTimes(1);
       expect(rejections.delete).not.toHaveBeenCalled();
     });
   });
@@ -327,10 +327,11 @@ describe('TransferPairingService', () => {
 
 describe('TransferPairingService reimbursements', () => {
   let service: TransferPairingService;
-  const repository = {
+  const repository: Record<string, unknown> & { findOne: Mock; update: Mock; createQueryBuilder: Mock } = {
     findOne: vi.fn(),
     update: vi.fn(),
     createQueryBuilder: vi.fn(),
+    manager: { transaction: vi.fn(async (work: (em: unknown) => unknown) => work({ getRepository: () => repository })) },
   };
 
   beforeEach(async () => {

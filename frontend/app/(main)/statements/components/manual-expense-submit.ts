@@ -13,6 +13,8 @@ export interface ManualExpensePayload {
   date: string;
   files: File[];
   allowDuplicates: boolean;
+  /** Money received; money out when absent. */
+  direction?: 'in';
 }
 
 /** The server takes dot decimals: text it already reads the same way goes as typed. */
@@ -23,7 +25,7 @@ function amountForServer({ amount, currency }: ManualExpenseDraft): string {
 }
 
 function manualExpenseFields(
-  { draft, date, allowDuplicates }: ManualExpensePayload,
+  { draft, date, allowDuplicates, direction }: ManualExpensePayload,
   taxRateId: string,
 ): Record<string, string> {
   return {
@@ -34,6 +36,7 @@ function manualExpenseFields(
     categoryId: draft.categoryId,
     ...(taxRateId ? { taxRateId } : {}),
     ...(draft.walletId ? { walletId: draft.walletId } : {}),
+    ...(direction ? { direction } : {}),
     date,
     allowDuplicates: allowDuplicates ? 'true' : 'false',
   };

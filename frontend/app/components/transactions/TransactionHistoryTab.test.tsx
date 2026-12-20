@@ -33,6 +33,9 @@ vi.mock('@/app/i18n', async () => {
         fieldBudgets: value('Budgets'),
         inBudgets: value('In budgets'),
         outOfBudgets: value('Not in budgets'),
+        fieldFlows: value('Income and spending'),
+        countedAsFlow: value('Counted in income and spending'),
+        notCountedAsFlow: value('Not counted in income and spending'),
         undo: value('Put back'),
         undone: value('Change put back'),
         undoFailed: value('This change can no longer be put back'),
@@ -154,6 +157,28 @@ describe('TransactionHistoryTab', () => {
 
     expect(await screen.findByText('Not in budgets')).toBeInTheDocument();
     expect(screen.getByText('In budgets')).toBeInTheDocument();
+  });
+
+  it('titles counting a crypto row as income or spending by its new state', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        ...answer,
+        entries: [
+          entry('ev-on', { changes: [{ field: 'flows', before: 'false', after: 'true' }] }),
+          entry('ev-both', {
+            changes: [
+              { field: 'budgets', before: 'true', after: 'false' },
+              { field: 'flows', before: 'false', after: 'true' },
+            ],
+          }),
+        ],
+      },
+    });
+    renderWithQuery(<TransactionHistoryTab transactionId="tx-1" />);
+
+    expect(await screen.findByText('Budgets, Income and spending')).toBeInTheDocument();
+    // The single change is titled by its new state; the other names both fields.
+    expect(screen.getAllByText('Counted in income and spending').length).toBeGreaterThan(0);
   });
 
   it('puts a change back and says so', async () => {

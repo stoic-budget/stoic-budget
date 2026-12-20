@@ -122,6 +122,8 @@ import {
   PayablePaymentList,
   PayablesSummary,
   Payee,
+  PayeeChangeResult,
+  PayeeFlowRule,
   PayeePendingReview,
   PayeesPage,
   CategorizationRule as CategorizationRuleContract,
@@ -133,6 +135,7 @@ import {
   PaymentCandidateList,
   PeppolLookup,
   PeppolTransmissionList,
+  PlanStreak,
   PublicInvoiceView,
   PushPublicKey,
   ReceiptApproval,
@@ -806,6 +809,18 @@ describe('API contracts (e2e)', () => {
         .send({ name: 'Cold Storage' })
         .expect(200);
       matches(CryptoAddressNamed, named.body);
+      // Every transfer to it counted as spending: what the switch asks, then does.
+      const rule = await get(`/payees/${named.body.payeeId}/counts-as-flow`);
+      matches(PayeeFlowRule, rule.body);
+      expect(rule.body).toEqual({ countsAsFlow: false, isAddress: true, willChange: 1 });
+      const counted = await request(app.getHttpServer())
+        .put(`/payees/${named.body.payeeId}/counts-as-flow`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .send({ countsAsFlow: true })
+        .expect(200);
+      matches(PayeeChangeResult, counted.body);
+      expect(counted.body).toEqual({ updated: 1 });
       const transfers = (await get('/crypto/transactions')).body;
       matches(CryptoTransactionList, transfers);
       expect(transfers.find((row: { id: string }) => row.id === transfer.id)).toMatchObject({
@@ -2640,6 +2655,7 @@ describe('API contracts (e2e)', () => {
         (await get(`/budgets/impact?categoryId=${categories.body[0].id}&amount=500`)).body,
       );
       matches(StoicBalance, (await get('/budgets/stoic-balance')).body);
+      matches(PlanStreak, (await get('/budgets/plan-streak')).body);
     });
 
     it('GET a sent invoice through its public link', async () => {
