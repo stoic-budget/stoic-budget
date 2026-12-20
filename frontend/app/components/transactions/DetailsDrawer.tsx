@@ -14,6 +14,7 @@ import { PRIVATE_CLASS } from '../ui/private-amount';
 import { TextTabs } from '../ui/text-tabs';
 import { BudgetExclusionToggle } from './BudgetExclusionToggle';
 import { CryptoFlowToggle } from './CryptoFlowToggle';
+import { HomeValueLine } from './HomeValueLine';
 import { canReadComment } from './helpers/commentAccess';
 import { canDuplicate } from './helpers/duplicate-draft';
 import { formatDate } from './helpers/transactionFormatters';
@@ -25,6 +26,7 @@ import { TransactionCommentSection } from './TransactionCommentSection';
 import { TransactionDetailsTab } from './TransactionDetailsTab';
 import { TransactionFilesSection } from './TransactionFilesSection';
 import { TransactionHistoryTab } from './TransactionHistoryTab';
+import { TransactionStatus } from './TransactionStatus';
 import type { Category, Transaction } from './types';
 
 /** The document a row was read from: where to open it, and the account it is a statement of. */
@@ -60,7 +62,6 @@ function TransactionSummary({
   source?: TransactionSource;
 }): React.JSX.Element {
   const t = useIntlayer('transactionsDrawer');
-  const tPending = useIntlayer('bankPending');
   const rowCode = useRowCurrency();
   const payeeName = usePayeeName();
   const { locale } = useLocale();
@@ -77,20 +78,7 @@ function TransactionSummary({
       : [
           {
             label: t.sheet.status.value,
-            // A status is text with a small dot; ochre only where attention is due.
-            // A row the bank still holds says so before anything about its approval.
-            value: (
-              <span
-                className={`seneca-tx-summary__status${transaction.isVerified && !transaction.isPending ? '' : ' seneca-tx-summary__status--pending'}`}
-                title={transaction.isPending ? tPending.hint.value : undefined}
-              >
-                {transaction.isPending
-                  ? tPending.badge.value
-                  : transaction.isVerified
-                    ? t.sheet.confirmed.value
-                    : t.sheet.unconfirmed.value}
-              </span>
-            ),
+            value: <TransactionStatus transaction={transaction} />,
           },
         ]),
   ];
@@ -111,6 +99,7 @@ function TransactionSummary({
         {isIncome ? '+' : '−'}
         {formatMoney(amount, rowCode(transaction.currency), locale)}
       </div>
+      <HomeValueLine transactionId={transaction.id} />
       <dl className="seneca-tx-summary__facts">
         {facts.map(fact => (
           <div key={fact.label}>
