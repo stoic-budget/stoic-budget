@@ -279,6 +279,10 @@ export class ReceiptsService {
       receipt.statementId = dto.statementId;
     }
 
+    // The row first: one it refuses (money paid back for it) leaves the receipt as it was.
+    if (parsedEdits) {
+      await this.syncBookedTransaction(receipt, workspaceId, parsedEdits);
+    }
     const saved = await this.receiptRepository.save(receipt);
     if (parsedEdits?.categoryId !== undefined || dto.statementId !== undefined) {
       await syncStatementCategory(
@@ -287,9 +291,6 @@ export class ReceiptsService {
         workspaceId,
         this.taxAssignmentService,
       );
-    }
-    if (parsedEdits) {
-      await this.syncBookedTransaction(saved, workspaceId, parsedEdits);
     }
 
     if (userId) {

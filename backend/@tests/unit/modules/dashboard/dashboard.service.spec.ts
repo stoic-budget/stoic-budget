@@ -8,7 +8,7 @@ import { BankName, StatementStatus } from '../../../../src/entities/statement.en
 import { TransactionType } from '../../../../src/entities/transaction.entity';
 import { WorkspaceRole } from '../../../../src/entities/workspace-member.entity';
 import {
-  awaitingCategorySql,
+  rowAwaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../../../../src/modules/categories/uncategorized-category';
 import { CashFlowEntriesService } from '../../../../src/modules/dashboard/cash-flow-entries.service';
@@ -584,7 +584,7 @@ describe('DashboardService', () => {
 
     expect(query.andWhere).not.toHaveBeenCalledWith('t.isVerified = true');
     expect(query.andWhere).toHaveBeenCalledWith(
-      awaitingCategorySql('t'),
+      rowAwaitingCategorySql('t'),
       UNCATEGORIZED_SQL_PARAMS,
     );
     // A receipt is counted as its row or as a receipt to review, never on its own.

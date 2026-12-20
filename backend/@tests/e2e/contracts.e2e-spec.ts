@@ -202,6 +202,7 @@ import {
   TelegramReportPage,
   TransactionAttachmentList,
   TransactionCandidates,
+  ReimbursementCandidates,
   TransactionCommentEdit,
   TransactionGoalLink,
   TransactionList,
@@ -2120,6 +2121,9 @@ describe('API contracts (e2e)', () => {
       expect(details.body.sharedLinks[0].password).toBe('******');
       expect(details.body.permissions).toHaveLength(1);
       expect(details.body.transactions.length).toBeGreaterThan(0);
+      // The drawer opened from these rows (Review, the documents list) files the payee.
+      const payees = details.body.transactions.map((tx: { payee?: { name: string } | null }) => tx.payee);
+      expect(payees.some(Boolean)).toBe(true);
       matches(StorageFolderList, (await get('/storage/folders')).body);
       matches(StorageTagList, (await get('/storage/tags')).body);
       matches(StorageViewList, (await get('/storage/views')).body);
@@ -2719,7 +2723,11 @@ describe('API contracts (e2e)', () => {
     });
 
     it('GET transfer and reimbursement candidates and the duplicate groups', async () => {
-      const transactionId = (await get('/transactions')).body.data[0].id;
+      // An expense, so the incoming copy of it below has something to pay back.
+      const transactionId = (await get('/transactions')).body.data.find(
+        (row: { transactionType: string; transferPairId: string | null }) =>
+          row.transactionType === 'expense' && row.transferPairId === null,
+      ).id;
       matches(
         TransactionCandidates,
         (await get(`/transactions/${transactionId}/transfer-candidates`)).body,
@@ -2735,10 +2743,9 @@ describe('API contracts (e2e)', () => {
         credit: 42.5,
         counterpartyName: 'Contract refund',
       });
-      matches(
-        TransactionCandidates,
-        (await get(`/transactions/${income.id}/reimbursement-candidates`)).body,
-      );
+      const repaying = (await get(`/transactions/${income.id}/reimbursement-candidates`)).body;
+      matches(ReimbursementCandidates, repaying);
+      expect(repaying.data.length).toBeGreaterThan(0);
       // The same expense booked twice (manual entry refuses it, an import would not).
       await repository.save({ ...expense, counterpartyName: expense.counterpartyName });
       const duplicates = await get('/transactions/duplicates/detect');

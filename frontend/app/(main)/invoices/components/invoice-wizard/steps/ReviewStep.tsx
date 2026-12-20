@@ -5,7 +5,7 @@ import { Button } from '@/app/components/ui/button';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import { formatInvoiceDate } from '../../invoices-format';
+import { formatInvoiceDate, taxRateLabel } from '../../invoices-format';
 import { type InvoiceForm, lineAmount } from '../useInvoiceForm';
 import { WizardTotals } from '../WizardChrome';
 
@@ -53,7 +53,7 @@ export function ReviewStep({
   const client = form.clients.find(entry => entry.id === form.clientId);
   const rateLabel = (taxRateId?: string): string => {
     const rate = form.taxRates.find(entry => entry.id === taxRateId);
-    return rate ? `${rate.name} (${rate.rate}%)` : page.detail.noTax.value;
+    return rate ? taxRateLabel(rate) : page.detail.noTax.value;
   };
   const rateLabels = [...new Set(form.lineItems.map(line => rateLabel(line.taxRateId)))];
   const recurrenceLabels: Record<string, string> = {

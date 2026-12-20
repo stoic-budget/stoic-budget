@@ -1,6 +1,9 @@
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
-import { CategoryType } from '../../entities/category.entity';
+import {
+  flowAmountSql,
+  flowsSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 
 export interface SpendingRow {
@@ -18,10 +21,10 @@ export interface SpendingRow {
 
 /**
  * The budget's rows between two days, summed per currency and day: spending,
- * less refunds. A refund is income booked to an expense category (the
- * cash-flow report's rule), say a returned purchase not linked as a
- * reimbursement; it takes its amount off the spending. Linked reimbursements
- * are pairs and stay out, as transfers do.
+ * less refunds (`spendingSideSql`). A refund is income booked to an expense
+ * category, say a returned purchase, or a part of an expense paid back and
+ * linked to it; it takes its amount off the spending. A repayment of the whole
+ * expense pairs with it, and pairs stay out, as transfers do.
  */
 export function spendingRows(
   transactions: Repository<Transaction>,
@@ -41,16 +44,9 @@ export function spendingRows(
       'each',
     )
     .addSelect('COUNT(*)', 'count')
-    .where('t.workspace_id = :workspaceId', { workspaceId })
+    .where('t.workspace_id = :workspaceId', { workspaceId, expense: TransactionType.EXPENSE })
     .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-    .andWhere(
-      '(t.transaction_type = :expense OR (t.transaction_type = :income AND EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id AND c.type = :expenseCategory)))',
-      {
-        expense: TransactionType.EXPENSE,
-        income: TransactionType.INCOME,
-        expenseCategory: CategoryType.EXPENSE,
-      },
-    )
+    .andWhere(spendingSideSql('t'))
     .andWhere('t.transaction_date >= :start', { start })
     .andWhere('t.transaction_date <= :end', { end })
     .andWhere('t.is_duplicate = false')

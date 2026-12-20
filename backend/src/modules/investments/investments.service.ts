@@ -26,7 +26,8 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing } from '../exchange-rates/missing-days';
 import { accountFlowTotals } from './account-flow-totals';
 import { type HoldingsByClass, holdingsByClass } from './holding-asset-classes';
-import { saveHolding, setAssetClass } from './holding-classification';
+import { saveHolding } from './holding-classification';
+import { applyHoldingPatch } from './holding-patch';
 import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
 import { accountValue, holdingValueIn, holdingView, unratedHoldingGaps } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
@@ -209,24 +210,14 @@ export class InvestmentsService {
     if (dto.quantity != null && hasTrades) {
       throw new BadRequestException(appError('INVESTMENTS_QUANTITY_FROM_TRADES'));
     }
-    if (dto.symbol !== undefined) {
-      holding.symbol = dto.symbol ? normalizeStockSymbol(dto.symbol) : null;
-    }
-    if (dto.name != null) holding.name = dto.name;
-    // A breakdown belongs to a fund: another class drops it.
-    if (dto.assetClass != null)
-      setAssetClass(holding, toEnum(InvestmentAssetClass, dto.assetClass));
-    if (dto.quantity != null) holding.quantity = dto.quantity;
-    if (dto.price != null) {
-      holding.price = dto.price;
-      holding.priceSource = InvestmentPriceSource.MANUAL;
-      holding.pricedAt = new Date();
-    }
-    if (dto.priceCurrency != null) holding.priceCurrency = dto.priceCurrency.toUpperCase();
+    const needsQuote = applyHoldingPatch(holding, dto);
     await saveHolding(this.holdingRepository, holding, dto.assetClass != null);
+    // A new ticker is quoted now, as a new holding is; a ticker the source cannot quote stays unpriced.
+    if (needsQuote) await this.refreshPrices(userId, workspaceId, [holding.id]);
     await this.writeSnapshot(userId, workspaceId, holding.accountId);
-    const health = await priceHealthOf(this.securityPrices, workspaceId, [holding]);
-    return this.view(holding, await this.workspaceCurrency(workspaceId), hasTrades, health);
+    const stored = needsQuote ? await this.requireHolding(workspaceId, holding.id) : holding;
+    const health = await priceHealthOf(this.securityPrices, workspaceId, [stored]);
+    return this.view(stored, await this.workspaceCurrency(workspaceId), hasTrades, health);
   }
 
   async deleteHolding(userId: string, workspaceId: string, holdingId: string): Promise<void> {

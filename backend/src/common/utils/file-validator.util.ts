@@ -230,8 +230,9 @@ export function validateFile(
   file: Express.Multer.File,
   options: { allowEInvoiceXml?: boolean } = {},
 ): void {
-  if (!file) {
-    throw new BadRequestException(appError('FILE_NOT_PROVIDED'));
+  // An empty file is no document of any kind: refused here, not read as one with no rows.
+  if (!file || file.size === 0) {
+    throw new BadRequestException(appError(file ? 'FILE_EMPTY' : 'FILE_NOT_PROVIDED'));
   }
 
   if (file.size > MAX_FILE_SIZE) {

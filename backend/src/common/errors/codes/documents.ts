@@ -6,6 +6,8 @@ export const DOCUMENTS_ERRORS = {
   CATEGORY_SYSTEM_READ_ONLY: 'Cannot modify system category',
   CATEGORY_OWN_PARENT: 'A category cannot be its own parent',
   CATEGORY_SYSTEM_UNDELETABLE: 'Cannot delete system category',
+  CATEGORY_MERGE_INVALID:
+    'These categories cannot be merged: pick another category of the same type, and choose what to do with budgets for the same period',
   // ── payees ──────────────────────────────────────────────────────────────
   PAYEE_NOT_FOUND: 'Payee not found',
   PAYEE_NAME_REQUIRED: 'A payee needs a name',
@@ -99,6 +101,9 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_REIMBURSEMENT_SAME_LEG: 'A reimbursement needs two different transactions',
   TRANSACTION_REIMBURSEMENT_MUST_BE_INCOMING: 'The reimbursement must be an incoming transaction',
   TRANSACTION_REIMBURSEMENT_NOT_EXPENSE: 'A reimbursement can only pay back an expense',
+  TRANSACTION_REIMBURSEMENT_OVER_COST: 'The repayments would add up to more than the expense cost',
+  TRANSACTION_REIMBURSEMENT_LINKED_EDIT:
+    'This transaction is linked to a repayment: unlink it first to change its amount, currency or type',
   TRANSACTION_ALREADY_REIMBURSES: 'This transaction already reimburses another one',
   TRANSACTION_NOT_REIMBURSEMENT: 'Transaction is not a reimbursement',
   // ── uploads (statements, receipts, parsing) ─────────────────────────────

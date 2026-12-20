@@ -36,7 +36,7 @@ import { StatementRowsSection } from './components/StatementRowsSection';
 import { StatementSummaryCards } from './components/StatementSummaryCards';
 import { filterEnabledCategories, numberFormatter, resolveLocale } from './editHelpers';
 import { rowTotals } from './helpers/currency-sums';
-import { confirmButtonLabel, needsCategory, sharedCategoryId } from './helpers/payee-groups';
+import { confirmButtonLabel, sharedCategoryId, waitsForCategory } from './helpers/payee-groups';
 import { spreadMessages } from './hooks/category-target';
 import { uncategorizedRows, useConfirmStatement } from './hooks/useConfirmStatement';
 import { useStatementEditForm } from './hooks/useStatementEditForm';
@@ -127,10 +127,7 @@ export default function EditStatementPage(): React.JSX.Element {
   }
 
   const hasUnconfirmedRows = transactions.some(transaction => transaction.isVerified === false);
-  // The fallback "Uncategorized" counts as no category: it is what the import put there.
-  const missingCategoryCount = transactions.filter(
-    transaction => needsCategory(transaction) || transaction.category?.isEnabled === false,
-  ).length;
+  const missingCategoryCount = transactions.filter(waitsForCategory).length;
 
   const totals = rowTotals(transactions);
 

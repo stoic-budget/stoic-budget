@@ -203,8 +203,11 @@ export const ReceiptDocumentsQuery = Schema.Struct({
   offset: Schema.optional(NumericInput.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   includeInvalid: Schema.optional(BooleanInput),
   hasAmount: Schema.optional(BooleanInput),
-  /** A category id, or `uncategorized` for receipts without one. */
-  categoryId: Schema.optional(Schema.Union([Uuid, Schema.Literals(['uncategorized'])])),
+  /**
+   * A category id, or `uncategorized` for receipts without one; `none` too, as the
+   * documents list sends it for a chart's "no category" band.
+   */
+  categoryId: Schema.optional(Schema.Union([Uuid, Schema.Literals(['uncategorized', 'none'])])),
   includeLinkedScans: Schema.optional(BooleanInput),
   /** `true`: only receipts whose payment belongs to a subscription. */
   subscription: Schema.optional(BooleanInput),

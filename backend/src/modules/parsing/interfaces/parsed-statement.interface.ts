@@ -110,6 +110,8 @@ export interface ParsedStatement {
   layout?: StatementLayout;
   /** What the parser left out or had to guess, for the statement's warnings. */
   warnings?: string[];
+  /** Data lines under the table's header, for a parser that reads a table (CSV). */
+  dataLines?: number;
   /**
    * Further accounts printed in the same file (an HKD and a USD account on one
    * statement), each with its own metadata and rows. `metadata` and

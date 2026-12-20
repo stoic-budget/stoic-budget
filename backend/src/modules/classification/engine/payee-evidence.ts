@@ -16,7 +16,9 @@ type WhereChain<T> = {
  * stay uncategorized.
  *
  * Parts of a split are left out too: their categories describe the lines of
- * one purchase, not what the payee usually is.
+ * one purchase, not what the payee usually is. So is money paid back for an
+ * expense: linking files it under that expense's category, which says nothing
+ * of what the person paying it back usually is.
  */
 export function onlyPayeeEvidence<T extends WhereChain<T>>(query: T, alias: string): T {
   return query
@@ -25,6 +27,7 @@ export function onlyPayeeEvidence<T extends WhereChain<T>>(query: T, alias: stri
     .andWhere(`(${alias}.categorySource IS NULL OR ${alias}.categorySource <> 'default')`)
     .andWhere(`${alias}.isDuplicate = false`)
     .andWhere(`${alias}.splitGroupId IS NULL`)
+    .andWhere(`${alias}.reimbursementOfId IS NULL`)
     .andWhere(
       `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL)`,
     )

@@ -35,7 +35,6 @@ export function TrashListSkeleton({ labels }: { labels: TrashSkeletonLabels }): 
             <div className="seneca-trash-item__type-col">
               <Checkbox disabled style={{ height: 16, width: 16 }} />
               <div className="seneca-trash-item__type-label">
-                <Skeleton variant="circular" width={16} height={16} />
                 <Skeleton variant="text" width={72} />
               </div>
             </div>
@@ -48,7 +47,6 @@ export function TrashListSkeleton({ labels }: { labels: TrashSkeletonLabels }): 
               ))}
             </div>
             <div className="seneca-trash-item__file-col">
-              <Skeleton variant="circular" width={20} height={20} sx={{ flexShrink: 0 }} />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <Skeleton variant="text" width={`${Math.round(60 * SHARES[row])}%`} />
                 <Skeleton variant="text" width={80} height={16} />

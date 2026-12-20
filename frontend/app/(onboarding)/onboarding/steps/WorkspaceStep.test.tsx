@@ -10,6 +10,7 @@ vi.mock('@/app/i18n', () => ({
       ? {
           workspace: {
             title: { value: { en: 'Set up your first workspace', ru: 'RU title' } },
+            titleAnother: { value: { en: 'Set up your new workspace' } },
             profileLabel: 'What is this workspace for?',
             profileRequired: 'Choose one to continue.',
           },
@@ -56,6 +57,13 @@ describe('WorkspaceStep', () => {
 
     expect(screen.getByText('Set up your first workspace')).toBeInTheDocument();
     expect(screen.queryByText('RU title')).toBeNull();
+  });
+
+  it('does not call another workspace the first one', () => {
+    render(<WorkspaceStep {...props} onLocaleChange={vi.fn()} />);
+
+    expect(screen.getByText('Set up your new workspace')).toBeInTheDocument();
+    expect(screen.queryByText('Set up your first workspace')).toBeNull();
   });
 
   it('asks home or business with nothing pre-selected', () => {

@@ -32,7 +32,6 @@ import { VatStatus } from '../../entities/workspace.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { OfficialVatRatesService } from './official-vat-rates.service';
-import { TaxAssignmentService } from './tax-assignment.service';
 import { TaxRatesService } from './tax-rates.service';
 import { TaxReserveService } from './tax-reserve.service';
 import { TaxThresholdService } from './tax-threshold.service';
@@ -49,7 +48,6 @@ export class WorkspaceTaxController {
     private readonly taxRatesService: TaxRatesService,
     private readonly taxThresholdService: TaxThresholdService,
     private readonly settingsService: WorkspaceTaxSettingsService,
-    private readonly taxAssignmentService: TaxAssignmentService,
     private readonly taxReserveService: TaxReserveService,
     private readonly officialRatesService: OfficialVatRatesService,
   ) {}
@@ -96,11 +94,10 @@ export class WorkspaceTaxController {
   async reassess(
     @WorkspaceId() workspaceId: string,
     @SchemaBody(ReassessTaxBody) dto: ReassessTaxBody,
+    @CurrentUser() user: User,
   ) {
     return {
-      reassessed: await this.taxAssignmentService.reassess(workspaceId, {
-        from: dto.from ?? undefined,
-      }),
+      reassessed: await this.settingsService.reassess(workspaceId, dto.from ?? null, user.id),
     };
   }
 
