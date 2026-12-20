@@ -7,6 +7,8 @@ export type CategoryType = Wire<typeof CategoryType>;
 export const CategorySource = Schema.Literals(['system', 'user', 'parsing']);
 export type CategorySource = Wire<typeof CategorySource>;
 
+export { BUSINESS_ONLY_CATEGORY_KEYS } from './business-only-categories';
+
 const categoryFields = {
   id: Schema.String,
   workspaceId: Schema.String,
@@ -15,6 +17,8 @@ const categoryFields = {
   type: CategoryType,
   parentId: Schema.NullOr(Schema.String),
   isSystem: Schema.Boolean,
+  /** The stable name of a system category; null for the user's own. */
+  systemKey: Schema.optional(Schema.NullOr(Schema.String)),
   source: CategorySource,
   isEnabled: Schema.Boolean,
   color: Schema.NullOr(Schema.String),
