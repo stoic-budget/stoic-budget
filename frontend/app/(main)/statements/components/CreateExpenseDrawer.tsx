@@ -493,7 +493,7 @@ export default function CreateExpenseDrawer({
                   justifyContent: 'space-between',
                 }}
               >
-                <RecentEntryChips open={open} categories={allCategories} onPick={setManualDraft} />
+                <RecentEntryChips open={open} categories={categories} onPick={setManualDraft} />
                 <div
                   style={{
                     display: 'flex',
