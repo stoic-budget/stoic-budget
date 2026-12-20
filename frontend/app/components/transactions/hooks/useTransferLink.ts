@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { fromStatementTransaction, mapApiRecordToTransaction } from '../helpers/transactionMapper';
@@ -11,9 +12,13 @@ import type { Transaction } from '../types';
 
 export type LinkMode = 'transfer' | 'reimbursement';
 
+const NONE_OWED: ReadonlySet<string> = new Set();
+
 export interface UseTransferLinkResult {
   /** Counterparts the user may link by hand; null until `loadCandidates` ran. */
   candidates: Transaction[] | null;
+  /** Of the candidates, the expenses someone still owes for (reimbursements only). */
+  owedIds: ReadonlySet<string>;
   /** What the open picker is for. */
   mode: LinkMode;
   loadCandidates: (transactionId: string, mode?: LinkMode) => Promise<void>;
@@ -27,6 +32,12 @@ export interface UseTransferLinkResult {
 }
 
 function errorMessage(error: unknown, fallback: string): string {
+  // A refusal with a code ("more than the expense cost") reads in the person's language.
+  if (
+    (error as { response?: { data?: { error?: { code?: string } } } })?.response?.data?.error?.code
+  ) {
+    return getApiErrorMessage(error, fallback);
+  }
   const message = (error as { response?: { data?: { message?: string | string[] } } })?.response
     ?.data?.message;
   if (Array.isArray(message)) {
@@ -37,6 +48,7 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function useTransferLink(onDone: () => void | Promise<void>): UseTransferLinkResult {
   const [candidates, setCandidates] = useState<Transaction[] | null>(null);
+  const [owedIds, setOwedIds] = useState<ReadonlySet<string>>(NONE_OWED);
   const [mode, setMode] = useState<LinkMode>('transfer');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,13 +67,19 @@ export function useTransferLink(onDone: () => void | Promise<void>): UseTransfer
       setMode(nextMode);
       const path =
         nextMode === 'reimbursement' ? 'reimbursement-candidates' : 'transfer-candidates';
+      const url = `/transactions/:id/${path}`;
       await apiClient
         .get(`/transactions/${transactionId}/${path}`)
         // A `{ data }` page: checked raw, as apiQueryDecoded would unwrap it.
         .then(response =>
-          checkContract('TransactionCandidates', response.data, `/transactions/:id/${path}`),
+          nextMode === 'reimbursement'
+            ? checkContract('ReimbursementCandidates', response.data, url)
+            : checkContract('TransactionCandidates', response.data, url),
         )
         .then(page => {
+          setOwedIds(
+            new Set(page.data.filter(row => 'owed' in row && row.owed).map(row => row.id)),
+          );
           setCandidates(
             page.data.map(row => mapApiRecordToTransaction(fromStatementTransaction(row))),
           );
@@ -157,6 +175,7 @@ export function useTransferLink(onDone: () => void | Promise<void>): UseTransfer
 
   return {
     candidates,
+    owedIds,
     mode,
     loadCandidates,
     clearCandidates,

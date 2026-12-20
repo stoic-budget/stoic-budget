@@ -8,26 +8,30 @@ import { buildReportsService } from './helpers/build-reports-service';
  */
 
 const CONFIRMED = 'transaction.isVerified = true';
+/** The check on the expense a repayment pays back: it carries the expense's own conditions. */
+const REPAID = /repaid_expense/;
 const COUNTABLE: Array<[string, (sql: string) => boolean]> = [
   ['confirmed', sql => sql === CONFIRMED],
   ['not a duplicate', sql => sql === 'transaction.isDuplicate = false'],
   ['not a transfer', sql => sql === 'transaction.transferPairId IS NULL'],
-  ['not on a trashed statement', sql => /deleted_at IS NOT NULL/.test(sql)],
+  ['not on a trashed statement', sql => !REPAID.test(sql) && /deleted_at IS NOT NULL/.test(sql)],
 ];
 
 /**
  * What an income or spending figure adds on top: no failed statement, crypto
- * only when it settles a bill or the person counts it and it is no transfer leg.
+ * only when it settles a bill, the person counts it (no transfer leg) or it pays
+ * back an expense, and money paid back only while the expense it pays back counts.
  */
 const FLOWS: Array<[string, (sql: string) => boolean]> = [
-  ['not on a failed statement', sql => /unread\.status IN/.test(sql)],
+  ['not on a failed statement', sql => !REPAID.test(sql) && /unread\.status IN/.test(sql)],
   [
-    'crypto only when it settles a bill or is counted',
+    'crypto only when it settles a bill, is counted or pays back an expense',
     sql =>
-      /cryptoWalletId IS NULL OR \(\w+\.countsAsFlow = true AND \w+\.transferPairId IS NULL\) OR \(EXISTS/.test(
+      /cryptoWalletId IS NULL OR \(\w+\.countsAsFlow = true AND \w+\.transferPairId IS NULL\) OR \w+\.reimbursementOfId IS NOT NULL OR \(EXISTS/.test(
         sql,
       ),
   ],
+  ['paid back only while the expense counts', sql => REPAID.test(sql)],
 ];
 
 function recordingQueryBuilder() {

@@ -12,6 +12,7 @@ import {
   DetectTransfersBody,
   LinkReimbursementBody,
   LinkTransferBody,
+  ReimbursementCandidates,
   TransactionCandidates,
   TransactionParams,
   TransferToAccountBody,
@@ -26,6 +27,7 @@ import {
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TransferFeeService } from './services/transfer-fee.service';
+import { ReimbursementService } from './services/reimbursement.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
 
@@ -36,6 +38,7 @@ export class TransactionPairingController {
     private readonly transferPairingService: TransferPairingService,
     private readonly transferToAccountService: TransferToAccountService,
     private readonly transferFeeService: TransferFeeService,
+    private readonly reimbursementService: ReimbursementService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -126,14 +129,15 @@ export class TransactionPairingController {
 
   @Get(':id/reimbursement-candidates')
   @WorkspaceAuth(Permission.TRANSACTION_VIEW)
-  @SchemaResponse(TransactionCandidates)
+  @SchemaResponse(ReimbursementCandidates)
   async reimbursementCandidates(
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    const data = await this.transferPairingService.reimbursementCandidates(workspaceId, id);
+    // Only rows the viewer may read are offered; redacting stays as a second guard.
+    const data = await this.reimbursementService.candidates(workspaceId, id, selfMemberId);
     return { data: redactPrivateRows(data, selfMemberId) };
   }
 
@@ -144,7 +148,7 @@ export class TransactionPairingController {
   async linkReimbursement(
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @SchemaBody(LinkReimbursementBody) body: LinkReimbursementBody,
-    @CurrentUser() _user: User,
+    @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
@@ -154,7 +158,7 @@ export class TransactionPairingController {
       [id, body.expenseId],
       selfMemberId,
     );
-    return this.transferPairingService.linkReimbursement(workspaceId, id, body.expenseId);
+    return this.reimbursementService.link(workspaceId, id, body.expenseId, user.id);
   }
 
   @Post(':id/unlink-reimbursement')
@@ -163,7 +167,7 @@ export class TransactionPairingController {
   @SchemaResponse(PairUnlinked)
   async unlinkReimbursement(
     @SchemaParams(TransactionParams) { id }: TransactionParams,
-    @CurrentUser() _user: User,
+    @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
@@ -171,7 +175,7 @@ export class TransactionPairingController {
     await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId, {
       transferLegs: true,
     });
-    await this.transferPairingService.unlinkReimbursement(workspaceId, id);
+    await this.reimbursementService.unlink(workspaceId, id, user.id);
     return { unlinked: true };
   }
 }

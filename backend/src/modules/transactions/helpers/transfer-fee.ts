@@ -1,6 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { Category } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { roundToCurrency } from '../../../common/utils/money.util';
 import { absAmount } from '../services/transfer-pairing.matcher';
 
 /** A fee over this share of the sent amount is not a fee: those two rows are not one transfer. */
@@ -19,7 +20,7 @@ export function feeBetween(
     return null;
   }
   const sent = absAmount(outgoing as never);
-  const fee = Math.round((sent - absAmount(incoming as never)) * 100) / 100;
+  const fee = roundToCurrency(sent - absAmount(incoming as never), outgoing.currency);
   return fee > 0 && fee <= sent * TRANSFER_FEE_MAX_SHARE ? fee : null;
 }
 

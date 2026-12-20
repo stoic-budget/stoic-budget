@@ -18,6 +18,8 @@ export interface CashFlowRow {
   counterpartyName: string | null;
   /** True for rows the aggregates normally skip (transfers, investment contributions). */
   isTransfer: boolean;
+  /** Income linked as paying back an expense: a refund whatever its category. */
+  repaysExpense?: boolean;
 }
 
 export interface CategoryNode {

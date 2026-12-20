@@ -50,6 +50,8 @@ describe('TransactionsService.split', () => {
     const repo = {
       findOne: lockedFindOne,
       create: vi.fn((data: any) => ({ ...data })),
+      // No money is paid back for the row being split.
+      exists: vi.fn(async () => false),
       save: vi.fn(async (row: any) => {
         const stored = { ...row, id: row.id ?? `new-${savedRows.length}` };
         savedRows.push(stored);
@@ -60,6 +62,7 @@ describe('TransactionsService.split', () => {
       transaction: vi.fn(async (cb: any) => cb({ getRepository: () => repo })),
       // Used by the guard that rejects another workspace's category ids.
       getRepository: () => ({
+        exists: vi.fn(async () => false),
         countBy: vi.fn(async ({ id }: any) => {
           const ids: string[] = id.value;
           return ownedCategoryIds ? ids.filter(one => ownedCategoryIds?.has(one)).length : ids.length;
@@ -516,6 +519,8 @@ describe('TransactionsService.unsplit', () => {
       findOne: vi.fn(readOne),
       find: lockedFind,
       create: vi.fn((data: any) => ({ ...data })),
+      // No money is paid back for the row being split.
+      exists: vi.fn(async () => false),
       save: vi.fn(async (row: any) => {
         const stored = { ...row, id: row.id ?? `new-${newIdCounter++}` };
         store.set(stored.id, { ...stored });
@@ -560,6 +565,8 @@ describe('TransactionsService.unsplit', () => {
       transaction: vi.fn(async (cb: any) =>
         cb({ getRepository: (entity: any) => repos[entity?.name] ?? txRepo }),
       ),
+      // The split's fast-path check, before the transaction.
+      getRepository: (entity: any) => repos[entity?.name] ?? txRepo,
     };
   };
 
