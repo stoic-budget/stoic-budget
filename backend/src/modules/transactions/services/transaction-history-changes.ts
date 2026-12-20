@@ -36,6 +36,7 @@ export const FIELDS: ReadonlyArray<{
   { field: 'private', key: 'isPrivate', undo: 'isPrivate' },
   { field: 'confirmed', key: 'isVerified', undo: 'isVerified' },
   { field: 'budgets', key: 'excludedFromBudgets', undo: 'excludedFromBudgets' },
+  { field: 'flows', key: 'countsAsFlow', undo: 'countsAsFlow' },
   { field: 'comment', key: 'comments', undo: 'comments' },
 ];
 

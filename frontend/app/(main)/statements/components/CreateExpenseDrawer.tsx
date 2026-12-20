@@ -36,7 +36,10 @@ import { ExpenseAmountRow } from './ExpenseAmountRow';
 import { ExpenseCurrencyButton } from './ExpenseCurrencyButton';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
+import { ExpenseDirectionTabs } from './ExpenseDirectionTabs';
+import { controlClass } from './expense-control-class';
 import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
+import { type MoneyDirection, useMoneyDirection } from './hooks/useMoneyDirection';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { RecentEntryChips } from './RecentEntryChips';
 import { ScanImportLinks } from './ScanImportLinks';
@@ -62,19 +65,10 @@ type Props = {
     date: string;
     files: File[];
     allowDuplicates: boolean;
+    direction?: 'in';
   }) => Promise<void>;
   onCreateTaxRate?: (payload: CreateTaxRatePayload) => Promise<TaxRateOption>;
 };
-
-function controlClass(invalid: boolean, button = false): string {
-  return [
-    'seneca-expense-drawer__control',
-    button ? 'seneca-expense-drawer__control--button' : '',
-    invalid ? 'seneca-expense-drawer__control--invalid' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
 
 function PickerButton({
   id,
@@ -133,10 +127,7 @@ export default function CreateExpenseDrawer({
   const isMobile = useIsMobile();
   // A category made in the drawer is named on the field before the page reloads its list.
   const [createdCategories, setCreatedCategories] = useState<StatementCategoryNode[]>([]);
-  const allCategories = [
-    ...categories,
-    ...createdCategories.filter(extra => !categories.some(category => category.id === extra.id)),
-  ];
+  const money = useMoneyDirection(open, categories, createdCategories);
   const t = useExpenseDrawerCopy(statementUpload);
   const scanCameraInputRef = useRef<HTMLInputElement>(null);
   const scanGalleryInputRef = useRef<HTMLInputElement>(null);
@@ -204,12 +195,16 @@ export default function CreateExpenseDrawer({
     open,
     initialMode,
     defaultCurrency,
-    categories: allCategories,
+    categories: money.categories,
     taxRates: mergedTaxRates,
     onClose,
     onSubmitScan,
-    onSubmitManual,
+    onSubmitManual: money.submit(onSubmitManual),
   });
+  const changeDirection = (next: MoneyDirection): void => {
+    money.setDirection(next);
+    setManualDraft(draft => ({ ...draft, categoryId: '' }));
+  };
   const dragActive = useWindowFileDrop(open && mode === 'scan' && !isMobile, handleFilesSelected);
   // Field errors wait for the first "Create" press; an untouched form is not wrong yet.
   const [showFieldErrors, setShowFieldErrors] = useState(false);
@@ -310,7 +305,7 @@ export default function CreateExpenseDrawer({
                 ? t.scanTitle
                 : manualStep === 'details'
                   ? t.confirmDetails
-                  : t.createExpense}
+                  : (money.titleIn ?? t.createExpense)}
             </span>
           </div>
         }
@@ -341,6 +336,10 @@ export default function CreateExpenseDrawer({
               {t.scanTab}
             </button>
           </div>
+
+          {mode === 'manual' && (
+            <ExpenseDirectionTabs direction={money.direction} onChange={changeDirection} />
+          )}
 
           <div className="seneca-expense-drawer__content">
             {mode === 'scan' ? (
@@ -606,7 +605,7 @@ export default function CreateExpenseDrawer({
                     </PickerButton>
                   </DetailField>
                   <BudgetImpactNotice
-                    categoryId={manualDraft.categoryId}
+                    categoryId={money.direction === 'in' ? '' : manualDraft.categoryId}
                     amount={manualDraft.amount}
                     currency={manualDraft.currency}
                     date={manualDate}
@@ -742,7 +741,7 @@ export default function CreateExpenseDrawer({
                   ? t.uploadReceipt
                   : manualStep === 'amount'
                     ? t.next
-                    : t.createAmountExpense.value.replace(
+                    : (money.createText ?? t.createAmountExpense.value).replace(
                         '{amount}',
                         `${selectedCurrencySymbol}${manualDraft.amount || '0.00'}`,
                       )}
@@ -771,7 +770,7 @@ export default function CreateExpenseDrawer({
       <StatementCategoryDrawer
         open={open && mode === 'manual' && manualStep === 'details' && categoryDrawerOpen}
         onClose={() => setCategoryDrawerOpen(false)}
-        categories={allCategories}
+        categories={money.categories}
         selectedCategoryId={manualDraft.categoryId}
         selecting={false}
         onSelect={categoryId => {

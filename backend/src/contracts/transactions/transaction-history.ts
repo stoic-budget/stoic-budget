@@ -18,6 +18,8 @@ export const TransactionHistoryField = Schema.Literals([
   'private',
   'confirmed',
   'budgets',
+  // A crypto row counted as income or spending, or not.
+  'flows',
   'comment',
   // Tags added (or put back) from a list's selection bar; names, comma-separated.
   'tags',

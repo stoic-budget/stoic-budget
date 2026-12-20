@@ -71,6 +71,27 @@ async function writeWorkspaceLocale(
   rememberWorkspaceLocale(workspaceId, data.locale);
 }
 
+/** The day the month starts, asked of a home workspace only; the default is not written. */
+async function writeMonthStart(
+  api: OnboardingApi,
+  data: OnboardingData,
+  workspaceId: string,
+  scoped: RequestConfig,
+): Promise<void> {
+  const { monthStart } = data;
+  if (data.profile !== 'home' || !monthStart) {
+    return;
+  }
+  if (monthStart.kind === 'day' && monthStart.day === 1) {
+    return;
+  }
+  await api.patch(
+    `/workspaces/${workspaceId}`,
+    { monthStart } satisfies ContractInput<'UpdateWorkspaceBody'>,
+    scoped,
+  );
+}
+
 async function writeTax(
   api: OnboardingApi,
   data: OnboardingData,
@@ -130,6 +151,7 @@ export async function submitOnboarding(
   const workspaceId = await prepareWorkspace(api, data, mode, currentWorkspaceId);
   const scoped: RequestConfig = { headers: { 'X-Workspace-Id': workspaceId } };
 
+  await writeMonthStart(api, data, workspaceId, scoped);
   await writeTax(api, data, scoped);
   await writeBusiness(api, data, scoped);
 

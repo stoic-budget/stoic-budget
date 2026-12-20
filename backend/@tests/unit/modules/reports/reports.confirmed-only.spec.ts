@@ -15,10 +15,19 @@ const COUNTABLE: Array<[string, (sql: string) => boolean]> = [
   ['not on a trashed statement', sql => /deleted_at IS NOT NULL/.test(sql)],
 ];
 
-/** What an income or spending figure adds on top: no failed statement, crypto only when it settles a bill. */
+/**
+ * What an income or spending figure adds on top: no failed statement, crypto
+ * only when it settles a bill or the person counts it and it is no transfer leg.
+ */
 const FLOWS: Array<[string, (sql: string) => boolean]> = [
   ['not on a failed statement', sql => /unread\.status IN/.test(sql)],
-  ['crypto only when it settles a bill', sql => /cryptoWalletId IS NULL OR EXISTS/.test(sql)],
+  [
+    'crypto only when it settles a bill or is counted',
+    sql =>
+      /cryptoWalletId IS NULL OR \(\w+\.countsAsFlow = true AND \w+\.transferPairId IS NULL\) OR \(EXISTS/.test(
+        sql,
+      ),
+  ],
 ];
 
 function recordingQueryBuilder() {

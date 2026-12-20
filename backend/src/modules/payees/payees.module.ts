@@ -13,6 +13,8 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { TaxModule } from '../tax/tax.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
 import { PayeeEditsService } from './payee-edits.service';
+import { PayeeFlowRuleController } from './payee-flow-rule.controller';
+import { PayeeFlowRuleService } from './payee-flow-rule.service';
 import { PayeeLogosController } from './payee-logos.controller';
 import { PayeeLogosService } from './payee-logos.service';
 import { PayeePeersService } from './payee-peers.service';
@@ -31,10 +33,11 @@ import { TransactionPayeeSubscriber } from './transaction-payee.subscriber';
     ExchangeRatesModule,
     WorkspaceCurrencyModule,
   ],
-  controllers: [PayeesController, PayeeLogosController],
+  controllers: [PayeesController, PayeeLogosController, PayeeFlowRuleController],
   providers: [
     PayeesService,
     PayeeEditsService,
+    PayeeFlowRuleService,
     PayeeLogosService,
     PayeesOverviewService,
     PayeePeersService,

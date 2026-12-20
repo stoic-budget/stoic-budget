@@ -58,6 +58,25 @@ describe('keepConfirmed', () => {
     expect(result.transactions.map(item => item.id)).toEqual(['purchase']);
   });
 
+  it('counts a crypto payment the person counts as spending, as the dashboard does', () => {
+    const result = keepConfirmed({
+      transactions: [
+        { id: 'swap', isVerified: true, cryptoWalletId: 'wallet-1' },
+        { id: 'dinner', isVerified: true, cryptoWalletId: 'wallet-1', countsAsFlow: true },
+        {
+          id: 'moved',
+          isVerified: true,
+          cryptoWalletId: 'wallet-1',
+          countsAsFlow: true,
+          transferPairId: 'pair-2',
+        },
+      ],
+      receipts: [],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['dinner']);
+  });
+
   it("keeps a receipt out with its row: a reimbursed lunch's receipt is no spending either", () => {
     const result = keepConfirmed({
       transactions: [{ id: 'lunch', isVerified: true, transferPairId: 'pair-reimb' }],

@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { In, IsNull, type Repository } from 'typeorm';
+import {
+  type FindOptionsWhere,
+  In,
+  IsNull,
+  type QueryDeepPartialEntity,
+  type Repository,
+} from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { StatementStatus } from '../../../entities/statement.entity';
 import {
@@ -40,31 +46,57 @@ export async function writeTransferPairs(
 ): Promise<number> {
   let applied = 0;
   for (const pair of pairs) {
-    const transferPairId = randomUUID();
     const legs = [pair.outgoing.id, pair.incoming.id];
-    const result = await transactions.update(
+    const paired = await pairBothLegs(
+      transactions,
       { id: In(legs), transferPairId: IsNull() },
-      { transferPairId, transferPairSource: source },
+      { transferPairId: randomUUID(), transferPairSource: source },
     );
-    if (result.affected === 2) {
-      applied += 1;
-      await transactions.update(
-        { id: In(legs), categorySource: TransactionCategorySource.KIND, isVerified: false },
-        {
-          categoryId: null,
-          categorySource: TransactionCategorySource.DEFAULT,
-          categoryReason: null,
-        },
-      );
+    if (!paired) {
       continue;
     }
-    // Lost the race on one leg: a half-written pair would hide a single row.
+    applied += 1;
     await transactions.update(
-      { transferPairId },
-      { transferPairId: null, transferPairSource: null },
+      { id: In(legs), categorySource: TransactionCategorySource.KIND, isVerified: false },
+      {
+        categoryId: null,
+        categorySource: TransactionCategorySource.DEFAULT,
+        categoryReason: null,
+      },
     );
   }
   return applied;
+}
+
+/** A leg was paired meanwhile: rolls the pairing back. */
+class HalfPair extends Error {}
+
+/**
+ * Pairs two legs in one go, or not at all. A leg paired meanwhile (two runs
+ * overlapping, a link racing a sync) rolls the whole write back, and with it
+ * what the database did on the way: joining a pair clears a crypto row's
+ * "count as income or spending" tick, which undoing a half pair with a second
+ * update would leave lost.
+ */
+export async function pairBothLegs(
+  transactions: Repository<Transaction>,
+  where: FindOptionsWhere<Transaction>,
+  values: QueryDeepPartialEntity<Transaction>,
+): Promise<boolean> {
+  try {
+    await transactions.manager.transaction(async manager => {
+      const result = await manager.getRepository(transactions.target).update(where, values);
+      if (result.affected !== 2) {
+        throw new HalfPair();
+      }
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof HalfPair) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /**

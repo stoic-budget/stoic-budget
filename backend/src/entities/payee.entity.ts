@@ -100,6 +100,15 @@ export class Payee {
   @Column({ name: 'logo_file', type: 'varchar', length: 64, nullable: true })
   logoFile: string | null;
 
+  /**
+   * Every transfer to this crypto address counts as income or spending: its
+   * rows get `Transaction.countsAsFlow`, past ones when it is turned on or off
+   * and new ones as they arrive, except a row someone set by hand. Only an
+   * address's payee (a `crypto:` alias) takes it. See payees/payee-flow-rule.
+   */
+  @Column({ name: 'counts_as_flow', type: 'boolean', default: false })
+  countsAsFlow: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

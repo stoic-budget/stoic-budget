@@ -85,6 +85,8 @@ export const TransactionListItem = Schema.Struct({
   privateCategoryId: Schema.NullOr(Schema.String),
   /** Left out of every income and spending figure; balances and net worth still count it. */
   excludedFromBudgets: Schema.Boolean,
+  /** A crypto row the person counts as income or spending; false on every other row. */
+  countsAsFlow: Schema.Boolean,
   /**
    * The bank still holds the row as pending: shown, dimmed, but counted nowhere
    * (no balance, budget, report or Review) until the booked version replaces it.

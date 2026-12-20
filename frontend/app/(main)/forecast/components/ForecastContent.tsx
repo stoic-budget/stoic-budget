@@ -20,9 +20,11 @@ import {
   type ForecastHorizon,
   useForecast,
 } from '../hooks/useForecast';
+import { ForecastAddExpense } from './ForecastAddExpense';
 import { ForecastCaveats } from './ForecastCaveats';
 import { ForecastChart } from './ForecastChart';
 import { ForecastEvents } from './ForecastEvents';
+import { ForecastIncomeStopped } from './ForecastIncomeStopped';
 import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastSkeleton } from './ForecastSkeleton';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
@@ -118,6 +120,8 @@ export function ForecastContent() {
           ariaLabel={t.title.value}
         />
       </Box>
+
+      <ForecastAddExpense />
 
       {isPending && (
         <ForecastSkeleton horizon={horizon} scenario={scenario} setFactor={setFactor} />
@@ -221,6 +225,7 @@ export function ForecastContent() {
                   label={fill(t.closingBalance.value, { days: String(data.horizonDays) })}
                   value={<PrivateAmount>{formatAmount(data.closingBalance)}</PrivateAmount>}
                 />
+                {data.profile === 'home' && <ForecastIncomeStopped data={data} />}
               </Box>
 
               <Box sx={FORECAST_CARD_SX}>

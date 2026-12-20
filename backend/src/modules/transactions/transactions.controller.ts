@@ -7,6 +7,8 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
 import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
@@ -33,8 +35,10 @@ import {
   TransactionRecord,
   TransactionRecordList,
 } from '../../contracts/transactions/transaction-record';
+import { Transaction } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { listFiltersFromQuery } from './transaction-list-filters';
@@ -46,6 +50,8 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly deduplicationService: CrossStatementDeduplicationService,
     private readonly overviewService: TransactionsOverviewService,
+    @InjectRepository(Transaction)
+    private readonly transactionRepository: Repository<Transaction>,
   ) {}
 
   @Get()
@@ -101,7 +107,8 @@ export class TransactionsController {
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.transactionsService.findOneFor(id, workspaceId, selfMemberId);
+    const row = await this.transactionsService.findOneFor(id, workspaceId, selfMemberId);
+    return withSettlesBill(this.transactionRepository, row);
   }
 
   @Put(':id')

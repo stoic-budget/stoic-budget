@@ -52,6 +52,7 @@ export function answersFromWorkspace(workspace: WorkspaceRow | null): Partial<On
   }
   if (workspace?.currency) {
     answers.workspaceCurrency = String(workspace.currency).toUpperCase();
+    answers.currencyGuess = 'workspace';
   }
   // A background someone already chose stays; only an empty one gets the random pick.
   if (workspace?.backgroundImage) {
