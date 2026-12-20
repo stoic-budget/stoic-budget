@@ -6,6 +6,7 @@ import {
 } from '../../../entities/transaction.entity';
 import { deletePromotingCopies } from './promote-copies';
 import { handOverSplitIdentity } from './split-fingerprint';
+import { bookTransferFee, dropTransferFees } from './transfer-fee';
 
 /**
  * What a deleted row was linked to, kept in its audit entry so that undoing the
@@ -31,6 +32,8 @@ export interface DeletedRowLinks {
   reimbursements: string[];
   /** Snapshots of its mirror legs deleted with it (see `foldMirrors`), restored with it. */
   mirrors: Array<Record<string, unknown>>;
+  /** A fee was booked beside its transfer, and went with the unpairing: undo books it again. */
+  feeBooked?: boolean;
 }
 
 type Linked = Pick<
@@ -148,6 +151,7 @@ export async function deleteAndDetach(
 
   const pairIds = distinct(rows.map(row => row.transferPairId));
   if (pairIds.length > 0) {
+    await dropTransferFees(manager, workspaceId, pairIds);
     await repo.update(
       { workspaceId, transferPairId: In(pairIds) },
       { transferPairId: null, transferPairSource: null, transferPairKind: null },
@@ -198,6 +202,8 @@ export async function restoreLinks(
         { workspaceId, id: restored.id },
         { transferPairId: null, transferPairSource: null, transferPairKind: null },
       );
+    } else if (links.feeBooked) {
+      await bookTransferFee(manager, workspaceId, restored.transferPairId);
     }
   }
   // The delete made one copy the original and pointed the others to it; both

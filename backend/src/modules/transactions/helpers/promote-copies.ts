@@ -1,6 +1,7 @@
 import { In, IsNull, Not, type Repository } from 'typeorm';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { Transaction } from '../../../entities/transaction.entity';
+import { dropTransferFees } from './transfer-fee';
 import { mirrorLegsOf } from './transfer-mirrors';
 
 type Copy = { id: string; duplicateOfId: string; fingerprint: string | null };
@@ -67,6 +68,7 @@ export async function deletePromotingCopies(
     });
     const pairIds = [...new Set(paired.map(row => row.transferPairId as string))];
     if (pairIds.length > 0) {
+      await dropTransferFees(manager, workspaceId, pairIds);
       await rows.update(
         { workspaceId, transferPairId: In(pairIds), id: Not(In(gone)) },
         { transferPairId: null, transferPairSource: null, transferPairKind: null },

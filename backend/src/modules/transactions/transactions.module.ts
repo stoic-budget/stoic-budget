@@ -30,6 +30,7 @@ import { TransactionTagHistoryService } from './services/transaction-tag-history
 import { TransactionTagsService } from './services/transaction-tags.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
+import { TransferFeeService } from './services/transfer-fee.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
 import { TransactionAttachmentsController } from './transaction-attachments.controller';
@@ -85,6 +86,7 @@ import { TransactionsService } from './transactions.service';
     TransactionDeleteService,
     TransferPairingService,
     TransferToAccountService,
+    TransferFeeService,
     TransactionsOverviewService,
     TransactionTotalsService,
     TransactionHistoryService,

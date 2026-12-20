@@ -25,6 +25,7 @@ import {
 } from '../../contracts/transactions/transaction-record';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { TransferFeeService } from './services/transfer-fee.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
 
@@ -34,6 +35,7 @@ export class TransactionPairingController {
   constructor(
     private readonly transferPairingService: TransferPairingService,
     private readonly transferToAccountService: TransferToAccountService,
+    private readonly transferFeeService: TransferFeeService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -85,7 +87,9 @@ export class TransactionPairingController {
       [id, body.otherId],
       selfMemberId,
     );
+    if (body.bookFee) await this.transferFeeService.check(workspaceId, id, body.otherId);
     const transferPairId = await this.transferPairingService.link(workspaceId, id, body.otherId);
+    if (body.bookFee) await this.transferFeeService.book(workspaceId, transferPairId);
     return { transferPairId };
   }
 

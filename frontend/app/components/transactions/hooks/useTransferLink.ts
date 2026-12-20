@@ -18,7 +18,7 @@ export interface UseTransferLinkResult {
   mode: LinkMode;
   loadCandidates: (transactionId: string, mode?: LinkMode) => Promise<void>;
   clearCandidates: () => void;
-  link: (transactionId: string, otherId: string) => Promise<void>;
+  link: (transactionId: string, otherId: string, bookFee?: boolean) => Promise<void>;
   unlink: (transactionId: string) => Promise<void>;
   linkReimbursement: (transactionId: string, expenseId: string) => Promise<void>;
   unlinkReimbursement: (transactionId: string) => Promise<void>;
@@ -77,11 +77,12 @@ export function useTransferLink(onDone: () => void | Promise<void>): UseTransfer
   const clearCandidates = useCallback(() => setCandidates(null), []);
 
   const link = useCallback(
-    async (transactionId: string, otherId: string) => {
+    async (transactionId: string, otherId: string, bookFee = false) => {
       setSaving(true);
       await apiClient
         .post(`/transactions/${transactionId}/link-transfer`, {
           otherId,
+          ...(bookFee ? { bookFee } : {}),
         } satisfies ContractInput<'LinkTransferBody'>)
         .then(async () => {
           toast.success(linkedText);

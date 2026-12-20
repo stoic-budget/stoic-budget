@@ -31,7 +31,7 @@ import { OwnTransferActions } from './OwnTransferActions';
 import { PairBadge } from './PairBadge';
 import { SplitTransactionDialog } from './SplitTransactionDialog';
 import { ActionRow } from './TransactionActionRow';
-import { TransferCandidateButton } from './TransferCandidateButton';
+import { TransferCandidates } from './TransferCandidates';
 import type { Category, Transaction } from './types';
 
 interface TransactionDetailsTabProps {
@@ -347,43 +347,15 @@ export function TransactionDetailsTab({
       <InvestmentAccountPicker transaction={transaction} contribution={contribution} />
 
       {transferCandidates && (
-        <div className="seneca-tx-detail__section" data-testid="transfer-candidates">
-          <div className="seneca-tx-detail__label">
-            {linkMode === 'reimbursement' ? t.reimbursement.pick.value : t.transfer.pick.value}
-          </div>
-          {transferCandidates.length === 0 ? (
-            <div className="seneca-tx-detail__value">
-              {linkMode === 'reimbursement'
-                ? t.reimbursement.noCandidates.value
-                : t.transfer.noCandidates.value}
-            </div>
-          ) : (
-            transferCandidates.map(candidate => (
-              <TransferCandidateButton
-                key={candidate.id}
-                candidate={candidate}
-                currency={rowCurrency(
-                  candidate.currency || transaction.currency,
-                  workspaceCurrency,
-                )}
-                disabled={transferSaving}
-                onPick={() =>
-                  linkMode === 'reimbursement'
-                    ? linkReimbursement(transaction.id, candidate.id)
-                    : linkTransfer(transaction.id, candidate.id)
-                }
-              />
-            ))
-          )}
-          <button
-            type="button"
-            onClick={clearTransferCandidates}
-            className="seneca-tx-detail__ignore-btn"
-            style={{ marginTop: 6 }}
-          >
-            {t.transfer.cancel.value}
-          </button>
-        </div>
+        <TransferCandidates
+          transaction={transaction}
+          candidates={transferCandidates}
+          mode={linkMode}
+          saving={transferSaving}
+          onLinkTransfer={(otherId, bookFee) => linkTransfer(transaction.id, otherId, bookFee)}
+          onLinkReimbursement={expenseId => linkReimbursement(transaction.id, expenseId)}
+          onCancel={clearTransferCandidates}
+        />
       )}
 
       {onSplitDone && !transaction.splitGroupId && (

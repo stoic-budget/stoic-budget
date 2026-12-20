@@ -218,7 +218,14 @@ export class TransactionDeleteService {
       relations: { category: true, branch: true, wallet: true, payee: true },
       order: { id: 'ASC' },
     });
-    const removed = rows.map(row => ({ row, links: linksOf(row, closure) }));
+    const feePairs = await pairsWithFee(manager, workspaceId, rows);
+    const removed = rows.map(row => ({
+      row,
+      links: {
+        ...linksOf(row, closure),
+        ...(row.transferPairId && feePairs.has(row.transferPairId) ? { feeBooked: true } : {}),
+      },
+    }));
 
     await deleteAndDetach(manager, workspaceId, targets);
     await recountStatementTotals(
@@ -257,4 +264,23 @@ async function refuseUnremovable(
   if (split > 0) {
     throw new BadRequestException(appError('LOAN_PAYMENT_SPLIT_FIRST_JOIN'));
   }
+}
+
+/** Which of these rows' transfer pairs have a fee booked beside them. */
+async function pairsWithFee(
+  manager: EntityManager,
+  workspaceId: string,
+  rows: Array<Pick<Transaction, 'transferPairId'>>,
+): Promise<Set<string>> {
+  const pairIds = [
+    ...new Set(rows.flatMap(row => (row.transferPairId ? [row.transferPairId] : []))),
+  ];
+  if (pairIds.length === 0) return new Set();
+  const found: Array<{ transfer_pair_id: string }> = await manager.query(
+    `SELECT DISTINCT leg.transfer_pair_id FROM transactions leg
+       JOIN transactions fee ON fee.transfer_fee_of_id = leg.id
+      WHERE leg.workspace_id = $1 AND leg.transfer_pair_id = ANY($2::uuid[])`,
+    [workspaceId, pairIds],
+  );
+  return new Set(found.map(row => row.transfer_pair_id));
 }

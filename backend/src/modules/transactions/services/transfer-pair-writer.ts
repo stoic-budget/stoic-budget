@@ -118,6 +118,9 @@ export function assertFreeLeg(leg: Transaction): void {
   if (leg.loanInterestOfId) {
     throw new BadRequestException(appError('LOAN_INTEREST_STAYS_ON_LOAN'));
   }
+  if (leg.transferFeeOfId) {
+    throw new BadRequestException(appError('TRANSFER_FEE_NOT_APPLICABLE'));
+  }
   if (leg.transferPairId) {
     throw new ConflictException(appError('TRANSACTION_LEG_TRANSFERRED', { id: leg.id }));
   }

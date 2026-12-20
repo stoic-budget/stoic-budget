@@ -16,7 +16,8 @@ import { toDateOnly } from '../wallets/wallet-ledger';
  * scanned row's statement has none) that states its closing balance ends on the same day or later: that balance has them, and is counted as such (see `banksWithoutAccount`).
  */
 export function unassignedRowsSql(alias: string): string {
-  return `${alias}.wallet_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
+  // A booked transfer fee is spending only: the two legs already hold what it lost.
+  return `${alias}.wallet_id IS NULL AND ${alias}.transfer_fee_of_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
 }
 
 /** The row's statement is inside a later (or same-day) closing balance of its bank account. */

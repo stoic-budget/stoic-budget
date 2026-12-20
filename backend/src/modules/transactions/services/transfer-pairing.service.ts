@@ -85,7 +85,7 @@ export class TransferPairingService {
       .where('t.workspaceId = :workspaceId', { workspaceId })
       // A pending row may never book; its booked version is the one to pair.
       .andWhere('t.isDuplicate = false AND t.isPending = false')
-      .andWhere('t.splitGroupId IS NULL')
+      .andWhere('t.splitGroupId IS NULL AND t.transferFeeOfId IS NULL')
       // A dividend is linked to its investment account without a pair: it is
       // income, and pairing it with some transfer would make it vanish.
       // The manual picker also offers a crypto move paired only with itself (#695).
