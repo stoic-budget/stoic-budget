@@ -1,8 +1,6 @@
 'use client';
 
-import type React from 'react';
-import { BankLogoAvatar } from '@/app/components/BankLogoAvatar';
-import { BriefcaseBusiness, FileText, RotateCcw, Table2, Trash2 } from '@/app/components/icons';
+import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import type { TrashEntityType } from './trash-utils';
 
@@ -32,15 +30,6 @@ type Props = {
   deleteLabel: string;
 };
 
-const ENTITY_ICON_BY_TYPE: Record<
-  TrashEntityType,
-  React.ComponentType<{ size?: number; color?: string }>
-> = {
-  statement: FileText,
-  table: Table2,
-  workspace: BriefcaseBusiness,
-};
-
 export function TrashListItem({
   item,
   selected,
@@ -56,8 +45,6 @@ export function TrashListItem({
   restoreLabel,
   deleteLabel,
 }: Props) {
-  const TypeIcon = ENTITY_ICON_BY_TYPE[item.entityType ?? 'statement'] ?? FileText;
-
   return (
     <div className="seneca-trash-item">
       <div className="seneca-trash-item__inner">
@@ -68,7 +55,6 @@ export function TrashListItem({
             style={{ height: 16, width: 16 }}
           />
           <div className="seneca-trash-item__type-label">
-            <TypeIcon size={16} color="var(--muted-foreground)" />
             <span>{typeLabel}</span>
           </div>
         </div>
@@ -85,7 +71,6 @@ export function TrashListItem({
         </div>
 
         <div className="seneca-trash-item__file-col">
-          <BankLogoAvatar bankName={item.bankName} size={20} />
           <div style={{ minWidth: 0 }}>
             <p
               style={{
