@@ -98,7 +98,7 @@ describe('WelcomeWindow', () => {
 
   it('names the apps people come from and opens their import in place of the window', async () => {
     const onClose = renderWindow();
-    click(/Moving from YNAB, Actual Budget or Firefly III\?.*Bring your history/);
+    click(/Moving from YNAB, Monarch Money, Actual Budget or Firefly III\?.*Bring your history/);
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
