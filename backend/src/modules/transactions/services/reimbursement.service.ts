@@ -229,7 +229,8 @@ export class ReimbursementService {
     expense: Transaction,
   ): Promise<void> {
     const repaid = await this.repaidWith(manager, workspaceId, income, expense);
-    if (repaid?.complete && repaid.amount > flowAmountOf(expense) + 0.005) {
+    // A repayment with no rate is left out of `amount`, not let through with the rest.
+    if (repaid && repaid.amount > flowAmountOf(expense) + 0.005) {
       throw new ConflictException(appError('TRANSACTION_REIMBURSEMENT_OVER_COST'));
     }
   }

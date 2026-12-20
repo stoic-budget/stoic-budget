@@ -20,6 +20,7 @@ import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 import {
   countedSql,
+  onlyFlows,
   repaidExpenseCountsSql,
 } from '../../src/common/utils/counted-transactions.util';
 import * as entityIndex from '../../src/entities';
@@ -54,6 +55,7 @@ import { CustomTablesReport } from '../../src/modules/reports/custom-tables-repo
 import { CustomTablesSummaryReport } from '../../src/modules/reports/custom-tables-summary.report';
 import { assertRepaymentLinkKept } from '../../src/modules/transactions/helpers/edited-amounts';
 import { FileOldRepaymentsUnderExpense1796251800000 } from '../../src/migrations/1796251800000-FileOldRepaymentsUnderExpense';
+import { CategorySummaryService } from '../../src/modules/categories/category-summary.service';
 import { DailyReportGenerator } from '../../src/modules/reports/daily-report.report';
 import { MonthlyReportGenerator } from '../../src/modules/reports/monthly-report.report';
 import { ReportHistoryService } from '../../src/modules/reports/report-history.service';
@@ -134,6 +136,7 @@ describe('money paid back for an expense (real Postgres)', () => {
   let owedToMe: OwedToMeService;
   let transactionTotals: TransactionTotalsService;
   let daily: DailyReportGenerator;
+  let categorySummary: CategorySummaryService;
 
   /** One workspace per case, so each one's totals are its own rows only. */
   type World = {
@@ -322,6 +325,7 @@ describe('money paid back for an expense (real Postgres)', () => {
         { provide: CustomTablesReport, useValue: {} },
         { provide: CustomTablesDrillDownReport, useValue: {} },
         DailyReportGenerator,
+        CategorySummaryService,
         { provide: MonthlyReportGenerator, useValue: {} },
         { provide: CustomReportGenerator, useValue: {} },
         StatementsSummaryReport,
@@ -345,6 +349,7 @@ describe('money paid back for an expense (real Postgres)', () => {
     owedToMe = moduleRef.get(OwedToMeService);
     transactionTotals = moduleRef.get(TransactionTotalsService);
     daily = moduleRef.get(DailyReportGenerator);
+    categorySummary = moduleRef.get(CategorySummaryService);
     txRepo = dataSource.getRepository(Transaction);
   });
 
@@ -408,6 +413,20 @@ describe('money paid back for an expense (real Postgres)', () => {
 
     await reimbursements.unlink(w.workspaceId, fare.id, w.userId);
     expect((await reload(fare.id)).categoryId).toBe(w.salaryId);
+  });
+
+  it('a repayment moved into an income category later reads the same on its category page', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 12);
+    await reimbursements.link(w.workspaceId, back.id, dinner.id, w.userId);
+    await txRepo.update({ id: back.id }, { categoryId: w.salaryId });
+
+    const top = await reports.getTopCategoriesReport(w.workspaceId, range);
+    const salary = top.categories.find(category => category.id === w.salaryId);
+    expect(salary?.amount).toBe(-12);
+    const page = await categorySummary.summary(w.workspaceId, w.salaryId, null, DAY);
+    expect(page.months.find(entry => entry.month === DAY.slice(0, 7))?.amount).toBe(-12);
   });
 
   it('a repayment of a crypto expense nobody counts counts nowhere', async () => {
@@ -485,6 +504,11 @@ describe('money paid back for an expense (real Postgres)', () => {
     // No rate for the currency: nothing to hold it against, so it links.
     const unknown = await repayment(w, 5, { currency: 'XAU' });
     await reimbursements.link(w.workspaceId, unknown.id, dinner.id, w.userId);
+    // It does not open the cap for the next ones: the rest is still held to the cost.
+    const euroMore = await repayment(w, 1);
+    await expect(
+      reimbursements.link(w.workspaceId, euroMore.id, dinner.id, w.userId),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it('a repayment in another currency lowers what is still owed, at its day rate', async () => {
@@ -497,6 +521,14 @@ describe('money paid back for an expense (real Postgres)', () => {
     expect(owed).toMatchObject({ amount: 300, open: 300 - 100 * USD_IN_EUR });
     const list = await owedToMe.list(w.workspaceId, w.memberId);
     expect(list.people[0]).toMatchObject({ person: 'Friend One', open: 250 });
+
+    // A row with no currency of its own is in the workspace's (EUR): €10 closes $20 of a dollar dinner.
+    const dinner = await expense(w, 30, { currency: 'USD' });
+    await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', 30);
+    const euros = await repayment(w, 10, { currency: '' });
+    await reimbursements.link(w.workspaceId, euros.id, dinner.id, w.userId);
+    const dollars = await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId);
+    expect(dollars.owed).toMatchObject({ amount: 30, open: 30 - 10 / USD_IN_EUR });
   });
 
   it('unlinking puts the totals and the category back', async () => {
@@ -600,6 +632,30 @@ describe('money paid back for an expense (real Postgres)', () => {
     } finally {
       await runner.release();
     }
+  });
+
+  it('keeps a repayment of an expense still waiting in the counts that look at waiting rows', async () => {
+    const w = await world();
+    const waiting = await expense(w, 40, { isVerified: false, categoryId: null });
+    const back = await repayment(w, 15, { isVerified: false, reimbursementOfId: waiting.id });
+    const found = (options?: { includeUnconfirmed?: boolean }) =>
+      onlyFlows(txRepo.createQueryBuilder('t').where('t.id = :id', { id: back.id }), 't', options).getCount();
+    // Review's "uncategorized" queue and data health ask for waiting rows too.
+    expect(await found({ includeUnconfirmed: true })).toBe(1);
+    expect(await found()).toBe(0);
+  });
+
+  it('two repayments linked at the same moment cannot both pass the cost', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const [one, two] = [await repayment(w, 25), await repayment(w, 25)];
+    const results = await Promise.allSettled([
+      reimbursements.link(w.workspaceId, one.id, dinner.id, w.userId),
+      reimbursements.link(w.workspaceId, two.id, dinner.id, w.userId),
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const refused = results.find(result => result.status === 'rejected') as PromiseRejectedResult;
+    expect(refused.reason).toMatchObject({ response: { code: 'TRANSACTION_REIMBURSEMENT_OVER_COST' } });
   });
 
   it('a linked repayment does not teach the payee the expense category', async () => {

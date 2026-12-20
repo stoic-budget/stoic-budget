@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToCurrency } from '../../common/utils/money.util';
 import { loadDayConverter } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -44,24 +45,31 @@ export async function repaidByExpense(
       WHERE r.workspace_id = $1 AND (r.reimbursement_of_id = ANY($2::uuid[]) OR r.id = $3::uuid)`,
     [workspaceId, [...expenses.keys()], adding?.repaymentId ?? null, adding?.expenseId ?? null],
   );
+  // A row with no currency of its own is in the workspace's, as every screen counts it.
+  const [workspace]: { currency: string | null }[] = await manager.query(
+    'SELECT currency FROM workspaces WHERE id = $1',
+    [workspaceId],
+  );
+  const own = normalized(currencyCodeOrDefault(workspace?.currency));
+  const currencyOf = (currency: string | null | undefined) => normalized(currency) || own;
   const byTarget = new Map<string, RepaymentRow[]>();
   for (const row of rows) {
-    const target = normalized(expenses.get(row.expense_id));
+    const target = currencyOf(expenses.get(row.expense_id));
     byTarget.set(target, [...(byTarget.get(target) ?? []), row]);
   }
   for (const [target, group] of byTarget) {
-    const sameCurrency = group.every(row => normalized(row.currency) === target);
+    const sameCurrency = group.every(row => currencyOf(row.currency) === target);
     const convert = sameCurrency
       ? null
       : await loadDayConverter(
           rates,
           target,
-          group.map(row => ({ currency: normalized(row.currency) || target, day: row.day })),
+          group.map(row => ({ currency: currencyOf(row.currency), day: row.day })),
           workspaceId,
         );
     for (const row of group) {
       const entry = repaid.get(row.expense_id) as Repaid;
-      const currency = normalized(row.currency) || target;
+      const currency = currencyOf(row.currency);
       const value =
         currency === target || !convert
           ? Number(row.amount)

@@ -129,7 +129,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         reimbursementOf: 'reimbursementOfId',
       }),
     )
-    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded }));
+    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }));
 }
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
@@ -146,8 +146,8 @@ const BY_COLUMN = {
 
 /**
  * A repayment (`reimbursement_of_id`) counts only while the expense it pays back
- * does: the expense is income or spending's (`flowsSql`, `includeExcluded` as
- * the caller asks) and not a leg of a transfer. Paying back a crypto loan
+ * does: the expense is income or spending's (`flowsSql`; `includeExcluded` and
+ * `includeUnconfirmed` as the caller asks) and not a leg of a transfer. Paying back a crypto loan
  * nobody counts, or a purchase left out of budgets, moves no figure either.
  * Built as `whilePaymentCounts` is: the list of repaid expenses that do not
  * count is made once per query over the few linked rows (a partial index), and
@@ -158,11 +158,14 @@ const BY_COLUMN = {
  */
 export function repaidExpenseCountsSql(
   alias: string,
-  { includeExcluded = false }: { includeExcluded?: boolean } = {},
+  {
+    includeExcluded = false,
+    includeUnconfirmed = false,
+  }: { includeExcluded?: boolean; includeUnconfirmed?: boolean } = {},
 ): string {
   const e = 'repaid_expense';
   const counts = [
-    `${e}.is_verified = true AND ${e}.is_duplicate = false AND ${e}.is_pending = false`,
+    `${includeUnconfirmed ? '' : `${e}.is_verified = true AND `}${e}.is_duplicate = false AND ${e}.is_pending = false`,
     `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES})))`,
     ...(includeExcluded ? [] : [`${e}.excluded_from_budgets = false`]),
     `${e}.transfer_pair_id IS NULL`,
