@@ -13,6 +13,10 @@ export interface TransactionFilters {
   untagged: boolean;
   noPayee: boolean;
   paymentType?: FilterPaymentType;
+  /** One account (wallet) only. */
+  walletId?: string;
+  /** Whose rows: a membership id, or `shared` for the ones nobody claimed. */
+  owner?: string;
 }
 
 export const EMPTY_FILTERS: TransactionFilters = {
@@ -34,9 +38,19 @@ const FILTER_KEYS = [
   'untagged',
   'noPayee',
   'paymentType',
+  'walletId',
+  'owner',
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function idOf(value: string | null): string | undefined {
+  return value && UUID.test(value) ? value : undefined;
+}
+
+function ownerOf(value: string | null): string | undefined {
+  return value === 'shared' ? value : idOf(value);
+}
 
 function idsOf(value: string | null): string[] {
   return [...new Set((value ?? '').split(',').map(item => item.trim()))].filter(id =>
@@ -72,7 +86,13 @@ export function filtersFromParams(params: {
     untagged: params.get('untagged') === '1',
     noPayee: params.get('noPayee') === '1',
     ...(paymentType ? { paymentType } : {}),
+    ...withText('walletId', idOf(params.get('walletId'))),
+    ...withText('owner', ownerOf(params.get('owner'))),
   };
+}
+
+function withText<K extends string>(key: K, value: string | undefined) {
+  return value === undefined ? {} : ({ [key]: value } as Record<K, string>);
 }
 
 function withDefined<K extends string>(key: K, value: number | undefined) {
@@ -111,6 +131,12 @@ export function withFilters(
   if (filters.paymentType) {
     params.set('paymentType', filters.paymentType);
   }
+  if (filters.walletId) {
+    params.set('walletId', filters.walletId);
+  }
+  if (filters.owner) {
+    params.set('owner', filters.owner);
+  }
   return params;
 }
 
@@ -135,5 +161,7 @@ export function filtersToQuery(filters: TransactionFilters) {
     untagged: filters.untagged || undefined,
     noPayee: filters.noPayee || undefined,
     paymentType: filters.paymentType,
+    walletId: filters.walletId,
+    owner: filters.owner,
   } satisfies ContractInput<'TransactionListQuery'>;
 }

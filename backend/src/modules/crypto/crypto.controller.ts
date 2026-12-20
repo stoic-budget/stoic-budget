@@ -146,7 +146,7 @@ export class CryptoController {
     @SchemaParams(CryptoTransactionParams) { id }: CryptoTransactionParams,
     @SchemaBody(CryptoAddressNameBody) body: CryptoAddressNameBody,
   ) {
-    return this.addressNames.name(workspaceId, user.id, viewer, id, body.name);
+    return this.addressNames.name(workspaceId, user.id, viewer, id, body.name, body.countTransfers);
   }
 
   @Get('history')

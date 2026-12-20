@@ -64,6 +64,7 @@ function TransactionSummary({
   const rowCode = useRowCurrency();
   const payeeName = usePayeeName();
   const { locale } = useLocale();
+  const merchant = transaction.payee?.name?.trim() || transaction.counterpartyName;
   const isIncome = transaction.credit > 0 && !(transaction.debit > 0);
   const amount = transaction.debit || transaction.credit;
   const account = transaction.wallet?.name ?? transaction.branch?.name ?? source?.account ?? null;
@@ -98,16 +99,12 @@ function TransactionSummary({
     <div className="seneca-tx-summary">
       {/* A visual anchor: the picked picture, or the vendor's mark; nothing otherwise. */}
       <div className="seneca-tx-summary__anchor">
-        <ItemImageBadge
-          transactionId={transaction.id}
-          size={48}
-          name={transaction.counterpartyName}
-        >
+        <ItemImageBadge transactionId={transaction.id} size={48} name={merchant}>
           {null}
         </ItemImageBadge>
       </div>
       <div className="seneca-tx-summary__merchant">
-        {transaction.isPrivate ? EMPTY : payeeName(transaction.counterpartyName)}
+        {transaction.isPrivate ? EMPTY : payeeName(merchant)}
       </div>
       {/* Ink, like every figure: spending is not an alarm. The sign says which way it went. */}
       <div className={`seneca-tx-summary__amount ${PRIVATE_CLASS}`}>

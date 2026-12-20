@@ -14,6 +14,10 @@ export const DOCUMENTS_ERRORS = {
   PAYEE_CATEGORY_NOT_FOUND: 'Category not found in this workspace',
   PAYEE_CATEGORY_NOT_PINNED: 'Pin a category on the payee first',
   PAYEE_ALIAS_NOT_FOUND: 'Alias not found',
+  PAYEE_FLOW_RULE_NOT_ADDRESS:
+    'Only a crypto address can count every transfer with it as income or spending',
+  CRYPTO_ADDRESS_STARTS_COUNTING:
+    'This address will start counting as income or spending. Past transfers that change: {{count}}',
   // ── storage ─────────────────────────────────────────────────────────────
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
@@ -110,6 +114,7 @@ export const DOCUMENTS_ERRORS = {
     'This PDF is no broker statement we read: a Revolut account statement or profit and loss statement',
   STATEMENT_AMOUNT_REQUIRED: 'Either debit or credit amount is required',
   STATEMENT_FILE_RESTORE_UNAVAILABLE: 'File data is unavailable for restore',
+  STATEMENT_MANUAL_IN_NOT_REREAD: 'A manual money-in entry cannot be read again',
   STATEMENT_SMS_NOT_REREAD: 'A bank text message has no file to read again',
   STATEMENT_FILE_DATA_UNAVAILABLE: 'File data not available',
   STATEMENT_THUMBNAIL_PDF_ONLY: 'Thumbnails are only available for PDF files',

@@ -30,6 +30,8 @@ export const queryKeys = {
   payees: (o: { workspaceId: string | null; params: Record<string, unknown> }) =>
     ['payees', o.workspaceId, o.params] as const,
   payee: (workspaceId: string | null, id: string) => ['payees', workspaceId, 'one', id] as const,
+  payeeFlowRule: (workspaceId: string | null, id: string) =>
+    ['payees', workspaceId, 'flow-rule', id] as const,
   categorizationRules: (workspaceId: string | null) =>
     ['categorization-rules', workspaceId] as const,
   categorizationRule: (workspaceId: string | null, id: string) =>

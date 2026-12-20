@@ -56,10 +56,20 @@ export function useCryptoTransactionDetails(transactionId: string | null) {
 export function useNameCryptoAddress() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ transactionId, name }: { transactionId: string; name: string }) => {
+    mutationFn: async ({
+      transactionId,
+      name,
+      countTransfers,
+    }: {
+      transactionId: string;
+      name: string;
+      /** "Join and count", once "This address will start counting" was asked. */
+      countTransfers?: true;
+    }) => {
       const url = `/crypto/transactions/${transactionId}/address-name`;
       const response = await apiClient.put(url, {
         name,
+        countTransfers,
       } satisfies ContractInput<'CryptoAddressNameBody'>);
       return checkContract('CryptoAddressNamed', response.data, url);
     },
