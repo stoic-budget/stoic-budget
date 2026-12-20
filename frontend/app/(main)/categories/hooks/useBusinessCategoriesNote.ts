@@ -8,7 +8,7 @@ import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { BUSINESS_ONLY_CATEGORY_KEYS } from '@/app/lib/contracts';
+import { BUSINESS_ONLY_CATEGORY_KEYS } from '@/app/lib/contracts/reference/business-only-categories';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import type { Category } from '../category-labels';

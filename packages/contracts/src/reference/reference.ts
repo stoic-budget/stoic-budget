@@ -7,21 +7,7 @@ export type CategoryType = Wire<typeof CategoryType>;
 export const CategorySource = Schema.Literals(['system', 'user', 'parsing']);
 export type CategorySource = Wire<typeof CategorySource>;
 
-/**
- * The system categories only a business files under. A new Home workspace starts
- * with them off (not deleted); the Categories page offers to turn them on.
- */
-export const BUSINESS_ONLY_CATEGORY_KEYS: readonly string[] = [
-  'sales',
-  'services',
-  'advertising',
-  'benefits',
-  'equipment',
-  'payroll',
-  'materials',
-  'office_supplies',
-  'professional_services',
-];
+export { BUSINESS_ONLY_CATEGORY_KEYS } from './business-only-categories';
 
 const categoryFields = {
   id: Schema.String,
