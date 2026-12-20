@@ -6,17 +6,13 @@ import { roundToCurrency } from '../../common/utils/money.util';
 import type { OwedForTransaction, OwedToMeList } from '../../contracts';
 import { OwedAmount } from '../../entities/owed-amount.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { groupByPerson, type OwedRow, toOwedItem } from './owed-items';
+import { repaidByExpense } from './repaid';
 
 const OWED_SQL = `
   SELECT o.transaction_id, o.person_name, o.amount, o.written_off_at,
-         t.transaction_date, t.counterparty_name, t.currency,
-         COALESCE((
-           SELECT SUM(r.credit) FROM transactions r
-            WHERE r.workspace_id = o.workspace_id
-              AND r.reimbursement_of_id = t.id
-              AND upper(trim(r.currency)) = upper(trim(t.currency))
-         ), 0) AS repaid
+         t.transaction_date, t.counterparty_name, t.currency
     FROM owed_amounts o
     JOIN transactions t ON t.id = o.transaction_id AND t.workspace_id = o.workspace_id
    WHERE o.workspace_id = $1
@@ -24,7 +20,9 @@ const OWED_SQL = `
 
 /**
  * "People who owe me": an expense marked as paid for someone, and what of it is
- * still open. v1 changes no totals: spending stays as the rows say.
+ * still open after the repayments linked to it (`repaidByExpense`: another
+ * currency at its day's rate). The money itself is counted where the rows are:
+ * a linked repayment takes spending off its expense.
  */
 @Injectable()
 export class OwedToMeService {
@@ -32,6 +30,7 @@ export class OwedToMeService {
     @InjectRepository(OwedAmount) private readonly owed: Repository<OwedAmount>,
     @InjectRepository(Transaction) private readonly transactions: Repository<Transaction>,
     private readonly dataSource: DataSource,
+    private readonly exchangeRates: ExchangeRatesService,
   ) {}
 
   async list(
@@ -39,12 +38,12 @@ export class OwedToMeService {
     viewerMemberId: string | null,
     now = new Date(),
   ): Promise<OwedToMeList> {
-    const rows: OwedRow[] = await this.dataSource.query(
-      `${OWED_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
-      [workspaceId, viewerMemberId],
-    );
-    const open = rows.map(row => toOwedItem(row, now)).filter(item => item.open > 0);
-    return { people: groupByPerson(open) };
+    return { people: groupByPerson(await this.openItems(workspaceId, viewerMemberId, now)) };
+  }
+
+  /** The expenses the viewer can see with something still owed on them, the oldest first. */
+  async openExpenseIds(workspaceId: string, viewerMemberId: string | null): Promise<string[]> {
+    return (await this.openItems(workspaceId, viewerMemberId)).map(item => item.transactionId);
   }
 
   async forTransaction(
@@ -53,12 +52,42 @@ export class OwedToMeService {
     viewerMemberId: string | null,
     now = new Date(),
   ): Promise<OwedForTransaction> {
-    const rows: OwedRow[] = await this.dataSource.query(`${OWED_SQL} AND o.transaction_id = $3`, [
+    const rows = await this.withRepaid(
       workspaceId,
-      viewerMemberId,
-      transactionId,
-    ]);
+      await this.dataSource.query(`${OWED_SQL} AND o.transaction_id = $3`, [
+        workspaceId,
+        viewerMemberId,
+        transactionId,
+      ]),
+    );
     return { owed: rows[0] ? toOwedItem(rows[0], now) : null };
+  }
+
+  private async openItems(workspaceId: string, viewerMemberId: string | null, now = new Date()) {
+    const rows = await this.withRepaid(
+      workspaceId,
+      await this.dataSource.query(
+        `${OWED_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
+        [workspaceId, viewerMemberId],
+      ),
+    );
+    return rows.map(row => toOwedItem(row, now)).filter(item => item.open > 0);
+  }
+
+  private async withRepaid(
+    workspaceId: string,
+    rows: Array<Omit<OwedRow, 'repaid'>>,
+  ): Promise<OwedRow[]> {
+    const repaid = await repaidByExpense(
+      this.dataSource.manager,
+      this.exchangeRates,
+      workspaceId,
+      new Map(rows.map(row => [row.transaction_id, row.currency])),
+    );
+    return rows.map(row => ({
+      ...row,
+      repaid: String(repaid.get(row.transaction_id)?.amount ?? 0),
+    }));
   }
 
   /** Marks the expense as paid for `person`; the amount is held to what the expense cost. */

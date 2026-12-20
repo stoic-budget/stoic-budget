@@ -144,6 +144,7 @@ export class CashFlowMapService {
         rows.filter(row => {
           const spending =
             row.type === 'expense' ||
+            Boolean(netRefunds && row.repaysExpense) ||
             Boolean(row.categoryId && spendingCategories?.has(row.categoryId));
           if (row.isTransfer || !allowed || !spending) return true;
           return Boolean(row.categoryId && allowed.has(row.categoryId));
@@ -244,6 +245,7 @@ export class CashFlowMapService {
         // Another member's private rows count under the placeholder, not their merchant.
         `${redactedSql('t', 't.counterparty_name')} AS "counterpartyName"`,
         't.transferPairId AS "transferPairId"',
+        't.reimbursementOfId AS "reimbursementOfId"',
       ])
       .where('t.workspaceId = :workspaceId', { workspaceId })
       .andWhere('t.isDuplicate = false')
@@ -265,6 +267,7 @@ export class CashFlowMapService {
       categoryId: string | null;
       counterpartyName: string | null;
       transferPairId: string | null;
+      reimbursementOfId: string | null;
     }>();
     const rows: RawCashFlowRow[] = [];
     for (const row of raw) {
@@ -276,6 +279,7 @@ export class CashFlowMapService {
         categoryId: row.categoryId,
         counterpartyName: row.counterpartyName,
         isTransfer: row.transferPairId !== null,
+        repaysExpense: Boolean(row.reimbursementOfId),
         currency: normalizeCurrency(row.currency),
         date: toDateOnly(row.transactionDate),
       });

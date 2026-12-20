@@ -67,12 +67,13 @@ export interface Transaction {
   investmentAccountId?: string | null;
   // Incoming row that pays back an expense (full repayments also become a pair)
   reimbursementOfId?: string | null;
+  // The expense it pays back, named; `hidden` (no day, no merchant) when it is another
+  // member's private row
   reimbursementOf?: {
     id: string;
-    counterpartyName: string;
-    transactionDate: string;
-    debit?: number | null;
-    currency?: string;
+    counterpartyName: string | null;
+    transactionDate: string | null;
+    hidden: boolean;
   } | null;
   // Confirmed by a person in Review; only confirmed rows count in any figure
   isVerified?: boolean;

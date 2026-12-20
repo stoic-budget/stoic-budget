@@ -244,7 +244,13 @@ describe('Transfer pairing (e2e)', () => {
 
     const listed = await as(owner, request(server()).get('/transactions?type=income')).expect(200);
     const incomeRow = listed.body.data.find((tx: ListedTransaction) => tx.id === incomingId);
-    expect(incomeRow.reimbursementOf.id).toBe(outgoingId);
+    // Named by date and payee, so the drawer can say "Reimburses: 1 Apr · To savings".
+    expect(incomeRow.reimbursementOf).toEqual({
+      id: outgoingId,
+      transactionDate: '2026-04-01',
+      counterpartyName: 'To savings',
+      hidden: false,
+    });
 
     await as(owner, request(server()).post(`/transactions/${incomingId}/unlink-reimbursement`)).expect(
       200,

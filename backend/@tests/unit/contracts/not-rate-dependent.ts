@@ -23,6 +23,7 @@ export const NOT_RATE_DEPENDENT: Record<string, Record<string, string>> = {
     ReceiptTax: '.taxAmount',
     ReceiptTrashPage: '.receipts[].amount',
     ReceiptUploadResult: '.receipts[].confidence .receipts[].locationAccuracyM .receipts[].locationLat .receipts[].locationLng .receipts[].parsedData.einvoice.amountDue .receipts[].parsedData.einvoice.prepaid .receipts[].parsedData.einvoice.vat[].rate .receipts[].taxAmount',
+    ReimbursementCandidates: '.data[].amount .data[].amountForeign .data[].credit .data[].debit .data[].exchangeRate',
     ReviewInboxPage: '.items[].amount .items[].confidence',
     SharedFileAccess: '.transactions[].amount .transactions[].amountForeign .transactions[].credit .transactions[].debit .transactions[].exchangeRate',
     TransactionCandidates: '.data[].amount .data[].amountForeign .data[].credit .data[].debit .data[].exchangeRate',

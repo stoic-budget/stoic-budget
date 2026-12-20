@@ -7,15 +7,17 @@ const UNREAD_STATEMENT_STATUSES = new Set(['processing', 'error']);
  * Income or spending, as the server counts it for the tiles beside these tables
  * (`onlyFlows` with `transferPairId IS NULL`): not a leg of a transfer between
  * own accounts, not a row left out of budgets, and not a crypto row — a swap or
- * a move between own wallets — unless the person counts it (`countsAsFlow`).
- * The server also keeps a crypto row that settles a bill, which the list does
- * not say.
+ * a move between own wallets — unless the person counts it (`countsAsFlow`) or
+ * it pays back an expense (`reimbursementOfId`). The server also keeps a crypto
+ * row that settles a bill, which the list does not say.
  */
 function isFlow(transaction: Transaction): boolean {
   return (
     !transaction.transferPairId &&
     transaction.excludedFromBudgets !== true &&
-    (!transaction.cryptoWalletId || transaction.countsAsFlow === true)
+    (!transaction.cryptoWalletId ||
+      transaction.countsAsFlow === true ||
+      Boolean(transaction.reimbursementOfId))
   );
 }
 
@@ -51,11 +53,21 @@ export function keepConfirmed(data: {
     payment.isPending !== true &&
     payment.isDuplicate !== true &&
     isRead(payment);
+  // Money paid back counts only while the expense it pays back does. An expense missing
+  // from the list is on a statement in the trash, as a payment is.
+  const repaidCounts = (expense: Transaction | undefined): boolean =>
+    expense !== undefined &&
+    expense.isVerified === true &&
+    expense.isPending !== true &&
+    expense.isDuplicate !== true &&
+    isRead(expense) &&
+    isFlow(expense);
   const isCounted = (row: Transaction): boolean =>
     isFlow(row) &&
     row.isDuplicate !== true &&
     isRead(row) &&
-    !(row.loanInterestOfId && !paymentCounts(byId.get(row.loanInterestOfId)));
+    !(row.loanInterestOfId && !paymentCounts(byId.get(row.loanInterestOfId))) &&
+    !(row.reimbursementOfId && !repaidCounts(byId.get(row.reimbursementOfId)));
   // A receipt of a row that does not count stays out with its row: its original is counted already.
   const confirmed = (row: Transaction): boolean =>
     row.isVerified === true && row.isPending !== true;

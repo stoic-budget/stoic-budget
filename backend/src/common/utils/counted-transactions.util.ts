@@ -120,23 +120,61 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
   const read = counted.andWhere(
     `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whilePaymentCounts(`${alias}.loanInterestOfId`, readSql)}`,
   );
-  return (includeExcluded ? read : read.andWhere(`${alias}.excludedFromBudgets = false`)).andWhere(
-    settlesIfCrypto(alias, {
-      cryptoWallet: 'cryptoWalletId',
-      countsAsFlow: 'countsAsFlow',
-      transferPair: 'transferPairId',
-    }),
-  );
+  return (includeExcluded ? read : read.andWhere(`${alias}.excludedFromBudgets = false`))
+    .andWhere(
+      settlesIfCrypto(alias, {
+        cryptoWallet: 'cryptoWalletId',
+        countsAsFlow: 'countsAsFlow',
+        transferPair: 'transferPairId',
+        reimbursementOf: 'reimbursementOfId',
+      }),
+    )
+    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded }));
 }
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
 export function flowsSql(alias: string): string {
-  const crypto = settlesIfCrypto(alias, {
-    cryptoWallet: 'crypto_wallet_id',
-    countsAsFlow: 'counts_as_flow',
-    transferPair: 'transfer_pair_id',
-  });
-  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, readSql)} AND ${alias}.excluded_from_budgets = false AND ${crypto})`;
+  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, readSql)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
+}
+
+const BY_COLUMN = {
+  cryptoWallet: 'crypto_wallet_id',
+  countsAsFlow: 'counts_as_flow',
+  transferPair: 'transfer_pair_id',
+  reimbursementOf: 'reimbursement_of_id',
+};
+
+/**
+ * A repayment (`reimbursement_of_id`) counts only while the expense it pays back
+ * does: the expense is income or spending's (`flowsSql`, `includeExcluded` as
+ * the caller asks) and not a leg of a transfer. Paying back a crypto loan
+ * nobody counts, or a purchase left out of budgets, moves no figure either.
+ * Built as `whilePaymentCounts` is: the list of repaid expenses that do not
+ * count is made once per query over the few linked rows (a partial index), and
+ * each row is probed against it. The expense's statement and bill are joined
+ * rather than checked by subqueries: a subquery in the expense's filter is
+ * priced again for every linked row, which pushed the dashboard's estimate past
+ * `jit_above_cost` at about 2,000 links in the database. Raw SQL by column name.
+ */
+export function repaidExpenseCountsSql(
+  alias: string,
+  { includeExcluded = false }: { includeExcluded?: boolean } = {},
+): string {
+  const e = 'repaid_expense';
+  const counts = [
+    `${e}.is_verified = true AND ${e}.is_duplicate = false AND ${e}.is_pending = false`,
+    `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES})))`,
+    ...(includeExcluded ? [] : [`${e}.excluded_from_budgets = false`]),
+    `${e}.transfer_pair_id IS NULL`,
+    `(${e}.crypto_wallet_id IS NULL OR ${e}.counts_as_flow = true OR repaid_payment.transaction_id IS NOT NULL OR repaid_bill.id IS NOT NULL)`,
+  ].join(' AND ');
+  const joins = [
+    `JOIN transactions ${e} ON ${e}.id = repaid_link.reimbursement_of_id`,
+    `LEFT JOIN statements repaid_statement ON repaid_statement.id = ${e}.statement_id`,
+    `LEFT JOIN payable_payments repaid_payment ON repaid_payment.transaction_id = ${e}.id`,
+    `LEFT JOIN payables repaid_bill ON repaid_bill.linked_transaction_id = ${e}.id AND repaid_bill.deleted_at IS NULL`,
+  ].join(' ');
+  return `(${alias}.reimbursement_of_id IS NULL OR ${alias}.reimbursement_of_id NOT IN (SELECT ${e}.id FROM transactions repaid_link ${joins} WHERE repaid_link.reimbursement_of_id IS NOT NULL AND NOT (${counts})))`;
 }
 
 /**
@@ -159,14 +197,20 @@ function whilePaymentCounts(link: string, paymentCheck: (alias: string) => strin
  * Not a crypto row; or one the person counts (`countsAsFlow`), unless it is a
  * transfer leg (a move is never income or spending; joining a pair also clears
  * the flag in the database, so an unlink does not bring it back); or one that
- * settles a bill or a receivable. Columns by property
+ * settles a bill or a receivable, or pays back an expense (the person linked it,
+ * and `repaidExpenseCountsSql` holds it to that expense). Columns by property
  * path or by column name, as the caller's SQL reads them.
  */
 function settlesIfCrypto(
   alias: string,
-  column: { cryptoWallet: string; countsAsFlow: string; transferPair: string },
+  column: {
+    cryptoWallet: string;
+    countsAsFlow: string;
+    transferPair: string;
+    reimbursementOf: string;
+  },
 ): string {
-  return `(${alias}.${column.cryptoWallet} IS NULL OR (${alias}.${column.countsAsFlow} = true AND ${alias}.${column.transferPair} IS NULL) OR ${settlesBillSql(`${alias}.id`)})`;
+  return `(${alias}.${column.cryptoWallet} IS NULL OR (${alias}.${column.countsAsFlow} = true AND ${alias}.${column.transferPair} IS NULL) OR ${alias}.${column.reimbursementOf} IS NOT NULL OR ${settlesBillSql(`${alias}.id`)})`;
 }
 
 /** Raw SQL: the row (by its id expression) pays a bill or a receivable. */
@@ -185,11 +229,12 @@ export function flowAmountSql(alias: string): string {
 
 /**
  * Money coming back into a category that spending goes to (a returned jacket): income booked to an
- * expense category. It lowers that category's spending instead of counting as income, on every
- * screen. Raw SQL by column name; the caller keeps transfers out as for any flow.
+ * expense category, or income linked as paying back an expense (`reimbursement_of_id`; linking files
+ * it under that expense's category). It lowers that category's spending instead of counting as
+ * income, on every screen. Raw SQL by column name; the caller keeps transfers out as for any flow.
  */
 export function refundSql(alias: string): string {
-  return `(${alias}.transaction_type = 'income' AND EXISTS (SELECT 1 FROM categories refund_cat WHERE refund_cat.id = ${alias}.category_id AND refund_cat.type = 'expense'))`;
+  return `(${alias}.transaction_type = 'income' AND (${alias}.reimbursement_of_id IS NOT NULL OR EXISTS (SELECT 1 FROM categories refund_cat WHERE refund_cat.id = ${alias}.category_id AND refund_cat.type = 'expense')))`;
 }
 
 /** Spending: an expense row, or a refund (which counts negative, see `netFlowAmountSql`). */
@@ -205,6 +250,18 @@ export function incomeSideSql(alias: string): string {
 /** What a row adds to its direction: `flowAmountSql`, negative for a refund (it takes spending off). */
 export function netFlowAmountSql(alias: string): string {
   return `(CASE WHEN ${refundSql(alias)} THEN -${flowAmountSql(alias)} ELSE ${flowAmountSql(alias)} END)`;
+}
+
+/** `refundSql` for a loaded row (its category joined). */
+export function isRefundRow(row: {
+  transactionType: string;
+  reimbursementOfId?: string | null;
+  category?: { type?: string } | null;
+}): boolean {
+  return (
+    row.transactionType === 'income' &&
+    (Boolean(row.reimbursementOfId) || row.category?.type === 'expense')
+  );
 }
 
 /** `flowAmountSql` for a loaded row. */
