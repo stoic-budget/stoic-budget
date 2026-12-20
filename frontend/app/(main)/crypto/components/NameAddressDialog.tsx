@@ -5,9 +5,10 @@ import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { startsCountingOf } from '@/app/components/payees/usePayeeFlowRule';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import type { CryptoTransaction } from '../hooks/useCrypto';
-import { startsCountingOf, useNameCryptoAddress } from '../hooks/useCryptoRowActions';
+import { useNameCryptoAddress } from '../hooks/useCryptoRowActions';
 
 export type NameAddressLabels = {
   name: string;

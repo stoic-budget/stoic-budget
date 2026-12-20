@@ -159,7 +159,14 @@ export function useMergePayees() {
 export function useSetTransactionPayee() {
   const invalidate = useInvalidatePayees();
   return useMutation({
-    mutationFn: ({ transactionId, choice }: { transactionId: string; choice: PayeeChoice }) =>
+    mutationFn: ({
+      transactionId,
+      choice,
+    }: {
+      transactionId: string;
+      /** `countTransfers` confirms a crypto row's address joining a payee that counts. */
+      choice: PayeeChoice & { countTransfers?: true };
+    }) =>
       apiClient
         .put(
           `/transactions/${transactionId}/payee`,

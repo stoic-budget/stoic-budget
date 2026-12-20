@@ -20,13 +20,8 @@ import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { offerAction } from './offer-action-toast';
 import { PayeeDrawer } from './PayeeDrawer';
 import type { Payee, PayeeMode, PayeeRef } from './types';
-import {
-  useMergePayees,
-  usePayee,
-  useRecheckPayeeVat,
-  useSetTransactionPayee,
-  useUpdatePayee,
-} from './usePayees';
+import { useMergePayees, usePayee, useRecheckPayeeVat, useUpdatePayee } from './usePayees';
+import { usePickTransactionPayee } from './usePickTransactionPayee';
 
 type SupplyType = '' | 'goods' | 'services';
 
@@ -125,12 +120,17 @@ export function TransactionPayeeSection({
   } | null>(null);
 
   const { data: payee } = usePayee(current?.id ?? null);
-  const setPayee = useSetTransactionPayee();
+  const picking = usePickTransactionPayee(transactionId, t.failed.value, (result, name) => {
+    setCurrent(result.payee);
+    setVatEditing(null);
+    setPickingAlways(false);
+    toast.success(fill(t.remembered.value, { raw: counterpartyName, payee: name }));
+  });
   const updatePayee = useUpdatePayee();
   const mergePayees = useMergePayees();
   const recheckVat = useRecheckPayeeVat();
   const busy =
-    setPayee.isPending || updatePayee.isPending || mergePayees.isPending || recheckVat.isPending;
+    picking.isPending || updatePayee.isPending || mergePayees.isPending || recheckVat.isPending;
 
   const save = (
     body: {
@@ -431,15 +431,7 @@ export function TransactionPayeeSection({
         onClose={() => setChoosing(false)}
         onPick={(choice, name) => {
           setChoosing(false);
-          void setPayee
-            .mutateAsync({ transactionId, choice })
-            .then(result => {
-              setCurrent(result.payee);
-              setVatEditing(null);
-              setPickingAlways(false);
-              toast.success(fill(t.remembered.value, { raw: counterpartyName, payee: name }));
-            })
-            .catch((error: unknown) => toast.error(getApiErrorMessage(error, t.failed.value)));
+          picking.pick(choice, name);
         }}
       />
     </Box>

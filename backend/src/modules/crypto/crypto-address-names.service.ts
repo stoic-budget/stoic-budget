@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
@@ -14,7 +9,7 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ClassificationService } from '../classification/services/classification.service';
-import { ruleOnJoin } from '../payees/payee-flow-rule';
+import { confirmAddressJoin } from '../payees/payee-flow-rule';
 import { findPayeeId } from '../payees/payee-resolution';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { fileTransfersByPayee } from './crypto-transfer-filing';
@@ -101,10 +96,13 @@ export class CryptoAddressNamesService {
         [workspaceId, payeeKey, payeeId],
       );
       const ids = updatedIds(moved);
-      const starting = before === payeeId ? null : await ruleOnJoin(manager, workspaceId, payeeId, ids);
-      if (starting !== null && countTransfers !== true) {
-        throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
-      }
+      const starting = await confirmAddressJoin(manager, workspaceId, {
+        payeeKey,
+        from: before,
+        to: payeeId,
+        ids,
+        confirmed: countTransfers,
+      });
       const [{ name: saved }] = await manager.query('SELECT name FROM payees WHERE id = $1', [
         payeeId,
       ]);

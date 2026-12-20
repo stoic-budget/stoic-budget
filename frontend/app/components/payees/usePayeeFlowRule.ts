@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
@@ -39,4 +40,22 @@ export function useSetPayeeFlowRule() {
       void getQueryClient().invalidateQueries({ queryKey: ['crypto'] });
     },
   });
+}
+
+/**
+ * How many past transfers would start counting (perhaps 0), when naming an
+ * address, or moving one of its rows, into a payee whose rule counts its
+ * transfers was refused unconfirmed.
+ */
+export function startsCountingOf(error: unknown): number | null {
+  if (!isAxiosError(error)) {
+    return null;
+  }
+  const body = error.response?.data as
+    | { error?: { code?: string; params?: { count?: unknown } } }
+    | undefined;
+  const count = body?.error?.params?.count;
+  return body?.error?.code === 'CRYPTO_ADDRESS_STARTS_COUNTING' && typeof count === 'number'
+    ? count
+    : null;
 }

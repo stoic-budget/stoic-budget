@@ -1,4 +1,6 @@
+import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import { applyRememberedHabits } from '../tags/habit-memory';
 
 /**
@@ -129,11 +131,68 @@ export async function ruleOnJoin(
   }
   const [row] = await manager.query(
     `SELECT COUNT(*)::int AS count FROM transactions t
-      WHERE t.workspace_id = $1 AND t.payee_id = $2 AND t.id = ANY($3::uuid[])
+      WHERE t.workspace_id = $1 AND t.id = ANY($2::uuid[])
         AND t.counts_as_flow = false AND ${COUNTABLE}`,
-    [workspaceId, payeeId, ids],
+    [workspaceId, ids],
   );
   return row?.count ?? 0;
+}
+
+/**
+ * An address joining a payee whose rule counts its transfers asks first,
+ * whatever the number: refused (409, with how many past transfers would start
+ * counting) until `confirmed`, since its later transfers will count as well.
+ * Naming an address and picking a payee for one of its rows both come here; a
+ * row that is no address's, or stays on its payee, joins nothing.
+ */
+export async function confirmAddressJoin(
+  manager: EntityManager,
+  workspaceId: string,
+  join: {
+    payeeKey: string | null;
+    from: string | null;
+    to: string;
+    ids: readonly string[];
+    confirmed: true | null | undefined;
+  },
+): Promise<number | null> {
+  if (!join.payeeKey?.startsWith('crypto:') || join.from === join.to) {
+    return null;
+  }
+  const starting = await ruleOnJoin(manager, workspaceId, join.to, join.ids);
+  if (starting !== null && join.confirmed !== true) {
+    throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
+  }
+  return starting;
+}
+
+/**
+ * Points the row's payee key at the payee it is moved to, so the next import of
+ * that descriptor, or the next transfer with that address, lands there too. An
+ * address moving into a payee that counts asks first (`confirmAddressJoin`).
+ */
+export async function pointRowAlias(
+  manager: EntityManager,
+  workspaceId: string,
+  row: { id: string; payeeKey: string | null; payeeId: string | null },
+  payeeId: string,
+  confirmed: true | null | undefined,
+): Promise<void> {
+  if (!row.payeeKey) {
+    return;
+  }
+  await confirmAddressJoin(manager, workspaceId, {
+    payeeKey: row.payeeKey,
+    from: row.payeeId,
+    to: payeeId,
+    ids: [row.id],
+    confirmed,
+  });
+  await manager.query(
+    `INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)
+     ON CONFLICT (workspace_id, payee_key) DO UPDATE SET payee_id = EXCLUDED.payee_id`,
+    [workspaceId, row.payeeKey, payeeId],
+  );
 }
 
 /** Files rows a person moved to a payee: a habit that remembers it marks them, its rule ticks them. */

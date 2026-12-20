@@ -423,7 +423,26 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     await payees.setTransactionPayee(workspaceId, 'user-1', real.id, { name: 'Member One' });
     expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
 
-    await payees.setTransactionPayee(workspaceId, 'user-1', other.id, { payeeId: shop.payeeId });
+    // Onto a payee that counts, the row's address moves too: asked first, as naming it is.
+    const refused = await payees
+      .setTransactionPayee(workspaceId, 'user-1', other.id, { payeeId: shop.payeeId })
+      .catch((error: unknown) => error);
+    expect((refused as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+      params: { count: 1 },
+    });
+    const unmoved = await txRepo.findOneByOrFail({ id: other.id });
+    expect([unmoved.payeeId, unmoved.countsAsFlow]).toEqual([null, false]);
+    const aliases = await dataSource.query(
+      'SELECT 1 FROM payee_aliases WHERE workspace_id = $1 AND payee_key = $2',
+      [workspaceId, keyOf(OTHER)],
+    );
+    expect(aliases).toEqual([]);
+
+    await payees.setTransactionPayee(workspaceId, 'user-1', other.id, {
+      payeeId: shop.payeeId,
+      countTransfers: true,
+    });
     expect((await txRepo.findOneByOrFail({ id: other.id })).countsAsFlow).toBe(true);
   });
 
@@ -455,5 +474,37 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     }
 
     expect(await flags([past.id, fresh.id])).toEqual({ [past.id]: false, [fresh.id]: false });
+  });
+
+  it('lets a naming that joins while the rule is being turned on wait for it, and ask', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(OTHER)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [other] = await rowsTo(workspaceId, OTHER);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+
+    // What `set(true)` does, held open; the naming runs on another connection meanwhile.
+    const switching = dataSource.createQueryRunner();
+    await switching.connect();
+    await switching.startTransaction();
+    let naming: Promise<unknown> = Promise.resolve();
+    try {
+      await switching.manager.query('SELECT id FROM payees WHERE id = $1 FOR UPDATE', [shop.payeeId]);
+      await switching.manager.query('UPDATE payees SET counts_as_flow = true WHERE id = $1', [
+        shop.payeeId,
+      ]);
+      naming = names
+        .name(workspaceId, 'user-1', null, other.id, 'coffee shop')
+        .catch((error: unknown) => error);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await switching.commitTransaction();
+    } finally {
+      await switching.release();
+    }
+
+    expect(((await naming) as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+    });
+    expect((await txRepo.findOneByOrFail({ id: other.id })).payeeId).toBeNull();
   });
 });

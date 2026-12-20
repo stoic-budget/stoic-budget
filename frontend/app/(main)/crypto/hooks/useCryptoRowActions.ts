@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { isAxiosError } from 'axios';
 import {
   fromStatementTransaction,
   mapApiRecordToTransaction,
@@ -51,23 +50,6 @@ export function useCryptoTransactionDetails(transactionId: string | null) {
     /** After a delete, split or confirm in the drawer: the page's own list shows the row too. */
     refresh: () => queryClient.invalidateQueries({ queryKey: ['crypto'] }),
   };
-}
-
-/**
- * How many past transfers would start counting (perhaps 0), when naming
- * refused to join a payee whose rule counts its transfers unconfirmed.
- */
-export function startsCountingOf(error: unknown): number | null {
-  if (!isAxiosError(error)) {
-    return null;
-  }
-  const body = error.response?.data as
-    | { error?: { code?: string; params?: { count?: unknown } } }
-    | undefined;
-  const count = body?.error?.params?.count;
-  return body?.error?.code === 'CRYPTO_ADDRESS_STARTS_COUNTING' && typeof count === 'number'
-    ? count
-    : null;
 }
 
 /** Names the counterparty address of a transfer; every transfer to or from it follows. */
