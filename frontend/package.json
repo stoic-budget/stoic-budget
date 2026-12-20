@@ -82,7 +82,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
-    "@vitejs/plugin-rsc": "^0.5.40",
+    "@vitejs/plugin-rsc": "^0.5.41",
     "jsdom": "^31.0.1",
     "next": "^16.4.5",
     "oxc-transform-react": "^0.152.0",
