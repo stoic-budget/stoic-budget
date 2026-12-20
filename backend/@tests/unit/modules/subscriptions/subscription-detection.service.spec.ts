@@ -306,4 +306,70 @@ describe('SubscriptionDetectionService price changes', () => {
       else process.env.DEFAULT_CURRENCY = saved;
     }
   });
+
+  describe('at a weekly or fortnightly rhythm', () => {
+    const detect = async (rows: ReturnType<typeof charge>[]) => {
+      await build(rows);
+      subscriptionRepository.findOne.mockResolvedValue(null);
+      subscriptionRepository.create.mockImplementation((row: unknown) => row);
+      workspaceRepository.findOne.mockResolvedValue({ settings: null });
+      return service.runDetection('ws-1');
+    };
+
+    it('does not offer two purchases at a shop a week apart', async () => {
+      await expect(detect([charge('2026-11-05', 150), charge('2026-11-12', 158)])).resolves.toEqual(
+        [],
+      );
+    });
+
+    it('does not offer a habit whose price keeps changing', async () => {
+      const rows = [
+        charge('2026-11-01', 19.9),
+        charge('2026-11-15', 16.4),
+        charge('2026-11-29', 19.9),
+        charge('2026-12-13', 16.4),
+      ];
+      await expect(detect(rows)).resolves.toEqual([]);
+    });
+
+    it('still offers three charges at one weekly price', async () => {
+      const rows = [charge('2026-11-05', 9.99), charge('2026-11-12', 9.99), charge('2026-11-19', 9.99)];
+      const found = await detect(rows);
+      expect(found).toHaveLength(1);
+      expect(found[0].frequency).toBe(SubscriptionFrequency.WEEKLY);
+    });
+
+    it('still offers two monthly charges', async () => {
+      const found = await detect([charge('2026-10-05', 10), charge('2026-11-05', 10)]);
+      expect(found).toHaveLength(1);
+    });
+
+    it('keeps updating a known weekly plan whose price went up', async () => {
+      const rows = [
+        ...['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-10-29', '2026-11-05'].map(
+          date => charge(date, 9.99),
+        ),
+        charge('2026-11-12', 10.99),
+        charge('2026-11-19', 10.99),
+        charge('2026-11-26', 10.99),
+      ];
+      await build(rows);
+      const known = {
+        id: 'sub-1',
+        status: SubscriptionStatus.ACTIVE,
+        amount: 9.99,
+        currency: 'USD',
+        frequency: SubscriptionFrequency.WEEKLY,
+        billingDay: null,
+        detectionMeta: {},
+      };
+      subscriptionRepository.findOne.mockResolvedValue(known);
+      workspaceRepository.findOne.mockResolvedValue({ settings: null });
+
+      await service.runDetection('ws-1');
+
+      expect(subscriptionRepository.save).toHaveBeenCalledWith(known);
+      expect(known.amount).toBe(10.99);
+    });
+  });
 });
