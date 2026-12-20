@@ -145,6 +145,9 @@ describe('A private account (e2e)', () => {
     expect(await seenBy(partner, open)).toMatchObject({
       counterpartyName: 'Example Grocer - Weekly shop',
     });
+    // Nor does the merchant's name turn up on the Payees page.
+    const payees = await as(partner, request(server()).get('/payees')).expect(200);
+    expect(JSON.stringify(payees.body)).not.toContain('Jeweller');
     // The owner sees all of it, with the category they chose.
     expect(await seenBy(owner, hidden)).toMatchObject({
       counterpartyName: 'Example Jeweller - Ring',

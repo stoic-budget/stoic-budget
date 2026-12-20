@@ -21,7 +21,9 @@ import { ensurePrivateCategory } from '../categories/private-category';
 @Injectable()
 export class PrivateAccountRowsSubscriber implements EntitySubscriberInterface<Transaction> {
   constructor(@InjectDataSource() dataSource: DataSource) {
-    dataSource.subscribers.push(this);
+    // First in line: the payee subscriber must see the row already hidden, or
+    // it would put the payee's name on the Payees page for everyone.
+    dataSource.subscribers.unshift(this);
   }
 
   listenTo() {

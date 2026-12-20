@@ -30,7 +30,14 @@ export class TransactionPayeeSubscriber implements EntitySubscriberInterface<Tra
     if (!transaction?.workspaceId || transaction.payeeId || isAdjustment(transaction)) {
       return;
     }
-    transaction.payeeId = await resolvePayeeId(event.manager, transaction.workspaceId, transaction);
+    // A hidden row (see wallets/private-account-rows) may use a payee that is
+    // already known, but never creates one: the Payees page lists every name.
+    transaction.payeeId = await resolvePayeeId(
+      event.manager,
+      transaction.workspaceId,
+      transaction,
+      { createNew: !transaction.isPrivate },
+    );
   }
 
   /** A corrected descriptor moves the row to that descriptor's payee, unless the payee was picked in the same write. */
