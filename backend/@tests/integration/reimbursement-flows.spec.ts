@@ -54,7 +54,7 @@ import { CustomTablesDrillDownReport } from '../../src/modules/reports/custom-ta
 import { CustomTablesReport } from '../../src/modules/reports/custom-tables-report.report';
 import { CustomTablesSummaryReport } from '../../src/modules/reports/custom-tables-summary.report';
 import { assertRepaymentLinkKept, saveEdit } from '../../src/modules/transactions/helpers/edited-amounts';
-import { FileOldRepaymentsUnderExpense1796251800000 } from '../../src/migrations/1796251800000-FileOldRepaymentsUnderExpense';
+import { FileOldRepaymentsUnderExpense1796252200000 } from '../../src/migrations/1796252200000-FileOldRepaymentsUnderExpense';
 import { CategorySummaryService } from '../../src/modules/categories/category-summary.service';
 import { DailyReportGenerator } from '../../src/modules/reports/daily-report.report';
 import { MonthlyReportGenerator } from '../../src/modules/reports/monthly-report.report';
@@ -603,7 +603,7 @@ describe('money paid back for an expense (real Postgres)', () => {
       transferPairId: randomUUID(),
     });
     await txRepo.update({ id: lunch.id }, { transferPairId: (await reload(fullBack.id)).transferPairId });
-    const migration = new FileOldRepaymentsUnderExpense1796251800000();
+    const migration = new FileOldRepaymentsUnderExpense1796252200000();
     const runner = dataSource.createQueryRunner();
     const backfilled = () =>
       dataSource

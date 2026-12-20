@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Marks the history entries this migration wrote, so `down` finds exactly them. */
-const BACKFILL = 'FileOldRepaymentsUnderExpense1796251800000';
+const BACKFILL = 'FileOldRepaymentsUnderExpense1796252200000';
 
 /**
  * Money paid back for part of an expense, linked before linking filed it under
@@ -15,7 +15,7 @@ const BACKFILL = 'FileOldRepaymentsUnderExpense1796251800000';
  * with the category before and after), so unlinking such a repayment later puts
  * its old category back, and `down` restores it from the same entries.
  */
-export class FileOldRepaymentsUnderExpense1796251800000 implements MigrationInterface {
+export class FileOldRepaymentsUnderExpense1796252200000 implements MigrationInterface {
   name = BACKFILL;
 
   public async up(queryRunner: QueryRunner): Promise<void> {
