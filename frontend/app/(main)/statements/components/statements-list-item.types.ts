@@ -44,6 +44,7 @@ export type StatementListItem = {
     exchangeRate?: string | number | null;
     exchangeRateMixed?: boolean;
     cardLabel?: string | null;
+    currencies?: string[];
     uncategorizedCount?: number;
   } | null;
   user?: {

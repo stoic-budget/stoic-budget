@@ -7,7 +7,7 @@ import { TeachHelp } from '@/app/components/pdf-teach/TeachHelp';
 import { canTeach } from '@/app/components/pdf-teach/teach-utils';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
 import { splitAmountLabel } from './filters/amount-view';
 import type { StatementListItem } from './StatementsListItem';
@@ -52,6 +52,7 @@ export function StatusBadge({
   errorMessage,
   reviewFlagged = false,
   noRows = false,
+  balanceMismatch = false,
 }: {
   status: string;
   isProcessing: boolean;
@@ -60,6 +61,8 @@ export function StatusBadge({
   reviewFlagged?: boolean;
   /** Read, but the file held no transactions: that is all there is to say. */
   noRows?: boolean;
+  /** Held because the balance did not add up: only then is that what the row says. */
+  balanceMismatch?: boolean;
 }) {
   const listText = useIntlayer('statementsListUi');
   if (errorMessage || status === 'error') {
@@ -85,8 +88,13 @@ export function StatusBadge({
       return null;
     }
     return (
-      <span className="seneca-stmt-badge seneca-stmt-badge--review">
-        {listText.statusNeedsReview}
+      <span className="seneca-stmt-badge-with-why">
+        <span className="seneca-stmt-badge seneca-stmt-badge--review">
+          {listText.statusNeedsReview}
+        </span>
+        {balanceMismatch ? (
+          <span className="seneca-stmt-badge-why">{listText.needsReviewWhy}</span>
+        ) : null}
       </span>
     );
   }
@@ -144,6 +152,14 @@ export function StatementAmountCell({
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   const { danger, showAmountLoader } = amountState(statement, amountLabel, isReceipt);
   const noRows = hasNoRows(statement);
+  const { locale } = useLocale();
+  const listText = useIntlayer('statementsListUi');
+  // Rows in several currencies add up to no total: say which currencies, in place of a bare dash.
+  const currencies = statement.transactionSummary?.currencies ?? [];
+  const noTotal =
+    amountLabel === '\u2014' && currencies.length > 1
+      ? `${new Intl.ListFormat(locale, { type: 'conjunction' }).format(currencies)} \u00b7 ${listText.noSingleTotal.value}`
+      : null;
   const { figure: amountFigure, currency: amountCurrency } = splitAmountLabel(
     noRows ? '' : amountLabel,
   );
@@ -169,6 +185,8 @@ export function StatementAmountCell({
         >
           {showAmountLoader ? (
             <Spinner style={{ width: 16, height: 16, color: c.ink400 }} />
+          ) : noTotal ? (
+            <span className="seneca-stmt-list-item__no-total">{noTotal}</span>
           ) : (
             <>
               {amountFigure}
@@ -188,6 +206,9 @@ export function StatementAmountCell({
           errorMessage={statement.errorMessage}
           reviewFlagged={reviewFlagged}
           noRows={noRows}
+          balanceMismatch={
+            statement.parsingDetails?.validation?.reasonCodes?.includes('balance_mismatch') ?? false
+          }
         />
       </div>
     </div>

@@ -46,6 +46,7 @@ describe('statement transaction summaries', () => {
         uncategorizedCount: '3',
         currencyCount: '1',
         mixedCurrencies: false,
+        currencies: ['USD'],
       },
       {
         statementId: 'statement-2',
@@ -56,6 +57,7 @@ describe('statement transaction summaries', () => {
         uncategorizedCount: '0',
         currencyCount: '2',
         mixedCurrencies: true,
+        currencies: ['USD', 'CAD'],
       },
     ]);
 
@@ -73,6 +75,7 @@ describe('statement transaction summaries', () => {
       cardLabel: 'Corporate card',
       uncategorizedCount: 3,
       mixedCurrencies: false,
+      currencies: ['USD'],
     });
     expect(result.get('statement-2')).toEqual({
       description: null,
@@ -81,6 +84,7 @@ describe('statement transaction summaries', () => {
       cardLabel: null,
       uncategorizedCount: 0,
       mixedCurrencies: true,
+      currencies: ['CAD', 'USD'],
     });
   });
 });
