@@ -26,7 +26,7 @@ export class BudgetCoverService {
   async cover(workspaceId: string, toId: string, body: CoverBudgetBody): Promise<void> {
     if (toId === body.fromBudgetId)
       throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
-    const amount = Math.round(body.amount * 100) / 100;
+    const amount = roundToScale(body.amount);
     if (amount <= 0) throw new BadRequestException(appError('BUDGET_COVER_MISMATCH'));
     const day = await clockDate(this.budgets, workspaceId);
     await this.budgets.manager.transaction(async manager => {

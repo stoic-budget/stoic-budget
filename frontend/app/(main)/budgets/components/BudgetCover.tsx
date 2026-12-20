@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { formatMoney } from '@/app/lib/format-money';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { useBudgetCover } from '../hooks/useBudgetCover';
@@ -26,7 +27,7 @@ function nextPeriod(budget: BudgetItem): string {
   if (budget.periodType === 'weekly') start.setUTCDate(start.getUTCDate() + 7);
   else if (budget.periodType === 'annual') start.setUTCFullYear(start.getUTCFullYear() + 1);
   else start.setUTCMonth(start.getUTCMonth() + (budget.periodType === 'quarterly' ? 3 : 1));
-  return start.toISOString().slice(0, 10);
+  return start.toISOString().slice(0, 10); // not money: a calendar day
 }
 
 const roomOf = (budget: BudgetItem): number =>
@@ -71,7 +72,7 @@ export function BudgetCover({ budget, peers, current }: BudgetCoverProps) {
   const choose = (id: string) => {
     const donor = donors.find(peer => peer.id === id);
     setFromId(id);
-    if (donor) setAmount(String(Math.round(Math.min(over, roomOf(donor)) * 100) / 100));
+    if (donor) setAmount(String(roundToScale(Math.min(over, roomOf(donor)), budget.currency)));
   };
   const submit = () =>
     cover.mutate(
