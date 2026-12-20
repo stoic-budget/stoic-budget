@@ -253,6 +253,16 @@ export class Transaction extends TransactionForeignAmount {
   budgetsSetByHand: boolean;
 
   /**
+   * A crypto row the person counts as income or spending (a payment made in
+   * crypto), through `onlyFlows`/`flowsSql`. Without it a crypto row counts
+   * there only when it settles a bill: a swap or a move between own wallets is
+   * neither. Ignored on a transfer leg. Setting it is a choice by hand
+   * (`budgetsSetByHand`), as leaving a row out of budgets is.
+   */
+  @Column({ name: 'counts_as_flow', type: 'boolean', default: false })
+  countsAsFlow: boolean;
+
+  /**
    * A bank-sync row the bank still holds as pending. Shown, but counted
    * nowhere: `onlyCounted`/`countedSql`/`countedWhere` (and so `onlyFlows`)
    * leave it out until the pull replaces it with the booked version.

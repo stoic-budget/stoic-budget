@@ -4,6 +4,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { isDebtType } from '../account-types';
 import type { Account } from '../hooks/useAccounts';
 import { formatDay, mutedStyle } from './account-detail-styles';
+import { PendingReviewLine } from './PendingReviewLine';
 
 /** Whether the books agree with the bank, said once, under the balance. */
 export function AccountReconciliation({ account }: { account: Account }): React.JSX.Element | null {
@@ -11,11 +12,7 @@ export function AccountReconciliation({ account }: { account: Account }): React.
   const { locale } = useLocale();
   const reconciliation = account.reconciliation;
   if (account.pendingReviewCount > 0) {
-    return (
-      <span style={mutedStyle}>
-        {t.pendingReview.value.replace('{{count}}', String(account.pendingReviewCount))}
-      </span>
-    );
+    return <PendingReviewLine account={account} style={mutedStyle} showLink />;
   }
   if (!reconciliation) {
     return null;

@@ -22,3 +22,12 @@ describe('answersFromWorkspace', () => {
     );
   });
 });
+
+describe('answersFromWorkspace currency', () => {
+  it('marks the currency as the workspace\'s own', () => {
+    expect(answersFromWorkspace({ currency: 'gbp' })).toMatchObject({
+      workspaceCurrency: 'GBP',
+      currencyGuess: 'workspace',
+    });
+  });
+});

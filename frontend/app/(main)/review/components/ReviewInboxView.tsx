@@ -20,7 +20,6 @@ import {
   buildListHeaderLabels,
 } from '@/app/(main)/statements/components/StatementsListView.utils';
 import { StatementsToolbarButton } from '@/app/(main)/statements/components/StatementsToolbarButton';
-import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { hasChosenCategory, NoCategoryBadge } from '@/app/components/categories/NoCategoryBadge';
 import { CategoryIconBadge } from '@/app/components/dashboard/CategoryIconBadge';
 import { ChevronDown, X } from '@/app/components/icons';
@@ -62,6 +61,7 @@ import {
   targetIds,
   toggleSelection,
 } from '../lib/review-inbox-model';
+import { ReviewBulkBar } from './ReviewBulkBar';
 import { ReviewDocumentGroup } from './ReviewDocumentGroup';
 import { ReviewRowsSkeleton } from './ReviewRowsSkeleton';
 import { ReviewRowThumb } from './ReviewRowThumb';
@@ -213,6 +213,8 @@ export function ReviewInboxView({ state }: Props) {
     [approve, categoryId, selected, orderedItems, cursor],
   );
 
+  // Set by the bulk bar while "always file" is ticked: the `a` key saves the rule too.
+  const approveKeyRef = useRef<(() => void) | null>(null);
   useKeyboardShortcuts(
     {
       j: () => move(1),
@@ -221,9 +223,7 @@ export function ReviewInboxView({ state }: Props) {
         const current = orderedItems[cursor];
         if (current) toggle(current.id);
       },
-      a: () => {
-        if (kind === 'transaction') approveWithCategory();
-      },
+      a: () => void (kind === 'transaction' && (approveKeyRef.current ?? approveWithCategory)()),
       c: () => {
         categorySelectRef.current?.querySelector<HTMLElement>('button')?.focus();
       },
@@ -778,37 +778,14 @@ export function ReviewInboxView({ state }: Props) {
               {fill(t.selected.value, { count: selected.size })}
             </Typography>
             {kind === 'transaction' && (
-              <Box
-                data-testid="review-bulk-bar"
-                sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
-              >
-                <Box ref={categorySelectRef} sx={{ minWidth: 220 }}>
-                  <CategoryPickerField
-                    id="review-category"
-                    size="small"
-                    ariaLabel={t.categoryPlaceholder.value}
-                    value={categoryId}
-                    categories={categories}
-                    onChange={setCategoryId}
-                    placeholder={t.categoryPlaceholder.value}
-                  />
-                </Box>
-                {/* Outlined like "Approve as is" until a category is picked; then the page's one filled button. */}
-                <Button
-                  variant={categoryId ? 'contained' : 'outlined'}
-                  disabled={busy || !categoryId || (selected.size === 0 && cursor < 0)}
-                  onClick={() => approveWithCategory()}
-                >
-                  {t.approveWithCategory.value}
-                </Button>
-                <Button
-                  variant="outlined"
-                  disabled={busy || (selected.size === 0 && cursor < 0)}
-                  onClick={() => void approve(undefined, targetIds(selected, orderedItems, cursor))}
-                >
-                  {t.approveAsIs.value}
-                </Button>
-              </Box>
+              <ReviewBulkBar
+                state={state}
+                orderedItems={orderedItems}
+                categoryId={categoryId}
+                setCategoryId={setCategoryId}
+                categorySelectRef={categorySelectRef}
+                approveKeyRef={approveKeyRef}
+              />
             )}
           </Box>
           {/* The keys matter once there is something to act on. */}

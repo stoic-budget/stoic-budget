@@ -588,7 +588,7 @@ describe('Import from another app (e2e)', () => {
       const res = await send(owner, [text('bank.csv', 'Date,Payee,Amount\n2026-01-01,Shop,-1\n')], {
         dryRun: 'true',
       }).expect(201);
-      expect(res.body.files).toEqual([{ fileName: 'bank.csv', app: null, kind: null, rows: 0 }]);
+      expect(res.body.files).toEqual([{ fileName: 'bank.csv', app: null, kind: null, nearest: null, rows: 0 }]);
       expect(res.body.transactions.created).toBe(0);
     });
   });

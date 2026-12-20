@@ -36,6 +36,7 @@ import { saveWalletChange } from './wallet-change';
 import { creditLimitPatch } from './wallet-credit-limit';
 import { walletItem } from './wallet-item';
 import { type WalletLedger, walletLedgers } from './wallet-ledger';
+import { pendingReviewByWallet } from './wallet-pending-review';
 
 /** Statements whose rows are read and real; the same set the balance sheet trusts. */
 const LIVE_STATEMENT_STATUSES = [
@@ -271,35 +272,18 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     }
     const [ledgers, pending] = await Promise.all([
       walletLedgers(this.transactionRepository, this.exchangeRates, workspaceId, wallets),
-      this.pendingCounts(
-        workspaceId,
-        wallets.map(wallet => wallet.id),
-      ),
+      pendingReviewByWallet(this.transactionRepository, this.exchangeRates, workspaceId, wallets),
     ]);
     const reconciliations = await this.reconciliations(workspaceId, wallets, ledgers);
 
     return wallets.map(wallet =>
-      walletItem(wallet, ledgers.get(wallet.id), pending.get(wallet.id) ?? 0, reconciliations),
+      walletItem(
+        wallet,
+        ledgers.get(wallet.id),
+        pending.get(wallet.id) ?? { count: 0, amount: 0 },
+        reconciliations,
+      ),
     );
-  }
-
-  /** Rows of each account still in Review, so the page can say why a balance lags the bank. */
-  private async pendingCounts(
-    workspaceId: string,
-    walletIds: string[],
-  ): Promise<Map<string, number>> {
-    const rows = await this.transactionRepository
-      .createQueryBuilder('transaction')
-      .select('transaction.walletId', 'walletId')
-      .addSelect('COUNT(*)', 'count')
-      .where('transaction.workspaceId = :workspaceId', { workspaceId })
-      .andWhere('transaction.walletId IN (:...walletIds)', { walletIds })
-      .andWhere('transaction.isVerified = false')
-      // A pending row is not in Review: it waits for the bank.
-      .andWhere('transaction.isDuplicate = false AND transaction.isPending = false')
-      .groupBy('transaction.walletId')
-      .getRawMany<{ walletId: string; count: string }>();
-    return new Map(rows.map(row => [row.walletId, Number(row.count) || 0]));
   }
 
   /**

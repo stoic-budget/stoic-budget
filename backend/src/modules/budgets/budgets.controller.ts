@@ -17,15 +17,20 @@ import {
   LeftToSpend,
   LeftToSpendQuery,
   MessageResult,
+  PlanStreak,
   StoicBalance,
   UpdateBudgetBody,
 } from '../../contracts';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { planStreak } from '../insights/stoic/plan-streak';
 import { parseDateOnly } from './budget-period.util';
 import { BudgetsService } from './budgets.service';
 import { LeftToSpendService } from './left-to-spend.service';
-import { StoicLedgerService } from './stoic/stoic-ledger.service';
+import {
+  type StoicBalance as StoicBalanceRead,
+  StoicLedgerService,
+} from './stoic/stoic-ledger.service';
 
 @Controller('budgets')
 export class BudgetsController {
@@ -67,6 +72,20 @@ export class BudgetsController {
   @SchemaResponse(StoicBalance)
   async stoicBalance(@WorkspaceId() workspaceId: string) {
     return this.stoicLedgerService.monthlyBalance(workspaceId);
+  }
+
+  /** Whole months in a row that ended within the plan, by the rule the Advice card uses. */
+  @Get('plan-streak')
+  @WorkspaceAuth(Permission.BUDGET_VIEW)
+  @SchemaResponse(PlanStreak)
+  async planStreak(@WorkspaceId() workspaceId: string) {
+    const read = await this.stoicLedgerService.monthlyBalance(workspaceId);
+    // A currency with no rate leaves money out of every sum: no claim either way.
+    if (read.missing.length > 0) {
+      return { months: 0 };
+    }
+    // With nothing missing no figure is null.
+    return { months: planStreak((read as StoicBalanceRead).months) };
   }
 
   /** What every budget still allows in a month, in one currency: the dashboard's tile. */

@@ -19,6 +19,11 @@ export const TransactionRecord = Schema.Struct({
   splitGroupId: Schema.NullOr(Schema.String),
   splitIndex: Schema.NullOr(Schema.Number),
   isDuplicate: Schema.Boolean,
+  /**
+   * `GET /transactions/:id` of a crypto row: it pays a bill or a receivable, so
+   * it counts as income or spending whatever `countsAsFlow` says.
+   */
+  settlesBill: Schema.optional(Schema.Boolean),
 });
 export type TransactionRecord = Wire<typeof TransactionRecord>;
 

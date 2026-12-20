@@ -164,6 +164,19 @@ export const PayeeChangeResult = Schema.Struct({ updated: Schema.Number });
 export type PayeeChangeResult = Wire<typeof PayeeChangeResult>;
 
 /**
+ * `GET /payees/:id/counts-as-flow`: whether every transfer to this crypto
+ * address counts as income or spending, and how many of its rows turning that
+ * over now would change (rows set by hand, private rows and transfer legs stay).
+ */
+export const PayeeFlowRule = Schema.Struct({
+  countsAsFlow: Schema.Boolean,
+  /** The payee stands for a crypto address: only such a payee takes the rule. */
+  isAddress: Schema.Boolean,
+  willChange: Schema.Number,
+});
+export type PayeeFlowRule = Wire<typeof PayeeFlowRule>;
+
+/**
  * `GET /payees/:id/peers`: the payee month by month against the biggest other
  * payees of its category, for the payee card's comparison chart.
  */
