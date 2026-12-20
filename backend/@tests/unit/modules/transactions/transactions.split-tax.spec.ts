@@ -202,9 +202,15 @@ describe('TransactionsService.update — filed-return lock', () => {
       findOne: vi.fn(async () => ({ ...row })),
       save: vi.fn(async (saved: any) => saved),
       manager: {
-        getRepository: () => ({ countBy: vi.fn(async () => 99), exists: vi.fn(async () => false) }),
-      },
+        getRepository: () => ({
+          countBy: vi.fn(async () => 99),
+          exists: vi.fn(async () => false),
+          findOne: vi.fn(async () => ({ ...row })),
+          save: vi.fn(async (saved: any) => saved),
+        }),
+      } as any,
     };
+    repo.manager.transaction = async (work: (inner: any) => unknown) => work(repo.manager);
     const service = new TransactionsService(
       repo as any,
       {} as any,

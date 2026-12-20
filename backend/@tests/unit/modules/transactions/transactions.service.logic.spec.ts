@@ -19,6 +19,22 @@ function createRepoMock<T>() {
   } as unknown as Repository<T> & Record<string, any>;
 }
 
+/**
+ * A manager for the edit path: its transaction runs on itself, the lock and the
+ * workspace currency read EUR, and the save goes through the repository the test watches.
+ */
+const managerOf = (repository: any, exists: () => Promise<boolean> = async () => false) => {
+  const manager: any = {
+    getRepository: () => ({
+      findOne: async () => ({ currency: 'EUR' }),
+      exists,
+      save: (row: any) => repository.save(row),
+    }),
+    transaction: async (work: (inner: any) => unknown) => work(manager),
+  };
+  return manager;
+};
+
 describe('TransactionsService', () => {
   const transactionRepository = createRepoMock<Transaction>();
   const statementRepository = createRepoMock<Statement>();
@@ -75,9 +91,7 @@ describe('TransactionsService', () => {
       statement: { userId: 'u1' },
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
-    (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
-    };
+    (transactionRepository as any).manager = managerOf(transactionRepository);
 
     const updated = await service.update('t1', 'w1', 'u1', { debit: 100 } as any);
 
@@ -102,9 +116,7 @@ describe('TransactionsService', () => {
       statement: { userId: 'u1' },
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
-    (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
-    };
+    (transactionRepository as any).manager = managerOf(transactionRepository);
 
     const updated = await service.update('t1', 'w1', 'u1', {
       amountForeign: 10,
@@ -121,9 +133,7 @@ describe('TransactionsService', () => {
       permissions: null,
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
-    (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
-    };
+    (transactionRepository as any).manager = managerOf(transactionRepository);
     const edit = async (currency: string, body: Record<string, number>) => {
       transactionRepository.findOne = vi.fn(async () => ({
         id: 't1',
@@ -150,9 +160,7 @@ describe('TransactionsService', () => {
       permissions: null,
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
-    (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists: async () => false }),
-    };
+    (transactionRepository as any).manager = managerOf(transactionRepository);
     transactionRepository.findOne = vi.fn(async () => ({
       id: 't1',
       currency: 'KWD',
@@ -175,9 +183,7 @@ describe('TransactionsService', () => {
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
     const exists = vi.fn(async () => true);
-    (transactionRepository as any).manager = {
-      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }), exists }),
-    };
+    (transactionRepository as any).manager = managerOf(transactionRepository, exists);
     transactionRepository.findOne = vi.fn(async () => ({
       id: 't1',
       workspaceId: 'w1',
@@ -197,6 +203,20 @@ describe('TransactionsService', () => {
     // The same amount, sent again with a comment, is no change.
     await service.update('t1', 'w1', 'u1', { debit: 40, comments: 'Trip' } as any);
     expect(transactionRepository.save).toHaveBeenCalled();
+    // Nor is a stored amount finer than cents, resent as the row editor does, or one stored negative.
+    for (const stored of [{ debit: '12.3456', amount: '12.3456' }, { debit: '40', amount: '-40' }]) {
+      transactionRepository.findOne = vi.fn(async () => ({
+        id: 't1',
+        workspaceId: 'w1',
+        currency: 'EUR',
+        transactionType: 'expense',
+        credit: null,
+        statement: { userId: 'u1' },
+        ...stored,
+      }));
+      const resent = { debit: Number(stored.debit), credit: null, comments: 'Date fixed' };
+      await expect(service.update('t1', 'w1', 'u1', resent as any)).resolves.toBeDefined();
+    }
   });
 
   it('returns transaction when found', async () => {

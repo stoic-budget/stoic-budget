@@ -1,3 +1,4 @@
+import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ put: vi.fn(), post: vi.fn() }));
@@ -48,6 +49,19 @@ describe('useRowFixes', () => {
     expect(ok).toBe(false);
     expect(api.put).toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  // A row money was paid back for keeps its amount: the toast says so, not just "failed".
+  it("shows the server's reason when an edit is refused", async () => {
+    const reason = 'Unlink it first to change its amount';
+    api.put.mockRejectedValue({
+      isAxiosError: true,
+      message: 'Request failed with status code 409',
+      response: { status: 409, data: { error: { code: 'NOT_A_KNOWN_CODE', message: reason } } },
+    });
+    await useRowFixes('st-1', vi.fn(async () => undefined), 'failed').saveRow(row, values);
+
+    expect(toast.error).toHaveBeenLastCalledWith(reason);
   });
 
   it('refreshes after a row is deleted', async () => {

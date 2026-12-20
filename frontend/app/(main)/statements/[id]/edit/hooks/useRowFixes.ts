@@ -1,5 +1,6 @@
 import { toast } from 'react-hot-toast';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import type { Transaction } from '../editHelpers';
@@ -49,8 +50,9 @@ export function useRowFixes(statementId: string, reload: () => Promise<void>, fa
       }
       await reload();
       return true;
-    } catch {
-      toast.error(failed);
+    } catch (error) {
+      // A refusal says why (a row money was paid back for keeps its amount).
+      toast.error(getApiErrorMessage(error, failed));
       return false;
     } finally {
       // The row counts in Review, the lists and the dashboard at once, not in 30 s (#1384),

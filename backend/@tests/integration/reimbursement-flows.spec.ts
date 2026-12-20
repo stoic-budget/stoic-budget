@@ -53,7 +53,7 @@ import { CustomReportGenerator } from '../../src/modules/reports/custom-report.r
 import { CustomTablesDrillDownReport } from '../../src/modules/reports/custom-tables-drilldown.report';
 import { CustomTablesReport } from '../../src/modules/reports/custom-tables-report.report';
 import { CustomTablesSummaryReport } from '../../src/modules/reports/custom-tables-summary.report';
-import { assertRepaymentLinkKept } from '../../src/modules/transactions/helpers/edited-amounts';
+import { assertRepaymentLinkKept, saveEdit } from '../../src/modules/transactions/helpers/edited-amounts';
 import { FileOldRepaymentsUnderExpense1796251800000 } from '../../src/migrations/1796251800000-FileOldRepaymentsUnderExpense';
 import { CategorySummaryService } from '../../src/modules/categories/category-summary.service';
 import { DailyReportGenerator } from '../../src/modules/reports/daily-report.report';
@@ -594,6 +594,15 @@ describe('money paid back for an expense (real Postgres)', () => {
     const unfiled = await repayment(w, 5, { reimbursementOfId: dinner.id });
     const fare = await repayment(w, 12, { reimbursementOfId: taxi.id, categoryId: w.salaryId });
     const chosen = await repayment(w, 8, { reimbursementOfId: taxi.id, categoryId: w.restaurantsId });
+    // Left alone: a row edited into an expense since, and a full repayment (paired, it counts nowhere).
+    const flipped = await expense(w, 25, { categoryId: null, reimbursementOfId: dinner.id });
+    const lunch = await expense(w, 20);
+    const fullBack = await repayment(w, 20, {
+      reimbursementOfId: lunch.id,
+      categoryId: w.salaryId,
+      transferPairId: randomUUID(),
+    });
+    await txRepo.update({ id: lunch.id }, { transferPairId: (await reload(fullBack.id)).transferPairId });
     const migration = new FileOldRepaymentsUnderExpense1796251800000();
     const runner = dataSource.createQueryRunner();
     const backfilled = () =>
@@ -609,10 +618,12 @@ describe('money paid back for an expense (real Postgres)', () => {
       expect((await reload(unfiled.id)).categoryId).toBe(w.restaurantsId);
       expect((await reload(fare.id)).categoryId).toBeNull();
       expect((await reload(chosen.id)).categoryId).toBe(w.restaurantsId);
+      expect((await reload(flipped.id)).categoryId).toBeNull();
+      expect((await reload(fullBack.id)).categoryId).toBe(w.salaryId);
       expect(await backfilled()).toBe(3);
       expect(await totals(w)).toMatchObject({
         income: 0,
-        expense: 40 + 30 - 10 - 5 - 12 - 8,
+        expense: 40 + 30 + 25 - 10 - 5 - 12 - 8,
         restaurants: 40 - 10 - 5 - 8,
       });
 
@@ -643,6 +654,25 @@ describe('money paid back for an expense (real Postgres)', () => {
     // Review's "uncategorized" queue and data health ask for waiting rows too.
     expect(await found({ includeUnconfirmed: true })).toBe(1);
     expect(await found()).toBe(0);
+  });
+
+  it('an amount edit and a link made at the same moment cannot both pass', async () => {
+    for (let run = 0; run < 5; run++) {
+      const w = await world();
+      const dinner = await expense(w, 40);
+      const back = await repayment(w, 25);
+      const edited = await reload(dinner.id);
+      const before = { ...edited };
+      Object.assign(edited, { amount: 10, debit: 10 });
+      const results = await Promise.allSettled([
+        saveEdit(txRepo, edited, before),
+        reimbursements.link(w.workspaceId, back.id, dinner.id, w.userId),
+      ]);
+      expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const [kept, repaid] = [await reload(dinner.id), await reload(back.id)];
+      // Never a €10 expense with €25 paid back.
+      expect(repaid.reimbursementOfId === null || Number(kept.amount) === 40).toBe(true);
+    }
   });
 
   it('two repayments linked at the same moment cannot both pass the cost', async () => {

@@ -8,7 +8,8 @@ const BACKFILL = 'FileOldRepaymentsUnderExpense1796251800000';
  * the expense (see `categoryForRepayment`): filed now the same way. Only a
  * repayment with no category or a non-expense one moves; it takes the expense's
  * category, or none when the expense has none. A full repayment is paired and
- * counts nowhere, so it is left alone.
+ * counts nowhere, so it is left alone; so is a pair whose rows were edited to
+ * another type since (linking takes only income paying back an expense).
  *
  * Each move writes the history entry linking writes (`categorySetByReimbursement`
  * with the category before and after), so unlinking such a repayment later puts
@@ -34,6 +35,8 @@ export class FileOldRepaymentsUnderExpense1796251800000 implements MigrationInte
            AND expense.workspace_id = repayment.workspace_id
           LEFT JOIN categories current_category ON current_category.id = repayment.category_id
          WHERE repayment.reimbursement_of_id IS NOT NULL
+           AND repayment.transaction_type = 'income'
+           AND expense.transaction_type = 'expense'
            AND repayment.transfer_pair_id IS NULL
            AND repayment.category_id IS DISTINCT FROM expense.category_id
            AND (current_category.id IS NULL OR current_category.type <> 'expense')

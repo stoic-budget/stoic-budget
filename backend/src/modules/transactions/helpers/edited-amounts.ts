@@ -58,25 +58,45 @@ type EditedRow = Pick<
   'id' | 'workspaceId' | 'amount' | 'currency' | 'transactionType' | 'reimbursementOfId'
 >;
 
-/**
- * Puts an edit on the row: writes it (`assignEdit`), rounds the amounts it
- * touched and refuses one a repayment link cannot take (`assertRepaymentLinkKept`).
- */
+/** Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. */
 export async function applyEdit(
   repository: Repository<Transaction>,
   row: Transaction,
   edit: Parameters<typeof roundEditedAmounts>[2],
-  before: EditedRow,
 ): Promise<void> {
   assignEdit(repository.metadata, row, edit);
   await roundEditedAmounts(repository.manager, row, edit);
-  await assertRepaymentLinkKept(repository.manager, before, row);
+}
+
+/**
+ * Saves an edited row under a lock on it, after `assertRepaymentLinkKept`.
+ * Linking locks the expense and the repayment too, so an amount edit and a
+ * link made at the same moment wait for each other: one of them sees the
+ * other and is refused.
+ */
+export function saveEdit(
+  repository: Repository<Transaction>,
+  row: Transaction,
+  before: EditedRow,
+): Promise<Transaction> {
+  return repository.manager.transaction(async manager => {
+    const rows = manager.getRepository(Transaction);
+    await rows.findOne({
+      where: { id: row.id, workspaceId: row.workspaceId },
+      select: { id: true },
+      lock: { mode: 'pessimistic_write' },
+    });
+    await assertRepaymentLinkKept(manager, before, row);
+    return rows.save(row);
+  });
 }
 
 /**
  * While money paid back is linked to an expense, neither row changes its amount,
  * currency or type: the expense would end up paid back by more than it cost, and
- * count as negative spending. Unlinking first is the way, as for a split.
+ * count as negative spending. Unlinking first is the way, as for a split. An
+ * amount is compared in the row's minor units, so resending a stored 12.3456
+ * that rounds to 12.35 is no change.
  */
 export async function assertRepaymentLinkKept(
   manager: EntityManager,
@@ -84,10 +104,10 @@ export async function assertRepaymentLinkKept(
   after: Pick<Transaction, 'amount' | 'currency' | 'transactionType' | 'workspaceId'>,
 ): Promise<void> {
   const changed =
-    Number(before.amount ?? 0) !== Number(after.amount ?? 0) ||
     before.transactionType !== after.transactionType ||
     (before.currency !== after.currency &&
-      (await rowCurrency(manager, before)) !== (await rowCurrency(manager, after)));
+      (await rowCurrency(manager, before)) !== (await rowCurrency(manager, after))) ||
+    (await amountChanged(manager, before, after));
   if (!changed) return;
   const linked =
     Boolean(before.reimbursementOfId) ||
@@ -97,4 +117,16 @@ export async function assertRepaymentLinkKept(
   if (linked) {
     throw new ConflictException(appError('TRANSACTION_REIMBURSEMENT_LINKED_EDIT'));
   }
+}
+
+async function amountChanged(
+  manager: EntityManager,
+  before: Pick<Transaction, 'amount'>,
+  after: Pick<Transaction, 'amount' | 'currency' | 'workspaceId'>,
+): Promise<boolean> {
+  const was = Math.abs(Number(before.amount ?? 0));
+  const now = Math.abs(Number(after.amount ?? 0));
+  if (was === now) return false;
+  const currency = await rowCurrency(manager, after);
+  return roundToCurrency(was, currency) !== roundToCurrency(now, currency);
 }

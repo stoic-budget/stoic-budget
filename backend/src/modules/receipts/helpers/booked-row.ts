@@ -1,7 +1,7 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { QueryDeepPartialEntity, Repository } from 'typeorm';
 import { roundToScale } from '../../../common/utils/money.util';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { assertRepaymentLinkKept } from '../../transactions/helpers/edited-amounts';
 import type { TransactionsPostedEvent } from '../../notifications/events/notification-events';
 import { bookedRowUpdate } from '../booked-row-update';
@@ -23,27 +23,32 @@ export async function updateBookedRow(
   values: QueryDeepPartialEntity<Transaction>,
 ): Promise<void> {
   const { where, set } = bookedRowUpdate(target, workspaceId, values);
-  const before = await transactions.findOne({
-    where: { id: target.id, workspaceId },
-    select: {
-      id: true,
-      workspaceId: true,
-      amount: true,
-      currency: true,
-      transactionType: true,
-      reimbursementOfId: true,
-    },
-  });
-  if (before) {
-    const edited = set as Partial<Pick<Transaction, 'amount' | 'currency' | 'transactionType'>>;
-    await assertRepaymentLinkKept(transactions.manager, before, {
-      workspaceId,
-      amount: edited.amount ?? before.amount,
-      currency: edited.currency ?? before.currency,
-      transactionType: edited.transactionType ?? before.transactionType,
+  // Under a lock, as an edit in the app: a link made meanwhile is seen.
+  await transactions.manager.transaction(async manager => {
+    const rows = manager.getRepository(Transaction);
+    const before = await rows.findOne({
+      where: { id: target.id, workspaceId },
+      select: {
+        id: true,
+        workspaceId: true,
+        amount: true,
+        currency: true,
+        transactionType: true,
+        reimbursementOfId: true,
+      },
+      lock: { mode: 'pessimistic_write' },
     });
-  }
-  await transactions.update(where, set);
+    if (before) {
+      const edited = set as Partial<Pick<Transaction, 'amount' | 'currency' | 'transactionType'>>;
+      await assertRepaymentLinkKept(manager, before, {
+        workspaceId,
+        amount: edited.amount ?? before.amount,
+        currency: edited.currency ?? before.currency,
+        transactionType: edited.transactionType ?? before.transactionType,
+      });
+    }
+    await rows.update(where, set);
+  });
   events.emit(TRANSACTIONS_MONEY_CHANGED, {
     workspaceId,
     transactionIds: [target.id],
