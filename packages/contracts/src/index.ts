@@ -52,6 +52,7 @@ export * from './reference/category-summary';
 export * from './reference/reference';
 export * from './reference/statement-coverage';
 export * from './reference/tag-summary';
+export * from './reference/what-changed';
 export * from './reports/report-summaries';
 export * from './reports/reports';
 export * from './reports/top-leaderboard';

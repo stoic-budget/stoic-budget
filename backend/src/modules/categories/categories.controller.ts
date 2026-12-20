@@ -19,18 +19,21 @@ import {
   CreateCategoryBody,
   MessageResult,
   UpdateCategoryBody,
+  WhatChanged,
 } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CategoriesService } from './categories.service';
 import { CategorySummaryService } from './category-summary.service';
+import { WhatChangedService } from './what-changed.service';
 
 @Controller('categories')
 export class CategoriesController {
   constructor(
     private readonly categoriesService: CategoriesService,
     private readonly summaryService: CategorySummaryService,
+    private readonly whatChangedService: WhatChangedService,
   ) {}
 
   @Post()
@@ -85,6 +88,17 @@ export class CategoriesController {
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     return this.summaryService.summary(workspaceId, id, selfMemberId);
+  }
+
+  /** The Overview card: categories furthest above and below their usual month. */
+  @Get('what-changed')
+  @WorkspaceAuth(Permission.TRANSACTION_VIEW)
+  @SchemaResponse(WhatChanged)
+  async whatChanged(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return this.whatChangedService.whatChanged(workspaceId, selfMemberId);
   }
 
   @Get(':id')
