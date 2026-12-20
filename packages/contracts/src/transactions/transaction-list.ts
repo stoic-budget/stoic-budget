@@ -83,6 +83,9 @@ export const TransactionListItem = Schema.Struct({
   privateCategoryId: Schema.NullOr(Schema.String),
   /** Left out of every income and spending figure; balances and net worth still count it. */
   excludedFromBudgets: Schema.Boolean,
+  /** Moved to an own account the app does not track; with `excludedFromBudgets`. */
+  movedToOwnAccount: Schema.Boolean,
+  ownAccountName: Schema.NullOr(Schema.String),
   /** A crypto row the person counts as income or spending; false on every other row. */
   countsAsFlow: Schema.Boolean,
   /**

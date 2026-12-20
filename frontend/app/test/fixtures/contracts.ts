@@ -404,6 +404,8 @@ export function transactionItem(
     ownerMemberId: null,
     isPrivate: false,
     excludedFromBudgets: false,
+    movedToOwnAccount: false,
+    ownAccountName: null,
     countsAsFlow: false,
     isPending: false,
     privateCategoryId: null,

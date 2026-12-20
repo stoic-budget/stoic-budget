@@ -62,6 +62,8 @@ export function cloneForSplit(source: Transaction): Partial<Transaction> {
     // A row left out of budgets stays out in every part, so a split never
     // changes a budget or report total.
     excludedFromBudgets: source.excludedFromBudgets,
+    movedToOwnAccount: source.movedToOwnAccount,
+    ownAccountName: source.ownAccountName,
     importSessionId: source.importSessionId,
     // Every part of split interest stays the payment's: it counts, follows and
     // goes with the payment as the whole did (loans/loan-interest-row).

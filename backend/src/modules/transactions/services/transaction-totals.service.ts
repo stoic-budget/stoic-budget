@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
+  countedSql,
   flowAmountSql,
   flowsSql,
   incomeSideSql,
@@ -68,6 +69,10 @@ export class TransactionTotalsService {
         'COUNT(*) FILTER (WHERE transaction.excluded_from_budgets = true)::int',
         'excluded',
       )
+      .addSelect(
+        `COALESCE(SUM(${flowAmountSql('transaction')}) FILTER (WHERE transaction.moved_to_own_account = true AND transaction.transaction_type = 'expense' AND transaction.excluded_from_budgets = true AND ${countedSql('transaction')} AND transaction.transfer_pair_id IS NULL), 0)`,
+        'movedToOwn',
+      )
       .groupBy('transaction.currency')
       .getRawMany<{
         currency: string | null;
@@ -77,6 +82,7 @@ export class TransactionTotalsService {
         transfers: number;
         unconfirmed: number;
         excluded: number;
+        movedToOwn: string;
       }>();
 
     const sum = (pick: (row: (typeof raw)[number]) => number): number =>
@@ -86,6 +92,12 @@ export class TransactionTotalsService {
       transfers: sum(row => row.transfers),
       unconfirmed: sum(row => row.unconfirmed),
       excluded: sum(row => row.excluded),
+      movedToOwn: raw
+        .filter(row => Number(row.movedToOwn) !== 0)
+        .map(row => ({
+          currency: (row.currency ?? '').toUpperCase(),
+          amount: Number(row.movedToOwn),
+        })),
       currencies: raw
         .filter(row => Number(row.spending) !== 0 || Number(row.income) !== 0)
         .map(row => ({

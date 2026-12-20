@@ -18,6 +18,8 @@ const REDACTED_FIELDS = [
   'categoryHint',
   'article',
   'comments',
+  // Where the money went is the owner's business, as the merchant is.
+  'ownAccountName',
 ] as const satisfies ReadonlyArray<keyof Transaction>;
 
 /** Can this viewer read the row as it really is? */

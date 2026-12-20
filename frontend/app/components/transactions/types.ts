@@ -42,6 +42,9 @@ export interface Transaction {
   isPrivate?: boolean;
   /** Left out of budgets, reports and the forecast; balances and net worth still count it. */
   excludedFromBudgets?: boolean;
+  /** Money moved to an own account the app does not track: neither spending nor income. */
+  movedToOwnAccount?: boolean;
+  ownAccountName?: string | null;
   /** A crypto row the person counts as income or spending (a payment made in crypto). */
   countsAsFlow?: boolean;
   /** The bank still holds it as pending: shown, dimmed, but counted nowhere until it books. */

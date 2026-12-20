@@ -52,6 +52,15 @@ export const UpdateTransactionBody = Schema.Struct({
    */
   excludedFromBudgets: Schema.optional(Schema.Boolean),
   /**
+   * Marks an expense as money moved to an own account the app does not track
+   * (neither spending nor income; it also leaves the row out of budgets), or
+   * undoes that. Only an unpaired expense takes true. Counting the row in
+   * budgets again by hand undoes it too.
+   */
+  movedToOwnAccount: Schema.optional(Schema.Boolean),
+  /** The account's name; blank or null for none. Used with `movedToOwnAccount: true`. */
+  ownAccountName: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(120)))),
+  /**
    * Counts a crypto row as income or spending (a payment made in crypto), or
    * stops counting it. Only an unpaired crypto row with an amount takes true;
    * true also brings the row back into budgets. Not nullable, as above.
