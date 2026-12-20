@@ -1,10 +1,10 @@
+import { roundToCurrency } from '../../common/utils/money.util';
 import type { OwedItem } from '../../contracts';
 
 /** A debt older than this offers "Write off". */
 export const WRITE_OFF_AFTER_DAYS = 90;
 
 const DAY_MS = 86_400_000;
-const round2 = (value: number) => Math.round(value * 100) / 100;
 
 export type OwedRow = {
   transaction_id: string;
@@ -20,7 +20,8 @@ export type OwedRow = {
 /** One debt as people see it: what is still open after the repayments linked to the expense. */
 export function toOwedItem(row: OwedRow, now: Date): OwedItem {
   const amount = Number(row.amount);
-  const open = Math.max(0, round2(amount - Number(row.repaid)));
+  const currency = (row.currency || '').trim().toUpperCase();
+  const open = Math.max(0, roundToCurrency(amount - Number(row.repaid), currency));
   const date = new Date(row.transaction_date).toISOString().slice(0, 10);
   const ageDays = Math.max(
     0,
@@ -32,7 +33,7 @@ export function toOwedItem(row: OwedRow, now: Date): OwedItem {
     person: row.person_name,
     date,
     payee: row.counterparty_name,
-    currency: (row.currency || '').trim().toUpperCase(),
+    currency,
     amount,
     open,
     ageDays,
@@ -52,6 +53,9 @@ export function groupByPerson(items: readonly OwedItem[]) {
   }
   return [...groups.values()].map(group => ({
     ...group,
-    open: round2(group.items.reduce((sum, item) => sum + item.open, 0)),
+    open: roundToCurrency(
+      group.items.reduce((sum, item) => sum + item.open, 0),
+      group.currency,
+    ),
   }));
 }

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToCurrency } from '../../common/utils/money.util';
 import type { OwedForTransaction, OwedToMeList } from '../../contracts';
 import { OwedAmount } from '../../entities/owed-amount.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -68,7 +69,7 @@ export class OwedToMeService {
       throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
     }
     const cost = Number(expense.debit ?? 0);
-    const asked = Math.min(Math.round(amount * 100) / 100, cost);
+    const asked = Math.min(roundToCurrency(amount, expense.currency), cost);
     // A free expense has nothing to be owed for.
     if (asked <= 0)
       throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
