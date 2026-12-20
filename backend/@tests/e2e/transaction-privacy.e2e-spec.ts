@@ -330,8 +330,6 @@ describe('Private transactions (e2e)', () => {
         account => as(account, request(server()).get('/transactions/duplicates/detect')),
         account =>
           as(account, request(server()).get(`/transactions/${refundId}/transfer-candidates`)),
-        account =>
-          as(account, request(server()).get(`/transactions/${refundId}/reimbursement-candidates`)),
       ];
       try {
         // An edit of somebody else's private row finds nothing to answer with
@@ -343,6 +341,14 @@ describe('Private transactions (e2e)', () => {
           expect(named(theirs)).toBe(false);
           expect(named(mine)).toBe(true);
         }
+        // What a repayment could pay back leaves another member's private expense
+        // out altogether: picking it would file the money under a row they cannot read.
+        const candidates = await both(account =>
+          as(account, request(server()).get(`/transactions/${refundId}/reimbursement-candidates`)),
+        );
+        expect(candidates.mine.text).toContain(ids.gift);
+        expect(named(candidates.mine)).toBe(true);
+        expect(candidates.theirs.text).not.toContain(ids.gift);
         // The rule preview leaves another member's private row out altogether: even
         // a rule on the amount would otherwise say the row is there and what it cost.
         const preview = await both(account =>

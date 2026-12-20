@@ -16,6 +16,32 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { TaxAssignmentService } from '@/modules/tax/tax-assignment.service';
 
+/**
+ * The cross-tenant guard counts referenced category/branch/wallet ids through the
+ * manager; here every referenced id belongs to the workspace. An edit saves in a
+ * transaction on the same manager, through the repository's own `save`.
+ */
+const repositoryWithManager = () => {
+  const repository: any = {
+    find: vi.fn(),
+    findOne: vi.fn(),
+    save: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    createQueryBuilder: vi.fn(),
+  };
+  repository.manager = {
+    getRepository: () => ({
+      countBy: vi.fn(async ({ id }: any) => (id?.value as string[]).length),
+      exists: vi.fn(async () => false),
+      findOne: vi.fn(async () => ({})),
+      save: (row: unknown) => repository.save(row),
+    }),
+    transaction: async (work: (inner: unknown) => unknown) => work(repository.manager),
+  };
+  return repository;
+};
+
 describe('TransactionsService', () => {
   let testingModule: TestingModule;
   let service: TransactionsService;
@@ -50,21 +76,7 @@ describe('TransactionsService', () => {
         TransactionsService,
         {
           provide: getRepositoryToken(Transaction),
-          useValue: {
-            find: vi.fn(),
-            findOne: vi.fn(),
-            save: vi.fn(),
-            update: vi.fn(),
-            delete: vi.fn(),
-            createQueryBuilder: vi.fn(),
-            // The cross-tenant guard counts referenced category/branch/wallet ids
-            // through the manager; here every referenced id belongs to the workspace.
-            manager: {
-              getRepository: () => ({
-                countBy: vi.fn(async ({ id }: any) => (id?.value as string[]).length),
-              }),
-            },
-          },
+          useValue: repositoryWithManager(),
         },
         {
           provide: getRepositoryToken(Statement),

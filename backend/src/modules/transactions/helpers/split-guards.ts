@@ -7,7 +7,7 @@ import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import { checkSplit } from '../../../contracts/money/split';
-import type { Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import type { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { assertSplitAllowed } from './pair-guards';
@@ -58,7 +58,17 @@ export async function checkSplittable(
   viewerMemberId: string | null,
 ): Promise<{ total: number; currency: string }> {
   const currency = await rowCurrency(manager, row);
-  return { total: assertSplittable(row, dto, viewerMemberId, currency), currency };
+  const total = assertSplittable(row, dto, viewerMemberId, currency);
+  // Money paid back for it is held against its whole amount (see `assertWithinCost`):
+  // the first part alone would be paid back by more than it cost.
+  if (
+    await manager
+      .getRepository(Transaction)
+      .exists({ where: { workspaceId: row.workspaceId, reimbursementOfId: row.id } })
+  ) {
+    throw new BadRequestException(appError('TRANSACTION_SPLIT_LINKED'));
+  }
+  return { total, currency };
 }
 
 /**

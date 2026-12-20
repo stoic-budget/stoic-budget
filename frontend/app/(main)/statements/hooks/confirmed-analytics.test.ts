@@ -141,4 +141,41 @@ describe('keepConfirmed', () => {
 
     expect(result.transactions.map(item => item.id)).toEqual(['interest-ok']);
   });
+
+  it('counts money paid back for an expense only while the expense counts', () => {
+    const dinner: Transaction = { id: 'dinner', isVerified: true, transactionType: 'expense' };
+    const loan: Transaction = {
+      id: 'loan',
+      isVerified: true,
+      transactionType: 'expense',
+      cryptoWalletId: 'wallet-1',
+    };
+    const car: Transaction = {
+      id: 'car',
+      isVerified: true,
+      transactionType: 'expense',
+      excludedFromBudgets: true,
+    };
+    const back = (id: string, reimbursementOfId: string, crypto = false): Transaction => ({
+      id,
+      isVerified: true,
+      transactionType: 'income',
+      reimbursementOfId,
+      cryptoWalletId: crypto ? 'wallet-1' : null,
+    });
+    const result = keepConfirmed({
+      transactions: [
+        dinner,
+        loan,
+        car,
+        back('dinner-back-in-crypto', 'dinner', true),
+        back('loan-back', 'loan'),
+        back('car-back', 'car'),
+        back('trashed-back', 'on-a-trashed-statement'),
+      ],
+      receipts: [],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['dinner', 'dinner-back-in-crypto']);
+  });
 });
