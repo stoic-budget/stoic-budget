@@ -50,7 +50,9 @@ export class RecentManualEntriesService {
         merchant: row.counterpartyName,
         description: row.paymentPurpose ?? '',
         // A plain decimal, never `1e-7`, which the contract would refuse.
-        amount: Number(row.debit).toFixed(8).replace(/\.?0+$/, ''),
+        amount: Number(row.debit)
+          .toFixed(8)
+          .replace(/\.?0+$/, ''),
         currency: row.currency,
         categoryId: row.categoryId ?? null,
         walletId: row.walletId ?? null,
