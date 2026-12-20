@@ -684,7 +684,8 @@ describe('money paid back for an expense (real Postgres)', () => {
     const before = { ...edited };
     await reimbursements.link(w.workspaceId, back.id, dinnerId, w.userId);
     Object.assign(edited, edit);
-    return saveEdit(txRepo, edited, before);
+    const saved = await saveEdit(txRepo, edited, before);
+    return { saved, before };
   };
 
   it('refuses a new amount on a repayment linked after the edit read it', async () => {
@@ -708,13 +709,32 @@ describe('money paid back for an expense (real Postgres)', () => {
     const dinner = await expense(w, 40);
     const back = await repayment(w, 40, { categoryId: w.salaryId });
 
-    await editAfterLink(w, back, dinner.id, { comments: 'Friend One paid it all' });
+    const { before } = await editAfterLink(w, back, dinner.id, {
+      comments: 'Friend One paid it all',
+    });
     const [kept, paid] = [await reload(back.id), await reload(dinner.id)];
+    // The edit's history entry starts from the linked row: no category change of its
+    // own, so undoing the comment cannot put Salary back on a linked repayment.
+    expect([before.categoryId, before.reimbursementOfId]).toEqual([w.restaurantsId, dinner.id]);
     expect(kept.comments).toBe('Friend One paid it all');
     expect(kept.reimbursementOfId).toBe(dinner.id);
     expect(kept.transferPairId).not.toBeNull();
     expect(kept.transferPairId).toBe(paid.transferPairId);
     expect(kept.categoryId).toBe(w.restaurantsId);
+  });
+
+  it('keeps the category an edit picks while a link commits, and the link', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 15, { categoryId: w.salaryId });
+    const { id: gifts } = await dataSource
+      .getRepository(Category)
+      .save({ workspaceId: w.workspaceId, userId: w.userId, name: 'Gifts', type: CategoryType.INCOME });
+
+    // As editRow does: the picked id, without the loaded relation.
+    await editAfterLink(w, back, dinner.id, { categoryId: gifts, category: undefined });
+    const kept = await reload(back.id);
+    expect([kept.categoryId, kept.reimbursementOfId]).toEqual([gifts, dinner.id]);
   });
 
   it('two repayments linked at the same moment cannot both pass the cost', async () => {

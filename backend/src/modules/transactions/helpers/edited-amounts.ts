@@ -83,12 +83,14 @@ const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as cons
  * link made at the same moment wait for each other. The row is read again
  * under the lock: a link or unlink that committed after the edit read it is
  * kept (with the category it filed, unless the edit picks one), and the check
- * sees it.
+ * sees it. `before` is brought up to the row as locked, since the caller writes it
+ * to the history.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
   row: Transaction,
-  before: EditedRow & Pick<Transaction, (typeof LINK_KEYS)[number] | 'categoryId'>,
+  before: EditedRow &
+    Pick<Transaction, (typeof LINK_KEYS)[number] | (typeof CATEGORY_KEYS)[number]>,
 ): Promise<Transaction> {
   return repository.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
@@ -100,12 +102,20 @@ export function saveEdit(
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
     }
     if (LINK_KEYS.some(key => current[key] !== before[key])) {
+      const picked = row.categoryId !== before.categoryId;
       for (const key of LINK_KEYS) Object.assign(row, { [key]: current[key] });
-      if (row.categoryId === before.categoryId) {
+      if (!picked) {
         for (const key of CATEGORY_KEYS) Object.assign(row, { [key]: current[key] });
         // A loaded relation wins over the id on save.
         row.category = undefined as unknown as Transaction['category'];
       }
+      // The caller's snapshot is the history entry's "before": it starts from the
+      // linked row, so the entry shows only what the edit changed and its undo
+      // does not take the link's category back.
+      for (const key of [...LINK_KEYS, ...CATEGORY_KEYS]) {
+        Object.assign(before, { [key]: current[key] });
+      }
+      (before as Partial<Transaction>).category = undefined;
     }
     await assertRepaymentLinkKept(
       manager,
