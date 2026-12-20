@@ -22,7 +22,12 @@ import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { assertUnlinkAllowed } from '../helpers/pair-guards';
 import { LONE_MOVE_WHERE, linkToLoneMove, offerable } from './transfer-pair-lone-move';
 import { forgetRejection, rejectedPairKeys, unlinkAndRemember } from './transfer-pair-rejections';
-import { assertFreeLeg, PAIRABLE_STATEMENT, writeTransferPairs } from './transfer-pair-writer';
+import {
+  assertFreeLeg,
+  PAIRABLE_STATEMENT,
+  pairBothLegs,
+  writeTransferPairs,
+} from './transfer-pair-writer';
 import {
   absAmount,
   accountKey,
@@ -204,16 +209,13 @@ export class TransferPairingService {
     [a, b].forEach(assertFreeLeg);
 
     const transferPairId = randomUUID();
-    const result = await this.transactionRepository.update(
+    const paired = await pairBothLegs(
+      this.transactionRepository,
       // Not split meanwhile either: a split part would leave the rest of the row counted.
       { id: In([a.id, b.id]), workspaceId, transferPairId: IsNull(), splitGroupId: IsNull() },
       { transferPairId, transferPairSource: TransferPairSource.MANUAL },
     );
-    if (result.affected !== 2) {
-      await this.transactionRepository.update(
-        { transferPairId },
-        { transferPairId: null, transferPairSource: null },
-      );
+    if (!paired) {
       throw new ConflictException(appError('TRANSACTION_PAIRED_MEANWHILE'));
     }
     await forgetRejection(this.rejections, workspaceId, a.id, b.id);
@@ -306,7 +308,8 @@ export class TransferPairingService {
     let transferPairId: string | null = null;
     if (full) {
       transferPairId = randomUUID();
-      const result = await this.transactionRepository.update(
+      const paired = await pairBothLegs(
+        this.transactionRepository,
         {
           id: In([income.id, expense.id]),
           workspaceId,
@@ -319,11 +322,7 @@ export class TransferPairingService {
           transferPairKind: TransferPairKind.REIMBURSEMENT,
         },
       );
-      if (result.affected !== 2) {
-        await this.transactionRepository.update(
-          { transferPairId },
-          { transferPairId: null, transferPairSource: null, transferPairKind: null },
-        );
+      if (!paired) {
         throw new ConflictException(appError('TRANSACTION_PAIRED_MEANWHILE'));
       }
     }

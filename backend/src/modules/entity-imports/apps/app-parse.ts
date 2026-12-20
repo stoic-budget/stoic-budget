@@ -1,6 +1,6 @@
 import type { WalletType } from '../../../entities/wallet.entity';
 import { readExportTable } from './app-file-text';
-import { detectAppFormat } from './app-formats';
+import { detectAppFormat, nearestAppFormat } from './app-formats';
 import type { ParsedAppFile } from './app-model';
 import { parseActual } from './parsers/actual.parser';
 import { fireflyAccountTypes, parseFirefly } from './parsers/firefly.parser';
@@ -22,7 +22,7 @@ export function parseAppFile(
   const format = detectAppFormat(table.headers);
   const empty = { fileName, txns: [], budgets: [], problems: [] };
   if (!format) {
-    return { ...empty, app: null, kind: null };
+    return { ...empty, app: null, kind: null, nearest: nearestAppFormat(table.headers) };
   }
   const base = { ...empty, app: format.app, kind: format.kind };
   switch (format.format) {

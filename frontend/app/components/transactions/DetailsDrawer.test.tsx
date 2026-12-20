@@ -248,6 +248,18 @@ describe('DetailsDrawer', () => {
     );
   });
 
+  it('offers a crypto row to count as income or spending instead of leaving budgets', async () => {
+    renderDrawer(transaction({ cryptoWalletId: 'wallet-1' }));
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'toggle' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/transactions/bulk-update', {
+        items: [{ id: 'tx-1', updates: { countsAsFlow: true } }],
+      }),
+    );
+  });
+
   it('shows the history of this row on its tab', () => {
     renderDrawer(transaction());
 

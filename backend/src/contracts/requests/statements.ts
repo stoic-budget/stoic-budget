@@ -71,6 +71,8 @@ export const CreateManualExpenseBody = Schema.Struct({
   allowDuplicates: optionalNullable(BooleanInput),
   /** The account the money left; empty keeps the expense off every account. */
   walletId: optionalNullable(Schema.String.check(Schema.isUUID())),
+  /** `in`: money received (a refund with a spending category, income with an income one). */
+  direction: optionalNullable(Schema.Literals(['out', 'in'])),
 });
 export type CreateManualExpenseBody = Wire<typeof CreateManualExpenseBody>;
 

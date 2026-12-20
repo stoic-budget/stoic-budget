@@ -13,6 +13,7 @@ import {
   hasFilters,
   type TransactionFilters,
 } from '../transaction-filters';
+import { AccountOwnerFilters } from './AccountOwnerFilters';
 import { DebouncedField } from './DebouncedField';
 import { SavedViewsMenu } from './SavedViewsMenu';
 import { TagsFilterField } from './TagsFilterField';
@@ -107,6 +108,7 @@ export function TransactionFiltersBar({
           selectedLabel={t.tagsSelected.value}
         />
       </div>
+      <AccountOwnerFilters filters={filters} onChange={set} />
       <div className="seneca-all-tx__filters-toggles">
         {TOGGLES.map(toggle => (
           <FilterChipButton

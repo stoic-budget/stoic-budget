@@ -76,9 +76,10 @@ function readSql(alias: string): string {
  * `onlyCounted`:
  * - a row from any source counts, statement or not (a cash payment, an approved
  *   receipt), but not one on a statement still processing or that failed;
- * - a crypto row counts only when it settles a bill or a receivable: a swap or
- *   a move between one's own wallets is neither income nor spending, and the
- *   crypto card shows those flows on its own;
+ * - a crypto row counts only when it settles a bill or a receivable, or when
+ *   the person counts it (`countsAsFlow`: a payment made in crypto) and it is
+ *   not a transfer leg: a swap or a move between one's own wallets is neither
+ *   income nor spending, and the crypto card shows those flows on its own;
  * - a row the user left out of budgets (`excludedFromBudgets`, a one-off such as
  *   a car bought from savings) is no income or spending figure's, though its
  *   account balance, net worth and tax still count it through `onlyCounted`.
@@ -120,13 +121,22 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
     `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whilePaymentCounts(`${alias}.loanInterestOfId`, readSql)}`,
   );
   return (includeExcluded ? read : read.andWhere(`${alias}.excludedFromBudgets = false`)).andWhere(
-    settlesIfCrypto(`${alias}.cryptoWalletId`, `${alias}.id`),
+    settlesIfCrypto(alias, {
+      cryptoWallet: 'cryptoWalletId',
+      countsAsFlow: 'countsAsFlow',
+      transferPair: 'transferPairId',
+    }),
   );
 }
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
 export function flowsSql(alias: string): string {
-  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, readSql)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(`${alias}.crypto_wallet_id`, `${alias}.id`)})`;
+  const crypto = settlesIfCrypto(alias, {
+    cryptoWallet: 'crypto_wallet_id',
+    countsAsFlow: 'counts_as_flow',
+    transferPair: 'transfer_pair_id',
+  });
+  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, readSql)} AND ${alias}.excluded_from_budgets = false AND ${crypto})`;
 }
 
 /**
@@ -145,8 +155,23 @@ function whilePaymentCounts(link: string, paymentCheck: (alias: string) => strin
   return `(${link} IS NULL OR ${link} NOT IN (SELECT interest_payment.id FROM transactions interest_link JOIN transactions interest_payment ON interest_payment.id = interest_link.loan_interest_of_id WHERE interest_link.loan_interest_of_id IS NOT NULL AND NOT (${paymentCheck('interest_payment')})))`;
 }
 
-function settlesIfCrypto(cryptoWallet: string, id: string): string {
-  return `(${cryptoWallet} IS NULL OR EXISTS (SELECT 1 FROM payable_payments settled WHERE settled.transaction_id = ${id}) OR EXISTS (SELECT 1 FROM payables settled_bill WHERE settled_bill.linked_transaction_id = ${id} AND settled_bill.deleted_at IS NULL))`;
+/**
+ * Not a crypto row; or one the person counts (`countsAsFlow`), unless it is a
+ * transfer leg (a move is never income or spending; joining a pair also clears
+ * the flag in the database, so an unlink does not bring it back); or one that
+ * settles a bill or a receivable. Columns by property
+ * path or by column name, as the caller's SQL reads them.
+ */
+function settlesIfCrypto(
+  alias: string,
+  column: { cryptoWallet: string; countsAsFlow: string; transferPair: string },
+): string {
+  return `(${alias}.${column.cryptoWallet} IS NULL OR (${alias}.${column.countsAsFlow} = true AND ${alias}.${column.transferPair} IS NULL) OR ${settlesBillSql(`${alias}.id`)})`;
+}
+
+/** Raw SQL: the row (by its id expression) pays a bill or a receivable. */
+export function settlesBillSql(id: string): string {
+  return `(EXISTS (SELECT 1 FROM payable_payments settled WHERE settled.transaction_id = ${id}) OR EXISTS (SELECT 1 FROM payables settled_bill WHERE settled_bill.linked_transaction_id = ${id} AND settled_bill.deleted_at IS NULL))`;
 }
 
 /**

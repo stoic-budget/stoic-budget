@@ -34,7 +34,13 @@ export function AppImportFiles({
       return '';
     }
     if (!(found.app && found.kind)) {
-      return t.notRecognised.value;
+      const { nearest } = found;
+      if (!nearest) {
+        return t.notRecognised.value;
+      }
+      return t.looksLike.value
+        .replace('{{what}}', `${APP_NAMES[nearest.app]} · ${t.kinds[nearest.kind].value}`)
+        .replace('{{columns}}', nearest.missing.join(', '));
     }
     return `${APP_NAMES[found.app]} · ${t.kinds[found.kind].value}`;
   };

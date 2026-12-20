@@ -37,6 +37,12 @@ vi.mock('@/app/(main)/statements/components/StatementTransactionsPanel', () => (
   ),
 }));
 
+// The bulk bar's "always file" step reads the member's rights and saves rules; ReviewBulkBar.test covers it.
+vi.mock('@/app/hooks/useWorkspacePermission', () => ({ useWorkspacePermission: () => false }));
+vi.mock('@/app/components/rules/useRules', () => ({
+  useSaveRule: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 const routerPush = vi.fn();
 // The picture tile fetches on its own and has its own tests.
 vi.mock('@/app/components/item-images/ItemThumb', () => ({ ItemThumb: () => null }));

@@ -13,6 +13,7 @@ import { DrawerShell } from '../ui/drawer-shell';
 import { PRIVATE_CLASS } from '../ui/private-amount';
 import { TextTabs } from '../ui/text-tabs';
 import { BudgetExclusionToggle } from './BudgetExclusionToggle';
+import { CryptoFlowToggle } from './CryptoFlowToggle';
 import { canReadComment } from './helpers/commentAccess';
 import { canDuplicate } from './helpers/duplicate-draft';
 import { formatDate } from './helpers/transactionFormatters';
@@ -289,7 +290,11 @@ export default function DetailsDrawer({
               // A pending row is neither split nor paired: its booked version is.
               onSplitDone={transaction.isPending ? undefined : onSplitDone}
             />
-            <BudgetExclusionToggle transaction={transaction} />
+            {transaction.cryptoWalletId ? (
+              <CryptoFlowToggle transaction={transaction} />
+            ) : (
+              <BudgetExclusionToggle transaction={transaction} />
+            )}
             {/* Hidden on someone else's private row; the owner of one sees it, and who edited it. */}
             {canReadComment(transaction, selfMemberId) && (
               <TransactionCommentSection

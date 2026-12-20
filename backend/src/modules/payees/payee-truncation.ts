@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { followPayeeFlags } from './payee-flow-rule';
 import { keepLogoOfMerged } from './payee-logo';
 
 /** Shortest name, spaces left out, that a cut-off may stand for a longer one. */
@@ -81,9 +82,15 @@ export async function movePayeesInto(
   targetId: string,
   sourceIds: string[],
 ): Promise<string[]> {
-  await manager.query(
-    'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])',
+  const moved: unknown[] = await manager.query(
+    'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[]) RETURNING id',
     [targetId, workspaceId, sourceIds],
+  );
+  // The target's "count every transfer" rule decides for the rows it takes in.
+  await followPayeeFlags(
+    manager,
+    workspaceId,
+    ((Array.isArray(moved[0]) ? moved[0] : moved) as Array<{ id: string }>).map(row => row.id),
   );
   await manager.query(
     'UPDATE payee_aliases SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])',

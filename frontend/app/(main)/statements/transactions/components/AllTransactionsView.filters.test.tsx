@@ -5,6 +5,7 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import { AllTransactionsView } from './AllTransactionsView';
 
 const tagId = '4c1d9e2a-3b5f-4a6c-8d7e-9f0a1b2c3d4e';
+const memberId = vi.hoisted(() => '2f3e4d5c-6b7a-4988-a7b6-c5d4e3f2a1b0');
 const replace = vi.hoisted(() => vi.fn());
 const search = vi.hoisted(() => ({ value: '' }));
 const useAllTransactions = vi.hoisted(() => vi.fn());
@@ -28,6 +29,12 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
 }));
 vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
+  useWorkspaceMembers: () => [
+    { memberId: memberId, label: 'Member One', isSelf: true },
+    { memberId: '5b1c2d3e-4f5a-4b6c-8d7e-0a1b2c3d4e5f', label: 'Member Two', isSelf: false },
+  ],
+}));
 vi.mock('@/app/hooks/useTags', () => ({
   useTags: () => ({ data: [{ id: tagId, name: 'Holiday', color: null, usageCount: 1 }] }),
 }));
@@ -66,6 +73,28 @@ describe('All transactions filters and the URL', () => {
       expect.objectContaining({ q: 'ACME', amountMin: 5, tagIds: [tagId], noPayee: true }),
     );
     expect(screen.getByRole('searchbox', { name: /Search payee/ })).toHaveProperty('value', 'ACME');
+  });
+
+  it('asks the list for one account and one member, and shows the Whose picker', () => {
+    const walletId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    search.value = `month=2026-06&walletId=${walletId}&owner=shared`;
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(useAllTransactions).toHaveBeenLastCalledWith(
+      { kind: 'month', month: '2026-06' },
+      1,
+      expect.objectContaining({ walletId, owner: 'shared' }),
+    );
+    expect(screen.getByRole('combobox', { name: 'Whose spending' })).toBeTruthy();
+  });
+
+  it('keeps the Account picker, with a way out, for an account the link names but we lack', () => {
+    search.value = 'month=2026-06&walletId=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(screen.getByRole('combobox', { name: 'Account' })).toBeTruthy();
   });
 
   it('puts a toggled filter in the URL and keeps the rest', () => {

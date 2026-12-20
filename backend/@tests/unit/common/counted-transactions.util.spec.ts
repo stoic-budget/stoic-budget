@@ -65,6 +65,33 @@ describe('counted transactions', () => {
     });
   });
 
+  describe('crypto rows the person counts', () => {
+    it('count in onlyFlows only while they are no transfer leg', () => {
+      const { query, clauses } = recorder();
+
+      onlyFlows(query, 't');
+
+      expect(clauses.join(' ')).toContain(
+        '(t.countsAsFlow = true AND t.transferPairId IS NULL)',
+      );
+    });
+
+    it('count in raw flows SQL by column name, under the same condition', () => {
+      expect(flowsSql('tx')).toContain(
+        '(tx.counts_as_flow = true AND tx.transfer_pair_id IS NULL)',
+      );
+    });
+
+    it('change no balance or net worth: onlyCounted and countedSql never read the flag', () => {
+      const { query, clauses } = recorder();
+
+      onlyCounted(query, 't');
+
+      expect(clauses.join(' ')).not.toMatch(/counts_?as_?flow/i);
+      expect(countedSql('t')).not.toMatch(/counts_as_flow/);
+    });
+  });
+
   describe('pending bank rows', () => {
     it('drop out of balances and net worth built with onlyCounted', () => {
       const { query, clauses } = recorder();

@@ -232,6 +232,8 @@ describe('Bank sync pending rows (e2e)', () => {
     expect(counts.body.transaction).toBe(1);
     const wallet = await balance();
     expect(wallet.pendingReviewCount).toBe(1);
+    // The sum names what that one row leaves out of the balance.
+    expect(Math.abs(wallet.pendingReviewAmount)).toBeGreaterThan(0);
     expect(wallet.transactionCount).toBe(0);
     expect(wallet.balance).toBe(opening);
   });
