@@ -675,6 +675,68 @@ describe('money paid back for an expense (real Postgres)', () => {
     }
   });
 
+  // The order the row lock allows: the edit read the row, a link committed, then the edit saves.
+  const editAfterLink = async (w: World, back: Transaction, dinnerId: string, edit: object) => {
+    const edited = await txRepo.findOneOrFail({
+      where: { id: back.id },
+      relations: { category: true },
+    });
+    const before = { ...edited };
+    await reimbursements.link(w.workspaceId, back.id, dinnerId, w.userId);
+    Object.assign(edited, edit);
+    const saved = await saveEdit(txRepo, edited, before);
+    return { saved, before };
+  };
+
+  it('refuses a new amount on a repayment linked after the edit read it', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 25, { categoryId: w.salaryId });
+
+    await expect(
+      editAfterLink(w, back, dinner.id, { amount: 60, credit: 60 }),
+    ).rejects.toMatchObject({ response: { code: 'TRANSACTION_REIMBURSEMENT_LINKED_EDIT' } });
+    const kept = await reload(back.id);
+    expect([Number(kept.amount), kept.reimbursementOfId, kept.categoryId]).toEqual([
+      25,
+      dinner.id,
+      w.restaurantsId,
+    ]);
+  });
+
+  it('keeps a link made after the edit read the row when the edit is only a comment', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 40, { categoryId: w.salaryId });
+
+    const { before } = await editAfterLink(w, back, dinner.id, {
+      comments: 'Friend One paid it all',
+    });
+    const [kept, paid] = [await reload(back.id), await reload(dinner.id)];
+    // The edit's history entry starts from the linked row: no category change of its
+    // own, so undoing the comment cannot put Salary back on a linked repayment.
+    expect([before.categoryId, before.reimbursementOfId]).toEqual([w.restaurantsId, dinner.id]);
+    expect(kept.comments).toBe('Friend One paid it all');
+    expect(kept.reimbursementOfId).toBe(dinner.id);
+    expect(kept.transferPairId).not.toBeNull();
+    expect(kept.transferPairId).toBe(paid.transferPairId);
+    expect(kept.categoryId).toBe(w.restaurantsId);
+  });
+
+  it('keeps the category an edit picks while a link commits, and the link', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 15, { categoryId: w.salaryId });
+    const { id: gifts } = await dataSource
+      .getRepository(Category)
+      .save({ workspaceId: w.workspaceId, userId: w.userId, name: 'Gifts', type: CategoryType.INCOME });
+
+    // As editRow does: the picked id, without the loaded relation.
+    await editAfterLink(w, back, dinner.id, { categoryId: gifts, category: undefined });
+    const kept = await reload(back.id);
+    expect([kept.categoryId, kept.reimbursementOfId]).toEqual([gifts, dinner.id]);
+  });
+
   it('two repayments linked at the same moment cannot both pass the cost', async () => {
     const w = await world();
     const dinner = await expense(w, 40);
