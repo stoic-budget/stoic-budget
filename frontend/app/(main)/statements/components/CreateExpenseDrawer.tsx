@@ -44,6 +44,7 @@ import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { RecentEntryChips } from './RecentEntryChips';
 import { ScanImportLinks } from './ScanImportLinks';
 import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
+import { UploadFileSize } from './UploadFileSize';
 
 type Props = {
   open: boolean;
@@ -686,9 +687,7 @@ export default function CreateExpenseDrawer({
                       >
                         {file.name}
                       </span>
-                      <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-                        {(file.size / 1024 / 1024).toFixed(2)} MB
-                      </span>
+                      <UploadFileSize bytes={file.size} />
                     </div>
                   ))}
                 </div>
