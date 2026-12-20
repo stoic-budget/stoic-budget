@@ -51,6 +51,11 @@ describe('monthBounds', () => {
     expect(monthBounds('2026-10')).toEqual({ from: '2026-10-01', to: '2026-10-31' });
     expect(monthBounds('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
   });
+
+  it("is the workspace's own month when it starts on another day", () => {
+    const payPeriod = { monthStart: { kind: 'day', day: 15 } } as const;
+    expect(monthBounds('2026-02', payPeriod)).toEqual({ from: '2026-02-15', to: '2026-03-14' });
+  });
 });
 
 describe('rowSides', () => {

@@ -188,6 +188,7 @@ export function subscriptionRow(
     createdAt: TIMESTAMP,
     updatedAt: TIMESTAMP,
     costPerUse: null,
+    monthlySetAside: null,
     ...overrides,
   };
 }

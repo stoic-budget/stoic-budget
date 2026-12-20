@@ -1,5 +1,8 @@
 import { roundToScale } from '../../common/utils/money.util';
-import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
+import type { PayPeriodContext } from '../../contracts';
+import { type Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
+import type { GoalsService } from '../goals/goals.service';
+import { dayKey, monthsUntil } from '../pay-period/pay-period-dates';
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   weekly: 52,
@@ -9,6 +12,10 @@ const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   semiannual: 2,
   annual: 1,
 };
+
+/** What one charge comes to over a year at its frequency. */
+export const annualCost = (amount: number, frequency: SubscriptionFrequency): number =>
+  amount * CHARGES_PER_YEAR[frequency];
 
 export const PRICE_CHANGE_THRESHOLD = 0.05;
 
@@ -93,17 +100,88 @@ export function costPerUse(
   return roundToScale(paid / sub.usageCount);
 }
 
-/** Monthly amount to set aside so the next charge is covered by its date. */
-export function monthlySetAside(
-  amount: number,
-  nextChargeDate: Date | string | null,
-  now = new Date(),
-): number {
-  // A `date` column comes back from TypeORM as a string.
-  const next = nextChargeDate ? new Date(nextChargeDate) : null;
-  const months = next ? Math.max(1, Math.ceil(monthsBetween(now, next))) : 1;
-  return roundToScale(amount / months);
+/** Charges far enough apart to save up for: a fund for each is a savings goal. */
+export const SINKING_FUND_FREQUENCIES: SubscriptionFrequency[] = [
+  SubscriptionFrequency.QUARTERLY,
+  SubscriptionFrequency.SEMIANNUAL,
+  SubscriptionFrequency.ANNUAL,
+];
+
+/** A sinking-fund goal as its plan sees it: what is left to put aside, and by when. */
+export interface SinkingGoal {
+  left: number;
+  targetDate: string | null;
 }
+
+/**
+ * The workspace's today and its month rule, which the goal plan counts months
+ * by, and the sinking-fund goals of the rows at hand by goal id.
+ */
+export interface SetAsideClock {
+  now: Date;
+  payPeriod?: PayPeriodContext | null;
+  goals?: Map<string, SinkingGoal>;
+}
+
+/** The goals the rows save into, with what each still needs; none when no row has one. */
+export async function sinkingGoals(
+  goals: Pick<GoalsService, 'findAll'> | undefined,
+  workspaceId: string,
+  rows: Pick<Subscription, 'sinkingGoalId'>[],
+): Promise<Map<string, SinkingGoal> | undefined> {
+  if (!(goals && rows.some(row => row.sinkingGoalId))) return undefined;
+  const all = await goals.findAll(workspaceId);
+  return new Map(
+    all.map(goal => [
+      goal.id,
+      {
+        left: Math.max(goal.targetAmount - (goal.currentAmount ?? 0), 0),
+        targetDate: goal.targetDate,
+      },
+    ]),
+  );
+}
+
+/**
+ * Monthly amount to set aside so the next charge is covered by its date: what
+ * is left over the months to go, the current one counted, as the savings goal
+ * counts them. Once a goal is linked, its target, savings and date decide, so
+ * the card, the list and the goal show one figure. No date, no figure.
+ */
+export function monthlySetAside(
+  sub: Pick<Subscription, 'amount' | 'nextChargeDate' | 'sinkingGoalId'>,
+  { now, payPeriod, goals }: SetAsideClock,
+): number | null {
+  const goal = sub.sinkingGoalId ? goals?.get(sub.sinkingGoalId) : undefined;
+  // A `date` column comes back from TypeORM as a string.
+  const next = sub.nextChargeDate;
+  const chargeDay = typeof next === 'string' ? String(next).slice(0, 10) : next && dayKey(next);
+  const day = goal ? goal.targetDate : chargeDay;
+  if (!day) return null;
+  const left = goal ? goal.left : Number(sub.amount);
+  return roundToScale(left / Math.max(1, monthsUntil(now, day, payPeriod)));
+}
+
+/** A row with the figures it carries besides its columns: cost per use and the set-aside. */
+export function withFigures<T extends Subscription>(row: T, clock: SetAsideClock, now?: Date) {
+  const savedUpFor = SINKING_FUND_FREQUENCIES.includes(row.frequency);
+  return Object.assign(row, {
+    costPerUse: costPerUse(row, now),
+    monthlySetAside: savedUpFor ? monthlySetAside(row, clock) : null,
+  });
+}
+
+/** A charge to save up for, with the monthly amount that covers it by its date. */
+export const sinkingFundRow = (sub: Subscription, clock: SetAsideClock) => ({
+  subscriptionId: sub.id,
+  vendorName: sub.vendorName,
+  amount: Number(sub.amount),
+  currency: sub.currency,
+  frequency: sub.frequency,
+  nextChargeDate: sub.nextChargeDate,
+  monthlySetAside: monthlySetAside(sub, clock),
+  goalId: sub.sinkingGoalId,
+});
 
 const PLAN_WORDS =
   /\b(premium|plus|pro|basic|family|standard|annual|yearly|monthly|plan|subscription|подписка|премиум)\b/giu;

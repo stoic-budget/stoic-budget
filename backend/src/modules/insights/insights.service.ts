@@ -17,6 +17,7 @@ import {
   type InsightMessageKey,
   renderInsight,
 } from './insight-translations';
+import { liveWork } from './live-operational';
 import { QUOTE_TEXTS } from './quotes/texts';
 import { isStoicKey } from './stoic-texts';
 
@@ -133,13 +134,10 @@ export class InsightsService {
       .where('insight.userId = :userId', { userId: params.userId })
       .andWhere('insight.isDismissed = false')
       .andWhere('(insight.expiresAt IS NULL OR insight.expiresAt > :now)', { now })
+      .andWhere('insight.workspaceId = :workspaceId', { workspaceId: params.workspaceId })
       .orderBy('insight.createdAt', 'DESC')
       .take(normalizedLimit)
       .skip(normalizedOffset);
-
-    queryBuilder.andWhere('insight.workspaceId = :workspaceId', {
-      workspaceId: params.workspaceId,
-    });
 
     if (params.category) {
       queryBuilder.andWhere('insight.category = :category', {
@@ -147,11 +145,12 @@ export class InsightsService {
       });
     }
 
-    const [items, total] = await queryBuilder.getManyAndCount();
+    const [stored, total] = await queryBuilder.getManyAndCount();
+    const live = await liveWork(stored, params, this.operationalAnalyzer, this.insightRepository);
 
     return {
-      items: items.map(item => this.localize(item, params.locale)),
-      total,
+      items: live.items.map(item => this.localize(item, params.locale)),
+      total: total - live.dropped,
       limit: normalizedLimit,
       offset: normalizedOffset,
     };

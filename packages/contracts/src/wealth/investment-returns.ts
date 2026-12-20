@@ -55,8 +55,14 @@ export const ReturnsPoint = Schema.Struct({
 });
 export type ReturnsPoint = Wire<typeof ReturnsPoint>;
 
+/**
+ * Every figure covers the same sources: those in the return. A source left
+ * out is in `sources` with its own value. All null while a rate is missing or
+ * no source is in the return: nothing is measured then, not a portfolio worth 0.
+ */
 export const ReturnsSummary = Schema.Struct({
   startValue: Schema.NullOr(Schema.Number),
+  /** What the sources in the return are worth at the window's end. */
   endValue: Schema.NullOr(Schema.Number),
   contributions: Schema.NullOr(Schema.Number),
   withdrawals: Schema.NullOr(Schema.Number),

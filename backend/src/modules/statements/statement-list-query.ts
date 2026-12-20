@@ -2,6 +2,10 @@ import type { Repository, SelectQueryBuilder } from 'typeorm';
 import type { StatementsQuery } from '../../contracts';
 import { BankName, type Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
+import {
+  rowAwaitingCategorySql,
+  UNCATEGORIZED_SQL_PARAMS,
+} from '../categories/uncategorized-category';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
 import { SUBSCRIPTION_EXPENSE_SQL } from '../subscriptions/subscription-documents.sql';
 import { statementIsMixedSql } from './helpers/mixed-totals';
@@ -294,6 +298,10 @@ export function applyStatementRowFilters(
     .andWhere('transaction.statementId IS NOT NULL');
 
   if (filters.categoryId === 'uncategorized') {
+    // The rows the list counts as waiting for a category, by the same rule.
+    rowSubQuery.andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS);
+  } else if (filters.categoryId === 'none') {
+    // A chart's "no category" band: the rows it adds up, with no category at all.
     rowSubQuery.andWhere('transaction.categoryId IS NULL');
   } else if (categoryIds) {
     // A parent's figure in the reports includes its subcategories; so does its list.

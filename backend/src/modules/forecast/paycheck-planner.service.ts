@@ -25,6 +25,7 @@ import {
   planAccount,
   readCommitmentCurrencies,
   readIncomeRows,
+  readOutsideAccounts,
   readSpendingAccounts,
   readSubscriptionPayments,
 } from './paycheck-data';
@@ -163,7 +164,9 @@ export class PaycheckPlannerService {
     let cash = commitments.openingBalance ?? 0;
     if (picked.length > 0) {
       cash = 0;
-      for (const account of picked) {
+      // The money no account holds has no chip: it stays in whichever accounts are picked.
+      const outside = await readOutsideAccounts(this.transactionRepository, workspaceId);
+      for (const account of [...picked, ...outside]) {
         cash += await convert(Number.parseFloat(account.balance) || 0, account.currency);
       }
     }
@@ -181,7 +184,7 @@ export class PaycheckPlannerService {
     ];
     const [payments, otherCurrencies] = await Promise.all([
       readSubscriptionPayments(this.transactionRepository, workspaceId, subscriptionIds),
-      readCommitmentCurrencies(this.transactionRepository, workspaceId, today, picked.length === 0),
+      readCommitmentCurrencies(this.transactionRepository, workspaceId, today),
     ]);
     const owed: PlanCommitment[] = [
       ...toPlanCommitments(commitments.items, payments, today),

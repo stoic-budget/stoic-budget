@@ -167,6 +167,7 @@ export class ExcelParser extends BaseTabularParser {
     return {
       metadata,
       transactions,
+      dataLines: rows.filter(row => row?.some(cell => String(cell ?? '').trim() !== '')).length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
   }

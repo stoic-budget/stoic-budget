@@ -2120,6 +2120,9 @@ describe('API contracts (e2e)', () => {
       expect(details.body.sharedLinks[0].password).toBe('******');
       expect(details.body.permissions).toHaveLength(1);
       expect(details.body.transactions.length).toBeGreaterThan(0);
+      // The drawer opened from these rows (Review, the documents list) files the payee.
+      const payees = details.body.transactions.map((tx: { payee?: { name: string } | null }) => tx.payee);
+      expect(payees.some(Boolean)).toBe(true);
       matches(StorageFolderList, (await get('/storage/folders')).body);
       matches(StorageTagList, (await get('/storage/tags')).body);
       matches(StorageViewList, (await get('/storage/views')).body);

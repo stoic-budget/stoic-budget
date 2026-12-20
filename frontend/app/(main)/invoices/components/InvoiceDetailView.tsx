@@ -4,9 +4,7 @@ import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { MarkPaidDialog } from '@/app/(main)/statements/components/payables/MarkPaidDialog';
-import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { Badge } from '@/app/components/ui/badge';
-import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -30,13 +28,15 @@ import {
 import { type Payable, payablesApi } from '@/app/lib/payables-api';
 import { useRecordPayment } from '../hooks/useRecordPayment';
 import { CreditNoteDialog } from './CreditNoteDialog';
+import { InvoiceDateField } from './InvoiceDateField';
+import { InvoiceDetailHeading } from './InvoiceDetailHeading';
 import { InvoiceEmailDrawer } from './InvoiceEmailDrawer';
 import { InvoiceRecurrenceField } from './InvoiceRecurrenceField';
 import { InvoiceDetailSkeleton } from './InvoicesSkeletons';
 import { InvoiceTotalLines, savedTotals } from './InvoiceTotalLines';
 import { InvoiceWizard } from './invoice-wizard/InvoiceWizard';
 import { lineAmount, useInvoiceForm } from './invoice-wizard/useInvoiceForm';
-import { formatInvoiceDate, getInvoiceStatusVariant } from './invoices-format';
+import { formatInvoiceDate, getInvoiceStatusVariant, taxRateLabel } from './invoices-format';
 import { PeppolPanel } from './PeppolPanel';
 import { useInvoiceStatusLabels } from './useInvoiceStatusLabels';
 import { LineAdjustmentInput, UnitSelect, XRechnungMissingAlert } from './XRechnungFields';
@@ -296,14 +296,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
   return (
     <div className="container-shared seneca-invoice-detail">
       <div className="seneca-invoice-detail__header">
-        <Breadcrumbs
-          parent="/invoices"
-          current={invoice?.invoiceNumber ?? t.detail.newTitle}
-          className="seneca-invoice-detail__crumbs"
-        />
-        <h1 style={{ fontSize: 22, fontWeight: 500 }}>
-          {invoice?.invoiceNumber ?? t.detail.newTitle}
-        </h1>
+        <InvoiceDetailHeading isNew={isNew} invoice={invoice} />
         {invoice && (
           <Badge variant={getInvoiceStatusVariant(invoice.status)}>
             {statusLabels[invoice.status] ?? invoice.status}
@@ -400,24 +393,12 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
           </div>
 
           <div className="seneca-payable-drawer__2col">
-            <CustomDatePicker
-              label={t.columns.issueDate.value}
-              value={issueDate}
-              onChange={() => undefined}
-            />
-            <CustomDatePicker
-              label={t.columns.dueDate.value}
-              value={dueDate}
-              onChange={() => undefined}
-            />
+            <InvoiceDateField label={t.columns.issueDate.value} value={issueDate} />
+            <InvoiceDateField label={t.columns.dueDate.value} value={dueDate} />
           </div>
 
           <div className="seneca-payable-drawer__2col">
-            <CustomDatePicker
-              label={einvoice.deliveryDate.value}
-              value={deliveryDate}
-              onChange={() => undefined}
-            />
+            <InvoiceDateField label={einvoice.deliveryDate.value} value={deliveryDate} />
             <div className="seneca-payable-drawer__field-group">
               <label
                 className="seneca-payable-drawer__field-label"
@@ -544,7 +525,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                             { value: 'none', label: t.detail.noTax.value },
                             ...taxRates.map(rate => ({
                               value: rate.id,
-                              label: `${rate.name} (${rate.rate}%)`,
+                              label: taxRateLabel(rate),
                             })),
                           ]}
                           // Anchoring to the selected item (MUI's default) can place the

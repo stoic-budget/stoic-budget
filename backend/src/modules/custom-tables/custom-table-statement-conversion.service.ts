@@ -24,6 +24,7 @@ import { convertedRowFingerprint, flagRepeatedRows } from './helpers/converted-r
 import { getRowDataValue, toRowDataRecord } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
 import {
+  amountSkipReason,
   buildConversionMapping,
   buildConvertedCsv,
   type ConvertedTransactionInput,
@@ -122,16 +123,15 @@ export class CustomTableStatementConversionService {
       const transactionDate = parseConversionDate(
         mapping.date ? getRowDataValue(data, mapping.date) : null,
       );
-      const amount = parsePositiveAmount(
-        mapping.amount ? getRowDataValue(data, mapping.amount) : null,
-      );
+      const rawAmount = mapping.amount ? getRowDataValue(data, mapping.amount) : null;
+      const amount = parsePositiveAmount(rawAmount);
 
       if (!transactionDate) {
         warnings.push(`row ${row.rowNumber} skipped: invalid date`);
         continue;
       }
       if (!amount) {
-        warnings.push(`row ${row.rowNumber} skipped: invalid amount`);
+        warnings.push(`row ${row.rowNumber} skipped: ${amountSkipReason(rawAmount)}`);
         continue;
       }
 

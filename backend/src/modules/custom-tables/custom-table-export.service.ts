@@ -119,7 +119,14 @@ export class CustomTableExportService {
 
     const headers = columns.map(col => exportHeader(col));
     const worksheet = xlsx.utils.json_to_sheet(records, { header: headers });
-    await this.appendExportTotals(worksheet, table, columns, records.length);
+    // A CSV is data that comes back in on import: an unlabelled totals row would return as a row.
+    await this.appendExportTotals(
+      worksheet,
+      table,
+      columns,
+      records.length,
+      params.format !== 'csv',
+    );
 
     if (params.format === 'csv') {
       const csv = xlsx.utils.sheet_to_csv(worksheet);
@@ -153,6 +160,7 @@ export class CustomTableExportService {
     table: CustomTable,
     columns: CustomTableColumn[],
     rowCount: number,
+    withFooter = true,
   ): Promise<void> {
     const viewColumns = getViewSettingsColumns(getViewSettingsObject(table));
     const summaries = readSummaries(table);
@@ -165,7 +173,7 @@ export class CustomTableExportService {
     };
     let lastRow = rowCount + 1; // 1-based: header is row 1, data rows 2..rowCount+1
     let wroteTotals = false;
-    if (rowCount) {
+    if (rowCount && withFooter) {
       const evaluator = this.formulaRecalc
         ? (await this.formulaRecalc.buildEvaluator(table.id, columns)).evaluator
         : null;

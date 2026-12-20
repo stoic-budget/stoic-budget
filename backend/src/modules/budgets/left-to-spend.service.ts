@@ -42,8 +42,8 @@ interface Governing {
 
 /**
  * What the budgets still allow in a month, over every budget whatever its
- * period, in one currency (#658). Each budget's periods spread their money
- * over their days; the month adds up its days, each planned once (see
+ * period, in the workspace's currency (#658, #1395). Each budget's periods
+ * spread their money over their days; the month adds up its days, each planned once (see
  * `plannedOverDays`); each row of the month is spent once, however many
  * budgets cover it.
  */
@@ -88,11 +88,8 @@ export class LeftToSpendService {
           Boolean(entry.days),
       );
     const counted = countedBudgets(live);
-    const currencies = new Set(counted.map(({ budget }) => budget.currency.toUpperCase()));
-    const currency =
-      currencies.size === 1
-        ? [...currencies][0]
-        : await this.workspaceCurrency.resolve(workspaceId);
+    // The workspace's currency, as the rest of the dashboard: the tile shows "Spent" in it beside.
+    const currency = await this.workspaceCurrency.resolve(workspaceId);
     const answer = { month: key, currency, budgeted: counted.length > 0 };
     if (!answer.budgeted) {
       return { ...answer, allowed: 0, spent: 0, left: 0, unconverted: [] };

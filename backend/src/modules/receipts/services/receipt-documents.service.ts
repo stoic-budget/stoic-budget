@@ -128,7 +128,7 @@ export class ReceiptDocumentsService {
     if (categoryId) {
       queryBuilder.leftJoin('receipt.transaction', 'transaction');
 
-      if (categoryId === 'uncategorized') {
+      if (categoryId === 'uncategorized' || categoryId === 'none') {
         queryBuilder.andWhere(
           "COALESCE(NULLIF(receipt.parsed_data ->> 'categoryId', ''), transaction.category_id::text) IS NULL",
         );

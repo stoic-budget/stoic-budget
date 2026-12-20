@@ -13,8 +13,8 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { RETURNS_RANGES, type ReturnsRange } from '../helpers/roi-url-state';
 import { type ReturnsData, type ReturnsSource, useReturns } from '../hooks/useReturns';
+import { useUnmeasuredText, useValueCaption } from '../hooks/useValueCaption';
 import {
-  excludesCrypto,
   formatSignedPercent,
   hasNothingToShow,
   nothingCounted,
@@ -94,7 +94,7 @@ function PerformanceSkeleton() {
 function PerformanceBody({ data }: { data: ReturnsData }) {
   const t = useIntlayer('roiPage');
   const { locale } = useLocale();
-  // Null: a rate is missing, and the warnings below say which.
+  // Null: a rate is missing or nothing is in the return; the notes below say which.
   const money = (value: number | null): string =>
     value === null ? '—' : formatMoney(value, data.currency, locale);
   const sourceName = (source: ReturnsSource): string =>
@@ -103,6 +103,9 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
       : source.kind === 'crypto'
         ? t.cryptoName.value
         : source.name;
+  const valueCaption = useValueCaption(data, money, sourceName);
+  // Read from the answer: no figures for want of a rate, or with no account in the return.
+  const unmeasured = useUnmeasuredText(data);
 
   const openHoldings = (
     <Button component={Link} href="/holdings" variant="outlined" size="small">
@@ -162,11 +165,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
           // All time, unlike the period columns below: what is in the account now.
           caption={`${t.netInvestedCaption.value} · ${t.allTime.value}`}
         />
-        <KpiCard
-          label={t.valueNow.value}
-          value={money(summary.endValue)}
-          caption={excludesCrypto(data) ? t.cryptoExcludedCaption : undefined}
-        />
+        <KpiCard label={t.valueNow.value} value={money(summary.endValue)} caption={valueCaption} />
         <KpiCard
           label={t.gainPeriod.value}
           value={money(summary.gain)}
@@ -187,17 +186,32 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
 
       <DashboardCard title={t.chartTitle}>
         <div className="seneca-chart__box" data-testid="returns-chart">
-          <LazyReturnsArea
-            points={data.series}
-            positive={positive}
-            locale={locale}
-            formatValue={money}
-            labels={{
-              value: t.chartValue.value,
-              netContributed: t.netInvested.value,
-              gain: t.colGain.value,
-            }}
-          />
+          {unmeasured === null ? (
+            <LazyReturnsArea
+              points={data.series}
+              positive={positive}
+              locale={locale}
+              formatValue={money}
+              labels={{
+                value: t.chartValue.value,
+                netContributed: t.netInvested.value,
+                gain: t.colGain.value,
+              }}
+            />
+          ) : (
+            // No curve to draw: why is said rather than an empty grid.
+            <Box
+              sx={{
+                height: '100%',
+                display: 'grid',
+                placeItems: 'center',
+                color: 'text.secondary',
+                typography: 'body2',
+              }}
+            >
+              {unmeasured}
+            </Box>
+          )}
         </div>
       </DashboardCard>
 

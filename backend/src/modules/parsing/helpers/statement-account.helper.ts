@@ -118,6 +118,11 @@ export function takeStatementAccount(
   const index = statement.sourceAccountIndex ?? 0;
   const own = accounts[index];
   parsed.otherAccounts = undefined;
+  // How many data lines the table had, so "no transactions in this file" is said
+  // only of a file with none, never of one whose rows were not understood.
+  if (parsed.dataLines !== undefined) {
+    details.totalLinesProcessed = parsed.dataLines;
+  }
   if (own?.warnings?.length) {
     details.warnings = [...(details.warnings ?? []), ...own.warnings];
   }

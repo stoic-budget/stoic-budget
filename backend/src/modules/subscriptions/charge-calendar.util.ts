@@ -204,7 +204,11 @@ function dayKey(date: Date): string {
  * the next one stays owed and reserved. Without a schedule it is the day itself.
  */
 export function settledDateOf(
-  subscription: { nextChargeDate: Date | string | null; frequency: SubscriptionFrequency },
+  subscription: {
+    nextChargeDate: Date | string | null;
+    frequency: SubscriptionFrequency;
+    billingDay?: number | null;
+  },
   chargeDay: Date | string,
 ): Date {
   const next = subscription.nextChargeDate;
@@ -214,11 +218,29 @@ export function settledDateOf(
   const step = target < anchor.getTime() ? -1 : 1;
   let best = anchor;
   for (let index = step; Math.abs(index) < MAX_STEPS; index += step) {
-    const occurrence = chargeAt(anchor, subscription.frequency, index);
+    const occurrence = occurrenceAt(anchor, subscription, index);
     if (Math.abs(occurrence.getTime() - target) >= Math.abs(best.getTime() - target)) break;
     best = occurrence;
   }
   return dayKey(best) as unknown as Date;
+}
+
+/**
+ * The schedule's charge `index` steps from `anchor`, back on the billing day
+ * when the anchor was clamped to a short month: the charge before 28 Feb of a
+ * plan billed on the 31st is 31 Jan, not 28 Jan.
+ */
+export function occurrenceAt(
+  anchor: Date,
+  subscription: { frequency: SubscriptionFrequency; billingDay?: number | null },
+  index: number,
+): Date {
+  const occurrence = chargeAt(anchor, subscription.frequency, index);
+  const billingDay = subscription.billingDay;
+  if (subscriptionStep(subscription.frequency).unit === 'day' || !billingDay) return occurrence;
+  const year = occurrence.getFullYear();
+  const month = occurrence.getMonth();
+  return new Date(year, month, Math.min(billingDay, lastDayOf(year, month)));
 }
 
 /**

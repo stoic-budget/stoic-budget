@@ -12,6 +12,10 @@ import { TaxRate } from '@/entities/tax-rate.entity';
 import { Transaction } from '@/entities/transaction.entity';
 import { User, UserRole } from '@/entities/user.entity';
 import { WorkspaceMember, WorkspaceRole } from '@/entities/workspace-member.entity';
+import {
+  rowAwaitingCategorySql,
+  UNCATEGORIZED_SQL_PARAMS,
+} from '@/modules/categories/uncategorized-category';
 import { AuditService } from '@/modules/audit/audit.service';
 import { StatementParsingQueue } from '@/modules/parsing/queue/statement-parsing.queue';
 import { StatementProcessingService } from '@/modules/parsing/services/statement-processing.service';
@@ -572,7 +576,10 @@ describe('StatementsService', () => {
         expect.stringContaining('COALESCE(statement.statementDateTo'),
         expect.objectContaining({ dateFrom: expect.any(String), dateTo: expect.any(String) }),
       );
-      expect(subQuery.andWhere).toHaveBeenCalledWith('transaction.categoryId IS NULL');
+      expect(subQuery.andWhere).toHaveBeenCalledWith(
+        rowAwaitingCategorySql('transaction'),
+        UNCATEGORIZED_SQL_PARAMS,
+      );
     });
 
     it('ignores ui-only receipt and unknown bank reference filters', async () => {
