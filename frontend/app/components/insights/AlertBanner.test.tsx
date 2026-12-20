@@ -37,6 +37,7 @@ vi.mock('@/app/i18n', () => ({
       forms('{{count}} transaction without a category', '{{count}} transactions without a category'),
     ),
     ...prefix('duplicates', forms('{{count}} possible duplicate', '{{count}} possible duplicates')),
+    notCounted: { value: 'not in the figures yet' },
     review: { value: 'Review' },
     check: { value: 'Check' },
     snooze: { value: 'Hide for a week' },
@@ -94,6 +95,50 @@ describe('AlertBanner', () => {
       'href',
       '/statements/submit?missingCategory=true',
     );
+  });
+
+  it('says the rows waiting in Review are not in the figures yet, and what they hold', async () => {
+    const leftOut = [
+      { currency: 'USD', income: 2400, spending: 0 },
+      { currency: 'CAD', income: 1800, spending: 35.5 },
+    ];
+    apiMocks.get.mockResolvedValue({
+      data: insightPage([work('operational.unapproved_count', 5, { data: { count: 5, leftOut } })]),
+    });
+
+    renderWithQuery(<AlertBanner />);
+
+    const row = await screen.findByRole('status');
+    expect(row.textContent).toContain('5 transactions await confirmation');
+    expect(row.textContent).toContain('not in the figures yet: +$2,400.00, +CA$1,800.00 \u2212CA$35.50');
+  });
+
+  it('adds rows with no currency to the workspace currency', async () => {
+    const leftOut = [
+      { currency: '', income: 50, spending: 0 },
+      { currency: 'USD', income: 100, spending: 0 },
+    ];
+    apiMocks.get.mockResolvedValue({
+      data: insightPage([work('operational.unapproved_count', 5, { data: { count: 5, leftOut } })]),
+    });
+
+    renderWithQuery(<AlertBanner />);
+
+    const row = await screen.findByRole('status');
+    expect(row.textContent).toContain('not in the figures yet: +$150.00');
+  });
+
+  it('says only that they are left out when the sums are too many to read', async () => {
+    const leftOut = ['USD', 'CAD', 'EUR'].map(currency => ({ currency, income: 10, spending: 0 }));
+    apiMocks.get.mockResolvedValue({
+      data: insightPage([work('operational.unapproved_count', 5, { data: { count: 5, leftOut } })]),
+    });
+
+    renderWithQuery(<AlertBanner />);
+
+    const row = await screen.findByRole('status');
+    expect(row.textContent).toContain('not in the figures yet');
+    expect(row.textContent).not.toContain('+$');
   });
 
   it('folds several items into one line that opens the list, most blocking first', async () => {
