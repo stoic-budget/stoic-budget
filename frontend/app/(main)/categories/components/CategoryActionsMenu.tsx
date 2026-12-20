@@ -1,4 +1,4 @@
-import { Eye, EyeOff, MoreHorizontal, Pencil, Trash2 } from '@/app/components/icons';
+import { Eye, EyeOff, GitMerge, MoreHorizontal, Pencil, Trash2 } from '@/app/components/icons';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,6 +6,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/app/components/ui/dropdown-menu';
+import { useIntlayer } from '@/app/i18n';
 import type { Category, CategoryLabels, CategoryRowActions } from '../category-labels';
 
 /** A category row's menu: edit, enable or disable, and delete for the workspace's own. */
@@ -20,6 +21,7 @@ export function CategoryActionsMenu({
   actions: CategoryRowActions;
   tourAnchor: boolean;
 }) {
+  const merge = useIntlayer('categoryMerge');
   const enabled = category.isEnabled !== false;
   // MUI Menu walks its children for focus; a Fragment would hide them, so the items are an array.
   const items = [
@@ -33,6 +35,15 @@ export function CategoryActionsMenu({
     </DropdownMenuItem>,
   ];
   if (!category.isSystem) {
+    // A category with subcategories is not merged away: groups stay out of the first version.
+    if (category.children.length === 0) {
+      items.push(
+        <DropdownMenuItem key="merge" onSelect={() => actions.onMerge(category)}>
+          <GitMerge size={14} aria-hidden />
+          {merge.menu}
+        </DropdownMenuItem>,
+      );
+    }
     items.push(
       <DropdownMenuSeparator key="separator" />,
       <DropdownMenuItem key="delete" onSelect={() => actions.onDelete(category)}>

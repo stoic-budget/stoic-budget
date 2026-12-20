@@ -55,10 +55,16 @@ describe('Left to spend (e2e)', () => {
     as(owner, request(server()).post('/budgets'))
       .send({ name, categoryId, limitAmount, periodType, currency: 'USD', ...extra })
       .expect(201);
-  const expense = (owner: E2eAccount, categoryId: string, amount: number, merchant: string) =>
+  const expense = (
+    owner: E2eAccount,
+    categoryId: string,
+    amount: number,
+    merchant: string,
+    currency = 'USD',
+  ) =>
     as(owner, request(server()).post('/statements/manual-expense'))
       .field('amount', String(amount))
-      .field('currency', 'USD')
+      .field('currency', currency)
       .field('merchant', merchant)
       .field('categoryId', categoryId)
       .field('date', today())
@@ -142,6 +148,51 @@ describe('Left to spend (e2e)', () => {
     expect(result).toMatchObject({
       allowed: round2((600 * (days - 15)) / days + (300 * 15) / days),
       spent: 25,
+    });
+  });
+
+  it("answers in the workspace's currency when every budget is in another one", async () => {
+    const owner = await account('foreign');
+    await dataSource.query('UPDATE workspaces SET currency = $2 WHERE id = $1', [
+      owner.workspaceId,
+      'USD',
+    ]);
+    const travel = await category(owner, 'Travel');
+    await budget(owner, 'Travel', travel, 'monthly', 100, { currency: 'EUR' });
+    await expense(owner, travel, 40, 'ACME Rail', 'EUR');
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'EUR', to: 'USD', rate: 2, date: today() })
+      .expect(201);
+
+    // One currency with the dashboard's "Spent": never the budget's beside the workspace's.
+    expect(await leftFor(owner)).toEqual({
+      month: month(),
+      currency: 'USD',
+      budgeted: true,
+      allowed: 200,
+      spent: 80,
+      left: 120,
+      unconverted: [],
+    });
+  });
+
+  it("leaves the figures unknown when the budget's currency has no rate to the workspace's", async () => {
+    const owner = await account('norate');
+    await dataSource.query('UPDATE workspaces SET currency = $2 WHERE id = $1', [
+      owner.workspaceId,
+      'USD',
+    ]);
+    const travel = await category(owner, 'Travel');
+    await budget(owner, 'Travel', travel, 'monthly', 100, { currency: 'ZZE' });
+
+    expect(await leftFor(owner)).toMatchObject({
+      currency: 'USD',
+      allowed: null,
+      spent: null,
+      left: null,
+      unconverted: ['ZZE'],
+      // Asked at the limit's period end; the tile's link brings a day ahead back to today.
+      missing: [{ currency: 'ZZE', firstDay: `${month()}-${String(daysInMonth()).padStart(2, '0')}` }],
     });
   });
 });

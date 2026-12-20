@@ -2,6 +2,7 @@
 
 import Skeleton from '@mui/material/Skeleton';
 import TextField from '@mui/material/TextField';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
@@ -30,6 +31,7 @@ type Direction = 'expense' | 'income';
  */
 export function PayeesView(): React.JSX.Element {
   const t = useIntlayer('payeesPage');
+  const owed = useIntlayer('owedToMe');
   const { locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -107,6 +109,9 @@ export function PayeesView(): React.JSX.Element {
           slotProps={{ htmlInput: { 'aria-label': t.searchPlaceholder.value } }}
           sx={{ minWidth: 220 }}
         />
+        <Link href="/statements/payees/owed" className="seneca-all-tx__text-link">
+          {owed.title}
+        </Link>
       </div>
 
       {groups.length > 0 && (

@@ -13,8 +13,8 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import { usePayeeName } from '@/app/lib/use-payee-name';
-import { formatDate, isLinkedRow } from './helpers/transactionFormatters';
+import { OwedToMeSection } from '../owed/OwedToMeSection';
+import { isLinkedRow } from './helpers/transactionFormatters';
 import { useBulkUpdateOwner } from './hooks/useBulkUpdateOwner';
 import { useContributionLink } from './hooks/useContributionLink';
 import { useTransactionSplit } from './hooks/useTransactionSplit';
@@ -25,12 +25,13 @@ import {
   InvestmentLinkActions,
   isInvestmentIncome as linkedAsIncome,
 } from './InvestmentLinkActions';
+import { LinkCandidatesPicker } from './LinkCandidatesPicker';
 import { OWNER_SHARED, ownerValueToMemberId } from './OwnerFilterDropdown';
 import { OwnTransferActions } from './OwnTransferActions';
 import { PairBadge } from './PairBadge';
+import { ReimbursesLine } from './ReimbursesLine';
 import { SplitTransactionDialog } from './SplitTransactionDialog';
 import { ActionRow } from './TransactionActionRow';
-import { TransferCandidateButton } from './TransferCandidateButton';
 import type { Category, Transaction } from './types';
 
 interface TransactionDetailsTabProps {
@@ -53,7 +54,6 @@ export function TransactionDetailsTab({
   const { locale } = useLocale();
   const t = useIntlayer('transactionsDrawer');
   const tOwner = useIntlayer('transactionOwner');
-  const payeeName = usePayeeName();
   const [ownerSaving, setOwnerSaving] = useState(false);
   const [privateSaving, setPrivateSaving] = useState(false);
   const members = useWorkspaceMembers();
@@ -72,6 +72,7 @@ export function TransactionDetailsTab({
 
   const {
     candidates: transferCandidates,
+    owedIds: owedCandidateIds,
     mode: linkMode,
     loadCandidates: loadTransferCandidates,
     clearCandidates: clearTransferCandidates,
@@ -154,9 +155,7 @@ export function TransactionDetailsTab({
   const handleMarkIgnored = async () => {
     if (!onMarkIgnored) return;
 
-    await (async () => {
-      await onMarkIgnored(transaction.id);
-    })().catch(async error => {
+    await onMarkIgnored(transaction.id).catch(async error => {
       console.error('Failed to mark as ignored:', error);
     });
   };
@@ -170,18 +169,7 @@ export function TransactionDetailsTab({
           {t.investment.incomeBadge.value}
         </div>
       )}
-      {transaction.reimbursementOf && (
-        <div
-          className="seneca-tx-detail__value"
-          style={{ fontSize: 12, color: 'var(--muted-foreground)' }}
-          data-testid="reimburses"
-        >
-          {t.reimbursement.reimburses.value}:{' '}
-          {formatDate(transaction.reimbursementOf.transactionDate, locale)} ·{' '}
-          {payeeName(transaction.reimbursementOf.counterpartyName)}
-          {transaction.transferPairId ? '' : ` · ${t.reimbursement.partial.value}`}
-        </div>
-      )}
+      <ReimbursesLine transaction={transaction} />
 
       <div className="seneca-tx-detail__actions">
         {/* Set Category; an adjustment takes none */}
@@ -284,6 +272,8 @@ export function TransactionDetailsTab({
               />
             ))}
 
+          <OwedToMeSection transaction={transaction} enabled={Boolean(onSplitDone)} />
+
           {/* Reimbursement of an expense (incoming rows only) */}
           {onSplitDone &&
             isIncome &&
@@ -346,43 +336,19 @@ export function TransactionDetailsTab({
       <InvestmentAccountPicker transaction={transaction} contribution={contribution} />
 
       {transferCandidates && (
-        <div className="seneca-tx-detail__section" data-testid="transfer-candidates">
-          <div className="seneca-tx-detail__label">
-            {linkMode === 'reimbursement' ? t.reimbursement.pick.value : t.transfer.pick.value}
-          </div>
-          {transferCandidates.length === 0 ? (
-            <div className="seneca-tx-detail__value">
-              {linkMode === 'reimbursement'
-                ? t.reimbursement.noCandidates.value
-                : t.transfer.noCandidates.value}
-            </div>
-          ) : (
-            transferCandidates.map(candidate => (
-              <TransferCandidateButton
-                key={candidate.id}
-                candidate={candidate}
-                currency={rowCurrency(
-                  candidate.currency || transaction.currency,
-                  workspaceCurrency,
-                )}
-                disabled={transferSaving}
-                onPick={() =>
-                  linkMode === 'reimbursement'
-                    ? linkReimbursement(transaction.id, candidate.id)
-                    : linkTransfer(transaction.id, candidate.id)
-                }
-              />
-            ))
-          )}
-          <button
-            type="button"
-            onClick={clearTransferCandidates}
-            className="seneca-tx-detail__ignore-btn"
-            style={{ marginTop: 6 }}
-          >
-            {t.transfer.cancel.value}
-          </button>
-        </div>
+        <LinkCandidatesPicker
+          transaction={transaction}
+          candidates={transferCandidates}
+          owedIds={owedCandidateIds}
+          mode={linkMode}
+          saving={transferSaving}
+          onPick={candidate =>
+            linkMode === 'reimbursement'
+              ? linkReimbursement(transaction.id, candidate.id)
+              : linkTransfer(transaction.id, candidate.id)
+          }
+          onCancel={clearTransferCandidates}
+        />
       )}
 
       {onSplitDone && !transaction.splitGroupId && (

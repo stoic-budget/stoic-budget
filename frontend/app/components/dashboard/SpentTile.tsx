@@ -6,6 +6,7 @@ import { budgetTone } from '@/app/(main)/dashboard/components/BudgetSummaryWidge
 import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { localToday } from '@/app/lib/local-today';
 import { KpiCard, type KpiCardProps } from './ui';
 import { useLeftToSpend } from './use-left-to-spend';
 
@@ -13,8 +14,6 @@ interface SpentTileProps extends KpiCardProps {
   /** The month shown, `YYYY-MM`. */
   month: string;
   leftLabel: string;
-  /** What was spent, kept as a detail once the tile shows what is left. */
-  spentValue: string;
 }
 
 const BUDGET_TONE: Record<ReturnType<typeof budgetTone>, KpiCardProps['tone']> = {
@@ -37,14 +36,9 @@ function percentUsed({ spent, allowed }: { spent: number; allowed: number }): nu
  * counts, a weekly or yearly one by its days in the month; a budget that
  * starts after the month or ended before it does not.
  */
-export function SpentTile({
-  month,
-  leftLabel,
-  spentValue,
-  ...spent
-}: SpentTileProps): React.JSX.Element {
+export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React.JSX.Element {
   const { locale } = useLocale();
-  const noRateLabel = useIntlayer('overviewTab').leftToSpendNoRate.value;
+  const t = useIntlayer('overviewTab');
   const { left, loaded } = useLeftToSpend(month);
   // Until the budgets are in it is not known which of the two the tile is.
   if (!loaded) {
@@ -59,19 +53,30 @@ export function SpentTile({
     ? 0
     : percentUsed({ spent: left.spent as number, allowed: left.allowed as number });
   const noRate = left.unconverted.length
-    ? [{ label: noRateLabel, value: left.unconverted.join(', ') }]
+    ? [{ label: t.leftToSpendNoRate.value, value: left.unconverted.join(', ') }]
     : [];
+  // A budget's limit is asked at its period's last day, often still ahead: a rate is set for today.
+  const day = earliestDay(left.missing);
+  const rateDay = day && day > localToday() ? localToday() : day;
   return (
     <KpiCard
       {...spent}
       // The whole tile is the link: with a rate missing it leads to where one is set.
-      href={unknown ? ratesHref(earliestDay(left.missing), left.missing) : spent.href}
+      href={unknown ? ratesHref(rateDay, left.missing) : spent.href}
       label={leftLabel}
       value={left.left === null ? '—' : formatMoney(left.left, left.currency, locale)}
       // The same thresholds as the budgets card: ochre in the last tenth, terracotta past the limit.
       tone={unknown ? undefined : BUDGET_TONE[budgetTone(used)]}
       meter={unknown ? undefined : { percent: used }}
-      details={[{ label: spent.label, value: spentValue }, ...noRate, ...(spent.details ?? [])]}
+      // Every figure is the budgets' now: no line or detail of all spending beside them.
+      spark={undefined}
+      details={[
+        {
+          label: t.spentInBudgetsLabel.value,
+          value: left.spent === null ? '—' : formatMoney(left.spent, left.currency, locale),
+        },
+        ...noRate,
+      ]}
     />
   );
 }

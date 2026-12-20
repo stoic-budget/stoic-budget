@@ -38,6 +38,19 @@ describe('a list row mapped for the drawer', () => {
     expect(opened.splitIndex).toBe(part.splitIndex);
   });
 
+  it('keeps the payee the list sent, so the drawer can show and file it', () => {
+    const payee = { id: 'payee-1', name: 'ACME Store' };
+    const listed = { ...transactionItem({ id: 'paid' }), payee };
+
+    expect(mapApiRecordToTransaction(fromStatementTransaction(listed)).payee).toEqual(payee);
+  });
+
+  it('reads a row without a payee as none', () => {
+    const opened = mapApiRecordToTransaction(fromStatementTransaction(transactionItem({ id: 'bare' })));
+
+    expect(opened.payee).toBeNull();
+  });
+
   it('leaves a row nobody split without a group', () => {
     const opened = mapApiRecordToTransaction(fromStatementTransaction(transactionItem({ id: 'whole' })));
 

@@ -9,6 +9,8 @@ export type CategoryType = Wire<typeof CategoryType>;
 export const CategorySource = Schema.Literals(['system', 'user', 'parsing']);
 export type CategorySource = Wire<typeof CategorySource>;
 
+export { BUSINESS_ONLY_CATEGORY_KEYS } from './business-only-categories';
+
 const categoryFields = {
   id: Schema.String,
   workspaceId: Schema.String,
@@ -17,6 +19,8 @@ const categoryFields = {
   type: CategoryType,
   parentId: Schema.NullOr(Schema.String),
   isSystem: Schema.Boolean,
+  /** The stable name of a system category; null for the user's own. */
+  systemKey: Schema.optional(Schema.NullOr(Schema.String)),
   source: CategorySource,
   isEnabled: Schema.Boolean,
   color: Schema.NullOr(Schema.String),
@@ -260,6 +264,41 @@ export const CategoryUsageCount = Schema.Struct({
   lastUsedAt: Schema.optional(Schema.NullOr(DateOnly)),
 });
 export type CategoryUsageCount = Wire<typeof CategoryUsageCount>;
+
+/** What a merge moves, counted by kind. `other` is payees, subscriptions, tax rules, invoice lines and the like. */
+export const CategoryMergeCounts = Schema.Struct({
+  transactions: Schema.Number,
+  statements: Schema.Number,
+  rules: Schema.Number,
+  budgets: Schema.Number,
+  other: Schema.Number,
+});
+export type CategoryMergeCounts = Wire<typeof CategoryMergeCounts>;
+
+/** `GET /categories/:id/merge-preview`: what moves, and the budgets that need a decision. */
+export const CategoryMergePreview = Schema.Struct({
+  ...CategoryMergeCounts.fields,
+  /** Budgets of both categories for the same period: the person picks a limit. */
+  conflicts: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      periodType: Schema.String,
+      currency: Schema.String,
+      keptLimit: Schema.Number,
+      removedLimit: Schema.Number,
+      /** Adding the two is possible only in one currency. */
+      canAdd: Schema.Boolean,
+    }),
+  ),
+});
+export type CategoryMergePreview = Wire<typeof CategoryMergePreview>;
+
+/** `POST /categories/:id/merge`: what moved. */
+export const CategoryMergeResult = Schema.Struct({
+  ...CategoryMergeCounts.fields,
+  intoId: Schema.String,
+});
+export type CategoryMergeResult = Wire<typeof CategoryMergeResult>;
 
 /** `GET /categories/usage/counts`: the usage of every category, by id. */
 export const CategoryUsageCounts = Schema.Record(Schema.String, CategoryUsageCount);

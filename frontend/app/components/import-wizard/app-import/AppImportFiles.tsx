@@ -5,7 +5,12 @@ import { Upload, X } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import type { AppImportResult } from './app-import-api';
 
-const APP_NAMES = { ynab: 'YNAB', actual: 'Actual Budget', firefly: 'Firefly III' } as const;
+const APP_NAMES = {
+  ynab: 'YNAB',
+  actual: 'Actual Budget',
+  firefly: 'Firefly III',
+  monarch: 'Monarch Money',
+} as const;
 const ACCEPT = '.csv,.tsv,.txt';
 
 /** The exported files: picked or dropped, each with what the server recognised in it. */

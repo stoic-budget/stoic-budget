@@ -5,6 +5,7 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import CreateExpenseDrawer from './CreateExpenseDrawer';
 
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
+vi.mock('./RecentEntryChips', () => ({ RecentEntryChips: () => null }));
 vi.mock('./ScanImportLinks', () => ({ ScanImportLinks: () => null }));
 vi.mock('@/app/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 

@@ -10,10 +10,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { IsNull, type Repository } from 'typeorm';
-import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
+import { resolveTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   ChangeEmailBody,
   ChangePasswordBody,
@@ -22,13 +22,7 @@ import type {
   UpdateUserBody,
 } from '../../contracts';
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
-import {
-  DateFormatPreference,
-  ThemePreference,
-  UiDensity,
-  User,
-  UserRole,
-} from '../../entities/user.entity';
+import { User, UserRole } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
@@ -37,10 +31,12 @@ import type { WorkspaceUpdatedEvent } from '../notifications/events/notification
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
+import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
 import { applyOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
+import { USER_TIME_ZONE_CHANGED, type UserTimeZoneChanged } from './user-events';
 import { USER_PROFILE_SELECT } from './user-selects';
 
 /** How many pages the page-hint map may name; see markPageHintsSeen. */
@@ -306,40 +302,21 @@ export class UsersService {
 
   async updateMyPreferences(userId: string, dto: UpdateMyPreferencesBody): Promise<User> {
     const user = await this.findOneWithPassword(userId);
+    const before = { ...user };
+    applyMyPreferences(user, dto);
+    const saved = await this.userRepository.save(user);
+    await recordPreferencesChanged(this.auditService, this.logger, before, saved);
+    await this.announceTimeZone(before.timeZone, saved);
+    return saved;
+  }
 
-    if (dto.name != null) {
-      user.name = dto.name.trim();
-    }
-    if (dto.locale != null) {
-      user.locale = dto.locale;
-    }
-    if (dto.timeZone !== undefined) {
-      const tz = dto.timeZone;
-      user.timeZone = tz === null ? null : String(tz).trim() || null;
-    }
-    if (dto.themePreference != null) {
-      user.themePreference = toEnum(ThemePreference, dto.themePreference);
-    }
-    if (dto.mapStylePreference !== undefined) {
-      const style = dto.mapStylePreference;
-      user.mapStylePreference = style === null ? null : String(style).trim() || null;
-    }
-    if (dto.dateFormat != null) {
-      user.dateFormat = toEnum(DateFormatPreference, dto.dateFormat);
-    }
-    if (dto.firstDayOfWeek !== undefined) {
-      user.firstDayOfWeek = dto.firstDayOfWeek;
-    }
-    if (dto.uiDensity != null) {
-      user.uiDensity = toEnum(UiDensity, dto.uiDensity);
-    }
-    for (const flag of ['reduceMotion', 'showDailyQuote', 'roundAmounts'] as const) {
-      if (dto[flag] != null) {
-        user[flag] = dto[flag];
-      }
-    }
-
-    return this.userRepository.save(user);
+  /** A different effective zone saved, by either writer: the person's schedules follow it (#1394). */
+  private async announceTimeZone(before: string | null, saved: User): Promise<void> {
+    const previousTimeZone = resolveTimeZone(before);
+    if (previousTimeZone === resolveTimeZone(saved.timeZone)) return;
+    // Awaited: the schedules' next runs move before the answer goes back.
+    const event: UserTimeZoneChanged = { userId: saved.id, previousTimeZone };
+    await this.eventEmitter?.emitAsync(USER_TIME_ZONE_CHANGED, event);
   }
 
   async updateMyAvatar(userId: string, avatarUrl: string): Promise<User> {
@@ -360,6 +337,7 @@ export class UsersService {
       user.locale = dto.locale;
     }
 
+    const zoneBefore = user.timeZone;
     if (dto.timeZone !== undefined) {
       user.timeZone = dto.timeZone === null ? null : String(dto.timeZone).trim() || null;
     }
@@ -394,6 +372,8 @@ export class UsersService {
       user.onboardingCompletedAt = new Date();
     }
 
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.announceTimeZone(zoneBefore, saved);
+    return saved;
   }
 }

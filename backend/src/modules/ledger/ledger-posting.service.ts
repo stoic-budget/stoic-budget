@@ -41,6 +41,7 @@ import type {
   PostInvoiceParams,
   PostingOutcome,
 } from './ledger-posting.types';
+import { statementAccountId } from './ledger-statement-account';
 import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
@@ -485,10 +486,11 @@ export class LedgerPostingService {
     openingAccountId: string,
   ): Promise<OpeningResult> {
     const currency = statement.currency.toUpperCase();
-    const cashAccountId = await this.accountsService.statementCashAccountId(
+    const cashAccountId = await statementAccountId(
+      this.accountsService,
+      this.walletRepository,
       workspaceId,
-      statement.bankName,
-      statement.accountNumber,
+      statement,
       currency,
     );
     const legs = openingBalanceLegs(
@@ -821,21 +823,22 @@ export class LedgerPostingService {
    */
   private async cashAccountOf(
     tx: Transaction,
-    statement: Pick<Statement, 'bankName' | 'accountNumber'> | null,
+    statement: Pick<Statement, 'walletId' | 'bankName' | 'accountNumber'> | null,
     currency: string,
   ): Promise<string | null> {
     if (statement) {
-      return this.accountsService.statementCashAccountId(
+      return statementAccountId(
+        this.accountsService,
+        this.walletRepository,
         tx.workspaceId,
-        statement.bankName,
-        statement.accountNumber,
+        statement,
         currency,
       );
     }
     if (tx.walletId) {
       const wallet = await this.walletRepository.findOne({
         where: { id: tx.walletId, workspaceId: tx.workspaceId },
-        select: { id: true, name: true, currency: true },
+        select: { id: true, name: true, currency: true, type: true },
       });
       if (wallet) {
         return this.accountsService.walletCashAccountId(tx.workspaceId, wallet, currency);
@@ -844,11 +847,7 @@ export class LedgerPostingService {
     if (tx.cryptoWalletId) {
       const cryptoWallet = await this.cryptoWalletRepository.findOne({
         where: { id: tx.cryptoWalletId, workspaceId: tx.workspaceId },
-        select: {
-          id: true,
-          label: true,
-          address: true,
-        },
+        select: { id: true, label: true, address: true },
       });
       if (cryptoWallet) {
         return this.accountsService.cryptoAccountId(tx.workspaceId, {

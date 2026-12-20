@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../editHelpers';
-import { groupByPayee, needsCategory, sameUnfiledPayeeRows, unnamedRows } from './payee-groups';
+import {
+  groupByPayee,
+  needsCategory,
+  sameUnfiledPayeeRows,
+  unnamedRows,
+  waitsForCategory,
+} from './payee-groups';
 
 const store = { id: 'payee-1', name: 'ACME Store' };
 const courier = { id: 'payee-2', name: 'Example Courier' };
@@ -22,6 +28,40 @@ describe('needsCategory', () => {
     expect(needsCategory(row('a', {}))).toBe(true);
     expect(needsCategory(row('a', { category: fallback }))).toBe(true);
     expect(needsCategory(row('a', { category: groceries }))).toBe(false);
+  });
+});
+
+describe('waitsForCategory', () => {
+  it('asks no category of a transfer or a duplicate, as the statements list counts', () => {
+    expect(waitsForCategory(row('a', {}))).toBe(true);
+    expect(waitsForCategory(row('a', { transferPairId: 'pair-1' }))).toBe(false);
+    expect(waitsForCategory(row('a', { isDuplicate: true, category: fallback }))).toBe(false);
+    // A pending row is counted nowhere until the bank books it.
+    expect(waitsForCategory(row('a', { isPending: true, category: fallback }))).toBe(false);
+  });
+
+  it('passes a switched-off category like a real one: the row shows its name', () => {
+    expect(waitsForCategory(row('a', { category: { ...groceries, isEnabled: false } }))).toBe(false);
+    expect(waitsForCategory(row('a', { category: groceries }))).toBe(false);
+  });
+});
+
+describe('a transfer in the rows to file', () => {
+  // The card repayment: linked as a transfer, no category, and needs none.
+  const repayment = (extra: Partial<Transaction>) => row('t', { transferPairId: 'pair-1', ...extra });
+
+  it('is not a payee still to file', () => {
+    const [group] = groupByPayee([repayment({ payee: store })]);
+    expect(group.unfiled).toBe(0);
+  });
+
+  it('is not listed among the unnamed rows waiting for a decision', () => {
+    expect(unnamedRows([repayment({}), row('a', {})]).map(r => r.id)).toEqual(['a']);
+  });
+
+  it('does not take a pick spread from another row of its payee', () => {
+    const picked = row('a', { payee: store });
+    expect(sameUnfiledPayeeRows([picked, repayment({ payee: store })], picked)).toEqual([]);
   });
 });
 

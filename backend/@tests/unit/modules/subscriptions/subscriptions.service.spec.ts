@@ -86,6 +86,8 @@ describe('SubscriptionsService', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     chargeRepository.manager.transaction.mockImplementation(async work => work(transactionManager));
+    // The subscription's other payments, which say which charges are paid: none unless a test says so.
+    chargeRepository.find.mockResolvedValue([]);
     service = new SubscriptionsService(
       subscriptionRepository as any,
       notificationsService as any,
@@ -159,6 +161,8 @@ describe('SubscriptionsService', () => {
           // Next charge beyond the window: not counted.
           { amount: 99, currency: 'USD', frequency: SubscriptionFrequency.ANNUAL, status: SubscriptionStatus.ACTIVE, nextChargeDate: inDays(45) },
         ])
+        .mockResolvedValueOnce([])
+        // The rows whose recorded savings are counted.
         .mockResolvedValueOnce([]);
       subscriptionRepository.count.mockResolvedValue(0);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
@@ -181,6 +185,8 @@ describe('SubscriptionsService', () => {
             status: SubscriptionStatus.ACTIVE,
           },
         ])
+        .mockResolvedValueOnce([])
+        // The rows whose recorded savings are counted.
         .mockResolvedValueOnce([]);
       subscriptionRepository.count.mockResolvedValue(0);
 
@@ -627,8 +633,11 @@ describe('SubscriptionsService', () => {
       );
     });
 
-    it('keeps a next charge that is still ahead of the payment', async () => {
-      subscriptionRepository.findOne.mockResolvedValue(subscription({ nextChargeDate: '2026-10-20' }));
+    it("takes a payment before this month's charge as that charge, paid early (#1361)", async () => {
+      // Added this month: the charge before it was never owed.
+      subscriptionRepository.findOne.mockResolvedValue(
+        subscription({ nextChargeDate: '2026-10-20', createdAt: new Date('2026-10-01T12:00:00') }),
+      );
 
       await service.recordCharge('sub-1', 'workspace-1', 'user-1', {
         chargeDate: '2026-10-06',
@@ -639,7 +648,17 @@ describe('SubscriptionsService', () => {
         expect.objectContaining({ amount: 12, matchStatus: 'price_changed' }),
       );
       expect(subscriptionRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ nextChargeDate: '2026-10-20', riskStatus: 'price_changed' }),
+        expect.objectContaining({ nextChargeDate: '2026-11-20', riskStatus: 'price_changed' }),
+      );
+    });
+
+    it('keeps a next charge in a later month: the payment settled an earlier one', async () => {
+      subscriptionRepository.findOne.mockResolvedValue(subscription({ nextChargeDate: '2026-11-03' }));
+
+      await service.recordCharge('sub-1', 'workspace-1', 'user-1', { chargeDate: '2026-10-06' });
+
+      expect(subscriptionRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ lastChargeDate: '2026-10-06', nextChargeDate: '2026-11-03' }),
       );
     });
 
@@ -785,6 +804,45 @@ describe('SubscriptionsService', () => {
       );
       expect(subscriptionRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ lastChargeDate: '2026-10-07', nextChargeDate: '2026-11-07' }),
+      );
+    });
+
+    it('linked to a bank row of the period before, an early payment owes its charge again', async () => {
+      // Recorded by hand on 13 Oct as the 20 Oct charge paid early; the 20 Sep one was paid.
+      subscriptionRepository.findOne.mockResolvedValue(
+        subscription({ nextChargeDate: '2026-11-20', lastChargeDate: '2026-10-13' }),
+      );
+      chargeRepository.find.mockResolvedValue([
+        { id: 'charge-0', chargeDate: '2026-09-20', expectedDate: '2026-09-20' },
+        { id: 'charge-1', chargeDate: '2026-10-13', expectedDate: '2026-10-20' },
+      ]);
+      chargeRepository.findOne
+        .mockResolvedValueOnce({
+          id: 'charge-1',
+          subscriptionId: 'sub-1',
+          workspaceId: 'workspace-1',
+          transactionId: null,
+          amount: '9.99',
+          currency: 'EUR',
+          chargeDate: '2026-10-13',
+          expectedAmount: '9.99',
+          expectedDate: '2026-10-20',
+          matchStatus: 'matched',
+          createdAt: new Date('2026-10-13T10:00:00.000Z'),
+        })
+        .mockResolvedValueOnce(null);
+      transactionRepository.findOne.mockResolvedValue({ ...bankRow, transactionDate: '2026-09-22' });
+      chargeRepository.save.mockImplementation(async value => value);
+
+      const row = await service.linkCharge('sub-1', 'charge-1', 'workspace-1', 'user-1', {
+        transactionId: 'tx-1',
+      });
+
+      expect(row).toEqual(
+        expect.objectContaining({ chargeDate: '2026-09-22', expectedDate: '2026-09-20' }),
+      );
+      expect(subscriptionRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ nextChargeDate: '2026-10-20' }),
       );
     });
 

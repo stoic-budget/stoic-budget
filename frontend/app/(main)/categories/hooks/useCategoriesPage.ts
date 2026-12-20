@@ -20,6 +20,7 @@ export function useCategoriesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [mergeTarget, setMergeTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [disableConfirm, setDisableConfirm] = useState<{
     category: Category;
@@ -130,6 +131,7 @@ export function useCategoriesPage() {
     onEdit: category => openDialog(category),
     onToggle: category => void handleToggle(category),
     onDelete: category => setDeleteTarget(category),
+    onMerge: category => setMergeTarget(category),
   };
 
   return {
@@ -151,6 +153,8 @@ export function useCategoriesPage() {
       setEditing(null);
     },
     setDeleteTarget,
+    mergeTarget,
+    setMergeTarget,
     setDisableConfirm,
     handleDelete,
     setEnabled,

@@ -147,9 +147,18 @@ export function useRecheckPayeeVat() {
 export function useMergePayees() {
   const invalidate = useInvalidatePayees();
   return useMutation({
-    mutationFn: async ({ targetId, sourceIds }: { targetId: string; sourceIds: string[] }) => {
+    mutationFn: async ({
+      targetId,
+      sourceIds,
+      countTransfers,
+    }: {
+      targetId: string;
+      sourceIds: string[];
+      countTransfers?: true;
+    }) => {
       await apiClient.post(`/payees/${targetId}/merge`, {
         sourceIds,
+        countTransfers,
       } satisfies ContractInput<'MergePayeesBody'>);
     },
     onSuccess: invalidate,

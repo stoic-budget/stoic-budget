@@ -1,0 +1,10 @@
+Date,Merchant,Category,Account,Original Statement,Notes,Amount,Tags
+2026-03-02,Employer One,Paychecks,Everyday Checking (...1111),EMPLOYER ONE PAYROLL,March pay,2400.00,
+2026-03-03,ACME Store,Shopping,Everyday Checking (...1111),ACME STORE #12,Wireless buds,-61.20,gift
+2026-03-04,Corner Market,Groceries,Rewards Card (...2222),CORNER MKT,,-18.75,
+2026-03-05,Transfer,Transfer,Everyday Checking (...1111),TRANSFER TO SAVINGS,,-300.00,
+2026-03-05,Transfer,Transfer,Savings (...3333),TRANSFER FROM CHECKING,,300.00,
+2026-03-06,Mystery Shop,Uncategorized,Rewards Card (...2222),MYSTERY,,-9.99,
+2026-03-07,Transfer,Transfer,Everyday Checking (...1111),LONELY TRANSFER,,-40.00,
+2026-03-08,Cafe One,Restaurants & Bars,Rewards Card (...2222),CAFE ONE,,,
+not a date,Cafe Two,Restaurants & Bars,Rewards Card (...2222),CAFE TWO,,-4.50,

@@ -9,7 +9,7 @@ import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import type { Transaction } from '../editHelpers';
 import { signedSums, sumByCurrency } from '../helpers/currency-sums';
-import { groupByPayee, needsCategory, unnamedRows } from '../helpers/payee-groups';
+import { groupByPayee, unnamedRows, waitsForCategory } from '../helpers/payee-groups';
 import { useRowFixes } from '../hooks/useRowFixes';
 import { EditTransactionsTable, type EditTransactionsTableProps } from './EditTransactionsTable';
 import { PayeeGroupsTable } from './PayeeGroupsTable';
@@ -74,7 +74,7 @@ export function StatementRowsSection({
   const toFile = groups.filter(group => group.unfiled > 0).length;
   const view: View = picked ?? (toFile > 0 ? 'payees' : 'rows');
   const payeesLabel = text(labels, 'viewByPayee', 'By payee');
-  const unfiled = transactions.filter(needsCategory);
+  const unfiled = transactions.filter(waitsForCategory);
   const unnamed = unnamedRows(transactions);
   const hint = useSuggestionsHint();
   const unfiledTotals = sumByCurrency(

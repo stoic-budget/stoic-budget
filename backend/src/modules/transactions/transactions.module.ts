@@ -13,10 +13,12 @@ import { Workspace } from '../../entities/workspace.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
+import { OwedToMeModule } from '../owed-to-me/owed-to-me.module';
 import { PayeesModule } from '../payees/payees.module';
 import { TaxModule } from '../tax/tax.module';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
 import { ManualRowDuplicateService } from './services/manual-row-duplicate.service';
+import { ReimbursementService } from './services/reimbursement.service';
 import { TransactionActivityUndoService } from './services/transaction-activity-undo.service';
 import { TransactionAttachmentSweeperService } from './services/transaction-attachment-sweeper.service';
 import { TransactionAttachmentsService } from './services/transaction-attachments.service';
@@ -61,6 +63,7 @@ import { TransactionsService } from './transactions.service';
     ExchangeRatesModule,
     TaxModule,
     PayeesModule,
+    OwedToMeModule,
   ],
   controllers: [
     TransactionsController,
@@ -82,6 +85,7 @@ import { TransactionsService } from './transactions.service';
     TransactionAttachmentSweeperService,
     TransactionDeleteService,
     TransferPairingService,
+    ReimbursementService,
     TransferToAccountService,
     TransactionsOverviewService,
     TransactionTotalsService,

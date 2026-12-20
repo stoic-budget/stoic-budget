@@ -244,12 +244,34 @@ describe('Transfer pairing (e2e)', () => {
 
     const listed = await as(owner, request(server()).get('/transactions?type=income')).expect(200);
     const incomeRow = listed.body.data.find((tx: ListedTransaction) => tx.id === incomingId);
-    expect(incomeRow.reimbursementOf.id).toBe(outgoingId);
+    // Named by date and payee, so the drawer can say "Reimburses: 1 Apr · To savings".
+    expect(incomeRow.reimbursementOf).toEqual({
+      id: outgoingId,
+      transactionDate: '2026-04-01',
+      counterpartyName: 'To savings',
+      hidden: false,
+    });
+
+    // While linked, neither row changes its amount or type; other fields still do.
+    const refused = await as(owner, request(server()).put(`/transactions/${outgoingId}`))
+      .send({ debit: 300 })
+      .expect(409);
+    expect(refused.body.error.code).toBe('TRANSACTION_REIMBURSEMENT_LINKED_EDIT');
+    await as(owner, request(server()).put(`/transactions/${incomingId}`))
+      .send({ transactionType: 'expense' })
+      .expect(409);
+    await as(owner, request(server()).put(`/transactions/${outgoingId}`))
+      .send({ comments: 'Trip', debit: 500 })
+      .expect(200);
+    expect(Number((await reload(outgoingId)).amount)).toBe(500);
 
     await as(owner, request(server()).post(`/transactions/${incomingId}/unlink-reimbursement`)).expect(
       200,
     );
     expect(await listTransfers()).toHaveLength(0);
+    // Unlinked, the amount is free again.
+    await as(owner, request(server()).put(`/transactions/${outgoingId}`)).send({ debit: 450 }).expect(200);
+    await as(owner, request(server()).put(`/transactions/${outgoingId}`)).send({ debit: 500 }).expect(200);
     expect((await reload(incomingId)).reimbursementOfId).toBeNull();
 
     // Direction matters: the expense cannot be "the reimbursement".
@@ -312,5 +334,23 @@ describe('Transfer pairing (e2e)', () => {
     await as(owner, request(server()).post('/transactions/transfers/detect'))
       .send({ statementId: 'nope' })
       .expect(400);
+  });
+
+  it('refuses to split an expense part of which was paid back, until unlinked', async () => {
+    const dinner = await bookExpense(categoryId, '40', 'Example Bistro', '2026-07-01');
+    const half = await bookExpense(categoryId, '15', 'Member Two', '2026-07-02');
+    await makeIncoming(half, 15);
+    await as(owner, request(server()).post(`/transactions/${half}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(200);
+    const parts = { parts: [{ amount: 25 }, { amount: 15 }] };
+
+    const refused = await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send(parts)
+      .expect(400);
+    expect(refused.body.error.code).toBe('TRANSACTION_SPLIT_LINKED');
+
+    await as(owner, request(server()).post(`/transactions/${half}/unlink-reimbursement`)).expect(200);
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`)).send(parts).expect(200);
   });
 });

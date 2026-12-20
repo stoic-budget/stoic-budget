@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Controller,
+  Get,
   Headers,
   HttpCode,
   HttpStatus,
@@ -32,6 +33,7 @@ import {
 import {
   ManualExpenseCreated,
   ReceiptScanStatements,
+  RecentManualEntries,
   StatementLegacyUploadResult,
   StatementUploadResult,
   StatementWritten,
@@ -42,6 +44,7 @@ import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { rejectBrokerReports } from '../entity-imports/broker/broker-statement';
 import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
+import { RecentManualEntriesService } from './recent-manual-entries.service';
 import { ScanUploadService } from './services/scan-upload.service';
 import { StatementsService } from './statements.service';
 
@@ -53,6 +56,7 @@ export class StatementUploadsController {
     private readonly statementsService: StatementsService,
     private readonly scanUploadService: ScanUploadService,
     private readonly idempotencyService: IdempotencyService,
+    private readonly recentManualEntries: RecentManualEntriesService,
   ) {}
 
   private toObjectRecord(value: unknown): Record<string, unknown> {
@@ -98,6 +102,13 @@ export class StatementUploadsController {
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.handleUpload(files, uploadDto, user, workspaceId, idempotencyKey, false);
+  }
+
+  @Get('manual-expense/recent')
+  @WorkspaceAuth(Permission.STATEMENT_UPLOAD)
+  @SchemaResponse(RecentManualEntries)
+  recentManualExpenses(@CurrentUser() user: User, @WorkspaceId() workspaceId: string) {
+    return this.recentManualEntries.list(user.id, workspaceId);
   }
 
   @Post('manual-expense')

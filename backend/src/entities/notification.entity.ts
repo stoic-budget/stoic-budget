@@ -36,6 +36,8 @@ export enum NotificationType {
   GOAL_STALLED = 'goal.stalled',
   GOAL_NOT_FEASIBLE = 'goal.not_feasible',
   GOAL_OVERDUE = 'goal.overdue',
+  /** One calm summary of a month that has ended. */
+  MONTHLY_RECAP = 'monthly.recap',
   SUBSCRIPTION_DETECTED = 'subscription.detected',
   SUBSCRIPTION_UPCOMING = 'subscription.upcoming',
   SUBSCRIPTION_PRICE_CHANGED = 'subscription.price_changed',

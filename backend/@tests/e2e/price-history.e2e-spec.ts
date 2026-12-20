@@ -328,6 +328,7 @@ describe('Price history (e2e)', () => {
     // Nothing was held 30 days ago, but the 900 was already in: the trades cannot say what it was worth.
     expect(line.flags).toContain('opening_value_unknown');
     expect(line.includedInReturn).toBe(false);
-    expect(returns.body.summary.gain).toBe(0);
+    // The only line is left out: nothing measured, no gain at all rather than 0 (#1377).
+    expect(returns.body.summary.gain).toBeNull();
   });
 });

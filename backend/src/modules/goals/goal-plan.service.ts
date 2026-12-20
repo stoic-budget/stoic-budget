@@ -13,7 +13,6 @@ import {
   type GoalPlanStatus,
   monthsBetweenKeys,
   type PayPeriodContext,
-  periodOf,
   shiftMonth,
 } from '../../contracts';
 import { rated } from '../../contracts/money/rated';
@@ -35,7 +34,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
+import { monthsUntil, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
 import { GoalItemsService } from './goal-items.service';
 import {
   accountGaps,
@@ -308,15 +307,6 @@ function historyWindow(
     start: periodBefore(payPeriod, now, months).start,
     end: periodBefore(payPeriod, now, 1).end,
   };
-}
-
-/**
- * Months from now to the target, counting the current one. A date inside this
- * month leaves one month, not zero; a date already past leaves none.
- */
-function monthsUntil(now: Date, targetDate: string, payPeriod?: PayPeriodContext): number {
-  const target = periodOf(orCalendar(payPeriod), targetDate);
-  return Math.max(monthsBetweenKeys(periodKeyAt(payPeriod, now), target) + 1, 0);
 }
 
 /** Complete months of history the goal itself has, counting the current one. */

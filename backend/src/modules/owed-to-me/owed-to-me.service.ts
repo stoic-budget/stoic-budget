@@ -1,0 +1,128 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
+import { roundToCurrency } from '../../common/utils/money.util';
+import type { OwedForTransaction, OwedToMeList } from '../../contracts';
+import { OwedAmount } from '../../entities/owed-amount.entity';
+import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { groupByPerson, type OwedRow, toOwedItem } from './owed-items';
+import { repaidByExpense } from './repaid';
+
+const OWED_SQL = `
+  SELECT o.transaction_id, o.person_name, o.amount, o.written_off_at,
+         t.transaction_date, t.counterparty_name, t.currency
+    FROM owed_amounts o
+    JOIN transactions t ON t.id = o.transaction_id AND t.workspace_id = o.workspace_id
+   WHERE o.workspace_id = $1
+     AND (t.is_private = false OR t.owner_member_id = $2::uuid)`;
+
+/**
+ * "People who owe me": an expense marked as paid for someone, and what of it is
+ * still open after the repayments linked to it (`repaidByExpense`: another
+ * currency at its day's rate). The money itself is counted where the rows are:
+ * a linked repayment takes spending off its expense.
+ */
+@Injectable()
+export class OwedToMeService {
+  constructor(
+    @InjectRepository(OwedAmount) private readonly owed: Repository<OwedAmount>,
+    @InjectRepository(Transaction) private readonly transactions: Repository<Transaction>,
+    private readonly dataSource: DataSource,
+    private readonly exchangeRates: ExchangeRatesService,
+  ) {}
+
+  async list(
+    workspaceId: string,
+    viewerMemberId: string | null,
+    now = new Date(),
+  ): Promise<OwedToMeList> {
+    return { people: groupByPerson(await this.openItems(workspaceId, viewerMemberId, now)) };
+  }
+
+  /** The expenses the viewer can see with something still owed on them, the oldest first. */
+  async openExpenseIds(workspaceId: string, viewerMemberId: string | null): Promise<string[]> {
+    return (await this.openItems(workspaceId, viewerMemberId)).map(item => item.transactionId);
+  }
+
+  async forTransaction(
+    workspaceId: string,
+    transactionId: string,
+    viewerMemberId: string | null,
+    now = new Date(),
+  ): Promise<OwedForTransaction> {
+    const rows = await this.withRepaid(
+      workspaceId,
+      await this.dataSource.query(`${OWED_SQL} AND o.transaction_id = $3`, [
+        workspaceId,
+        viewerMemberId,
+        transactionId,
+      ]),
+    );
+    return { owed: rows[0] ? toOwedItem(rows[0], now) : null };
+  }
+
+  private async openItems(workspaceId: string, viewerMemberId: string | null, now = new Date()) {
+    const rows = await this.withRepaid(
+      workspaceId,
+      await this.dataSource.query(
+        `${OWED_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
+        [workspaceId, viewerMemberId],
+      ),
+    );
+    return rows.map(row => toOwedItem(row, now)).filter(item => item.open > 0);
+  }
+
+  private async withRepaid(
+    workspaceId: string,
+    rows: Array<Omit<OwedRow, 'repaid'>>,
+  ): Promise<OwedRow[]> {
+    const repaid = await repaidByExpense(
+      this.dataSource.manager,
+      this.exchangeRates,
+      workspaceId,
+      new Map(rows.map(row => [row.transaction_id, row.currency])),
+    );
+    return rows.map(row => ({
+      ...row,
+      repaid: String(repaid.get(row.transaction_id)?.amount ?? 0),
+    }));
+  }
+
+  /** Marks the expense as paid for `person`; the amount is held to what the expense cost. */
+  async set(workspaceId: string, transactionId: string, person: string, amount: number) {
+    const expense = await this.transactions.findOne({ where: { id: transactionId, workspaceId } });
+    if (!expense) throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    if (expense.transactionType !== TransactionType.EXPENSE) {
+      throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
+    }
+    const cost = Number(expense.debit ?? 0);
+    const asked = Math.min(roundToCurrency(amount, expense.currency), cost);
+    // A free expense has nothing to be owed for.
+    if (asked <= 0)
+      throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
+    await this.owed.upsert(
+      {
+        workspaceId,
+        transactionId,
+        personName: person.trim(),
+        amount: asked,
+        writtenOffAt: null,
+      },
+      ['transactionId'],
+    );
+  }
+
+  async clear(workspaceId: string, transactionId: string): Promise<void> {
+    await this.owed.delete({ workspaceId, transactionId });
+  }
+
+  async writeOff(workspaceId: string, transactionId: string): Promise<void> {
+    const result = await this.owed.update(
+      { workspaceId, transactionId },
+      { writtenOffAt: new Date() },
+    );
+    if (!result.affected) throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+  }
+}

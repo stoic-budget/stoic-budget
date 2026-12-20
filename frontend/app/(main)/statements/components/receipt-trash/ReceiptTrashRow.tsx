@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, RotateCcw, Trash2 } from '@/app/components/icons';
+import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import type { ReceiptTrashPage } from '@/app/lib/contracts';
 
@@ -56,7 +56,6 @@ export function ReceiptTrashRow({
             aria-label={name}
           />
           <div className="seneca-trash-item__type-label">
-            <FileText size={16} color="var(--muted-foreground)" />
             <span>{typeLabel}</span>
           </div>
         </div>

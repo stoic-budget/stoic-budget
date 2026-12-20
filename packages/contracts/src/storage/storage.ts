@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { PayeeRef } from '../payees/payees';
 import { StatementStatus } from '../statements/statement-list';
 import { TransactionListItem } from '../transactions/transaction-list';
 
@@ -173,6 +174,8 @@ export type FilePermissionItem = Wire<typeof FilePermissionItem>;
 export const StatementTransaction = Schema.Struct({
   ...TransactionListItem.fields,
   amount: Schema.NullOr(DecimalString),
+  /** Who was paid; null on another member's private row. The drawer files the payee from it. */
+  payee: Schema.optional(Schema.NullOr(PayeeRef)),
   /** The parts of one split share the group: the drawer offers to undo it. */
   splitGroupId: Schema.optional(Schema.NullOr(Schema.String)),
   splitIndex: Schema.optional(Schema.NullOr(Schema.Number)),

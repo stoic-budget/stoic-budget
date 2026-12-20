@@ -9,6 +9,10 @@ import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/
 import { Statement, type StatementStage } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { AuditService } from '../../audit/audit.service';
+import {
+  rowAwaitingCategorySql,
+  UNCATEGORIZED_SQL_PARAMS,
+} from '../../categories/uncategorized-category';
 import type {
   StatementStageSkipDto,
   UpdateStatementStageResultDto,
@@ -128,7 +132,7 @@ export class StatementStageService {
     );
   }
 
-  /** Per statement: transactions with no category or a disabled one. */
+  /** Per statement: rows still needing a category, by the statements list's own rule. */
   private async countUncategorized(
     statementIds: string[],
     workspaceId: string,
@@ -138,12 +142,11 @@ export class StatementStageService {
     }
     const rows = await this.transactionRepository
       .createQueryBuilder('transaction')
-      .leftJoin('transaction.category', 'category')
       .select('transaction.statementId', 'statementId')
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
-      .andWhere('(transaction.categoryId IS NULL OR category.isEnabled = false)')
+      .andWhere(rowAwaitingCategorySql('transaction'), UNCATEGORIZED_SQL_PARAMS)
       .groupBy('transaction.statementId')
       .getRawMany<{ statementId: string; count: string }>();
     return new Map(rows.map(row => [row.statementId, Number(row.count)]));

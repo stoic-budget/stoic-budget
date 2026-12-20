@@ -26,6 +26,7 @@ export const FINANCIAL_QUERY_ROOTS = [
   'categories',
   'tags',
   'payees',
+  'owed-to-me',
   // Match counts and the preview of what a rule would file.
   'categorization-rules',
   'search',
@@ -70,6 +71,7 @@ export const NON_FINANCIAL_QUERY_ROOTS = [
   'metals',
   'notes',
   'notifications',
+  'recent-manual-entries',
   'storage-files',
   'system-health',
   'system-update',
@@ -104,4 +106,31 @@ export function invalidateFinancialData(): void {
  */
 export function invalidateDocumentLists(): void {
   invalidateFinancialData();
+}
+
+/** True when the key is about that one row: it names the id, or carries it as `transactionId`. */
+function aboutRow(queryKey: readonly unknown[], id: string): boolean {
+  return queryKey.some(
+    part =>
+      part === id ||
+      (typeof part === 'object' &&
+        part !== null &&
+        'transactionId' in part &&
+        part.transactionId === id),
+  );
+}
+
+/**
+ * After a row was deleted: every figure, as `invalidateFinancialData`, but not the
+ * row's own queries (its comment line, goal link, attachments). The drawer still
+ * holds them while it closes, and asked again they would only answer 404.
+ */
+export function invalidateAfterRowDeleted(id: string): void {
+  const queryClient = getQueryClient();
+  for (const root of FINANCIAL_QUERY_ROOTS) {
+    void queryClient.invalidateQueries({
+      queryKey: [root],
+      predicate: query => !aboutRow(query.queryKey, id),
+    });
+  }
 }

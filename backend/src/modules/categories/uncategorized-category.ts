@@ -22,6 +22,20 @@ export function awaitingCategorySql(alias: string): string {
     WHERE fallback.id = ${alias}.categoryId AND LOWER(TRIM(fallback.name)) = :uncategorizedName))`;
 }
 
+/**
+ * SQL true while the row under `alias` waits for a category, by the one rule every
+ * count of such rows follows: no category or the Uncategorized fallback (a row that
+ * shows a category's name, switched off or not, has one). A transfer needs none; a
+ * duplicate and a pending row are not counted at all. The statements list, the
+ * stage move, the documents filter, Review, the dashboard and the work strip all
+ * use it, and the editor counts the same way (`waitsForCategory`); a statement's
+ * Confirm all does in code (statement-rows-to-approve). Pass UNCATEGORIZED_SQL_PARAMS.
+ */
+export function rowAwaitingCategorySql(alias: string): string {
+  return `${awaitingCategorySql(alias)} AND ${alias}.transferPairId IS NULL
+    AND ${alias}.isDuplicate = false AND ${alias}.isPending = false`;
+}
+
 export const UNCATEGORIZED_SQL_PARAMS = {
   uncategorizedName: UNCATEGORIZED_CATEGORY_NAME.toLowerCase(),
 };

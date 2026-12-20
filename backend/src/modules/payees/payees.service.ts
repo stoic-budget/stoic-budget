@@ -33,7 +33,7 @@ import { hasDecidedCategory } from '../classification/engine/category-decision';
 import { ClassificationService } from '../classification/services/classification.service';
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { fileRowsMovedToPayee, pointRowAlias } from './payee-flow-rule';
+import { confirmMergeJoin, fileRowsMovedToPayee, pointRowAlias } from './payee-flow-rule';
 import { payeeLogoOf } from './payee-logo';
 import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
@@ -383,16 +383,14 @@ export class PayeesService {
       }
       const sources = await manager.find(Payee, {
         where: { id: In(dto.sourceIds.filter(sourceId => sourceId !== targetId)), workspaceId },
-        select: {
-          id: true,
-          name: true,
-        },
+        select: { id: true, name: true },
       });
       if (!sources.length) {
         return { payee: target, merged: 0 };
       }
       const sourceIds = sources.map(source => source.id);
-
+      // Addresses coming into a payee that counts their transfers ask first.
+      const asked = await confirmMergeJoin(manager, workspaceId, targetId, sourceIds, dto);
       await movePayeesInto(manager, workspaceId, target.id, sourceIds);
 
       await this.auditService.createEvent({
@@ -402,7 +400,7 @@ export class PayeesService {
         entityType: EntityType.PAYEE,
         entityId: target.id,
         action: AuditAction.UPDATE,
-        meta: { mergedPayees: sources.map(source => ({ id: source.id, name: source.name })) },
+        meta: { mergedPayees: sources.map(({ id, name }) => ({ id, name })), ...asked },
       });
       return { payee: target, merged: sources.length };
     });

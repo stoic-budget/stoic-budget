@@ -1,12 +1,10 @@
 'use client';
 
 import toast from 'react-hot-toast';
-import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { TransactionPayeeResult } from '@/app/lib/contracts';
-import { offerAction } from './offer-action-toast';
 import type { PayeeChoice } from './types';
-import { startsCountingOf } from './usePayeeFlowRule';
+import { useAskToJoin } from './useAskToJoin';
 import { useSetTransactionPayee } from './usePayees';
 
 /**
@@ -19,26 +17,15 @@ export function usePickTransactionPayee(
   failed: string,
   onPicked: (result: TransactionPayeeResult, name: string) => void,
 ) {
-  const t = useIntlayer('payeeFlowRule');
+  const askToJoin = useAskToJoin();
   const setPayee = useSetTransactionPayee();
   const pick = (choice: PayeeChoice, name: string, countTransfers?: true): void => {
     void setPayee.mutateAsync({ transactionId, choice: { ...choice, countTransfers } }).then(
       result => onPicked(result, name),
       (error: unknown) => {
-        const count = startsCountingOf(error);
-        if (count === null) {
+        if (!askToJoin(error, () => pick(choice, name, true))) {
           toast.error(getApiErrorMessage(error, failed));
-          return;
         }
-        offerAction({
-          message:
-            count === 0
-              ? t.joinStartsCountingNone.value
-              : t.joinStartsCounting.value.replace('{count}', String(count)),
-          applyLabel: t.joinAndCount.value,
-          dismissLabel: t.cancel.value,
-          onApply: () => pick(choice, name, true),
-        });
       },
     );
   };

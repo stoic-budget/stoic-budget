@@ -55,6 +55,15 @@ describe('validateFile', () => {
     return filePath;
   };
 
+  it('rejects a zero-byte file as empty, whatever its type', () => {
+    const csvPath = writeFile('empty.csv', '');
+    const file = makeFile({ mimetype: 'text/csv', originalname: 'empty.csv', path: csvPath, size: 0 });
+
+    expect(() => validateFile(file)).toThrow(
+      expect.objectContaining({ response: expect.objectContaining({ code: 'FILE_EMPTY' }) }),
+    );
+  });
+
   it('rejects a missing file', () => {
     expect(() => validateFile(undefined as unknown as Express.Multer.File)).toThrow(
       BadRequestException,

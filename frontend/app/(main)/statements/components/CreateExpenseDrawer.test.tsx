@@ -8,6 +8,7 @@ import CreateExpenseDrawer from './CreateExpenseDrawer';
 const isMobileMock = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
+vi.mock('./RecentEntryChips', () => ({ RecentEntryChips: () => null }));
 // The import links bring their own dialogs and React Query; the drawer only places them.
 vi.mock('./ScanImportLinks', () => ({
   ScanImportLinks: () => <div data-testid="scan-import-links" />,

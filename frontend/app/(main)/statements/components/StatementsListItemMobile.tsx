@@ -10,7 +10,7 @@ import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
-import { StatusBadge, TeachButton } from './StatementAmountCell';
+import { hasNoRows, StatusBadge, TeachButton } from './StatementAmountCell';
 import type { StatementListItem } from './statements-list-item.types';
 
 /**
@@ -97,7 +97,7 @@ export function StatementsListItemMobile(props: {
                 <TeachButton onTeach={() => onIconClick('teach')} />
               ) : showAmountLoader ? (
                 <Spinner style={{ width: 14, height: 14, color: c.ink400 }} />
-              ) : (
+              ) : hasNoRows(statement) ? null : (
                 amountLabel
               )}
             </span>
@@ -111,6 +111,7 @@ export function StatementsListItemMobile(props: {
               status={statement.status}
               isProcessing={isProcessing}
               errorMessage={statement.errorMessage}
+              noRows={hasNoRows(statement)}
             />
           </div>
         </div>

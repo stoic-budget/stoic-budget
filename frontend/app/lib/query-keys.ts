@@ -52,11 +52,15 @@ export const queryKeys = {
     ['review-inbox', workspaceId, 'counts', reviewer ?? 'anyone'] as const,
   reviewInboxByStatement: (workspaceId: string | null) =>
     ['review-inbox', workspaceId, 'statements'] as const,
+  recentManualEntries: (workspaceId: string | null) =>
+    ['recent-manual-entries', workspaceId] as const,
   wallets: (workspaceId: string | null) => ['wallets', workspaceId] as const,
   // Under the list prefix, so a change to any account refreshes all of these.
   walletsSummary: (workspaceId: string | null) => ['wallets', workspaceId, 'summary'] as const,
   walletsUnlinked: (workspaceId: string | null) => ['wallets', workspaceId, 'unlinked'] as const,
   wallet: (workspaceId: string | null, id: string) => ['wallets', workspaceId, 'one', id] as const,
+  // Under one root so a linked repayment or an edited expense refreshes all of it.
+  owedToMe: (workspaceId: string | null) => ['owed-to-me', workspaceId] as const,
   payablesList: (workspaceId: string | null) => ['payables', workspaceId, 'list'] as const,
   payablePaymentCandidates: (o: { workspaceId: string | null; payableId: string }) =>
     ['payables', o.workspaceId, o.payableId, 'payment-candidates'] as const,
