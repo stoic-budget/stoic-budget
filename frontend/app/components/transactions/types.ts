@@ -42,6 +42,8 @@ export interface Transaction {
   isPrivate?: boolean;
   /** Left out of budgets, reports and the forecast; balances and net worth still count it. */
   excludedFromBudgets?: boolean;
+  /** A crypto row the person counts as income or spending (a payment made in crypto). */
+  countsAsFlow?: boolean;
   /** The bank still holds it as pending: shown, dimmed, but counted nowhere until it books. */
   isPending?: boolean;
   // Currency conversion (populated when convert_to query param is passed to the API)

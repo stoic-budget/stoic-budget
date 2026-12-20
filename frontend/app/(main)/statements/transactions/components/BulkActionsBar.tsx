@@ -6,6 +6,7 @@ import StatementCategoryDrawer from '@/app/(main)/statements/[id]/edit/Statement
 import { ChevronDown } from '@/app/components/icons';
 import { TagDrawer } from '@/app/components/tags/TagDrawer';
 import { useBulkAnnotate } from '@/app/components/transactions/hooks/useBulkAnnotate';
+import { useSetCountsAsFlow } from '@/app/components/transactions/hooks/useCountsAsFlow';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,7 +24,8 @@ type Picking = 'category' | 'tags' | 'comment' | null;
 
 /**
  * What can be done to the ticked rows: a category, tags, a comment, leaving
- * them out of budgets or counting them again. The first three open the drawer
+ * them out of budgets or counting them again, and for ticked crypto rows
+ * counting them as income or spending or not. The first three open the drawer
  * the app already uses for each. On a phone everything but the category folds
  * into a "More" menu, so the bar stays one line.
  */
@@ -33,8 +35,11 @@ export function BulkActionsBar({
   onSetCategory,
   onSetExcluded,
   onDone,
+  cryptoIds = [],
 }: {
   selected: ReadonlySet<string>;
+  /** The ticked crypto rows: the only ones that can count as income or spending. */
+  cryptoIds?: string[];
   categories: CategoryList;
   onSetCategory: (ids: string[], categoryId: string) => void;
   /** Leaves the rows out of budgets (true) or counts them again (false). */
@@ -45,6 +50,7 @@ export function BulkActionsBar({
   const t = useIntlayer('allTransactionsPage');
   const tBulk = useIntlayer('allTransactionsBulk');
   const tExcluded = useIntlayer('budgetExclusion');
+  const tFlow = useIntlayer('cryptoFlow');
   const annotate = useBulkAnnotate();
   const totals = useTransactionTotals({
     period: { kind: 'all' },
@@ -52,6 +58,9 @@ export function BulkActionsBar({
     ids: [...selected],
     enabled: selected.size > 0,
   });
+  const { setCounted } = useSetCountsAsFlow();
+  const count = (counted: boolean) =>
+    void setCounted(cryptoIds, counted).then(done => done && onDone());
   const [picking, setPicking] = useState<Picking>(null);
   const [tags, setTags] = useState<StorageTag[]>([]);
   const close = () => setPicking(null);
@@ -139,6 +148,24 @@ export function BulkActionsBar({
           >
             {tExcluded.bulkInclude}
           </button>
+          {cryptoIds.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className="seneca-all-tx__menu-button seneca-all-tx__bulk-wide"
+                onClick={() => count(true)}
+              >
+                {tFlow.toggle}
+              </button>
+              <button
+                type="button"
+                className="seneca-all-tx__menu-button seneca-all-tx__bulk-wide"
+                onClick={() => count(false)}
+              >
+                {tFlow.bulkUncount}
+              </button>
+            </>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -162,6 +189,14 @@ export function BulkActionsBar({
               <DropdownMenuItem onClick={() => onSetExcluded([...selected], false)}>
                 {tExcluded.bulkInclude}
               </DropdownMenuItem>
+              {cryptoIds.length > 0 ? (
+                <>
+                  <DropdownMenuItem onClick={() => count(true)}>{tFlow.toggle}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => count(false)}>
+                    {tFlow.bulkUncount}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

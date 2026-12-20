@@ -51,6 +51,15 @@ describe('submitManualExpense', () => {
     expect(queued).not.toHaveBeenCalled();
   });
 
+  it('tells the server only when the money came in', async () => {
+    online(true);
+    await submitManualExpense(payload, 'tax-1', vi.fn(), messages);
+    await submitManualExpense({ ...payload, direction: 'in' }, 'tax-1', vi.fn(), messages);
+
+    const sent = post.mock.calls.map(call => (call[1] as FormData).get('direction'));
+    expect(sent).toEqual([null, 'in']);
+  });
+
   it('keeps the expense on the device when there is no network', async () => {
     online(false);
 

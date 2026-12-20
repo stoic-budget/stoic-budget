@@ -53,6 +53,8 @@ export type Transaction = {
   transferPairId?: string | null;
   /** Left out of budgets and every income or spending figure (a one-off such as a car). */
   excludedFromBudgets?: boolean;
+  /** A crypto row the person counts as income or spending; any other crypto row is not a flow. */
+  countsAsFlow?: boolean;
   createdAt?: string | null;
   workspaceId?: string;
   workspaceName?: string;

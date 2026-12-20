@@ -27,10 +27,23 @@ export function assertSplitAllowed(row: Pick<Transaction, 'splitGroupId' | 'tran
  * category and no tax mark. Either would put it in the tax figures and the
  * ledger's profit and loss; the database clears them anyway (trigger
  * TRG_transactions_adjustment_uncategorised).
+ *
+ * Only a crypto row is counted as income or spending by hand, and not a
+ * transfer leg (a swap, a move between own wallets or to an exchange) nor one
+ * without an amount (no price for its day): there is nothing to count. Not
+ * counting it is always allowed. A bulk edit skips the refused rows.
  */
 export function assertEditAllowed(
-  row: Pick<Transaction, 'transferPairKind' | 'isPrivate' | 'ownerMemberId'>,
-  dto: { categoryId?: string | null; taxRelevant?: boolean | null },
+  row: Pick<
+    Transaction,
+    | 'transferPairKind'
+    | 'isPrivate'
+    | 'ownerMemberId'
+    | 'cryptoWalletId'
+    | 'transferPairId'
+    | 'amount'
+  >,
+  dto: { categoryId?: string | null; taxRelevant?: boolean | null; countsAsFlow?: boolean },
   viewerMemberId: string | null,
 ) {
   if (!canReadPrivate(row, viewerMemberId)) {
@@ -39,6 +52,16 @@ export function assertEditAllowed(
   if (isAdjustment(row) && (dto.categoryId || dto.taxRelevant)) {
     throw new BadRequestException(appError('TRANSACTION_ADJUSTMENT_CATEGORY'));
   }
+  if (dto.countsAsFlow === true && !canCountAsFlow(row)) {
+    throw new BadRequestException(appError('TRANSACTION_COUNTS_AS_FLOW_REFUSED'));
+  }
+}
+
+/** A crypto row with an amount, not a transfer leg: one a person may count as income or spending. */
+export function canCountAsFlow(
+  row: Pick<Transaction, 'cryptoWalletId' | 'transferPairId' | 'amount'>,
+): boolean {
+  return Boolean(row.cryptoWalletId) && !row.transferPairId && row.amount !== null;
 }
 
 /** Before unlinking a transfer: a pair, and not a balance adjustment. */

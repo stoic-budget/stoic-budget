@@ -93,7 +93,7 @@ export function transactionTools(
     defineTool({
       name: 'update_transaction',
       description:
-        'Change what a transaction says: its category, counterparty, purpose, comments, tax relevance, privacy, or whether it counts in budgets. Amounts and dates are left alone. The change is logged as this API key and can be undone from the activity log.',
+        'Change what a transaction says: its category, counterparty, purpose, comments, tax relevance, privacy, whether it counts in budgets, or whether a crypto transaction counts as income or spending. Amounts and dates are left alone. The change is logged as this API key and can be undone from the activity log.',
       input: Schema.Struct({
         id: Uuid,
         categoryId: Schema.optionalKey(
@@ -112,6 +112,12 @@ export function transactionTools(
           described(
             Schema.Boolean,
             'Leave the row out of budgets, reports and the forecast; balances, net worth and tax still count it',
+          ),
+        ),
+        countsAsFlow: Schema.optionalKey(
+          described(
+            Schema.Boolean,
+            'Count a crypto transaction as income or spending (a payment made in crypto); refused on a transfer leg or a row without an amount',
           ),
         ),
       }),

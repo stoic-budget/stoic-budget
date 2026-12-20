@@ -26,6 +26,10 @@ export function rereadable<S extends Pick<Statement, 'parsingDetails'>>(statemen
   if (statement.parsingDetails?.detectedBy === SMS_DETECTOR) {
     throw new BadRequestException(appError('STATEMENT_SMS_NOT_REREAD'));
   }
+  // Its file is a placeholder row with no direction: read again it would turn into an expense.
+  if (statement.parsingDetails?.importPreview?.direction === 'in') {
+    throw new BadRequestException(appError('STATEMENT_MANUAL_IN_NOT_REREAD'));
+  }
   return statement;
 }
 

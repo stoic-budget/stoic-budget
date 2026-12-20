@@ -1,9 +1,18 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, EntityMetadata } from 'typeorm';
+import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import type { Transaction } from '../../../entities/transaction.entity';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
+
+/**
+ * Writes an edit onto the row. Null clears a nullable column; on a required one
+ * (currency) it can only mean "leave it", and saving it failed NOT NULL with a 500.
+ */
+export function assignEdit(metadata: EntityMetadata, row: object, edit: object): void {
+  Object.assign(row, withoutNullsOnRequired(metadata, edit));
+}
 
 /**
  * An amount an edit wrote, in the row's own minor units: a EUR row never

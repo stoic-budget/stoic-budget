@@ -32,8 +32,8 @@ import { AuditService } from '../audit/audit.service';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import { ClassificationService } from '../classification/services/classification.service';
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
-import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { fileRowsMovedToPayee } from './payee-flow-rule';
 import { payeeLogoOf } from './payee-logo';
 import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
@@ -457,8 +457,9 @@ export class PayeesService {
       }
       // update(), not save(): the subscriber would re-derive the payee from the descriptor.
       await manager.update(Transaction, { id: transaction.id, workspaceId }, updates);
-      // update() reaches no subscriber: a habit that remembers the new payee marks the row here.
-      await applyRememberedHabits(manager, [transaction.id]);
+      // update() reaches no subscriber: a habit that remembers the new payee marks the row
+      // here, and the payee's "count every transfer" rule decides whether it counts.
+      await fileRowsMovedToPayee(manager, workspaceId, [transaction.id]);
     });
     // Written with update(), so the tax subscriber did not see the new payee or category.
     await this.taxAssignmentService.reassess(workspaceId, { ids: [transaction.id] });
