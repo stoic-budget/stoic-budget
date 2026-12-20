@@ -60,6 +60,7 @@ vi.mock('@/app/i18n', async () => {
         emptyCta: value('Parse statement'),
         income: value('Income'),
         spentLabel: value('Spent'),
+        refundedInSpendingLabel: value('Money in filed under spending'),
         leftToSpendLabel: value('Left to spend'),
         netLabel: value('Net'),
         savingsRateLabel: value('Savings rate'),
@@ -376,6 +377,25 @@ describe('OverviewTab spent tile', () => {
     expect(tile).toHaveTextContent('Spent');
     expect(figure(tile)).toBe(String(SPENT));
     expect(screen.queryByText('Left to spend')).not.toBeInTheDocument();
+  });
+
+  it('names the money in filed under spending only when spending is below zero', async () => {
+    answerLeft(NONE);
+    const { unmount } = renderTab({
+      ...baseData,
+      snapshot: { ...baseData.snapshot, expense30d: SPENT, refunded30d: 30 },
+    });
+    await spentTile();
+    expect(screen.queryByText('Money in filed under spending')).toBeNull();
+    unmount();
+
+    answerLeft(NONE);
+    renderTab({
+      ...baseData,
+      snapshot: { ...baseData.snapshot, expense30d: -692, refunded30d: 2200 },
+    });
+    await spentTile();
+    expect(await screen.findByText('Money in filed under spending')).toBeInTheDocument();
   });
 
   it('keeps showing what was spent when the figure cannot be had', async () => {
