@@ -20,6 +20,8 @@ export type StatementTransactionSummary = {
   uncategorizedCount: number;
   /** Rows in more than one currency: the statement's stored totals add them up as one. */
   mixedCurrencies: boolean;
+  /** The currencies its rows are in, by code; the list says which ones a mixed statement mixes. */
+  currencies: string[];
 };
 
 type StatementTransactionSummaryRow = {
@@ -30,6 +32,7 @@ type StatementTransactionSummaryRow = {
   cardLabel: string | null;
   uncategorizedCount: string;
   mixedCurrencies: boolean;
+  currencies: string[] | null;
 };
 
 export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
@@ -39,6 +42,7 @@ export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
   cardLabel: null,
   uncategorizedCount: 0,
   mixedCurrencies: false,
+  currencies: [],
 };
 
 /** A row waiting for a category, by the rule the stage move and the editor share. */
@@ -89,6 +93,10 @@ export async function loadTransactionSummaries(
       'uncategorizedCount',
     )
     .addSelect(mixedCurrenciesSql('transaction'), 'mixedCurrencies')
+    .addSelect(
+      "ARRAY_REMOVE(ARRAY_AGG(DISTINCT NULLIF(UPPER(transaction.currency), '')), NULL)",
+      'currencies',
+    )
     .where('transaction.workspaceId = :workspaceId', { workspaceId })
     .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
     .groupBy('transaction.statementId')
@@ -106,6 +114,7 @@ export async function loadTransactionSummaries(
         cardLabel: row.cardLabel ?? null,
         uncategorizedCount: Number(row.uncategorizedCount || 0),
         mixedCurrencies: row.mixedCurrencies === true,
+        currencies: [...(row.currencies ?? [])].sort(),
       },
     ]),
   );

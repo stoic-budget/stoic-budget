@@ -3465,6 +3465,30 @@
   }
 }
 
+// "Needs review" and, under it, why: the balance did not add up, so it is not counted yet.
+.seneca-stmt-badge-with-why {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.seneca-stmt-badge-why {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.seneca-stmt-list-item__no-total {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  text-align: right;
+  // The column is narrow: the words wrap under each other instead of being cut at the left.
+  white-space: normal;
+  max-width: 100%;
+}
+
 // Review: a row's own "Approve as is" is a sage text link that only shows on
 // the row under the pointer or the keyboard cursor, or when tabbed to. It keeps
 // its room while hidden, so the amounts stay in one column.
