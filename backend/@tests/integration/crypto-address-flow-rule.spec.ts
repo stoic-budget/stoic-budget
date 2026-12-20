@@ -10,6 +10,7 @@
  * Invented addresses: the look-alike shares the first six and last four
  * characters of the real one.
  */
+import { ConflictException } from '@nestjs/common';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
@@ -301,8 +302,8 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
     await rule.set(workspaceId, 'user-1', shop.payeeId, true);
 
-    // A second address named into the payee takes its rule.
-    await names.name(workspaceId, 'user-1', null, other.id, 'coffee shop');
+    // A second address named into the payee takes its rule once asked to.
+    await names.name(workspaceId, 'user-1', null, other.id, 'coffee shop', true);
     expect((await txRepo.findOneByOrFail({ id: other.id })).countsAsFlow).toBe(true);
 
     // "This address is somebody else": it leaves the payee and its rule.
@@ -324,6 +325,48 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     );
     await payees.merge(workspaceId, 'user-1', target.payeeId, { sourceIds: [shop.payeeId] });
     expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
+  });
+
+  it('asks every time an address joins a payee that counts, also with no past transfer to tick', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(OTHER), transfer(OTHER), transfer(LOOK_ALIKE)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const others = await rowsTo(workspaceId, OTHER);
+    const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+    const refusal = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
+
+    // Unconfirmed, the naming is refused with how many past transfers would count, and changes nothing.
+    const refused = await refusal(names.name(workspaceId, 'user-1', null, others[0].id, 'coffee shop'));
+    expect(refused).toBeInstanceOf(ConflictException);
+    expect((refused as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+      params: { count: others.length },
+    });
+    const untouched = await txRepo.find({ where: others.map(row => ({ id: row.id })) });
+    expect(untouched.map(row => [row.payeeId, row.countsAsFlow])).toEqual(
+      others.map(() => [null, false]),
+    );
+
+    // Confirmed, the address joins and its transfers count.
+    const joined = await names.name(workspaceId, 'user-1', null, others[0].id, 'coffee shop', true);
+    expect(joined.payeeId).toBe(shop.payeeId);
+    expect(await flags(others.map(row => row.id))).toEqual(
+      Object.fromEntries(others.map(row => [row.id, true])),
+    );
+
+    // A look-alike with nothing to tick now (no price) is asked about all the same: later transfers would count.
+    await txRepo.update({ id: lookAlike.id }, { amount: null as never });
+    const asked = await refusal(names.name(workspaceId, 'user-1', null, lookAlike.id, 'Coffee Shop'));
+    expect((asked as ConflictException).getResponse()).toMatchObject({ params: { count: 0 } });
+    expect((await txRepo.findOneByOrFail({ id: lookAlike.id })).payeeId).toBeNull();
+
+    // Renaming the payee's own address, or naming into a payee without the rule, asks nothing.
+    await expect(names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop')).resolves.toMatchObject({
+      payeeId: shop.payeeId,
+    });
+    await expect(names.name(workspaceId, 'user-1', null, lookAlike.id, 'Unknown sender')).resolves.toBeTruthy();
   });
 
   it('unticks a row made private after the rule ticked it, when the rule goes off', async () => {
@@ -380,7 +423,26 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     await payees.setTransactionPayee(workspaceId, 'user-1', real.id, { name: 'Member One' });
     expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
 
-    await payees.setTransactionPayee(workspaceId, 'user-1', other.id, { payeeId: shop.payeeId });
+    // Onto a payee that counts, the row's address moves too: asked first, as naming it is.
+    const refused = await payees
+      .setTransactionPayee(workspaceId, 'user-1', other.id, { payeeId: shop.payeeId })
+      .catch((error: unknown) => error);
+    expect((refused as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+      params: { count: 1 },
+    });
+    const unmoved = await txRepo.findOneByOrFail({ id: other.id });
+    expect([unmoved.payeeId, unmoved.countsAsFlow]).toEqual([null, false]);
+    const aliases = await dataSource.query(
+      'SELECT 1 FROM payee_aliases WHERE workspace_id = $1 AND payee_key = $2',
+      [workspaceId, keyOf(OTHER)],
+    );
+    expect(aliases).toEqual([]);
+
+    await payees.setTransactionPayee(workspaceId, 'user-1', other.id, {
+      payeeId: shop.payeeId,
+      countTransfers: true,
+    });
     expect((await txRepo.findOneByOrFail({ id: other.id })).countsAsFlow).toBe(true);
   });
 
@@ -412,5 +474,37 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     }
 
     expect(await flags([past.id, fresh.id])).toEqual({ [past.id]: false, [fresh.id]: false });
+  });
+
+  it('lets a naming that joins while the rule is being turned on wait for it, and ask', async () => {
+    const { workspaceId, wallet } = await walletWith();
+    await sync(wallet, [transfer(REAL), transfer(OTHER)]);
+    const [real] = await rowsTo(workspaceId, REAL);
+    const [other] = await rowsTo(workspaceId, OTHER);
+    const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
+
+    // What `set(true)` does, held open; the naming runs on another connection meanwhile.
+    const switching = dataSource.createQueryRunner();
+    await switching.connect();
+    await switching.startTransaction();
+    let naming: Promise<unknown> = Promise.resolve();
+    try {
+      await switching.manager.query('SELECT id FROM payees WHERE id = $1 FOR UPDATE', [shop.payeeId]);
+      await switching.manager.query('UPDATE payees SET counts_as_flow = true WHERE id = $1', [
+        shop.payeeId,
+      ]);
+      naming = names
+        .name(workspaceId, 'user-1', null, other.id, 'coffee shop')
+        .catch((error: unknown) => error);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await switching.commitTransaction();
+    } finally {
+      await switching.release();
+    }
+
+    expect(((await naming) as ConflictException).getResponse()).toMatchObject({
+      code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
+    });
+    expect((await txRepo.findOneByOrFail({ id: other.id })).payeeId).toBeNull();
   });
 });

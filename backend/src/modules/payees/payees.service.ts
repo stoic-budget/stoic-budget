@@ -33,7 +33,7 @@ import { hasDecidedCategory } from '../classification/engine/category-decision';
 import { ClassificationService } from '../classification/services/classification.service';
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { fileRowsMovedToPayee } from './payee-flow-rule';
+import { fileRowsMovedToPayee, pointRowAlias } from './payee-flow-rule';
 import { payeeLogoOf } from './payee-logo';
 import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
@@ -448,13 +448,8 @@ export class PayeesService {
     }
 
     await this.dataSource.transaction(async manager => {
-      if (transaction.payeeKey) {
-        await manager.query(
-          `INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)
-           ON CONFLICT (workspace_id, payee_key) DO UPDATE SET payee_id = EXCLUDED.payee_id`,
-          [workspaceId, transaction.payeeKey, payee.id],
-        );
-      }
+      // Its descriptor or address now means that payee (one that counts asks first).
+      await pointRowAlias(manager, workspaceId, transaction, payee.id, dto.countTransfers);
       // update(), not save(): the subscriber would re-derive the payee from the descriptor.
       await manager.update(Transaction, { id: transaction.id, workspaceId }, updates);
       // update() reaches no subscriber: a habit that remembers the new payee marks the row
