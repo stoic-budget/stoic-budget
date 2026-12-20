@@ -48,6 +48,16 @@ export type UpdateBudgetBody = Wire<typeof UpdateBudgetBody>;
 export const BudgetParams = Schema.Struct({ id: Uuid });
 export type BudgetParams = Wire<typeof BudgetParams>;
 
+/** `POST /budgets/:id/cover`: take `amount` from another budget for the period we are in. */
+export const CoverBudgetBody = Schema.Struct({
+  fromBudgetId: Uuid,
+  amount: Schema.Finite.check(Schema.isGreaterThan(0)),
+});
+export type CoverBudgetBody = Wire<typeof CoverBudgetBody>;
+
+export const BudgetMoveParams = Schema.Struct({ id: Uuid, moveId: Uuid });
+export type BudgetMoveParams = Wire<typeof BudgetMoveParams>;
+
 /** `GET /budgets/impact`: what an expense would do to its budget. */
 export const BudgetImpactQuery = Schema.Struct({
   categoryId: Uuid,

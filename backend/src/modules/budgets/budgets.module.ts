@@ -14,6 +14,7 @@ import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PayPeriodModule } from '../pay-period/pay-period.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
+import { BudgetCoverService } from './budget-cover.service';
 import { BudgetEventsListener } from './budget-events.listener';
 import { BudgetWithinLimitService } from './budget-within-limit.service';
 import { BudgetsController } from './budgets.controller';
@@ -43,6 +44,7 @@ import { StoicLedgerService } from './stoic/stoic-ledger.service';
   controllers: [BudgetsController],
   providers: [
     BudgetsService,
+    BudgetCoverService,
     BudgetWithinLimitService,
     BudgetEventsListener,
     StoicLedgerService,

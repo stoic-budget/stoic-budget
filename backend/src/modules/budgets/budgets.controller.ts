@@ -12,7 +12,9 @@ import {
   BudgetItem,
   BudgetList,
   BudgetListQuery,
+  BudgetMoveParams,
   BudgetParams,
+  CoverBudgetBody,
   CreateBudgetBody,
   LeftToSpend,
   LeftToSpendQuery,
@@ -24,6 +26,7 @@ import {
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { planStreak } from '../insights/stoic/plan-streak';
+import { BudgetCoverService } from './budget-cover.service';
 import { parseDateOnly } from './budget-period.util';
 import { BudgetsService } from './budgets.service';
 import { LeftToSpendService } from './left-to-spend.service';
@@ -38,6 +41,7 @@ export class BudgetsController {
     private readonly budgetsService: BudgetsService,
     private readonly stoicLedgerService: StoicLedgerService,
     private readonly leftToSpendService: LeftToSpendService,
+    private readonly coverService: BudgetCoverService,
   ) {}
 
   @Post()
@@ -129,7 +133,32 @@ export class BudgetsController {
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
   ) {
+    await this.coverService.releaseIfChanged(workspaceId, id, updateDto);
     await this.budgetsService.update(id, workspaceId, user.id, updateDto);
+    return this.budgetsService.findOne(id, workspaceId);
+  }
+
+  /** Covers an overspend: takes money from another budget for the period we are in. */
+  @Post(':id/cover')
+  @WorkspaceAuth(Permission.BUDGET_EDIT)
+  @SchemaResponse(BudgetItem)
+  async cover(
+    @SchemaParams(BudgetParams) { id }: BudgetParams,
+    @SchemaBody(CoverBudgetBody) body: CoverBudgetBody,
+    @WorkspaceId() workspaceId: string,
+  ) {
+    await this.coverService.cover(workspaceId, id, body);
+    return this.budgetsService.findOne(id, workspaceId);
+  }
+
+  @Delete(':id/cover/:moveId')
+  @WorkspaceAuth(Permission.BUDGET_EDIT)
+  @SchemaResponse(BudgetItem)
+  async undoCover(
+    @SchemaParams(BudgetMoveParams) { id, moveId }: BudgetMoveParams,
+    @WorkspaceId() workspaceId: string,
+  ) {
+    await this.coverService.undo(workspaceId, id, moveId);
     return this.budgetsService.findOne(id, workspaceId);
   }
 
@@ -141,6 +170,7 @@ export class BudgetsController {
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
   ) {
+    await this.coverService.release(workspaceId, id);
     await this.budgetsService.remove(id, workspaceId, user.id);
     return deletedResponse('Budget');
   }

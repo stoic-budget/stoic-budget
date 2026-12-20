@@ -52,6 +52,8 @@ export interface BudgetItem {
   /** The window the budget applies in; both null means it runs forever. */
   startsOn?: string | null;
   endsOn?: string | null;
+  /** Money covered from or to other budgets, per period; availableAmount already counts it. */
+  periodMoves?: Array<{ id: string; end: string; amount: number; peerId: string }>;
   /** Whether today falls inside that window. */
   isActive?: boolean;
   /** First and last day of the period the figures cover, cut to the window; null outside it. */

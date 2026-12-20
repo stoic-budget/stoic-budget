@@ -138,6 +138,24 @@ describe('BudgetVsActualReport', () => {
     ]);
   });
 
+ it('adds money covered from another budget in a month of the period, and only that month', async () => {
+    const { document } = await build(
+      [
+        budget({
+          periodMoves: [
+            { id: 'm1', end: '2026-02-28', amount: 60, peerId: 'other' },
+            // A month outside the report's period is not its plan.
+            { id: 'm2', end: '2026-06-30', amount: 500, peerId: 'other' },
+          ],
+        }),
+      ],
+      [row({ categoryKey: 'food', amount: 250 })],
+    );
+
+    // 300 over three months plus the 60 moved in; 250 spent; 110 left; 69% used.
+    expect(document.sections[0].rows[0]).toEqual(['', 'Food', 'Budget', 'Monthly', 360, 250, 110, 69]);
+  });
+
   it('measures a budget that starts inside the period only from its start, plan and spending alike', async () => {
     const { document } = await build(
       [budget({ startsOn: '2026-03-01' })],

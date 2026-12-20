@@ -181,6 +181,9 @@ export const DOCUMENTS_ERRORS = {
   REVIEW_DUPLICATE_NOT_FOUND: 'Suspected duplicate not found',
   // ── dashboard, budgets, goals ───────────────────────────────────────────
   BUDGET_ALREADY_EXISTS: 'Budget for this category with period "{{period}}" already exists',
+  BUDGET_COVER_MISMATCH:
+    'Only budgets of the same period and currency, with a period running now, can cover each other',
+  BUDGET_COVER_NO_ROOM: 'The other budget has only {{room}} left this period',
   BUDGET_WINDOW_INVALID: 'Budget "endsOn" must not be earlier than "startsOn"',
   GOAL_COVER_ONE_SOURCE: 'Send exactly one of preset or photoId',
   GOAL_ACCOUNT_UNAVAILABLE:
