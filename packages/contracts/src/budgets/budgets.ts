@@ -124,6 +124,8 @@ export const LeftToSpend = Schema.Struct({
   month: Schema.String,
   currency: Schema.String,
   budgeted: Schema.Boolean,
+  /** The last day the figures count (`YYYY-MM-DD`): the month's, or the pay period's. */
+  periodEnd: Schema.optionalKey(Schema.String),
   /** The three are null while a currency has no rate (see `unconverted`): never a smaller sum. */
   allowed: Schema.NullOr(Schema.Number),
   spent: Schema.NullOr(Schema.Number),

@@ -74,7 +74,7 @@ describe('LeftToSpendService', () => {
   const exchangeRates = { getRateOrNull: vi.fn(async () => null) };
   const now = new Date(2026, 10, 15);
 
-  const service = () => {
+  const service = (payPeriods?: unknown) => {
     const budgets = new BudgetsService(
       budgetRepository as never,
       transactionRepository as never,
@@ -92,6 +92,7 @@ describe('LeftToSpendService', () => {
       transactionRepository as never,
       budgets,
       workspaceCurrencyStub() as never,
+      payPeriods as never,
     );
   };
 
@@ -117,11 +118,21 @@ describe('LeftToSpendService', () => {
       month: '2026-11',
       currency: 'USD',
       budgeted: true,
+      periodEnd: '2026-11-30',
       allowed: 1700,
       spent: 350,
       left: 1350,
       unconverted: [],
     });
+  });
+
+  it("names the pay period's last day, as the month starting on the 25th ends the 24th", async () => {
+    budgetRepository.find.mockResolvedValue(everyPeriod());
+    const payPeriods = { contextFor: async () => ({ monthStart: { kind: 'day', day: 25 } }) };
+
+    const result = await service(payPeriods).forMonth('ws-1', '2026-11', now);
+
+    expect(result.periodEnd).toBe('2026-11-24');
   });
 
   it("leaves out a budget of an archived goal, as Budget vs Actual does", async () => {

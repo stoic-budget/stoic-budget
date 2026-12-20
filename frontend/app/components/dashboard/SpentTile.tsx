@@ -7,6 +7,7 @@ import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/Missin
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { localToday } from '@/app/lib/local-today';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { KpiCard, type KpiCardProps } from './ui';
 import { useLeftToSpend } from './use-left-to-spend';
 
@@ -52,6 +53,18 @@ export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React
   const used = unknown
     ? 0
     : percentUsed({ spent: left.spent as number, allowed: left.allowed as number });
+  // What the tile is left of, and until when: the last day it counts.
+  const budgetedLines =
+    left.allowed === null || !left.periodEnd
+      ? []
+      : [
+          { label: t.budgetedLabel.value, value: formatMoney(left.allowed, left.currency, locale) },
+          {
+            label: t.budgetedUntilLabel.value,
+            value: formatStoredDate(left.periodEnd),
+            plain: true,
+          },
+        ];
   const noRate = left.unconverted.length
     ? [{ label: t.leftToSpendNoRate.value, value: left.unconverted.join(', ') }]
     : [];
@@ -75,6 +88,7 @@ export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React
           label: t.spentInBudgetsLabel.value,
           value: left.spent === null ? '—' : formatMoney(left.spent, left.currency, locale),
         },
+        ...budgetedLines,
         ...noRate,
       ]}
     />
