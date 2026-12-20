@@ -26,7 +26,7 @@ import { applyRememberedHabits } from '../tags/habit-memory';
  * - a suspected duplicate, and a row a rule left out of budgets: it counts
  *   nowhere, and ticking would quietly undo the rule.
  */
-const FOLLOWS = `t.crypto_wallet_id IS NOT NULL AND t.budgets_set_by_hand = false`;
+const FOLLOWS = 't.crypto_wallet_id IS NOT NULL AND t.budgets_set_by_hand = false';
 const COUNTABLE = `${FOLLOWS} AND t.is_private = false AND t.transfer_pair_id IS NULL
   AND t.amount IS NOT NULL AND t.excluded_from_budgets = false AND t.is_duplicate = false`;
 
@@ -164,6 +164,51 @@ export async function confirmAddressJoin(
     throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
   }
   return starting;
+}
+
+/**
+ * A merge into a payee whose rule counts its transfers asks first when the
+ * payees folded in bring an address, or rows the rule would tick: refused (409,
+ * with how many past transfers would start counting) until `confirmed`, as
+ * naming the address is. Answers what the merge's audit event records of it.
+ */
+export async function confirmMergeJoin(
+  manager: EntityManager,
+  workspaceId: string,
+  targetId: string,
+  sourceIds: readonly string[],
+  { countTransfers }: { countTransfers?: true | null },
+): Promise<{ countTransfers?: true; transfers?: number }> {
+  const [payee] = await manager.query(
+    'SELECT counts_as_flow FROM payees WHERE workspace_id = $1 AND id = $2 FOR SHARE',
+    [workspaceId, targetId],
+  );
+  if (!payee?.counts_as_flow) {
+    return {};
+  }
+  // The payees folded in are locked as the merge will delete them anyway: an
+  // address named into one meanwhile waits, and is then counted below.
+  await manager.query(
+    'SELECT id FROM payees WHERE workspace_id = $1 AND id = ANY($2::uuid[]) FOR UPDATE',
+    [workspaceId, sourceIds],
+  );
+  const [row] = await manager.query(
+    `SELECT (SELECT COUNT(*)::int FROM transactions t
+              WHERE t.workspace_id = $1 AND t.payee_id = ANY($2::uuid[])
+                AND t.counts_as_flow = false AND ${COUNTABLE}) AS count,
+            EXISTS (SELECT 1 FROM payee_aliases
+                     WHERE workspace_id = $1 AND payee_id = ANY($2::uuid[])
+                       AND payee_key LIKE 'crypto:%') AS brings`,
+    [workspaceId, sourceIds],
+  );
+  const starting: number = row?.count ?? 0;
+  if (!row?.brings && starting === 0) {
+    return {};
+  }
+  if (countTransfers !== true) {
+    throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
+  }
+  return { countTransfers, transfers: starting };
 }
 
 /**

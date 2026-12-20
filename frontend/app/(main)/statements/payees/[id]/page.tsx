@@ -14,9 +14,9 @@ import { PayeeDrawer } from '@/app/components/payees/PayeeDrawer';
 import { PayeeFlowRuleSection } from '@/app/components/payees/PayeeFlowRule';
 import { takenBy } from '@/app/components/payees/TransactionPayeeSection';
 import type { PayeeMode } from '@/app/components/payees/types';
+import { useAskingMerge } from '@/app/components/payees/useAskToJoin';
 import {
   useApplyPayeeCategory,
-  useMergePayees,
   usePayee,
   usePayeeSummary,
   useUpdatePayee,
@@ -63,7 +63,7 @@ export default function PayeePage(): React.JSX.Element {
     enabled: Boolean(workspaceId),
   });
   const update = useUpdatePayee();
-  const merge = useMergePayees();
+  const merge = useAskingMerge(tPayees.failed.value);
   const applyCategory = useApplyPayeeCategory();
 
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -89,13 +89,10 @@ export default function PayeePage(): React.JSX.Element {
             applyLabel: tPayees.merge.value,
             dismissLabel: tPayees.cancel.value,
             onApply: () =>
-              void merge
-                .mutateAsync({ targetId: existing, sourceIds: [id] })
-                .then(() => {
-                  toast.success(tPayees.merged.value);
-                  router.replace(`/statements/payees/${existing}`);
-                })
-                .catch(fail),
+              merge.merge({ targetId: existing, sourceIds: [id] }, () => {
+                toast.success(tPayees.merged.value);
+                router.replace(`/statements/payees/${existing}`);
+              }),
           });
         } else {
           fail(error);
@@ -301,13 +298,10 @@ export default function PayeePage(): React.JSX.Element {
               if (!('payeeId' in choice)) {
                 return;
               }
-              void merge
-                .mutateAsync({ targetId: id, sourceIds: [choice.payeeId] })
-                .then(() => {
-                  toast.success(tPayees.merged.value);
-                  setMergeOpen(false);
-                })
-                .catch(fail);
+              merge.merge({ targetId: id, sourceIds: [choice.payeeId] }, () => {
+                toast.success(tPayees.merged.value);
+                setMergeOpen(false);
+              });
             }}
           />
         </>
