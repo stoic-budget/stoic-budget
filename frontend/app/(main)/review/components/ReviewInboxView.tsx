@@ -36,7 +36,6 @@ import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { minorUnitsOf } from '@/app/lib/currency';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import {
   getCategoryDisplayName,
@@ -66,6 +65,7 @@ import { ReviewDocumentGroup } from './ReviewDocumentGroup';
 import { ReviewRowsSkeleton } from './ReviewRowsSkeleton';
 import { ReviewRowThumb } from './ReviewRowThumb';
 import { EMPTY_ICONS } from './review-empty-icons';
+import { reviewRowAmount } from './review-row-amount';
 import { SwipeableRow } from './SwipeableRow';
 
 /** The checkbox slot of a Documents row and of its header. */
@@ -447,16 +447,7 @@ export function ReviewInboxView({ state }: Props) {
     // Only an empty currency is the workspace's; a code that is not a currency stays itself.
     const itemCurrency =
       ('currency' in item ? item.currency : null)?.trim().toUpperCase() || workspaceCurrency;
-    const amount =
-      'amount' in item && item.amount !== null
-        ? {
-            figure: new Intl.NumberFormat(locale, {
-              minimumFractionDigits: minorUnitsOf(itemCurrency),
-              maximumFractionDigits: minorUnitsOf(itemCurrency),
-            }).format(item.amount),
-            currency: itemCurrency,
-          }
-        : null;
+    const amount = 'amount' in item ? reviewRowAmount(item, itemCurrency, locale) : null;
     const document = documentOf(item);
     const href = document ? documentHref(document) : null;
 
@@ -498,7 +489,7 @@ export function ReviewInboxView({ state }: Props) {
           <div style={isMobile ? { flex: '0 0 auto' } : columnStyle('amount')}>
             <span
               className={`seneca-stmt-list-item__amount ${PRIVATE_CLASS}`}
-              style={{ color: 'var(--foreground)' }}
+              style={{ color: amount?.color ?? 'var(--foreground)' }}
             >
               {amount ? (
                 <>

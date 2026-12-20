@@ -126,10 +126,10 @@ describe('ReviewInboxView', () => {
   });
 
   it.each([
-    [12.3456, 'KWD', '12.346 KWD'],
-    [1500.5, 'JPY', '1,501 JPY'],
-    [12.5, 'EUR', '12.50 EUR'],
-    [7, 'usdt', '7.00 USDT'],
+    [12.3456, 'KWD', '\u221212.346 KWD'],
+    [1500.5, 'JPY', '\u22121,501 JPY'],
+    [12.5, 'EUR', '\u221212.50 EUR'],
+    [7, 'usdt', '\u22127.00 USDT'],
   ])('prints %s %s in the currency’s own digits, a code that is not a currency as itself', (amount, currency, shown) => {
     const only = [row({ amount, currency })];
     const { container } = renderWithQuery(
@@ -141,10 +141,21 @@ describe('ReviewInboxView', () => {
     expect(figure?.textContent).toBe(shown);
   });
 
+  it('shows money in with a plus, so a salary does not look like a purchase', () => {
+    const only = [row({ amount: 2200, currency: 'GBP', transactionType: 'income' })];
+    const { container } = renderWithQuery(
+      <ReviewInboxView
+        state={state({ items: only, page: { ...state().page, items: only } as never })}
+      />,
+    );
+    const figure = container.querySelector('[data-testid="review-row"] .seneca-stmt-list-item__amount');
+    expect(figure?.textContent).toBe('+2,200.00 GBP');
+  });
+
   it('sets the currency code apart from the figure', () => {
     const { container } = renderWithQuery(<ReviewInboxView state={state()} />);
     const amount = container.querySelector('[data-testid="review-row"] .seneca-stmt-list-item__amount');
-    expect(amount?.textContent).toBe('289.00 ILS');
+    expect(amount?.textContent).toBe('\u2212289.00 ILS');
     expect(amount?.querySelector('.seneca-stmt-list-item__currency')?.textContent?.trim()).toBe(
       'ILS',
     );
