@@ -38,8 +38,6 @@ import {
   useOnboardingWizard,
 } from './useOnboardingWizard';
 
-const DEFAULT_CURRENCY = 'USD';
-
 interface StepViewProps {
   stepKey: OnboardingStepKey;
   data: OnboardingData;
@@ -81,6 +79,7 @@ function StepView({
           locale={data.locale}
           workspaceName={data.workspaceName}
           workspaceCurrency={data.workspaceCurrency}
+          currencyGuessed={data.currencyGuess === 'timeZone'}
           profile={data.profile}
           onWorkspaceNameChange={workspaceName => updateData({ workspaceName })}
           onWorkspaceCurrencyChange={workspaceCurrency => updateData({ workspaceCurrency })}
@@ -130,7 +129,7 @@ export default function OnboardingPage() {
     dateFormat: 'auto',
     firstDayOfWeek: null,
     workspaceName: '',
-    workspaceCurrency: DEFAULT_CURRENCY,
+    workspaceCurrency: 'USD',
     workspaceBackgroundImage: null,
     profile: null,
     taxCountry: null,

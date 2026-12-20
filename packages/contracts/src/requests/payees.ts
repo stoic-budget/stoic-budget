@@ -22,6 +22,10 @@ export const SetPayeeWebsiteBody = Schema.Struct({
 });
 export type SetPayeeWebsiteBody = Wire<typeof SetPayeeWebsiteBody>;
 
+/** `PUT /payees/:id/counts-as-flow`: count every transfer to this crypto address, or stop. */
+export const SetPayeeFlowRuleBody = Schema.Struct({ countsAsFlow: Schema.Boolean });
+export type SetPayeeFlowRuleBody = Wire<typeof SetPayeeFlowRuleBody>;
+
 export const MergePayeesBody = Schema.Struct({
   sourceIds: Schema.Array(Schema.String.check(Schema.isUUID())).check(
     Schema.isMinLength(1),

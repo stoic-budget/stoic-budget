@@ -1,5 +1,6 @@
 'use client';
 
+import { PayeeFlowRuleSwitch } from '@/app/components/payees/PayeeFlowRule';
 import { useIntlayer } from '@/app/i18n';
 import { useSetCountsAsFlow, useSettlesBill } from './hooks/useCountsAsFlow';
 import type { Transaction } from './types';
@@ -9,7 +10,8 @@ import type { Transaction } from './types';
  * spending (a payment made in crypto). A swap or a move between own accounts
  * cannot be counted, nor a row with no price for its day; a row that pays a bill
  * counts already, unless it is left out of budgets: then the tick brings it back.
- * The reason stands under the tick.
+ * The reason stands under the tick, and under it, for a named address, the
+ * switch that counts every transfer to it.
  */
 export function CryptoFlowToggle({ transaction }: { transaction: Transaction }) {
   const t = useIntlayer('cryptoFlow');
@@ -40,6 +42,7 @@ export function CryptoFlowToggle({ transaction }: { transaction: Transaction }) 
         {t.toggle}
       </label>
       <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{reason}</span>
+      {transaction.payee && <PayeeFlowRuleSwitch payeeId={transaction.payee.id} />}
     </div>
   );
 }

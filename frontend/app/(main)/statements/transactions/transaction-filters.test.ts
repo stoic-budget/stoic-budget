@@ -12,6 +12,8 @@ import {
 
 const categoryOne = '7d0f3a52-1c4e-4b8a-9f00-2a6c1b9d4e11';
 const categoryTwo = '0b6e2f1c-8d3a-4c5e-9a7b-1f2e3d4c5b6a';
+const accountOne = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const memberOne = '2f3e4d5c-6b7a-4988-a7b6-c5d4e3f2a1b0';
 const tagOne = '4c1d9e2a-3b5f-4a6c-8d7e-9f0a1b2c3d4e';
 
 const full: TransactionFilters = {
@@ -24,6 +26,8 @@ const full: TransactionFilters = {
   untagged: true,
   noPayee: true,
   paymentType: 'card',
+  walletId: accountOne,
+  owner: 'shared',
 };
 
 describe('transaction filters in the URL', () => {
@@ -90,7 +94,24 @@ describe('filtersToQuery', () => {
       untagged: true,
       noPayee: true,
       paymentType: 'card',
+      walletId: accountOne,
+      owner: 'shared',
     });
     expect(Object.values(filtersToQuery(EMPTY_FILTERS)).filter(v => v !== undefined)).toEqual([]);
+  });
+});
+
+describe('account and owner filters', () => {
+  it('reads a member id or shared, and drops anything else', () => {
+    expect(filtersFromParams(new URLSearchParams(`owner=${memberOne}`)).owner).toBe(memberOne);
+    expect(filtersFromParams(new URLSearchParams('owner=shared')).owner).toBe('shared');
+    expect(filtersFromParams(new URLSearchParams('owner=everyone')).owner).toBeUndefined();
+    expect(filtersFromParams(new URLSearchParams('walletId=not-an-id')).walletId).toBeUndefined();
+  });
+
+  it('sends both to the list API and counts as a filter', () => {
+    const filters = { ...EMPTY_FILTERS, walletId: accountOne, owner: memberOne };
+    expect(filtersToQuery(filters)).toMatchObject({ walletId: accountOne, owner: memberOne });
+    expect(hasFilters(filters)).toBe(true);
   });
 });

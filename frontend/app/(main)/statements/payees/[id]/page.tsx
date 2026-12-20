@@ -11,6 +11,7 @@ import { CategoryPickerField } from '@/app/components/categories/CategoryPickerF
 import { merchantTones } from '@/app/components/charts/chart-theme';
 import { offerAction } from '@/app/components/payees/offer-action-toast';
 import { PayeeDrawer } from '@/app/components/payees/PayeeDrawer';
+import { PayeeFlowRuleSection } from '@/app/components/payees/PayeeFlowRule';
 import { takenBy } from '@/app/components/payees/TransactionPayeeSection';
 import type { PayeeMode } from '@/app/components/payees/types';
 import {
@@ -263,6 +264,8 @@ export default function PayeePage(): React.JSX.Element {
                   {tPayees.hint}
                 </span>
               </section>
+
+              <PayeeFlowRuleSection payeeId={id} />
 
               {info && <PayeeAliasesSection payeeId={id} aliases={info.aliases} />}
 
