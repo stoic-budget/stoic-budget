@@ -5,6 +5,7 @@ import CreateExpenseDrawer from './CreateExpenseDrawer';
 
 const income = vi.hoisted(() => vi.fn());
 
+vi.mock('./RecentEntryChips', () => ({ RecentEntryChips: () => null }));
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
 vi.mock('./ScanImportLinks', () => ({ ScanImportLinks: () => null }));
 vi.mock('@mui/x-date-pickers/DatePicker', () => ({
