@@ -8,7 +8,7 @@ import { toDateOnly } from '../../wallets/wallet-ledger';
 import { TransactionsService } from '../transactions.service';
 
 /** The rate to six significant digits: a tiny one is not rounded to a flat 0. */
-const roundRate = (rate: number): number => Number(rate.toPrecision(6));
+const roundRate = (rate: number): number => Number(rate.toPrecision(6)); // not money: a rate
 
 /**
  * A foreign-currency row in the workspace's currency, converted by the same day converter every
