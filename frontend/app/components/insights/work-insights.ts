@@ -30,3 +30,16 @@ export function workCount(item: WorkInsight): number {
   const count = item.data?.count ?? item.messageParams?.count;
   return typeof count === 'number' ? count : 0;
 }
+
+/** What the rows waiting in Review would add per currency, as the server named it. */
+export interface LeftOut {
+  currency: string;
+  income: number;
+  spending: number;
+}
+
+/** `leftOut` of the unconfirmed-rows insight; none for an older one that did not carry it. */
+export function leftOutOf(item: WorkInsight): LeftOut[] {
+  const raw = item.data?.leftOut;
+  return Array.isArray(raw) ? (raw as LeftOut[]) : [];
+}
