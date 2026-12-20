@@ -27,3 +27,28 @@ export const TransactionsOverview = Schema.Struct({
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
 });
 export type TransactionsOverview = Wire<typeof TransactionsOverview>;
+
+/**
+ * `GET /transactions/totals`: how many rows a filter (or a selection) holds and what
+ * they add up to, one total per currency. Counted as every income and spending
+ * figure is; the rows left out are named, not hidden.
+ */
+export const TransactionTotals = Schema.Struct({
+  /** Every row the filter holds that the viewer may see, counted or not. */
+  rows: Schema.Number,
+  /** Moves between own accounts: in neither total. */
+  transfers: Schema.Number,
+  /** Rows still waiting in Review. */
+  unconfirmed: Schema.Number,
+  /** Rows left out of budgets and totals on purpose. */
+  excluded: Schema.Number,
+  currencies: Schema.Array(
+    Schema.Struct({
+      currency: Schema.String,
+      /** Money out, a refund taking its share off. */
+      spending: Schema.Number,
+      income: Schema.Number,
+    }),
+  ),
+});
+export type TransactionTotals = Wire<typeof TransactionTotals>;

@@ -27,6 +27,7 @@ import { TransactionFingerprintService } from './services/transaction-fingerprin
 import { TransactionHistoryService } from './services/transaction-history.service';
 import { TransactionTagHistoryService } from './services/transaction-tag-history.service';
 import { TransactionTagsService } from './services/transaction-tags.service';
+import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
@@ -83,6 +84,7 @@ import { TransactionsService } from './transactions.service';
     TransferPairingService,
     TransferToAccountService,
     TransactionsOverviewService,
+    TransactionTotalsService,
     TransactionHistoryService,
     TransactionBulkAnnotateService,
     TransactionTagHistoryService,

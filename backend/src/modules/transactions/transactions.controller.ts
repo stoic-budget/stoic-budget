@@ -29,6 +29,8 @@ import {
   TransactionParams,
   TransactionsOverview,
   TransactionsOverviewQuery,
+  TransactionTotals,
+  TransactionTotalsQuery,
   UpdateTransactionBody,
 } from '../../contracts';
 import {
@@ -40,6 +42,7 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
+import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { listFiltersFromQuery } from './transaction-list-filters';
 import { TransactionsService } from './transactions.service';
@@ -50,6 +53,7 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly deduplicationService: CrossStatementDeduplicationService,
     private readonly overviewService: TransactionsOverviewService,
+    private readonly totalsService: TransactionTotalsService,
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
   ) {}
@@ -76,6 +80,23 @@ export class TransactionsController {
 
     // Include 'items' field for backward compatibility
     return { ...result, data, items: data };
+  }
+
+  /** Rows and totals of a filter (or of ticked rows), counted as the rest of the app counts. */
+  @Get('totals')
+  @WorkspaceAuth(Permission.TRANSACTION_VIEW)
+  @SchemaResponse(TransactionTotals)
+  async totals(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+    @SchemaQuery(TransactionTotalsQuery) query: TransactionTotalsQuery,
+  ) {
+    return this.totalsService.totals(
+      workspaceId,
+      listFiltersFromQuery(query, selfMemberId),
+      selfMemberId,
+      query.ids,
+    );
   }
 
   @Get('overview')
