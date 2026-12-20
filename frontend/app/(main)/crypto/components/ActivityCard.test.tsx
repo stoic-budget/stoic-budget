@@ -32,8 +32,8 @@ const namingLabels = {
   hint: 'Only this exact address gets the name.',
   failed: 'Could not save the name',
   startsCounting: 'This address will start counting. Past transfers that change: {count}. Count them?',
+  startsCountingNone: 'This address will start counting.',
   joinAndCount: 'Join and count',
-  joinWithoutCounting: 'Join without counting',
   save: 'Save',
   cancel: 'Cancel',
 };

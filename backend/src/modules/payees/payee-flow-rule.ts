@@ -108,49 +108,32 @@ export async function followPayeeFlags(
 }
 
 /**
- * Of rows that just joined a payee, the ones its rule would tick and are not
- * ticked yet: what naming an address with the name of a payee that counts asks
- * about before it joins. The payee is read `FOR SHARE`, as `followPayeeFlags`
- * reads it, so the answer holds until the naming commits.
+ * When rows join a payee whose rule counts its transfers: how many of them it
+ * would tick now (perhaps none); `null` when the payee has no rule. Naming an
+ * address into such a payee asks first, whatever the number, since the
+ * address's later transfers will count too. The payee is read `FOR SHARE`, as
+ * `followPayeeFlags` reads it, so the answer holds until the naming commits.
  */
-export async function rowsTheRuleWouldTick(
+export async function ruleOnJoin(
   manager: EntityManager,
   workspaceId: string,
   payeeId: string,
   ids: readonly string[],
-): Promise<string[]> {
-  if (ids.length === 0) {
-    return [];
+): Promise<number | null> {
+  const [payee] = await manager.query(
+    'SELECT counts_as_flow FROM payees WHERE workspace_id = $1 AND id = $2 FOR SHARE',
+    [workspaceId, payeeId],
+  );
+  if (!payee?.counts_as_flow) {
+    return null;
   }
-  const rows: Array<{ id: string }> = await manager.query(
-    `SELECT t.id FROM transactions t
-       JOIN payees p ON p.id = t.payee_id AND p.workspace_id = $1 AND p.counts_as_flow
+  const [row] = await manager.query(
+    `SELECT COUNT(*)::int AS count FROM transactions t
       WHERE t.workspace_id = $1 AND t.payee_id = $2 AND t.id = ANY($3::uuid[])
-        AND t.counts_as_flow = false AND ${COUNTABLE}
-        FOR SHARE OF p`,
+        AND t.counts_as_flow = false AND ${COUNTABLE}`,
     [workspaceId, payeeId, ids],
   );
-  return rows.map(row => row.id);
-}
-
-/**
- * Leaves unticked rows unticked as the person's own choice ("join without
- * counting"), so the payee's rule, now or after it is turned off and on, never
- * ticks them; ticking one in its drawer still does.
- */
-export async function keepRowsUnticked(
-  manager: EntityManager,
-  workspaceId: string,
-  ids: readonly string[],
-): Promise<void> {
-  if (ids.length === 0) {
-    return;
-  }
-  await manager.query(
-    `UPDATE transactions SET budgets_set_by_hand = true
-      WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND counts_as_flow = false`,
-    [workspaceId, ids],
-  );
+  return row?.count ?? 0;
 }
 
 /** Files rows a person moved to a payee: a habit that remembers it marks them, its rule ticks them. */

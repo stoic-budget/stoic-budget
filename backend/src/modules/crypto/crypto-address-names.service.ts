@@ -14,7 +14,7 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ClassificationService } from '../classification/services/classification.service';
-import { keepRowsUnticked, rowsTheRuleWouldTick } from '../payees/payee-flow-rule';
+import { ruleOnJoin } from '../payees/payee-flow-rule';
 import { findPayeeId } from '../payees/payee-resolution';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { fileTransfersByPayee } from './crypto-transfer-filing';
@@ -33,9 +33,10 @@ export type CryptoAddressNamed = { payeeId: string; name: string };
  * someone picked by hand or by a rule, and is filed by the payee's category.
  *
  * A name that is a payee whose rule counts its transfers ("Count all transfers
- * with this address") does not carry the rule onto the address unasked: when
- * its transfers would start counting, the naming is refused with their number
- * until `countTransfers` says to count them, or to join and leave them unticked.
+ * with this address") does not carry the rule onto the address unasked: the
+ * naming is refused, with how many past transfers would start counting (none,
+ * perhaps: later ones will), until `countTransfers` confirms it. An address
+ * inside such a payee cannot stay out of its rule, so there is no other answer.
  */
 @Injectable()
 export class CryptoAddressNamesService {
@@ -52,7 +53,7 @@ export class CryptoAddressNamesService {
     viewerMemberId: string | null,
     transactionId: string,
     rawName: string,
-    countTransfers?: boolean | null,
+    countTransfers?: true | null,
   ): Promise<CryptoAddressNamed> {
     const name = rawName.trim();
     if (!name) {
@@ -100,20 +101,14 @@ export class CryptoAddressNamesService {
         [workspaceId, payeeKey, payeeId],
       );
       const ids = updatedIds(moved);
-      const wouldTick =
-        before === payeeId ? [] : await rowsTheRuleWouldTick(manager, workspaceId, payeeId, ids);
-      if (wouldTick.length > 0 && countTransfers == null) {
-        throw new ConflictException(
-          appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: wouldTick.length }),
-        );
-      }
-      if (wouldTick.length > 0 && countTransfers === false) {
-        await keepRowsUnticked(manager, workspaceId, ids);
+      const starting = before === payeeId ? null : await ruleOnJoin(manager, workspaceId, payeeId, ids);
+      if (starting !== null && countTransfers !== true) {
+        throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
       }
       const [{ name: saved }] = await manager.query('SELECT name FROM payees WHERE id = $1', [
         payeeId,
       ]);
-      const choice = wouldTick.length > 0 ? { countTransfers, transfers: wouldTick.length } : {};
+      const choice = starting === null ? {} : { countTransfers: true, transfers: starting };
       return { payeeId, name: saved as string, before, ids, choice };
     });
     // After the commit: the tax assessment reads on a connection of its own.

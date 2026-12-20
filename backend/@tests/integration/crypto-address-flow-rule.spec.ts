@@ -327,18 +327,18 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
     expect((await txRepo.findOneByOrFail({ id: real.id })).countsAsFlow).toBe(false);
   });
 
-  it('asks before a second address joins a payee that counts, and can join it unticked', async () => {
+  it('asks every time an address joins a payee that counts, also with no past transfer to tick', async () => {
     const { workspaceId, wallet } = await walletWith();
-    await sync(wallet, [transfer(REAL), transfer(OTHER), transfer(OTHER)]);
+    await sync(wallet, [transfer(REAL), transfer(OTHER), transfer(OTHER), transfer(LOOK_ALIKE)]);
     const [real] = await rowsTo(workspaceId, REAL);
     const others = await rowsTo(workspaceId, OTHER);
+    const [lookAlike] = await rowsTo(workspaceId, LOOK_ALIKE);
     const shop = await names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop');
     await rule.set(workspaceId, 'user-1', shop.payeeId, true);
+    const refusal = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
 
-    // Unasked, the naming is refused with the number that would start counting, and changes nothing.
-    const refused = await names
-      .name(workspaceId, 'user-1', null, others[0].id, 'coffee shop')
-      .catch((error: unknown) => error);
+    // Unconfirmed, the naming is refused with how many past transfers would count, and changes nothing.
+    const refused = await refusal(names.name(workspaceId, 'user-1', null, others[0].id, 'coffee shop'));
     expect(refused).toBeInstanceOf(ConflictException);
     expect((refused as ConflictException).getResponse()).toMatchObject({
       code: 'CRYPTO_ADDRESS_STARTS_COUNTING',
@@ -349,26 +349,24 @@ describe('count every transfer to a crypto address (real Postgres)', () => {
       others.map(() => [null, false]),
     );
 
-    // "Join without counting": the address joins, its rows stay unticked as a choice of the person's.
-    const joined = await names.name(workspaceId, 'user-1', null, others[0].id, 'coffee shop', false);
+    // Confirmed, the address joins and its transfers count.
+    const joined = await names.name(workspaceId, 'user-1', null, others[0].id, 'coffee shop', true);
     expect(joined.payeeId).toBe(shop.payeeId);
-    const kept = await txRepo.find({ where: others.map(row => ({ id: row.id })) });
-    expect(kept.map(row => [row.payeeId, row.countsAsFlow, row.budgetsSetByHand])).toEqual(
-      others.map(() => [shop.payeeId, false, true]),
+    expect(await flags(others.map(row => row.id))).toEqual(
+      Object.fromEntries(others.map(row => [row.id, true])),
     );
 
-    // Turning the rule off and on again does not tick them either; the first address stays counted.
-    await rule.set(workspaceId, 'user-1', shop.payeeId, false);
-    await rule.set(workspaceId, 'user-1', shop.payeeId, true);
-    expect(await flags([real.id, ...others.map(row => row.id)])).toEqual({
-      [real.id]: true,
-      ...Object.fromEntries(others.map(row => [row.id, false])),
-    });
+    // A look-alike with nothing to tick now (no price) is asked about all the same: later transfers would count.
+    await txRepo.update({ id: lookAlike.id }, { amount: null as never });
+    const asked = await refusal(names.name(workspaceId, 'user-1', null, lookAlike.id, 'Coffee Shop'));
+    expect((asked as ConflictException).getResponse()).toMatchObject({ params: { count: 0 } });
+    expect((await txRepo.findOneByOrFail({ id: lookAlike.id })).payeeId).toBeNull();
 
-    // Renaming the payee's own address asks nothing.
+    // Renaming the payee's own address, or naming into a payee without the rule, asks nothing.
     await expect(names.name(workspaceId, 'user-1', null, real.id, 'Coffee Shop')).resolves.toMatchObject({
       payeeId: shop.payeeId,
     });
+    await expect(names.name(workspaceId, 'user-1', null, lookAlike.id, 'Unknown sender')).resolves.toBeTruthy();
   });
 
   it('unticks a row made private after the rule ticked it, when the rule goes off', async () => {

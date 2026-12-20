@@ -54,8 +54,8 @@ export function useCryptoTransactionDetails(transactionId: string | null) {
 }
 
 /**
- * How many transfers would start counting, when naming refused to join a payee
- * whose rule counts its transfers before the person says whether to count them.
+ * How many past transfers would start counting (perhaps 0), when naming
+ * refused to join a payee whose rule counts its transfers unconfirmed.
  */
 export function startsCountingOf(error: unknown): number | null {
   if (!isAxiosError(error)) {
@@ -81,8 +81,8 @@ export function useNameCryptoAddress() {
     }: {
       transactionId: string;
       name: string;
-      /** The answer to "This address will start counting", once it was asked. */
-      countTransfers?: boolean;
+      /** "Join and count", once "This address will start counting" was asked. */
+      countTransfers?: true;
     }) => {
       const url = `/crypto/transactions/${transactionId}/address-name`;
       const response = await apiClient.put(url, {

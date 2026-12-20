@@ -15,10 +15,11 @@ export type NameAddressLabels = {
   field: string;
   hint: string;
   failed: string;
-  /** "This address will start counting …: {count} transfers. Count them?" */
+  /** "This address will start counting … Past transfers that change: {count}. Count them?" */
   startsCounting: string;
+  /** The same with no past transfer to change: only later ones will count. */
+  startsCountingNone: string;
   joinAndCount: string;
-  joinWithoutCounting: string;
   save: string;
   cancel: string;
 };
@@ -27,8 +28,9 @@ const LABEL_ON_TOP = { inputLabel: { shrink: true } } as const;
 
 /**
  * Gives the counterparty address of one transfer a name, or a new one. A name
- * that is a payee whose rule counts its transfers asks first how many of the
- * address's transfers would start counting, and whether to count them.
+ * that is a payee whose rule counts its transfers asks first, with how many
+ * past transfers would start counting: the address joins and counts, or Cancel
+ * leaves it unnamed. It cannot join and stay out of the rule.
  */
 export function NameAddressDialog({
   transaction,
@@ -40,12 +42,12 @@ export function NameAddressDialog({
   labels: NameAddressLabels;
 }): React.JSX.Element {
   const [name, setName] = useState(transaction.addressName ?? '');
-  /** How many transfers would start counting, once the backend asked. */
+  /** How many past transfers would start counting (perhaps 0), once the backend asked. */
   const [asking, setAsking] = useState<number | null>(null);
   const naming = useNameCryptoAddress();
   const trimmed = name.trim();
 
-  const submit = async (countTransfers?: boolean) => {
+  const submit = async (countTransfers?: true) => {
     if (!trimmed) return;
     try {
       await naming.mutateAsync({ transactionId: transaction.id, name: trimmed, countTransfers });
@@ -72,11 +74,6 @@ export function NameAddressDialog({
           cancelText={labels.cancel}
           onConfirm={() => void submit(asking === null ? undefined : true)}
           confirmText={asking === null ? labels.save : labels.joinAndCount}
-          secondary={
-            asking === null
-              ? undefined
-              : { text: labels.joinWithoutCounting, onClick: () => void submit(false) }
-          }
           isConfirmLoading={naming.isPending}
           isConfirmDisabled={!trimmed || naming.isPending}
         />
@@ -108,7 +105,9 @@ export function NameAddressDialog({
       </Typography>
       {asking !== null && (
         <Typography role="status" variant="body2" sx={{ fontSize: 14, mt: 2 }}>
-          {labels.startsCounting.replace('{count}', String(asking))}
+          {asking === 0
+            ? labels.startsCountingNone
+            : labels.startsCounting.replace('{count}', String(asking))}
         </Typography>
       )}
     </ModalShell>

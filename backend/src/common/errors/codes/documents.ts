@@ -17,7 +17,7 @@ export const DOCUMENTS_ERRORS = {
   PAYEE_FLOW_RULE_NOT_ADDRESS:
     'Only a crypto address can count every transfer with it as income or spending',
   CRYPTO_ADDRESS_STARTS_COUNTING:
-    'This address will start counting: {{count}} transfers. Choose whether to count them',
+    'This address will start counting as income or spending. Past transfers that change: {{count}}',
   // ── storage ─────────────────────────────────────────────────────────────
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
