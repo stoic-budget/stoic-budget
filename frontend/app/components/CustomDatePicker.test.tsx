@@ -63,4 +63,32 @@ describe('CustomDatePicker', () => {
 
     expect(onChange).toHaveBeenCalledWith('');
   });
+
+  const renderPicker = (disabled: boolean) => {
+    const onChange = vi.fn();
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <CustomDatePicker label="Due" value="2026-12-01" onChange={onChange} disabled={disabled} />
+      </LocalizationProvider>,
+    );
+    return onChange;
+  };
+
+  /** The day section of the field: the spin button the keyboard changes. */
+  const firstSection = () => screen.getAllByRole('spinbutton')[0];
+
+  it('changes the date from the keyboard when enabled', () => {
+    const onChange = renderPicker(false);
+    fireEvent.click(firstSection());
+    fireEvent.keyDown(firstSection(), { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('can be neither opened nor changed when disabled', () => {
+    const onChange = renderPicker(true);
+    expect(screen.getByRole('button', { name: /choose date/i })).toBeDisabled();
+    fireEvent.click(firstSection());
+    fireEvent.keyDown(firstSection(), { key: 'ArrowUp' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

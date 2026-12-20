@@ -23,6 +23,7 @@ export function InvoiceRecurrenceField({
   onStopped: (invoice: Invoice) => void;
 }): React.ReactElement {
   const t = useIntlayer('invoicesPage');
+  const wizard = useIntlayer('invoiceWizard');
   const { stop, stopping } = useStopRecurring(onStopped);
   const repeats = Boolean(invoice?.isRecurring) && invoice?.status !== 'void';
 
@@ -39,7 +40,8 @@ export function InvoiceRecurrenceField({
         disabled
         onChange={() => undefined}
         options={[
-          { value: 'none', label: t.actions.cancel.value },
+          // Not repeating, worded as the wizard asks it: "Cancel" read as an action (#1396).
+          { value: 'none', label: wizard.extras.recurrenceNone.value },
           { value: 'weekly', label: t.detail.recurrenceInterval.weekly.value },
           { value: 'monthly', label: t.detail.recurrenceInterval.monthly.value },
           { value: 'quarterly', label: t.detail.recurrenceInterval.quarterly.value },

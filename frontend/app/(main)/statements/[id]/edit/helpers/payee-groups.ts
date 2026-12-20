@@ -9,6 +9,19 @@ export function needsCategory(tx: Transaction): boolean {
 }
 
 /**
+ * A row the statement cannot be submitted without: no real category (the fallback
+ * "Uncategorized" is what the import put there). A row that shows a category's
+ * name has one, switched off or not. A transfer, a duplicate or a pending row needs
+ * none, the way the statements list, Review and the dashboard count.
+ */
+export function waitsForCategory(tx: Transaction): boolean {
+  if (tx.transferPairId || tx.isDuplicate || tx.isPending) {
+    return false;
+  }
+  return needsCategory(tx);
+}
+
+/**
  * The payee a row belongs to, or null. A row has none when the bank printed
  * only the kind of operation ("POS Purchase", "Direct Debit"): those rows are
  * different shops, never one group, and a pick on one does not spread.
@@ -20,7 +33,7 @@ export function payeeKeyOfRow(tx: Transaction): string | null {
 /** Rows with no payee to group them by, still waiting for a decision. */
 export function unnamedRows(transactions: Transaction[]): Transaction[] {
   return transactions.filter(
-    row => payeeKeyOfRow(row) === null && (needsCategory(row) || isSuggestion(row)),
+    row => payeeKeyOfRow(row) === null && (waitsForCategory(row) || isSuggestion(row)),
   );
 }
 
@@ -35,7 +48,9 @@ export function sameUnfiledPayeeRows(transactions: Transaction[], tx: Transactio
   }
   return transactions.filter(
     row =>
-      row.id !== tx.id && payeeKeyOfRow(row) === key && (needsCategory(row) || isSuggestion(row)),
+      row.id !== tx.id &&
+      payeeKeyOfRow(row) === key &&
+      (waitsForCategory(row) || isSuggestion(row)),
   );
 }
 
@@ -108,7 +123,8 @@ export function groupByPayee(transactions: Transaction[]): PayeeGroup[] {
       category: null,
     };
     group.rows.push(tx);
-    group.unfiled += needsCategory(tx) ? 1 : 0;
+    // A transfer or a duplicate needs no category: it is never one still to file.
+    group.unfiled += waitsForCategory(tx) ? 1 : 0;
     group.suggested += !needsCategory(tx) && isSuggestion(tx) ? 1 : 0;
     groups.set(key, group);
   }

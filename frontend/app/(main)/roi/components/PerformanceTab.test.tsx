@@ -84,6 +84,119 @@ describe('PerformanceTab', () => {
     expect(
       kpis.getByText('Money-weighted (Modified Dietz) · +10.1% a year (XIRR)'),
     ).toBeInTheDocument();
+    expect(kpis.queryByText(/Also held/)).toBeNull();
+  });
+
+  // Every headline figure covers the accounts in the return; the others are listed with their value (#1377).
+  it('lists an account held but left out of the return with its value, under figures that add up', () => {
+    const broker = returns().sources[0];
+    hook.data = returns({
+      summary: { ...returns().summary, endValue: 1_100, netInvested: 1_000, gain: 100, income: 0 },
+      sources: [
+        { ...broker, endValue: 1_100 },
+        { ...broker, id: 'gift', name: 'Gift', endValue: 300, includedInReturn: false, returnPercent: null, flags: ['no_contributions'] },
+      ],
+      flags: [{ code: 'no_contributions', sourceId: 'gift' }],
+    });
+
+    render(<PerformanceTab range="all" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    expect(kpis.getByText('€1,100.00')).toBeInTheDocument();
+    expect(kpis.getByText('€1,000.00')).toBeInTheDocument();
+    expect(kpis.getByText('€100.00')).toBeInTheDocument();
+    const caption = kpis.getByText('Also held, not in the return: Gift €300.00');
+    // Clamped to two lines on a phone; the whole list stays in the tooltip.
+    expect(caption).toHaveAttribute('title', 'Also held, not in the return: Gift €300.00');
+    expect(screen.getByTestId('returns-area')).toBeInTheDocument();
+  });
+
+  it('shows dashes, no curve and why when no account can be measured over the period', () => {
+    const broker = returns().sources[0];
+    hook.data = returns({
+      range: '30d',
+      days: 30,
+      summary: {
+        ...returns().summary,
+        startValue: null,
+        endValue: null,
+        contributions: null,
+        withdrawals: null,
+        income: null,
+        gain: null,
+        netInvested: null,
+        returnPercent: null,
+        annualizedPercent: null,
+        annualizedMethod: null,
+      },
+      series: [],
+      sources: [
+        { ...broker, id: 'acme', name: 'ACME Broker', startValue: null, endValue: 300, gain: null, includedInReturn: false, returnPercent: null, flags: ['opening_value_unknown'] },
+      ],
+      flags: [{ code: 'opening_value_unknown', sourceId: 'acme' }],
+    });
+
+    render(<PerformanceTab range="30d" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    expect(kpis.getAllByText('—')).toHaveLength(4);
+    expect(kpis.queryByText('€0.00')).toBeNull();
+    expect(kpis.getByText('No account can be measured over this period')).toBeInTheDocument();
+    expect(kpis.getByText('Also held, not in the return: ACME Broker €300.00')).toBeInTheDocument();
+    expect(screen.queryByTestId('returns-area')).toBeNull();
+    expect(within(screen.getByTestId('returns-chart')).getByText('No account can be measured over this period')).toBeInTheDocument();
+  });
+
+  const NO_FIGURES = {
+    ...returns().summary,
+    startValue: null,
+    endValue: null,
+    contributions: null,
+    withdrawals: null,
+    income: null,
+    gain: null,
+    netInvested: null,
+    returnPercent: null,
+    annualizedPercent: null,
+    annualizedMethod: null,
+  };
+
+  // The account is counted, but a rate is missing: the reason is the rate, said in words (#1377).
+  it('names the missing rate, not an empty chart, when a rate keeps the headline blank', () => {
+    hook.data = returns({
+      range: 'all',
+      summary: NO_FIGURES,
+      series: [],
+      sources: [{ ...returns().sources[0], endValue: 1_200 }],
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+    });
+
+    render(<PerformanceTab range="all" onRangeChange={vi.fn()} />);
+
+    const reason = 'No exchange rate for XTS: totals that need it are not shown.';
+    expect(screen.queryByTestId('returns-area')).toBeNull();
+    expect(within(screen.getByTestId('returns-chart')).getByText(reason)).toBeInTheDocument();
+    expect(within(screen.getByTestId('returns-kpis')).getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText('No account can be measured over this period')).toBeNull();
+  });
+
+  it('says which rate a left-out account lacks instead of a bare dash', () => {
+    const broker = returns().sources[0];
+    hook.data = returns({
+      summary: NO_FIGURES,
+      series: [],
+      sources: [
+        { ...broker, id: 'japan', name: 'ACME Japan', endValue: null, gain: null, includedInReturn: false, returnPercent: null, flags: ['missing_fx'] },
+      ],
+      flags: [{ code: 'missing_fx', sourceId: 'japan', detail: 'JPY' }],
+    });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    expect(kpis.getByText('Also held, not in the return: ACME Japan — no rate for JPY')).toBeInTheDocument();
+    expect(kpis.getByText('No exchange rate for JPY: totals that need it are not shown.')).toBeInTheDocument();
+    expect(kpis.queryByText('No account can be measured over this period')).toBeNull();
   });
 
   it('states no annual rate for a window shorter than a year', () => {
@@ -133,6 +246,8 @@ describe('PerformanceTab', () => {
     const alerts = within(screen.getByTestId('returns-flags')).getAllByRole('alert');
     expect(alerts[0]).toHaveTextContent(/^Pension is not in the return/);
     expect(alerts[1]).toHaveTextContent(/^Crypto is shown over its whole history/);
+    expect(screen.getByText('Also held, not in the return: Pension €12,500.00')).toBeInTheDocument();
+    // Crypto keeps its own line, apart from the accounts left out.
     expect(screen.getByText('Crypto not included')).toBeInTheDocument();
     const table = within(screen.getByTestId('returns-sources'));
     expect(table.getByText('Crypto')).toBeInTheDocument();
@@ -208,6 +323,26 @@ describe('PerformanceTab', () => {
       '/holdings',
     );
     expect(screen.getByTestId('returns-sources')).toHaveTextContent('Crypto');
+  });
+
+  it('shows the empty state, not dashes, when the answer has no figures and only crypto is listed', () => {
+    const base = nothingCounted({ kind: 'crypto', id: 'crypto', scope: 'all_time' });
+    hook.data = {
+      ...base,
+      summary: {
+        ...base.summary,
+        startValue: null,
+        endValue: null,
+        income: null,
+        gain: null,
+        netInvested: null,
+      },
+    };
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByTestId('returns-kpis')).toBeNull();
+    expect(screen.getByText(/No return to show yet/)).toBeInTheDocument();
   });
 
   it('keeps the period switcher when an account is left out: another window may count it', () => {

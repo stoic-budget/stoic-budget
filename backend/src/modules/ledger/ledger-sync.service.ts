@@ -427,7 +427,8 @@ export class LedgerSyncService {
       wallet_balance: string | null;
     }> = await this.workspaceRepository.query(
       // A wallet's own rows book to it unless they sit on a bank statement (a
-      // manual expense or a receipt is the wallet's own), and
+      // manual expense or a receipt is the wallet's own while no bank
+      // statement is attached to the wallet), and
       // duplicates and unconfirmed rows are not booked at all; its opening
       // balance is booked only for an active wallet with no statement rows.
       // The expected balance follows the same rules.

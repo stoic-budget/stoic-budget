@@ -28,17 +28,38 @@ export function amountState(statement: StatementListItem, amountLabel: string, i
   };
 }
 
+/**
+ * A table file (CSV, XLSX) with not a single data line under its header, and no
+ * row added by hand since: it says so in place of an amount, rather than look
+ * like a statement. Lines the reader did not understand are data lines, so such
+ * a file keeps Needs review. A file read before the count was kept, or of a kind
+ * that keeps none, keeps Needs review too, and so does a PDF (it offers Teach).
+ */
+export function hasNoRows(statement: StatementListItem): boolean {
+  const finished = ['completed', 'needs_review', 'parsed', 'validated'].includes(statement.status);
+  if (!finished || statement.errorMessage || statement.source === 'scan') {
+    return false;
+  }
+  if (statement.fileType === 'pdf') {
+    return false;
+  }
+  return statement.parsingDetails?.totalLinesProcessed === 0 && statement.totalTransactions === 0;
+}
+
 export function StatusBadge({
   status,
   isProcessing,
   errorMessage,
   reviewFlagged = false,
+  noRows = false,
 }: {
   status: string;
   isProcessing: boolean;
   errorMessage?: string | null;
   /** The row already says "To review" beside its name: no second badge for it. */
   reviewFlagged?: boolean;
+  /** Read, but the file held no transactions: that is all there is to say. */
+  noRows?: boolean;
 }) {
   const listText = useIntlayer('statementsListUi');
   if (errorMessage || status === 'error') {
@@ -49,6 +70,13 @@ export function StatusBadge({
   // While it is read the amount column already spins: no badge on top of it.
   if (isProcessing || status === 'processing' || status === 'uploaded') {
     return null;
+  }
+  if (noRows) {
+    return (
+      <span className="seneca-stmt-badge seneca-stmt-badge--completed">
+        {listText.noTransactionsInFile}
+      </span>
+    );
   }
   // Parsed, but the balance did not reconcile: held out of analytics until a user
   // confirms it on the statement page.
@@ -115,7 +143,10 @@ export function StatementAmountCell({
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   const { danger, showAmountLoader } = amountState(statement, amountLabel, isReceipt);
-  const { figure: amountFigure, currency: amountCurrency } = splitAmountLabel(amountLabel);
+  const noRows = hasNoRows(statement);
+  const { figure: amountFigure, currency: amountCurrency } = splitAmountLabel(
+    noRows ? '' : amountLabel,
+  );
   return (
     <div
       style={{
@@ -156,6 +187,7 @@ export function StatementAmountCell({
           isProcessing={isProcessing}
           errorMessage={statement.errorMessage}
           reviewFlagged={reviewFlagged}
+          noRows={noRows}
         />
       </div>
     </div>

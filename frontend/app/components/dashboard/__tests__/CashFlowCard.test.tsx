@@ -41,7 +41,7 @@ vi.mock('@/app/i18n', () => ({
     empty: value('No cash flow data yet'),
     income: value('Income'),
     expense: value('Expense'),
-    budgeted: value('Budgeted'),
+    budgeted: value('Within budget'),
     viewChart: value('Accounts'),
     viewCalendar: value('Calendar'),
     viewLabel: value('View'),
@@ -150,7 +150,7 @@ describe('CashFlowCard', () => {
       render(<CashFlowCard formatAmount={v => `$${v}`} activeMonth="2026-10" days={days} />);
 
       expect(screen.getByText(wholeLine('Expense $150'))).toBeInTheDocument();
-      expect(screen.getByText(wholeLine('Budgeted $100'))).toBeInTheDocument();
+      expect(screen.getByText(wholeLine('Within budget $100'))).toBeInTheDocument();
     });
 
     it('keeps income and expense when only the budgeted share has no rate', () => {
@@ -159,10 +159,10 @@ describe('CashFlowCard', () => {
       render(<CashFlowCard formatAmount={v => `$${v}`} activeMonth="2026-10" days={days} />);
 
       expect(screen.getByText(wholeLine('Expense $130'))).toBeInTheDocument();
-      expect(screen.getByText(wholeLine('Budgeted —'))).toBeInTheDocument();
+      expect(screen.getByText(wholeLine('Within budget —'))).toBeInTheDocument();
     });
 
-    it('leaves Budgeted out when no budget covered any spending', () => {
+    it('leaves Within budget out when no budget covered any spending', () => {
       render(
         <CashFlowCard
           formatAmount={v => `$${v}`}
@@ -171,7 +171,7 @@ describe('CashFlowCard', () => {
         />,
       );
 
-      expect(screen.queryByText(/Budgeted/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Within budget/)).not.toBeInTheDocument();
     });
 
     it('shows a loss with a typographic minus', () => {

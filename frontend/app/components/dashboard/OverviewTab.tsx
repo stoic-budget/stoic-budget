@@ -48,7 +48,7 @@ function monthKey(displayMonth: Date): string {
 }
 
 function monthRangeHref(displayMonth: Date): string {
-  return `/statements/submit?month=${monthKey(displayMonth)}`;
+  return `/statements/transactions?month=${monthKey(displayMonth)}`;
 }
 
 function signed(value: number, formatAmount: (value: number) => string): string {
@@ -164,7 +164,6 @@ function kpiTiles({
       <SpentTile
         month={shownMonth}
         leftLabel={labels.leftToSpend}
-        spentValue={formatAmount(expense)}
         label={labels.spent}
         lead
         value={spinner || formatAmount(expense)}

@@ -251,16 +251,18 @@ describe('OverviewTab', () => {
     expect(screen.getByTestId('cash-flow')).toHaveAttribute('data-days', String(cashFlow.length));
   });
 
-  it('deep-links the recent-transactions "view all" link to the selected month, not today', () => {
+  it('deep-links the recent-transactions "view all" link to the transactions of the selected month', () => {
     renderTab(baseData);
 
     const links = screen.getAllByRole('link', { name: /view all/i });
+    const hrefs = links.map(link => link.getAttribute('href'));
+    expect(hrefs.some(href => href?.startsWith('/statements/submit'))).toBe(false);
     const recentTransactionsLink = links.find(link =>
-      link.getAttribute('href')?.startsWith('/statements/submit'),
+      link.getAttribute('href')?.startsWith('/statements/transactions'),
     );
-    // A past month is marked, so the list it opens warns it is not the present.
+    // The transaction list, not the documents; a past month is marked, so the list warns it is not the present.
     expect(recentTransactionsLink?.getAttribute('href')).toBe(
-      '/statements/submit?month=2026-02&asOf=2026-02',
+      '/statements/transactions?month=2026-02&asOf=2026-02',
     );
   });
 

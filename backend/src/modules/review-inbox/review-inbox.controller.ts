@@ -67,7 +67,7 @@ export class ReviewInboxController {
     return this.reviewInboxService.pendingByStatement(workspaceId);
   }
 
-  /** Confirms every categorised row of one statement; answers how many still lack a category. */
+  /** Confirms every categorised row (and transfer) of one statement; answers how many still lack a category. */
   @Post('statements/:id/approve')
   @HttpCode(HttpStatus.OK)
   @WorkspaceAuth(Permission.TRANSACTION_EDIT)

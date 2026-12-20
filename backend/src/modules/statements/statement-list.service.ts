@@ -93,7 +93,7 @@ export class StatementListService {
 
     applyStatementFilters(qb, filters, await clockDate(this.statementRepository, workspaceId));
     const categoryIds =
-      filters.categoryId && filters.categoryId !== 'uncategorized'
+      filters.categoryId && !['uncategorized', 'none'].includes(filters.categoryId)
         ? await this.categoryWithDescendants(workspaceId, filters.categoryId)
         : null;
     applyStatementRowFilters(qb, filters, this.transactionRepository, workspaceId, categoryIds);

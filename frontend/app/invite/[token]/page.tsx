@@ -45,7 +45,8 @@ export default function AcceptInvitePage() {
   const [invitationError, setInvitationError] = useState<string | null>(null);
 
   const [user, setUser] = useState<CurrentUser | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
+  // Loading until the session is known: a signed-in visitor never sees "log in or sign up".
+  const [authLoading, setAuthLoading] = useState(true);
 
   const [accepting, setAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState<string | null>(null);
@@ -74,9 +75,11 @@ export default function AcceptInvitePage() {
   }, [token, t.errors.loadFailed.value]);
 
   useEffect(() => {
-    if (!hasSessionCookie()) return;
+    if (!hasSessionCookie()) {
+      setAuthLoading(false);
+      return;
+    }
 
-    setAuthLoading(true);
     apiClient
       .get('/auth/me')
       .then(response => reportContractDrift('CurrentUser', response.data, '/auth/me'))
@@ -189,14 +192,17 @@ export default function AcceptInvitePage() {
                 {t.title}
               </Typography>
             </Box>
-            <Typography
-              variant="body2"
-              sx={{
-                color: 'text.secondary',
-              }}
-            >
-              {t.subtitle}
-            </Typography>
+            {/* "Log in or sign up" is for someone signed out; signed in, the buttons below say what to do (#1396). */}
+            {!(user || authLoading) && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {t.subtitle}
+              </Typography>
+            )}
 
             {invitationError && <Alert severity="error">{invitationError}</Alert>}
 

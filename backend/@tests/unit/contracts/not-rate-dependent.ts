@@ -31,8 +31,10 @@ export const NOT_RATE_DEPENDENT: Record<string, Record<string, string>> = {
     TransactionRecordList: '[].amount [].amountForeign [].credit [].debit [].exchangeRate [].splitIndex',
     GoalItemsResponse: '.items[].actualAmount',
     SubscriptionDetail: '.decisions[].savingsAmount .subscription.confidence',
-    SubscriptionItem: '.confidence .costPerUse',
-    SubscriptionList: '[].confidence [].costPerUse',
+    SinkingFundList: '[].monthlySetAside',
+    SinkingFundResult: '.monthlySetAside',
+    SubscriptionItem: '.confidence .costPerUse .monthlySetAside',
+    SubscriptionList: '[].confidence [].costPerUse [].monthlySetAside',
     SubscriptionRecord: '.confidence',
   },
   "A statement's or a bank's own balances and totals, in its own currency (a mixed statement has no total for that reason, not for a rate).": {

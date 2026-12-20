@@ -45,7 +45,7 @@ import type {
 import { rated } from '../../contracts/money/rated';
 import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
 import { Receipt, ReceiptStatus } from '../../entities/receipt.entity';
-import { BankName, Statement, StatementStatus } from '../../entities/statement.entity';
+import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -72,7 +72,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
+import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
@@ -692,7 +692,9 @@ export class DashboardService {
     const query = this.transactionRepo
       .createQueryBuilder('t')
       .leftJoin('t.statement', 's')
-      .leftJoin('t.category', 'c');
+      .leftJoin('t.category', 'c')
+      .leftJoin('t.wallet', 'tw', 'tw.workspaceId = t.workspaceId')
+      .leftJoin('s.wallet', 'sw', 'sw.workspaceId = t.workspaceId');
 
     this.applyActiveStatementTransactionFilters(query, workspaceId, since, endDate);
 
@@ -709,6 +711,7 @@ export class DashboardService {
       .addSelect('c.icon', 'categoryIcon')
       .addSelect('s.bankName', 'bankName')
       .addSelect('s.accountNumber', 'accountNumber')
+      .addSelect('COALESCE(tw.name, sw.name)', 'walletName')
       .addSelect('s.id', 'statementId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
@@ -716,23 +719,23 @@ export class DashboardService {
       .addOrderBy('t.createdAt', 'DESC')
       .limit(RECENT_TRANSACTIONS_LIMIT)
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
-      .getRawMany<{
-        id: string;
-        description: string;
-        moved: string;
-        transactionType: TransactionType;
-        currency: string;
-        date: string;
-        categoryId: string | null;
-        categoryName: string | null;
-        categoryColor: string | null;
-        categoryIcon: string | null;
-        bankName: BankName;
-        accountNumber: string | null;
-        statementId: string | null;
-        statementStatus: Statement['status'];
-        parsingDetails: Statement['parsingDetails'];
-      }>();
+      .getRawMany<
+        {
+          id: string;
+          description: string;
+          moved: string;
+          transactionType: TransactionType;
+          currency: string;
+          date: string;
+          categoryId: string | null;
+          categoryName: string | null;
+          categoryColor: string | null;
+          categoryIcon: string | null;
+          statementId: string | null;
+          statementStatus: Statement['status'];
+          parsingDetails: Statement['parsingDetails'];
+        } & RecentAccountRow
+      >();
 
     // A transaction has no page of its own: a click opens its document, or for
     // one entered by hand the bill it settled; with neither it gets no link.
@@ -748,9 +751,6 @@ export class DashboardService {
         const signed = row.transactionType === TransactionType.INCOME ? converted : -converted;
         const gap = wasLeftOut(convert, { amount: magnitude, currency: row.currency }, converted);
         const amount = gap ? null : signed;
-        const bankLabel = BANK_DISPLAY_NAMES[row.bankName] ?? BANK_DISPLAY_NAMES[BankName.OTHER];
-        const maskedAccount = maskAccountNumber(row.accountNumber);
-        const account = maskedAccount ? `${bankLabel} ${maskedAccount}` : bankLabel;
 
         return {
           id: row.id,
@@ -758,7 +758,7 @@ export class DashboardService {
           amount,
           currency: targetCurrency,
           date: row.date,
-          account,
+          account: recentAccountLabel(row),
           categoryId: row.categoryId,
           categoryName: row.categoryName,
           categoryColor: row.categoryColor || OTHER_CATEGORY_COLOR,

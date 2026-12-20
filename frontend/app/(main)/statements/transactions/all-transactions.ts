@@ -1,4 +1,9 @@
-import type { TransactionListPage, TransactionsOverview } from '@/app/lib/contracts';
+import type {
+  PayPeriodContext,
+  TransactionListPage,
+  TransactionsOverview,
+} from '@/app/lib/contracts';
+import { periodBounds } from '@/app/lib/contracts/workspaces/pay-period';
 
 export type ListedRow = TransactionListPage['data'][number];
 export type OverviewSlice = TransactionsOverview['categories'][number];
@@ -33,8 +38,14 @@ export function monthOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** First and last day (`YYYY-MM-DD`) of a `YYYY-MM` month. */
-export function monthBounds(month: string): { from: string; to: string } {
+/** First and last day (`YYYY-MM-DD`) of a `YYYY-MM` month: the workspace's own with a pay period. */
+export function monthBounds(
+  month: string,
+  payPeriod?: PayPeriodContext,
+): { from: string; to: string } {
+  if (payPeriod) {
+    return periodBounds(payPeriod, month);
+  }
   const [year, index] = month.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, index, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` };

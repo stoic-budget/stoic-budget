@@ -10,6 +10,7 @@ import { PageTitle } from '@/app/components/ui/page-title';
 import { useLocale } from '@/app/i18n';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import type { Category } from './category-labels';
+import { BusinessCategoriesNote } from './components/BusinessCategoriesNote';
 import { CategoryDisableMessage } from './components/CategoryDisableMessage';
 import { CategoryMergeDialog } from './components/CategoryMergeDialog';
 import { useCategoriesPage } from './hooks/useCategoriesPage';
@@ -83,6 +84,7 @@ export default function CategoriesPage() {
             {t.createNew}
           </Button>
         </header>
+        <BusinessCategoriesNote categories={categories} />
         <div data-tour-id="categories-list">
           {noCategories ? (
             <EmptyState

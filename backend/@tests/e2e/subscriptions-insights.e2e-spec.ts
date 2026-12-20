@@ -132,6 +132,43 @@ describe('Subscriptions insights (e2e)', () => {
     );
   });
 
+  it('names one monthly set-aside on the row, in the fund list and in the goal it creates', async () => {
+    const charge = 119.88;
+    const inThreeMonths = new Date();
+    inThreeMonths.setMonth(inThreeMonths.getMonth() + 3);
+    const id = await createSubscription({
+      vendorName: 'ACME Cloud',
+      amount: charge,
+      frequency: 'annual',
+      nextChargeDate: inThreeMonths.toISOString().slice(0, 10),
+    });
+
+    const listed = await as(owner, request(server()).get('/subscriptions?status=active')).expect(
+      200,
+    );
+    const row = listed.body.find((item: { id: string }) => item.id === id);
+    const funds = await as(owner, request(server()).get('/subscriptions/sinking-funds')).expect(
+      200,
+    );
+    const fund = funds.body.find((item: { subscriptionId: string }) => item.subscriptionId === id);
+    const created = await as(
+      owner,
+      request(server()).post(`/subscriptions/${id}/sinking-fund`),
+    ).expect(200);
+    const plan = await as(
+      owner,
+      request(server()).get(`/goals/${created.body.goalId}/plan`),
+    ).expect(200);
+
+    // Not the charge over 12: what the goal asks for until the charge is due.
+    expect(row.monthlySetAside).not.toBe(Math.round((charge / 12) * 100) / 100);
+    expect(row.monthlySetAside).toBe(plan.body.requiredPerMonth);
+    expect(fund.monthlySetAside).toBe(plan.body.requiredPerMonth);
+    expect(created.body.monthlySetAside).toBe(plan.body.requiredPerMonth);
+    // A monthly plan has nothing to save up for.
+    expect(listed.body.find((item: { id: string }) => item.id === monthlyId).monthlySetAside).toBeNull();
+  });
+
   it('groups two plans of one service as a possible duplicate', async () => {
     await createSubscription({ vendorName: 'Netflix Basic', amount: 8, frequency: 'monthly' });
 

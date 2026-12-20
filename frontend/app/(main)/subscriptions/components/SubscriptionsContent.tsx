@@ -34,7 +34,6 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { blobOf } from '@/app/lib/blob-of';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import type {
   SubscriptionChargeCalendar,
   SubscriptionFormData,
@@ -51,6 +50,7 @@ import { SubscriptionsPastMonth } from './SubscriptionsPastMonth';
 import { SubscriptionsListSkeleton } from './SubscriptionsSkeleton';
 import { SubscriptionsSwitch } from './SubscriptionsSwitch';
 import { filterSubscriptions } from './subscription-filter.utils';
+import { formatAmount, formatDate, formatMonthLabel } from './subscriptions-format';
 import { subscriptionsTitleSummary } from './subscriptions-title';
 
 // Its own chunk: the matrix only renders for workspaces with enough
@@ -98,13 +98,6 @@ interface SubscriptionsContentProps {
   createSinkingFund?: (id: string) => Promise<void>;
   duplicateIds?: Set<string>;
 }
-
-const formatAmount = (amount: number, currency: string) =>
-  `${formatWholeNumber(amount)} ${currency}`;
-const formatMonthLabel = (month: string) =>
-  formatStoredDateWithOptions(`${month}-01`, { month: 'short', year: '2-digit' });
-const formatDate = (date: string | null) =>
-  date ? formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' }) : '—';
 
 export function SubscriptionsContent(props: SubscriptionsContentProps) {
   const t = useIntlayer('subscriptionsPage');
@@ -624,7 +617,8 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
         </Box>
       )}
       <SubscriptionDetailsDrawer
-        subscription={selected}
+        // The row as the list has it now: a payment or a tap refetches the list.
+        subscription={selected && (props.subscriptions.find(s => s.id === selected.id) ?? selected)}
         onClose={() => setSelected(null)}
         onEdit={props.openEdit}
         onDecision={props.recordDecision}
@@ -632,6 +626,8 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
         onConfirm={props.handleConfirm}
         onDismiss={props.handleDismiss}
         busy={props.isFetching}
+        onUse={props.recordUsage}
+        onSinkingFund={props.createSinkingFund}
       />
       <SubscriptionFormDrawer
         open={props.dialogOpen}

@@ -346,7 +346,63 @@ describe('InvestmentReturnsService', () => {
 
     expect(result.sources[0]).toMatchObject({ includedInReturn: false });
     expect(result.flags).toContainEqual({ code: 'no_contributions', sourceId: 'gift' });
-    expect(result.summary.endValue).toBe(0);
+    // Nothing is measured: no figure at all, not a portfolio worth 0 (#1377).
+    expect(result.summary).toMatchObject({ endValue: null, netInvested: null, gain: null });
+    expect(result.series).toEqual([]);
+  });
+
+  describe('headline over the lines in the return only (#1377)', () => {
+    it('gives no figures when the one account has no known start, and keeps its value on its row', async () => {
+      const service = createService({
+        accounts: [{ id: 'acme', value: 300 }],
+        flows: [{ accountId: 'acme', date: daysAgo(41), amount: 280, kind: 'contribution' }],
+      });
+
+      const result = await service.getReturns('ws', '30d');
+
+      expect(result.sources[0]).toMatchObject({ includedInReturn: false, endValue: 300 });
+      expect(result.summary).toMatchObject({ endValue: null, netInvested: null, gain: null, returnPercent: null });
+      expect(result.series).toEqual([]);
+    });
+
+    it('adds up only the counted account, with the gift on its own row', async () => {
+      const service = createService({
+        accounts: [
+          { id: 'broker', value: 1100 },
+          { id: 'gift', value: 300 },
+        ],
+        flows: [{ accountId: 'broker', date: daysAgo(10), amount: 1000, kind: 'contribution' }],
+      });
+
+      const result = await service.getReturns('ws', 'all');
+
+      expect(result.summary).toMatchObject({ endValue: 1100, netInvested: 1000, gain: 100 });
+      expect(result.series.at(-1)).toMatchObject({ value: 1100, netContributed: 1000 });
+      expect(result.sources.find(source => source.id === 'gift')).toMatchObject({
+        includedInReturn: false,
+        endValue: 300,
+      });
+    });
+
+    it('keeps the known cost of metals left out of the return out of Net invested', async () => {
+      const service = createService({
+        accounts: [{ id: 'broker', value: 1100 }],
+        flows: [{ accountId: 'broker', date: daysAgo(10), amount: 1000, kind: 'contribution' }],
+        metals: {
+          accountId: 'metals-account',
+          value: 4000,
+          lots: [
+            { name: 'Krugerrand', cost: 1800, acquiredOn: daysAgo(300) },
+            { name: 'Silver bar', cost: null, acquiredOn: null },
+          ],
+        },
+      });
+
+      const result = await service.getReturns('ws', 'all');
+
+      expect(result.sources.find(source => source.kind === 'metals')).toMatchObject({ includedInReturn: false });
+      expect(result.summary).toMatchObject({ endValue: 1100, netInvested: 1000, gain: 100 });
+    });
   });
 
   it('keeps metals out of the return while a lot has no cost, and names it', async () => {
@@ -574,7 +630,8 @@ describe('InvestmentReturnsService', () => {
 
       expect(result.flags).toContainEqual({ code: 'opening_value_unknown', sourceId: 'broker' });
       expect(result.sources[0]).toMatchObject({ includedInReturn: false });
-      expect(result.summary.gain).toBe(0);
+      // Nothing left in the return: no gain at all, not a 0 (#1377).
+    expect(result.summary.gain).toBeNull();
     });
 
     it('says the opening is unknown when part of the money paid in was still uninvested', async () => {
