@@ -13,7 +13,7 @@ describe('WalletsController', () => {
     const user = { id: 'u1' } as any;
     const workspaceId = 'ws-1';
 
-    expect(await controller.create({ name: 'A' } as any, user, workspaceId)).toEqual({ id: 'w1' });
+    expect(await controller.create({ name: 'A' } as any, user, workspaceId, 'm1')).toEqual({ id: 'w1' });
     expect(await controller.findAll(user, workspaceId)).toEqual([{ id: 'w1' }]);
     expect(await controller.findOne({ id: 'w1' }, user, workspaceId)).toEqual({ id: 'w1' });
     expect(await controller.update({ id: 'w1' }, { name: 'X' } as any, user, workspaceId)).toEqual({
@@ -23,7 +23,7 @@ describe('WalletsController', () => {
       message: 'Wallet deleted successfully',
     });
 
-    expect(walletsService.create).toHaveBeenCalledWith(workspaceId, 'u1', { name: 'A' });
+    expect(walletsService.create).toHaveBeenCalledWith(workspaceId, 'u1', { name: 'A' }, 'm1');
     expect(walletsService.list).toHaveBeenCalledWith(workspaceId);
     expect(walletsService.findOneWithBalance).toHaveBeenCalledWith('w1', workspaceId);
     expect(walletsService.update).toHaveBeenCalledWith('w1', workspaceId, { name: 'X' });
