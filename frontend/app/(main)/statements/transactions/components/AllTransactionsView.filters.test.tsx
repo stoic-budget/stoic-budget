@@ -29,7 +29,7 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
       ? preference()
       : Promise.resolve(
           url === '/transactions/totals'
-            ? { rows: 0, transfers: 0, unconfirmed: 0, excluded: 0, currencies: [] }
+            ? { rows: 0, transfers: 0, unconfirmed: 0, excluded: 0, movedToOwn: [], currencies: [] }
             : [],
         ),
 }));
