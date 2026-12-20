@@ -89,6 +89,27 @@ describe('DetailsDrawer', () => {
     api.delete.mockReset().mockResolvedValue({ data: {} });
   });
 
+  it('heads a transfer to a named address with the name, not the address', () => {
+    const address = '0xAAAA…1111';
+    const name = 'Acme Co payback';
+    renderDrawer(
+      transaction({ counterpartyName: address, payee: { id: 'payee-1', name } }),
+    );
+
+    const header = document.querySelector('.seneca-tx-summary__merchant');
+    expect(header).toHaveTextContent(name);
+    expect(header).not.toHaveTextContent(address);
+  });
+
+  it('keeps the counterparty in the header when the payee has no usable name', () => {
+    const counterparty = 'ACME Store';
+    renderDrawer(
+      transaction({ counterpartyName: counterparty, payee: { id: 'payee-1', name: '  ' } }),
+    );
+
+    expect(document.querySelector('.seneca-tx-summary__merchant')).toHaveTextContent(counterparty);
+  });
+
   it('says which transaction it is before any action', () => {
     renderDrawer(transaction());
 

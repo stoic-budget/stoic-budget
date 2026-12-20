@@ -23,6 +23,7 @@ import {
   MergeCategoryBody,
   MessageResult,
   UpdateCategoryBody,
+  WhatChanged,
 } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
 import type { User } from '../../entities/user.entity';
@@ -30,6 +31,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CategoriesService } from './categories.service';
 import { CategoryMergeService } from './category-merge.service';
 import { CategorySummaryService } from './category-summary.service';
+import { WhatChangedService } from './what-changed.service';
 
 @Controller('categories')
 export class CategoriesController {
@@ -37,6 +39,7 @@ export class CategoriesController {
     private readonly categoriesService: CategoriesService,
     private readonly summaryService: CategorySummaryService,
     private readonly mergeService: CategoryMergeService,
+    private readonly whatChangedService: WhatChangedService,
   ) {}
 
   @Post()
@@ -115,6 +118,17 @@ export class CategoriesController {
     @WorkspaceId() workspaceId: string,
   ) {
     return this.mergeService.merge(workspaceId, user.id, id, body);
+  }
+
+  /** The Overview card: categories furthest above and below their usual month. */
+  @Get('what-changed')
+  @WorkspaceAuth(Permission.TRANSACTION_VIEW)
+  @SchemaResponse(WhatChanged)
+  async whatChanged(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return this.whatChangedService.whatChanged(workspaceId, selfMemberId);
   }
 
   @Get(':id')

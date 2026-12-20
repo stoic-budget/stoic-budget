@@ -14,6 +14,7 @@ import { rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { OwedToMeSection } from '../owed/OwedToMeSection';
 import { formatDate, isLinkedRow } from './helpers/transactionFormatters';
 import { useBulkUpdateOwner } from './hooks/useBulkUpdateOwner';
 import { useContributionLink } from './hooks/useContributionLink';
@@ -154,9 +155,7 @@ export function TransactionDetailsTab({
   const handleMarkIgnored = async () => {
     if (!onMarkIgnored) return;
 
-    await (async () => {
-      await onMarkIgnored(transaction.id);
-    })().catch(async error => {
+    await onMarkIgnored(transaction.id).catch(async error => {
       console.error('Failed to mark as ignored:', error);
     });
   };
@@ -283,6 +282,8 @@ export function TransactionDetailsTab({
                 disabled={splitSaving || splitTotal <= 0 || isLinkedRow(transaction)}
               />
             ))}
+
+          <OwedToMeSection transaction={transaction} enabled={Boolean(onSplitDone)} />
 
           {/* Reimbursement of an expense (incoming rows only) */}
           {onSplitDone &&

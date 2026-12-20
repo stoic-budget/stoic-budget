@@ -53,7 +53,7 @@ export class CategoryMergeService {
       this.categories.findOne({ where: { id, workspaceId }, relations: { children: true } }),
       this.categories.findOne({ where: { id: intoId, workspaceId } }),
     ]);
-    if (!source || !target) {
+    if (!(source && target)) {
       throw new NotFoundException(appError('CATEGORY_NOT_FOUND'));
     }
     if (

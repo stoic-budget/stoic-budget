@@ -8,7 +8,7 @@ import { useIntlayer } from '@/app/i18n';
 import { usePayeeFlowRule, useSetPayeeFlowRule } from './usePayeeFlowRule';
 
 /**
- * "Count every transfer to this address": under a crypto row's tick in its
+ * "Count all transfers with this address": under a crypto row's tick in its
  * drawer, and on the address's payee page. Before it changes anything it says
  * how many past transfers change; inline, since a dialog over the drawer would
  * open under it. Shows nothing for a payee that is no crypto address.

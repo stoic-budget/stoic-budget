@@ -13,6 +13,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
+import { OwedToMeModule } from '../owed-to-me/owed-to-me.module';
 import { PayeesModule } from '../payees/payees.module';
 import { TaxModule } from '../tax/tax.module';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
@@ -27,6 +28,7 @@ import { TransactionFingerprintService } from './services/transaction-fingerprin
 import { TransactionHistoryService } from './services/transaction-history.service';
 import { TransactionTagHistoryService } from './services/transaction-tag-history.service';
 import { TransactionTagsService } from './services/transaction-tags.service';
+import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { TransferPairingService } from './services/transfer-pairing.service';
 import { TransferToAccountService } from './services/transfer-to-account.service';
@@ -60,6 +62,7 @@ import { TransactionsService } from './transactions.service';
     ExchangeRatesModule,
     TaxModule,
     PayeesModule,
+    OwedToMeModule,
   ],
   controllers: [
     TransactionsController,
@@ -83,6 +86,7 @@ import { TransactionsService } from './transactions.service';
     TransferPairingService,
     TransferToAccountService,
     TransactionsOverviewService,
+    TransactionTotalsService,
     TransactionHistoryService,
     TransactionBulkAnnotateService,
     TransactionTagHistoryService,
