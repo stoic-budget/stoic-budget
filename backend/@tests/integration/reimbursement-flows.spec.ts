@@ -675,6 +675,48 @@ describe('money paid back for an expense (real Postgres)', () => {
     }
   });
 
+  // The order the row lock allows: the edit read the row, a link committed, then the edit saves.
+  const editAfterLink = async (w: World, back: Transaction, dinnerId: string, edit: object) => {
+    const edited = await txRepo.findOneOrFail({
+      where: { id: back.id },
+      relations: { category: true },
+    });
+    const before = { ...edited };
+    await reimbursements.link(w.workspaceId, back.id, dinnerId, w.userId);
+    Object.assign(edited, edit);
+    return saveEdit(txRepo, edited, before);
+  };
+
+  it('refuses a new amount on a repayment linked after the edit read it', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 25, { categoryId: w.salaryId });
+
+    await expect(
+      editAfterLink(w, back, dinner.id, { amount: 60, credit: 60 }),
+    ).rejects.toMatchObject({ response: { code: 'TRANSACTION_REIMBURSEMENT_LINKED_EDIT' } });
+    const kept = await reload(back.id);
+    expect([Number(kept.amount), kept.reimbursementOfId, kept.categoryId]).toEqual([
+      25,
+      dinner.id,
+      w.restaurantsId,
+    ]);
+  });
+
+  it('keeps a link made after the edit read the row when the edit is only a comment', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    const back = await repayment(w, 40, { categoryId: w.salaryId });
+
+    await editAfterLink(w, back, dinner.id, { comments: 'Friend One paid it all' });
+    const [kept, paid] = [await reload(back.id), await reload(dinner.id)];
+    expect(kept.comments).toBe('Friend One paid it all');
+    expect(kept.reimbursementOfId).toBe(dinner.id);
+    expect(kept.transferPairId).not.toBeNull();
+    expect(kept.transferPairId).toBe(paid.transferPairId);
+    expect(kept.categoryId).toBe(w.restaurantsId);
+  });
+
   it('two repayments linked at the same moment cannot both pass the cost', async () => {
     const w = await world();
     const dinner = await expense(w, 40);

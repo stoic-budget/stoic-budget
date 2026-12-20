@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
@@ -68,25 +68,50 @@ export async function applyEdit(
   await roundEditedAmounts(repository.manager, row, edit);
 }
 
+/** What `link` and `unlink` write on a row; an edit never sets them. */
+const LINK_KEYS = [
+  'reimbursementOfId',
+  'transferPairId',
+  'transferPairSource',
+  'transferPairKind',
+] as const;
+const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as const;
+
 /**
  * Saves an edited row under a lock on it, after `assertRepaymentLinkKept`.
  * Linking locks the expense and the repayment too, so an amount edit and a
- * link made at the same moment wait for each other: one of them sees the
- * other and is refused.
+ * link made at the same moment wait for each other. The row is read again
+ * under the lock: a link or unlink that committed after the edit read it is
+ * kept (with the category it filed, unless the edit picks one), and the check
+ * sees it.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
   row: Transaction,
-  before: EditedRow,
+  before: EditedRow & Pick<Transaction, (typeof LINK_KEYS)[number] | 'categoryId'>,
 ): Promise<Transaction> {
   return repository.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
-    await rows.findOne({
+    const current = await rows.findOne({
       where: { id: row.id, workspaceId: row.workspaceId },
-      select: { id: true },
       lock: { mode: 'pessimistic_write' },
     });
-    await assertRepaymentLinkKept(manager, before, row);
+    if (!current) {
+      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    }
+    if (LINK_KEYS.some(key => current[key] !== before[key])) {
+      for (const key of LINK_KEYS) Object.assign(row, { [key]: current[key] });
+      if (row.categoryId === before.categoryId) {
+        for (const key of CATEGORY_KEYS) Object.assign(row, { [key]: current[key] });
+        // A loaded relation wins over the id on save.
+        row.category = undefined as unknown as Transaction['category'];
+      }
+    }
+    await assertRepaymentLinkKept(
+      manager,
+      { ...before, reimbursementOfId: current.reimbursementOfId },
+      row,
+    );
     return rows.save(row);
   });
 }
