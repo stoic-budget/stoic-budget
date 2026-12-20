@@ -20,7 +20,8 @@ import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { offerAction } from './offer-action-toast';
 import { PayeeDrawer } from './PayeeDrawer';
 import type { Payee, PayeeMode, PayeeRef } from './types';
-import { useMergePayees, usePayee, useRecheckPayeeVat, useUpdatePayee } from './usePayees';
+import { useAskingMerge } from './useAskToJoin';
+import { usePayee, useRecheckPayeeVat, useUpdatePayee } from './usePayees';
 import { usePickTransactionPayee } from './usePickTransactionPayee';
 
 type SupplyType = '' | 'goods' | 'services';
@@ -127,7 +128,7 @@ export function TransactionPayeeSection({
     toast.success(fill(t.remembered.value, { raw: counterpartyName, payee: name }));
   });
   const updatePayee = useUpdatePayee();
-  const mergePayees = useMergePayees();
+  const mergePayees = useAskingMerge(t.failed.value);
   const recheckVat = useRecheckPayeeVat();
   const busy =
     picking.isPending || updatePayee.isPending || mergePayees.isPending || recheckVat.isPending;
@@ -182,16 +183,12 @@ export function TransactionPayeeSection({
     }
   };
 
-  const merge = (targetId: string, sourceId: string, targetName: string) => {
-    void mergePayees
-      .mutateAsync({ targetId, sourceIds: [sourceId] })
-      .then(() => {
-        toast.success(t.merged.value);
-        setRenaming(null);
-        setCurrent({ id: targetId, name: targetName });
-      })
-      .catch((error: unknown) => toast.error(getApiErrorMessage(error, t.failed.value)));
-  };
+  const merge = (targetId: string, sourceId: string, targetName: string) =>
+    mergePayees.merge({ targetId, sourceIds: [sourceId] }, () => {
+      toast.success(t.merged.value);
+      setRenaming(null);
+      setCurrent({ id: targetId, name: targetName });
+    });
 
   const changeMode = (mode: string) => {
     if (mode !== 'always') {

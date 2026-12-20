@@ -167,6 +167,45 @@ export async function confirmAddressJoin(
 }
 
 /**
+ * A merge into a payee whose rule counts its transfers asks first when the
+ * payees folded in bring an address, or rows the rule would tick: refused (409,
+ * with how many past transfers would start counting) until `confirmed`, as
+ * naming the address is. Answers what the merge's audit event records of it.
+ */
+export async function confirmMergeJoin(
+  manager: EntityManager,
+  workspaceId: string,
+  targetId: string,
+  sourceIds: readonly string[],
+  { countTransfers }: { countTransfers?: true | null },
+): Promise<{ countTransfers?: true; transfers?: number }> {
+  const [payee] = await manager.query(
+    'SELECT counts_as_flow FROM payees WHERE workspace_id = $1 AND id = $2 FOR SHARE',
+    [workspaceId, targetId],
+  );
+  if (!payee?.counts_as_flow) {
+    return {};
+  }
+  const [row] = await manager.query(
+    `SELECT (SELECT COUNT(*)::int FROM transactions t
+              WHERE t.workspace_id = $1 AND t.payee_id = ANY($2::uuid[])
+                AND t.counts_as_flow = false AND ${COUNTABLE}) AS count,
+            EXISTS (SELECT 1 FROM payee_aliases
+                     WHERE workspace_id = $1 AND payee_id = ANY($2::uuid[])
+                       AND payee_key LIKE 'crypto:%') AS brings`,
+    [workspaceId, sourceIds],
+  );
+  const starting: number = row?.count ?? 0;
+  if (!row?.brings && starting === 0) {
+    return {};
+  }
+  if (countTransfers !== true) {
+    throw new ConflictException(appError('CRYPTO_ADDRESS_STARTS_COUNTING', { count: starting }));
+  }
+  return { countTransfers, transfers: starting };
+}
+
+/**
  * Points the row's payee key at the payee it is moved to, so the next import of
  * that descriptor, or the next transfer with that address, lands there too. An
  * address moving into a payee that counts asks first (`confirmAddressJoin`).

@@ -3,11 +3,10 @@
 import Button from '@mui/material/Button';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { useMergePayees } from '@/app/components/payees/usePayees';
+import { useAskingMerge } from '@/app/components/payees/useAskToJoin';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { VendorIcon } from '@/app/components/VendorIcon';
 import { useIntlayer } from '@/app/i18n';
-import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { PayeeDuplicateGroups } from '@/app/lib/contracts';
 
 type Group = PayeeDuplicateGroups[number];
@@ -16,18 +15,15 @@ type Group = PayeeDuplicateGroups[number];
 function GroupCard({ group, onDone }: { group: Group; onDone: () => void }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
   const tPayees = useIntlayer('payees');
-  const merge = useMergePayees();
+  const merge = useAskingMerge(tPayees.failed.value);
   const [keep, setKeep] = useState(group.payees[0]?.id ?? '');
 
   const run = () => {
     const sourceIds = group.payees.filter(payee => payee.id !== keep).map(payee => payee.id);
-    void merge
-      .mutateAsync({ targetId: keep, sourceIds })
-      .then(() => {
-        toast.success(tPayees.merged.value);
-        onDone();
-      })
-      .catch((error: unknown) => toast.error(getApiErrorMessage(error, tPayees.failed.value)));
+    merge.merge({ targetId: keep, sourceIds }, () => {
+      toast.success(tPayees.merged.value);
+      onDone();
+    });
   };
 
   return (

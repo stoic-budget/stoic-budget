@@ -33,6 +33,12 @@ export const MergePayeesBody = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(100),
   ),
+  /**
+   * Payees bringing an address into a payee whose rule counts its transfers
+   * are refused (409 CRYPTO_ADDRESS_STARTS_COUNTING, `params.count`) until
+   * this confirms, as naming the address is.
+   */
+  countTransfers: optionalNullable(Schema.Literal(true)),
 });
 export type MergePayeesBody = Wire<typeof MergePayeesBody>;
 
