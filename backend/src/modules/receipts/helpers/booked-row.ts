@@ -2,8 +2,8 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { QueryDeepPartialEntity, Repository } from 'typeorm';
 import { roundToScale } from '../../../common/utils/money.util';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
-import { assertRepaymentLinkKept } from '../../transactions/helpers/edited-amounts';
 import type { TransactionsPostedEvent } from '../../notifications/events/notification-events';
+import { assertRepaymentLinkKept } from '../../transactions/helpers/edited-amounts';
 import { bookedRowUpdate } from '../booked-row-update';
 
 /** A row's money changed through `update()`, which no subscriber sees (#609). */
