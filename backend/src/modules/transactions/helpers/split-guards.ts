@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { settlesBillSql } from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
@@ -67,6 +68,16 @@ export async function checkSplittable(
       .exists({ where: { workspaceId: row.workspaceId, reimbursementOfId: row.id } })
   ) {
     throw new BadRequestException(appError('TRANSACTION_SPLIT_LINKED'));
+  }
+  // A crypto row that pays a bill counts through that link, which stays on the first part alone:
+  // the others would drop out of income and spending. Unlink the bill, or split the bill.
+  if (row.cryptoWalletId) {
+    const [bill] = await manager.query(`SELECT ${settlesBillSql('$1::uuid')} AS "settles"`, [
+      row.id,
+    ]);
+    if (bill?.settles === true) {
+      throw new BadRequestException(appError('TRANSACTION_SPLIT_SETTLES_BILL'));
+    }
   }
   return { total, currency };
 }

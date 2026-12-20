@@ -67,6 +67,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_SPLIT_PENDING: 'Cannot split a transaction the bank has not booked yet',
   TRANSACTION_SPLIT_LINKED:
     'A linked transaction cannot be split: unlink the transfer, reimbursement or investment first',
+  TRANSACTION_SPLIT_SETTLES_BILL:
+    'A crypto transaction that pays a bill cannot be split: unlink the bill first',
   TRANSACTION_SPLIT_ADJUSTMENT:
     'A balance adjustment cannot be split; delete it and check the balance again',
   TRANSACTION_SPLIT_TAX_LOCKED: 'Cannot split a transaction that is part of a filed tax return',
@@ -82,6 +84,8 @@ export const DOCUMENTS_ERRORS = {
     'A part has files that the merged row, private to one member, would hide from everyone else; remove them or share that row first',
   TRANSACTION_UNSPLIT_MIXED_BUDGETS:
     'Before unsplitting, either leave every part out of budgets or count every part in them',
+  TRANSACTION_UNSPLIT_MIXED_FLOWS:
+    'Before unsplitting, either count every part as income or spending or none of them',
   TRANSACTION_TRANSFER_SAME_LEG: 'A transfer needs two different transactions',
   TRANSACTION_TRANSFER_SAME_DIRECTION: 'The two legs of a transfer must go in opposite directions',
   TRANSACTION_LEG_DUPLICATE: 'Transaction {{id}} is marked as a duplicate',
