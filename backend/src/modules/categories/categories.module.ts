@@ -19,6 +19,6 @@ import { WhatChangedService } from './what-changed.service';
   ],
   controllers: [CategoriesController],
   providers: [CategoriesService, CategorySummaryService, WhatChangedService],
-  exports: [CategoriesService],
+  exports: [CategoriesService, WhatChangedService],
 })
 export class CategoriesModule {}

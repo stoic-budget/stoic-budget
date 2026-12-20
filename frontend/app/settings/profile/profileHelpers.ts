@@ -34,6 +34,7 @@ export type NotificationPreferences = {
   uncategorizedItems: boolean;
   subscriptionPrompts: boolean;
   goalPace: boolean;
+  monthlyRecap: boolean;
 };
 
 export const notificationChannels = ['inApp', 'email', 'telegram', 'push'] as const;
@@ -73,12 +74,14 @@ export const defaultNotificationPreferences: NotificationPreferences = {
   uncategorizedItems: true,
   subscriptionPrompts: true,
   goalPace: true,
+  monthlyRecap: false,
 };
 
 export const defaultNotificationChannels: NotificationChannelMatrix = Object.fromEntries(
   (Object.keys(defaultNotificationPreferences) as Array<keyof NotificationPreferences>).map(key => [
     key,
-    { inApp: true, email: false, telegram: false, push: false },
+    // The recap is opt-in: it starts switched off in every channel.
+    { inApp: key !== 'monthlyRecap', email: false, telegram: false, push: false },
   ]),
 ) as NotificationChannelMatrix;
 
@@ -104,6 +107,7 @@ export const systemNotificationSettings: Array<{ key: keyof NotificationPreferen
   { key: 'uncategorizedItems' },
   { key: 'subscriptionPrompts' },
   { key: 'goalPace' },
+  { key: 'monthlyRecap' },
 ];
 
 export const getApiErrorMessage = (error: unknown, fallback: string) => {
