@@ -175,6 +175,20 @@ describe('Purchase that finished a goal (e2e)', () => {
     expect((await listed(id)).purchase?.amount).toBe(1680);
   });
 
+  it("does not draw a purchase as that month's money taken back", async () => {
+    const id = await goal('ACME Tent');
+    const earlier = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 10);
+    const row = await spend(980, { date: earlier });
+    await markDone(id);
+    await link(row.id, id).expect(200);
+    const month = await as(
+      owner,
+      request(server()).get(`/goals?month=${earlier.slice(0, 7)}`),
+    ).expect(200);
+    expect(month.body.map((goal: { id: string }) => goal.id)).not.toContain(id);
+    expect((await listed(id)).purchase?.amount).toBe(980);
+  });
+
   it('leaves a skipped goal done with nothing linked, and reopens one with a purchase', async () => {
     const skipped = await goal('ACME Tent');
     await markDone(skipped);
@@ -245,6 +259,10 @@ describe('Purchase that finished a goal (e2e)', () => {
     });
     const seen = await detail(id, partner);
     expect(JSON.stringify(seen)).not.toContain('ACME Store');
+    expect(seen.contributions?.[0].transaction).toMatchObject({
+      statementId: null,
+      receiptId: null,
+    });
   });
 
   it('neither suggests nor adds up duplicate, pending or trashed rows', async () => {

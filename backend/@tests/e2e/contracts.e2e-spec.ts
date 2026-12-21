@@ -87,6 +87,7 @@ import {
   GoalFlowResponse,
   GoalList,
   GoalPlanResponse,
+  GoalPurchaseCandidates,
   GoalWithProgress,
   ImportSuggestion,
   InsightList,
@@ -635,6 +636,10 @@ describe('API contracts (e2e)', () => {
     it('GET /goals/:id/flow and /plan', async () => {
       matches(GoalFlowResponse, (await get(`/goals/${goalId}/flow?month=${month}`)).body);
       matches(GoalPlanResponse, (await get(`/goals/${goalId}/plan`)).body);
+    });
+
+    it('GET /goals/:id/purchase-candidates', async () => {
+      matches(GoalPurchaseCandidates, (await get(`/goals/${goalId}/purchase-candidates`)).body);
     });
 
     it('PUT/GET /transactions/:id/goal takes an expense out of the goal', async () => {

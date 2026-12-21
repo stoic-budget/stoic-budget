@@ -11,7 +11,12 @@ import { GoalPurchaseService } from './goal-purchase.service';
 
 interface Movement {
   note: string | null;
-  transaction: { id: string; counterpartyName: string } | null;
+  transaction: {
+    id: string;
+    statementId: string | null;
+    receiptId: string | null;
+    counterpartyName: string;
+  } | null;
 }
 
 interface GoalAnswer {
@@ -77,6 +82,11 @@ function redactMovement(row: Movement, hidden: Set<string>): Movement {
   return {
     ...row,
     note: null,
-    transaction: { ...row.transaction, counterpartyName: PRIVATE_PLACEHOLDER },
+    transaction: {
+      ...row.transaction,
+      statementId: null,
+      receiptId: null,
+      counterpartyName: PRIVATE_PLACEHOLDER,
+    },
   };
 }

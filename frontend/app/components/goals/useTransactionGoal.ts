@@ -57,6 +57,9 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });
 
+  // Both callers build `syncKey` as amount|type|currency.
+  const income = syncKey?.split('|')[1] === 'income';
+
   const lastSync = useRef(syncKey);
   useEffect(() => {
     if (lastSync.current === syncKey) {
@@ -71,12 +74,12 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
   return {
     link: link.data ?? null,
     // A goal following an account fills from its balance and takes no rows,
-    // but the purchase of one marked done; the one this row already counts
+    // but the purchase (never income) of one marked done; the one this row already counts
     // toward stays, so the field shows it.
     goals: (goals.data ?? []).filter(
       goal =>
         goal.id === linkedGoalId ||
-        goal.completedAt ||
+        (goal.completedAt && !income) ||
         !goal.account ||
         goal.account.status === 'archived',
     ),
