@@ -127,6 +127,36 @@ describe('validateFile', () => {
     expect(resolveFileType(file)).toBe('csv');
   });
 
+  it.each([
+    'text/comma-separated-values',
+    'text/plain',
+    'application/octet-stream',
+    'text/x-csv',
+    'application/csv',
+    'application/x-csv',
+  ])('takes a .csv the browser declared as %s for the CSV it is', mimetype => {
+    const filePath = writeFile('statement.csv', 'Date,Amount\n01.01.2024,100\n');
+    const file = makeFile({ mimetype, originalname: 'statement.csv', path: filePath });
+    expect(() => validateFile(file)).not.toThrow();
+    expect(resolveFileType(file)).toBe('csv');
+  });
+
+  it('does not take a workbook named .csv for a CSV', () => {
+    const filePath = writeFile('statement.csv', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]));
+    const file = makeFile({
+      mimetype: 'text/comma-separated-values',
+      originalname: 'statement.csv',
+      path: filePath,
+    });
+    expect(() => validateFile(file)).toThrow(BadRequestException);
+  });
+
+  it('still refuses plain text that is no .csv and no statement format', () => {
+    const filePath = writeFile('notes.txt', 'Date,Amount\n01.01.2024,100\n');
+    const file = makeFile({ mimetype: 'text/plain', originalname: 'notes.txt', path: filePath });
+    expect(() => validateFile(file)).toThrow(BadRequestException);
+  });
+
   it('still rejects text declared as Excel under an .xls name', () => {
     const filePath = writeFile('statement.xls', 'Date,Amount\n01.01.2024,100\n');
     const file = makeFile({

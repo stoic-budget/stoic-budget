@@ -187,19 +187,35 @@ export function textStatementFormatOf(file: {
 
 /** `pdf`, `csv`, …, or one of the interchange formats; `unknown` otherwise. */
 /**
- * Windows hands a .csv to the browser as application/vnd.ms-excel when Excel is
- * installed. Such a file is text, not an OLE workbook: take it as the CSV it is.
+ * What browsers declare a .csv as besides text/csv: Windows with Excel says
+ * application/vnd.ms-excel, Android says text/comma-separated-values, and others
+ * text/plain, octet-stream or an x- variant.
  */
-function isCsvDeclaredAsExcel(file: {
+const CSV_DECLARED_AS = new Set<string>([
+  AllowedFileType.XLS,
+  AllowedFileType.TEXT_PLAIN,
+  AllowedFileType.OCTET,
+  'text/comma-separated-values',
+  'text/x-csv',
+  'application/csv',
+  'application/x-csv',
+]);
+
+/**
+ * A .csv under one of those types whose first bytes are no workbook (OLE or
+ * ZIP) or PDF: the CSV it is.
+ */
+function isCsvUnderOtherMime(file: {
   mimetype: string;
   originalname?: string | null;
   path?: string | null;
 }): boolean {
-  if (file.mimetype !== AllowedFileType.XLS || !/\.csv$/i.test(file.originalname ?? '')) {
+  if (!(CSV_DECLARED_AS.has(file.mimetype) && /\.csv$/i.test(file.originalname ?? ''))) {
     return false;
   }
   const signature = file.path ? readSignature(file.path) : null;
-  return !(signature && MAGIC_BYTES.get(AllowedFileType.XLS)?.(signature));
+  const binary = [AllowedFileType.XLS, AllowedFileType.XLSX, AllowedFileType.PDF];
+  return !(signature && binary.some(type => MAGIC_BYTES.get(type)?.(signature)));
 }
 
 export function resolveFileType(file: {
@@ -207,7 +223,7 @@ export function resolveFileType(file: {
   originalname?: string | null;
   path?: string | null;
 }): string {
-  if (isCsvDeclaredAsExcel(file)) return 'csv';
+  if (isCsvUnderOtherMime(file)) return 'csv';
   const byMime = getFileTypeFromMime(file.mimetype);
   if (byMime !== 'unknown' && !LOOSE_TEXT_MIMES.has(file.mimetype)) return byMime;
   return textStatementFormatOf(file) ?? byMime;
@@ -241,6 +257,11 @@ export function validateFile(
     );
   }
 
+  // Text with no signature to check, whatever type the browser gave it.
+  if (isCsvUnderOtherMime(file)) {
+    return;
+  }
+
   const allowedTypes = Object.values(AllowedFileType);
   if (!allowedTypes.includes(file.mimetype as AllowedFileType)) {
     throw new BadRequestException(
@@ -252,9 +273,7 @@ export function validateFile(
     throw new BadRequestException(appError('FILE_STATEMENT_FORMAT_UNRECOGNISED'));
   }
 
-  const checkSignature = isCsvDeclaredAsExcel(file)
-    ? undefined
-    : MAGIC_BYTES.get(file.mimetype as AllowedFileType);
+  const checkSignature = MAGIC_BYTES.get(file.mimetype as AllowedFileType);
   if (typeof checkSignature === 'function' && file.path) {
     const signature = readSignature(file.path);
     if (signature && !checkSignature(signature)) {
