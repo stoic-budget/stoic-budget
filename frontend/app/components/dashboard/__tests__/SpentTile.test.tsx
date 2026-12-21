@@ -11,6 +11,8 @@ vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
     leftToSpendNoRate: { value: 'No rate for' },
     spentInBudgetsLabel: { value: 'Spent in budgets' },
+    budgetedLabel: { value: 'Budgeted' },
+    budgetedUntilLabel: { value: 'Until' },
     refundedInSpendingLabel: { value: 'Money in filed under spending' },
   }),
   useLocale: () => ({ locale: 'en' }),
@@ -45,6 +47,17 @@ const renderTile = (refunded?: string) =>
     />,
   );
 
+const rated: LeftToSpend = {
+  month: '2026-09',
+  budgeted: true,
+  currency: 'EUR',
+  allowed: 1060,
+  spent: 850,
+  left: 210,
+  periodEnd: '2026-09-30',
+  unconverted: [],
+};
+
 describe('SpentTile', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -53,6 +66,28 @@ describe('SpentTile', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('says what the figure is left of and until when', () => {
+    left.value = rated;
+    renderTile();
+
+    expect(screen.getByText('Budgeted').nextSibling?.textContent).toContain('1,060');
+    expect(screen.getByText('Until').nextSibling?.textContent).toMatch(/30/);
+  });
+
+  it("names the pay period's last day, not the calendar month's", () => {
+    left.value = { ...rated, month: '2026-11', periodEnd: '2026-11-24' };
+    renderTile();
+
+    expect(screen.getByText('Until').nextSibling?.textContent).toMatch(/24/);
+  });
+
+  it('names no total while a currency has no rate', () => {
+    left.value = unrated;
+    renderTile();
+
+    expect(screen.queryByText('Budgeted')).toBeNull();
   });
 
   it('leads to the rates page while a currency has no rate', () => {

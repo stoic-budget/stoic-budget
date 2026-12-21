@@ -110,6 +110,7 @@ describe('Left to spend (e2e)', () => {
     const allowed = round2(800 + (3650 * daysInMonth()) / daysInYear);
     expect(result).toEqual({
       month: month(),
+      periodEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       currency: 'USD',
       budgeted: true,
       allowed,
@@ -167,6 +168,7 @@ describe('Left to spend (e2e)', () => {
     // One currency with the dashboard's "Spent": never the budget's beside the workspace's.
     expect(await leftFor(owner)).toEqual({
       month: month(),
+      periodEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       currency: 'USD',
       budgeted: true,
       allowed: 200,

@@ -90,7 +90,12 @@ export class LeftToSpendService {
     const counted = countedBudgets(live);
     // The workspace's currency, as the rest of the dashboard: the tile shows "Spent" in it beside.
     const currency = await this.workspaceCurrency.resolve(workspaceId);
-    const answer = { month: key, currency, budgeted: counted.length > 0 };
+    const answer = {
+      month: key,
+      currency,
+      budgeted: counted.length > 0,
+      periodEnd: monthDays.to,
+    };
     if (!answer.budgeted) {
       return { ...answer, allowed: 0, spent: 0, left: 0, unconverted: [] };
     }
