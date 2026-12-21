@@ -19,6 +19,8 @@ import { CryptoWallet, Transaction, TransactionType, User, Workspace } from '../
 import { FixCryptoFeeBookedTwice1796253000000 } from '../../src/migrations/1796253000000-FixCryptoFeeBookedTwice';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { BalanceService } from '../../src/modules/balance/balance.service';
+import * as bookedFees from '../../src/modules/crypto/crypto-booked-fees';
+import { finalizeTransfers } from '../../src/modules/crypto/crypto-transfer.mapper';
 import { BitcoinClient } from '../../src/modules/crypto/bitcoin.client';
 import { CryptoService } from '../../src/modules/crypto/crypto.service';
 import { CryptoBalanceService } from '../../src/modules/crypto/crypto-balance.service';
@@ -118,6 +120,7 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
   let workspaceId: string;
   let wallet: CryptoWallet;
   const chain: ChainTx[] = [];
+  const rate = vi.fn(async () => 1);
   const migration = new FixCryptoFeeBookedTwice1796253000000();
 
   function explorerAnswer(url: string): unknown {
@@ -202,7 +205,7 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
         },
         {
           provide: ExchangeRatesService,
-          useValue: { getRate: vi.fn(async () => 1), getRateOrNull: vi.fn(async () => 1) },
+          useValue: { getRate: rate, getRateOrNull: rate },
         },
         {
           provide: AuditService,
@@ -374,6 +377,17 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
 
   /** The wallet as the old code left it, then synced by today's. */
   const seedOldThenSync = async () => {
+    await seedOld();
+    // What the sync did before it knew an old row's fee when it saw one.
+    const known = vi.spyOn(bookedFees, 'transfersToBook');
+    known.mockImplementation(async (_repo, _wallet, read) => finalizeTransfers(read));
+    try {
+      await sync.syncWallet(wallet);
+    } finally {
+      known.mockRestore();
+    }
+  };
+  const seedOld = async () => {
     const old = (fields: Parameters<typeof row>[0]) => row(fields, 24 * 60);
     const income = TransactionType.INCOME;
     await old({ cryptoTxHash: '0xopening', cryptoAsset: 'ETH', cryptoAmount: '1', transactionType: income });
@@ -386,7 +400,6 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
     await old({ cryptoTxHash: '0xsell', cryptoAsset: 'USDC', cryptoAmount: '100' });
     await old({ cryptoTxHash: '0xsend', cryptoAsset: 'ETH', cryptoAmount: '0.50002' });
     chain.push(...OLD_CHAIN, ...NEW_CHAIN);
-    await sync.syncWallet(wallet);
   };
   const spent = async () => (await crypto.getSummary(workspaceId, 3650)).expense;
   const received = async () => (await crypto.getSummary(workspaceId, 3650)).income;
@@ -425,12 +438,58 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       wallet = await newWallet(workspaceId, { address: TRON_ADDRESS, chainId: 728126428 });
       await row({ cryptoTxHash: 'tronin', cryptoAsset: 'TRX', cryptoAmount: '100', transactionType: TransactionType.INCOME });
       await row({ cryptoTxHash: 'troncall', cryptoAsset: 'TRX', cryptoAmount: '13.7' });
-      await sync.syncWallet(wallet);
+      await row({ cryptoTxHash: 'troncall', cryptoAsset: 'TRX', cryptoAmount: '13.7', cryptoLeg: 'fee' }, 60);
       expect(await coins('TRX')).toBeCloseTo(72.6, 6);
 
       await migrate('up');
       expect((await sync.syncWallet(wallet)).imported).toBe(0);
       expect(await coins('TRX')).toBeCloseTo(86.3, 6);
+    });
+
+    it('adds no second fee when the first sync comes after the migration', async () => {
+      await seedOld();
+      await migrate('up');
+      expect(await sql('SELECT 1 FROM transaction_data_fixes')).toEqual([]);
+
+      await sync.syncWallet(wallet);
+      expect(await coins('ETH')).toBeCloseTo(ETH_BALANCE, 12);
+      const after = await everything();
+      expect((await sync.syncWallet(wallet)).imported).toBe(0);
+      expect(await everything()).toEqual(after);
+    });
+
+    it('does not wait for a rate for a fee the old row holds, nor keeps waiting for one', async () => {
+      await row({ cryptoTxHash: '0xcall', cryptoAsset: 'ETH', cryptoAmount: '0.0006' });
+      chain.push({ hash: '0xcall', gas: '0.0006' });
+      const waits = (ref: string) => ({ ref, asset: 'ETH', currency: 'USD', day: DAY, side: 'expense' as const });
+      await walletRepo.update(wallet.id, {
+        awaitingRate: [waits('0xcall|ETH|fee|expense'), waits('0xother|ETH|fee|expense')],
+      });
+      rate.mockResolvedValue(null as never);
+      try {
+        await sync.syncWallet(wallet);
+      } finally {
+        rate.mockResolvedValue(1);
+      }
+      const { awaitingRate } = await walletRepo.findOneByOrFail({ id: wallet.id });
+      expect(awaitingRate?.map(waiting => waiting.ref)).toEqual(['0xother|ETH|fee|expense']);
+    });
+
+    it.each([
+      ['holds the amount sent alone', { cryptoAmount: '0.0022' }],
+      ['is in another wallet', { cryptoAmount: '0.0026', wallet: true }],
+      ['carries a fee of its own', { cryptoAmount: '0.0026', cryptoFeeAmount: '0.0004', cryptoFeeAsset: 'ETH' }],
+      ['is a move', { cryptoAmount: '0.0026', cryptoLeg: 'move' as const }],
+      ['came in', { cryptoAmount: '0.0026', transactionType: TransactionType.INCOME }],
+    ])('still writes the fee when the stored row %s', async (_name, { wallet: other, ...fields }: never) => {
+      chain.push({ hash: '0xbuy', out: '0.0022', gas: '0.0004', usdcIn: '4.4' });
+      const id = await row({ cryptoTxHash: '0xbuy', cryptoAsset: 'ETH', ...(fields as { cryptoAmount: string }) });
+      if (other) {
+        const { id: walletId } = await newWallet(workspaceId, { address: USDC });
+        await sql('UPDATE transactions SET crypto_wallet_id = $2 WHERE id = $1', [id, walletId]);
+      }
+      await sync.syncWallet(wallet);
+      expect(await txRepo.countBy({ cryptoWalletId: wallet.id, cryptoLeg: 'fee' })).toBe(1);
     });
 
     it('leaves a wallet read only by today’s code as it is', async () => {
@@ -556,6 +615,92 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       expect(await everything()).toEqual(before);
     });
 
+    it('counts the fee as spending when the old row did', async () => {
+      const ids = await doubled('0.0026', '0.0004', { countsAsFlow: true });
+      const before = await everything();
+      await migrate('up');
+      expect(await of(ids.value)).toMatchObject({ amount: 4.4, countsAsFlow: true });
+      expect(await of(ids.fee)).toMatchObject({ amount: 0.8, countsAsFlow: true });
+      await migrate('down');
+      expect(await everything()).toEqual(before);
+    });
+
+    it.each<[string, () => Promise<{ value: string; fee: string }>, string]>([
+      ['priced at a rate 1% apart', () => doubled('0.026', '0.004', {}, { amount: 8.08 }), 'Sent 0.022 ETH'],
+      ['of cents, rounded', () => doubled('0.000008', '0.000002'), 'Sent 0.000006 ETH'],
+      [
+        'whose edits left the money alone',
+        async () => {
+          const ids = await doubled('0.026', '0.004');
+          await edited(ids.value, { amount: '52.00', comments: null }, { amount: 52, comments: 'March' });
+          return ids;
+        },
+        'Sent 0.022 ETH',
+      ],
+    ])('still repairs a pair %s', async (_name, seed, text) => {
+      const ids = await seed();
+      await migrate('up');
+      expect(await of(ids.value)).toMatchObject({ paymentPurpose: text });
+    });
+
+    it('takes nothing out a second time', async () => {
+      const ids = await doubled('0.0026', '0.0004');
+      await tokenIn();
+      await migrate('up');
+      await migrate('up');
+      expect(await of(ids.value)).toMatchObject({ amount: 4.4, paymentPurpose: 'Sent 0.0022 ETH' });
+    });
+
+    it.each(['branch', 'payee', 'tax mark'])('keeps the newer row when only it has a %s', async what => {
+      const own: Record<string, () => Promise<Partial<Transaction>>> = {
+        branch: async () => ({
+          branchId: (await sql(`INSERT INTO branches (workspace_id, user_id, name) VALUES ($1, $2, 'North') RETURNING id`, [workspaceId, userId]))[0].id,
+        }),
+        payee: async () => ({
+          payeeId: (await sql(`INSERT INTO payees (workspace_id, name) VALUES ($1, 'Vote') RETURNING id`, [workspaceId]))[0].id,
+          payeeSource: 'manual',
+        }),
+        'tax mark': async () => ({ taxRelevant: false }),
+      };
+      const fields = await own[what]();
+      const ids = await doubled('0.0006', '0.0006', {}, fields);
+      await migrate('up');
+      expect(await of(ids.value)).toBeNull();
+      expect(await of(ids.fee)).toMatchObject(fields);
+    });
+
+    it('keeps two private rows private, with the category their owner sees', async () => {
+      const gas = await newCategory('Gas');
+      const own = { isPrivate: true, ownerMemberId: await member(), privateCategoryId: gas };
+      const both = await doubled('0.0006', '0.0006', own, own);
+      await migrate('up');
+      expect(await of(both.value)).toMatchObject({ isPrivate: true, privateCategoryId: gas });
+      expect(await of(both.fee)).toBeNull();
+    });
+
+    it('repairs rows the ledger has booked, and lets it reverse the deleted one', async () => {
+      const split = await doubled('0.0026', '0.0004');
+      const merged = await doubled('0.0006', '0.0006', { cryptoTxHash: '0xcall' }, { cryptoTxHash: '0xcall' });
+      for (const id of [split.value, split.fee, merged.value, merged.fee]) {
+        await sql(
+          `INSERT INTO journal_entries (workspace_id, entry_date, base_currency, source, source_transaction_id)
+           VALUES ($1, $2, 'USD', 'transaction', $3)`,
+          [workspaceId, DAY, id],
+        );
+      }
+      await sql('UPDATE transactions SET ledger_dirty = false');
+      await migrate('up');
+      expect(await of(split.value)).toMatchObject({ amount: 4.4 });
+      expect(await sql('SELECT ledger_dirty FROM transactions WHERE id = $1', [split.value])).toEqual([
+        { ledger_dirty: true },
+      ]);
+      expect(await of(merged.value)).toMatchObject({ cryptoLeg: 'fee' });
+      expect(await of(merged.fee)).toBeNull();
+      expect(
+        await sql('SELECT count(*)::int AS n FROM journal_entries WHERE workspace_id = $1 AND source_transaction_id IS NULL', [workspaceId]),
+      ).toEqual([{ n: 1 }]);
+    });
+
     it('sees one fee in two equal rows even beside two coins out', async () => {
       const ids = await doubled('0.0006', '0.0006');
       await row({ cryptoAsset: 'USDC', cryptoAmount: '5' });
@@ -564,11 +709,26 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
     });
   });
 
+  /** An edit as History keeps it. */
+  const edited = (id: string, before: object, after: object) =>
+    sql(
+      `INSERT INTO audit_events (workspace_id, actor_type, actor_label, entity_type, entity_id, action, diff)
+       VALUES ($1, 'user', 'Member One', 'transaction', $2, 'update', $3)`,
+      [workspaceId, id, JSON.stringify({ before, after })],
+    );
   const newCategory = async (name: string): Promise<string> =>
     (
       await sql(
         `INSERT INTO categories (workspace_id, name, type) VALUES ($1, $2, 'expense') RETURNING id`,
         [workspaceId, name],
+      )
+    )[0].id;
+  const member = async (): Promise<string> =>
+    (
+      await sql(
+        `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = 'member' RETURNING id`,
+        [workspaceId, userId],
       )
     )[0].id;
   const tag = async (transactionId: string) => {
@@ -600,7 +760,42 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       await row({ cryptoAsset: 'USDC', cryptoAmount: '5' });
     },
     'an old row smaller than the fee': () => doubled('0.0004', '0.0006'),
-    'an old row without a price': () => doubled('0.0006', '0.0006', { amount: null }),
+    'two rows without a price': () => doubled('0.0006', '0.0006', { amount: null }, { amount: null }),
+    'an old row corrected by hand': () => doubled('0.0026', '0.0004', { amount: 4.4 }),
+    'an old row set to nothing by hand': () => doubled('0.0006', '0.0006', { amount: 0 }),
+    'a fee row set to nothing by hand': () => doubled('0.0006', '0.0006', {}, { amount: 0 }),
+    'a correction too small for the price to show': async () => {
+      const ids = await doubled('0.5', '0.00002', { amount: 999.96 });
+      await edited(ids.value, { amount: '1000.00', debit: '1000.00' }, { amount: 999.96, debit: 999.96 });
+    },
+    'a fee row edited since': async () => {
+      const ids = await doubled('0.0026', '0.0004', {}, { amount: 0.79 });
+      await edited(ids.fee, { amount: '0.80' }, { amount: 0.79 });
+    },
+    'an old row edited beside a fee without a price': async () => {
+      const ids = await doubled('0.0026', '0.0004', { amount: 4.4 }, { amount: null });
+      await edited(ids.value, { amount: '5.20' }, { amount: 4.4 });
+    },
+    'an old row on a filed return': () => doubled('0.0026', '0.0004', { taxLocked: true, taxAmount: 1 }),
+    'a fee row on a filed return, without a price': () =>
+      doubled('0.0026', '0.0004', {}, { taxLocked: true, taxAmount: 0, amount: null }),
+    'one fee twice, the older on a filed return': () =>
+      doubled('0.0006', '0.0006', { taxLocked: true, taxAmount: 0.2 }),
+    'one fee twice, the newer on a filed return': () =>
+      doubled('0.0006', '0.0006', {}, { taxLocked: true, taxAmount: 0.2 }),
+    'a private old row beside a shared fee': async () =>
+      doubled('0.0006', '0.0006', { isPrivate: true, ownerMemberId: await member() }),
+    'a shared old row beside a private fee': async () =>
+      doubled('0.0026', '0.0004', {}, { isPrivate: true, ownerMemberId: await member() }),
+    'two private rows with different categories': async () => {
+      const own = { isPrivate: true, ownerMemberId: await member() };
+      await doubled(
+        '0.0006',
+        '0.0006',
+        { ...own, privateCategoryId: await newCategory('Votes') },
+        { ...own, privateCategoryId: await newCategory('Gas') },
+      );
+    },
     'a move between own wallets': () => doubled('0.0006', '0.0006', { cryptoLeg: 'move' }),
     'a split old row': () => doubled('0.0026', '0.0004', { splitGroupId: randomUUID(), splitIndex: 0 }),
     'a split fee row': () => doubled('0.0026', '0.0004', {}, { splitGroupId: randomUUID(), splitIndex: 0 }),
@@ -636,7 +831,7 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       await doubled('0.0006', '0.0006');
     },
     'a fee of another transaction': () => doubled('0.0006', '0.0006', {}, { cryptoTxHash: '0xother' }),
-    'a fee in another coin': () => doubled('0.0006', '0.0006', {}, { cryptoAsset: 'USDC' }),
+    'a fee in another coin': () => doubled('0.0006', '0.0006', {}, { cryptoAsset: 'USDC', amount: null }),
     'the same transaction in another wallet': async () => {
       await row({ cryptoAsset: 'ETH', cryptoAmount: '0.0006' });
       wallet = await newWallet(workspaceId, { address: ROUTER });
@@ -667,6 +862,20 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       await sql('DELETE FROM categories WHERE workspace_id = $1', [workspaceId]);
       await migrate('down');
       expect(await of(ids.fee)).toMatchObject({ categoryId: null, amount: 1.2 });
+    });
+
+    it('leaves the merged fee as it is when a sync wrote the coins that left beside it since', async () => {
+      const other = await newWallet(workspaceId, { address: ROUTER });
+      const ids = await doubled('0.0006', '0.0006');
+      const untouched = await doubled('0.0026', '0.0004', { cryptoTxHash: '0xbuy' }, { cryptoTxHash: '0xbuy' });
+      chain.push({ hash: '0xpair', out: '0.3', gas: '0.0006' });
+      await migrate('up');
+      await walletRepo.delete(other.id);
+      expect((await sync.syncWallet(wallet)).imported).toBe(1);
+      await migrate('down');
+      expect(await of(ids.value)).toMatchObject({ cryptoLeg: 'fee' });
+      expect(await of(ids.fee)).toBeNull();
+      expect(await of(untouched.value)).toMatchObject({ amount: 5.2 });
     });
 
     it('restores a row confirmed before that was timed without a time', async () => {

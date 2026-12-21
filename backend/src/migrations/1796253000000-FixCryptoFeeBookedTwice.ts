@@ -3,8 +3,46 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 const NAME = 'FixCryptoFeeBookedTwice1796253000000';
 /** One sync writes a transaction's rows back to back; rows further apart come from two syncs. */
 const APART = '1 minute';
+/** Of two rows that are one fee, what only one of them has keeps that one. */
+const SET_BY_HAND = [
+  'comments',
+  'payee_id',
+  'branch_id',
+  'wallet_id',
+  'owner_member_id',
+  'private_category_id',
+  'counterparty_vat_id',
+  'tax_rate_id',
+  'tax_amount',
+  'tax_relevant',
+];
 /** Follows the row by itself: a deleted row's entry is reversed by the ledger sync. */
 const FOLLOWS_ITSELF = ['journal_entries'];
+
+/** Whether `row` has a hand-set value that `other` does not share. */
+const hasMore = (row: string, other: string): string =>
+  `EXISTS (SELECT 1 FROM jsonb_each_text(to_jsonb(${row})) own
+           WHERE own.key IN (${SET_BY_HAND.map(column => `'${column}'`).join(', ')}) AND btrim(own.value) <> ''
+             AND own.value IS DISTINCT FROM to_jsonb(${other}) ->> own.key)`;
+
+/** A figure in History, "5.20" and 5.2 alike. */
+const figure = (side: string): string =>
+  `CASE WHEN e.diff -> '${side}' ->> k ~ '^-?[0-9]+([.][0-9]+)?$'
+        THEN trim_scale((e.diff -> '${side}' ->> k)::numeric)::text ELSE e.diff -> '${side}' ->> k END`;
+
+/**
+ * Neither row's money was edited since it was synced. History has every edit made in the app;
+ * the price per coin is the second look, for what reached the row another way. Two syncs of one
+ * day can differ by the exchange rate they found (2% is allowed) and by the rounding to cents.
+ */
+const moneyAsSynced = `NOT EXISTS (
+           SELECT 1 FROM audit_events e CROSS JOIN unnest(ARRAY['amount', 'debit', 'currency']) k
+            WHERE e.entity_type = 'transaction' AND e.entity_id IN (v.id, f.id)
+              AND e.diff -> 'before' ? k AND e.diff -> 'after' ? k
+              AND ${figure('before')} IS DISTINCT FROM ${figure('after')})
+         AND (f.amount IS NULL OR f.currency <> v.currency
+              OR ABS(v.amount * f.crypto_amount - f.amount * v.crypto_amount)
+                 <= 0.02 * v.amount * f.crypto_amount + 0.005 * (v.crypto_amount + f.crypto_amount))`;
 
 /**
  * Takes out network fees that were booked twice.
@@ -16,23 +54,32 @@ const FOLLOWS_ITSELF = ['journal_entries'];
  * fee the sync keeps apart (a swap, a call without coins) the next sync found no
  * `fee` row and wrote one: the fee was in both.
  *
- * Each such transaction becomes what today's sync writes for it, so the next
- * sync finds every row in place and adds nothing:
+ * Each such transaction becomes what today's sync writes for it, so for these
+ * the next sync finds every row in place. (An old row whose fee row was never
+ * written is not touched here: the sync itself leaves its fee out, see
+ * `crypto-booked-fees.ts`.)
  * - the old row is more than the fee: the fee comes out of it, and the fee row
  *   stays (one without a price gets the part that came out);
  * - the old row is the fee and nothing else: the two are one. The older becomes
- *   the fee row and the newer is deleted, the other way round when a person
- *   linked something to the newer (a tag, a file, a comment, a bill).
+ *   the fee row and the newer is deleted, the other way round when only the
+ *   newer has something of its own (a tag, a file, a comment, a payee).
  *
  * An old row is told by its text. Today's code writes "Swapped …" for a coin
  * that left in a swap and "Sent … (fee …)" for one whose fee is folded in; the
  * bare "Sent <amount> <coin>" beside a fee row it writes only for a transaction
  * that sent two coins out and took none in; such a one cannot be told from an
  * old row and is left alone, unless both rows are the same amount. The fee row
- * must also have come from a later sync. Left alone too: rows someone split, flagged,
- * linked to another account's row, took out of budgets on one side, or edited
- * the text of; two rows with different categories picked by hand, or with
- * something linked to each; past versions of a workspace.
+ * must also have come from a later sync.
+ *
+ * The money must still be what the syncs wrote: a pair is left alone when
+ * History shows an edit of either row's amount, or when both have a price in one
+ * currency and the price per coin differs. A fee row without a price has only
+ * History to go by; an old row without one is left alone.
+ *
+ * Left alone too: rows on a filed tax return; a private row beside a shared one;
+ * rows someone split, flagged, linked to another account's row, or took out of
+ * budgets on one side; two rows with different categories picked by hand, or
+ * that each have something of their own; past versions of a workspace.
  *
  * What changes is kept in `transaction_data_fixes`: a changed row's previous
  * values, a deleted row whole. `down` puts both back.
@@ -57,6 +104,12 @@ export class FixCryptoFeeBookedTwice1796253000000 implements MigrationInterface 
              payment_purpose = d.fee_text
         FROM crypto_fee_twice d
        WHERE f.id = d.fee_id AND d.sent > 0 AND f.amount IS NULL
+    `);
+    // The fee counted as spending inside the old row, so it does on its own.
+    await queryRunner.query(`
+      UPDATE transactions f SET counts_as_flow = true
+        FROM crypto_fee_twice d JOIN transactions v ON v.id = d.value_id
+       WHERE f.id = d.fee_id AND d.sent > 0 AND v.counts_as_flow
     `);
     await queryRunner.query(`
       UPDATE transactions v
@@ -108,8 +161,8 @@ export class FixCryptoFeeBookedTwice1796253000000 implements MigrationInterface 
              ROUND(v.amount * f.crypto_amount / v.crypto_amount,
                    GREATEST(2, scale(trim_scale(v.amount)))) AS fee_fiat,
              'Network fee ' || trim_scale(f.crypto_amount) || ' ' || f.crypto_asset AS fee_text,
-             btrim(COALESCE(v.comments, '')) <> '' AS value_linked,
-             btrim(COALESCE(f.comments, '')) <> '' AS fee_linked,
+             ${hasMore('v', 'f')} AS value_linked,
+             ${hasMore('f', 'v')} AS fee_linked,
              NULL::uuid AS gone_id, NULL::uuid AS kept_id
         FROM transactions v
         JOIN transactions f
@@ -124,6 +177,11 @@ export class FixCryptoFeeBookedTwice1796253000000 implements MigrationInterface 
          AND v.payment_purpose = 'Sent ' || trim_scale(v.crypto_amount) || ' ' || v.crypto_asset
          AND f.crypto_amount > 0 AND v.crypto_amount >= f.crypto_amount
          AND f.created_at - v.created_at > interval '${APART}'
+         -- Repaired once already.
+         AND v.id NOT IN (SELECT transaction_id FROM transaction_data_fixes WHERE migration = '${NAME}')
+         AND ${moneyAsSynced}
+         AND NOT v.tax_locked AND NOT f.tax_locked
+         AND v.is_private = f.is_private
          AND NOT v.is_duplicate AND NOT f.is_duplicate
          AND v.split_group_id IS NULL AND f.split_group_id IS NULL
          AND v.excluded_from_budgets = f.excluded_from_budgets
@@ -199,16 +257,19 @@ export class FixCryptoFeeBookedTwice1796253000000 implements MigrationInterface 
                'category_source', t.category_source, 'category_reason', t.category_reason,
                'counts_as_flow', t.counts_as_flow)
         FROM crypto_fee_twice d
+        JOIN transactions v ON v.id = d.value_id
         JOIN transactions t
           ON t.id = d.kept_id
-          OR (d.sent > 0 AND (t.id = d.value_id OR (t.id = d.fee_id AND t.amount IS NULL)))
+          OR (d.sent > 0 AND (t.id = d.value_id
+              OR (t.id = d.fee_id AND (t.amount IS NULL OR (v.counts_as_flow AND NOT t.counts_as_flow)))))
       `,
       [NAME],
     );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // The changed rows first: the row that became the fee frees its place in the unique key.
+    // The changed rows first: the row that became the fee frees its place in the unique key. It
+    // stays the fee when a sync has written the coins that left beside it since.
     await queryRunner.query(
       `
       UPDATE transactions t
@@ -222,6 +283,12 @@ export class FixCryptoFeeBookedTwice1796253000000 implements MigrationInterface 
         CROSS JOIN LATERAL jsonb_populate_record(NULL::transactions, x.previous) p
        WHERE x.migration = $1 AND NOT x.previous ? 'deleted'
          AND t.id = x.transaction_id AND t.workspace_id = x.workspace_id
+         AND NOT EXISTS (
+           SELECT 1 FROM transactions o
+            WHERE o.id <> t.id AND o.workspace_id = t.workspace_id
+              AND o.crypto_wallet_id = t.crypto_wallet_id AND o.crypto_tx_hash = t.crypto_tx_hash
+              AND o.crypto_asset = t.crypto_asset AND o.transaction_type = t.transaction_type
+              AND o.crypto_leg = p.crypto_leg AND t.crypto_leg <> p.crypto_leg)
       `,
       [NAME],
     );
