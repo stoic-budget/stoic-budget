@@ -52,10 +52,7 @@ export function PayeesTable({
       <td className="seneca-all-tx__muted" data-label={t.columnLast.value}>
         {row.lastSeen ? formatDay(row.lastSeen, locale) : '—'}
       </td>
-      <td
-        className="seneca-all-tx__num seneca-all-tx__figure"
-        data-label={t.columnAmount.value}
-      >
+      <td className="seneca-all-tx__num seneca-all-tx__figure" data-label={t.columnAmount.value}>
         <PrivateAmount>
           {row.amount === null ? '—' : formatMoney(row.amount, currency, locale)}
         </PrivateAmount>
