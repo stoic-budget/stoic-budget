@@ -222,6 +222,14 @@
   overflow: hidden;
 }
 
+// A logo or favicon fills the circle; our one-colour marks and initials stay inset.
+.seneca-item-badge--vendor > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+}
+
 // The drawer's summary card: the anchor sits in the top corner, clear of the name.
 .seneca-tx-summary {
   position: relative;
