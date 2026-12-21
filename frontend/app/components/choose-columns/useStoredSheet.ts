@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { ImportFrom } from '@/app/components/import-wizard/import-choices';
 import { useIntlayer } from '@/app/i18n';
-import { apiClient } from '@/app/lib/api';
+import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 
