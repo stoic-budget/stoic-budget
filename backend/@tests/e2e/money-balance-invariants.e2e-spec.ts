@@ -270,8 +270,38 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     await worth(800, DAY_B);
     expect(await read()).toEqual(before);
 
-    await dataSource.query('DELETE FROM transactions WHERE id = ANY($1)', [[...bought, ...sold]]);
-    await dataSource.query('DELETE FROM balance_accounts WHERE id = $1', [line.id]);
+    // Between two crypto wallets, less a fee: no money came in or went out.
+    const moved = await pair('expense', 50, null);
+    await dataSource.query('UPDATE transactions SET crypto_wallet_id = $2, debit = 60, amount = 60 WHERE id = $1', [
+      moved[0],
+      wallet.id,
+    ]);
+    expect(await read()).toEqual(before);
+
+    // The bank side still waits in Review: nothing has left the bank yet.
+    const waiting = await pair('expense', 70, fixture.wallets.euro);
+    await dataSource.query('UPDATE transactions SET is_verified = false WHERE id = $1', [waiting[0]]);
+    expect(await read()).toEqual(before);
+
+    // Coins moved into a brokerage account, linked as a contribution: out of one line, into another.
+    const [brokerage] = await dataSource.query(
+      `INSERT INTO balance_accounts (workspace_id, parent_id, code, name, account_type, sub_type, account_kind)
+       SELECT workspace_id, parent_id, 'CUSTOM_BROKERAGE', 'Brokerage', account_type, sub_type, 'investment'
+         FROM balance_accounts WHERE id = $1 RETURNING id`,
+      [line.id],
+    );
+    const contributed = await insert('expense', 90, null);
+    await dataSource.query(
+      `UPDATE transactions SET crypto_wallet_id = $2, investment_account_id = $3,
+         transfer_pair_id = id, transfer_pair_kind = 'investment' WHERE id = $1`,
+      [contributed, wallet.id, brokerage.id],
+    );
+    expect(await read()).toEqual(before);
+
+    await dataSource.query('DELETE FROM transactions WHERE id = ANY($1)', [
+      [...bought, ...sold, ...moved, ...waiting, contributed],
+    ]);
+    await dataSource.query('DELETE FROM balance_accounts WHERE id = ANY($1)', [[line.id, brokerage.id]]);
   });
 
   it('a crypto row in a currency without a rate does not blank the pay-day plan', async () => {
