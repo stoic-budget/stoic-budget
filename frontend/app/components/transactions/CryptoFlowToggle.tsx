@@ -17,7 +17,7 @@ export function CryptoFlowToggle({ transaction }: { transaction: Transaction }) 
   const t = useIntlayer('cryptoFlow');
   const { setCounted, saving } = useSetCountsAsFlow();
   const settlesBill = useSettlesBill(transaction.id);
-  const unpriced = !transaction.debit && !transaction.credit;
+  const unpriced = !(transaction.debit || transaction.credit);
   // Left out of budgets wins over everything on the server: such a row counts nowhere.
   const leftOut = transaction.excludedFromBudgets === true;
   const paysBill = settlesBill && !leftOut;

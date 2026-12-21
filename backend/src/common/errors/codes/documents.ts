@@ -92,6 +92,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_LEG_PENDING: 'Transaction {{id}} is not booked by the bank yet',
   TRANSACTION_LEG_SPLIT: 'Transaction {{id}} is part of a split',
   TRANSACTION_LEG_TRANSFERRED: 'Transaction {{id}} is already part of a transfer',
+  TRANSFER_FEE_NOT_APPLICABLE:
+    'A fee can be booked only when the sent leg exceeds the received one by a small amount in the same currency',
   TRANSACTION_PAIRED_MEANWHILE: 'One of the transactions was paired in the meantime',
   TRANSACTION_TRANSFER_DIFFERENT_ASSET:
     'A coin moved between exchange and wallet can only be linked to a transfer of the same coin',

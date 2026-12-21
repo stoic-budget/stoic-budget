@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LinkCandidatesPicker } from './LinkCandidatesPicker';
 import type { Transaction } from './types';
@@ -57,5 +57,58 @@ describe('LinkCandidatesPicker', () => {
 
     expect(screen.queryByTestId('owed-candidates')).toBeNull();
     expect(screen.queryByTestId('other-candidates')).toBeNull();
+  });
+});
+
+describe('LinkCandidatesPicker fee', () => {
+  const sent = { ...expense('sent', 'Example Bank - Transfer', 500) };
+  const received = (amount: number, currency = 'EUR'): Transaction => ({
+    ...expense('got', 'Example Bank - Transfer', 0),
+    credit: amount,
+    amount,
+    currency,
+    transactionType: 'income',
+  });
+
+  const show = (candidate: Transaction, onPickWithFee = vi.fn()) => {
+    render(
+      <LinkCandidatesPicker
+        transaction={sent}
+        candidates={[candidate]}
+        owedIds={new Set()}
+        mode="transfer"
+        saving={false}
+        onPick={onPickWithFee}
+        onCancel={vi.fn()}
+      />,
+    );
+    return onPickWithFee;
+  };
+
+  it('offers to book what a transfer lost on the way as a fee, and links with it', () => {
+    const link = show(received(497.5));
+
+    fireEvent.click(screen.getByText(/difference as a fee/));
+
+    expect(link).toHaveBeenCalledWith(expect.objectContaining({ id: 'got' }), true);
+    expect(screen.getByText(/2\.50/)).toBeTruthy();
+  });
+
+  it('offers no fee for equal amounts, a large gap, or another currency', () => {
+    for (const candidate of [received(500), received(300), received(497.5, 'USD')]) {
+      const { unmount } = render(
+        <LinkCandidatesPicker
+          transaction={sent}
+          candidates={[candidate]}
+          owedIds={new Set()}
+          mode="transfer"
+          saving={false}
+          onPick={vi.fn()}
+          onCancel={vi.fn()}
+        />,
+      );
+      expect(screen.queryByText(/difference as a fee/)).toBeNull();
+      unmount();
+    }
   });
 });

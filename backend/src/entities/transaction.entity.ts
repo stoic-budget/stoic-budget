@@ -27,7 +27,7 @@ import { TaxRate } from './tax-rate.entity';
 import { TaxRule } from './tax-rule.entity';
 import { TaxSource } from './tax-source';
 import { TransactionCategorySource } from './transaction-category-source';
-import { TransactionForeignAmount } from './transaction-foreign-amount';
+import { TransferFeeColumns } from './transfer-fee.columns';
 import { Wallet } from './wallet.entity';
 import { Workspace } from './workspace.entity';
 import { WorkspaceMember } from './workspace-member.entity';
@@ -101,7 +101,7 @@ const TRIGGER_WRITTEN = { select: false, insert: false, update: false } as const
   ['workspaceId', 'cryptoWalletId', 'cryptoTxHash', 'cryptoAsset', 'transactionType', 'cryptoLeg'],
   { unique: true, where: '"crypto_tx_hash" IS NOT NULL' },
 )
-export class Transaction extends TransactionForeignAmount {
+export class Transaction extends TransferFeeColumns {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 

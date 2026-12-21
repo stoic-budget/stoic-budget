@@ -1,8 +1,11 @@
 'use client';
 
+import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
+import { formatAmount } from './helpers/transactionFormatters';
+import { feeBetween } from './helpers/transferFee';
 import type { LinkMode } from './hooks/useTransferLink';
 import { TransferCandidateButton } from './TransferCandidateButton';
 import type { Transaction } from './types';
@@ -14,7 +17,8 @@ interface Props {
   owedIds: ReadonlySet<string>;
   mode: LinkMode;
   saving: boolean;
-  onPick: (candidate: Transaction) => void;
+  /** `bookFee`: a transfer that lost a fee on the way is linked with the difference booked as one. */
+  onPick: (candidate: Transaction, bookFee: boolean) => void;
   onCancel: () => void;
 }
 
@@ -29,19 +33,39 @@ export function LinkCandidatesPicker({
   onCancel,
 }: Props) {
   const t = useIntlayer('transactionsDrawer');
+  const fee = useIntlayer('transferFee');
+  const { locale } = useLocale();
   const { workspaceCurrency } = useCurrencyDisplay();
   const reimbursement = mode === 'reimbursement';
   const owed = candidates.filter(candidate => owedIds.has(candidate.id));
   const others = candidates.filter(candidate => !owedIds.has(candidate.id));
-  const button = (candidate: Transaction) => (
-    <TransferCandidateButton
-      key={candidate.id}
-      candidate={candidate}
-      currency={rowCurrency(candidate.currency || transaction.currency, workspaceCurrency)}
-      disabled={saving}
-      onPick={() => onPick(candidate)}
-    />
-  );
+  const button = (candidate: Transaction) => {
+    const currency = rowCurrency(candidate.currency || transaction.currency, workspaceCurrency);
+    const lost = reimbursement ? null : feeBetween(transaction, candidate);
+    return (
+      <div key={candidate.id}>
+        <TransferCandidateButton
+          candidate={candidate}
+          currency={currency}
+          disabled={saving}
+          onPick={() => onPick(candidate, false)}
+        />
+        {lost !== null && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onPick(candidate, true)}
+            className="seneca-tx-detail__ignore-btn"
+            style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 2 }}
+          >
+            {fillTemplateNodes(fee.linkWithFee.value, {
+              fee: formatAmount(lost, currency, locale),
+            })}
+          </button>
+        )}
+      </div>
+    );
+  };
   const headingStyle = { marginTop: 10 };
 
   return (

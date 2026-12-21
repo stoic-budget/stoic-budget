@@ -150,6 +150,8 @@ export type DetectTransfersBody = Wire<typeof DetectTransfersBody>;
 export const LinkTransferBody = Schema.Struct({
   /** The other leg of the transfer. */
   otherId: Schema.String.check(Schema.isUUID()),
+  /** Also book what the transfer lost (sent minus received, same currency) as a fee row. */
+  bookFee: Schema.optional(Schema.Boolean),
 });
 export type LinkTransferBody = Wire<typeof LinkTransferBody>;
 

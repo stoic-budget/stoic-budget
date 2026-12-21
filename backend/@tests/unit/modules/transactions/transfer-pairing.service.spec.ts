@@ -46,6 +46,8 @@ describe('TransferPairingService', () => {
     createQueryBuilder: vi.fn(),
     /** Pairing writes through the transaction's own repository: the mock below. */
     getRepository: vi.fn(() => repository),
+    /** The transfer fee rows an unlink drops. */
+    query: vi.fn(async () => []),
   };
   const repository = {
     findOne: vi.fn(),

@@ -14,6 +14,7 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
     splitSiblings: links?.splitSiblings ?? [],
     reimbursements: links?.reimbursements ?? [],
     mirrors: links?.mirrors ?? [],
+    feeBooked: links?.feeBooked === true,
   };
 }
 
