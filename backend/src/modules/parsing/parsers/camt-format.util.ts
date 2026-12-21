@@ -87,14 +87,23 @@ function purposeOf(detail: string): string {
   return structured || xmlTag(detail, 'AddtlTxInf') || '';
 }
 
+/**
+ * The day a date or date-time names, as the bank wrote it: a UTC offset
+ * (`2026-12-02T00:30:00+01:00`) does not move it to the day before.
+ */
+function dayOf(text: string | undefined): Date | null {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(text ?? '')?.[0];
+  if (!day) return null;
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function entryDate(entry: string): Date | null {
   const booked = firstBlock(entry, 'BookgDt');
-  const text =
+  return dayOf(
     xmlTag(booked || firstBlock(entry, 'ValDt'), 'Dt') ??
-    xmlTag(booked || firstBlock(entry, 'ValDt'), 'DtTm');
-  if (!text) return null;
-  const date = new Date(text.length === 10 ? `${text}T00:00:00Z` : text);
-  return Number.isNaN(date.getTime()) ? null : date;
+      xmlTag(booked || firstBlock(entry, 'ValDt'), 'DtTm'),
+  );
 }
 
 /** The payments of an entry with their amounts, or null when it stays one row. */
@@ -181,16 +190,16 @@ function parseCamtBlock(statement: string): StatementBlock {
     return (xmlTag(block, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? -value : value;
   };
   const period = firstBlock(statement, 'FrToDt');
-  const from = xmlTag(period, 'FrDtTm');
-  const to = xmlTag(period, 'ToDtTm');
+  const from = dayOf(xmlTag(period, 'FrDtTm'));
+  const to = dayOf(xmlTag(period, 'ToDtTm'));
   const sequence = Number.parseInt(xmlTag(statement, 'ElctrncSeqNb') ?? '', 10);
   return {
     metadata: {
       accountNumber,
       currency,
       institution: xmlTag(firstBlock(accountBlock, 'Svcr'), 'Nm'),
-      ...(from && { dateFrom: new Date(from) }),
-      ...(to && { dateTo: new Date(to) }),
+      ...(from && { dateFrom: from }),
+      ...(to && { dateTo: to }),
       balanceStart: balanceOf('OPBD'),
       balanceEnd: balanceOf('CLBD'),
     },

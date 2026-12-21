@@ -106,6 +106,18 @@ describe('statement formats', () => {
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
   });
 
+  it('keeps the day a date-time with a UTC offset names (#1593)', () => {
+    const shifted = CAMT.replace(
+      '<BookgDt><Dt>2026-09-03</Dt></BookgDt>',
+      '<BookgDt><DtTm>2026-09-03T00:30:00+01:00</DtTm></BookgDt>',
+    )
+      .replace('<Stmt>', '<Stmt><FrToDt><FrDtTm>2026-09-01T00:00:00+02:00</FrDtTm><ToDtTm>2026-09-30T23:59:59-05:00</ToDtTm></FrToDt>');
+    const parsed = parseCamt053(shifted);
+    expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
+    expect(parsed.metadata.dateFrom?.toISOString().slice(0, 10)).toBe('2026-09-01');
+    expect(parsed.metadata.dateTo?.toISOString().slice(0, 10)).toBe('2026-09-30');
+  });
+
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
     expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
