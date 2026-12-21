@@ -122,6 +122,40 @@ describe('SafeToSpendTile', () => {
     expect(screen.getByText('lowestBalance')).toBeInTheDocument();
   });
 
+  it.each([
+    ['growing over the year', null],
+    ['with months left at the average pace', 18],
+  ])('says a business %s goes negative when it does', async (_case, runwayMonths) => {
+    serve({
+      '/forecast': forecast({ profile: 'business', runwayMonths, shortfallDate: '2026-11-20' }),
+    });
+    const { container } = renderWithQuery(
+      <SectionSpanProvider value={6}>
+        <SafeToSpendTile formatAmount={money} />
+      </SectionSpanProvider>,
+    );
+
+    expect(await screen.findByText('ShortfallOn')).toBeInTheDocument();
+    expect(container.querySelector('.seneca-dashboard__stat-dot--negative')).not.toBeNull();
+    expect(screen.queryByText('runwayGrowing')).toBeNull();
+    expect(screen.queryByText('runwayMonths')).toBeNull();
+    // The headline says it; the list under it does not repeat it.
+    expect(screen.queryByText('shortfall')).toBeNull();
+  });
+
+  it('says a business balance is growing only when it stays above zero', async () => {
+    serve({ '/forecast': forecast({ profile: 'business' }) });
+    const { container } = renderWithQuery(
+      <SectionSpanProvider value={6}>
+        <SafeToSpendTile formatAmount={money} />
+      </SectionSpanProvider>,
+    );
+
+    expect(await screen.findByText('runwayGrowing')).toBeInTheDocument();
+    expect(container.querySelector('.seneca-dashboard__stat-dot--positive')).not.toBeNull();
+    expect(screen.getByText('noShortfall')).toBeInTheDocument();
+  });
+
   it('draws the projected balance as a sparkline in a narrow tile', async () => {
     const days = [900, 850, 1200].map((balance, index) => ({
       date: `2026-10-1${index + 3}`,

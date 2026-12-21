@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import type { ForecastData } from '../hooks/useForecast';
 import { ForecastContent } from './ForecastContent';
 
@@ -115,14 +116,62 @@ describe('ForecastContent', () => {
     expect(screen.getAllByRole('checkbox', { name: 'Landlord' })).toHaveLength(1);
   });
 
-  it('shows the runway for a business and names the shortfall day', () => {
-    setState({ profile: 'business', runwayMonths: 2.5, shortfallDate: '2026-11-20' });
+  it('shows the runway in months for a business whose money lasts past the horizon', () => {
+    setState({ profile: 'business', runwayMonths: 4.5, runwayChange: -800 });
     render(<ForecastContent />);
 
     expect(screen.getByText('Runway')).toBeInTheDocument();
-    expect(screen.getByText('2.5 months at the current burn')).toBeInTheDocument();
-    expect(screen.getByText(/balance goes negative on/)).toBeInTheDocument();
+    expect(screen.getByText('4.5 months at the current burn')).toBeInTheDocument();
+    expect(screen.getByText('None expected in this horizon')).toBeInTheDocument();
     expect(screen.queryByText('Safe to spend')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a year that ends higher', { runwayMonths: null, runwayChange: 2195 }],
+    ['months of money at the average pace', { runwayMonths: 18, runwayChange: -600 }],
+  ])('leads with the day the balance goes negative, whatever %s says', (_case, year) => {
+    setState({ profile: 'business', shortfallDate: '2026-11-20', ...year });
+    render(<ForecastContent />);
+
+    const headline = screen.getByText('Balance goes negative on Nov 20');
+    expect(headline).toHaveStyle({ color: tokenColor('--money-down') });
+    // Said once, and nothing beside it speaks of growth or of months left.
+    expect(screen.getAllByText(/goes negative/i)).toHaveLength(1);
+    expect(screen.queryByText('Balance is growing')).not.toBeInTheDocument();
+    expect(screen.queryByText(/over 365 days/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/current burn/)).not.toBeInTheDocument();
+  });
+
+  it('warns in red when the money lasts under three months', () => {
+    setState({ profile: 'business', runwayMonths: 2.5, runwayChange: -4000 });
+    const { unmount } = render(<ForecastContent />);
+    expect(screen.getByText('2.5 months at the current burn')).toHaveStyle({
+      color: tokenColor('--money-down'),
+    });
+    unmount();
+
+    setState({ profile: 'business', runwayMonths: 3, runwayChange: -4000 });
+    render(<ForecastContent />);
+    expect(screen.getByText('3 months at the current burn')).not.toHaveStyle({
+      color: tokenColor('--money-down'),
+    });
+  });
+
+  it('says a balance that stays above zero is growing, with the change of the year', () => {
+    setState({ profile: 'business', runwayMonths: null, runwayChange: 2195 });
+    render(<ForecastContent />);
+
+    expect(screen.getByText('Balance is growing')).toBeInTheDocument();
+    expect(screen.getByText(/over 365 days/)).toHaveTextContent('+$2,195 over 365 days');
+    expect(screen.queryByText('None expected in this horizon')).not.toBeInTheDocument();
+  });
+
+  it('keeps the shortfall in its own card at home', () => {
+    setState({ shortfallDate: '2026-11-20' });
+    render(<ForecastContent />);
+
+    expect(screen.getByText('Safe to spend')).toBeInTheDocument();
+    expect(screen.getByText('balance goes negative on Nov 20')).toBeInTheDocument();
   });
 
   it('shows how long the money lasts if income stopped, at home only', () => {
