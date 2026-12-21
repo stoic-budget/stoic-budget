@@ -8,6 +8,7 @@ import {
   type TextStatementFormat,
 } from '../../modules/parsing/parsers/statement-formats.util';
 import { appError } from '../errors/app-error';
+import { looksLikeCsvText } from './csv-text-sniff.util';
 import { resolveUploadsDir, resolveInUploadsDir as resolveUploadsPath } from './uploads.util';
 
 // Multer's diskStorage (see config/multer.config.ts) always writes to this
@@ -203,7 +204,7 @@ const CSV_DECLARED_AS = new Set<string>([
 
 /**
  * A .csv under one of those types whose first bytes are no workbook (OLE or
- * ZIP) or PDF: the CSV it is.
+ * ZIP) or PDF and read as table text (see looksLikeCsvText): the CSV it is.
  */
 function isCsvUnderOtherMime(file: {
   mimetype: string;
@@ -219,7 +220,9 @@ function isCsvUnderOtherMime(file: {
     return file.mimetype === AllowedFileType.XLS;
   }
   const binary = [AllowedFileType.XLS, AllowedFileType.XLSX, AllowedFileType.PDF];
-  return !binary.some(type => MAGIC_BYTES.get(type)?.(signature));
+  if (binary.some(type => MAGIC_BYTES.get(type)?.(signature))) return false;
+  const sample = file.path ? readTextSample(file.path) : null;
+  return sample !== null && looksLikeCsvText(sample);
 }
 
 export function resolveFileType(file: {
