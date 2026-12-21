@@ -143,6 +143,35 @@ describe('statement formats', () => {
       [10, undefined],
     ]);
   });
+  it('reads a row whose transaction type is a numeric bank code, such as N426 (#1589)', () => {
+    const parsed = parseMt940(`:20:STATEMENT
+:25:NL00ACME0123456789
+:60F:C261201EUR1000,00
+:61:2612021202D12,50N426NONREF
+:86:ACME Store - Wireless Buds
+:61:2612031203C200,00N196NONREF
+:86:Salary Example BV
+:61:2612041204D5,00NMSCNONREF
+:86:Bakery One
+:62F:C261204EUR1182,50
+-`);
+    expect(parsed.transactions.map(t => [t.debit, t.credit, t.paymentPurpose])).toEqual([
+      [12.5, undefined, 'ACME Store - Wireless Buds'],
+      [undefined, 200, 'Salary Example BV'],
+      [5, undefined, 'Bakery One'],
+    ]);
+  });
+
+  it('still skips a :61: whose type starts with a digit: the amount would run into it', () => {
+    const parsed = parseMt940(`:20:STATEMENT
+:25:NL00ACME0123456789
+:60F:C261201EUR1000,00
+:61:2612021202D12,504426X
+:86:ACME Store
+:62F:C261202EUR1000,00
+-`);
+    expect(parsed.transactions).toEqual([]);
+  });
 });
 
 describe('statement formats with several statements in one file', () => {
