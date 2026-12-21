@@ -148,6 +148,17 @@ describe('statement formats', () => {
       [5, undefined, 'Bakery One'],
     ]);
   });
+
+  it('still skips a :61: whose type starts with a digit: the amount would run into it', () => {
+    const parsed = parseMt940(`:20:STATEMENT
+:25:NL00ACME0123456789
+:60F:C261201EUR1000,00
+:61:2612021202D12,504426X
+:86:ACME Store
+:62F:C261202EUR1000,00
+-`);
+    expect(parsed.transactions).toEqual([]);
+  });
 });
 
 describe('statement formats with several statements in one file', () => {
