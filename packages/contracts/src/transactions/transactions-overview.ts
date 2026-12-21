@@ -52,3 +52,24 @@ export const TransactionTotals = Schema.Struct({
   ),
 });
 export type TransactionTotals = Wire<typeof TransactionTotals>;
+
+/**
+ * `GET /transactions/:id/home-value`: what a foreign-currency row is worth in the workspace's
+ * currency at its own day's rate, the rate every total uses. `value` is null for a row in the
+ * workspace currency (nothing to show); `amount` and `rate` are null while that day has no rate.
+ */
+export const TransactionHomeValue = Schema.Struct({
+  value: Schema.NullOr(
+    Schema.Struct({
+      currency: Schema.String,
+      day: Schema.String,
+      amount: Schema.NullOr(Schema.Number),
+      rate: Schema.NullOr(Schema.Number),
+      /** The row's own currency. */
+      from: Schema.String,
+      /** The currency with no rate for the day, while `amount` and `rate` are null. */
+      missing: Schema.optionalKey(Schema.Array(MissingRate)),
+    }),
+  ),
+});
+export type TransactionHomeValue = Wire<typeof TransactionHomeValue>;

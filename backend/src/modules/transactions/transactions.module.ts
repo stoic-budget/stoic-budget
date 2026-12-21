@@ -27,6 +27,7 @@ import { TransactionCommentEditService } from './services/transaction-comment-ed
 import { TransactionDeleteService } from './services/transaction-delete.service';
 import { TransactionFingerprintService } from './services/transaction-fingerprint.service';
 import { TransactionHistoryService } from './services/transaction-history.service';
+import { TransactionHomeValueService } from './services/transaction-home-value.service';
 import { TransactionTagHistoryService } from './services/transaction-tag-history.service';
 import { TransactionTagsService } from './services/transaction-tags.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
@@ -38,6 +39,7 @@ import { TransactionBulkController } from './transaction-bulk.controller';
 import { TransactionDeleteController } from './transaction-delete.controller';
 import { TransactionDuplicatesController } from './transaction-duplicates.controller';
 import { TransactionHistoryController } from './transaction-history.controller';
+import { TransactionHomeValueController } from './transaction-home-value.controller';
 import { TransactionPairingController } from './transaction-pairing.controller';
 import { TransactionTagsController } from './transaction-tags.controller';
 import { TransactionsController } from './transactions.controller';
@@ -69,6 +71,7 @@ import { TransactionsService } from './transactions.service';
     TransactionsController,
     TransactionAttachmentsController,
     TransactionDeleteController,
+    TransactionHomeValueController,
     TransactionPairingController,
     TransactionHistoryController,
     TransactionBulkController,
@@ -89,6 +92,7 @@ import { TransactionsService } from './transactions.service';
     TransferToAccountService,
     TransactionsOverviewService,
     TransactionTotalsService,
+    TransactionHomeValueService,
     TransactionHistoryService,
     TransactionBulkAnnotateService,
     TransactionTagHistoryService,
