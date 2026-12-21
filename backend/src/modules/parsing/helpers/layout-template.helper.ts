@@ -2,8 +2,9 @@ import { createHash } from 'crypto';
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
 import { type LayoutPrint, layoutPrint } from './layout-print.helper';
+import { headerLines, headingsByRole, inBand } from './layout-template-headings.helper';
 import { datedRow } from './layout-template-rows.helper';
-import { type ColumnRole, headingWord, type LayoutColumn } from './pdf-layout-columns.helper';
+import type { ColumnRole, LayoutColumn } from './pdf-layout-columns.helper';
 import type { LayoutReading } from './pdf-layout-table.helper';
 import { findStatementAmounts } from './statement-amount.helper';
 import { foldText } from './statement-date.helper';
@@ -111,70 +112,6 @@ export function wordsIn(rows: PdfTextRow[], region: TeachRegion): PdfTextItem[] 
     });
 }
 
-/** Words of a line that sit over the column's span, left to right. */
-function inBand(row: PdfTextRow, region: TeachRegion): PdfTextItem[] {
-  return row.items
-    .filter(item => right(item) > region.x0 && item.x < region.x1)
-    .sort((a, b) => a.x - b.x);
-}
-
-const phraseOf = (items: PdfTextItem[]) => items.map(headingWord).filter(Boolean).join(' ');
-
-const plainOver = (row: PdfTextRow, region: TeachRegion) => {
-  const words = inBand(row, region);
-  return words.length > 0 && !words.some(word => hasDigit(word.text));
-};
-
-/**
- * The header's lines: the nearest line above the first transaction row with
- * plain words (no figure) over at least two of the marked columns ("Tran
- * Date  Particulars  Debit" above "28-08-2023 …"). A marked header is taken
- * when it holds that line (a heading printed on two lines), or when there is
- * none; a bank's name or a title marked as the header is not.
- */
-function headerLines(rows: PdfTextRow[], regions: readonly TeachRegion[]): PdfTextRow[] {
-  const columns = regions.filter(region => isColumnTag(region.tag));
-  const overColumns = (row: PdfTextRow) =>
-    columns.filter(region => plainOver(row, region)).length >= 2;
-  const header = regions.find(region => region.tag === 'header');
-  const marked = header
-    ? rows.filter(row => row.page === header.page && row.y + 1 >= header.y0 && row.y <= header.y1)
-    : [];
-  const line = headingLineAbove(rows, regions, overColumns);
-  if (line) {
-    return marked.includes(line) ? marked : [line];
-  }
-  return marked.some(overColumns) ? marked : [];
-}
-
-/** The nearest line over the columns above the first dated row of the date column. */
-function headingLineAbove(
-  rows: PdfTextRow[],
-  regions: readonly TeachRegion[],
-  overColumns: (row: PdfTextRow) => boolean,
-): PdfTextRow | undefined {
-  const date = regions.find(region => region.tag === 'date');
-  if (!date) {
-    return undefined;
-  }
-  const onPage = rows.filter(row => row.page === date.page).sort((a, b) => a.y - b.y);
-  const firstDated = onPage.find(
-    row =>
-      row.y + 1 >= date.y0 &&
-      row.y <= date.y1 &&
-      inBand(row, date).some(word => hasDigit(word.text)),
-  );
-  return onPage
-    .filter(row => firstDated && row.y < firstDated.y)
-    .reverse()
-    .find(overColumns);
-}
-
-/** The column's heading: the header's plain words over it, line by line. */
-function headingFor(header: PdfTextRow[], region: TeachRegion): string {
-  return phraseOf(header.flatMap(row => inBand(row, region).filter(word => !hasDigit(word.text))));
-}
-
 /**
  * Where the column sits. Money is matched by its right edge, so a money
  * column ends where the rightmost figure in the area ends.
@@ -256,18 +193,17 @@ export function templateFromRegions(
   const regions = oneOfSingleTags(marked).filter(
     region => !isColumnTag(region.tag) || linesIn(rows, region).some(dated),
   );
-  const header = headerLines(rows, regions);
   const columnRegions = regions.filter((region): region is TeachRegion & { tag: ColumnTag } =>
     isColumnTag(region.tag),
   );
-  const headings = columnRegions
-    .map(region => ({ phrase: headingFor(header, region), role: region.tag as ColumnRole }))
-    .filter(
-      (heading, index, all) =>
-        heading.phrase &&
-        all.findIndex(other => other.phrase === heading.phrase && other.role === heading.role) ===
-          index,
-    );
+  const header = headerLines(rows, regions, columnRegions);
+  const phrases = headingsByRole(header, columnRegions);
+  const headings = [...new Set(columnRegions.map(region => region.tag as ColumnRole))].flatMap(
+    role => {
+      const phrase = phrases.get(role);
+      return phrase ? [{ phrase, role }] : [];
+    },
+  );
   const balance = (tag: TeachTag) => {
     const region = regions.find(candidate => candidate.tag === tag);
     return region ? labelFor(rows, region, dated) : undefined;
