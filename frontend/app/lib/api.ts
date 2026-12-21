@@ -17,6 +17,7 @@ import type {
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { getApiErrorMessage, isReadOnlyError } from './api-error';
 import { CSRF_HEADER, clearCsrfCookie, getCsrfHeaders, getCsrfToken } from './csrf';
+import { withMultipartBody } from './multipart-request';
 import { clearOpenWorkspaceId, readOpenWorkspaceId } from './open-workspace';
 
 export { tabWorkspace } from './open-workspace';
@@ -74,7 +75,7 @@ rawClient.interceptors.request.use(
       config.headers['X-Workspace-Id'] = workspaceId;
     }
 
-    return config;
+    return withMultipartBody(config);
   },
   error => {
     return Promise.reject(error);
