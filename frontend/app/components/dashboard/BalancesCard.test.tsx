@@ -30,6 +30,7 @@ vi.mock('@/app/i18n', async () => {
         liabilities: value('Liabilities'),
         viewAll: value('View all'),
         netWorthPeriod: value('Period'),
+        outsideAccounts: value('Outside accounts'),
       }),
     useLocale: () => ({ locale: 'en' }),
   };
@@ -113,10 +114,15 @@ function netWorth(groups: NetWorthGroup[]): NetWorthData {
 
 const HELD = { id: 'held-1', name: 'Held for a friend', currency: 'EUR', balance: 400, includeInNetWorth: false };
 
-function answer(groups: NetWorthGroup[]) {
+function answer(
+  groups: NetWorthGroup[],
+  { outside = 0, accounts = [] }: { outside?: number | null; accounts?: Parameters<typeof walletItem>[0][] } = {},
+) {
   apiGet.mockImplementation(async (url: string) =>
-    url.startsWith('/wallets')
-      ? { data: [walletItem(ACCOUNT), walletItem(CARD), walletItem(LOAN), walletItem(HELD)] }
+    url === '/wallets/summary'
+      ? { data: { currency: 'USD', assets: 0, debts: 0, outsideAccounts: outside, unconverted: [] } }
+      : url.startsWith('/wallets')
+      ? { data: [walletItem(ACCOUNT), walletItem(CARD), walletItem(LOAN), walletItem(HELD), ...accounts.map(walletItem)] }
       : { data: netWorth(groups) },
   );
 }
@@ -206,6 +212,74 @@ describe('BalancesCard', () => {
     expect(link).toHaveTextContent('€950');
   });
 
+  it('keeps the minus of an overdrawn account', async () => {
+    const overdrawn = { id: 'acc-2', name: 'Overdrawn Account', currency: 'EUR', balance: -500 };
+    answer([CASH], { accounts: [overdrawn] });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    expect(await screen.findByRole('link', { name: new RegExp(overdrawn.name) })).toHaveTextContent('-€500');
+  });
+
+  it('shows a card paid over its debt as a minus, as its group counts it', async () => {
+    const overpaid = { id: 'card-2', name: 'Overpaid Card', type: 'credit_card', currency: 'USD', balance: 40 } as const;
+    answer([CARDS], { accounts: [overpaid] });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    expect(await screen.findByRole('link', { name: new RegExp(overpaid.name) })).toHaveTextContent('-$40');
+    expect(screen.queryByText('Outside accounts')).not.toBeInTheDocument();
+  });
+
+  it('lists the money no account holds, which the cash total has', async () => {
+    answer([CASH], { outside: -160 });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    const link = await screen.findByRole('link', { name: /Outside accounts/ });
+    expect(link).toHaveTextContent('-$160');
+    expect(link).toHaveAttribute('href', '/accounts');
+  });
+
+  it('leaves today\'s money outside accounts out of a past month', async () => {
+    answer([CASH], { outside: 160 });
+    renderWithQuery(<BalancesCard month="2026-01" monthLabel="January" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    await screen.findByRole('link', { name: new RegExp(ACCOUNT.name) });
+    expect(apiGet).not.toHaveBeenCalledWith('/wallets/summary', expect.anything());
+    expect(screen.queryByText('Outside accounts')).not.toBeInTheDocument();
+  });
+
+  it('shows a few cents of overdraft as zero, without a minus', async () => {
+    const cents = { id: 'acc-3', name: 'Cents Account', currency: 'EUR', balance: -0.3 };
+    answer([CASH], { accounts: [cents] });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    expect(await screen.findByRole('link', { name: new RegExp(cents.name) })).toHaveTextContent(`${cents.name}€0`);
+  });
+
+  it('says nothing about money outside accounts when there is none, and a dash without a rate', async () => {
+    answer([CASH]);
+    const { unmount } = renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/wallets/summary', expect.anything()));
+    await screen.findByRole('link', { name: new RegExp(ACCOUNT.name) });
+    expect(screen.queryByText('Outside accounts')).not.toBeInTheDocument();
+    unmount();
+
+    answer([CASH], { outside: null });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    expect(await screen.findByRole('link', { name: /Outside accounts/ })).toHaveTextContent('—');
+  });
+
   it('leaves an account set not to count out of cash, as the total does', async () => {
     answer([CASH]);
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
@@ -248,7 +322,7 @@ describe('BalancesCard', () => {
 
     const link = await screen.findByRole('link', { name: new RegExp(CARD.name) });
     expect(link).toHaveAttribute('href', `/accounts/${CARD.id}`);
-    expect(link).toHaveTextContent('$250');
+    expect(link).toHaveTextContent(`${CARD.name}$250`);
     expect(screen.queryByText(LOAN.name)).not.toBeInTheDocument();
     expect(screen.queryByText(ACCOUNT.name)).not.toBeInTheDocument();
   });
