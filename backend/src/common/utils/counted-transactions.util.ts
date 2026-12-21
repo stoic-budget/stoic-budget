@@ -12,7 +12,8 @@ import { IsNull, Raw } from 'typeorm';
  * of its own: it counts only while its payment does, whatever takes the
  * payment out (Review, a duplicate flag, its statement in the trash or still
  * being read). Written so that it costs every other row next to nothing (see
- * `whilePaymentCounts`).
+ * `whilePaymentCounts`). A fee booked beside a transfer (`transferFeeOfId`,
+ * transactions/helpers/transfer-fee) goes with the leg that was sent the same way.
  *
  * Transfers between the user's own accounts are NOT excluded here: a wallet
  * balance needs them, an income/expense figure does not, so each caller that
@@ -29,13 +30,13 @@ export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, 
     .andWhere(`${alias}.isDuplicate = false`)
     .andWhere(`${alias}.isPending = false`)
     .andWhere(
-      `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whilePaymentCounts(`${alias}.loanInterestOfId`, rowCountedSql)}`,
+      `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
     );
 }
 
 /** For raw SQL over the `transactions` table, by column name: `AND ${countedSql('t')}`. */
 export function countedSql(alias: string): string {
-  return `(${rowCountedSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, rowCountedSql)})`;
+  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)})`;
 }
 
 /** The row's own checks, without the one an interest row adds for its payment. */
@@ -55,6 +56,7 @@ export function countedWhere<W extends object>(where: W) {
     isDuplicate: false,
     isPending: false,
     loanInterestOfId: Raw(column => whilePaymentCounts(column, rowCountedSql)),
+    transferFeeOfId: Raw(column => whilePaymentCounts(column, rowCountedSql, 'transfer_fee_of_id')),
   };
   return [
     { ...base, statementId: IsNull() },
@@ -110,15 +112,16 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         .andWhere(`${alias}.isDuplicate = false`)
         .andWhere(`${alias}.isPending = false`)
         .andWhere(
-          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whilePaymentCounts(
-            `${alias}.loanInterestOfId`,
+          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(
+            alias,
             payment =>
               `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
+            BY_PROPERTY,
           )}`,
         )
     : onlyCounted(query, alias);
   const read = counted.andWhere(
-    `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whilePaymentCounts(`${alias}.loanInterestOfId`, readSql)}`,
+    `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whileLinkedCount(alias, readSql, BY_PROPERTY)}`,
   );
   return (includeExcluded ? read : read.andWhere(`${alias}.excludedFromBudgets = false`))
     .andWhere(
@@ -134,7 +137,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
 export function flowsSql(alias: string): string {
-  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whilePaymentCounts(`${alias}.loan_interest_of_id`, readSql)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
+  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
 }
 
 const BY_COLUMN = {
@@ -184,7 +187,11 @@ export function repaidExpenseCountsSql(
  * True for every row but interest split off a loan payment, and for that one
  * while its payment (by column name) passes `paymentCheck`.
  */
-function whilePaymentCounts(link: string, paymentCheck: (alias: string) => string): string {
+function whilePaymentCounts(
+  link: string,
+  paymentCheck: (alias: string) => string,
+  linkColumn: 'loan_interest_of_id' | 'transfer_fee_of_id' = 'loan_interest_of_id',
+): string {
   // The link is checked against the payments that do NOT count among those
   // with interest split off: a list Postgres builds once per query (a hashed
   // subplan over the few linked rows, by their partial index) and probes per
@@ -193,7 +200,20 @@ function whilePaymentCounts(link: string, paymentCheck: (alias: string) => strin
   // EXISTS cost a lookup per row (so did an anti-join), raised the planner's
   // estimate of every report query past `jit_above_cost`, and Postgres then
   // spent more time compiling the query than reading it.
-  return `(${link} IS NULL OR ${link} NOT IN (SELECT interest_payment.id FROM transactions interest_link JOIN transactions interest_payment ON interest_payment.id = interest_link.loan_interest_of_id WHERE interest_link.loan_interest_of_id IS NOT NULL AND NOT (${paymentCheck('interest_payment')})))`;
+  return `(${link} IS NULL OR ${link} NOT IN (SELECT interest_payment.id FROM transactions interest_link JOIN transactions interest_payment ON interest_payment.id = interest_link.${linkColumn} WHERE interest_link.${linkColumn} IS NOT NULL AND NOT (${paymentCheck('interest_payment')})))`;
+}
+
+/** Where a row's two links live: by property path for query builders, by column for raw SQL. */
+const BY_PROPERTY = { interest: 'loanInterestOfId', fee: 'transferFeeOfId' };
+const LINKS_BY_COLUMN = { interest: 'loan_interest_of_id', fee: 'transfer_fee_of_id' };
+
+/** Loan interest counts while its payment does, a transfer fee while its sent leg does. */
+function whileLinkedCount(
+  alias: string,
+  check: (alias: string) => string,
+  links: { interest: string; fee: string },
+): string {
+  return `${whilePaymentCounts(`${alias}.${links.interest}`, check)} AND ${whilePaymentCounts(`${alias}.${links.fee}`, check, 'transfer_fee_of_id')}`;
 }
 
 /**

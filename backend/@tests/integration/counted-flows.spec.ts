@@ -117,7 +117,7 @@ const DAY = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15));
 
 /** What the seeded rows must add up to, wherever they are summed. */
 const INCOME = 1000 + 150 + 40;
-const EXPENSE = 200 + 60 + 7 + 30;
+const EXPENSE = 200 + 60 + 7 + 30 + 3;
 
 describe('one rule for income and spending (real Postgres)', () => {
   vi.setConfig({ testTimeout: 180_000 });
@@ -329,6 +329,12 @@ describe('one rule for income and spending (real Postgres)', () => {
     await expense(7, { walletId, loanInterestOfId: paid.id });
     for (const payment of [waiting, binned, unread, repeated]) {
       await expense(11, { walletId, loanInterestOfId: payment.id });
+    }
+    // A fee booked beside a transfer goes with the leg that was sent (#1595):
+    // counted with the counted move, left out with each leg that does not count.
+    await expense(3, { transferFeeOfId: moved.id });
+    for (const leg of [waiting, binned, unread, repeated]) {
+      await expense(13, { transferFeeOfId: leg.id });
     }
     await txRepo.save(
       txRepo.create({
