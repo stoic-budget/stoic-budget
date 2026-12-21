@@ -494,6 +494,36 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     expect((await live()).map((row: { id: string }) => row.id)).toContain(old);
   });
 
+  it('does not count a habit the app put on a payee it remembers', async () => {
+    const old = await unreadStatement([COFFEE]);
+    // The payee is matched after the import commits.
+    for (let wait = 0; wait < 50; wait++) {
+      const [{ n }] = await dataSource.query(
+        'SELECT count(*)::int AS n FROM transactions WHERE statement_id = $1 AND payee_id IS NOT NULL',
+        [old],
+      );
+      if (n > 0) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const tag = await as(owner, request(server()).post('/tags'))
+      .send({ name: `Remembered ${stamp}`, isPrivate: true })
+      .expect(201);
+    await dataSource.query(`UPDATE tags SET kind = 'habit' WHERE id = $1`, [tag.body.id]);
+    await dataSource.query(
+      `INSERT INTO habit_payees (workspace_id, tag_id, payee_id)
+       SELECT workspace_id, $2, payee_id FROM transactions
+        WHERE statement_id = $1 AND payee_id IS NOT NULL`,
+      [old, tag.body.id],
+    );
+    await dataSource.query(
+      `INSERT INTO transaction_tags (transaction_id, tag_id)
+       SELECT id, $2 FROM transactions WHERE statement_id = $1`,
+      [old, tag.body.id],
+    );
+
+    await check(old).expect(200, { rows: 1 });
+  });
+
   it('refuses when a row of the statement was deleted by hand', async () => {
     const old = await unreadStatement([COFFEE, BUDS]);
     const [{ id }] = await dataSource.query(

@@ -71,10 +71,14 @@ const WORKED_ON = `
                  WHERE m.workspace_id = $1 AND m.duplicate_of_id = t.id
                    AND m.duplicate_match_type ~ '(^|:)manual$')
      -- A private tag is a link, not a column, and the trail keeps no entry of it.
-     -- Rules never apply one, so it is always a person's act.
+     -- Rules never apply one, so it is a person's act, except a habit on a payee it
+     -- remembers: the new rows of that payee get it again by themselves.
      OR EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags g ON g.id = tt.tag_id
                  WHERE tt.transaction_id = t.id AND g.workspace_id = $1
-                   AND g.owner_member_id IS NOT NULL)
+                   AND g.owner_member_id IS NOT NULL
+                   AND NOT (g.kind = 'habit' AND EXISTS (
+                         SELECT 1 FROM habit_payees hp
+                          WHERE hp.tag_id = g.id AND hp.payee_id = t.payee_id)))
      OR t.category_source = 'manual' OR t.payee_source = 'manual'
      OR t.transfer_pair_source = 'manual' OR t.budgets_set_by_hand
      OR t.split_group_id IS NOT NULL OR t.reimbursement_of_id IS NOT NULL
