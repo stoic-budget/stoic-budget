@@ -65,7 +65,10 @@ export class ExcelParser extends BaseTabularParser {
     if (data.length < 2) {
       // Rows on a later sheet: not an empty file, and the person can pick them up.
       const elsewhere = workbook.SheetNames.slice(1).some(
-        name => xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }).length > 1,
+        name =>
+          xlsx.utils
+            .sheet_to_json<unknown[]>(workbook.Sheets[name], { header: 1, blankrows: false })
+            .filter(row => row.some(cell => String(cell ?? '').trim() !== '')).length > 1,
       );
       throw new Error(
         elsewhere

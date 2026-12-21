@@ -176,10 +176,29 @@ export async function runReplacing(
   }
   // Before the rows go in: the old ones give up their place to the same rows read again.
   await setAsideStatementRows(manager, workspaceId, [id]);
+  // Only links the app made by itself are left (a person's link refused the
+  // replacement above); the new rows get theirs, so the old ones would pay twice.
+  await manager.query(
+    `DELETE FROM subscription_charges WHERE workspace_id = $1 AND transaction_id IN
+       (SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2)`,
+    [workspaceId, id],
+  );
   // The database's clock, as the new rows' `created_at`: a restore from the
   // trash then compares them as rows stored while this one was away.
   await manager.getRepository(Statement).update({ id, workspaceId }, { deletedAt: () => 'now()' });
   const results = await run(false);
+  // A row stored between the count and the write turns one of them into a repeat.
+  const wroteRows = results.filter(result => result.status === 'created').length;
+  if (wroteRows < created) {
+    if (wroteRows === 0 && held.rows > 0) {
+      throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
+    }
+    if (wroteRows < held.rows && confirmedRows !== wroteRows) {
+      throw new BadRequestException(
+        appError('STATEMENT_REPLACE_FEWER_ROWS', { created: wroteRows, held: held.rows }),
+      );
+    }
+  }
   const written = ctx.created.find(ref => ref.kind === 'statement');
   if (!written) {
     throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));

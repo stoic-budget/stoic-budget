@@ -258,6 +258,19 @@ describe('Import in place of an unreadable statement (e2e)', () => {
         );
       },
     ],
+    ...(['loan_interest_of_id', 'transfer_fee_of_id'] as const).map(
+      (column): [string, (rowId: string) => Promise<unknown>] => [
+        `is the parent of a row pointing at it by ${column}`,
+        async id => {
+          const other = (await runImport([BUDS]).expect(201)).body.createdIds[0];
+          await dataSource.query(`UPDATE transactions SET ${column} = $1 WHERE statement_id = $2`, [
+            id,
+            other,
+          ]);
+          await dataSource.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [other]);
+        },
+      ],
+    ),
     [
       'carries a comment thread',
       id =>
@@ -302,6 +315,44 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     );
 
     await check(old).expect(200, { rows: 1 });
+  });
+
+  it('leaves no payment of the replaced rows in a subscription', async () => {
+    const old = await unreadStatement([COFFEE]);
+    const sub = await as(owner, request(server()).post('/subscriptions'))
+      .send({ vendorName: COFFEE[1], amount: 4.5, frequency: 'monthly', currency: 'USD' })
+      .expect(201);
+    await dataSource.query(
+      `INSERT INTO subscription_charges (workspace_id, subscription_id, transaction_id, amount,
+         currency, charge_date, expected_amount, match_status)
+       SELECT workspace_id, $2, id, amount, currency, transaction_date, amount, 'matched'
+         FROM transactions WHERE statement_id = $1`,
+      [old, sub.body.id],
+    );
+
+    await runImport([COFFEE, BUDS], old).expect(201);
+
+    const left = await dataSource.query(
+      `SELECT c.id FROM subscription_charges c JOIN transactions t ON t.id = c.transaction_id
+        WHERE c.subscription_id = $1 AND t.statement_id = $2`,
+      [sub.body.id, old],
+    );
+    expect(left).toEqual([]);
+    const march = await dataSource.query(
+      `SELECT count(*)::int AS n FROM subscription_charges
+        WHERE subscription_id = $1 AND charge_date = $2`,
+      [sub.body.id, COFFEE[0]],
+    );
+    expect(march[0].n).toBeLessThanOrEqual(1);
+  });
+
+  it('refuses a replacement whose rows another statement already holds, even when asked for none', async () => {
+    await runImport([COFFEE]).expect(201);
+    const old = await unreadStatement([BUDS]);
+
+    const res = await runImport([COFFEE], old, { confirmFewerRows: 0 }).expect(400);
+    expect(res.body.error.code).toBe('IMPORT_NO_VALID_ROWS');
+    expect((await live()).map((row: { id: string }) => row.id)).toContain(old);
   });
 
   it('refuses when a row of the statement was deleted by hand', async () => {
@@ -444,5 +495,12 @@ describe('Import in place of an unreadable statement (e2e)', () => {
       })
       .expect(403);
     expect(await live()).toEqual([{ id: old, rows: 0 }]);
+  });
+
+  it('does not answer the replaceable check to an API key', async () => {
+    const old = await unreadStatement([]);
+    const { key } = await app.get(ApiKeysService).generate(owner.workspaceId, owner.userId, 'Check key');
+
+    await request(server()).get(`/entity-imports/replaceable/${old}`).set('x-api-key', key).expect(403);
   });
 });
