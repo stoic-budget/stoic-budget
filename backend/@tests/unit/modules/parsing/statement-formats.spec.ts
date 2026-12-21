@@ -106,6 +106,19 @@ describe('statement formats', () => {
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
   });
 
+  it('takes a PRCD balance, the previous closing one, as the opening balance (#1591)', () => {
+    const parsed = parseCamt053(CAMT.replace('<Cd>OPBD</Cd>', '<Cd>PRCD</Cd>'));
+    expect(parsed.metadata).toMatchObject({ balanceStart: 100, balanceEnd: 57.5 });
+  });
+
+  it('prefers OPBD when a statement gives both opening balances', () => {
+    const both = CAMT.replace(
+      '<Bal>',
+      '<Bal><Tp><CdOrPrtry><Cd>PRCD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">99.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>\n<Bal>',
+    );
+    expect(parseCamt053(both).metadata.balanceStart).toBe(100);
+  });
+
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
     expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
