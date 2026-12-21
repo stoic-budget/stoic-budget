@@ -31,6 +31,14 @@ updates:
       # Typings follow the runtime (Node 24 in Docker and CI), not the latest Node.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # The pdf.js worker must be the version react-pdf pins, or PDF pages stay blank:
+      # raise it together with react-pdf (app/components/pdf-preview/pdf-worker.test.ts).
+      - dependency-name: "pdfjs-dist"
+        # Version updates only: security updates still come.
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: "npm"
     directory: "/website"
     schedule:
