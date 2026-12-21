@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Delete,
+  Get,
   Post,
   Req,
   UploadedFile,
@@ -9,6 +10,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiKeyAllowed } from '../../common/decorators/api-key-allowed.decorator';
@@ -28,6 +31,8 @@ import {
   EntityImportResult,
   EntityImportUndone,
   ImportSuggestion,
+  ReplaceableStatement,
+  ReplaceableStatementParams,
   RunEntityImportBody,
   SuggestImportBody,
 } from '../../contracts';
@@ -36,6 +41,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AppImportService } from './apps/app-import.service';
 import { brokerStatementTable } from './broker/broker-statement';
 import { EntityImportService } from './entity-import.service';
+import { replaceableStatement } from './helpers/import-replace';
 import { ImportSuggestService } from './import-suggest.service';
 
 /** A YNAB plan and register, say: a handful of files is plenty. */
@@ -49,6 +55,7 @@ export class EntityImportsController {
     private readonly entityImport: EntityImportService,
     private readonly suggest: ImportSuggestService,
     private readonly appImport: AppImportService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   @Post('suggest')
@@ -117,6 +124,18 @@ export class EntityImportsController {
       throw new BadRequestException(appError('UPLOAD_NO_FILE'));
     }
     return brokerStatementTable(new Uint8Array(buffer));
+  }
+
+  /** Asked before the columns are mapped, so nobody does that work for a refusal. */
+  @Get('replaceable/:statementId')
+  @SchemaResponse(ReplaceableStatement)
+  async replaceable(
+    @CurrentUser() user: User,
+    @WorkspaceId() workspaceId: string,
+    @SchemaParams(ReplaceableStatementParams) { statementId }: ReplaceableStatementParams,
+  ) {
+    await this.entityImport.ensurePermission(user.id, workspaceId, 'transactions');
+    return replaceableStatement(this.dataSource.manager, workspaceId, user.id, statementId);
   }
 
   @Delete(':batchId')

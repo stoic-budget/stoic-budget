@@ -59,7 +59,7 @@ const buildContext = (
   categorize: false,
   walletId: null,
   period: null,
-  replacesStatementId: null,
+  replaces: null,
   headers: [],
   cell: (row, field) => (Number.isInteger(mapping[field]) ? String(row[mapping[field]] ?? '') : ''),
   category: vi.fn(async (name: string) => `cat-${name.toLowerCase()}`),

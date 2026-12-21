@@ -4,6 +4,8 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { countedSql } from '../../src/common/utils/counted-transactions.util';
+import { ApiKeysService } from '../../src/modules/api-keys/api-keys.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -39,7 +41,11 @@ describe('Import in place of an unreadable statement (e2e)', () => {
   const runImport = (
     rows: string[][],
     replacesStatementId?: string,
-    { dryRun = false, account = owner } = {},
+    {
+      dryRun = false,
+      account = owner,
+      confirmFewerRows,
+    }: { dryRun?: boolean; account?: E2eAccount; confirmFewerRows?: number } = {},
   ) =>
     as(account, request(server()).post('/entity-imports')).send({
       target: 'transactions',
@@ -48,7 +54,7 @@ describe('Import in place of an unreadable statement (e2e)', () => {
       headers,
       fileName: 'export.csv',
       dryRun,
-      options: { currency: 'USD', categorize: false, replacesStatementId },
+      options: { currency: 'USD', categorize: false, replacesStatementId, confirmFewerRows },
     });
 
   /** A statement as a reading that lost rows leaves it: the rows it did read, held for review. */
@@ -79,6 +85,29 @@ describe('Import in place of an unreadable statement (e2e)', () => {
         GROUP BY s.id`,
       [owner.workspaceId],
     );
+
+  const check = (id: string, account = owner) =>
+    as(account, request(server()).get(`/entity-imports/replaceable/${id}`));
+
+  /** The rows that count in totals, as `statement:payee`. */
+  const counted = async () =>
+    (
+      (await dataSource.query(
+        `SELECT t.statement_id || ':' || t.counterparty_name AS row FROM transactions t
+          WHERE t.workspace_id = $1 AND ${countedSql('t')}`,
+        [owner.workspaceId],
+      )) as Array<{ row: string }>
+    )
+      .map(found => found.row)
+      .sort();
+
+  const approve = (statementId: string) =>
+    dataSource.query('UPDATE transactions SET is_verified = true WHERE statement_id = $1', [
+      statementId,
+    ]);
+
+  const restore = (id: string) =>
+    as(owner, request(server()).post(`/statements/${id}/restore`)).expect(201);
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await e2eTestingModule({
@@ -165,6 +194,159 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     const old = await unreadStatement([]);
 
     await runImport([BUDS], old, { account: member }).expect(403);
+    expect(await live()).toEqual([{ id: old, rows: 0 }]);
+  });
+
+  const worked: Array<[string, (rowId: string) => Promise<unknown>]> = [
+    [
+      'is private',
+      id => dataSource.query('UPDATE transactions SET is_private = true WHERE id = $1', [id]),
+    ],
+    [
+      'is private to another member',
+      id =>
+        dataSource.query(
+          `UPDATE transactions SET is_private = true, owner_member_id =
+             (SELECT id FROM workspace_members WHERE workspace_id = $2 AND user_id = $3)
+            WHERE id = $1`,
+          [id, owner.workspaceId, member.userId],
+        ),
+    ],
+    [
+      'was confirmed',
+      id => dataSource.query('UPDATE transactions SET is_verified = true WHERE id = $1', [id]),
+    ],
+    [
+      'was edited by hand',
+      id =>
+        as(owner, request(server()).put(`/transactions/${id}`))
+          .send({ paymentPurpose: 'Morning coffee' })
+          .expect(200),
+    ],
+    [
+      'carries a comment thread',
+      id =>
+        dataSource.query(
+          `INSERT INTO notes (workspace_id, user_id, transaction_id, body)
+           VALUES ($1, $2, $3, 'Ask about this')`,
+          [owner.workspaceId, owner.userId, id],
+        ),
+    ],
+  ];
+
+  it.each(worked)('refuses, before and at the import, when a row %s', async (_name, work) => {
+    const old = await unreadStatement([COFFEE]);
+    const [{ id }] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
+      old,
+    ]);
+    await check(old).expect(200, { rows: 1 });
+    await work(id);
+
+    for (const refusal of [
+      await check(old).expect(400),
+      await runImport([COFFEE, BUDS], old, { dryRun: true }).expect(400),
+      await runImport([COFFEE, BUDS], old).expect(400),
+    ]) {
+      expect(refusal.body.error.code).toBe('STATEMENT_REPLACE_REFUSED');
+    }
+    expect(await live()).toEqual([{ id: old, rows: 1 }]);
+  });
+
+  it('refuses rows on a filed tax return', async () => {
+    const old = await unreadStatement([COFFEE]);
+    await dataSource.query(
+      `UPDATE transactions SET tax_locked = true, tax_amount = 0 WHERE statement_id = $1`,
+      [old],
+    );
+
+    await check(old).expect(409);
+    await runImport([COFFEE, BUDS], old).expect(409);
+    expect(await live()).toEqual([{ id: old, rows: 1 }]);
+  });
+
+  it('takes fewer rows than the old statement only with the count the person saw', async () => {
+    const old = await unreadStatement([COFFEE, BUDS]);
+
+    for (const confirmFewerRows of [undefined, 2]) {
+      const res = await runImport([COFFEE], old, { confirmFewerRows }).expect(400);
+      expect(res.body.error.code).toBe('STATEMENT_REPLACE_FEWER_ROWS');
+      expect(await live()).toEqual([{ id: old, rows: 2 }]);
+    }
+    const res = await runImport([COFFEE], old, { confirmFewerRows: 1 }).expect(201);
+    expect(await live()).toEqual([{ id: res.body.createdIds[0], rows: 1 }]);
+  });
+
+  /** The old reading took a card number for the payee, so no row matches the new one. */
+  const MISREAD = [['2026-03-02', 'Card 4411', '-4.50']];
+
+  it.each([
+    ['the same rows', [COFFEE]],
+    ['misread rows', MISREAD],
+  ])('restored from the trash beside its replacement, holding %s, counts nothing twice', async (_name, oldRows) => {
+    const old = await unreadStatement(oldRows);
+    const res = await runImport([COFFEE, BUDS], old, { confirmFewerRows: 2 }).expect(201);
+    const next = res.body.createdIds[0];
+
+    await restore(old);
+    expect(await counted()).toEqual([]);
+    await approve(next);
+    const after = await counted();
+    expect(after).toContain(`${next}:${BUDS[1]}`);
+    expect(after.filter(row => row.startsWith(old))).toEqual([]);
+    expect(after.length).toBeLessThanOrEqual(2);
+  });
+
+  it('restored after the new rows were confirmed, keeps them beside misread ones', async () => {
+    const old = await unreadStatement(MISREAD);
+    const res = await runImport([COFFEE, BUDS], old).expect(201);
+    const next = res.body.createdIds[0];
+    await approve(next);
+
+    await restore(old);
+    expect(await counted()).toEqual([`${next}:${BUDS[1]}`, `${next}:${COFFEE[1]}`].sort());
+  });
+
+  // As any statement back from the trash: the earlier row takes its place and
+  // waits in Review again, the later copy stands aside. Never both.
+  it('restored after the new rows were confirmed, hands a payment both hold back to Review', async () => {
+    const old = await unreadStatement([COFFEE]);
+    const res = await runImport([COFFEE, BUDS], old).expect(201);
+    const next = res.body.createdIds[0];
+    await approve(next);
+
+    await restore(old);
+    expect(await counted()).toEqual([`${next}:${BUDS[1]}`]);
+    await approve(old);
+    expect(await counted()).toEqual([`${next}:${BUDS[1]}`, `${old}:${COFFEE[1]}`].sort());
+  });
+
+  it('refuses the undo once the old statement is deleted for good', async () => {
+    const old = await unreadStatement([COFFEE]);
+    const res = await runImport([COFFEE, BUDS], old).expect(201);
+    await as(owner, request(server()).delete(`/statements/${old}?permanent=true`)).expect(204);
+
+    await as(owner, request(server()).delete(`/entity-imports/${res.body.batchId}`)).expect(404);
+    expect(await live()).toEqual([{ id: res.body.createdIds[0], rows: 2 }]);
+  });
+
+  it('does not take a replacement from an API key', async () => {
+    const old = await unreadStatement([]);
+    const { key } = await app
+      .get(ApiKeysService)
+      .generate(owner.workspaceId, owner.userId, 'Import key', {
+        scopes: ['transaction.view', 'transaction.create'],
+      });
+
+    await request(server())
+      .post('/entity-imports')
+      .set('x-api-key', key)
+      .send({
+        target: 'transactions',
+        mapping,
+        rows: [BUDS],
+        options: { currency: 'USD', replacesStatementId: old },
+      })
+      .expect(403);
     expect(await live()).toEqual([{ id: old, rows: 0 }]);
   });
 });

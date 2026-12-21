@@ -175,6 +175,10 @@ export const DOCUMENTS_ERRORS = {
   RECEIPT_SPLIT_CATEGORY_UNKNOWN: 'Unknown category',
   // ── parsing & import sessions ───────────────────────────────────────────
   PARSING_NO_SHEETS: 'Spreadsheet has no sheets to parse',
+  STATEMENT_REPLACE_REFUSED:
+    'This statement cannot be replaced without losing work done on its rows. Keep it as it is, or move it to Trash and then import the file again.',
+  STATEMENT_REPLACE_FEWER_ROWS:
+    'The new reading has {{created}} rows and the old statement has {{held}}. Confirm the replacement to continue.',
   PARSING_UNSUPPORTED_EXTENSION:
     'Unsupported file extension: {{ext}}. Supported: PDF, CSV, XLSX/XLS, JPG, PNG',
   PARSING_STATEMENT_NOT_FOUND: 'Statement {{statementId}} not found',

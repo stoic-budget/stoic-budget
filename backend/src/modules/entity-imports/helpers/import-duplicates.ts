@@ -67,7 +67,7 @@ export async function splitDuplicates<T extends FingerprintedRow>(
   // A row in the trash counts nowhere: the same row imported again is no repeat of it.
   const scope = { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) };
   // Nor are the rows of the statement this import replaces: they go with it.
-  const replaced = ctx.replacesStatementId;
+  const replaced = ctx.replaces?.id;
   const existing = await ctx.manager.getRepository(Transaction).find({
     where: [
       { ...scope, statementId: IsNull() },
