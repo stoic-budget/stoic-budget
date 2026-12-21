@@ -100,6 +100,8 @@ export const DOCUMENTS_ERRORS = {
     'A balance adjustment takes no category or tax mark: it is neither spending nor income',
   TRANSACTION_COUNTS_AS_FLOW_REFUSED:
     'Only a crypto transaction with an amount, not part of a transfer, can count as income or spending',
+  TRANSACTION_OWN_MOVE_REFUSED:
+    'Only an expense that is not part of a transfer can be marked as moved to an own account',
   TRANSACTION_UNLINK_ADJUSTMENT: 'A balance adjustment is not a transfer; delete it to undo it',
   TRANSACTION_REIMBURSEMENT_NOT_INCOMING: 'Only an incoming transaction can be a reimbursement',
   TRANSACTION_REIMBURSEMENT_SAME_LEG: 'A reimbursement needs two different transactions',

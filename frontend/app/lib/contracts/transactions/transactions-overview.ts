@@ -44,6 +44,8 @@ export const TransactionTotals = Schema.Struct({
   unconfirmed: Schema.Number,
   /** Rows left out of budgets and totals on purpose. */
   excluded: Schema.Number,
+  /** Money moved to own accounts the app does not track, per currency: named, never dropped. */
+  movedToOwn: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   currencies: Schema.Array(
     Schema.Struct({
       currency: Schema.String,
