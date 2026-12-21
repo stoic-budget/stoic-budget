@@ -48,7 +48,7 @@ export async function coveredRowsBalances(
   const rows: Array<{ currency: string; net: string }> = await transactions.query(
     `SELECT t.currency, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS net
        FROM transactions t
-      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND t.crypto_wallet_id IS NULL AND ${countedSql('t')}
         AND t.transaction_date <= $2 AND ${coveredByClosingSql('t')}
       GROUP BY t.currency`,
     [workspaceId, date],

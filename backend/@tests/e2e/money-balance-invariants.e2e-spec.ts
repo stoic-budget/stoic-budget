@@ -219,7 +219,73 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     // Booked to an account as well, it is that account's money.
     await book(sent, fixture.wallets.euro);
     expect(await total()).toBeCloseTo(before.total - 300, 10);
+    expect((await figures()).difference).toBeCloseTo(before.difference, 10);
     await dataSource.query('DELETE FROM transactions WHERE id IN ($1, $2)', [received, sent]);
+  });
+
+  it('coins bought from the bank or cashed out to it are neither spending nor saving', async () => {
+    const read = async () => {
+      const netWorth = await fixture.get('/reports/net-worth?range=90d');
+      const kind = (name: string) =>
+        netWorth.attribution.byKind.find((row: { kind: string }) => row.kind === name)?.amount ?? 0;
+      return { current: netWorth.current, savings: netWorth.savings, money: kind('money'), revaluation: kind('revaluation') };
+    };
+    const { workspaceId } = fixture.owner;
+    const [wallet] = await dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address) VALUES ($1, '0xdef') RETURNING id`,
+      [workspaceId],
+    );
+    const [line] = await dataSource.query(
+      `INSERT INTO balance_accounts (workspace_id, parent_id, code, name, account_type, sub_type, account_kind)
+       SELECT workspace_id, id, 'CUSTOM_CRYPTO', 'Crypto', account_type, sub_type, 'crypto'
+         FROM balance_accounts WHERE workspace_id = $1 AND code = 'ASSET_INVESTMENTS' RETURNING id`,
+      [workspaceId],
+    );
+    const worth = (amount: number, day: string) =>
+      dataSource.query(
+        `INSERT INTO balance_snapshots (workspace_id, account_id, snapshot_date, amount, currency)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [workspaceId, line.id, day, amount, BASE],
+      );
+    // 1000 of coins held since before the window opens.
+    await worth(1000, '2020-01-01');
+    const before = await read();
+
+    const pair = async (bank: 'income' | 'expense', amount: number, bankWallet: string | null) => {
+      const legs = [
+        await insert(bank, amount, bankWallet),
+        await insert(bank === 'expense' ? 'income' : 'expense', amount, null),
+      ];
+      await dataSource.query(
+        'UPDATE transactions SET transfer_pair_id = $1, crypto_wallet_id = CASE WHEN id = $2 THEN $3::uuid END WHERE id IN ($1, $2)',
+        [legs[0], legs[1], wallet.id],
+      );
+      return legs;
+    };
+    const bought = await pair('expense', 400, fixture.wallets.euro);
+    await worth(1400, DAY_A);
+    expect(await read()).toEqual(before);
+
+    const sold = await pair('income', 600, null);
+    await worth(800, DAY_B);
+    expect(await read()).toEqual(before);
+
+    await dataSource.query('DELETE FROM transactions WHERE id = ANY($1)', [[...bought, ...sold]]);
+    await dataSource.query('DELETE FROM balance_accounts WHERE id = $1', [line.id]);
+  });
+
+  it('a crypto row in a currency without a rate does not blank the pay-day plan', async () => {
+    const before = await fixture.get('/forecast/paychecks');
+    const id = await insert('income', 5, null);
+    await dataSource.query(
+      `UPDATE transactions SET currency = 'ZZN', crypto_wallet_id =
+         (SELECT id FROM crypto_wallets WHERE workspace_id = $2 LIMIT 1) WHERE id = $1`,
+      [id, fixture.owner.workspaceId],
+    );
+
+    expect(before.periods.length).toBeGreaterThan(0);
+    expect((await fixture.get('/forecast/paychecks')).periods).toEqual(before.periods);
+    await dataSource.query('DELETE FROM transactions WHERE id = $1', [id]);
   });
 
   it('the sheet still balances with a card and a loan that opened in debt', async () => {
