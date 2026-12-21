@@ -140,6 +140,7 @@ export function IconPicker({ value, onChange, allowNone = false, labelledBy }: I
               // A new query starts at its best match.
               setQuery(event.target.value);
               setActive(0);
+              virtualizer.scrollToOffset(0);
               setOpen(true);
             }}
             onKeyDown={onKeyDown}

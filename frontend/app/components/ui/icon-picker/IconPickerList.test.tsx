@@ -56,4 +56,16 @@ describe('IconPicker list', () => {
     fireEvent.click(field);
     expect(await screen.findByRole('option', { name: firstName })).toBeInTheDocument();
   });
+
+  it('shows the best match when typing after scrolling', async () => {
+    render(<IconPicker value={null} onChange={vi.fn()} />);
+    const field = screen.getByRole('combobox');
+
+    fireEvent.focus(field);
+    await screen.findByRole('option', { name: /icon 000/i });
+    scrollBox(screen.getByRole('listbox'), 2000);
+    fireEvent.change(field, { target: { value: 'icon' } });
+
+    expect(screen.getByRole('option', { name: /icon 000/i })).toBeInTheDocument();
+  });
 });
