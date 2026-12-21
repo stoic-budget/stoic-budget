@@ -255,13 +255,24 @@ export async function restoreReplacedStatement(
     userId,
     workspaceId,
   );
-  if (!statement.deletedAt) {
-    return;
+  if (statement.deletedAt) {
+    await statements.update({ id, workspaceId }, { deletedAt: null });
+    await takeBackStatementRows(manager, workspaceId, [id], new Map([[id, statement.deletedAt]]));
   }
-  await statements.update({ id, workspaceId }, { deletedAt: null });
-  await takeBackStatementRows(manager, workspaceId, [id], new Map([[id, statement.deletedAt]]));
-  // The app's own subscription payments on the old rows, taken off at the replacement.
-  // Whatever the new rows' links left in their place wins (one payment per row).
+  // Also when somebody took it out of the trash first: the rows are live either way.
+  await putBackCharges(manager, workspaceId, before);
+}
+
+/**
+ * The app's own subscription payments on the old rows, taken off at the
+ * replacement. Whatever the new rows' links left in their place wins (one
+ * payment per row), and a subscription or row gone meanwhile is skipped.
+ */
+async function putBackCharges(
+  manager: EntityManager,
+  workspaceId: string,
+  before: Record<string, unknown>,
+): Promise<void> {
   await manager.query(
     `INSERT INTO subscription_charges
        SELECT c.* FROM jsonb_populate_recordset(NULL::subscription_charges, $2::jsonb) c

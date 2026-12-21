@@ -396,6 +396,48 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     expect(back).toEqual([{ day: COFFEE[0] }]);
   });
 
+  describe('undoing a replacement of a row that paid a subscription', () => {
+    const payingStatement = async () => {
+      const old = await unreadStatement([COFFEE]);
+      const sub = await as(owner, request(server()).post('/subscriptions'))
+        .send({ vendorName: COFFEE[1], amount: 4.5, frequency: 'monthly', currency: 'USD' })
+        .expect(201);
+      await dataSource.query(
+        `INSERT INTO subscription_charges (workspace_id, subscription_id, transaction_id, amount,
+           currency, charge_date, expected_amount, match_status)
+         SELECT workspace_id, $2, id, amount, currency, transaction_date, amount, 'matched'
+           FROM transactions WHERE statement_id = $1`,
+        [old, sub.body.id],
+      );
+      const res = await runImport([BUDS], old).expect(201);
+      return { old, sub: sub.body.id as string, batchId: res.body.batchId as string };
+    };
+    const chargesOf = (old: string) =>
+      dataSource.query(
+        `SELECT c.id FROM subscription_charges c JOIN transactions t ON t.id = c.transaction_id
+          WHERE t.statement_id = $1`,
+        [old],
+      );
+
+    it('still puts the payments back when the old statement was taken out of the trash first', async () => {
+      const { old, batchId } = await payingStatement();
+      await restore(old);
+
+      await as(owner, request(server()).delete(`/entity-imports/${batchId}`)).expect(200);
+
+      expect(await chargesOf(old)).toHaveLength(1);
+    });
+
+    it('skips a payment whose subscription is gone', async () => {
+      const { old, sub, batchId } = await payingStatement();
+      await as(owner, request(server()).delete(`/subscriptions/${sub}`)).expect(200);
+
+      await as(owner, request(server()).delete(`/entity-imports/${batchId}`)).expect(200);
+
+      expect(await chargesOf(old)).toEqual([]);
+    });
+  });
+
   it('refuses a replacement whose rows another statement already holds, even when asked for none', async () => {
     await runImport([COFFEE]).expect(201);
     const old = await unreadStatement([BUDS]);
