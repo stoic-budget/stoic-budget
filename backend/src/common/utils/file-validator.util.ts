@@ -214,8 +214,12 @@ function isCsvUnderOtherMime(file: {
     return false;
   }
   const signature = file.path ? readSignature(file.path) : null;
+  if (!signature) {
+    // Unread, only the Excel label keeps its old benefit of the doubt.
+    return file.mimetype === AllowedFileType.XLS;
+  }
   const binary = [AllowedFileType.XLS, AllowedFileType.XLSX, AllowedFileType.PDF];
-  return !(signature && binary.some(type => MAGIC_BYTES.get(type)?.(signature)));
+  return !binary.some(type => MAGIC_BYTES.get(type)?.(signature));
 }
 
 export function resolveFileType(file: {

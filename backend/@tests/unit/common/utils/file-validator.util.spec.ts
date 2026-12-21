@@ -141,13 +141,21 @@ describe('validateFile', () => {
     expect(resolveFileType(file)).toBe('csv');
   });
 
-  it('does not take a workbook named .csv for a CSV', () => {
-    const filePath = writeFile('statement.csv', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]));
-    const file = makeFile({
-      mimetype: 'text/comma-separated-values',
-      originalname: 'statement.csv',
-      path: filePath,
-    });
+  it.each([
+    ['an OLE workbook', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])],
+    ['a ZIP workbook', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])],
+    ['a PDF', Buffer.from('%PDF-1.4\n%stub\n')],
+  ])('does not take %s named .csv for a CSV', (_kind, content) => {
+    const filePath = writeFile('statement.csv', content);
+    for (const mimetype of ['text/comma-separated-values', 'text/plain', 'application/octet-stream']) {
+      const file = makeFile({ mimetype, originalname: 'statement.csv', path: filePath });
+      expect(() => validateFile(file)).toThrow(BadRequestException);
+      expect(resolveFileType(file)).not.toBe('csv');
+    }
+  });
+
+  it('does not take a .csv it cannot read for a CSV under a loose type', () => {
+    const file = makeFile({ mimetype: 'text/plain', originalname: 'statement.csv', path: '' });
     expect(() => validateFile(file)).toThrow(BadRequestException);
   });
 
