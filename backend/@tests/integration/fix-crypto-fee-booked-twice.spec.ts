@@ -389,6 +389,7 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
     await sync.syncWallet(wallet);
   };
   const spent = async () => (await crypto.getSummary(workspaceId, 3650)).expense;
+  const received = async () => (await crypto.getSummary(workspaceId, 3650)).income;
 
   describe('a wallet synced by the old code and then by today’s', () => {
     it('adds up to the chain’s balance, stays so after the next sync, and goes back', async () => {
@@ -403,12 +404,15 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       expect(await coins('ETH')).toBeCloseTo(ETH_BALANCE, 12);
       // Less the second 1.20, 1.00 and 0.60; the buy was already out of spending as a swap.
       expect(await spent()).toBeCloseTo(1116.64, 2);
+      // The opening 2000 and 500, the claim's 20 and the 100 the USDC was sold for.
+      expect(await received()).toBeCloseTo(2620, 2);
 
       const result = await sync.syncWallet(wallet);
       expect(result.imported).toBe(0);
       expect(await coins('ETH')).toBeCloseTo(ETH_BALANCE, 12);
       // The sale of USDC for ETH is two rows and a fee now, so the sync links it as a swap.
       expect(await spent()).toBeCloseTo(1016.64, 2);
+      expect(await received()).toBeCloseTo(2520, 2);
 
       await sql(`UPDATE transactions SET transfer_pair_id = NULL, transfer_pair_source = NULL,
                         transfer_pair_kind = NULL WHERE crypto_tx_hash = '0xsell'`);
