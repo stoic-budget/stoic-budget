@@ -106,6 +106,19 @@ describe('statement formats', () => {
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
   });
 
+  it('takes a PRCD balance, the previous closing one, as the opening balance (#1591)', () => {
+    const parsed = parseCamt053(CAMT.replace('<Cd>OPBD</Cd>', '<Cd>PRCD</Cd>'));
+    expect(parsed.metadata).toMatchObject({ balanceStart: 100, balanceEnd: 57.5 });
+  });
+
+  it('prefers OPBD when a statement gives both opening balances', () => {
+    const both = CAMT.replace(
+      '<Bal>',
+      '<Bal><Tp><CdOrPrtry><Cd>PRCD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">99.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>\n<Bal>',
+    );
+    expect(parseCamt053(both).metadata.balanceStart).toBe(100);
+  });
+
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
     expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
@@ -129,6 +142,35 @@ describe('statement formats', () => {
       [undefined, 42.5],
       [10, undefined],
     ]);
+  });
+  it('reads a row whose transaction type is a numeric bank code, such as N426 (#1589)', () => {
+    const parsed = parseMt940(`:20:STATEMENT
+:25:NL00ACME0123456789
+:60F:C261201EUR1000,00
+:61:2612021202D12,50N426NONREF
+:86:ACME Store - Wireless Buds
+:61:2612031203C200,00N196NONREF
+:86:Salary Example BV
+:61:2612041204D5,00NMSCNONREF
+:86:Bakery One
+:62F:C261204EUR1182,50
+-`);
+    expect(parsed.transactions.map(t => [t.debit, t.credit, t.paymentPurpose])).toEqual([
+      [12.5, undefined, 'ACME Store - Wireless Buds'],
+      [undefined, 200, 'Salary Example BV'],
+      [5, undefined, 'Bakery One'],
+    ]);
+  });
+
+  it('still skips a :61: whose type starts with a digit: the amount would run into it', () => {
+    const parsed = parseMt940(`:20:STATEMENT
+:25:NL00ACME0123456789
+:60F:C261201EUR1000,00
+:61:2612021202D12,504426X
+:86:ACME Store
+:62F:C261202EUR1000,00
+-`);
+    expect(parsed.transactions).toEqual([]);
   });
 });
 

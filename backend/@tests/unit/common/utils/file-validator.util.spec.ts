@@ -127,6 +127,69 @@ describe('validateFile', () => {
     expect(resolveFileType(file)).toBe('csv');
   });
 
+  it.each([
+    'text/comma-separated-values',
+    'text/plain',
+    'application/octet-stream',
+    'text/x-csv',
+    'application/csv',
+    'application/x-csv',
+  ])('takes a .csv the browser declared as %s for the CSV it is', mimetype => {
+    const filePath = writeFile('statement.csv', 'Date,Amount\n01.01.2024,100\n');
+    const file = makeFile({ mimetype, originalname: 'statement.csv', path: filePath });
+    expect(() => validateFile(file)).not.toThrow();
+    expect(resolveFileType(file)).toBe('csv');
+  });
+
+  it.each([
+    ['an OLE workbook', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])],
+    ['a ZIP workbook', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])],
+    ['a PDF', Buffer.from('%PDF-1.4\n%stub\n')],
+  ])('does not take %s named .csv for a CSV', (_kind, content) => {
+    const filePath = writeFile('statement.csv', content);
+    for (const mimetype of ['text/comma-separated-values', 'text/plain', 'application/octet-stream']) {
+      const file = makeFile({ mimetype, originalname: 'statement.csv', path: filePath });
+      expect(() => validateFile(file)).toThrow(BadRequestException);
+      expect(resolveFileType(file)).not.toBe('csv');
+    }
+  });
+
+  it.each([
+    ['an ELF binary', Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00])],
+    ['a JPEG', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])],
+    ['an HTML page', Buffer.from('<html><body><script>alert(1)</script></body></html>')],
+    ['an OFX statement', Buffer.from('OFXHEADER:100\nDATA:OFXSGML\n<OFX><BANKMSGSRSV1></BANKMSGSRSV1></OFX>')],
+  ])('does not take %s named .csv for a CSV', (_kind, content) => {
+    const filePath = writeFile('statement.csv', content);
+    for (const mimetype of ['text/plain', 'application/octet-stream']) {
+      const file = makeFile({ mimetype, originalname: 'statement.csv', path: filePath });
+      expect(() => validateFile(file)).toThrow(BadRequestException);
+      expect(resolveFileType(file)).not.toBe('csv');
+    }
+  });
+
+  it.each([
+    ['UTF-16 with a byte-order mark', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Date,Amount\n01.01.2024,100\n', 'utf16le')])],
+    ['Windows-1251', Buffer.from([0xcf, 0xeb, 0xe0, 0xf2, 0xe5, 0xe6, 0x2c, 0x31, 0x30, 0x30, 0x0a])],
+    ['tab-separated with CRLF', Buffer.from('Date\tAmount\r\n01.01.2024\t100\r\n')],
+  ])('still takes a %s .csv under text/plain', (_kind, content) => {
+    const filePath = writeFile('statement.csv', content);
+    const file = makeFile({ mimetype: 'text/plain', originalname: 'statement.csv', path: filePath });
+    expect(() => validateFile(file)).not.toThrow();
+    expect(resolveFileType(file)).toBe('csv');
+  });
+
+  it('does not take a .csv it cannot read for a CSV under a loose type', () => {
+    const file = makeFile({ mimetype: 'text/plain', originalname: 'statement.csv', path: '' });
+    expect(() => validateFile(file)).toThrow(BadRequestException);
+  });
+
+  it('still refuses plain text that is no .csv and no statement format', () => {
+    const filePath = writeFile('notes.txt', 'Date,Amount\n01.01.2024,100\n');
+    const file = makeFile({ mimetype: 'text/plain', originalname: 'notes.txt', path: filePath });
+    expect(() => validateFile(file)).toThrow(BadRequestException);
+  });
+
   it('still rejects text declared as Excel under an .xls name', () => {
     const filePath = writeFile('statement.xls', 'Date,Amount\n01.01.2024,100\n');
     const file = makeFile({
