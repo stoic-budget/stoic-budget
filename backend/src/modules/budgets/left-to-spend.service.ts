@@ -153,8 +153,9 @@ export class LeftToSpendService {
 
   /**
    * The budget's money per day over the days of the month it governs: each of
-   * its periods spreads its money over its own days, so a monthly budget gives
-   * its limit to its month and a yearly one 1/365 of it a day. With rollover,
+   * its periods spreads its money over the days of it the budget governs, so a
+   * monthly budget gives its limit to its month, the whole of it when it starts
+   * on the 20th (as its card does), and a yearly one 1/365 of it a day. With rollover,
    * what the carry brings into the month's first period counts in full on its
    * first day (a weekly budget's October leftover is November's whole, not
    * the share of the week that spans the 1st). Converted at the last day of
@@ -174,7 +175,8 @@ export class LeftToSpendService {
       const part = inMonth ? intersect(inMonth, days) : null;
       if (part) {
         const limit = limitAt(budget, range.end);
-        const perDay = (await convert(limit, budget.currency, part.to)) / daysIn(period);
+        const governed = intersect(period, { from: budget.startsOn, to: budget.endsOn });
+        const perDay = (await convert(limit, budget.currency, part.to)) / daysIn(governed);
         // Money carried in and still unspent when the month starts counts in full,
         // once, with the month's first period, whatever day of the week it is.
         const settled = spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined;

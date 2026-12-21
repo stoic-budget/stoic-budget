@@ -85,6 +85,10 @@ describe('LeftToSpendService', () => {
       categoryRepository as never,
       undefined,
       exchangeRates as never,
+      undefined,
+      undefined,
+      undefined,
+      payPeriods as never,
     );
     return new LeftToSpendService(
       budgetRepository as never,
@@ -151,15 +155,114 @@ describe('LeftToSpendService', () => {
 
   it('gives a budget only the days of its own window', async () => {
     budgetRepository.find.mockResolvedValue([
-      // From the 16th: 15 of 30 days of a monthly 600.
+      // From the 16th: the whole 600, for its 15 days.
       budget('food', 'food', BudgetPeriodType.MONTHLY, 600, { startsOn: '2026-11-16' }),
     ]);
 
     const result = await service().forMonth('ws-1', '2026-11', now);
 
-    expect(result.allowed).toBe(300);
+    expect(result.allowed).toBe(600);
     // The groceries row of the 5th is before the window.
     expect(result.spent).toBe(0);
+  });
+
+  // A budget gives its whole limit to the days it governs in its own period, as its card does.
+  describe('a budget that governs only part of its period', () => {
+    const from = '2026-11-20';
+    const allowedOf = async (budgets: unknown[], month = '2026-11', payPeriods?: unknown) => {
+      budgetRepository.find.mockResolvedValue(budgets);
+      return (await service(payPeriods).forMonth('ws-1', month, now)).allowed;
+    };
+
+    it.each([
+      ['starts mid-month', { startsOn: from }],
+      ['ends mid-month', { endsOn: '2026-11-10' }],
+      ['starts and ends inside the month', { startsOn: '2026-11-08', endsOn: '2026-11-14' }],
+      ['starts on the last day', { startsOn: '2026-11-30' }],
+      ['has no window, though it was created mid-month', { createdAt: new Date(2026, 10, 20) }],
+    ])('gives its whole limit when it %s', async (_name, window) => {
+      expect(
+        await allowedOf([budget('fun', 'fun', BudgetPeriodType.MONTHLY, 1000.01, window)]),
+      ).toBe(1000.01);
+    });
+
+    it('takes from it only what was spent since it started, below zero when overspent', async () => {
+      budgetRepository.find.mockResolvedValue([
+        // Fun's 999 is of the 21st.
+        budget('fun', 'fun', BudgetPeriodType.MONTHLY, 600, { startsOn: from }),
+      ]);
+
+      const result = await service().forMonth('ws-1', '2026-11', now);
+
+      expect(result).toMatchObject({ allowed: 600, spent: 999, left: -399 });
+    });
+
+    it('gives nothing to the month before it starts, and its limit once to each month after', async () => {
+      const started = [budget('fun', 'fun', BudgetPeriodType.MONTHLY, 600, { startsOn: from })];
+
+      expect(await allowedOf(started, '2026-10')).toBe(0);
+      expect(await allowedOf(started, '2026-12')).toBe(600);
+    });
+
+    it("follows the workspace's month: from the 20th, inside 25 October to 24 November", async () => {
+      const payPeriods = { contextFor: async () => ({ monthStart: { kind: 'day', day: 25 } }) };
+      const started = [budget('fun', 'fun', BudgetPeriodType.MONTHLY, 600, { startsOn: from })];
+
+      expect(await allowedOf(started, '2026-11', payPeriods)).toBe(600);
+    });
+
+    it('gives a weekly budget its first, shorter week whole', async () => {
+      // Friday the 20th: 70 for three days, 70 for the next week, 10 for Monday the 30th.
+      expect(
+        await allowedOf([budget('t', 'transport', BudgetPeriodType.WEEKLY, 70, { startsOn: from })]),
+      ).toBe(150);
+    });
+
+    it("spreads a yearly budget's limit over the days left of its year, not into one month", async () => {
+      // 5,100 from 20 November: 42 days left of the year in 2026, 11 of them in November.
+      const yearly = budget('i', 'insurance', BudgetPeriodType.ANNUAL, 5100, { startsOn: from });
+
+      expect(await allowedOf([yearly])).toBe(1335.71);
+      expect(await allowedOf([yearly], '2026-12')).toBe(3764.29);
+      // The next year is a whole one: 31 of 365 days.
+      expect(await allowedOf([yearly], '2027-01')).toBe(433.15);
+    });
+
+    it('adds up a monthly budget and the weekly one that takes over from it', async () => {
+      expect(
+        await allowedOf([
+          budget('month', 'fun', BudgetPeriodType.MONTHLY, 300, { endsOn: '2026-11-15' }),
+          // Monday the 16th: two whole weeks and Monday the 30th.
+          budget('week', 'fun', BudgetPeriodType.WEEKLY, 70, { startsOn: '2026-11-16' }),
+        ]),
+      ).toBe(300 + 70 + 70 + 10);
+    });
+
+    it('counts the new limit after it was changed inside the period, the old one before', async () => {
+      const changed = [
+        budget('fun', 'fun', BudgetPeriodType.MONTHLY, 600, {
+          startsOn: '2026-10-20',
+          limitHistory: [{ until: '2026-11-22', amount: 400 }],
+        }),
+      ];
+
+      expect(await allowedOf(changed)).toBe(600);
+      expect(await allowedOf(changed, '2026-10')).toBe(400);
+    });
+
+    it("carries a first, shorter month's whole leftover into the next", async () => {
+      const carry = budget('fun', 'fun', BudgetPeriodType.MONTHLY, 100, {
+        rolloverMode: BudgetRolloverMode.CARRY,
+        startsOn: '2026-10-20',
+      });
+      const october = [
+        { date: '2026-10-25', currency: 'USD', categoryId: 'fun', each: '30', count: '1' },
+      ];
+      rows.mockResolvedValue(october);
+      expect(await allowedOf([carry], '2026-10')).toBe(100);
+      // 100 and October's 70.
+      expect(await allowedOf([carry])).toBe(170);
+    });
   });
 
   it('plans one category once when it has a monthly and a weekly budget: the stricter', async () => {
@@ -177,7 +280,7 @@ describe('LeftToSpendService', () => {
 
   it("leaves a subcategory's budget the days its parent's budget does not govern", async () => {
     budgetRepository.find.mockResolvedValue([
-      // Food from the 16th: 15 days of 20.
+      // Food from the 16th: its whole 600.
       budget('food', 'food', BudgetPeriodType.MONTHLY, 600, { startsOn: '2026-11-16' }),
       // Groceries all month: its 1st to 15th, 15 days of 10.
       budget('groceries', 'groceries', BudgetPeriodType.MONTHLY, 300),
@@ -186,7 +289,7 @@ describe('LeftToSpendService', () => {
     const result = await service().forMonth('ws-1', '2026-11', now);
 
     // The 200 on groceries of the 5th counts, as on the Budgets page.
-    expect(result).toMatchObject({ allowed: 450, spent: 200, left: 250 });
+    expect(result).toMatchObject({ allowed: 750, spent: 200, left: 550 });
   });
 
   it("counts the oldest of two goals' budgets on one category, whichever loads first", async () => {
