@@ -54,6 +54,8 @@ export type ManualExpenseDraft = {
   taxRateId: string;
   /** The account the money left; unset keeps the expense off every account. */
   walletId?: string;
+  /** Set by a goal's "Add expense": the new row is linked to it. */
+  goalId?: string;
 };
 
 export type TaxRateOption = {
