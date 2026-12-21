@@ -117,7 +117,7 @@ export const PayeesOverview = Schema.Struct({
    * other members' private rows. With `search`, the payees found. Null while any row has no rate.
    */
   totalAmount: Schema.NullOr(Schema.Number),
-  /** Rows per month for the twelve months to the period's end, like All transactions. */
+  /** Rows per month for the twelve months to the period's end; a refund is not one, as in `count`. */
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),

@@ -44,6 +44,7 @@ describe('Payees page: rows without a payee (e2e)', () => {
   const onlyNameless = '2026-04';
   const unrated = '2026-03';
   const hidden = '2026-02';
+  const refunded = '2026-01';
 
   const spent = { store: [30, 20], bakery: 5, nameless: 40, refund: 10 };
   const received = { client: 1290, nameless: 210, crypto: 600 };
@@ -169,6 +170,11 @@ describe('Payees page: rows without a payee (e2e)', () => {
 
     await book(onlyNameless, nameless, spent.nameless);
 
+    await book(refunded, nameless, spent.refund, {
+      transactionType: TransactionType.INCOME,
+      categoryId: expenseCategoryId,
+    });
+
     await book(unrated, store, spent.bakery);
     await book(unrated, nameless, spent.nameless, { currency: 'ZZM' });
 
@@ -214,6 +220,11 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(result.rows.map((row: { name: string }) => row.name)).toEqual([store, bakery]);
     // One payment; the refund lowers the sum, as it does for a payee.
     expect(result.withoutPayee).toMatchObject({ count: 1, amount: spent.nameless - spent.refund });
+    const listed = result.rows.reduce((sum: number, row: { count: number }) => sum + row.count, 0);
+    expect(result.months).toContainEqual({
+      month: mixed,
+      count: listed + result.withoutPayee.count,
+    });
   });
 
   it('keeps the line out of the pages and the number of payees', async () => {
@@ -243,6 +254,14 @@ describe('Payees page: rows without a payee (e2e)', () => {
       withoutPayee: { count: 1, amount: spent.nameless },
     });
     expect((await overview(`month=${onlyNameless}&direction=income`)).withoutPayee).toBeNull();
+  });
+
+  it('goes below zero in a month that only got money back', async () => {
+    const result = await overview(`month=${refunded}`);
+
+    expect(result.totalAmount).toBe(-spent.refund);
+    expect(result.withoutPayee).toMatchObject({ count: 0, amount: -spent.refund });
+    expect((await reported(refunded, 'expense')).top).toBe(-spent.refund);
   });
 
   it('gives no total while a row without a payee has no rate, and still ranks the payees', async () => {

@@ -110,7 +110,8 @@ export class PayeesOverviewService {
 
     const monthQuery = viewerFlows(this.transactionRepository, workspaceId, viewerMemberId)
       .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
-      .addSelect('COUNT(*)', 'count')
+      // Payments, not refunds, as the list counts them.
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'count')
       .andWhere(onSide(direction))
       .andWhere('transaction.transactionDate >= :first', {
         first: `${monthsTo(new Date(end)).at(-1)}-01`,
