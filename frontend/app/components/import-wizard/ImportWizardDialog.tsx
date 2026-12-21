@@ -22,7 +22,7 @@ import { formatDate } from '@/app/lib/user-format';
 import { ImportCurrencyField } from './ImportCurrencyField';
 import { ImportProblems } from './ImportProblems';
 import { ImportTargetOptions } from './ImportTargetOptions';
-import { type ImportChoices, type ImportPeriod, initialImportChoices } from './import-choices';
+import { type ImportChoices, type ImportFrom, initialImportChoices } from './import-choices';
 import { readFailedMessage, readImportWorkbook } from './import-file';
 import {
   createTableFromImport,
@@ -65,7 +65,7 @@ export interface ImportWizardDialogProps {
   fixedTarget?: ImportTarget;
   onImported?: (result: ImportRunResult) => void;
   /** Opened from an account: its rows go there, in its currency; from a gap, held to its dates. */
-  account?: { id: string; currency: string; period?: ImportPeriod };
+  account?: ImportFrom;
 }
 
 type Step = 'reading' | 'mapping' | 'result';

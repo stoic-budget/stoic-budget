@@ -26,6 +26,7 @@ import { MetalsService } from '../investments/metals.service';
 import { ensureAppImportPermission } from './apps/app-import-permission';
 import { importCategoryResolver } from './helpers/import-category';
 import { announceImported, categorizeImported } from './helpers/import-follow-up';
+import { replacedStatementId, runReplacing } from './helpers/import-replace';
 import { APP_IMPORT_TARGET, removeImportBatch } from './helpers/import-undo';
 import { importCurrency, importPeriod } from './helpers/import-values';
 import { type ImportTargetKind, TARGET_FIELDS } from './target-aliases';
@@ -151,6 +152,7 @@ export class EntityImportService {
         investmentAccountId: dto.options?.investmentAccountId ?? null,
         createMissingHoldings: dto.options?.createMissingHoldings === true,
         period: importPeriod(dto.options),
+        replacesStatementId: replacedStatementId(dto, apiKey),
         headers: [...(dto.headers ?? [])],
         cell: (row, field) => {
           const index = dto.mapping[field];
@@ -160,7 +162,7 @@ export class EntityImportService {
         created,
         updated: [],
       };
-      const results = await target.run(rows, ctx, dryRun);
+      const results = await runReplacing(ctx, dryRun, () => target.run(rows, ctx, dryRun));
       return { ctx, results };
     };
 

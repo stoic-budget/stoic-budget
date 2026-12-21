@@ -30,6 +30,11 @@ export const EntityImportOptionsInput = Schema.Struct({
    */
   dateFrom: optionalNullable(DateOnlyInput),
   dateTo: optionalNullable(DateOnlyInput),
+  /**
+   * Transactions only: a CSV or Excel statement that could not be read, which
+   * this import takes the place of. It moves to the trash with its rows.
+   */
+  replacesStatementId: optionalNullable(Schema.String.check(Schema.isUUID())),
 });
 export type EntityImportOptionsInput = Wire<typeof EntityImportOptionsInput>;
 

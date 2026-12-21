@@ -4,6 +4,16 @@ export interface ImportPeriod {
   to: string;
 }
 
+/** Where the wizard was opened from: an account, or a statement it could not read. */
+export interface ImportFrom {
+  /** The account the rows go to; none leaves the server to find it. */
+  id?: string;
+  currency: string;
+  period?: ImportPeriod;
+  /** The unreadable statement this import takes the place of. */
+  replaces?: string;
+}
+
 /** What the person chose for the sheet besides the column roles. */
 export interface ImportChoices {
   currency: string;
@@ -18,11 +28,13 @@ export interface ImportChoices {
   investmentAccountId: string;
   /** Trades only: create a holding a row names that the account does not have. */
   createMissingHoldings: boolean;
+  /** Transactions only: the unreadable statement the import replaces, '' for none. */
+  replacesStatementId: string;
 }
 
 /** Opened from an account, its rows go there in its currency, held to its gap when one was picked. */
 export const initialImportChoices = (
-  account: { id: string; currency: string; period?: ImportPeriod } | undefined,
+  account: ImportFrom | undefined,
   workspaceCurrency: string,
 ): ImportChoices => ({
   currency: account?.currency ?? workspaceCurrency,
@@ -32,4 +44,5 @@ export const initialImportChoices = (
   heldToPeriod: Boolean(account?.period),
   investmentAccountId: '',
   createMissingHoldings: false,
+  replacesStatementId: account?.replaces ?? '',
 });

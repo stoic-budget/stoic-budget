@@ -143,6 +143,7 @@ export interface ImportRunPayload {
     createMissingHoldings?: boolean;
     dateFrom?: string;
     dateTo?: string;
+    replacesStatementId?: string;
   };
 }
 

@@ -1,4 +1,4 @@
-import { In, IsNull } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import {
   generateTransactionFingerprint,
   numberRepeats,
@@ -28,7 +28,8 @@ export interface FingerprintedRow {
  * the workspace's accounts.
  */
 export async function splitDuplicates<T extends FingerprintedRow>(
-  ctx: Pick<ImportContext, 'manager' | 'workspaceId'>,
+  ctx: Pick<ImportContext, 'manager' | 'workspaceId'> &
+    Partial<Pick<ImportContext, 'replacesStatementId'>>,
   rows: T[],
   accountId: string | null,
 ): Promise<{ fresh: T[]; duplicates: T[] }> {
@@ -65,10 +66,15 @@ export async function splitDuplicates<T extends FingerprintedRow>(
   const fingerprints = [...new Set([own, legacy, ...inAccounts].flat())];
   // A row in the trash counts nowhere: the same row imported again is no repeat of it.
   const scope = { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) };
+  // Nor are the rows of the statement this import replaces: they go with it.
+  const replaced = ctx.replacesStatementId;
   const existing = await ctx.manager.getRepository(Transaction).find({
     where: [
       { ...scope, statementId: IsNull() },
-      { ...scope, statement: { deletedAt: IsNull() } },
+      {
+        ...scope,
+        statement: { deletedAt: IsNull(), ...(replaced ? { id: Not(replaced) } : {}) },
+      },
     ],
     select: { fingerprint: true, walletId: true },
   });

@@ -73,4 +73,13 @@ describe('useImportRequest', () => {
     });
     expect(initialImportChoices(undefined, 'USD')).toMatchObject({ currency: 'USD', walletId: '' });
   });
+
+  it('names the statement it replaces, for transactions only', () => {
+    const choices = initialImportChoices({ currency: 'EUR', replaces: 's-1' }, 'USD');
+    const rows = renderHook(() => useImportRequest(sheet, 'transactions', mapping, 'export.csv', choices));
+    expect(rows.result.current?.options).toMatchObject({ replacesStatementId: 's-1', walletId: null });
+
+    const budgets = renderHook(() => useImportRequest(sheet, 'budgets', mapping, 'export.csv', choices));
+    expect(budgets.result.current?.options).not.toHaveProperty('replacesStatementId');
+  });
 });

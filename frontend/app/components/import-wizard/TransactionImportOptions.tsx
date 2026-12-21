@@ -85,6 +85,7 @@ export function TransactionImportOptions({
           </span>
         </div>
       )}
+      {choices.replacesStatementId && <p className="seneca-iw__hint">{t.replacesNote}</p>}
       <div className="seneca-iw__check">
         <Checkbox checked={categorize} onCheckedChange={value => onChange({ categorize: value })} />
         <span>{t.categorize}</span>

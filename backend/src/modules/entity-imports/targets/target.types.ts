@@ -27,6 +27,8 @@ export interface ImportContext {
   createMissingHoldings: boolean;
   /** Transactions only: just the rows dated in it (`YYYY-MM-DD`, ends included); null takes all. */
   period: { from: string | null; to: string | null } | null;
+  /** Transactions only: the unreadable statement this import takes the place of. */
+  replacesStatementId: string | null;
   /** The sheet's header row; empty when the client sent none. */
   headers: string[];
   /** Read a mapped cell of a row; '' when the field is not mapped. */

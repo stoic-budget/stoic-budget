@@ -26,6 +26,7 @@ export function useImportRequest(
     heldToPeriod,
     investmentAccountId,
     createMissingHoldings,
+    replacesStatementId,
   } = choices;
   return useMemo(() => {
     const held = target === 'transactions' && heldToPeriod && period;
@@ -42,6 +43,7 @@ export function useImportRequest(
           walletId: (target === 'transactions' && walletId) || null,
           investmentAccountId: (target === 'trades' && investmentAccountId) || null,
           createMissingHoldings: target === 'trades' && createMissingHoldings,
+          ...(target === 'transactions' && replacesStatementId ? { replacesStatementId } : {}),
           ...(held ? { dateFrom: period.from, dateTo: period.to } : {}),
         },
       }
@@ -58,5 +60,6 @@ export function useImportRequest(
     heldToPeriod,
     investmentAccountId,
     createMissingHoldings,
+    replacesStatementId,
   ]);
 }
