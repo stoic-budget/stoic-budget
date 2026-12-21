@@ -270,6 +270,26 @@ describe('api workspace header', () => {
   });
 });
 
+describe('api upload body', () => {
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+  });
+
+  it('sends a form as a form through the app client, not as JSON', async () => {
+    const sent: unknown[] = [];
+    apiClient.defaults.adapter = (config => {
+      sent.push(config.data);
+      return Promise.resolve({ data: {}, status: 200, statusText: 'OK', headers: {}, config });
+    }) as typeof apiClient.defaults.adapter;
+    const form = new FormData();
+    form.append('file', new Blob(['archive']), 'backup.zip');
+
+    await apiClient.post('/backups/import/preview', form);
+
+    expect(sent[0]).toBeInstanceOf(FormData);
+  });
+});
+
 describe('api inside a past version', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'location', {
