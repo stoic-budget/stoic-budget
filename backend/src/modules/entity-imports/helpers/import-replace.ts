@@ -65,6 +65,16 @@ const WORKED_ON = `
    WHERE t.workspace_id = $1 AND t.statement_id = $2 AND (
      t.is_private OR t.private_category_id IS NOT NULL OR t.is_verified
      OR t.fingerprint IS NULL
+     -- A row someone merged by hand as a duplicate, or kept as the original of one.
+     OR t.duplicate_match_type ~ '(^|:)manual$'
+     OR EXISTS (SELECT 1 FROM transactions m
+                 WHERE m.workspace_id = $1 AND m.duplicate_of_id = t.id
+                   AND m.duplicate_match_type ~ '(^|:)manual$')
+     -- A private tag is a link, not a column, and the trail keeps no entry of it.
+     -- Rules never apply one, so it is always a person's act.
+     OR EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags g ON g.id = tt.tag_id
+                 WHERE tt.transaction_id = t.id AND g.workspace_id = $1
+                   AND g.owner_member_id IS NOT NULL)
      OR t.category_source = 'manual' OR t.payee_source = 'manual'
      OR t.transfer_pair_source = 'manual' OR t.budgets_set_by_hand
      OR t.split_group_id IS NOT NULL OR t.reimbursement_of_id IS NOT NULL

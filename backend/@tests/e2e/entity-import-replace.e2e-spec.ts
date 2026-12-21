@@ -272,6 +272,52 @@ describe('Import in place of an unreadable statement (e2e)', () => {
       ],
     ),
     [
+      'got a private tag in bulk',
+      async id => {
+        const tag = await as(owner, request(server()).post('/tags'))
+          .send({ name: `Habit ${stamp}`, isPrivate: true })
+          .expect(201);
+        await as(owner, request(server()).post('/transactions/bulk-annotate'))
+          .send({ ids: [id], addTagIds: [tag.body.id] })
+          .expect(200);
+      },
+    ],
+    [
+      'got a private tag one row at a time',
+      async id => {
+        const tag = await as(owner, request(server()).post('/tags'))
+          .send({ name: `Solo ${stamp}`, isPrivate: true })
+          .expect(201);
+        await as(owner, request(server()).put(`/transactions/${id}/tags`))
+          .send({ tagIds: [tag.body.id] })
+          .expect(200);
+      },
+    ],
+    [
+      'was merged by hand as a duplicate',
+      async id => {
+        const [{ id: first }] = await dataSource.query(
+          `SELECT id FROM transactions WHERE statement_id = $1`,
+          [(await runImport([['2026-03-05', 'Merge Target', '-3.00']]).expect(201)).body.createdIds[0]],
+        );
+        await as(owner, request(server()).post('/transactions/duplicates/merge'))
+          .send({ transactionIds: [first, id] })
+          .expect(200);
+      },
+    ],
+    [
+      'was kept as the original of a row merged by hand',
+      async id => {
+        const [{ id: second }] = await dataSource.query(
+          `SELECT id FROM transactions WHERE statement_id = $1`,
+          [(await runImport([['2026-03-06', 'Merge Source', '-3.50']]).expect(201)).body.createdIds[0]],
+        );
+        await as(owner, request(server()).post('/transactions/duplicates/merge'))
+          .send({ transactionIds: [id, second] })
+          .expect(200);
+      },
+    ],
+    [
       'carries a comment thread',
       id =>
         dataSource.query(
@@ -289,6 +335,7 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     ]);
     await check(old).expect(200, { rows: 1 });
     await work(id);
+    const held = (await live()).find((row: { id: string }) => row.id === old);
 
     for (const refusal of [
       await check(old).expect(400),
@@ -297,7 +344,7 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     ]) {
       expect(refusal.body.error.code).toBe('STATEMENT_REPLACE_REFUSED');
     }
-    expect((await live()).map((row: { id: string }) => row.id)).toEqual([old]);
+    expect(await live()).toContainEqual(held);
   });
 
   it('does not count a subscription link the app made by itself', async () => {
