@@ -83,6 +83,7 @@ describe('PayeesPage', () => {
     );
     api.post.mockReset().mockResolvedValue({ data: {} });
     nav.replace.mockReset();
+    nav.params = new URLSearchParams('month=2026-05');
   });
 
   it('lists who was paid in the month, biggest first, each opening its card', async () => {
@@ -179,7 +180,6 @@ describe('PayeesPage', () => {
       'href',
       '/statements/transactions?all=1&noPayee=1',
     );
-    nav.params = new URLSearchParams('month=2026-05');
   });
 
   it('switches to money received through the address', async () => {
