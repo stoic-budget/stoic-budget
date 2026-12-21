@@ -50,7 +50,8 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
     </PrivateAmount>
   );
   const formatIn = (value: number, currency: string): string =>
-    formatMoney(value, currency, locale, { fractionDigits: 0 });
+    // Less than half a unit is a plain zero, not "-0".
+    formatMoney(Math.abs(value) < 0.5 ? 0 : value, currency, locale, { fractionDigits: 0 });
 
   const options = PERIODS.map(({ range: value, span }) => ({
     value,
@@ -115,6 +116,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
                       key={group.key}
                       group={group}
                       name={t.groups[group.key]}
+                      isPresent={!asOf}
                       formatWhole={whole}
                       formatIn={formatIn}
                     />

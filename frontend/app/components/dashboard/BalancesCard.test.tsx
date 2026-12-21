@@ -244,6 +244,27 @@ describe('BalancesCard', () => {
     expect(link).toHaveAttribute('href', '/accounts');
   });
 
+  it('leaves today\'s money outside accounts out of a past month', async () => {
+    answer([CASH], { outside: 160 });
+    renderWithQuery(<BalancesCard month="2026-01" monthLabel="January" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    await screen.findByRole('link', { name: new RegExp(ACCOUNT.name) });
+    expect(apiGet).not.toHaveBeenCalledWith('/wallets/summary', expect.anything());
+    expect(screen.queryByText('Outside accounts')).not.toBeInTheDocument();
+  });
+
+  it('shows a few cents of overdraft as zero, without a minus', async () => {
+    const cents = { id: 'acc-3', name: 'Cents Account', currency: 'EUR', balance: -0.3 };
+    answer([CASH], { accounts: [cents] });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+
+    expect(await screen.findByRole('link', { name: new RegExp(cents.name) })).toHaveTextContent(`${cents.name}€0`);
+  });
+
   it('says nothing about money outside accounts when there is none, and a dash without a rate', async () => {
     answer([CASH]);
     const { unmount } = renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
@@ -301,7 +322,7 @@ describe('BalancesCard', () => {
 
     const link = await screen.findByRole('link', { name: new RegExp(CARD.name) });
     expect(link).toHaveAttribute('href', `/accounts/${CARD.id}`);
-    expect(link).toHaveTextContent('$250');
+    expect(link).toHaveTextContent(`${CARD.name}$250`);
     expect(screen.queryByText(LOAN.name)).not.toBeInTheDocument();
     expect(screen.queryByText(ACCOUNT.name)).not.toBeInTheDocument();
   });

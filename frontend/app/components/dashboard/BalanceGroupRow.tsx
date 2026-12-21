@@ -19,6 +19,8 @@ const DEBTS_LINE = 'LIABILITY_ACCOUNT_DEBTS';
 interface BalanceGroupRowProps {
   group: NetWorthGroup;
   name: React.ReactNode;
+  /** The total is today's, not a past month's: the money outside accounts is known for today only. */
+  isPresent: boolean;
   /** Whole units in the workspace currency. */
   formatWhole: (value: number) => React.ReactNode;
   /** Exact amount in a given currency, for an account held in its own. */
@@ -48,6 +50,7 @@ function percentText(value: number | null): string {
 export function BalanceGroupRow({
   group,
   name,
+  isPresent,
   formatWhole,
   formatIn,
 }: BalanceGroupRowProps): React.JSX.Element {
@@ -57,7 +60,7 @@ export function BalanceGroupRow({
   const holds = (code: string): boolean => group.lines.some(line => line.code === code);
   const { wallets, summary } = useGroupAccounts({
     accounts: open && (holds(CASH_LINE) || holds(DEBTS_LINE)),
-    outside: open && holds(CASH_LINE),
+    outside: open && isPresent && holds(CASH_LINE),
   });
 
   const accountsFor = (code: string): WalletItem[] =>
@@ -156,7 +159,7 @@ export function BalanceGroupRow({
               </li>
             ));
             // The group's total has the money no account holds too: without it the rows fall short.
-            if (line.code === CASH_LINE && summary && summary.outsideAccounts !== 0) {
+            if (line.code === CASH_LINE && isPresent && summary && summary.outsideAccounts !== 0) {
               rows.push(
                 <li key="outside">
                   <Link href="/accounts" className="seneca-dashboard__balance-line">
