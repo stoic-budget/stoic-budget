@@ -13,7 +13,10 @@ import { Workspace } from '../../entities/workspace.entity';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { goalInstalments } from '../goals/goal-instalments';
 import { GoalsService } from '../goals/goals.service';
+import { PayPeriodService } from '../pay-period/pay-period.service';
+import { localMidnight } from '../pay-period/pay-period-dates';
 import { TaxReserveService } from '../tax/tax-reserve.service';
 import {
   type AveragedParty,
@@ -25,7 +28,6 @@ import {
   projectIncome,
   sameParty,
 } from './forecast.engine';
-import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
 import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
 import { goalTarget, reserveToHold } from './forecast-reserve';
@@ -76,6 +78,8 @@ export class ForecastService {
     private readonly exchangeRatesService: ExchangeRatesService,
     @Optional()
     private readonly taxReserveService?: TaxReserveService,
+    @Optional()
+    private readonly payPeriods?: PayPeriodService,
   ) {}
 
   private ratesHelper?: ForecastRates;
@@ -287,9 +291,9 @@ export class ForecastService {
   }
 
   /**
-   * What each dated goal needs per month to be reached on time, placed on the
-   * first of every month until its target date. Money set aside is money not
-   * available, so it leaves the curve.
+   * What each dated goal needs per month to be reached on time, as its own page
+   * says it, on the days it is due (`goalInstalments`). Money set aside is money
+   * not available, so it leaves the curve.
    */
   async goalEvents(
     workspaceId: string,
@@ -298,28 +302,21 @@ export class ForecastService {
     horizonEnd: string,
   ): Promise<ForecastEvent[]> {
     const goals = await this.goalsService.findAll(workspaceId);
+    const payPeriod = await this.payPeriods?.contextFor(workspaceId);
+    const now = localMidnight(today);
     const events: ForecastEvent[] = [];
     for (const goal of goals) {
       const target = goalTarget(this.forecastRates, goal, { today, currency });
       if (target === null) continue;
-      const months = Math.max(1, monthsUntil(today, target));
-      const monthly = await this.convert(
-        Number(goal.remaining) / months,
+      const remaining = await this.convert(
+        Number(goal.remaining),
         goal.currency,
         currency,
         workspaceId,
       );
-      if (monthly <= 0) continue;
-      let date = firstOfNextMonth(today);
-      while (date <= horizonEnd && date <= target) {
-        events.push({
-          date,
-          label: goal.name,
-          amount: -round(monthly),
-          kind: 'goal',
-          sourceId: goal.id,
-        });
-        date = firstOfNextMonth(date);
+      const instalments = goalInstalments(remaining, target, now, horizonEnd, payPeriod);
+      for (const { date, amount } of instalments) {
+        events.push({ date, label: goal.name, amount: -amount, kind: 'goal', sourceId: goal.id });
       }
     }
     return events;

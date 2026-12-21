@@ -294,10 +294,12 @@ describe('API contracts: paycheck plan (e2e)', () => {
     const plan = await answer(PaycheckPlanResponse, call('get', '/forecast/paychecks'));
     const items = plan.periods.flatMap(period => period.items);
     expect(plan.rates.map(rate => rate.currency)).toEqual([EXOTIC, GOAL_CURRENCY]);
-    // 600 at 2 over the months left, never at 1:1.
+    // 600 at 2 over the months left, this one counted, never at 1:1.
+    const [now, due] = [new Date(), daysFromToday(200)];
+    const months = (due.getFullYear() - now.getFullYear()) * 12 + due.getMonth() - now.getMonth() + 1;
     const trip = items.filter(item => item.label === TRIP);
-    expect(trip.length).toBeGreaterThan(0);
-    expect(trip[0].amount).toBeLessThanOrEqual(-1200 / 7);
+    expect(trip[0]?.date).toBe(dayOf(now));
+    expect(trip[0]?.amount).toBeCloseTo(-1200 / months, 2);
     const first = (label: string) => items.find(item => item.label === label)?.date ?? null;
     expect(first(PAID_LATE)).toBe(dayOf(daysFromToday(5)));
     expect(first(PAID_AHEAD)).not.toBe(dayOf(daysFromToday(5)));
