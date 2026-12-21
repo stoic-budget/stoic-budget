@@ -119,6 +119,7 @@ export function budgetItem(
     periodEnd: '2026-01-31',
     unconvertedSpending: [],
     beforeStartSpending: [],
+    periodMoves: [],
     subscriptionReserve: { amount: 0, items: [] },
     ...overrides,
   };

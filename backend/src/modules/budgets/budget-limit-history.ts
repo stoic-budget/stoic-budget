@@ -14,13 +14,25 @@ function dayOf(date: Date): string {
  * limit, so raising the limit today does not make every past month look
  * underspent (nor lowering it overspent).
  */
-export function limitAt(budget: Pick<Budget, 'limitAmount' | 'limitHistory'>, end: Date): number {
+export function limitAt(budget: LimitSource, end: Date): number {
   const last = dayOf(end);
   const history = Array.isArray(budget.limitHistory) ? budget.limitHistory : [];
   const replaced = [...history]
     .sort((a, b) => a.until.localeCompare(b.until))
     .find(change => change.until > last);
-  return replaced ? Number(replaced.amount) : Number(budget.limitAmount);
+  return (replaced ? Number(replaced.amount) : Number(budget.limitAmount)) + movedAt(budget, last);
+}
+
+/** What the budget's limit and history say, plus the moves a period may carry. */
+type LimitSource = Pick<Budget, 'limitAmount' | 'limitHistory'> &
+  Partial<Pick<Budget, 'periodMoves'>>;
+
+/** Net money moved into the period ending on `last` (`YYYY-MM-DD`): plus received, minus given. */
+export function movedAt(budget: Partial<Pick<Budget, 'periodMoves'>>, last: string): number {
+  const moves = Array.isArray(budget.periodMoves) ? budget.periodMoves : [];
+  return moves
+    .filter(move => move.end === last)
+    .reduce((sum, move) => sum + Number(move.amount), 0);
 }
 
 /**
@@ -31,12 +43,12 @@ export function limitHistoryAfter(
   budget: Pick<Budget, 'limitAmount' | 'limitHistory' | 'currency'>,
   update: { limitAmount?: number | string | null; currency?: string | null },
   today = new Date(),
-): Partial<Pick<Budget, 'limitHistory'>> {
+): Partial<Pick<Budget, 'limitHistory' | 'periodMoves'>> {
   // Old limits are amounts in the old currency, and spending is converted into
   // the new one: in another currency the past counts at the current limit, as
   // before there was a history.
   if (update.currency && update.currency.toUpperCase() !== budget.currency.toUpperCase()) {
-    return { limitHistory: [] };
+    return { limitHistory: [], periodMoves: [] };
   }
   if (update.limitAmount == null || Number(update.limitAmount) === Number(budget.limitAmount)) {
     return {};
@@ -51,7 +63,7 @@ export function limitHistoryAfter(
  * are sorted once and dealt out in a single pass, so a long history stays linear.
  */
 export function pastPeriods(
-  budget: Pick<Budget, 'limitAmount' | 'limitHistory'>,
+  budget: LimitSource,
   periods: Array<{ start: Date; end: Date }>,
   rows: Array<{ date: string | Date; value: number | null }>,
 ): Array<PastPeriod & { end: Date }> {

@@ -51,6 +51,13 @@ export enum BudgetRolloverMode {
 /** A limit that applied until `until` (`YYYY-MM-DD`, the day it was changed). */
 export type BudgetLimitChange = { until: string; amount: number };
 
+/**
+ * Money moved between two budgets for one period: `end` is that period's last
+ * day, `amount` is signed (plus = received, minus = given), `peerId` the other
+ * budget. Both budgets hold their side under the same `id`.
+ */
+export type BudgetPeriodMove = { id: string; end: string; amount: number; peerId: string };
+
 @Entity('budgets')
 @Index(
   'UQ_budgets_workspace_category_period_unlinked',
@@ -94,6 +101,10 @@ export class Budget {
   /** Earlier limits, each with the day it stopped applying (rollover reads them). */
   @Column({ name: 'limit_history', type: 'jsonb', default: () => "'[]'" })
   limitHistory: BudgetLimitChange[];
+
+  /** Money covered from or to other budgets, per period; read wherever the period's limit is. */
+  @Column({ name: 'period_moves', type: 'jsonb', default: () => "'[]'" })
+  periodMoves: BudgetPeriodMove[];
 
   @Column()
   currency: string;

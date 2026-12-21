@@ -15,6 +15,7 @@ import { tokens } from '@/lib/theme-tokens';
 import { dayKeyIn, leftPerDay, pluralForm } from '../helpers/left-per-day';
 import type { BudgetItem } from '../hooks/useBudgetsPage';
 import type { StoicClass } from '../hooks/useStoicBalance';
+import { BudgetCover } from './BudgetCover';
 import { StoicClassChip } from './StoicBalance';
 
 const PERIOD_LABEL_KEYS = {
@@ -50,6 +51,8 @@ interface BudgetCardProps {
    * today, so the card cannot tell on its own.
    */
   showPerDay: boolean;
+  /** Every budget on the page: an overspent one may be covered from those with room. */
+  peers?: BudgetItem[];
   /** How the budget's category is judged; null while nobody has decided. */
   stoicClass?: StoicClass | null;
   onEdit: (budget: BudgetItem) => void;
@@ -59,6 +62,7 @@ interface BudgetCardProps {
 export function BudgetCard({
   budget,
   showPerDay,
+  peers = [],
   stoicClass = null,
   onEdit,
   onDelete,
@@ -238,6 +242,7 @@ export function BudgetCard({
           })}
         </Typography>
       )}
+      <BudgetCover budget={budget} peers={peers} current={showPerDay} />
       {/* Why the figures are dashes, and where the manual rate that brings them back goes. */}
       {(budget.missing ?? []).length > 0 && (
         <MissingRatesNote

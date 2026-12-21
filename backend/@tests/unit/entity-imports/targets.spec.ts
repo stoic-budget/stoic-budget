@@ -471,7 +471,7 @@ describe('the currency a re-imported row names', () => {
 
     expect(result.status).toBe('updated');
     // Old limits were in euros, so they leave the history.
-    expect(budgets.update).toHaveBeenCalledWith('b-1', { limitAmount: 500, currency: 'USD', limitHistory: [] });
+    expect(budgets.update).toHaveBeenCalledWith('b-1', { limitAmount: 500, currency: 'USD', limitHistory: [], periodMoves: [] });
     expect(ctx.updated[0]).toMatchObject({ before: { currency: 'EUR' } });
   });
 

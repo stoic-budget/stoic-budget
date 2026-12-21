@@ -37,6 +37,18 @@ export const BudgetItem = Schema.Struct({
   carriedAmount: Schema.NullOr(Schema.Number),
   /** Currencies with no rate to the budget's, each with the earliest day a manual rate must cover. */
   missing: Schema.Array(MissingRate),
+  /**
+   * Money covered from or to other budgets, per period (`end` is the period's last day;
+   * `amount` is plus when received, minus when given). `availableAmount` already has them.
+   */
+  periodMoves: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      end: DateOnly,
+      amount: Schema.Number,
+      peerId: Schema.String,
+    }),
+  ),
   /** Whether today falls inside the budget's window. */
   isActive: Schema.Boolean,
   /**

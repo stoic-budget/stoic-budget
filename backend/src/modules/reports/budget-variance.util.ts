@@ -96,6 +96,19 @@ export function plannedForWindow(
   return normalizeLimitToMonth(limitAmount, periodType) * months;
 }
 
+/**
+ * Money covered from or to other budgets in periods that end inside the window
+ * (plus received, minus given), so the report agrees with the budget card.
+ */
+export function movedWithin(
+  moves: ReadonlyArray<{ end: string; amount: number }> | null | undefined,
+  window: { from: string; to: string },
+): number {
+  return (moves ?? [])
+    .filter(move => move.end >= window.from && move.end <= window.to)
+    .reduce((sum, move) => sum + Number(move.amount), 0);
+}
+
 /** A category and every category under it, however deep. */
 export function categoryFamily(
   categoryId: string,

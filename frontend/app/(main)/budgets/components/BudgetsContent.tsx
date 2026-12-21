@@ -227,6 +227,7 @@ export function BudgetsContent({
               key={budget.id}
               budget={budget}
               showPerDay={isCurrentPeriod}
+              peers={budgets}
               stoicClass={classOf.get(budget.categoryId) ?? null}
               onEdit={openEdit}
               onDelete={handleDelete}
