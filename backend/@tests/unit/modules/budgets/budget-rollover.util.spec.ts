@@ -112,8 +112,8 @@ describe('limit history', () => {
   it('starts the history over in a new currency: old limits are amounts in the old one', () => {
     const usd = { limitAmount: 100, limitHistory: [{ until: '2026-06-01', amount: 80 }], currency: 'USD' };
 
-    expect(limitHistoryAfter(usd, { limitAmount: 15000, currency: 'JPY' })).toEqual({ limitHistory: [] });
-    expect(limitHistoryAfter(usd, { currency: 'JPY' })).toEqual({ limitHistory: [] });
+    expect(limitHistoryAfter(usd, { limitAmount: 15000, currency: 'JPY' })).toEqual({ limitHistory: [], periodMoves: [] });
+    expect(limitHistoryAfter(usd, { currency: 'JPY' })).toEqual({ limitHistory: [], periodMoves: [] });
     expect(limitHistoryAfter(usd, { limitAmount: 120, currency: 'usd' }, new Date(2026, 10, 23))).toEqual({
       limitHistory: [
         { until: '2026-06-01', amount: 80 },
