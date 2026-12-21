@@ -45,7 +45,7 @@ import {
   accountOfStatement,
   takeStatementAccount,
 } from '../helpers/statement-account.helper';
-import { completeMetadata } from '../helpers/statement-complete-metadata.helper';
+import { completeMetadata, statementCurrency } from '../helpers/statement-complete-metadata.helper';
 import { fileExtensionOf } from '../helpers/statement-file.helper';
 import { statementRowFingerprint } from '../helpers/statement-row-fingerprint.helper';
 import { pairStatementTransfers } from '../helpers/statement-transfer-pairing.helper';
@@ -328,7 +328,7 @@ export class StatementProcessingService {
         transactionDate: tx.transactionDate,
         debit: debit > 0 ? debit : undefined,
         credit: credit > 0 ? credit : undefined,
-        currency,
+        ...statementCurrency.ofRow(tx, currency),
         counterpartyName: (tx.counterpartyName || '').toString().trim(),
         paymentPurpose: (tx.paymentPurpose || '').toString().trim(),
       };
@@ -666,7 +666,7 @@ export class StatementProcessingService {
         dateTo: enrichedMetadata.dateTo?.toISOString(),
         balanceStart: enrichedMetadata.balanceStart ?? undefined,
         balanceEnd: enrichedMetadata.balanceEnd ?? undefined,
-        currency: enrichedMetadata.currency,
+        ...statementCurrency.details(enrichedMetadata),
         rawHeader: parsedStatement.metadata?.rawHeader,
         normalizedHeader: parsedStatement.metadata?.normalizedHeader,
         periodLabel: parsedStatement.metadata?.periodLabel,

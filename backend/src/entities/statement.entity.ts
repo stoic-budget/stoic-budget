@@ -256,6 +256,8 @@ export class Statement {
       balanceStart?: number;
       balanceEnd?: number;
       currency?: string;
+      /** The file printed no currency, so `currency` is the workspace's guess (#1574). */
+      currencyAssumed?: boolean;
       rawHeader?: string;
       normalizedHeader?: string;
       periodLabel?: string;

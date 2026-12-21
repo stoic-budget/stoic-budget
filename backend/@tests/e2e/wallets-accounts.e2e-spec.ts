@@ -228,6 +228,96 @@ describe('Accounts (e2e)', () => {
     expect(res.body.error.code).toBe('WALLET_STATEMENT_CURRENCY_MISMATCH');
   });
 
+  it('takes the account currency for a statement whose file printed none (#1574)', async () => {
+    const statementId = await seedStatement(owner, 'EUR', {
+      parsingDetails: { metadataExtracted: { currency: 'EUR', currencyAssumed: true } },
+    });
+    const usd = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Dollars guessed', currency: 'USD' }),
+    ).expect(201);
+
+    await as(
+      owner,
+      request(server()).post(`/wallets/${usd.body.id}/statements`).send({ statementIds: [statementId] }),
+    ).expect(201, { attached: 1 });
+
+    const statement = await dataSource.getRepository(Statement).findOneByOrFail({ id: statementId });
+    expect(statement.currency).toBe('USD');
+    expect(statement.parsingDetails?.metadataExtracted?.currency).toBe('USD');
+    const held = await dataSource.getRepository(Transaction).find({ where: { statementId } });
+    expect(held.map(row => row.currency)).toEqual(['USD', 'USD']);
+    expect(held.map(row => Number(row.amount)).sort()).toEqual([spending, income].sort());
+  });
+
+  it('keeps the account currency in the details when a currency warning goes too (#1574)', async () => {
+    const warning =
+      'The statement is in EUR, but its account is in USD: its rows stay in EUR. Move it to an account in EUR, or check the currency the file states';
+    const statementId = await seedStatement(owner, 'EUR', {
+      parsingDetails: {
+        warnings: [warning],
+        metadataExtracted: { currency: 'EUR', currencyAssumed: true },
+      },
+    });
+    const usd = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Dollars warned', currency: 'USD' }),
+    ).expect(201);
+
+    await as(
+      owner,
+      request(server()).post(`/wallets/${usd.body.id}/statements`).send({ statementIds: [statementId] }),
+    ).expect(201);
+
+    const statement = await dataSource.getRepository(Statement).findOneByOrFail({ id: statementId });
+    expect(statement.parsingDetails?.warnings).toEqual([]);
+    expect(statement.parsingDetails?.metadataExtracted).toMatchObject({
+      currency: 'USD',
+      currencyAssumed: false,
+    });
+  });
+
+  it('still refuses a guessed currency when its rows are not all in it (#1574)', async () => {
+    const statementId = await seedStatement(owner, 'EUR', {
+      parsingDetails: { metadataExtracted: { currency: 'EUR', currencyAssumed: true } },
+    });
+    await dataSource
+      .getRepository(Transaction)
+      .update({ statementId, transactionDate: new Date('2026-01-20') }, { currency: 'GBP' });
+    const usd = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Dollars mixed', currency: 'USD' }),
+    ).expect(201);
+
+    const res = await as(
+      owner,
+      request(server()).post(`/wallets/${usd.body.id}/statements`).send({ statementIds: [statementId] }),
+    ).expect(400);
+    expect(res.body.error.code).toBe('WALLET_STATEMENT_CURRENCY_MISMATCH');
+    const held = await dataSource.getRepository(Transaction).find({ where: { statementId } });
+    expect(held.map(row => row.currency).sort()).toEqual(['EUR', 'GBP']);
+  });
+
+  it('keeps a guessed currency on rows a filed return holds (#1574)', async () => {
+    const statementId = await seedStatement(owner, 'EUR', {
+      parsingDetails: { metadataExtracted: { currency: 'EUR', currencyAssumed: true } },
+    });
+    await dataSource.query(
+      `UPDATE transactions SET tax_locked = true, tax_amount = 0 WHERE statement_id = $1`,
+      [statementId],
+    );
+    const usd = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Dollars filed', currency: 'USD' }),
+    ).expect(201);
+
+    const res = await as(
+      owner,
+      request(server()).post(`/wallets/${usd.body.id}/statements`).send({ statementIds: [statementId] }),
+    ).expect(400);
+    expect(res.body.error.code).toBe('WALLET_STATEMENT_CURRENCY_MISMATCH');
+  });
+
   it('books cash taken out of one account into another as a transfer', async () => {
     const checking = await as(
       owner,

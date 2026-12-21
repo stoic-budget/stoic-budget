@@ -10,6 +10,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { withCurrencyWarning } from '../parsing/helpers/statement-currency.helper';
+import { adoptAccountCurrency, foreignStatement } from './assumed-currency';
 import { onlyBankStatements } from './bank-statements';
 import { linkedSources, sourceOfStatement } from './linked-sources';
 import {
@@ -125,8 +126,11 @@ export class WalletStatementsService {
       throw new NotFoundException(appError('WALLET_STATEMENT_NOT_FOUND'));
     }
     const walletCurrency = normalizeCurrencyCode(wallet.currency);
-    const foreign = statements.find(
-      statement => normalizeCurrencyCode(statement.currency) !== walletCurrency,
+    const foreign = await foreignStatement(
+      this.statementRepository.manager,
+      statements,
+      walletCurrency,
+      workspaceId,
     );
     if (foreign) {
       throw new BadRequestException(
@@ -151,6 +155,7 @@ export class WalletStatementsService {
       await manager.update(Statement, { id: In(ids), workspaceId }, { walletId: wallet.id });
       // In an account of its own currency now: a warning that said otherwise goes.
       await dropCurrencyWarnings(manager, statements, workspaceId);
+      await adoptAccountCurrency(manager, statements, walletCurrency, workspaceId);
       if (wallet.ownerMemberId) {
         await manager.update(
           Transaction,

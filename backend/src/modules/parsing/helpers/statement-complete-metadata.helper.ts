@@ -16,6 +16,8 @@ export function completeMetadata(
   balanceStart: number | null;
   balanceEnd: number | null;
   currency: string;
+  /** Nothing in the file named it: the currency is a fallback, not a reading. */
+  currencyAssumed: boolean;
 } {
   const transactionDates = transactions.map(t => t.transactionDate).filter((d): d is Date => !!d);
 
@@ -54,5 +56,16 @@ export function completeMetadata(
     balanceStart,
     balanceEnd,
     currency,
+    currencyAssumed: !parsed.metadata.currency && transactions.every(t => t.currencyAssumed),
   };
 }
+
+/** What the statement and its rows record about a currency the file may not have named (#1574). */
+export const statementCurrency = {
+  /** A row's currency, marked when the file named none and it took the fallback. */
+  ofRow: (row: { currency?: string }, currency: string) =>
+    row.currency ? { currency } : { currency, currencyAssumed: true },
+  /** The statement's currency for its details; the guess is marked only when it is one. */
+  details: ({ currency, currencyAssumed }: { currency: string; currencyAssumed: boolean }) =>
+    currencyAssumed ? { currency, currencyAssumed } : { currency },
+};
