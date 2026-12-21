@@ -481,6 +481,14 @@ describe('FixCryptoFeeBookedTwice migration (real Postgres)', () => {
       expect(await everything()).toEqual(before);
     });
 
+    it('takes the fee out when two coins went out for one that came in: today that reads "Swapped"', async () => {
+      const ids = await doubled('0.0026', '0.0004');
+      await row({ cryptoAsset: 'USDC', cryptoAmount: '5' });
+      await row({ cryptoAsset: 'TRX', cryptoAmount: '40', transactionType: TransactionType.INCOME });
+      await migrate('up');
+      expect(await of(ids.value)).toMatchObject({ amount: 4.4 });
+    });
+
     it('keeps the older of two rows that are the same fee, with its category and links', async () => {
       const category = await newCategory('Gas');
       const ids = await doubled('0.0006', '0.0006', { categoryId: category, categorySource: 'manual' });
