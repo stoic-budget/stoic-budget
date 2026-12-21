@@ -42,9 +42,10 @@ import {
   SIDE_SQL,
   TX_DAY,
   toDateOnly,
+  viewerFlows,
 } from './payee-flows';
 import { payeeLogoOf } from './payee-logo';
-import { rankedPayees } from './payee-totals';
+import { figuresOf, type PayeeDayRow, rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
 const DEFAULT_LIMIT = 50;
@@ -84,8 +85,8 @@ export class PayeesOverviewService {
       : await clockToday(this.transactionRepository, workspaceId);
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
-    const grouped = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
-      .innerJoin(Payee, 'payee', 'payee.id = transaction.payeeId')
+    // With the rows that name no payee, or the total would be less than the period's on Reports.
+    const grouped = viewerFlows(this.transactionRepository, workspaceId, viewerMemberId)
       .select('transaction.payeeId', 'payeeId')
       .addSelect('transaction.currency', 'currency')
       .addSelect(TX_DAY, 'day')
@@ -100,12 +101,14 @@ export class PayeesOverviewService {
         .andWhere('transaction.transactionDate <= :end', { end });
     }
     if (search) {
-      grouped.andWhere("payee.name ILIKE :pattern ESCAPE '\\'", {
-        pattern: `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`,
-      });
+      grouped
+        .innerJoin(Payee, 'payee', 'payee.id = transaction.payeeId')
+        .andWhere("payee.name ILIKE :pattern ESCAPE '\\'", {
+          pattern: `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`,
+        });
     }
 
-    const monthQuery = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
+    const monthQuery = viewerFlows(this.transactionRepository, workspaceId, viewerMemberId)
       .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
       .addSelect('COUNT(*)', 'count')
       .andWhere(onSide(direction))
@@ -120,16 +123,14 @@ export class PayeesOverviewService {
         .addGroupBy('transaction.currency')
         .addGroupBy(TX_DAY)
         .addGroupBy(NET_AMOUNT_SQL)
-        .getRawMany<
-          DayRow<'payeeId' | 'count' | 'purchases' | 'amount'> & { lastSeen: string | Date }
-        >(),
+        .getRawMany<PayeeDayRow>(),
       monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
     ]);
 
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
 
-    const ranked = rankedPayees(rows, convert, target);
+    const { ranked, withoutPayee } = rankedPayees(rows, convert, target);
     const byPayee = new Map(ranked);
     const pageIds = ranked.slice((page - 1) * limit, page * limit).map(([id]) => id);
     const [payees, defaults] = await Promise.all([
@@ -167,15 +168,16 @@ export class PayeesOverviewService {
                 : null,
             vendorDomain: domains.get(id) ?? null,
             ...payeeLogoOf(payee),
-            count: totals.count,
-            amount: totals.unrated ? null : roundToScale(totals.amount),
-            lastSeen: totals.lastSeen,
+            ...figuresOf(totals),
           },
         ];
       }),
+      withoutPayee: withoutPayee && figuresOf(withoutPayee),
       totalPayees: byPayee.size,
       totalAmount: rated(convert.missingFrom).known(
-        roundToScale(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+        roundToScale(
+          ranked.reduce((sum, [, totals]) => sum + totals.amount, withoutPayee?.amount ?? 0),
+        ),
       ),
       months: monthsTo(new Date(end)).map(month => ({ month, count: counts.get(month) ?? 0 })),
       missingRates: convert.missing,

@@ -101,7 +101,23 @@ export const PayeesOverview = Schema.Struct({
   rows: Schema.Array(PayeeOverviewRow),
   /** Payees with a row in the period, for the pager. */
   totalPayees: Schema.Number,
-  /** The sum over every payee of the period, not only this page; null while any row has no rate. */
+  /**
+   * Counted rows that name no payee (an invoice read by its number, a crypto address nobody
+   * named). In `totalAmount`, but in no page and not in `totalPayees`. Null when there are none,
+   * and when `search` narrows the payees by name.
+   */
+  withoutPayee: Schema.NullOr(
+    Schema.Struct({
+      count: Schema.Number,
+      /** Null when one of the rows has no rate for its day. */
+      amount: Schema.NullOr(Schema.Number),
+      lastSeen: Schema.NullOr(DateOnly),
+    }),
+  ),
+  /**
+   * The period's income or spending: every payee, not only this page, and `withoutPayee`, less
+   * other members' private rows. With `search`, the payees found. Null while any row has no rate.
+   */
   totalAmount: Schema.NullOr(Schema.Number),
   /** Rows per month for the twelve months to the period's end, like All transactions. */
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
