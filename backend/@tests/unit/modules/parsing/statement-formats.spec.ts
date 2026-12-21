@@ -118,6 +118,29 @@ describe('statement formats', () => {
     expect(parsed.metadata.dateTo?.toISOString().slice(0, 10)).toBe('2026-09-30');
   });
 
+  it('keeps the day of an evening booking west of UTC, and reads no row from month 13', () => {
+    const at = (when: string) =>
+      parseCamt053(
+        CAMT.replace('<BookgDt><Dt>2026-09-03</Dt></BookgDt>', `<BookgDt><DtTm>${when}</DtTm></BookgDt>`),
+      ).transactions;
+    expect(at('2026-09-03T23:30:00-05:00')[0].transactionDate.toISOString().slice(0, 10)).toBe(
+      '2026-09-03',
+    );
+    expect(at('2026-13-03T10:00:00+01:00')).toEqual([]);
+  });
+
+  it('orders two reports of one day by their times, whatever the file order', () => {
+    const report = (from: string, to: string, open: string, close: string) =>
+      `<Rpt><FrToDt><FrDtTm>2026-12-02T${from}+01:00</FrDtTm><ToDtTm>2026-12-02T${to}+01:00</ToDtTm></FrToDt>
+<Acct><Id><IBAN>DE89370400440532013000</IBAN></Id><Ccy>EUR</Ccy></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${open}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${close}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal></Rpt>`;
+    const parsed = parseCamt053(
+      `<Document><BkToCstmrAcctRpt>${report('12:00:00', '18:00:00', '90.00', '80.00')}${report('06:00:00', '12:00:00', '100.00', '90.00')}</BkToCstmrAcctRpt></Document>`,
+    );
+    expect(parsed.metadata).toMatchObject({ balanceStart: 100, balanceEnd: 80 });
+  });
+
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
     expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
