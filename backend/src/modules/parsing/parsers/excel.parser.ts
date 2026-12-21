@@ -63,7 +63,15 @@ export class ExcelParser extends BaseTabularParser {
     });
 
     if (data.length < 2) {
-      throw new Error('Excel file is empty or has no data rows');
+      // Rows on a later sheet: not an empty file, and the person can pick them up.
+      const elsewhere = workbook.SheetNames.slice(1).some(
+        name => xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }).length > 1,
+      );
+      throw new Error(
+        elsewhere
+          ? 'Excel file has no data rows on its first sheet'
+          : 'Excel file is empty or has no data rows',
+      );
     }
 
     if (data.length >= MAX_SHEET_ROWS) {

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { type EntityManager, In, IsNull } from 'typeorm';
 import type { PermissionSubject } from '../../../common/authz/request-permissions';
 import { appError } from '../../../common/errors/app-error';
@@ -7,11 +7,14 @@ import type { RunEntityImportBody } from '../../../contracts';
 import { FileType, Statement, StatementStatus } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
+import { flagStatementLookAlikes } from '../../parsing/helpers/cross-statement-repeats.helper';
 import { ensureCanModifyStatement } from '../../statements/statement-access';
+import { lockRestore } from '../../transactions/helpers/restore-look-alikes';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../../transactions/helpers/take-back-rows';
+import { CrossStatementDeduplicationService } from '../../transactions/services/cross-statement-deduplication.service';
 import type { ImportContext, RowResult } from '../targets/target.types';
 
 /** The statement an import takes the place of, and the row count the person agreed to. */
@@ -150,6 +153,10 @@ export async function runReplacing(
   }
   const { manager, workspaceId, userId } = ctx;
   const { id, confirmedRows } = ctx.replaces;
+  // The locks of an upload's look-alike pass and of the trash, before any row lock.
+  if (!dryRun) {
+    await lockRestore(manager, workspaceId);
+  }
   const held = await replaceableStatement(manager, workspaceId, userId, id, !dryRun);
   // Counted before anything is written: a refusal then leaves nothing behind,
   // the new statement's file included.
@@ -158,7 +165,11 @@ export async function runReplacing(
     return preview;
   }
   const created = preview.filter(result => result.status === 'created').length;
-  if (created > 0 && created < held.rows && confirmedRows !== created) {
+  // Nothing to put in its place: an empty statement does not take its rows away.
+  if (created === 0 && held.rows > 0) {
+    throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
+  }
+  if (created < held.rows && confirmedRows !== created) {
     throw new BadRequestException(
       appError('STATEMENT_REPLACE_FEWER_ROWS', { created, held: held.rows }),
     );
@@ -169,11 +180,33 @@ export async function runReplacing(
   // trash then compares them as rows stored while this one was away.
   await manager.getRepository(Statement).update({ id, workspaceId }, { deletedAt: () => 'now()' });
   const results = await run(false);
-  if (!ctx.created.some(ref => ref.kind === 'statement')) {
+  const written = ctx.created.find(ref => ref.kind === 'statement');
+  if (!written) {
     throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
   }
+  await flagRepeatsOfOtherStatements(manager, workspaceId, written.id);
   ctx.updated.push({ kind: 'statement', id, before: {} });
   return results;
+}
+
+/**
+ * The statement being replaced may have had rows set aside as repeats of
+ * another upload's. An import's fingerprints differ from an upload's, so the
+ * upload's look-alike pass runs on the new rows, or confirming them would
+ * count those payments twice.
+ */
+async function flagRepeatsOfOtherStatements(
+  manager: EntityManager,
+  workspaceId: string,
+  statementId: string,
+): Promise<void> {
+  const rows = manager.getRepository(Transaction);
+  await flagStatementLookAlikes(
+    new CrossStatementDeduplicationService(rows),
+    rows,
+    Object.assign(new Statement(), { id: statementId, workspaceId }),
+    new Logger('ImportReplace'),
+  );
 }
 
 /**

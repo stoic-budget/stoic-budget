@@ -340,6 +340,23 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     expect(await live()).toEqual([{ id: res.body.createdIds[0], rows: 1 }]);
   });
 
+  it('keeps rows that repeat another statement from counting twice', async () => {
+    const first = (await runImport([COFFEE]).expect(201)).body.createdIds[0];
+    // As an upload stores it: its own fingerprint, which an import's does not match.
+    await dataSource.query(
+      `UPDATE transactions SET fingerprint = 'upload-' || id, is_verified = true
+        WHERE statement_id = $1`,
+      [first],
+    );
+    const old = await unreadStatement([]);
+
+    const res = await runImport([COFFEE, BUDS], old).expect(201);
+    await approve(res.body.createdIds[0]);
+    expect(await counted()).toEqual(
+      [`${first}:${COFFEE[1]}`, `${res.body.createdIds[0]}:${BUDS[1]}`].sort(),
+    );
+  });
+
   it('lets only who may replace a statement undo its replacement', async () => {
     await dataSource.query(
       `UPDATE workspace_members SET permissions = '{"canEditStatements":true}'
