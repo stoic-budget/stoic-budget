@@ -172,6 +172,23 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a balance named before the payment (#1604)', () => {
+    it.each([
+      ['Залишок 900.00 грн. Списання 100.00 грн', 100, 'UAH'],
+      ['Ліміт 5000 грн. Покупка 100 грн', 100, 'UAH'],
+      ['Ост. 1234.56 руб. Покупка 350 руб', 350, 'RUB'],
+      ['Остатка 1234.56 руб. Покупка 350 руб', 350, 'RUB'],
+      ['Дост. 5000 руб. Покупка 350 руб', 350, 'RUB'],
+      ['Бал. 900.00 UAH. Покупка 100.00 UAH', 100, 'UAH'],
+    ])('pays the figure after the balance: %s', (text, amount, currency) => {
+      expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency, merchant: SHOP });
+    });
+
+    it('still reads a word that only starts like an abbreviation as part of the payee', () => {
+      expect(read(`Покупка 350 руб Бал Маскарад`)).toMatchObject({ amount: 350, merchant: 'Бал Маскарад' });
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [

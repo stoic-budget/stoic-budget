@@ -99,9 +99,16 @@ const BALANCE = {
     'limit',
     'lmt',
     'остаток',
+    'остатк',
     'баланс',
     'доступно',
     'лимит',
+    'залишок',
+    'ліміт',
+    // Abbreviated, only with their dot: "Бал" alone may start a payee's name.
+    'ост\\.',
+    'бал\\.',
+    'дост\\.',
   ],
   hebrew: ['יתרה', 'יתרת', 'מסגרת'],
 };
