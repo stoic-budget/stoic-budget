@@ -106,6 +106,19 @@ describe('parseBankSms', () => {
       expect(read(text)).toMatchObject({ currency: 'ILS', direction });
     });
 
+    it.each([
+      [`שים לב, חשבונך נמצא במשיכת יתר של 1,200 ₪`, null],
+      [`ממשיכים! הפקדה בסך 300 ₪ לחשבונך`, 'credit'],
+      [`עסקה בסך 150 ₪ ב-${SHOP} בכרטיס ${TAIL}. קאשבק של 15 ₪ הועבר אליך`, 'debit'],
+      [`העברה בסך 200 ₪ ל-${PERSON}. הכסף הועבר אליו`, null],
+      [`הכסף לא הועבר אליך, 200 ₪`, null],
+      [`ביטול רכישה בסך 150.00 ש"ח בכרטיס ${TAIL}`, null],
+      [`הטבה לרכישת כרטיסים ב-49 ₪ בלבד`, null],
+    ])('reads no new direction from an overdraft, "continue", cashback, someone else, a refusal, a cancellation or an offer: %s', (text, direction) => {
+      const reading = parseBankSms(text, RECEIVED);
+      expect('direction' in reading ? reading.direction : null).toBe(direction);
+    });
+
     it('still reads money sent from the account as a debit', () => {
       expect(read(`העברה בסך 200 ₪ ל-${PERSON} בוצעה, חויב חשבונך`)).toMatchObject({ direction: 'debit' });
     });

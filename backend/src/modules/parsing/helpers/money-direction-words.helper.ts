@@ -58,8 +58,7 @@ export const CREDITED_WORDS = stems(
     'получен',
     'возврат',
   ],
-  // "הועברו אליך": money sent to you, as Bit and bank transfers say it.
-  ['זוכה', 'זיכוי', 'הופקד', 'התקבל', 'הועבר[וה]?\\s+אלי'],
+  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
   START + NOT_YET,
 );
 
@@ -82,14 +81,22 @@ export const DEBIT_WORDS = stems(
     'выдача',
     'перевод',
   ],
-  // "משיכ" for "משיכה" and "משיכת מזומן"; "רכישה" is a purchase.
-  ['חיוב', 'עסקה', 'משיכ', 'תשלום', 'רכיש'],
+  // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
+  // (continue), "משיכת יתר" (overdraft), "לרכישת" (an offer to buy) or after "ביטול" / "בגין".
+  [
+    'חיוב',
+    'עסקה',
+    '(?<![\\p{L}])(?<!(?:ביטול|בגין)\\s+)[בהו]?משיכ(?:ה|ת)(?![\\p{L}])(?!\\s+יתר)',
+    'תשלום',
+    '(?<![\\p{L}])(?<!(?:ביטול|בגין)\\s+)[בהו]?רכיש(?:ה|ת)(?![\\p{L}])',
+  ],
 );
 
 /** "Credit card" names a card, not a credit. */
 export const CREDIT_WORDS = stems(
   ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
-  ['הפקדה'],
+  // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
+  ['הפקדה', '(?<!לא\\s+)הועבר[וה]?\\s+אלי(?:י?ך|כם|כן)(?![\\p{L}])'],
 );
 
 const BALANCE = {
