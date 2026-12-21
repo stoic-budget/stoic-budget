@@ -44,4 +44,19 @@ describe('assertSplittable', () => {
 
     expect(() => assertSplittable(booked, parts, null)).not.toThrow();
   });
+
+  it('keeps every part of a crypto row on its wallet, with the person\'s tick', () => {
+    const source = {
+      workspaceId: 'ws-1',
+      cryptoWalletId: 'wallet-1',
+      countsAsFlow: true,
+      cryptoTxHash: '0xabc',
+    } as Transaction;
+
+    const template = cloneForSplit(source);
+
+    expect(template).toMatchObject({ cryptoWalletId: 'wallet-1', countsAsFlow: true });
+    // The on-chain identity stays on part 0: it is unique per row.
+    expect(template).not.toHaveProperty('cryptoTxHash');
+  });
 });

@@ -7,7 +7,7 @@ import type { Transaction } from '../../entities/transaction.entity';
  * locked rows: a flag may have landed after the unlocked read.
  */
 export function assertUnsplittable(
-  parts: ReadonlyArray<Pick<Transaction, 'isDuplicate' | 'excludedFromBudgets'>>,
+  parts: ReadonlyArray<Pick<Transaction, 'isDuplicate' | 'excludedFromBudgets' | 'countsAsFlow'>>,
 ): void {
   // A part can be flagged as a duplicate AFTER the split: isSameSplitGroup only
   // excludes pairs sharing a splitGroupId, so a part stays comparable against
@@ -25,5 +25,10 @@ export function assertUnsplittable(
   // or taking it out. The person makes the parts agree first.
   if (new Set(parts.map(part => part.excludedFromBudgets)).size > 1) {
     throw new BadRequestException(appError('TRANSACTION_UNSPLIT_MIXED_BUDGETS'));
+  }
+  // And a crypto part the person ticked as income or spending next to one they did not: the
+  // merged row would count the whole amount or none of it.
+  if (new Set(parts.map(part => part.countsAsFlow)).size > 1) {
+    throw new BadRequestException(appError('TRANSACTION_UNSPLIT_MIXED_FLOWS'));
   }
 }
