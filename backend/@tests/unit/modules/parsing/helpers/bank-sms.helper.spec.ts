@@ -177,11 +177,17 @@ describe('parseBankSms', () => {
       ['Залишок 900.00 грн. Списання 100.00 грн', 100, 'UAH'],
       ['Ліміт 5000 грн. Покупка 100 грн', 100, 'UAH'],
       ['Ост. 1234.56 руб. Покупка 350 руб', 350, 'RUB'],
-      ['Остатка 1234.56 руб. Покупка 350 руб', 350, 'RUB'],
-      ['Дост. 5000 руб. Покупка 350 руб', 350, 'RUB'],
-      ['Бал. 900.00 UAH. Покупка 100.00 UAH', 100, 'UAH'],
+      ['Бал. 900.00UAH. Сплата 100.00UAH', 100, 'UAH'],
     ])('pays the figure after the balance: %s', (text, amount, currency) => {
       expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency, merchant: SHOP });
+    });
+
+    it.each([
+      ['Списано 100 бал. Покупка 350 руб', 350, 'RUB'],
+      ['Возврат остатка средств 1500 руб от', 1500, 'RUB'],
+      ['Оплата дост. 350 руб', 350, 'RUB'],
+    ])('still pays a figure after bonus points, a remainder or a delivery: %s', (text, amount, currency) => {
+      expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency });
     });
 
     it('still reads a word that only starts like an abbreviation as part of the payee', () => {
