@@ -59,8 +59,8 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     if (!rows.length) {
       await dataSource.query(
         `INSERT INTO statements (id, user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status)
-         VALUES ($1, $2, $3, 'broken.csv', '/tmp/none', 'csv', 1, $1, 'other', 'error')`,
-        [id, owner.userId, owner.workspaceId],
+         VALUES ($1, $2, $3, 'broken.csv', '/tmp/none', 'csv', 1, $4, 'other', 'error')`,
+        [id, owner.userId, owner.workspaceId, id],
       );
     }
     await dataSource.query('UPDATE statements SET status = $2, file_type = $3 WHERE id = $1', [
