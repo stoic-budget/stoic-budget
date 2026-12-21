@@ -21,6 +21,20 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('такси 1500тг')).toEqual({ amount: 1500, currency: 'KZT', merchant: 'такси' });
   });
 
+  it.each([
+    ['кофе 12 ₪', 12, 'ILS'],
+    ['кофе ₪12', 12, 'ILS'],
+    ['кофе 12 ש"ח', 12, 'ILS'],
+    ['кофе 20 zł', 20, 'PLN'],
+    ['кофе 300 руб.', 300, 'RUB'],
+  ])('reads every currency spelling the app knows, the sign kept out of the merchant: %s (#1636)', (line, amount, currency) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency, merchant: 'кофе' });
+  });
+
+  it('still takes a word ending in a full stop that is not a currency as the merchant', () => {
+    expect(parseExpenseText('кофе 300 ул.')).toEqual({ amount: 300, currency: null, merchant: 'кофе ул.' });
+  });
+
   it('leaves the merchant empty when only an amount was sent', () => {
     expect(parseExpenseText('25')).toEqual({ amount: 25, currency: null, merchant: '' });
   });
