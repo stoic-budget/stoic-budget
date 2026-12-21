@@ -451,7 +451,7 @@ export function ImportWizardDialog(props: ImportWizardDialogProps): React.JSX.El
               </tbody>
             </table>
 
-            <ImportTargetOptions target={target} choices={choices} onChange={choose} />
+            <ImportTargetOptions target={target} choices={choices} onChange={choose} run={dryRun} />
 
             {missing.length > 0 ? (
               <p className="seneca-iw__hint seneca-iw__hint--warning">

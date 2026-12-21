@@ -5,7 +5,7 @@ import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
 import { BrokerChecks } from './BrokerChecks';
 import type { ImportChoices } from './import-choices';
-import type { ImportTarget } from './import-wizard-api';
+import type { ImportRunResult, ImportTarget } from './import-wizard-api';
 import { TransactionImportOptions } from './TransactionImportOptions';
 import { useInvestmentAccountOptions } from './useInvestmentAccountOptions';
 
@@ -64,12 +64,19 @@ export function ImportTargetOptions({
   target,
   choices,
   onChange,
-}: ChoicesProps & { target: ImportTarget }): React.JSX.Element | null {
+  run,
+}: ChoicesProps & {
+  target: ImportTarget;
+  /** The last dry run, or null. */
+  run: ImportRunResult | null;
+}): React.JSX.Element | null {
   if (target === 'trades') {
     return <TradeImportOptions choices={choices} onChange={onChange} />;
   }
   if (target !== 'transactions') {
     return null;
   }
-  return <TransactionImportOptions choices={choices} onChange={onChange} />;
+  return (
+    <TransactionImportOptions choices={choices} onChange={onChange} newRows={run?.counts.created} />
+  );
 }

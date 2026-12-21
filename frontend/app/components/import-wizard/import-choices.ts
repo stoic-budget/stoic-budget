@@ -12,6 +12,8 @@ export interface ImportFrom {
   period?: ImportPeriod;
   /** The unreadable statement this import takes the place of. */
   replaces?: string;
+  /** The rows that statement holds now. */
+  replacesRows?: number;
 }
 
 /** What the person chose for the sheet besides the column roles. */
@@ -30,6 +32,10 @@ export interface ImportChoices {
   createMissingHoldings: boolean;
   /** Transactions only: the unreadable statement the import replaces, '' for none. */
   replacesStatementId: string;
+  /** The rows the replaced statement holds. */
+  replacesRows: number;
+  /** The new row count the person agreed to, when it is below that. */
+  confirmedRows: number | null;
 }
 
 /** Opened from an account, its rows go there in its currency, held to its gap when one was picked. */
@@ -45,4 +51,6 @@ export const initialImportChoices = (
   investmentAccountId: '',
   createMissingHoldings: false,
   replacesStatementId: account?.replaces ?? '',
+  replacesRows: account?.replacesRows ?? 0,
+  confirmedRows: null,
 });

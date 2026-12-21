@@ -18,6 +18,11 @@ const sheetName = (fileName: string, fileType: string): string =>
   /\.(csv|tsv|xlsx|xls)$/i.test(fileName) ? fileName : `${fileName}.${fileType}`;
 
 async function readStoredSheet(id: string): Promise<StoredSheet> {
+  // Refused here, before the columns are mapped, when a replacement would lose work.
+  const replaceable = await apiQueryDecoded({
+    url: `/entity-imports/replaceable/${id}`,
+    contract: 'ReplaceableStatement',
+  });
   const statement = await apiQueryDecoded({
     url: `/statements/${id}`,
     contract: 'StatementDetail',
@@ -33,6 +38,7 @@ async function readStoredSheet(id: string): Promise<StoredSheet> {
       id: account?.id,
       currency: (account?.currency ?? statement.currency).toUpperCase(),
       replaces: id,
+      replacesRows: replaceable.rows,
     },
   };
 }

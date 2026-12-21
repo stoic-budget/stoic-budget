@@ -144,6 +144,7 @@ export interface ImportRunPayload {
     dateFrom?: string;
     dateTo?: string;
     replacesStatementId?: string;
+    confirmFewerRows?: number | null;
   };
 }
 
