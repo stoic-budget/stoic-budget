@@ -37,9 +37,7 @@ export const resolveStatementSortDate = (statement: StatementLike): number => {
     statement.source === 'scan'
       ? resolveReceiptDateValue(statement)
       : statement.statementDateTo || statement.statementDateFrom || statement.createdAt || '';
-  const date = dateValue ? new Date(dateValue) : null;
-  if (!date || Number.isNaN(date.getTime())) {
-    return 0;
-  }
-  return date.getTime();
+  // A date-only period end is that day where the browser is, as the row shows it.
+  const date = toDate(dateValue);
+  return date ? date.getTime() : 0;
 };
