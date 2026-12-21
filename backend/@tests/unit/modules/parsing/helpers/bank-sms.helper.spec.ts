@@ -172,6 +172,17 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a balance right after the payee (#1602)', () => {
+    it.each([
+      `Покупка 350 руб ${SHOP} Баланс: 1234.56 руб`,
+      `Покупка 1 250,00 ₸ ${SHOP} Доступно 98 750,00 ₸`,
+      `Оплата 500 RUB ${SHOP} Остаток 1000 RUB`,
+      `Оплата 500 RUB ${SHOP} Лимит 50000 RUB`,
+    ])('ends the payee before the balance: %s', text => {
+      expect(read(text)).toMatchObject({ merchant: SHOP });
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
