@@ -187,6 +187,41 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     expect(await total()).toBeCloseTo(before - 40 + 500, 10);
   });
 
+  it('a crypto wallet row is the crypto line\'s money: no cash total moves, and the sheet still balances', async () => {
+    const figures = async () => {
+      const summary = await fixture.get('/wallets/summary');
+      const netWorth = await fixture.get('/reports/net-worth?range=90d');
+      const sheet = await fixture.get('/reports/balance/sheet');
+      return {
+        total: await total(),
+        outside: summary.outsideAccounts,
+        current: netWorth.current,
+        history: netWorth.series,
+        assets: sheet.assets.total,
+        difference: sheet.difference,
+      };
+    };
+    const before = await figures();
+    const [wallet] = await dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address) VALUES ($1, '0xabc') RETURNING id`,
+      [fixture.owner.workspaceId],
+    );
+    const received = await insert('income', 700, null);
+    const sent = await insert('expense', 300, null);
+    // Counted as spending by hand (a payment made in crypto): still not cash.
+    await dataSource.query(
+      'UPDATE transactions SET crypto_wallet_id = $1, counts_as_flow = (id = $3) WHERE id IN ($2, $3)',
+      [wallet.id, received, sent],
+    );
+
+    expect(await figures()).toEqual(before);
+
+    // Booked to an account as well, it is that account's money.
+    await book(sent, fixture.wallets.euro);
+    expect(await total()).toBeCloseTo(before.total - 300, 10);
+    await dataSource.query('DELETE FROM transactions WHERE id IN ($1, $2)', [received, sent]);
+  });
+
   it('the sheet still balances with a card and a loan that opened in debt', async () => {
     for (const [name, initialBalance, type] of [
       ['Example Card', -300, 'credit_card'],

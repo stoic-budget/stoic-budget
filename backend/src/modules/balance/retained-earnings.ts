@@ -7,7 +7,10 @@ import {
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 
-/** Income less spending up to `date`, per currency. */
+/**
+ * Income less spending up to `date`, per currency. A crypto wallet's rows are left out as the cash
+ * line leaves them out (`unassignedRowsSql`), so they never sit in equity with no asset beside them.
+ */
 export async function retainedEarnings(
   transactions: Repository<Transaction>,
   workspaceId: string,
@@ -24,6 +27,7 @@ export async function retainedEarnings(
     'transaction',
   )
     .andWhere('transaction.transactionDate <= :date', { date })
+    .andWhere('(transaction.cryptoWalletId IS NULL OR transaction.walletId IS NOT NULL)')
     // Rows of a statement in the trash are not part of the books.
     .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
     .groupBy('transaction.currency')
