@@ -24,6 +24,9 @@ export const CURRENCY_ALIASES: Record<string, string> = {
   '₽': 'RUB',
   rub: 'RUB',
   руб: 'RUB',
+  // "350р" is how many Russian banks print roubles; RUR is the code before 1998, still on some messages.
+  р: 'RUB',
+  rur: 'RUB',
   '₴': 'UAH',
   uah: 'UAH',
   грн: 'UAH',
