@@ -58,7 +58,8 @@ export const CREDITED_WORDS = stems(
     'получен',
     'возврат',
   ],
-  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
+  // "הועברו אליך": money sent to you, as Bit and bank transfers say it.
+  ['זוכה', 'זיכוי', 'הופקד', 'התקבל', 'הועבר[וה]?\\s+אלי'],
   START + NOT_YET,
 );
 
@@ -81,7 +82,8 @@ export const DEBIT_WORDS = stems(
     'выдача',
     'перевод',
   ],
-  ['חיוב', 'עסקה', 'משיכה', 'תשלום'],
+  // "משיכ" for "משיכה" and "משיכת מזומן"; "רכישה" is a purchase.
+  ['חיוב', 'עסקה', 'משיכ', 'תשלום', 'רכיש'],
 );
 
 /** "Credit card" names a card, not a credit. */

@@ -96,6 +96,19 @@ describe('parseBankSms', () => {
         cardTail: TAIL,
       });
     });
+
+    it.each([
+      [`רכישה בסך 150.00 ש"ח בכרטיס ${TAIL}`, 'debit'],
+      [`משיכת מזומן בסך 500 ₪ בכרטיס ${TAIL}`, 'debit'],
+      [`הועברו אליך 200 ₪ מ-${PERSON} בביט`, 'credit'],
+      [`הועבר אלייך 200 ₪ מ-${PERSON}`, 'credit'],
+    ])('reads which way money went from a purchase, a withdrawal or money sent to you: %s (#1638)', (text, direction) => {
+      expect(read(text)).toMatchObject({ currency: 'ILS', direction });
+    });
+
+    it('still reads money sent from the account as a debit', () => {
+      expect(read(`העברה בסך 200 ₪ ל-${PERSON} בוצעה, חויב חשבונך`)).toMatchObject({ direction: 'debit' });
+    });
   });
 
   describe('Africa', () => {
