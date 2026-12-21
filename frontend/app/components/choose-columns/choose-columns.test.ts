@@ -9,7 +9,6 @@ const csv = (status: string, extra: Record<string, unknown> = {}) => ({
 const held = (code: string, totalLinesProcessed = 3) =>
   csv('needs_review', {
     parsingDetails: { totalLinesProcessed, validation: { reasonCodes: [code] } },
-    totalTransactions: 0,
   });
 
 describe('canChooseColumns', () => {

@@ -19,7 +19,6 @@ export function canChooseColumns(statement: {
   fileType: string;
   source?: string;
   errorMessage?: string | null;
-  totalTransactions?: number | null;
   parsingDetails?: {
     totalLinesProcessed?: number | null;
     validation?: { reasonCodes?: readonly string[] | null } | null;
@@ -29,7 +28,7 @@ export function canChooseColumns(statement: {
     return false;
   }
   // Nothing but a header: there are no columns to sort out.
-  if (statement.parsingDetails?.totalLinesProcessed === 0 && !statement.totalTransactions) {
+  if (statement.parsingDetails?.totalLinesProcessed === 0) {
     return false;
   }
   if (statement.status === 'error') {
