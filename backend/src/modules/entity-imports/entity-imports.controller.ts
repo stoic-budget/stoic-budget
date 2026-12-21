@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Post,
   Req,
@@ -133,7 +134,12 @@ export class EntityImportsController {
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @SchemaParams(ReplaceableStatementParams) { statementId }: ReplaceableStatementParams,
+    @Req() req: AuthenticatedRequest,
   ) {
+    // An API key cannot replace a statement, so it is not asked about one either.
+    if (req.apiKey) {
+      throw new ForbiddenException(appError('STATEMENT_EDIT_FORBIDDEN'));
+    }
     await this.entityImport.ensurePermission(user.id, workspaceId, 'transactions', undefined);
     return replaceableStatement(this.dataSource.manager, workspaceId, user.id, statementId);
   }

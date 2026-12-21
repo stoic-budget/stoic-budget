@@ -40,23 +40,40 @@ export function replacementOf(
 
 /**
  * Rows carrying something a new reading of the file would lose: hidden as
- * private, confirmed, or worked on by hand. Asked over every member's rows, so
- * the refusal is one wording that says nothing about whose row or which.
+ * private, confirmed, added, deleted or worked on by hand, or linked to
+ * something else. Asked over every member's rows, so the refusal is one wording
+ * that says nothing about whose row or which. A row with no fingerprint was
+ * typed in: every reading of a file fingerprints its rows.
  */
+const LINKED_FROM = [
+  'notes',
+  'transaction_attachments',
+  'receipts',
+  'payable_payments',
+  'goal_contributions',
+  'goal_items',
+  'investment_trades',
+  'item_images',
+  'owed_amounts',
+];
+
 const WORKED_ON = `
   SELECT 1 FROM transactions t
    WHERE t.workspace_id = $1 AND t.statement_id = $2 AND (
      t.is_private OR t.private_category_id IS NOT NULL OR t.is_verified
+     OR t.fingerprint IS NULL
      OR t.category_source = 'manual' OR t.payee_source = 'manual'
      OR t.transfer_pair_source = 'manual' OR t.budgets_set_by_hand
      OR t.split_group_id IS NOT NULL OR t.reimbursement_of_id IS NOT NULL
      OR EXISTS (SELECT 1 FROM transactions r
-                 WHERE r.workspace_id = $1 AND r.reimbursement_of_id = t.id)
-     OR EXISTS (SELECT 1 FROM notes n WHERE n.workspace_id = $1 AND n.transaction_id = t.id)
-     OR EXISTS (SELECT 1 FROM transaction_attachments a
-                 WHERE a.workspace_id = $1 AND a.transaction_id = t.id)
-     OR EXISTS (SELECT 1 FROM receipts c WHERE c.workspace_id = $1 AND c.transaction_id = t.id)
-     OR EXISTS (SELECT 1 FROM payable_payments p WHERE p.transaction_id = t.id)
+                 WHERE r.workspace_id = $1 AND t.id IN
+                       (r.reimbursement_of_id, r.loan_interest_of_id, r.transfer_fee_of_id))
+     ${LINKED_FROM.map(table => `OR EXISTS (SELECT 1 FROM ${table} l WHERE l.transaction_id = t.id)`).join('\n     ')}
+     -- The app links subscription payments by itself: only a link someone made counts.
+     OR EXISTS (SELECT 1 FROM audit_events s
+                 WHERE s.workspace_id = $1 AND s.entity_type = 'subscription'
+                   AND s.meta->>'change' IN ('charge_recorded', 'charge_linked')
+                   AND s.meta->'charge'->>'transactionId' = t.id::text)
      OR EXISTS (SELECT 1 FROM payables b
                  WHERE b.workspace_id = $1 AND b.linked_transaction_id = t.id
                    AND b.deleted_at IS NULL)
@@ -64,6 +81,10 @@ const WORKED_ON = `
                  WHERE e.workspace_id = $1 AND e.entity_id = t.id
                    AND e.entity_type = 'transaction' AND e.action = 'update'
                    AND e.actor_type = 'user'))
+  UNION ALL
+  SELECT 1 FROM audit_events d
+   WHERE d.workspace_id = $1 AND d.entity_type = 'transaction' AND d.action = 'delete'
+     AND d.actor_type = 'user' AND d.meta->>'statementId' = $2::text
    LIMIT 1`;
 
 /**
@@ -122,43 +143,48 @@ export async function replaceableStatement(
 export async function runReplacing(
   ctx: ImportContext,
   dryRun: boolean,
-  run: () => Promise<RowResult[]>,
+  run: (preview: boolean) => Promise<RowResult[]>,
 ): Promise<RowResult[]> {
   if (!ctx.replaces) {
-    return run();
+    return run(dryRun);
   }
   const { manager, workspaceId, userId } = ctx;
   const { id, confirmedRows } = ctx.replaces;
   const held = await replaceableStatement(manager, workspaceId, userId, id, !dryRun);
+  // Counted before anything is written: a refusal then leaves nothing behind,
+  // the new statement's file included.
+  const preview = await run(true);
   if (dryRun) {
-    return run();
+    return preview;
+  }
+  const created = preview.filter(result => result.status === 'created').length;
+  if (created > 0 && created < held.rows && confirmedRows !== created) {
+    throw new BadRequestException(
+      appError('STATEMENT_REPLACE_FEWER_ROWS', { created, held: held.rows }),
+    );
   }
   // Before the rows go in: the old ones give up their place to the same rows read again.
   await setAsideStatementRows(manager, workspaceId, [id]);
   // The database's clock, as the new rows' `created_at`: a restore from the
   // trash then compares them as rows stored while this one was away.
   await manager.getRepository(Statement).update({ id, workspaceId }, { deletedAt: () => 'now()' });
-  const results = await run();
+  const results = await run(false);
   if (!ctx.created.some(ref => ref.kind === 'statement')) {
     throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
-  }
-  const created = results.filter(result => result.status === 'created').length;
-  if (created < held.rows && confirmedRows !== created) {
-    throw new BadRequestException(
-      appError('STATEMENT_REPLACE_FEWER_ROWS', { created, held: held.rows }),
-    );
   }
   ctx.updated.push({ kind: 'statement', id, before: {} });
   return results;
 }
 
 /**
- * Undo of a replacing import: the old statement comes out of the trash. Deleted
- * for good meanwhile, the undo is refused: it would only remove the new rows.
+ * Undo of a replacing import: the old statement comes out of the trash, for
+ * whoever could have replaced it. Deleted for good meanwhile, the undo is
+ * refused: it would only remove the new rows.
  */
 export async function restoreReplacedStatement(
   manager: EntityManager,
   workspaceId: string,
+  userId: string,
   id: string,
 ): Promise<void> {
   const statements = manager.getRepository(Statement);
@@ -166,6 +192,12 @@ export async function restoreReplacedStatement(
   if (!statement) {
     throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
   }
+  await ensureCanModifyStatement(
+    manager.getRepository(WorkspaceMember),
+    statement,
+    userId,
+    workspaceId,
+  );
   if (!statement.deletedAt) {
     return;
   }

@@ -162,7 +162,7 @@ export class EntityImportService {
         created,
         updated: [],
       };
-      const results = await runReplacing(ctx, dryRun, () => target.run(rows, ctx, dryRun));
+      const results = await runReplacing(ctx, dryRun, preview => target.run(rows, ctx, preview));
       return { ctx, results };
     };
 
@@ -266,7 +266,7 @@ export class EntityImportService {
       // Under the holdings' locks, so a sale entered meanwhile either waits
       // for the undo or is counted in this check.
       await this.tradesService?.assertRemovable(workspaceId, tradeIds, manager);
-      const { removed: count, holdings } = await removeImportBatch(manager, batch);
+      const { removed: count, holdings } = await removeImportBatch(manager, batch, userId);
       await manager.getRepository(ImportBatch).update(batch.id, { undoneAt: new Date() });
       return { removed: count, holdings };
     });

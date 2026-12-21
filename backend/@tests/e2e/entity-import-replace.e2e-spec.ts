@@ -135,6 +135,7 @@ describe('Import in place of an unreadable statement (e2e)', () => {
   });
 
   beforeEach(async () => {
+    await dataSource.query('DELETE FROM subscriptions WHERE workspace_id = $1', [owner.workspaceId]);
     await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [owner.workspaceId]);
     await dataSource.query('DELETE FROM statements WHERE workspace_id = $1', [owner.workspaceId]);
   });
@@ -224,6 +225,40 @@ describe('Import in place of an unreadable statement (e2e)', () => {
           .expect(200),
     ],
     [
+      'is owed to someone',
+      id =>
+        as(owner, request(server()).put(`/owed-to-me/transactions/${id}`))
+          .send({ person: 'Member Two', amount: 2 })
+          .expect(200),
+    ],
+    [
+      'pays a subscription',
+      async id => {
+        const sub = await as(owner, request(server()).post('/subscriptions'))
+          .send({ vendorName: 'Corner Cafe', amount: 4.5, frequency: 'monthly', currency: 'USD' })
+          .expect(201);
+        await as(owner, request(server()).post(`/subscriptions/${sub.body.id}/charges`))
+          .send({ transactionId: id })
+          .expect(201);
+      },
+    ],
+    [
+      'was added by hand',
+      async id => {
+        const [{ statement_id }] = await dataSource.query(
+          'SELECT statement_id FROM transactions WHERE id = $1',
+          [id],
+        );
+        await as(owner, request(server()).post(`/statements/${statement_id}/rows`))
+          .send({ transactionDate: '2026-03-09', counterpartyName: 'Typed By Hand', amount: -7 })
+          .expect(200);
+        await dataSource.query(
+          `UPDATE statements SET status = 'needs_review' WHERE id = $1`,
+          [statement_id],
+        );
+      },
+    ],
+    [
       'carries a comment thread',
       id =>
         dataSource.query(
@@ -249,7 +284,36 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     ]) {
       expect(refusal.body.error.code).toBe('STATEMENT_REPLACE_REFUSED');
     }
-    expect(await live()).toEqual([{ id: old, rows: 1 }]);
+    expect((await live()).map((row: { id: string }) => row.id)).toEqual([old]);
+  });
+
+  it('does not count a subscription link the app made by itself', async () => {
+    const old = await unreadStatement([COFFEE]);
+    const sub = await as(owner, request(server()).post('/subscriptions'))
+      .send({ vendorName: COFFEE[1], amount: 4.5, frequency: 'monthly', currency: 'USD' })
+      .expect(201);
+    // As the payee rule writes it on insert: a charge, with no act of a person behind it.
+    await dataSource.query(
+      `INSERT INTO subscription_charges (workspace_id, subscription_id, transaction_id, amount,
+         currency, charge_date, expected_amount, match_status)
+       SELECT workspace_id, $2, id, amount, currency, transaction_date, amount, 'matched'
+         FROM transactions WHERE statement_id = $1`,
+      [old, sub.body.id],
+    );
+
+    await check(old).expect(200, { rows: 1 });
+  });
+
+  it('refuses when a row of the statement was deleted by hand', async () => {
+    const old = await unreadStatement([COFFEE, BUDS]);
+    const [{ id }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE statement_id = $1 LIMIT 1',
+      [old],
+    );
+    await as(owner, request(server()).delete(`/transactions/${id}`)).expect(204);
+
+    const res = await check(old).expect(400);
+    expect(res.body.error.code).toBe('STATEMENT_REPLACE_REFUSED');
   });
 
   it('refuses rows on a filed tax return', async () => {
@@ -274,6 +338,21 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     }
     const res = await runImport([COFFEE], old, { confirmFewerRows: 1 }).expect(201);
     expect(await live()).toEqual([{ id: res.body.createdIds[0], rows: 1 }]);
+  });
+
+  it('lets only who may replace a statement undo its replacement', async () => {
+    await dataSource.query(
+      `UPDATE workspace_members SET permissions = '{"canEditStatements":true}'
+        WHERE workspace_id = $1 AND user_id = $2`,
+      [owner.workspaceId, member.userId],
+    );
+    const old = await unreadStatement([COFFEE]);
+    // May edit statements, but not one somebody else uploaded.
+    await runImport([COFFEE, BUDS], old, { account: member }).expect(403);
+
+    const res = await runImport([COFFEE, BUDS], old).expect(201);
+    await as(member, request(server()).delete(`/entity-imports/${res.body.batchId}`)).expect(403);
+    expect(await live()).toEqual([{ id: res.body.createdIds[0], rows: 2 }]);
   });
 
   /** The old reading took a card number for the payee, so no row matches the new one. */

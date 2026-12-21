@@ -79,6 +79,7 @@ export async function restoreUpdatedRefs(
   manager: EntityManager,
   workspaceId: string,
   refs: ImportUpdatedRef[],
+  userId: string,
 ): Promise<void> {
   for (const ref of refs) {
     if (ref.kind === 'investment_holding') {
@@ -86,7 +87,7 @@ export async function restoreUpdatedRefs(
       continue;
     }
     if (ref.kind === 'statement') {
-      await restoreReplacedStatement(manager, workspaceId, ref.id);
+      await restoreReplacedStatement(manager, workspaceId, userId, ref.id);
       continue;
     }
     const entity = {
