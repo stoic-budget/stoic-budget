@@ -12,6 +12,8 @@ export interface ParsedTransaction {
   paymentPurpose: string;
   paymentType?: PaymentType;
   currency?: string;
+  /** Set when the file named no currency and the row took the fallback (#1574). */
+  currencyAssumed?: boolean;
   exchangeRate?: number;
   amountForeign?: number;
   /** The currency `amountForeign` is in, only when the file names it; absent means unknown. */
