@@ -186,7 +186,7 @@ export function HoldingsTable({
           <Table
             size="small"
             sx={{
-              '& td, & th': { px: 1 },
+              '& td, & th': { px: { xs: 3, md: 1 } },
               '& td:first-of-type, & th:first-of-type': { pl: 3 },
               '& td:last-of-type, & th:last-of-type': { pr: 3 },
               // A step above the app's 14px, as in the activity card below.
