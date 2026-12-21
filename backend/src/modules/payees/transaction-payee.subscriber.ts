@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntitySubscriberInterface, InsertEvent, UpdateEvent } from 'typeorm';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import { Transaction, TransferPairKind } from '../../entities/transaction.entity';
+import { bornHidden } from '../wallets/private-account-rows.subscriber';
 import { resolvePayeeId } from './payee-resolution';
 
 /**
@@ -30,7 +31,14 @@ export class TransactionPayeeSubscriber implements EntitySubscriberInterface<Tra
     if (!transaction?.workspaceId || transaction.payeeId || isAdjustment(transaction)) {
       return;
     }
-    transaction.payeeId = await resolvePayeeId(event.manager, transaction.workspaceId, transaction);
+    // A row born hidden (see wallets/private-account-rows) may use a payee that is
+    // already known, but never creates one: the Payees page lists every name.
+    transaction.payeeId = await resolvePayeeId(
+      event.manager,
+      transaction.workspaceId,
+      transaction,
+      { createNew: !(await bornHidden(event.manager, transaction)) },
+    );
   }
 
   /** A corrected descriptor moves the row to that descriptor's payee, unless the payee was picked in the same write. */

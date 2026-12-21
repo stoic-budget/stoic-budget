@@ -37,6 +37,8 @@ export const ACCOUNTING_ERRORS = {
   WALLET_STATEMENT_CURRENCY_MISMATCH:
     'The account holds {{walletCurrency}}; the statement is in {{currency}}',
   WALLET_NOT_FOUND: 'Account not found in this workspace',
+  WALLET_PRIVATE_NOT_OWNER:
+    'Only the person an account belongs to can keep its transactions private or stop doing so',
   BALANCE_CHECK_FUTURE_DATE: 'A balance can be checked for today or an earlier day',
   BALANCE_CHECK_UNCONVERTED:
     'Rows in {{currencies}} have no exchange rate for their day yet; add the rate before booking the difference',
