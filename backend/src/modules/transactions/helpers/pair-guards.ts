@@ -1,7 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { appError } from '../../../common/errors/app-error';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
-import { type Transaction, TransferPairKind } from '../../../entities/transaction.entity';
+import {
+  type Transaction,
+  TransactionType,
+  TransferPairKind,
+} from '../../../entities/transaction.entity';
 
 /**
  * A balance adjustment is a one-leg pair: the pair is what keeps it out of
@@ -42,8 +46,14 @@ export function assertEditAllowed(
     | 'cryptoWalletId'
     | 'transferPairId'
     | 'amount'
+    | 'transactionType'
   >,
-  dto: { categoryId?: string | null; taxRelevant?: boolean | null; countsAsFlow?: boolean },
+  dto: {
+    categoryId?: string | null;
+    taxRelevant?: boolean | null;
+    countsAsFlow?: boolean;
+    movedToOwnAccount?: boolean;
+  },
   viewerMemberId: string | null,
 ) {
   if (!canReadPrivate(row, viewerMemberId)) {
@@ -55,6 +65,18 @@ export function assertEditAllowed(
   if (dto.countsAsFlow === true && !canCountAsFlow(row)) {
     throw new BadRequestException(appError('TRANSACTION_COUNTS_AS_FLOW_REFUSED'));
   }
+  if (dto.movedToOwnAccount === true && !canMoveToOwnAccount(row)) {
+    throw new BadRequestException(appError('TRANSACTION_OWN_MOVE_REFUSED'));
+  }
+}
+
+/** An expense that is not a transfer leg or a crypto row: money out that a person may call a move to their own account. */
+export function canMoveToOwnAccount(
+  row: Pick<Transaction, 'transactionType' | 'transferPairId' | 'cryptoWalletId'>,
+): boolean {
+  return (
+    row.transactionType === TransactionType.EXPENSE && !row.transferPairId && !row.cryptoWalletId
+  );
 }
 
 /** A crypto row with an amount, not a transfer leg: one a person may count as income or spending. */

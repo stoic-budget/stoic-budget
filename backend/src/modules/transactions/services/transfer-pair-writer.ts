@@ -85,7 +85,13 @@ export async function pairBothLegs(
 ): Promise<boolean> {
   try {
     await transactions.manager.transaction(async manager => {
-      const result = await manager.getRepository(transactions.target).update(where, values);
+      const repository = manager.getRepository(transactions.target);
+      // A leg of a transfer is no longer money moved off to an untracked account.
+      await repository.update(
+        { ...where, movedToOwnAccount: true },
+        { movedToOwnAccount: false, ownAccountName: null, excludedFromBudgets: false },
+      );
+      const result = await repository.update(where, values);
       if (result.affected !== 2) {
         throw new HalfPair();
       }
@@ -117,6 +123,9 @@ export function assertFreeLeg(leg: Transaction): void {
   }
   if (leg.loanInterestOfId) {
     throw new BadRequestException(appError('LOAN_INTEREST_STAYS_ON_LOAN'));
+  }
+  if (leg.transferFeeOfId) {
+    throw new BadRequestException(appError('TRANSFER_FEE_NOT_APPLICABLE'));
   }
   if (leg.transferPairId) {
     throw new ConflictException(appError('TRANSACTION_LEG_TRANSFERRED', { id: leg.id }));

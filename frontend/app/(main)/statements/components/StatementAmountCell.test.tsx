@@ -156,4 +156,47 @@ describe('a file with no transactions', () => {
       unmount();
     }
   });
+
+  it('names the currencies of a statement that has no single total', () => {
+    render(
+      <StatementAmountCell
+        statement={statement({
+          fileType: 'csv',
+          transactionSummary: { currencies: ['CAD', 'USD'] },
+        })}
+        amountLabel={'\u2014'}
+        isReceipt={false}
+        isProcessing={false}
+        onTeach={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/CAD and USD/).textContent).toContain('no single total');
+  });
+
+  it('keeps a bare dash when no currencies are known', () => {
+    render(
+      <StatementAmountCell
+        statement={statement({ fileType: 'csv' })}
+        amountLabel={'\u2014'}
+        isReceipt={false}
+        isProcessing={false}
+        onTeach={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('\u2014')).toBeTruthy();
+  });
+
+  it('says the balance did not add up only when that is why it needs review', () => {
+    const held = (reasonCodes: string[]) =>
+      statement({
+        status: 'needs_review',
+        parsingDetails: { validation: { passed: false, warnings: [], reasonCodes } },
+      });
+    const { unmount } = cell(held(['balance_mismatch']));
+    expect(screen.getByText(/Balance didn't add up/).textContent).toContain('not counted yet');
+    unmount();
+
+    cell(held(['mixed_currencies']));
+    expect(screen.queryByText(/Balance didn't add up/)).toBeNull();
+  });
 });

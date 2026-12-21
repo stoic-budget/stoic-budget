@@ -25,6 +25,8 @@ export function saveWalletChange(
   workspaceId: string,
   change: UpdateWalletBody,
   entityName: string,
+  /** Settles `keepPrivate` against the account as locked, so two edits never judge a stale owner. */
+  settleKeepPrivate?: (wallet: Wallet) => Promise<boolean | undefined>,
 ): Promise<Wallet> {
   const { creditLimit, ...fields } = change;
   return repository.manager
@@ -35,6 +37,9 @@ export function saveWalletChange(
         lock: { mode: 'pessimistic_write' },
       });
       assertFound(wallet, entityName);
+      if (settleKeepPrivate) {
+        fields.keepPrivate = await settleKeepPrivate(wallet);
+      }
       assertAmountsFitCurrency([creditLimit], fields.currency ?? wallet.currency, 'creditLimit');
       const patch = withoutNullsOnRequired(wallets.metadata, {
         ...fields,

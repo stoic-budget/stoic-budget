@@ -9,10 +9,12 @@ import type React from 'react';
 import { useState } from 'react';
 import { ChevronDown, X } from '@/app/components/icons';
 import { insightHref } from '@/app/components/insights/insight-href';
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
 import { type PluralForms, plural } from '@/app/lib/plural';
 import { useAttentionItems } from './useAttentionItems';
-import { type WorkInsight, workCount } from './work-insights';
+import { type LeftOut, leftOutOf, type WorkInsight, workCount } from './work-insights';
 
 const useTexts = () => useIntlayer('attentionBanner');
 type Texts = ReturnType<typeof useTexts>;
@@ -86,6 +88,35 @@ const actionSx = {
   '&:hover': { textDecoration: 'underline' },
 } satisfies SxProps<Theme>;
 
+/** More currencies than this make a line too long to read: the count alone is said then. */
+const MOST_CURRENCIES_NAMED = 2;
+
+/** "+$2,400 −$35, +CA$1,800": what is left out, per currency, never added across them. */
+function leftOutText(
+  rows: LeftOut[],
+  locale: string,
+  own: (code: string | null | undefined) => string,
+): string {
+  // A row with no currency shows in the workspace's own: merge it with the rows that say so.
+  const byCode = new Map<string, { income: number; spending: number }>();
+  for (const row of rows) {
+    const code = own(row.currency);
+    const sum = byCode.get(code) ?? { income: 0, spending: 0 };
+    byCode.set(code, { income: sum.income + row.income, spending: sum.spending + row.spending });
+  }
+  if (byCode.size === 0 || byCode.size > MOST_CURRENCIES_NAMED) return '';
+  return [...byCode]
+    .map(([code, sum]) =>
+      [
+        sum.income > 0 ? `+${formatMoney(sum.income, code, locale)}` : '',
+        sum.spending > 0 ? `\u2212${formatMoney(sum.spending, code, locale)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    .join(', ');
+}
+
 interface RowProps {
   item: WorkInsight;
   t: Texts;
@@ -98,12 +129,24 @@ function AttentionRow({ item, t, locale, onSnooze }: RowProps): React.JSX.Elemen
   const href = insightHref(item);
   const text = plural(locale, workCount(item), formsOf(t, FORMS_OF[item.type]));
   const action = (item.type === 'operational.duplicate_detected' ? t.check : t.review).value;
+  const rowCode = useRowCurrency();
+  // Rows waiting in Review are in no figure yet: say so, and how much they hold.
+  const amounts = leftOutText(leftOutOf(item), locale, rowCode);
+  const leftOut =
+    item.type === 'operational.unapproved_count'
+      ? ` \u00b7 ${t.notCounted.value}${amounts ? `: ${amounts}` : ''}`
+      : '';
   return (
     <Box role="status" sx={rowSx}>
       <Box sx={dotSx(item.severity === 'critical')} aria-hidden />
       {/* The Stoic wording stays one hover away, for whoever wants it. */}
       <Box component="span" sx={textSx} title={item.message}>
         {text}
+        {leftOut && (
+          <Box component="span" sx={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+            {leftOut}
+          </Box>
+        )}
       </Box>
       {href === null ? null : (
         <Box component={Link} href={href} sx={actionSx}>

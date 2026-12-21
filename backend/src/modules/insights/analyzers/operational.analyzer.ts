@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository, type SelectQueryBuilder } from 'typeorm';
+import { onlyFlows } from '../../../common/utils/counted-transactions.util';
 import { InsightCategory, InsightSeverity, InsightType, Transaction } from '../../../entities';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
 import {
@@ -25,6 +26,7 @@ export class OperationalAnalyzer implements InsightAnalyzer {
       this.countUncategorized(context),
       this.countDuplicates(context),
     ]);
+    const leftOut = unapprovedCount > 0 ? await this.leftOutByCurrency(context) : [];
 
     const candidates: InsightCandidate[] = [];
 
@@ -36,7 +38,8 @@ export class OperationalAnalyzer implements InsightAnalyzer {
         messageKey: 'operational.unapproved',
         messageParams: { count: unapprovedCount },
         deduplicationKey: this.makeDeduplicationKey('unapproved', context.workspaceId),
-        data: { count: unapprovedCount },
+        // `leftOut`: what these rows would add to the figures once confirmed, per currency.
+        data: { count: unapprovedCount, leftOut },
         actions: [
           {
             type: 'GO_TO_UNAPPROVED',
@@ -120,6 +123,41 @@ export class OperationalAnalyzer implements InsightAnalyzer {
     const queryBuilder = this.transactionRepository.createQueryBuilder('transaction');
     this.applyBaseScope(queryBuilder, context).andWhere('transaction.isVerified = false');
     return queryBuilder.getCount();
+  }
+
+  /**
+   * What the rows waiting in Review add up to, per currency: income and spending, as the figures
+   * would count them once confirmed (no transfers). Another member's private rows stay out, as
+   * the banner is shown to the whole workspace. Never summed across currencies.
+   */
+  private async leftOutByCurrency(
+    context: AnalysisContext,
+  ): Promise<Array<{ currency: string; income: number; spending: number }>> {
+    if (!context.workspaceId) return [];
+    const counted = onlyFlows(
+      unconfirmedRowsQuery(this.transactionRepository, context.workspaceId)
+        .andWhere('t.transferPairId IS NULL')
+        .andWhere('t.isPrivate = false'),
+      't',
+      { includeUnconfirmed: true },
+    );
+    const rows: Array<{ currency: string | null; income: string; spending: string }> = await counted
+      .select("COALESCE(t.currency, '')", 'currency')
+      .addSelect("COALESCE(SUM(t.credit) FILTER (WHERE t.transactionType = 'income'), 0)", 'income')
+      .addSelect(
+        "COALESCE(SUM(t.debit) FILTER (WHERE t.transactionType = 'expense'), 0)",
+        'spending',
+      )
+      .groupBy("COALESCE(t.currency, '')")
+      .getRawMany();
+    return rows
+      .map(row => ({
+        currency: row.currency ?? '',
+        income: Number(row.income),
+        spending: Number(row.spending),
+      }))
+      .filter(row => row.income > 0 || row.spending > 0)
+      .sort((a, b) => a.currency.localeCompare(b.currency));
   }
 
   private async countUncategorized(context: AnalysisContext): Promise<number> {

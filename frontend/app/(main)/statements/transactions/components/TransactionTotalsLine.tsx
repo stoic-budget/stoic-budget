@@ -72,6 +72,9 @@ export function TransactionTotalsLine({
     [totals.unconfirmed, t.unconfirmed.value],
     [totals.excluded, t.excluded.value],
   ] as const;
+  const moved = totals.movedToOwn.map(({ currency, amount }) =>
+    formatMoney(Math.abs(amount), currency || own, locale),
+  );
   return (
     <span>
       {[lead, ...parts].flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}
@@ -83,6 +86,12 @@ export function TransactionTotalsLine({
             {template.replace('{{count}}', String(count))}
           </span>
         ))}
+      {moved.length > 0 && (
+        <span style={{ color: 'var(--text-muted)' }}>
+          {' · '}
+          {t.movedToOwn.value.replace('{{amount}}', moved.join(' · '))}
+        </span>
+      )}
     </span>
   );
 }

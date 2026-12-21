@@ -62,10 +62,17 @@ export function cloneForSplit(source: Transaction): Partial<Transaction> {
     // A row left out of budgets stays out in every part, so a split never
     // changes a budget or report total.
     excludedFromBudgets: source.excludedFromBudgets,
+    movedToOwnAccount: source.movedToOwnAccount,
+    ownAccountName: source.ownAccountName,
     importSessionId: source.importSessionId,
     // Every part of split interest stays the payment's: it counts, follows and
     // goes with the payment as the whole did (loans/loan-interest-row).
     loanInterestOfId: source.loanInterestOfId,
+    // A crypto row's parts stay crypto rows of the same wallet, and keep the person's tick, so
+    // each part counts (or not) as the whole did: a split never moves a figure. The on-chain
+    // identity (hash, asset, leg) stays on part 0 alone, as the fingerprint does.
+    cryptoWalletId: source.cryptoWalletId,
+    countsAsFlow: source.countsAsFlow,
   };
 }
 

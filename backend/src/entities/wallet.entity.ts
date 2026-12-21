@@ -115,6 +115,14 @@ export class Wallet {
   ownerMemberId: string | null;
 
   /**
+   * New rows of this account are born hidden from the other members, as if its
+   * owner had hidden each one (`Transaction.isPrivate`). Only ever true with an
+   * owner, and cleared when the account changes hands. Not retroactive.
+   */
+  @Column({ name: 'keep_private', default: false })
+  keepPrivate: boolean;
+
+  /**
    * The last day the person held the balance against the bank's and it
    * matched, with the bank's figure: "Checked against the bank on …".
    */

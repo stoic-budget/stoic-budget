@@ -14,6 +14,7 @@ import { useIntlayer } from '@/app/i18n';
 import type { WalletType } from '@/app/lib/contracts';
 import { ACCOUNT_TYPES, isDebtType } from '../account-types';
 import { type AccountForm, limitRefused, openingRefused } from '../hooks/useAccounts';
+import { AccountPrivacyField } from './AccountPrivacyField';
 import { AccountSideDrawer, Field } from './AccountSideDrawer';
 import { fieldHint } from './field-hint';
 import { useAccountLabels } from './use-account-labels';
@@ -251,10 +252,15 @@ export function AccountFormDrawer({
                 { value: SHARED, label: t.ownerShared.value },
                 ...members.map(member => ({ value: member.memberId, label: member.label })),
               ]}
-              onChange={value => set({ ownerMemberId: value === SHARED ? null : value })}
+              // Handing the account over starts it open for its new owner.
+              onChange={value =>
+                set({ ownerMemberId: value === SHARED ? null : value, keepPrivate: false })
+              }
             />
           </Field>
         )}
+
+        <AccountPrivacyField form={form} onChange={keepPrivate => set({ keepPrivate })} />
 
         {/* Money held for someone else is still cash flow, only not wealth. */}
         <div style={{ display: 'grid', gap: 2 }}>

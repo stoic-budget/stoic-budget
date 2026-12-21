@@ -116,7 +116,7 @@ function kpiTiles({
   formatExact,
   labels,
 }: KpiTilesProps): Record<KpiSectionId, React.ReactNode> {
-  const { income30d, expense30d } = data.snapshot;
+  const { income30d, expense30d, refunded30d } = data.snapshot;
   // No rate for one of the period's currencies: no figure, a dash (the banner names the currency).
   if (income30d === null || expense30d === null) return unratedKpiTiles(labels, monthLabel);
   const [income, expense] = [income30d, expense30d];
@@ -167,6 +167,7 @@ function kpiTiles({
         label={labels.spent}
         lead
         value={spinner || formatAmount(expense)}
+        refunded={expense < 0 && refunded30d ? formatAmount(refunded30d) : undefined}
         // Spending is not an alarm: the card stays neutral whatever the amount.
         tone="neutral"
         caption={monthLabel}

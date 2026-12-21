@@ -21,6 +21,8 @@ export async function resolvePayeeId(
   manager: EntityManager,
   workspaceId: string,
   descriptor: PayeeKeyInput,
+  /** `createNew: false` only finds a payee that already exists: a hidden row must not put its name on the Payees page. */
+  options: { createNew?: boolean } = {},
 ): Promise<string | null> {
   const payeeKey = payeeKeyOf(descriptor);
   if (!payeeKey) {
@@ -32,6 +34,9 @@ export async function resolvePayeeId(
     // An address has a payee only once the user names it: a payee for every
     // address would bury the Payees page in dust and spam senders.
     return existing;
+  }
+  if (options.createNew === false) {
+    return null;
   }
 
   // A bank that cuts names short ("MAMTA KUM" for "MAMTA KUMARI DAS") still

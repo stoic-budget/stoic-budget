@@ -140,6 +140,14 @@ export class SubscriptionDetectionService {
         continue;
       }
       if (dismissedVendors.has(key)) continue;
+      // Two purchases at a shop, or a habit of eating out, repeat weekly or fortnightly without
+      // being a subscription: offering a new one at that rhythm takes three charges whose
+      // amounts stay within 5% of their average. One already known keeps the looser rule above.
+      const meta = result.detectionMeta as { amountVariance: number };
+      const frequent =
+        result.frequency === SubscriptionFrequency.WEEKLY ||
+        result.frequency === SubscriptionFrequency.BIWEEKLY;
+      if (frequent && (txs.length < 3 || meta.amountVariance > 0.05)) continue;
 
       const subscription = this.subscriptionRepository.create({
         workspaceId,
@@ -223,7 +231,6 @@ export class SubscriptionDetectionService {
     const medianInterval = this.median(intervals);
     const frequency = this.detectFrequency(medianInterval);
     if (!frequency) return null;
-
     const intervalStddev = this.stddev(intervals);
     if (medianInterval > 0 && intervalStddev / medianInterval > 0.3) return null;
 

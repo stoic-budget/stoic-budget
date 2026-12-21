@@ -14,6 +14,7 @@ const totals = (over: Partial<TransactionTotals>): TransactionTotals => ({
   transfers: 0,
   unconfirmed: 0,
   excluded: 0,
+  movedToOwn: [],
   currencies: [],
   ...over,
 });
@@ -50,6 +51,16 @@ describe('TransactionTotalsLine', () => {
     expect(line).toContain('Transfers not counted: 3');
     expect(line).toContain('Not confirmed yet: 1');
     expect(line).toContain('Left out of budgets: 2');
+  });
+
+  it('names the money moved to own accounts instead of dropping it', () => {
+    renderWithQuery(
+      <TransactionTotalsLine
+        lead="9 rows"
+        totals={totals({ movedToOwn: [{ currency: 'EUR', amount: 150 }] })}
+      />,
+    );
+    expect(screen.getByText(/9 rows/).textContent).toContain('Moved to own accounts: €150.00');
   });
 
   it('shows only the lead until the totals arrive', () => {

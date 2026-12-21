@@ -224,6 +224,8 @@ export const StatementListItem = Schema.Struct({
     cardLabel: Schema.NullOr(Schema.String),
     /** Rows still waiting for a category; transfers and duplicates need none. */
     uncategorizedCount: Schema.optional(Schema.Number),
+    /** The currencies its rows are in; a statement in several has no single total. */
+    currencies: Schema.optional(Schema.Array(Schema.String)),
   }),
 });
 export type StatementListItem = Wire<typeof StatementListItem>;

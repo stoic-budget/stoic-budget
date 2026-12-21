@@ -14,6 +14,7 @@ export function walletStoredFields(wallet: Wallet) {
     initialBalance: String(wallet.initialBalance ?? '0'),
     isActive: wallet.isActive,
     ownerMemberId: wallet.ownerMemberId,
+    keepPrivate: wallet.keepPrivate,
     includeInNetWorth: wallet.includeInNetWorth,
     creditLimit: wallet.creditLimit == null ? null : String(wallet.creditLimit),
     createdAt: wallet.createdAt.toISOString(),

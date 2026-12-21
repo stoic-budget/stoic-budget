@@ -8,6 +8,7 @@ import {
 } from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { deletePromotingCopies } from '../helpers/promote-copies';
+import { dropTransferFees } from '../helpers/transfer-fee';
 import { pairKey } from './transfer-pairing.matcher';
 
 /**
@@ -49,6 +50,7 @@ export async function unlinkAndRemember(
       // A mirror on a filed return stays, and so does its pair.
       await assertRowsRemovable(em.getRepository(Transaction), { workspaceId, id: mirror.id });
     }
+    await dropTransferFees(em, workspaceId, [transferPairId]);
     await em.update(
       Transaction,
       { workspaceId, transferPairId },

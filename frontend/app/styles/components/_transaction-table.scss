@@ -209,6 +209,13 @@
     font-variant-numeric: tabular-nums;
   }
 
+  // The row's worth in the workspace currency, one muted line under the amount.
+  &__home {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
   &__facts {
     display: grid;
     gap: 6px;

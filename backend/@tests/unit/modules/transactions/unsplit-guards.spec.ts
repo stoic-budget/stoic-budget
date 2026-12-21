@@ -1,9 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { assertUnsplittable } from '@/modules/transactions/unsplit-guards';
 
-const part = (fields: { isDuplicate?: boolean; excludedFromBudgets?: boolean } = {}) => ({
+const part = (
+  fields: { isDuplicate?: boolean; excludedFromBudgets?: boolean; countsAsFlow?: boolean } = {},
+) => ({
   isDuplicate: false,
   excludedFromBudgets: false,
+  countsAsFlow: false,
   ...fields,
 });
 
@@ -40,5 +43,17 @@ describe('assertUnsplittable', () => {
     expect(
       codeOf(() => assertUnsplittable([part({ isDuplicate: true }), part({ excludedFromBudgets: true })])),
     ).toBe('TRANSACTION_UNSPLIT_DUPLICATE');
+  });
+
+  it('refuses crypto parts that are ticked as income or spending unevenly', () => {
+    for (const parts of [
+      [part({ countsAsFlow: true }), part()],
+      [part(), part({ countsAsFlow: true })],
+    ]) {
+      expect(codeOf(() => assertUnsplittable(parts))).toBe('TRANSACTION_UNSPLIT_MIXED_FLOWS');
+    }
+    expect(
+      codeOf(() => assertUnsplittable([part({ countsAsFlow: true }), part({ countsAsFlow: true })])),
+    ).toBeNull();
   });
 });

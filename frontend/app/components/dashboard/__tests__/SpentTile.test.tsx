@@ -13,6 +13,7 @@ vi.mock('@/app/i18n', () => ({
     spentInBudgetsLabel: { value: 'Spent in budgets' },
     budgetedLabel: { value: 'Budgeted' },
     budgetedUntilLabel: { value: 'Until' },
+    refundedInSpendingLabel: { value: 'Money in filed under spending' },
   }),
   useLocale: () => ({ locale: 'en' }),
 }));
@@ -30,9 +31,10 @@ const unrated: LeftToSpend = {
   unconverted: ['XTS'],
 };
 
-const renderTile = () =>
+const renderTile = (refunded?: string) =>
   render(
     <SpentTile
+      refunded={refunded}
       month="2026-09"
       label="Spent"
       leftLabel="Left"
@@ -128,5 +130,20 @@ describe('SpentTile', () => {
     expect(screen.getByText('€130')).toBeInTheDocument();
     expect(screen.getByText('Avg per day')).toBeInTheDocument();
     expect(screen.queryByText('Spent in budgets')).not.toBeInTheDocument();
+  });
+
+  it('names the money in filed under spending when it took spending below zero', () => {
+    left.value = { ...unrated, budgeted: false };
+    renderTile('£2,200');
+
+    expect(screen.getByText('Money in filed under spending')).toBeTruthy();
+    expect(screen.getByText('£2,200')).toBeTruthy();
+  });
+
+  it('says nothing about it when no money came back', () => {
+    left.value = { ...unrated, budgeted: false };
+    renderTile();
+
+    expect(screen.queryByText('Money in filed under spending')).toBeNull();
   });
 });

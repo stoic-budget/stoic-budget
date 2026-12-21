@@ -287,4 +287,60 @@ describe('Count a crypto row as income or spending (e2e)', () => {
 
     expect(listed.body).toMatchObject({ countsAsFlow: false, settlesBill: true });
   });
+
+  it('keeps every part of a split crypto row a crypto row, so a split moves no figure', async () => {
+    const id = await cryptoRow();
+    const before = await monthlyExpense();
+
+    const split = await as(request(server()).post(`/transactions/${id}/split`))
+      .send({ parts: [{ amount: 25 }, { amount: 15 }] })
+      .expect(200);
+    const parts = split.body as Array<{ id: string }>;
+
+    // Unticked: neither part counts, as the whole did not.
+    expect(await monthlyExpense()).toBe(before);
+    for (const part of parts) {
+      expect(await stored(part.id)).toMatchObject({ cryptoWalletId, countsAsFlow: false });
+    }
+
+    // Ticked: both count, and each can be unticked on its own.
+    await setCounted(parts[0].id, true).expect(200);
+    await setCounted(parts[1].id, true).expect(200);
+    expect(await monthlyExpense()).toBe(before + dinner);
+    await setCounted(parts[1].id, false).expect(200);
+    expect(await monthlyExpense()).toBe(before + 25);
+
+    // The parts disagree, so folding them back is refused until they agree.
+    const refused = await as(request(server()).post(`/transactions/${id}/unsplit`)).expect(400);
+    expect(refused.body.error.code).toBe('TRANSACTION_UNSPLIT_MIXED_FLOWS');
+    await setCounted(parts[1].id, true).expect(200);
+    await as(request(server()).post(`/transactions/${id}/unsplit`)).expect(200);
+    expect(await monthlyExpense()).toBe(before + dinner);
+  });
+
+  it('refuses to split a crypto row that pays a bill, as its parts would not keep paying it', async () => {
+    const id = await cryptoRow();
+    const payables = dataSource.getRepository(Payable);
+    await payables.save(
+      payables.create({
+        workspaceId: owner.workspaceId,
+        createdById: owner.userId,
+        vendor: 'ACME Hosting',
+        amount: dinner,
+        paidAmount: dinner,
+        currency: 'USD',
+        direction: PayableDirection.PAYABLE,
+        status: PayableStatus.PAID,
+        linkedTransactionId: id,
+      }),
+    );
+    const before = await monthlyExpense();
+
+    const refused = await as(request(server()).post(`/transactions/${id}/split`))
+      .send({ parts: [{ amount: 25 }, { amount: 15 }] })
+      .expect(400);
+
+    expect(refused.body.error.code).toBe('TRANSACTION_SPLIT_SETTLES_BILL');
+    expect(await monthlyExpense()).toBe(before);
+  });
 });

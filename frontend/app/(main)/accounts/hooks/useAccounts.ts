@@ -28,6 +28,8 @@ export interface AccountForm {
    */
   openingBalance: string;
   ownerMemberId: string | null;
+  /** New transactions are born hidden from the other members; only with an owner. */
+  keepPrivate: boolean;
   /** Whether the account counts in net worth; it counts everywhere else either way. */
   includeInNetWorth: boolean;
   /** A credit card's limit as typed; empty means none. Sent only for a card. */
@@ -46,6 +48,7 @@ export const emptyAccountForm = (currency: string): AccountForm => ({
   currency,
   openingBalance: '',
   ownerMemberId: null,
+  keepPrivate: false,
   includeInNetWorth: true,
   creditLimit: '',
 });
@@ -68,6 +71,7 @@ export function accountToForm(account: Account): AccountForm {
     bankName: account.bankName ?? '',
     accountNumber: account.accountNumber ?? '',
     ownerMemberId: account.ownerMemberId,
+    keepPrivate: account.keepPrivate,
     includeInNetWorth: countsInNetWorth(account),
   };
 }
@@ -111,6 +115,7 @@ export function toPayload(form: AccountForm) {
       ? {}
       : { initialBalance: isDebtType(form.type) ? -Math.abs(typed) : typed }),
     ownerMemberId: form.ownerMemberId,
+    keepPrivate: form.ownerMemberId !== null && form.keepPrivate,
     includeInNetWorth: form.includeInNetWorth,
     // Only a card has a limit; any other type clears it.
     ...(form.type === 'credit_card' && untouched(form, 'creditLimit')

@@ -67,6 +67,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_SPLIT_PENDING: 'Cannot split a transaction the bank has not booked yet',
   TRANSACTION_SPLIT_LINKED:
     'A linked transaction cannot be split: unlink the transfer, reimbursement or investment first',
+  TRANSACTION_SPLIT_SETTLES_BILL:
+    'A crypto transaction that pays a bill cannot be split: unlink the bill first',
   TRANSACTION_SPLIT_ADJUSTMENT:
     'A balance adjustment cannot be split; delete it and check the balance again',
   TRANSACTION_SPLIT_TAX_LOCKED: 'Cannot split a transaction that is part of a filed tax return',
@@ -82,12 +84,16 @@ export const DOCUMENTS_ERRORS = {
     'A part has files that the merged row, private to one member, would hide from everyone else; remove them or share that row first',
   TRANSACTION_UNSPLIT_MIXED_BUDGETS:
     'Before unsplitting, either leave every part out of budgets or count every part in them',
+  TRANSACTION_UNSPLIT_MIXED_FLOWS:
+    'Before unsplitting, either count every part as income or spending or none of them',
   TRANSACTION_TRANSFER_SAME_LEG: 'A transfer needs two different transactions',
   TRANSACTION_TRANSFER_SAME_DIRECTION: 'The two legs of a transfer must go in opposite directions',
   TRANSACTION_LEG_DUPLICATE: 'Transaction {{id}} is marked as a duplicate',
   TRANSACTION_LEG_PENDING: 'Transaction {{id}} is not booked by the bank yet',
   TRANSACTION_LEG_SPLIT: 'Transaction {{id}} is part of a split',
   TRANSACTION_LEG_TRANSFERRED: 'Transaction {{id}} is already part of a transfer',
+  TRANSFER_FEE_NOT_APPLICABLE:
+    'A fee can be booked only when the sent leg exceeds the received one by a small amount in the same currency',
   TRANSACTION_PAIRED_MEANWHILE: 'One of the transactions was paired in the meantime',
   TRANSACTION_TRANSFER_DIFFERENT_ASSET:
     'A coin moved between exchange and wallet can only be linked to a transfer of the same coin',
@@ -96,6 +102,8 @@ export const DOCUMENTS_ERRORS = {
     'A balance adjustment takes no category or tax mark: it is neither spending nor income',
   TRANSACTION_COUNTS_AS_FLOW_REFUSED:
     'Only a crypto transaction with an amount, not part of a transfer, can count as income or spending',
+  TRANSACTION_OWN_MOVE_REFUSED:
+    'Only an expense that is not part of a transfer can be marked as moved to an own account',
   TRANSACTION_UNLINK_ADJUSTMENT: 'A balance adjustment is not a transfer; delete it to undo it',
   TRANSACTION_REIMBURSEMENT_NOT_INCOMING: 'Only an incoming transaction can be a reimbursement',
   TRANSACTION_REIMBURSEMENT_SAME_LEG: 'A reimbursement needs two different transactions',

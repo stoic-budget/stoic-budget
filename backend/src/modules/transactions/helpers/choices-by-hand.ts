@@ -1,5 +1,9 @@
 import type { UpdateTransactionBody } from '../../../contracts';
-import { type Transaction, TransactionCategorySource } from '../../../entities/transaction.entity';
+import {
+  type Transaction,
+  TransactionCategorySource,
+  TransactionType,
+} from '../../../entities/transaction.entity';
 
 /**
  * What a person decides on a row stays decided: re-classification and rules
@@ -15,7 +19,10 @@ import { type Transaction, TransactionCategorySource } from '../../../entities/t
  */
 export function markChoicesByHand(
   transaction: Transaction,
-  update: Pick<UpdateTransactionBody, 'categoryId' | 'excludedFromBudgets' | 'countsAsFlow'>,
+  update: Pick<
+    UpdateTransactionBody,
+    'categoryId' | 'excludedFromBudgets' | 'countsAsFlow' | 'movedToOwnAccount' | 'ownAccountName'
+  >,
   {
     previousCategoryId,
     movedForPrivacy,
@@ -23,7 +30,10 @@ export function markChoicesByHand(
   }: {
     previousCategoryId: string | null;
     movedForPrivacy: boolean;
-    before: Pick<Transaction, 'countsAsFlow' | 'excludedFromBudgets'>;
+    before: Pick<
+      Transaction,
+      'countsAsFlow' | 'excludedFromBudgets' | 'movedToOwnAccount' | 'ownAccountName'
+    >;
   },
 ): void {
   if (
@@ -34,12 +44,17 @@ export function markChoicesByHand(
     transaction.categorySource = update.categoryId ? TransactionCategorySource.MANUAL : null;
     transaction.categoryReason = null;
   }
+  markOwnAccountMove(transaction, update, before);
   if (update.countsAsFlow === true) {
     transaction.excludedFromBudgets = false;
   } else if (update.excludedFromBudgets === true && update.countsAsFlow === undefined) {
     transaction.countsAsFlow = false;
   }
-  if (update.excludedFromBudgets !== undefined || tickChanges(update.countsAsFlow, before)) {
+  if (
+    update.excludedFromBudgets !== undefined ||
+    update.movedToOwnAccount !== undefined ||
+    tickChanges(update.countsAsFlow, before)
+  ) {
     transaction.budgetsSetByHand = true;
   }
 }
@@ -53,4 +68,55 @@ function tickChanges(
     countsAsFlow !== undefined &&
     (countsAsFlow !== before.countsAsFlow || (countsAsFlow && before.excludedFromBudgets))
   );
+}
+
+/**
+ * Money moved to an own account the app does not track is out of every income
+ * and spending figure the way a row left out of budgets is, so marking it sets
+ * both; undoing it counts the row again. Counting the row in budgets by hand
+ * (the budget switch, a crypto row's tick) undoes the move too, so the row is
+ * never both "moved" and counted.
+ */
+function markOwnAccountMove(
+  transaction: Transaction,
+  update: Pick<
+    UpdateTransactionBody,
+    'excludedFromBudgets' | 'countsAsFlow' | 'movedToOwnAccount' | 'ownAccountName'
+  >,
+  before: Pick<Transaction, 'movedToOwnAccount' | 'ownAccountName'>,
+): void {
+  if (update.movedToOwnAccount === true) {
+    transaction.movedToOwnAccount = true;
+    transaction.ownAccountName = update.ownAccountName?.trim() || null;
+    transaction.excludedFromBudgets = true;
+    transaction.countsAsFlow = false;
+    return;
+  }
+  // Nothing was moved and nothing is being moved: a stray name or "undo" changes nothing,
+  // least of all a row left out of budgets by hand.
+  if (!before.movedToOwnAccount) {
+    transaction.movedToOwnAccount = false;
+    transaction.ownAccountName = null;
+    return;
+  }
+  const leftExpense = transaction.transactionType !== TransactionType.EXPENSE;
+  if (
+    update.movedToOwnAccount === false ||
+    update.excludedFromBudgets === false ||
+    update.countsAsFlow === true ||
+    leftExpense
+  ) {
+    // A row that stopped being an expense was left out only for the move.
+    if (update.movedToOwnAccount === false || leftExpense) {
+      transaction.excludedFromBudgets = false;
+    }
+    transaction.movedToOwnAccount = false;
+    transaction.ownAccountName = null;
+    return;
+  }
+  transaction.movedToOwnAccount = true;
+  transaction.ownAccountName =
+    update.ownAccountName === undefined
+      ? before.ownAccountName
+      : update.ownAccountName?.trim() || null;
 }
