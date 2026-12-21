@@ -8,12 +8,37 @@ type ColumnMapping = Record<string, number>;
  * description is who was paid. Without this every row would read "Unknown".
  * A purpose column (Назначение, Purpose) stays a purpose.
  */
-export function descriptionAsPayee(headers: string[], mapping: ColumnMapping): ColumnMapping {
+export function descriptionAsPayee(
+  headers: string[],
+  found: ColumnMapping,
+  rows: unknown[][] = [],
+): ColumnMapping {
+  const mapping = descriptionOverDetails(headers, found, rows);
   const index = mapping.purpose;
   if (mapping.counterparty !== undefined || index === undefined) return mapping;
   if (!/description|описание/i.test(headers[index] ?? '')) return mapping;
   const { purpose: _purpose, ...rest } = mapping;
   return { ...rest, counterparty: index };
+}
+
+const DIRECTION_WORDS = /^(debit|credit|check|cheque|dslip|deposit)$/i;
+
+/**
+ * "Details" ahead of "Description" is, in several banks' exports (Chase checking),
+ * a column of direction words (DEBIT / CREDIT / CHECK / DSLIP); the description is the
+ * text (#1575). Decided by the cells: a Details column that carries text stays the purpose.
+ */
+function descriptionOverDetails(
+  headers: string[],
+  mapping: ColumnMapping,
+  rows: unknown[][],
+): ColumnMapping {
+  const details = mapping.purpose ?? -1;
+  if (headers[details]?.trim().toLowerCase() !== 'details') return mapping;
+  const description = headers.findIndex(header => /description|описание/i.test(header));
+  const cells = rows.map(row => String(row[details] ?? '').trim()).filter(Boolean);
+  const onlyDirections = cells.length > 0 && cells.every(cell => DIRECTION_WORDS.test(cell));
+  return description < 0 || !onlyDirections ? mapping : { ...mapping, purpose: description };
 }
 
 /** The currency most rows carry: a file's own Currency column speaks for the statement. */
