@@ -63,11 +63,15 @@ interface AmountCandidate {
   merchantParts: string[];
 }
 
+// Own keys only: "constructor" in a chat line is a word, not a currency.
+const aliasOf = (key: string): string | null =>
+  Object.hasOwn(CURRENCY_ALIASES, key) ? CURRENCY_ALIASES[key] : null;
+
 /** Any spelling the app knows ("₪", "zł", "ש"ח"), also with a closing full stop ("руб."). */
 const takeCurrency = (token: string | undefined): string | null => {
   if (!token) return null;
   const normalised = token.toLowerCase();
-  return CURRENCY_ALIASES[normalised] ?? CURRENCY_ALIASES[normalised.replace(/\.$/u, '')] ?? null;
+  return aliasOf(normalised) ?? aliasOf(normalised.replace(/\.$/u, ''));
 };
 
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {

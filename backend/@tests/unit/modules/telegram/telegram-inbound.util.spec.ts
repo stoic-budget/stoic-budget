@@ -31,6 +31,14 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText(line)).toEqual({ amount, currency, merchant: 'кофе' });
   });
 
+  it('takes a word that is only a property name of the alias list as the merchant', () => {
+    expect(parseExpenseText('lunch 12 constructor')).toEqual({
+      amount: 12,
+      currency: null,
+      merchant: 'lunch constructor',
+    });
+  });
+
   it('still takes a word ending in a full stop that is not a currency as the merchant', () => {
     expect(parseExpenseText('кофе 300 ул.')).toEqual({ amount: 300, currency: null, merchant: 'кофе ул.' });
   });
