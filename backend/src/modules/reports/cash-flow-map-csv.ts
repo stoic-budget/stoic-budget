@@ -1,4 +1,5 @@
 import { formatDecimal } from '../../common/utils/money.util';
+import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { ShownCategory } from './cash-flow-incomplete';
 import { fillLabel, renderTemplateLabels } from './report-template.translations';
 
@@ -18,7 +19,10 @@ export function cashFlowMapToCsv(
   const lines = [
     ['category', 'subcategory', `amount_${currency}`, `previous_${currency}`, 'delta'].join(','),
   ];
-  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  // Names are the workspace's own and imported text: a leading = + - @ must not
+  // run as a formula when the file is opened, quoted or not.
+  const cell = (value: string) =>
+    `"${String(neutralizeSpreadsheetFormulaCell(value)).replace(/"/g, '""')}"`;
   const row = (category: string, sub: string, amount: number | null, previous: number | null) => {
     const unknown = withheldPrevious && previous === null;
     const delta = amount === null || previous === null ? null : amount - previous;

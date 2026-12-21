@@ -206,6 +206,21 @@ describe('cashFlowMapToCsv', () => {
     expect(csv).toContain('"Food","",300.00,200.00,100.00');
     expect(csv).toContain('"Food","Groceries",300.00,200.00,100.00');
   });
+
+  it('keeps a category name that starts like a formula from running in a spreadsheet', () => {
+    const formula = '=HYPERLINK("https://example.com","Open")';
+    const named = [
+      { id: 'parent', name: formula, parentId: null },
+      { id: 'child', name: '@SUM(A1)', parentId: 'parent' },
+    ];
+    const map = buildCashFlowMap([row({ amount: 50, categoryId: 'child' })], null, named, {
+      labels,
+    });
+    const csv = cashFlowMapToCsv(map, 'USD');
+    const quoted = `"'${formula.replace(/"/g, '""')}"`;
+    expect(csv).toContain(`${quoted},"",50.00,,`);
+    expect(csv).toContain(`${quoted},"'@SUM(A1)",50.00,,`);
+  });
 });
 
 describe('refunds', () => {
