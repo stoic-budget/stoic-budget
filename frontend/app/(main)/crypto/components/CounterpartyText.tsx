@@ -31,7 +31,7 @@ export function CounterpartyText({
   const { counterparty } = transaction;
   if (!counterparty) {
     return (
-      <Typography variant="body2" component="span">
+      <Typography variant="inherit" component="span">
         {incoming ? labels.received : labels.sent}
       </Typography>
     );
@@ -43,14 +43,14 @@ export function CounterpartyText({
   const sentence = incoming ? labels.receivedFrom : labels.sentTo;
   if (!links?.counterparty) {
     return (
-      <Typography variant="body2" component="span" title={counterparty}>
+      <Typography variant="inherit" component="span" title={counterparty}>
         {sentence.replace('{counterparty}', party)}
       </Typography>
     );
   }
   const [before, after] = sentence.split('{counterparty}');
   return (
-    <Typography variant="body2" component="span">
+    <Typography variant="inherit" component="span">
       {before}
       <Box
         component="a"
