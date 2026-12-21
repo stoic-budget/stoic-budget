@@ -93,8 +93,9 @@ describe('Subscription set-aside (e2e)', () => {
       .expect(201);
     const after = await figures(id, goalId);
 
-    // Months left times the monthly figure: what is left, no longer the whole charge.
-    expect(after.plan).toBeCloseTo(before.plan * ((charge - contribution) / charge), 2);
+    // Four months, 30 each. 60 is in this month: the other 60 is for the three after it.
+    expect(before.plan).toBe(30);
+    expect(after.plan).toBe(20);
     expect(after.row).toBe(after.plan);
     expect(after.fund).toBe(after.plan);
   });

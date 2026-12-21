@@ -13,7 +13,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { goalInstalments } from '../goals/goal-instalments';
+import { goalInstalments, goalMoneyAt, paidThisMonth } from '../goals/goal-instalments';
 import { GoalsService } from '../goals/goals.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { localMidnight } from '../pay-period/pay-period-dates';
@@ -304,17 +304,14 @@ export class ForecastService {
     const goals = await this.goalsService.findAll(workspaceId);
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const now = localMidnight(today);
+    const paid = await paidThisMonth(this.goalsService, workspaceId, now, payPeriod);
     const events: ForecastEvent[] = [];
     for (const goal of goals) {
       const target = goalTarget(this.forecastRates, goal, { today, currency });
       if (target === null) continue;
-      const remaining = await this.convert(
-        Number(goal.remaining),
-        goal.currency,
-        currency,
-        workspaceId,
-      );
-      const instalments = goalInstalments(remaining, target, now, horizonEnd, payPeriod);
+      const rate = await this.convert(1, goal.currency, currency, workspaceId);
+      const money = goalMoneyAt(goal, paid.get(goal.id), rate);
+      const instalments = goalInstalments(money, target, now, horizonEnd, payPeriod);
       for (const { date, amount } of instalments) {
         events.push({ date, label: goal.name, amount: -amount, kind: 'goal', sourceId: goal.id });
       }

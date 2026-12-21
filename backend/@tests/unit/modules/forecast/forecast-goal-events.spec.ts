@@ -1,5 +1,6 @@
 import type { PayPeriodContext } from '@/contracts';
 import { ForecastService } from '@/modules/forecast/forecast.service';
+import { localMidnight, periodKeyAt } from '@/modules/pay-period/pay-period-dates';
 import { monthlySetAside } from '@/modules/subscriptions/subscription-insights.util';
 
 const TODAY = '2026-12-21';
@@ -19,11 +20,13 @@ const goal = (over: Record<string, unknown> = {}) => ({
 
 async function planned(
   over: Record<string, unknown> = {},
-  { payPeriod, today = TODAY, until = YEAR_AHEAD, rate = 1 }: {
+  { payPeriod, today = TODAY, until = YEAR_AHEAD, rate = 1, moved }: {
     payPeriod?: PayPeriodContext;
     today?: string;
     until?: string;
     rate?: number;
+    /** What the goal moved by in the running month; left out when it did not move. */
+    moved?: { amount: number | null; saved?: number };
   } = {},
 ): Promise<Array<[string, number]>> {
   const service = new ForecastService(
@@ -32,7 +35,15 @@ async function planned(
     {} as any,
     {} as any,
     {} as any,
-    { findAll: async () => [goal(over)] } as any,
+    {
+      findAll: async (_workspaceId: string, month?: string) => {
+        if (!month) return [goal(over)];
+        // A month lists only the goals that moved in it, each with the sum.
+        if (!moved || month !== periodKeyAt(payPeriod, localMidnight(today))) return [];
+        const { amount, saved = amount } = moved;
+        return [goal({ ...over, currentAmount: saved, contributedInMonth: amount })];
+      },
+    } as any,
     { getRateOrNull: async () => rate } as any,
     undefined,
     { contextFor: async () => payPeriod } as any,
@@ -95,11 +106,79 @@ describe('forecast goal contributions', () => {
     ]);
   });
 
-  it('asks only for what is left when the money of this month is already in', async () => {
-    const events = await planned({ remaining: 5142.86 });
+  it('takes nothing more this month once its money is in, and the same sum later', async () => {
+    const events = await planned({ remaining: 5142.86 }, { moved: { amount: 857.14 } });
 
-    expect(events[0]).toEqual([TODAY, -734.69]);
+    expect(events).toEqual([
+      ['2027-01-01', -857.14],
+      ['2027-02-01', -857.14],
+      ['2027-03-01', -857.14],
+      ['2027-04-01', -857.14],
+      ['2027-05-01', -857.14],
+      ['2027-06-01', -857.16],
+    ]);
+    expect(sum(events)).toBe(-5142.86);
+  });
+
+  it('takes the rest of this month when a part of it is in', async () => {
+    const events = await planned({ remaining: 5600 }, { moved: { amount: 400 } });
+
+    expect(events.slice(0, 2)).toEqual([
+      [TODAY, -457.14],
+      ['2027-01-01', -857.14],
+    ]);
     expect(events).toHaveLength(7);
+    expect(sum(events)).toBe(-5600);
+  });
+
+  it('spreads what is left over the later months when more than this month needed is in', async () => {
+    const events = await planned({ remaining: 4000 }, { moved: { amount: 2000 } });
+
+    expect(events).toEqual([
+      ['2027-01-01', -666.67],
+      ['2027-02-01', -666.67],
+      ['2027-03-01', -666.67],
+      ['2027-04-01', -666.67],
+      ['2027-05-01', -666.67],
+      ['2027-06-01', -666.65],
+    ]);
+    expect(sum(events)).toBe(-4000);
+  });
+
+  it('spreads money taken out this month over every month instead of asking it back today', async () => {
+    const events = await planned({ remaining: 5500 }, { moved: { amount: -500, saved: 500 } });
+
+    expect(events[0]).toEqual([TODAY, -785.71]);
+    expect(events[1]).toEqual(['2027-01-01', -785.71]);
+    expect(sum(events)).toBe(-5500);
+  });
+
+  it('counts what this month brought in only up to what the goal holds', async () => {
+    // A followed account that climbed from -500 to 300: the goal holds 300, not 800.
+    const events = await planned({ remaining: 5700 }, { moved: { amount: 800, saved: 300 } });
+
+    expect(events[0]).toEqual([TODAY, -557.14]);
+    expect(events[1]).toEqual(['2027-01-01', -857.14]);
+    expect(sum(events)).toBe(-5700);
+  });
+
+  it('asks what is left in the last month, whatever that month already brought', async () => {
+    const last = { targetDate: '2026-12-30', remaining: 250 };
+
+    expect(await planned(last, { moved: { amount: 150 } })).toEqual([[TODAY, -250]]);
+    expect(await planned({ ...last, remaining: 0 }, { moved: { amount: 400 } })).toEqual([]);
+  });
+
+  it("reads the workspace's own month for what is already in", async () => {
+    const payPeriod = { monthStart: { kind: 'day', day: 25 } } as const;
+    // The 26th is a day into the next month there, and still December on the calendar.
+    const events = await planned(
+      { remaining: 5142.86 },
+      { payPeriod, today: '2026-12-26', moved: { amount: 857.14 } },
+    );
+
+    expect(events[0]).toEqual(['2027-01-25', -857.14]);
+    expect(events).toHaveLength(6);
     expect(sum(events)).toBe(-5142.86);
   });
 
@@ -126,13 +205,41 @@ describe('forecast goal contributions', () => {
     ]);
   });
 
+  it.each([
+    // 600 / 7 is 85.7142…: 85.71 is all of it that can be paid, though twice that is a cent short.
+    ['USD', 600, 85.71, 2],
+    // 100,005 / 7 is 14,286.4: a whole yen is the least there is.
+    ['JPY', 100005, 14286, 0.5],
+  ])('asks no change a payment in %s cannot make up', async (currency, target, amount, rate) => {
+    const events = await planned(
+      { currency, remaining: target - amount },
+      { rate, moved: { amount } },
+    );
+
+    expect(events[0][0]).toBe('2027-01-01');
+    expect(events).toHaveLength(6);
+    expect(sum(events)).toBe(Math.round((target - amount) * rate * -100) / 100);
+  });
+
+  it('converts what this month brought in at the same rate', async () => {
+    const events = await planned(
+      { currency: 'XTS', targetDate: '2027-01-31', remaining: 5000 },
+      { rate: 2, moved: { amount: 1000 } },
+    );
+
+    expect(events).toEqual([
+      [TODAY, -4000],
+      ['2027-01-01', -6000],
+    ]);
+  });
+
   it('asks a month what a savings fund linked to a subscription shows', async () => {
     const now = new Date(2026, 11, 21);
     for (const payPeriod of [undefined, { monthStart: { kind: 'day', day: 25 } } as const]) {
       const [[, first]] = await planned({}, { payPeriod });
       const setAside = monthlySetAside(
         { amount: 6000, nextChargeDate: null, sinkingGoalId: 'goal-1' },
-        { now, payPeriod, goals: new Map([['goal-1', { left: 6000, targetDate: '2027-06-30' }]]) },
+        { now, payPeriod, goals: new Map([['goal-1', { left: 6000, paid: 0, targetDate: '2027-06-30' }]]) },
       );
       expect(-first).toBe(setAside);
     }

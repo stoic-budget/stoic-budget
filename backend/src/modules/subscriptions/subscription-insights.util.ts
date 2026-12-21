@@ -1,8 +1,9 @@
 import { roundToScale } from '../../common/utils/money.util';
 import type { PayPeriodContext } from '../../contracts';
 import { type Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
+import { goalMonthly, paidThisMonth } from '../goals/goal-instalments';
 import type { GoalsService } from '../goals/goals.service';
-import { dayKey, monthsUntil } from '../pay-period/pay-period-dates';
+import { dayKey } from '../pay-period/pay-period-dates';
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   weekly: 52,
@@ -107,9 +108,10 @@ export const SINKING_FUND_FREQUENCIES: SubscriptionFrequency[] = [
   SubscriptionFrequency.ANNUAL,
 ];
 
-/** A sinking-fund goal as its plan sees it: what is left to put aside, and by when. */
+/** A sinking-fund goal as its plan sees it: what is left, what this month brought in, and by when. */
 export interface SinkingGoal {
   left: number;
+  paid: number;
   targetDate: string | null;
 }
 
@@ -128,14 +130,17 @@ export async function sinkingGoals(
   goals: Pick<GoalsService, 'findAll'> | undefined,
   workspaceId: string,
   rows: Pick<Subscription, 'sinkingGoalId'>[],
+  { now, payPeriod }: SetAsideClock,
 ): Promise<Map<string, SinkingGoal> | undefined> {
   if (!(goals && rows.some(row => row.sinkingGoalId))) return undefined;
   const all = await goals.findAll(workspaceId);
+  const paid = await paidThisMonth(goals, workspaceId, now, payPeriod);
   return new Map(
     all.map(goal => [
       goal.id,
       {
         left: Math.max(goal.targetAmount - (goal.currentAmount ?? 0), 0),
+        paid: paid.get(goal.id) ?? 0,
         targetDate: goal.targetDate,
       },
     ]),
@@ -158,8 +163,8 @@ export function monthlySetAside(
   const chargeDay = typeof next === 'string' ? String(next).slice(0, 10) : next && dayKey(next);
   const day = goal ? goal.targetDate : chargeDay;
   if (!day) return null;
-  const left = goal ? goal.left : Number(sub.amount);
-  return roundToScale(left / Math.max(1, monthsUntil(now, day, payPeriod)));
+  const money = { remaining: goal ? goal.left : Number(sub.amount), paid: goal?.paid ?? 0 };
+  return roundToScale(goalMonthly(money, day, now, payPeriod).perMonth);
 }
 
 /** A row with the figures it carries besides its columns: cost per use and the set-aside. */

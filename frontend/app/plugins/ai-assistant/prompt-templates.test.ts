@@ -601,6 +601,24 @@ describe('AI assistant prompts', () => {
     expect(requested.map(request => request.url)).not.toContain('/goals/g1');
   });
 
+  it('names the monthly sum of a goal, not what a part-paid month still asks', async () => {
+    const due = (date: string, amount: number) => ({
+      date,
+      label: 'Emergency fund',
+      amount,
+      kind: 'goal',
+      sourceId: 'g1',
+    });
+    responses.set('/goals', [goal('g1', 'Emergency fund')]);
+    responses.set('/goals/g1', { ...goal('g1', 'Emergency fund'), contributions: [] });
+    responses.set(
+      '/forecast',
+      forecast({ events: [due(daysAgo(0), -120), due(daysAgo(-20), -500), due(daysAgo(-50), -500)] }),
+    );
+
+    expect(await build('goals-runway')).toContain('needs 500 EUR a month to make the date');
+  });
+
   it('weighs goals by their real pace against the forecast and what it may be missing', async () => {
     responses.set('/goals', [goal('g1', 'Emergency fund')]);
     responses.set('/goals/g1', {

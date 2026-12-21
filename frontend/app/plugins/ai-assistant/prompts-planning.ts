@@ -136,9 +136,9 @@ function goalLine(
   forecast: ForecastResponse | null,
 ): string {
   const unrated = goal.account?.unconvertedCurrencies?.[0] ?? goal.account?.currency;
-  const planned = forecast?.events.find(
-    event => event.kind === 'goal' && event.sourceId === goal.id,
-  );
+  const due = forecast?.events.filter(event => event.kind === 'goal' && event.sourceId === goal.id);
+  // The first may be what a part-paid month still asks; the next one is the whole monthly sum.
+  const planned = due?.[1] ?? due?.[0];
   return `- ${goal.name}: ${goal.currentAmount === null || goal.percent === null ? `unknown (the followed account has no exchange rate${unrated ? ` for ${unrated}` : ''})` : money(goal.currentAmount, goal.currency)} of ${money(goal.targetAmount, goal.currency)}${goal.percent === null ? '' : ` (${Math.round(goal.percent)}%)`}${goal.targetDate ? `, target date ${goal.targetDate}` : ''}${goal.completedAt ? `, marked done on ${isoDay(new Date(goal.completedAt))}` : goal.isReached ? ', reached' : ''}${paceText(detail)}${planned && forecast ? `, needs ${money(Math.abs(planned.amount), forecast.currency)} a month to make the date` : ''}`;
 }
 

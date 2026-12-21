@@ -872,8 +872,8 @@ export class SubscriptionsService {
   /** Today in the workspace, its month rule and the rows' sinking-fund goals: the goal plan's terms. */
   private async setAsideClock(workspaceId: string, rows: Subscription[]): Promise<SetAsideClock> {
     const now = await clockDate(this.workspaceRepository, workspaceId);
-    const goals = await sinkingGoals(this.goalsService, workspaceId, rows);
-    return { now, payPeriod: await this.payPeriods?.contextFor(workspaceId), goals };
+    const clock = { now, payPeriod: await this.payPeriods?.contextFor(workspaceId) };
+    return { ...clock, goals: await sinkingGoals(this.goalsService, workspaceId, rows, clock) };
   }
 
   /** Quarterly and annual charges with the monthly amount that covers the next one by its date. */

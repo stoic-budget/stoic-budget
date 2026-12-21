@@ -34,8 +34,8 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
-import { goalMonthly } from './goal-instalments';
+import { dayAfterPeriod, dayKey, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
+import { goalMonthly, paidOf } from './goal-instalments';
 import { GoalItemsService } from './goal-items.service';
 import {
   accountGaps,
@@ -126,8 +126,15 @@ export class GoalPlanService {
     const savedTotal = fromGoal(saved);
     const remaining = Math.max(declared - savedTotal, 0);
 
+    const movedNow = await this.progressService.movedBetween(
+      workspaceId,
+      [goal],
+      dayKey(periodBefore(payPeriod, now, 0).start),
+      dayKey(dayAfterPeriod(payPeriod, now)),
+    );
+    const paid = fromGoal(paidOf(movedNow.get(goal.id), saved));
     const { monthsLeft, perMonth: requiredPerMonth } = goal.targetDate
-      ? goalMonthly(remaining, goal.targetDate, now, payPeriod)
+      ? goalMonthly({ remaining, paid }, goal.targetDate, now, payPeriod)
       : { monthsLeft: null, perMonth: null };
 
     // The goal cannot have been contributed to before it existed, so a young
