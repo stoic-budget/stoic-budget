@@ -121,6 +121,20 @@ export const CSV_PRESETS: CsvPreset[] = [
     dateOrder: 'mdy',
   },
   {
+    // The checking export: a Details column of DEBIT / CREDIT / CHECK / DSLIP leads
+    // the row, so the card preset's header (and the generic reader) misread it (#1575).
+    name: 'Chase (checking)',
+    requires: ['details', 'posting date', 'description', 'amount', 'type', 'balance'],
+    columns: {
+      'posting date': 'date',
+      description: 'counterparty',
+      amount: 'amount',
+      type: 'purpose',
+    },
+    currency: 'USD',
+    dateOrder: 'mdy',
+  },
+  {
     name: 'Bank of America',
     requires: ['date', 'description', 'amount', 'running bal.'],
     columns: { date: 'date', description: 'counterparty', amount: 'amount' },

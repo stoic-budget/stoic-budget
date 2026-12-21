@@ -199,7 +199,7 @@ export class CsvParser extends BaseTabularParser {
       headerIndex,
       headers,
       preset: null,
-      columnMapping: descriptionAsPayee(headers, mapping),
+      columnMapping: descriptionAsPayee(headers, mapping, rows.slice(headerIndex + 1)),
       recognised: guessed !== null,
     };
   }

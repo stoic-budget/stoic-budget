@@ -502,6 +502,51 @@ describe('CsvParser', () => {
     expect(result.transactions[0].currency).toBe('EUR');
   });
 
+  it('reads a checking export whose Details column holds only DEBIT / CREDIT (#1575)', async () => {
+    const result = await parse('chase-checking.csv', [
+      'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #',
+      'DEBIT,11/05/2026,ACME GROCERY #12,-12.00,DEBIT_CARD,100.00,',
+      'CREDIT,11/06/2026,ACME PAYROLL,2500.00,ACH_CREDIT,2600.00,',
+    ]);
+
+    expect(result.metadata.institution).toBe('Chase (checking)');
+    expect(result.metadata.currency).toBe('USD');
+    expect(result.transactions).toEqual([
+      expect.objectContaining({ counterpartyName: 'ACME GROCERY #12', debit: 12, currency: 'USD' }),
+      expect.objectContaining({ counterpartyName: 'ACME PAYROLL', credit: 2500, currency: 'USD' }),
+    ]);
+    expect(day(result.transactions[0].transactionDate)).toEqual([2026, 11, 5]);
+  });
+
+  it('keeps a Description over a Details column of direction words in any bank (#1575)', async () => {
+    const result = await parse('details-first.csv', [
+      'Details,Date,Description,Amount',
+      'DEBIT,2026-03-02,ACME Store - Wireless Buds,-12.50',
+    ]);
+
+    expect(result.transactions[0]).toEqual(
+      expect.objectContaining({ counterpartyName: 'ACME Store - Wireless Buds', paymentPurpose: '' }),
+    );
+  });
+
+  it('keeps a Details column that carries text even beside a Description (#1575)', async () => {
+    const result = await parse('details-text.csv', [
+      'Date,Details,Description,Amount',
+      '2026-03-02,ACME Store - Wireless Buds,POS,-12.50',
+    ]);
+
+    expect(result.transactions[0].paymentPurpose).toBe('ACME Store - Wireless Buds');
+  });
+
+  it('still reads a Details column that carries the text when there is no Description', async () => {
+    const result = await parse('details-only.csv', [
+      'Date,Details,Amount',
+      '2026-03-02,ACME Store - Wireless Buds,-12.50',
+    ]);
+
+    expect(result.transactions[0].paymentPurpose).toBe('ACME Store - Wireless Buds');
+  });
+
   it('skips account details printed above the transaction table', async () => {
     const result = await parse('preamble.csv', [
       '﻿Account statement',
