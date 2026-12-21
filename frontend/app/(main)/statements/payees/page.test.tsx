@@ -47,6 +47,7 @@ vi.mock('@/app/i18n', async () => {
         duplicatesAction: value('Review'),
         mergeGroup: value('Merge'),
         columnPayee: value('Payee'),
+        noPayee: value('No payee'),
       }),
   };
 });
@@ -61,6 +62,7 @@ const overview: PayeesOverview = {
     { id: 'p-bakery', name: bakery, mode: 'auto', category: null, vendorDomain: null, logoUrl: null, website: null, count: 1, amount: 5, lastSeen: '2026-05-09' },
   ],
   totalPayees: 2,
+  withoutPayee: null,
   totalAmount: 55,
   months: [{ month: '2026-05', count: 3 }],
   missingRates: [],
@@ -128,6 +130,56 @@ describe('PayeesPage', () => {
 
     await screen.findByText(bakery);
     expectRateLink();
+  });
+
+  /** The page as the API answers it with these fields. */
+  const answer = (fields: Partial<PayeesOverview>) =>
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/payees/overview' ? { ...overview, ...fields } : duplicates }),
+    );
+  const withoutPayee = { count: 3, amount: 45, lastSeen: '2026-05-12' };
+  const behindIt = '/statements/transactions?month=2026-05&noPayee=1';
+
+  it('closes the list with the money that names nobody, opening its transactions', async () => {
+    answer({ withoutPayee, totalAmount: 100 });
+    renderWithQuery(<PayeesPage />);
+
+    const link = await screen.findByRole('link', { name: 'No payee' });
+    expect(link).toHaveAttribute('href', behindIt);
+    const last = screen.getAllByRole('row').at(-1) as HTMLElement;
+    expect(within(last).getByText('€45.00')).toBeInTheDocument();
+    expect(within(last).getByText('3')).toBeInTheDocument();
+    expect(screen.getByText(/Payees: 2/)).toHaveTextContent('Total: €100.00 · Payees: 2');
+  });
+
+  it('shows that line on the last page only', async () => {
+    answer({ withoutPayee, totalPayees: 51 });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    expect(screen.queryByRole('link', { name: 'No payee' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    expect(await screen.findByRole('link', { name: 'No payee' })).toBeInTheDocument();
+  });
+
+  it('shows it, not an empty page, when nobody was named', async () => {
+    answer({ rows: [], totalPayees: 0, withoutPayee: { ...withoutPayee, amount: null }, totalAmount: null });
+    renderWithQuery(<PayeesPage />);
+
+    const last = (await screen.findByRole('link', { name: 'No payee' })).closest('tr') as HTMLElement;
+    expect(within(last).getAllByText('—')).toHaveLength(2);
+  });
+
+  it('opens the transactions of all time from all time', async () => {
+    nav.params = new URLSearchParams('all=1');
+    answer({ withoutPayee });
+    renderWithQuery(<PayeesPage />);
+
+    expect(await screen.findByRole('link', { name: 'No payee' })).toHaveAttribute(
+      'href',
+      '/statements/transactions?all=1&noPayee=1',
+    );
+    nav.params = new URLSearchParams('month=2026-05');
   });
 
   it('switches to money received through the address', async () => {

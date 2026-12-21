@@ -25,17 +25,43 @@ const LOADING_COLUMNS: SkeletonColumn[] = [
   { className: 'seneca-all-tx__num', shape: 'text', size: 80 },
 ];
 
-/** One row per payee: its mark, name, usual category, how often, when last, how much. */
+/**
+ * One row per payee: its mark, name, usual category, how often, when last, how much. The money
+ * that names nobody closes the list, opening its transactions.
+ */
 export function PayeesTable({
   rows,
   currency,
+  withoutPayee,
 }: {
   /** Null while the list loads: the header stays, the rows are placeholders. */
   rows: PayeesOverview['rows'] | null;
   currency: string;
+  withoutPayee?: (NonNullable<PayeesOverview['withoutPayee']> & { href: string }) | null;
 }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
+  // Named as the filter its link opens the transactions with.
+  const { noPayee } = useIntlayer('allTransactionsFilters');
   const { locale } = useLocale();
+
+  const figures = (row: Pick<PayeesOverview['rows'][number], 'count' | 'lastSeen' | 'amount'>) => (
+    <>
+      <td className="seneca-all-tx__num" data-label={t.columnCount.value}>
+        {row.count}
+      </td>
+      <td className="seneca-all-tx__muted" data-label={t.columnLast.value}>
+        {row.lastSeen ? formatDay(row.lastSeen, locale) : '—'}
+      </td>
+      <td
+        className="seneca-all-tx__num seneca-all-tx__figure"
+        data-label={t.columnAmount.value}
+      >
+        <PrivateAmount>
+          {row.amount === null ? '—' : formatMoney(row.amount, currency, locale)}
+        </PrivateAmount>
+      </td>
+    </>
+  );
 
   return (
     <div className="seneca-all-tx__table-wrap">
@@ -72,22 +98,23 @@ export function PayeesTable({
                 <td className="seneca-all-tx__muted" data-label={t.columnCategory.value}>
                   {row.category ? localizeStatementCategoryName(row.category.name, locale) : '—'}
                 </td>
-                <td className="seneca-all-tx__num" data-label={t.columnCount.value}>
-                  {row.count}
-                </td>
-                <td className="seneca-all-tx__muted" data-label={t.columnLast.value}>
-                  {row.lastSeen ? formatDay(row.lastSeen, locale) : '—'}
-                </td>
-                <td
-                  className="seneca-all-tx__num seneca-all-tx__figure"
-                  data-label={t.columnAmount.value}
-                >
-                  <PrivateAmount>
-                    {row.amount === null ? '—' : formatMoney(row.amount, currency, locale)}
-                  </PrivateAmount>
-                </td>
+                {figures(row)}
               </tr>
             ))}
+            {withoutPayee && (
+              <tr>
+                <td className="seneca-payees__col-icon" />
+                <td data-label={t.columnPayee.value}>
+                  <Link href={withoutPayee.href} className="seneca-all-tx__link">
+                    {noPayee}
+                  </Link>
+                </td>
+                <td className="seneca-all-tx__muted" data-label={t.columnCategory.value}>
+                  —
+                </td>
+                {figures(withoutPayee)}
+              </tr>
+            )}
           </tbody>
         )}
       </table>
