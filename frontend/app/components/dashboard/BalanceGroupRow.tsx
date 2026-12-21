@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import Link from 'next/link';
 import type React from 'react';
@@ -8,11 +7,10 @@ import { useId, useState } from 'react';
 import { countsInNetWorth, isDebtType } from '@/app/(main)/accounts/account-types';
 import { ChevronRight } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
-import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
+import { useIntlayer } from '@/app/i18n';
 import type { NetWorthGroup, WalletItem } from '@/app/lib/contracts';
-import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
-import { queryKeys } from '@/app/lib/query-keys';
 import { Sparkline } from './ui';
+import { useGroupAccounts } from './use-group-accounts';
 
 /** Sheet lines computed from the accounts: opened, they list the accounts themselves. */
 const CASH_LINE = 'ASSET_CASH';
@@ -55,15 +53,11 @@ export function BalanceGroupRow({
 }: BalanceGroupRowProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const linesId = useId();
-  const workspaceId = useWorkspaceId();
-  const needsAccounts = group.lines.some(
-    line => line.code === CASH_LINE || line.code === DEBTS_LINE,
-  );
-  // Same cache as the accounts page; asked only once a group that needs it is opened.
-  const { data: wallets } = useQuery({
-    queryKey: queryKeys.wallets(workspaceId),
-    queryFn: ({ signal }) => apiQueryDecoded({ url: '/wallets', signal, contract: 'WalletList' }),
-    enabled: open && needsAccounts && Boolean(workspaceId),
+  const t = useIntlayer('balancesCard');
+  const holds = (code: string): boolean => group.lines.some(line => line.code === code);
+  const { wallets, summary } = useGroupAccounts({
+    accounts: open && (holds(CASH_LINE) || holds(DEBTS_LINE)),
+    outside: open && holds(CASH_LINE),
   });
 
   const accountsFor = (code: string): WalletItem[] =>
@@ -147,18 +141,32 @@ export function BalanceGroupRow({
                 </li>,
               ];
             }
-            return accounts.map(account => (
+            // A debt is shown as owed, like its group; an overdrawn account keeps its minus.
+            const sign = line.code === DEBTS_LINE ? -1 : 1;
+            const rows = accounts.map(account => (
               <li key={account.id}>
                 <Link href={`/accounts/${account.id}`} className="seneca-dashboard__balance-line">
                   <span>{account.name}</span>
                   <PrivateAmount>
                     {account.balance === null
                       ? '—'
-                      : formatIn(Math.abs(account.balance), account.currency)}
+                      : formatIn(sign * account.balance, account.currency)}
                   </PrivateAmount>
                 </Link>
               </li>
             ));
+            // The group's total has the money no account holds too: without it the rows fall short.
+            if (line.code === CASH_LINE && summary && summary.outsideAccounts !== 0) {
+              rows.push(
+                <li key="outside">
+                  <Link href="/accounts" className="seneca-dashboard__balance-line">
+                    <span>{t.outsideAccounts}</span>
+                    <span>{figure(summary.outsideAccounts)}</span>
+                  </Link>
+                </li>,
+              );
+            }
+            return rows;
           })}
         </ul>
       )}
