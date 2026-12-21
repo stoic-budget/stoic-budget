@@ -346,6 +346,56 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     expect(march[0].n).toBeLessThanOrEqual(1);
   });
 
+  it('checks the count again against what was written', async () => {
+    const old = await unreadStatement([COFFEE, ['2026-03-04', 'Corner Bakery', '-6.00']]);
+    // The twin of BUDS is in the trash while the import counts, and out of it by the time it writes.
+    const twin = (await runImport([BUDS]).expect(201)).body.createdIds[0];
+    await dataSource.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [twin]);
+    await dataSource.query(`
+      CREATE FUNCTION zz_revive_twin() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        UPDATE statements SET deleted_at = NULL WHERE id = '${twin}';
+        RETURN NEW;
+      END $$`);
+    await dataSource.query(`
+      CREATE TRIGGER zz_revive_twin AFTER UPDATE OF deleted_at ON statements
+      FOR EACH ROW WHEN (NEW.id = '${old}' AND NEW.deleted_at IS NOT NULL)
+      EXECUTE FUNCTION zz_revive_twin()`);
+    try {
+      const res = await runImport([COFFEE, BUDS], old).expect(400);
+      expect(res.body.error.code).toBe('STATEMENT_REPLACE_FEWER_ROWS');
+    } finally {
+      await dataSource.query('DROP TRIGGER zz_revive_twin ON statements');
+      await dataSource.query('DROP FUNCTION zz_revive_twin()');
+    }
+    expect(await live()).toContainEqual({ id: old, rows: 2 });
+  });
+
+  it('puts the payments of the old rows back when the replacement is undone', async () => {
+    const old = await unreadStatement([COFFEE]);
+    const sub = await as(owner, request(server()).post('/subscriptions'))
+      .send({ vendorName: COFFEE[1], amount: 4.5, frequency: 'monthly', currency: 'USD' })
+      .expect(201);
+    await dataSource.query(
+      `INSERT INTO subscription_charges (workspace_id, subscription_id, transaction_id, amount,
+         currency, charge_date, expected_amount, match_status)
+       SELECT workspace_id, $2, id, amount, currency, transaction_date, amount, 'matched'
+         FROM transactions WHERE statement_id = $1`,
+      [old, sub.body.id],
+    );
+    const res = await runImport([BUDS], old).expect(201);
+
+    await as(owner, request(server()).delete(`/entity-imports/${res.body.batchId}`)).expect(200);
+
+    const back = await dataSource.query(
+      `SELECT c.charge_date::text AS day FROM subscription_charges c
+         JOIN transactions t ON t.id = c.transaction_id
+        WHERE c.subscription_id = $1 AND t.statement_id = $2`,
+      [sub.body.id, old],
+    );
+    expect(back).toEqual([{ day: COFFEE[0] }]);
+  });
+
   it('refuses a replacement whose rows another statement already holds, even when asked for none', async () => {
     await runImport([COFFEE]).expect(201);
     const old = await unreadStatement([BUDS]);

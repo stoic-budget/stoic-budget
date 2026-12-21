@@ -87,7 +87,7 @@ export async function restoreUpdatedRefs(
       continue;
     }
     if (ref.kind === 'statement') {
-      await restoreReplacedStatement(manager, workspaceId, userId, ref.id);
+      await restoreReplacedStatement(manager, workspaceId, userId, ref.id, ref.before);
       continue;
     }
     const entity = {

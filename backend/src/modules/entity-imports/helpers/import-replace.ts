@@ -178,11 +178,15 @@ export async function runReplacing(
   await setAsideStatementRows(manager, workspaceId, [id]);
   // Only links the app made by itself are left (a person's link refused the
   // replacement above); the new rows get theirs, so the old ones would pay twice.
-  await manager.query(
-    `DELETE FROM subscription_charges WHERE workspace_id = $1 AND transaction_id IN
-       (SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2)`,
+  // Kept in the batch: an undo puts them back with the old rows.
+  const [{ charges }] = (await manager.query(
+    `WITH gone AS (
+       DELETE FROM subscription_charges WHERE workspace_id = $1 AND transaction_id IN
+         (SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2)
+       RETURNING *)
+     SELECT COALESCE(jsonb_agg(to_jsonb(gone)), '[]'::jsonb) AS charges FROM gone`,
     [workspaceId, id],
-  );
+  )) as Array<{ charges: unknown[] }>;
   // The database's clock, as the new rows' `created_at`: a restore from the
   // trash then compares them as rows stored while this one was away.
   await manager.getRepository(Statement).update({ id, workspaceId }, { deletedAt: () => 'now()' });
@@ -204,7 +208,7 @@ export async function runReplacing(
     throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
   }
   await flagRepeatsOfOtherStatements(manager, workspaceId, written.id);
-  ctx.updated.push({ kind: 'statement', id, before: {} });
+  ctx.updated.push({ kind: 'statement', id, before: { charges } });
   return results;
 }
 
@@ -238,6 +242,7 @@ export async function restoreReplacedStatement(
   workspaceId: string,
   userId: string,
   id: string,
+  before: Record<string, unknown> = {},
 ): Promise<void> {
   const statements = manager.getRepository(Statement);
   const statement = await statements.findOne({ where: { id, workspaceId } });
@@ -255,4 +260,15 @@ export async function restoreReplacedStatement(
   }
   await statements.update({ id, workspaceId }, { deletedAt: null });
   await takeBackStatementRows(manager, workspaceId, [id], new Map([[id, statement.deletedAt]]));
+  // The app's own subscription payments on the old rows, taken off at the replacement.
+  // Whatever the new rows' links left in their place wins (one payment per row).
+  await manager.query(
+    `INSERT INTO subscription_charges
+       SELECT c.* FROM jsonb_populate_recordset(NULL::subscription_charges, $2::jsonb) c
+        WHERE c.workspace_id = $1
+          AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.id = c.subscription_id AND s.workspace_id = $1)
+          AND EXISTS (SELECT 1 FROM transactions t WHERE t.id = c.transaction_id AND t.workspace_id = $1)
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, JSON.stringify(before.charges ?? [])],
+  );
 }
