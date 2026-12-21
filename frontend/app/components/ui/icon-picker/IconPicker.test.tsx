@@ -34,6 +34,7 @@ vi.mock('@tanstack/react-virtual', () => ({
     getVirtualItems: () =>
       Array.from({ length: count }, (_, index) => ({ index, start: index * 40 })),
     scrollToIndex: vi.fn(),
+    scrollToOffset: vi.fn(),
   }),
 }));
 

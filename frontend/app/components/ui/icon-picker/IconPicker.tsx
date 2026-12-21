@@ -3,7 +3,7 @@
 import ClickAwayListener from '@mui/material/ClickAwayListener';
 import Popper from '@mui/material/Popper';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { iconComponentFor } from '@/app/lib/icons/icon-component';
@@ -35,7 +35,10 @@ export function IconPicker({ value, onChange, allowNone = false, labelledBy }: I
   const listId = useId();
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: the Popper mounts its content after this render, and the
+  // virtualizer must render again once the new scroll box exists. Otherwise it
+  // draws rows where the old box was scrolled to, and the list looks blank.
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -47,10 +50,16 @@ export function IconPicker({ value, onChange, allowNone = false, labelledBy }: I
   const rows = allowNone && !query.trim() ? [NONE, ...results] : results;
   const virtualizer = useVirtualizer({
     count: open ? rows.length : 0,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => scrollEl,
     estimateSize: () => ROW,
     overscan: 8,
   });
+  // A reopened list starts at the top, where its highlight is.
+  useLayoutEffect(() => {
+    if (scrollEl) {
+      virtualizer.scrollToOffset(0);
+    }
+  }, [scrollEl, virtualizer]);
 
   const close = () => {
     setOpen(false);
@@ -131,6 +140,7 @@ export function IconPicker({ value, onChange, allowNone = false, labelledBy }: I
               // A new query starts at its best match.
               setQuery(event.target.value);
               setActive(0);
+              virtualizer.scrollToOffset(0);
               setOpen(true);
             }}
             onKeyDown={onKeyDown}
@@ -145,7 +155,7 @@ export function IconPicker({ value, onChange, allowNone = false, labelledBy }: I
           style={{ width: anchorRef.current?.offsetWidth }}
         >
           <div
-            ref={scrollRef}
+            ref={setScrollEl}
             id={listId}
             role="listbox"
             aria-labelledby={labelledBy}
