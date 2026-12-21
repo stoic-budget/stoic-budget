@@ -171,6 +171,35 @@ describe('computeForecast', () => {
     );
   });
 
+  it('names the first day of the year below zero whatever the horizon, and keeps the shortfall to it', () => {
+    const input = {
+      today: '2026-10-01',
+      openingBalance: 2000,
+      // One large bill in the fifth month; the year still ends higher.
+      events: [event('2027-02-01', -5000)],
+      everydayMonthly: 0,
+      irregularIncomeMonthly: 500,
+    };
+    const [month, year] = [30, 365].map(horizonDays => computeForecast({ ...input, horizonDays }));
+
+    expect(month.runwayMonths).toBeNull();
+    expect(month.shortfallDate).toBeNull();
+    expect(month.runwayShortfallDate).toBe('2027-02-01');
+    expect(year.shortfallDate).toBe('2027-02-01');
+    expect(year.runwayShortfallDate).toBe('2027-02-01');
+  });
+
+  it('names no day below zero for a year that has none', () => {
+    const result = computeForecast({
+      today,
+      horizonDays: 30,
+      openingBalance: 100,
+      events: [event('2026-10-02', -100)],
+      everydayMonthly: 0,
+    });
+    expect(result.runwayShortfallDate).toBeNull();
+  });
+
   it('never calls a falling projection growing', () => {
     // Pay of 5,127 a month against bills and everyday spending of ~8,000: the line goes down.
     const result = computeForecast({

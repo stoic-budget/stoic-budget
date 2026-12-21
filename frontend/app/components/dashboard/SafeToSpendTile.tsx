@@ -97,7 +97,7 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
     data.days.length > 1 ? (
       <ForecastChart days={data.days} formatValue={formatAmount} />
     ) : undefined;
-  const runway = data.profile === 'business' ? runwayHeadline(data, t, locale, formatDate) : null;
+  const runway = data.profile === 'business' ? runwayHeadline(data, t, locale) : null;
   const details = [
     {
       label: t.lowestBalance.value,
@@ -110,7 +110,7 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
       plain: true,
     },
     // A business reads the day it goes negative in the headline.
-    ...(runway && data.shortfallDate
+    ...(runway?.status === 'short'
       ? []
       : [
           {

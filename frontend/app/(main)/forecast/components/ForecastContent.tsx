@@ -86,9 +86,7 @@ export function ForecastContent() {
     data.openingBalance === 0;
 
   const runway =
-    data?.profile === 'business' && isKnownForecast(data)
-      ? runwayHeadline(data, t, locale, formatDate)
-      : null;
+    data?.profile === 'business' && isKnownForecast(data) ? runwayHeadline(data, t, locale) : null;
 
   // The horizon, then any scenario factor moved off 100%.
   const titleSummary = joinSummary([
@@ -211,7 +209,7 @@ export function ForecastContent() {
                 />
                 {/* No shortfall is the normal case, not news: said once, in neutral. The runway
                 already says the day it goes negative, or that it grows. */}
-                {runway && (data.shortfallDate || runway.status === 'growing') ? null : (
+                {runway && runway.status !== 'lasting' ? null : (
                   <Kpi
                     label={t.shortfall.value}
                     value={

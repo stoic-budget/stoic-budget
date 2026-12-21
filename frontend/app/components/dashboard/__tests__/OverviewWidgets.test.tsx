@@ -123,12 +123,11 @@ describe('SafeToSpendTile', () => {
   });
 
   it.each([
-    ['growing over the year', null],
-    ['with months left at the average pace', 18],
-  ])('says a business %s goes negative when it does', async (_case, runwayMonths) => {
-    serve({
-      '/forecast': forecast({ profile: 'business', runwayMonths, shortfallDate: '2026-11-20' }),
-    });
+    ['growing over the year', { runwayMonths: null, shortfallDate: '2026-11-20' }],
+    ['with months left at the average pace', { runwayMonths: 18, shortfallDate: '2026-11-20' }],
+    ['growing, but short after the 90 days', { runwayShortfallDate: '2027-08-01' }],
+  ])('says a business %s goes negative when it does', async (_case, outlook) => {
+    serve({ '/forecast': forecast({ profile: 'business', ...outlook }) });
     const { container } = renderWithQuery(
       <SectionSpanProvider value={6}>
         <SafeToSpendTile formatAmount={money} />

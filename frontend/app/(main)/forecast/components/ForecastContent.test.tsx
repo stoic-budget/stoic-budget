@@ -142,6 +142,31 @@ describe('ForecastContent', () => {
     expect(screen.queryByText(/current burn/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['a year that ends higher', { runwayMonths: null, runwayChange: 2195 }],
+    ['months of money at the average pace', { runwayMonths: 7.5, runwayChange: -4000 }],
+  ])('names a day past the horizon with its year, whatever %s says', (_case, year) => {
+    setState({ profile: 'business', runwayShortfallDate: '2027-02-01', ...year });
+    render(<ForecastContent />);
+
+    expect(screen.getByText('Balance goes negative on Feb 1, 2027')).toHaveStyle({
+      color: tokenColor('--money-down'),
+    });
+    expect(screen.queryByText('Balance is growing')).not.toBeInTheDocument();
+    expect(screen.queryByText(/over 365 days/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/current burn/)).not.toBeInTheDocument();
+    // "None expected in this horizon" beside it would read as a denial.
+    expect(screen.queryByText('None expected in this horizon')).not.toBeInTheDocument();
+  });
+
+  it('keeps the home page to its own horizon', () => {
+    setState({ runwayShortfallDate: '2027-02-01' });
+    render(<ForecastContent />);
+
+    expect(screen.queryByText(/goes negative/i)).not.toBeInTheDocument();
+    expect(screen.getByText('None expected in this horizon')).toBeInTheDocument();
+  });
+
   it('warns in red when the money lasts under three months', () => {
     setState({ profile: 'business', runwayMonths: 2.5, runwayChange: -4000 });
     const { unmount } = render(<ForecastContent />);
