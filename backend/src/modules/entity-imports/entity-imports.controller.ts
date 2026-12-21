@@ -134,7 +134,7 @@ export class EntityImportsController {
     @WorkspaceId() workspaceId: string,
     @SchemaParams(ReplaceableStatementParams) { statementId }: ReplaceableStatementParams,
   ) {
-    await this.entityImport.ensurePermission(user.id, workspaceId, 'transactions');
+    await this.entityImport.ensurePermission(user.id, workspaceId, 'transactions', undefined);
     return replaceableStatement(this.dataSource.manager, workspaceId, user.id, statementId);
   }
 

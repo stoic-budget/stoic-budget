@@ -28,8 +28,7 @@ export interface FingerprintedRow {
  * the workspace's accounts.
  */
 export async function splitDuplicates<T extends FingerprintedRow>(
-  ctx: Pick<ImportContext, 'manager' | 'workspaceId'> &
-    Partial<Pick<ImportContext, 'replacesStatementId'>>,
+  ctx: Pick<ImportContext, 'manager' | 'workspaceId'> & Partial<Pick<ImportContext, 'replaces'>>,
   rows: T[],
   accountId: string | null,
 ): Promise<{ fresh: T[]; duplicates: T[] }> {
