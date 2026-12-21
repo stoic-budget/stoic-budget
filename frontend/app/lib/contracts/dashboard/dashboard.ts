@@ -17,6 +17,8 @@ export const DashboardFinancialSnapshot = Schema.Struct({
   totalBalance: Schema.NullOr(Schema.Number),
   income30d: Schema.NullOr(Schema.Number),
   expense30d: Schema.NullOr(Schema.Number),
+  /** Money that came back into spending categories (refunds), already taken off `expense30d`. */
+  refunded30d: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   netFlow30d: Schema.NullOr(Schema.Number),
   totalPayable: Schema.NullOr(Schema.Number),
   totalOverdue: Schema.NullOr(Schema.Number),

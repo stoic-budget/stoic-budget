@@ -14,6 +14,8 @@ interface SpentTileProps extends KpiCardProps {
   /** The month shown, `YYYY-MM`. */
   month: string;
   leftLabel: string;
+  /** Money in filed under spending, said when it took spending below zero; else absent. */
+  refunded?: string;
 }
 
 const BUDGET_TONE: Record<ReturnType<typeof budgetTone>, KpiCardProps['tone']> = {
@@ -36,7 +38,12 @@ function percentUsed({ spent, allowed }: { spent: number; allowed: number }): nu
  * counts, a weekly or yearly one by its days in the month; a budget that
  * starts after the month or ended before it does not.
  */
-export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React.JSX.Element {
+export function SpentTile({
+  month,
+  leftLabel,
+  refunded,
+  ...spent
+}: SpentTileProps): React.JSX.Element {
   const { locale } = useLocale();
   const t = useIntlayer('overviewTab');
   const { left, loaded } = useLeftToSpend(month);
@@ -44,8 +51,10 @@ export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React
   if (!loaded) {
     return <KpiCard {...spent} value={<Skeleton variant="text" width={120} />} />;
   }
+  // Spending below zero is not a mistake of the tile: money in was filed under a spending category.
+  const refundRow = refunded ? [{ label: t.refundedInSpendingLabel.value, value: refunded }] : [];
   if (!left?.budgeted) {
-    return <KpiCard {...spent} />;
+    return <KpiCard {...spent} details={[...(spent.details ?? []), ...refundRow]} />;
   }
   // A currency with no rate leaves the figures unknown: a dash, no bar, nothing to colour.
   const unknown = left.left === null || left.spent === null || left.allowed === null;
@@ -76,6 +85,7 @@ export function SpentTile({ month, leftLabel, ...spent }: SpentTileProps): React
           value: left.spent === null ? '—' : formatMoney(left.spent, left.currency, locale),
         },
         ...noRate,
+        ...refundRow,
       ]}
     />
   );

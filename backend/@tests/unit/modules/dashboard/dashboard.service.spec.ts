@@ -519,7 +519,7 @@ describe('DashboardService', () => {
   it('getSnapshot calculates totals correctly from transactions, not wallets', async () => {
     // txResult (period income/expense) then balanceResult (all-time balance)
     const txQb = createQueryBuilderMock([
-      { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
+      { currency: 'USD', income: '1200', expense: '200', refunded: '30', unapprovedCash: '0' },
     ]);
     mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
@@ -540,6 +540,7 @@ describe('DashboardService', () => {
       totalBalance: 1500.5,
       income30d: 1200,
       expense30d: 200,
+      refunded30d: 30,
       netFlow30d: 1000,
       totalPayable: 300,
       totalOverdue: 50,

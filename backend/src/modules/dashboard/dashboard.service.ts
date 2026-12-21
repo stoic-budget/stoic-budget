@@ -10,7 +10,6 @@ import {
 } from 'typeorm';
 import {
   flowAmountSql,
-  flowsSql,
   incomeSideSql,
   netFlowAmountSql,
   onlyFlows,
@@ -96,6 +95,7 @@ import {
 } from './dashboard-window.util';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
+import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
 import { dateKey, withEmptyDays } from './trend-days';
@@ -272,9 +272,7 @@ export class DashboardService {
         `${DAY_SQL} AS day`,
         // Income and expense count confirmed rows only; unapproved cash below is
         // what still waits, so it keeps the unconfirmed ones on purpose.
-        // Refunds take spending off instead of counting as income (`netFlowAmountSql`).
-        `CASE WHEN ${incomeSideSql('t')} AND ${flowsSql('t')} THEN ${flowAmountSql('t')} ELSE 0 END AS income`,
-        `CASE WHEN ${spendingSideSql('t')} AND ${flowsSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END AS expense`,
+        ...snapshotFlowColumns(),
         'COALESCE(CASE WHEN s.status IN (:...unapprovedStatuses) THEN (CASE WHEN t.transactionType = :income THEN t.credit ELSE -t.debit END) ELSE 0 END, 0) AS "unapprovedCash"',
         'COUNT(*) AS count',
       ])
@@ -295,26 +293,17 @@ export class DashboardService {
         StatementStatus.PARSED,
         StatementStatus.VALIDATED,
       ])
-      // By position: currency, day, income, expense, unapprovedCash.
+      // By position: currency, day, income, expense, refunded, unapprovedCash.
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')
       .addGroupBy('4')
       .addGroupBy('5')
-      .getRawMany<DayRow<'income' | 'expense' | 'unapprovedCash' | 'count'>>();
+      .addGroupBy('6')
+      .getRawMany<DayRow<'income' | 'expense' | 'refunded' | 'unapprovedCash' | 'count'>>();
 
     const convert = await this.dayConverter(targetCurrency, txRows, workspaceId);
-    let income = 0;
-    let expense = 0;
-    for (const row of txRows) {
-      const rows = { count: row.count, currency: row.currency, day: row.day };
-      income += convertRows(convert, { ...rows, amount: row.income }, targetCurrency);
-      expense += convertRows(convert, { ...rows, amount: row.expense }, targetCurrency);
-    }
-
-    // Rows rounded one by one add up with a float tail: round the sum once.
-    income = round2(income, targetCurrency);
-    expense = round2(expense, targetCurrency);
+    const { income, expense, refunded } = foldFlowRows(convert, txRows, targetCurrency);
     const unapprovedRows = txRows.map(row => ({ ...row, amount: row.unapprovedCash }));
     const unapprovedCash = sumRowsOrNull(convert, unapprovedRows, targetCurrency);
 
@@ -357,6 +346,7 @@ export class DashboardService {
       totalBalance,
       income30d: flows.known(income),
       expense30d: flows.known(expense),
+      refunded30d: flows.known(refunded),
       netFlow30d: flows.known(income - expense),
       totalPayable: unratedBills ? null : totalPayable,
       totalOverdue: unratedBills ? null : totalOverdue,
