@@ -191,7 +191,8 @@ function parseCamtBlock(statement: string): StatementBlock {
       institution: xmlTag(firstBlock(accountBlock, 'Svcr'), 'Nm'),
       ...(from && { dateFrom: new Date(from) }),
       ...(to && { dateTo: new Date(to) }),
-      balanceStart: balanceOf('OPBD'),
+      // PRCD, the previous statement's closing balance, is how many banks give the opening one.
+      balanceStart: balanceOf('OPBD') ?? balanceOf('PRCD'),
       balanceEnd: balanceOf('CLBD'),
     },
     transactions,
