@@ -1,6 +1,6 @@
-import type { Replacement } from '../helpers/import-replace';
 import type { EntityManager } from 'typeorm';
 import type { ImportCreatedRef, ImportUpdatedRef } from '../../../entities/import-batch.entity';
+import type { Replacement } from '../helpers/import-replace';
 import type { ImportTargetKind } from '../target-aliases';
 
 export type RowStatus = 'created' | 'updated' | 'skipped' | 'error';
