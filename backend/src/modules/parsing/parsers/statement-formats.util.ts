@@ -212,9 +212,11 @@ function parseMt940Message(text: string): StatementBlock {
   for (let i = 0; i < fields.length; i += 1) {
     if (fields[i].tag !== '61') continue;
     const line = fields[i].value;
-    const match = /^(\d{6})(\d{4})?(R?[CD])([A-Z])?([\d,]+)([A-Z]{4})([^/\n]*)(?:\/\/(.*))?/.exec(
-      line.replace(/\n.*/s, ''),
-    );
+    // The type is a letter and three alphanumerics: NMSC, or a bank's own code such as N426.
+    const match =
+      /^(\d{6})(\d{4})?(R?[CD])([A-Z])?([\d,]+)([A-Z][A-Z\d]{3})([^/\n]*)(?:\/\/(.*))?/.exec(
+        line.replace(/\n.*/s, ''),
+      );
     if (!match) continue;
     const date = mt940Date(match[1]);
     const amount = mt940Amount(match[5]);
