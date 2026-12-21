@@ -28,7 +28,7 @@ async function readStoredSheet(id: string): Promise<StoredSheet> {
     : [];
   const account = accounts.find(item => item.id === statement.walletId);
   return {
-    file: new File([stored.data], sheetName(statement.fileName, statement.fileType)),
+    file: new File([stored.data as Blob], sheetName(statement.fileName, statement.fileType)),
     from: {
       id: account?.id,
       currency: (account?.currency ?? statement.currency).toUpperCase(),
