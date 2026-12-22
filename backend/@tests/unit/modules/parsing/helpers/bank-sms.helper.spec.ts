@@ -287,6 +287,22 @@ describe('parseBankSms', () => {
       expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
     });
 
+    it.each([
+      `${PERSON} перевёл вам 5 000 ₸`,
+      `${PERSON} перевела вам 5000р`,
+      `Вам перевёл 5000р ${PERSON}`,
+      'Вам переведено 5000р',
+    ])('reads money a person sent you, in the singular and with "ё", as money in: %s (#1670)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, direction: 'credit' });
+    });
+
+    it.each([`${PERSON} не перевёл вам 5000р`, `Вы перевели 5000р ${PERSON}`])(
+      'reads no money in when nothing was sent to you: %s',
+      text => {
+        expect(read(text).direction).not.toBe('credit');
+      },
+    );
+
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });
