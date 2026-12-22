@@ -21,7 +21,12 @@ vi.mock('@/app/i18n', async () => {
     useIntlayer: (key: string) =>
       autoDictionary(
         key === 'goalsPage'
-          ? { title: value('Savings goals'), remaining: value('to go'), reached: value('Reached') }
+          ? {
+              title: value('Savings goals'),
+              remaining: value('to go'),
+              reached: value('Reached'),
+              completedOn: value('Completed {date}'),
+            }
           : {
               goalsViewAll: value('View all goals'),
               goalsSavedInMonth: value('saved this month'),
@@ -74,6 +79,29 @@ describe('GoalsProgressCard', () => {
     expect(screen.getByRole('link', { name: /view all goals/i }).getAttribute('href')).toBe(
       '/goals',
     );
+  });
+
+  it('says a goal marked done in the month is completed, in place of its bar', async () => {
+    const completedAt = '2026-09-18T10:00:00.000Z';
+    apiGet.mockResolvedValue({ data: [goal({ completedAt, currentAmount: 0, percent: 0 })] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    expect(screen.getByText(/^Completed September 18, 2026$/)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/to go/)).not.toBeInTheDocument();
+    expect(screen.getByText(/saved this month/).textContent).toMatch(/€450 saved this month/);
+  });
+
+  it('keeps the bar for a goal still open in the month', async () => {
+    apiGet.mockResolvedValue({ data: [goal()] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByText(/Completed/)).not.toBeInTheDocument();
   });
 
   it('prints a dash, not 0, for what a goal got when that cannot be told', async () => {

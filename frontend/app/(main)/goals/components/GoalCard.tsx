@@ -14,7 +14,7 @@ import {
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { localToday } from '@/app/lib/local-today';
 import { tokens } from '@/lib/theme-tokens';
-import { formatGoalDate } from '../[id]/components/goal-dates';
+import { formatGoalDate, formatGoalMoment } from '../[id]/components/goal-dates';
 import type { Goal } from '../hooks/useGoals';
 import { GoalAccountNote } from './GoalAccountNote';
 import { GoalCoverThumb } from './GoalCoverThumb';
@@ -30,6 +30,8 @@ interface GoalCardProps {
     deadline: string;
     /** "Deadline passed: {date}". */
     deadlinePassed: string;
+    /** "Completed {date}". Given where a goal marked done is shown in place of its progress. */
+    completedOn?: string;
   };
   /** An extra line under the progress bar, e.g. what the goal got this month. */
   note?: React.ReactNode;
@@ -52,8 +54,13 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
   // The day itself is not late, and a reached goal missed nothing. Unsaid where "reached" is
   // not known for today: another month's card, or progress with no rate.
   const otherMonth = useShowsOtherMonth();
+  // A goal marked done has no bar: after the purchase a followed account says nothing about it.
+  const doneOn =
+    goal.completedAt && labels.completedOn
+      ? labels.completedOn.replace('{date}', formatGoalMoment(goal.completedAt, locale))
+      : null;
   const late =
-    !(otherMonth || goal.isReached) &&
+    !(otherMonth || goal.isReached || doneOn) &&
     goal.percent !== null &&
     goal.targetDate !== null &&
     goal.targetDate < localToday();
@@ -107,15 +114,21 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             fontWeight: 500,
           }}
         >
-          <PrivateAmount>{saved === null ? '—' : money(saved)}</PrivateAmount>{' '}
-          <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
-            / <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
-          </Typography>
+          {doneOn ? (
+            <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
+          ) : (
+            <>
+              <PrivateAmount>{saved === null ? '—' : money(saved)}</PrivateAmount>{' '}
+              <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
+                / <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
+              </Typography>
+            </>
+          )}
         </Typography>
       </Box>
 
       {/* Unknown progress has no bar: an empty one would read as nothing saved. */}
-      {goal.percent === null ? (
+      {goal.percent === null || doneOn ? (
         <Box sx={{ height: 8, my: 1.5 }} />
       ) : (
         <LinearProgress
@@ -141,9 +154,11 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         <Box sx={{ minWidth: 0 }}>
           <Typography
             variant="body2"
-            sx={{ color: goal.isReached ? 'success.main' : 'text.secondary' }}
+            sx={{ color: goal.isReached || doneOn ? 'success.main' : 'text.secondary' }}
           >
-            {goal.isReached ? (
+            {doneOn ? (
+              doneOn
+            ) : goal.isReached ? (
               labels.reached
             ) : (
               <>

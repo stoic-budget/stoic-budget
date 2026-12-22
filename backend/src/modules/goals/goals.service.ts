@@ -6,7 +6,6 @@ import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { clockToday, clockZone } from '../../common/utils/workspace-clock.util';
-import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -21,7 +20,9 @@ import { normalizeCurrency, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 import { GoalTransactionLinkService } from './goal-transaction-link.service';
 import {
+  asInMonth,
   contributionSnapshot,
+  doneMarkInMonth,
   type GoalDetail,
   type GoalWithProgress,
   goalSnapshot,
@@ -94,12 +95,9 @@ export class GoalsService {
     const monthly = period
       ? await this.progressService.movedBetween(workspaceId, all, period.from, period.until)
       : null;
-    // A month's card shows the goals still open when it ended: one marked done by then is over.
-    // `until` is the day after the month (exclusive); the mark is read on the workspace's calendar.
-    const zone = end ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
-    const openThen = (goal: Goal) =>
-      !goal.completedAt || !end || dayInZone(goal.completedAt, zone) >= end;
-    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && openThen(goal)) : all;
+    const zone = period ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
+    const mark = (goal: Goal) => (period ? doneMarkInMonth(goal.completedAt, period, zone) : null);
+    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && mark(goal) !== 'before') : all;
 
     if (goals.length === 0) {
       return [];
@@ -113,7 +111,7 @@ export class GoalsService {
       // The whole-list shape stays exactly as it was; only a month-scoped
       // request grows the extra field.
       // Every listed goal is in the map: null there means it moved by an unknown amount.
-      return monthly ? { ...view, contributedInMonth: monthly.get(goal.id) } : view;
+      return monthly ? asInMonth(view, mark(goal), monthly.get(goal.id)) : view;
     });
   }
 

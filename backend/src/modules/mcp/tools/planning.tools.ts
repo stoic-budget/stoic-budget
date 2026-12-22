@@ -64,7 +64,7 @@ export function planningTools(deps: {
     defineTool({
       name: 'list_goals',
       description:
-        'Savings goals with target, saved so far, what remains and progress; `completedAt` is set on a goal someone marked done. With `month`, also what was put towards each goal in that month, leaving out goals marked done by its end.',
+        'Savings goals with target, saved so far, what remains and progress; `completedAt` is set on a goal someone marked done. With `month`, also what was put towards each goal in that month, leaving out goals marked done before it began; `completedAt` is kept only on a goal marked done within that month.',
       input: Schema.Struct({ month: Schema.optionalKey(described(Month, 'YYYY-MM')) }),
       permissions: [Permission.GOAL_VIEW],
       output: GoalListAnswer,
