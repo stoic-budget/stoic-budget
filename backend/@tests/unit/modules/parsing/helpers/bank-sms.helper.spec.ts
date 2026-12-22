@@ -261,6 +261,9 @@ describe('parseBankSms', () => {
       `Перевод 5000р на карту *${TAIL} от карты *5678`,
       `Перевод 5000р на счёт ${PERSON} от имени ACME STORE`,
       `Перевод 5000р от  20.12.2026 на карту *${TAIL}`,
+      `Перевод 5000р ${PERSON} Комиссия 1% от суммы`,
+      `Перевод 5000р на карту *${TAIL} Комиссия 0р от банка`,
+      `Перевод 5000р клиенту ACME Комиссия от операции 10р`,
     ])('still reads a transfer to someone, or "от" in another sentence or before a date, as money out: %s', text => {
       expect(read(text)).toMatchObject({ amount: 5000, currency: 'RUB', direction: 'debit' });
     });

@@ -71,8 +71,12 @@ export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
  * only when "от" does not follow; "5 000,00" is a figure.
  */
 const CLAUSE_END = '\\.\\s(?!(?<=(?<![\\p{L}])(?:р|руб|коп|тг)\\.\\s)от\\s)|,\\s|[!?;]';
-/** "от" that names no sender: a date, the person's own card or account, "от имени", "от сегодня". */
-const NOT_A_SENDER = '\\s|\\d|[*•]|карт|сч[её]т|имени|сегодня|вчера';
+/**
+ * "от" that names no sender: a date, the person's own card or account, "от имени", "от сегодня",
+ * or a thing a fee is a share of ("комиссия 1% от суммы", "от банка") rather than a person.
+ */
+const NOT_A_SENDER =
+  '\\s|\\d|[*•]|карт|сч[её]т|имени|сегодня|вчера|сумм|банк|перевод|операци|остатк|лимит';
 /** "от <name>" later in the same clause: "Перевод 5000р от Member One" is money sent to you. */
 const FROM_SENDER = `(?:(?!${CLAUSE_END}).){0,60}?(?<![\\p{L}])от\\s+(?!${NOT_A_SENDER})`;
 
