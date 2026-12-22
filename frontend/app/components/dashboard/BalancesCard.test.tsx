@@ -183,7 +183,9 @@ describe('BalancesCard', () => {
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
 
     await waitFor(() => expect(screen.getByText(nameOf(CASH))).toBeInTheDocument());
-    expect(screen.queryByText('20.0%')).not.toBeInTheDocument();
+    // No percent at all for cash, signed or not; the crypto row keeps its signed one.
+    expect(screen.queryByText(/20\.0%/)).not.toBeInTheDocument();
+    expect(screen.getByText('−10.0%')).toBeInTheDocument();
     // The cash row and the assets total over it.
     expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.getByText('$300')).toBeInTheDocument();
@@ -193,10 +195,29 @@ describe('BalancesCard', () => {
     answer([CASH, CRYPTO, LOANS]);
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
 
-    await waitFor(() => expect(screen.getByText('5.0%')).toBeInTheDocument());
-    expect(screen.getByText('20.0%').closest('[class*="trend--"]')?.className).toContain('--up');
-    expect(screen.getByText('10.0%').closest('[class*="trend--"]')?.className).toContain('--down');
-    expect(screen.getByText('5.0%').closest('[class*="trend--"]')?.className).toContain('--down');
+    await waitFor(() => expect(screen.getByText('+5.0%')).toBeInTheDocument());
+    expect(screen.getByText('+20.0%').closest('[class*="trend--"]')?.className).toContain('--up');
+    expect(screen.getByText('−10.0%').closest('[class*="trend--"]')?.className).toContain('--down');
+    expect(screen.getByText('+5.0%').closest('[class*="trend--"]')?.className).toContain('--down');
+  });
+
+  it('signs the percent the way the amount beside it is signed, with no minus on a zero', async () => {
+    // Crypto fell 10%; investments moved 0.04%, which rounds to nothing.
+    const investments: NetWorthGroup = {
+      key: 'investments',
+      side: 'asset',
+      amount: 2500,
+      changePercent: -0.04,
+      series: [2501, 2500],
+      lines: [{ id: 'fund', code: 'ASSET_FUND', name: 'Index Fund', amount: 2500 }],
+    };
+    answer([CRYPTO, investments]);
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    // U+2212, as the "−$250" a group starting at zero shows.
+    expect(await screen.findByText('−10.0%')).toBeInTheDocument();
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+    expect(screen.queryByText(/[-−+]0\.0%/)).not.toBeInTheDocument();
   });
 
   it('opens cash onto the accounts it is made of', async () => {

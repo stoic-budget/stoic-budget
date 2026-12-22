@@ -42,8 +42,13 @@ function tone(group: NetWorthGroup): 'up' | 'down' | 'flat' {
   return change > 0 === (group.side === 'asset') ? 'up' : 'down';
 }
 
+/** Signed like the amount shown in its place ("−€250"); what rounds to nothing has no sign. */
 function percentText(value: number | null): string {
-  return `${Math.abs(value ?? 0).toFixed(1)}%`;
+  const shown = Math.abs(value ?? 0).toFixed(1);
+  if (Number(shown) === 0) {
+    return `${shown}%`;
+  }
+  return `${(value ?? 0) > 0 ? '+' : '−'}${shown}%`;
 }
 
 /** One group of the balances card: total and trend, opening onto what it holds. */
