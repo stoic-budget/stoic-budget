@@ -83,7 +83,11 @@ export function TeachOverlay({ page, width, session }: TeachOverlayProps) {
         ) {
           return;
         }
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        try {
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        } catch {
+          // Capture only keeps a drag going outside the page; a pointer that is not active refuses it.
+        }
         setStart(pointAt(event));
         setEnd(pointAt(event));
       }}
