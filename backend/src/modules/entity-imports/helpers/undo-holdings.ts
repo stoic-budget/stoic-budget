@@ -7,6 +7,7 @@ import { Payable } from '../../../entities/payable.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
+import { restoreReplacedStatement } from './import-replace';
 
 export interface UndoneHoldings {
   removed: number;
@@ -78,10 +79,15 @@ export async function restoreUpdatedRefs(
   manager: EntityManager,
   workspaceId: string,
   refs: ImportUpdatedRef[],
+  userId: string,
 ): Promise<void> {
   for (const ref of refs) {
     if (ref.kind === 'investment_holding') {
       await restoreHolding(manager, workspaceId, ref);
+      continue;
+    }
+    if (ref.kind === 'statement') {
+      await restoreReplacedStatement(manager, workspaceId, userId, ref.id, ref.before);
       continue;
     }
     const entity = {
