@@ -97,15 +97,16 @@ export class GoalTransactionLinkService {
 
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
-    // A goal following an account takes no new movements; one already linked
-    // may still be recomputed after its transaction was edited.
+    // A goal following an account takes no new movements, but the purchase of
+    // one marked done; one already linked may still be recomputed.
     const current = await this.contributionRepository.findOne({
       where: { workspaceId, transactionId },
     });
-    if (current?.goalId !== goal.id) {
+    const sign = transaction.transactionType === TransactionType.INCOME ? 1 : -1;
+    const isPurchase = Boolean(goal.completedAt) && sign < 0;
+    if (current?.goalId !== goal.id && !isPurchase) {
       await this.progressService.assertCountsContributions(workspaceId, goal);
     }
-    const sign = transaction.transactionType === TransactionType.INCOME ? 1 : -1;
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
 
     const itemId = await this.contributionRepository.manager.transaction(async manager => {
@@ -131,6 +132,28 @@ export class GoalTransactionLinkService {
     });
     await this.audit(workspaceId, userId, transactionId, goal, amount);
     return toLink(goal, amount, itemId);
+  }
+
+  /**
+   * Links the row of a just-made manual expense as the goal's purchase. False,
+   * never a throw, when it cannot be (no rate, the goal gone): the expense stands.
+   */
+  async linkNewExpense(
+    workspaceId: string,
+    userId: string,
+    statementId: string,
+    goalId: string,
+  ): Promise<boolean> {
+    try {
+      const row = await this.transactionRepository.findOneOrFail({
+        where: { workspaceId, statementId, transactionType: TransactionType.EXPENSE },
+      });
+      await this.set(workspaceId, userId, row.id, goalId);
+      return true;
+    } catch (error) {
+      this.logger.warn(`Expense of statement ${statementId} not linked to goal: ${String(error)}`);
+      return false;
+    }
   }
 
   /**

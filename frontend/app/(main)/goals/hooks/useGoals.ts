@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import type { GoalAccount, GoalCover } from '@/app/lib/contracts';
+import type { GoalAccount, GoalCover, GoalPurchase } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -37,6 +37,8 @@ export interface Goal {
   account: GoalAccount | null;
   /** When someone marked it done; null while it is open. */
   completedAt: string | null;
+  /** The linked expenses of a goal marked done. */
+  purchase?: GoalPurchase | null;
 }
 
 export interface GoalFormData {

@@ -6,11 +6,13 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   UploadedFile,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { assertPermissions } from '../../common/authz/request-permissions';
 import { WorkspaceId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
@@ -20,6 +22,7 @@ import { withoutNulls } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { IdempotencyService } from '../../common/services/idempotency.service';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
 import { unlinkAll, validateFile, validateFiles } from '../../common/utils/file-validator.util';
@@ -43,6 +46,7 @@ import type { User } from '../../entities/user.entity';
 import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { rejectBrokerReports } from '../entity-imports/broker/broker-statement';
+import { GoalTransactionLinkService } from '../goals/goal-transaction-link.service';
 import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { RecentManualEntriesService } from './recent-manual-entries.service';
 import { ScanUploadService } from './services/scan-upload.service';
@@ -57,6 +61,7 @@ export class StatementUploadsController {
     private readonly scanUploadService: ScanUploadService,
     private readonly idempotencyService: IdempotencyService,
     private readonly recentManualEntries: RecentManualEntriesService,
+    private readonly goalLinks: GoalTransactionLinkService,
   ) {}
 
   private toObjectRecord(value: unknown): Record<string, unknown> {
@@ -122,7 +127,13 @@ export class StatementUploadsController {
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @Headers('idempotency-key') idempotencyKey?: string,
+    @Req() req?: AuthenticatedRequest,
   ) {
+    // Linking writes a goal and a row, which uploading alone does not allow.
+    const goalId = payload.direction === 'in' ? null : payload.goalId;
+    if (goalId) {
+      assertPermissions([Permission.GOAL_EDIT, Permission.TRANSACTION_EDIT], { ...req, user });
+    }
     const { data, cached } = await this.idempotencyService.once(
       idempotencyKey,
       user.id,
@@ -135,7 +146,17 @@ export class StatementUploadsController {
           payload,
         }),
     );
-    return cached ? { ...this.toObjectRecord(data), cached: true } : data;
+    const answer = cached ? { ...this.toObjectRecord(data), cached: true } : data;
+    if (!goalId) {
+      return answer;
+    }
+    const goalLinked = await this.goalLinks.linkNewExpense(
+      workspaceId,
+      user.id,
+      String(this.toObjectRecord(data).id),
+      goalId,
+    );
+    return { ...this.toObjectRecord(answer), goalLinked };
   }
 
   @Post('upload-receipt')

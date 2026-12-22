@@ -24,7 +24,7 @@ const goals = [
   { ...base, id: 'bought', name: 'ACME Camera', completedAt: '2026-11-02T10:00:00.000Z' },
 ];
 
-const setCompleted = vi.fn(async () => true);
+const setCompleted = vi.fn(async (_id: string, _completed: boolean) => true);
 
 vi.mock('./hooks/useGoals', () => ({
   EMPTY_GOAL_FORM: { name: '', targetAmount: 0, targetDate: '', walletId: null },
@@ -40,6 +40,11 @@ vi.mock('./hooks/useGoals', () => ({
     setCompleted,
     addContribution: vi.fn(),
   }),
+}));
+vi.mock('./components/FinishingPurchaseDialog', () => ({
+  FinishingPurchaseDialog: ({ goal }: { goal: { name: string } }) => (
+    <div role="dialog">{goal.name}</div>
+  ),
 }));
 vi.mock('@/app/components/ui/page-title', () => ({ PageTitle: () => null }));
 vi.mock('@/app/components/versions/ReadOnlyHint', () => ({ ReadOnlyHint: () => null }));
@@ -78,5 +83,20 @@ describe('GoalsPage with goals marked done', () => {
 
     fireEvent.click(within(section).getByRole('button', { name: 'Reopen' }));
     expect(setCompleted).toHaveBeenCalledWith('bought', false);
+  });
+
+  it('asks about the purchase once a goal is done, unless one is linked already', async () => {
+    const saving = goals[0] as (typeof goals)[number] & { purchase?: unknown };
+    setCompleted.mockImplementation(async () => {
+      saving.completedAt = '2026-12-01T10:00:00.000Z';
+      return true;
+    });
+    render(<GoalsPage />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mark done' })[0]);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('ACME Bike');
+
+    saving.completedAt = null;
+    setCompleted.mockReset();
   });
 });

@@ -11,7 +11,7 @@ import { recentEntryDraft, recentEntryLabel } from './recent-entry-draft';
 type Props = {
   open: boolean;
   categories: readonly StatementCategoryNode[];
-  onPick: (draft: ManualExpenseDraft) => void;
+  onPick: (fill: (current: ManualExpenseDraft) => ManualExpenseDraft) => void;
 };
 
 function collectIds(nodes: readonly StatementCategoryNode[], into: Set<string>): Set<string> {
@@ -37,7 +37,13 @@ export function RecentEntryChips({ open, categories, onPick }: Props) {
         {entries.map(entry => (
           <FilterChipButton
             key={`${entry.merchant}|${entry.amount}|${entry.currency}|${entry.categoryId}|${entry.walletId}`}
-            onClick={() => onPick(recentEntryDraft(entry, categoryIds, accounts))}
+            // The goal a form was opened for stays: only what was bought is refilled.
+            onClick={() =>
+              onPick(current => ({
+                ...recentEntryDraft(entry, categoryIds, accounts),
+                goalId: current.goalId,
+              }))
+            }
           >
             {recentEntryLabel(entry, accounts)}
           </FilterChipButton>
