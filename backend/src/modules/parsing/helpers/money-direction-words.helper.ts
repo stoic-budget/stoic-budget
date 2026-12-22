@@ -58,7 +58,17 @@ export const CREDITED_WORDS = stems(
     'получен',
     'возврат',
   ],
-  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
+  [
+    'זוכה',
+    'זיכוי',
+    'הופקד',
+    'התקבל',
+    // A cancelled charge is money back, like "reversed": "ביטול עסקה", "עסקה … בוטלה".
+    '(?<![\\p{L}])[ו]?ביטול(?![\\p{L}])',
+    '(?<![\\p{L}])בוטל(?:ה|ו)?(?![\\p{L}])',
+    // "החזר כספי" is a refund; a bare "החזר" is also a loan's repayment.
+    '(?<![\\p{L}])[ו]?החזר\\s+כספי(?![\\p{L}])',
+  ],
   START + NOT_YET,
 );
 

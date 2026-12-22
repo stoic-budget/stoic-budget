@@ -122,14 +122,34 @@ describe('parseBankSms', () => {
     });
 
     it.each([
+      `ביטול עסקה בכרטיס ${TAIL} בסך 120.00 ש"ח ב-${SHOP}`,
+      `עסקה בכרטיס ${TAIL} בסך 120.00 ש"ח ב-${SHOP} בוטלה`,
+      `ביטול רכישה בסך 120.00 ש"ח בכרטיס ${TAIL} ב-${SHOP}`,
+    ])('reads a cancelled card charge as money back, the payee without the cancellation: %s (#1650)', text => {
+      expect(read(text)).toMatchObject({ amount: 120, currency: 'ILS', direction: 'credit', merchant: SHOP });
+    });
+
+    it('reads a refund as money back (#1650)', () => {
+      expect(read(`החזר כספי בסך 120.00 ש"ח לכרטיס ${TAIL}`)).toMatchObject({
+        amount: 120,
+        currency: 'ILS',
+        direction: 'credit',
+      });
+    });
+
+    it('still reads a charge named before an unrelated word as money out', () => {
+      expect(read(`רכישה בסך 150.00 ש"ח בכרטיס ${TAIL} ב-${SHOP}`)).toMatchObject({ direction: 'debit' });
+      expect(read(`החזר הלוואה בסך 500 ₪ חויב בחשבונך`)).toMatchObject({ direction: 'debit' });
+    });
+
+    it.each([
       [`שים לב, חשבונך נמצא במשיכת יתר של 1,200 ₪`, null],
       [`ממשיכים! הפקדה בסך 300 ₪ לחשבונך`, 'credit'],
       [`עסקה בסך 150 ₪ ב-${SHOP} בכרטיס ${TAIL}. קאשבק של 15 ₪ הועבר אליך`, 'debit'],
       [`העברה בסך 200 ₪ ל-${PERSON}. הכסף הועבר אליו`, null],
       [`הכסף לא הועבר אליך, 200 ₪`, null],
-      [`ביטול רכישה בסך 150.00 ש"ח בכרטיס ${TAIL}`, null],
       [`הטבה לרכישת כרטיסים ב-49 ₪ בלבד`, null],
-    ])('reads no new direction from an overdraft, "continue", cashback, someone else, a refusal, a cancellation or an offer: %s', (text, direction) => {
+    ])('reads no new direction from an overdraft, "continue", cashback, someone else, a refusal or an offer: %s', (text, direction) => {
       const reading = parseBankSms(text, RECEIVED);
       expect('direction' in reading ? reading.direction : null).toBe(direction);
     });
