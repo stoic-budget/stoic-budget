@@ -21,6 +21,57 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('такси 1500тг')).toEqual({ amount: 1500, currency: 'KZT', merchant: 'такси' });
   });
 
+  it.each([
+    ['кофе 250р', 250],
+    ['кофе 250 р', 250],
+    ['кофе 300 р.', 300],
+    ['кофе 1 250 р', 1250],
+  ])('keeps the rouble\'s "р" out of the merchant and the currency to the workspace: %s (#1642)', (line, amount) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency: null, merchant: 'кофе' });
+  });
+
+  it.each(['квитки на 2026 р. 500', 'обед 2 р 250', '2 кофе 250р'])(
+    'still refuses a line whose "р" leaves two bare numbers: %s',
+    line => {
+      expect(parseExpenseText(line)).toBe('expense_text_ambiguous');
+    },
+  );
+
+  it('keeps a Ukrainian year beside a priced amount in the merchant', () => {
+    expect(parseExpenseText('квитки на 2026 р. 500 грн')).toEqual({
+      amount: 500,
+      currency: 'UAH',
+      merchant: 'квитки на 2026 р.',
+    });
+  });
+
+  it('reads no "р" before the amount or inside a word', () => {
+    expect(parseExpenseText('р 250')).toEqual({ amount: 250, currency: null, merchant: 'р' });
+    expect(parseExpenseText('кофе 250 р-н')).toEqual({ amount: 250, currency: null, merchant: 'кофе р-н' });
+  });
+
+  it.each([
+    ['кофе 12 ₪', 12, 'ILS'],
+    ['кофе ₪12', 12, 'ILS'],
+    ['кофе 12 ש"ח', 12, 'ILS'],
+    ['кофе 20 zł', 20, 'PLN'],
+    ['кофе 300 руб.', 300, 'RUB'],
+  ])('reads every currency spelling the app knows, the sign kept out of the merchant: %s (#1636)', (line, amount, currency) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency, merchant: 'кофе' });
+  });
+
+  it('takes a word that is only a property name of the alias list as the merchant', () => {
+    expect(parseExpenseText('lunch 12 constructor')).toEqual({
+      amount: 12,
+      currency: null,
+      merchant: 'lunch constructor',
+    });
+  });
+
+  it('still takes a word ending in a full stop that is not a currency as the merchant', () => {
+    expect(parseExpenseText('кофе 300 ул.')).toEqual({ amount: 300, currency: null, merchant: 'кофе ул.' });
+  });
+
   it('reads the old rouble code RUR as roubles (#1600)', () => {
     expect(parseExpenseText('кофе 350 RUR')).toEqual({ amount: 350, currency: 'RUB', merchant: 'кофе' });
   });

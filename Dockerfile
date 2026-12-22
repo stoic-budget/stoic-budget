@@ -2,12 +2,12 @@
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
 # OCR language data, checked against pinned SHA-256, so OCR never downloads it at runtime (~50 MB).
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS ocr-data
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS ocr-data
 COPY backend/scripts/fetch-ocr-data.mjs /tmp/fetch-ocr-data.mjs
 RUN node /tmp/fetch-ocr-data.mjs /opt/tessdata
 
 # Build stage
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS builder
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 
 WORKDIR /app
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 WORKDIR /app
 
 # Runtime image
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runner
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production

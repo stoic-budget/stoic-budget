@@ -127,6 +127,12 @@ export function moneyIn(masked: string): Money[] {
   }).filter((money): money is Money => money !== null);
 }
 
+/**
+ * A full stop that ends a sentence: the next one starts with a capital, not a
+ * figure ("Бал. 900.00") or a small letter ("Avl. Bal. is INR 5,000.00").
+ */
+const SENTENCE_END = /[.!?]\s+(?=\p{Lu})/u;
+
 /** Words close before a figure that make it a balance, a limit or a fee. */
 const LOOK_BACK = 30;
 
@@ -139,7 +145,9 @@ export function paymentOf(masked: string, money: Money[]): Money | null {
   return (
     money.find((candidate, index) => {
       const from = Math.max(money[index - 1]?.end ?? 0, candidate.start - LOOK_BACK * 4);
-      const before = masked.slice(from, candidate.start).replace(/\s+/g, ' ').slice(-LOOK_BACK);
+      // Only this sentence: "Кредитний ліміт до 2027 р. Списано 150,00 UAH" pays 150.
+      const sentence = masked.slice(from, candidate.start).split(SENTENCE_END).pop() ?? '';
+      const before = sentence.replace(/\s+/g, ' ').slice(-LOOK_BACK);
       return candidate.amount > 0 && firstIndexOf(NOT_PAYMENT_WORDS, before) < 0;
     }) ?? null
   );
