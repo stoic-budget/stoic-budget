@@ -292,6 +292,8 @@ describe('parseBankSms', () => {
       `${PERSON} перевела вам 5000р`,
       `Вам перевёл 5000р ${PERSON}`,
       'Вам переведено 5000р',
+      `${PERSON} перевел(а) Вам 5 000 ₽. Сообщение: за обед`,
+      `Вам перевёл(а) 5000р ${PERSON}`,
     ])('reads money a person sent you, in the singular and with "ё", as money in: %s (#1670)', text => {
       expect(read(text)).toMatchObject({ amount: 5000, direction: 'credit' });
     });
