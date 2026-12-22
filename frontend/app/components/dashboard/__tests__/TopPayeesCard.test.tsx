@@ -146,6 +146,34 @@ describe('TopPayeesCard', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it("gives each share of the month's whole spending, the money that names nobody included", () => {
+    const withoutPayee = { count: 2, amount: TOTAL - RENT.amount, lastSeen: `${MONTH}-04` };
+    overviewMock.mockReturnValue({
+      ...overview([RENT]),
+      data: { ...overview([RENT]).data, withoutPayee },
+    });
+
+    render(<TopPayeesCard month={MONTH} formatAmount={v => `$${v}`} />);
+
+    // 1100 of 2000, not of the 1100 the named payees add up to.
+    expect(screen.getByRole('link')).toHaveTextContent('55%');
+  });
+
+  it('gives no share while the month has no total, and keeps every amount', () => {
+    const unrated = overview([RENT, GROCER], ['ZZX']);
+    overviewMock.mockReturnValue({ ...unrated, data: { ...unrated.data, totalAmount: null } });
+
+    render(<TopPayeesCard month={MONTH} formatAmount={v => `$${v}`} />);
+
+    const [rent, grocer] = screen.getAllByRole('link');
+    // A share of a total that is not known would be a guess, as on Reports.
+    expect(rent).toHaveTextContent('—');
+    expect(rent).not.toHaveTextContent('%');
+    expect(rent).toHaveTextContent(`$${RENT.amount}`);
+    expect(grocer).toHaveTextContent(`$${GROCER.amount}`);
+    expect(screen.getByText(/No exchange rate for ZZX/)).toBeInTheDocument();
+  });
+
   it('names the currencies it had no rate for', () => {
     overviewMock.mockReturnValue(overview([RENT], ['ZZX']));
 
