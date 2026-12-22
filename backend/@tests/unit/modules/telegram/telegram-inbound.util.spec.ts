@@ -26,20 +26,28 @@ describe('parseExpenseText', () => {
     ['кофе 250 р', 250],
     ['кофе 300 р.', 300],
     ['кофе 1 250 р', 1250],
-  ])('reads roubles written "р": %s (#1642)', (line, amount) => {
-    expect(parseExpenseText(line)).toEqual({ amount, currency: 'RUB', merchant: 'кофе' });
+  ])('keeps the rouble\'s "р" out of the merchant and the currency to the workspace: %s (#1642)', (line, amount) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency: null, merchant: 'кофе' });
   });
 
-  it('reads no roubles from "р" in Ukrainian, where "2026 р." is a year', () => {
-    expect(parseExpenseText('квитки на 2026 р. 500 грн')).toMatchObject({
+  it.each(['квитки на 2026 р. 500', 'обед 2 р 250', '2 кофе 250р'])(
+    'still refuses a line whose "р" leaves two bare numbers: %s',
+    line => {
+      expect(parseExpenseText(line)).toBe('expense_text_ambiguous');
+    },
+  );
+
+  it('keeps a Ukrainian year beside a priced amount in the merchant', () => {
+    expect(parseExpenseText('квитки на 2026 р. 500 грн')).toEqual({
       amount: 500,
       currency: 'UAH',
+      merchant: 'квитки на 2026 р.',
     });
   });
 
-  it('reads no roubles from "р" before the amount or inside a word', () => {
+  it('reads no "р" before the amount or inside a word', () => {
     expect(parseExpenseText('р 250')).toEqual({ amount: 250, currency: null, merchant: 'р' });
-    expect(parseExpenseText('кофе 250 р-н')).toMatchObject({ currency: null });
+    expect(parseExpenseText('кофе 250 р-н')).toEqual({ amount: 250, currency: null, merchant: 'кофе р-н' });
   });
 
   it('leaves the merchant empty when only an amount was sent', () => {
