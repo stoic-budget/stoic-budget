@@ -89,7 +89,7 @@
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "csv-parser": "^3.2.1",
-    "docx": "^9.16.2",
+    "docx": "^9.18.0",
     "dotenv": "^18.0.9",
     "effect": "4.2.1",
     "exifr": "^7.1.3",
