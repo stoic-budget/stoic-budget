@@ -280,6 +280,27 @@ describe('Skip drawn over a whole table', () => {
       ]),
     ];
     expect(readLayoutTable(dated, reading).transactions.map(t => t.amount)).toContain(7.25);
+    // A row's text wrapping onto a line that is just the title, under the description.
+    const same = [
+      ...table,
+      later(150, [
+        ['Loan', 120],
+        ['movements', 145],
+      ]),
+      later(170, [
+        ['06-02-2025', 40],
+        ['ACME', 120],
+        ['40.00', 325],
+      ]),
+      later(190, [
+        ['07-02-2025', 40],
+        ['Member', 120],
+        ['900.00', 320],
+      ]),
+    ];
+    expect(readLayoutTable(same, reading).transactions.map(t => t.amount)).toEqual([
+      12.5, 100, 40, 900,
+    ]);
   });
 
   it('reads the marked table on the next page, though no header is printed there', () => {

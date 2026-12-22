@@ -81,9 +81,13 @@ function columnFor(rows: PdfTextRow[], region: TeachRegion & { tag: ColumnTag })
   const isMoney = MONEY_TAGS.includes(region.tag);
   const x1 = isMoney && Number.isFinite(edge) ? edge : region.x1;
   const figures = words.filter(word => hasDigit(word.text));
-  // "-120", "11670", "20 000": a mark between digits may be a decimal one ("12.500" of three decimals).
+  // "-120", "11670", "20 000". A mark between digits may be a decimal one ("12.500" of three
+  // decimals): it groups thousands ("1,200") only beside sums printed bare ("980") and no "0.500".
+  const isBare = (text: string) => parseWholeAmount(text) !== null && !/\d[.,]\d/.test(text);
+  const groups =
+    figures.some(word => isBare(word.text)) && !figures.some(word => /^\D*0[.,]/.test(word.text));
   const cents = figures.filter(
-    word => parseWholeAmount(word.text) === null || /\d[.,]\d/.test(word.text),
+    word => !(isBare(word.text) || (groups && parseWholeAmount(word.text) !== null)),
   );
   const whole = isMoney && figures.length > cents.length * 2;
   return { role: region.tag as ColumnRole, x0: region.x0, x1, ...(whole && { whole }) };

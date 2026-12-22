@@ -9,7 +9,7 @@ export interface SkippedLines {
   /** Words of lines that are no part of the table, folded, without figures. */
   skip: string[];
   /** Titles of tables the user skipped whole: nothing under one is read. */
-  skipTables: { title: string; headed: boolean; dated?: boolean }[];
+  skipTables: { title: string; headed: boolean; dated?: boolean; x0?: number }[];
 }
 
 /** A skip phrase shorter than this ("cr", "-") would skip rows it was never meant for. */
@@ -27,10 +27,17 @@ export const plainWords = (items: PdfTextItem[]) =>
 const printsMoney = (items: PdfTextItem[]) =>
   items.some(item => parseStatementAmount(item.text) !== null);
 
+/** A title printed this far from where it was taught is another line ("Fees" wrapped under a description). */
+const TITLE_SHIFT = 30;
+
 /** The line's words after its date: "09 Mar Fee summary" is titled the same next month. */
 export function titleOf(items: PdfTextItem[]): string {
+  return plainWords(titleWords(items));
+}
+
+function titleWords(items: PdfTextItem[]): PdfTextItem[] {
   const sorted = [...items].sort((a, b) => a.x - b.x);
-  return plainWords(sorted.slice(leadingDate(sorted)?.used ?? 0));
+  return sorted.slice(leadingDate(sorted)?.used ?? 0);
 }
 
 /**
@@ -56,7 +63,8 @@ function skippedBy(
     const headed = rest.some(line => isHeader(line.row));
     const sorted = [...first.words].sort((a, b) => a.x - b.x);
     const dated = leadingDate(sorted) !== null;
-    return { skip: [], skipTables: [{ title, headed, ...(dated && { dated }) }] };
+    const x0 = titleWords(first.words)[0]?.x;
+    return { skip: [], skipTables: [{ title, headed, ...(dated && { dated }), x0 }] };
   }
   return {
     skip: lines
@@ -87,18 +95,21 @@ const CONTINUED = /^\(?(?:cont|suite|fortsetz|forts\b|segue|continua)/;
 
 /**
  * The skipped table a line opens, if any: its title, alone or carried on
- * ("… (continued)"). A row's wrapped text that starts with the same words is
- * none, and a dated line only for a title printed with its date.
+ * ("… (continued)"), where it was taught. A row's wrapped text that starts
+ * with the same words, or prints them under another column, is none; a dated
+ * line is one only for a title printed with its date.
  */
 export function skippedTableAt(row: PdfTextRow, tables: SkippedLines['skipTables']) {
   if (printsMoney(row.items)) {
     return undefined;
   }
   const title = titleOf(row.items);
+  const x0 = titleWords(row.items)[0]?.x ?? 0;
   const isDated = leadingDate([...row.items].sort((a, b) => a.x - b.x)) !== null;
   return tables.find(
     table =>
       isDated === Boolean(table.dated) &&
+      (table.x0 === undefined || Math.abs(x0 - table.x0) <= TITLE_SHIFT) &&
       (title === table.title ||
         (title.startsWith(`${table.title} `) &&
           CONTINUED.test(title.slice(table.title.length + 1)))),

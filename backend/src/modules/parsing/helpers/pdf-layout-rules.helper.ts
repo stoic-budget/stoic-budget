@@ -82,7 +82,8 @@ const EXPLAINED_SHARE = 0.5;
 /**
  * The readings, each one whose single amount column prints no sign signed by
  * the running balance beside it: the balance falls by money out. A card's
- * balance is what is owed and rises by it. Where most rows' balance moved by
+ * balance is what is owed and rises by it, unless the card prints it below
+ * zero. Where most rows' balance moved by
  * neither side, the unsigned reading is kept beside, for the checks to choose
  * (pickByChecks).
  */
@@ -101,9 +102,12 @@ export function withSidesTried(
     const order = detectNumericDateOrder(rows.map(row => row.dateText)) ?? 'dmy';
     const opening = findStatementBalances(text, order).start ?? undefined;
     const ordered = oldestFirst(rows, order);
-    // What a card owes falls by money in: the sides as an account's balance would move, swapped.
+    // What a card owes, printed above zero, falls by money in: the sides an account's balance
+    // would give, swapped. Printed below zero, it moves as an account's does.
     const sided = withSidesFromBalances(ordered, opening);
-    const fromBalance = isCard ? sided.map(swapSides) : sided;
+    const balances = rows.flatMap(row => (row.balance === undefined ? [] : [row.balance]));
+    const owesAboveZero = balances.filter(balance => balance > 0).length * 2 > balances.length;
+    const fromBalance = isCard && owesAboveZero ? sided.map(swapSides) : sided;
     const signed = ordered === rows ? fromBalance : [...fromBalance].reverse();
     const explained = signed.filter(row => row.amount === undefined).length;
     if (explained <= rows.length * EXPLAINED_SHARE) {

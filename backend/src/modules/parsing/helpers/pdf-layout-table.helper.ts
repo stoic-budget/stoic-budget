@@ -315,9 +315,12 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     return;
   }
   // In a section an undated line with money is its total (below), never a row.
+  // Under a balance line the day's rows print their running balance; a note ("Pending 30.00") none.
   const above = state.current
     ? { parts: state.current.date, text: state.current.dateText }
-    : state.balanceDate;
+    : laidOut.amounts.some(cell => cell.role === 'balance')
+      ? state.balanceDate
+      : undefined;
   state.balanceDate = undefined;
   const sameDay =
     date || state.section || state.rule === 'strict'

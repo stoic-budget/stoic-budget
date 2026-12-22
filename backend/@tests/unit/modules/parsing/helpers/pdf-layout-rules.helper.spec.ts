@@ -94,6 +94,18 @@ describe('pdf-layout-rules.helper', () => {
     ]);
   });
 
+  it('takes no note under a dated opening balance for a row: the day\'s rows print their balance', () => {
+    const noted = [
+      header,
+      row(120, [['02/09/2026', 40], ['Opening', 110], ['balance', 150], ['1,000.00', 480]]),
+      row(132, [['Pending', 110], ['authorisation', 150], ['30.00', 315]]),
+      row(150, [['03/09/2026', 40], ['ACME', 110], ['Store', 135], ['12.50', 315], ['987.50', 490]]),
+    ];
+    expect(readLayoutTransactions(noted).map(t => [t.dateText, t.description])).toEqual([
+      ['03/09/2026', 'ACME Store'],
+    ]);
+  });
+
   it('dates the rows under a dated opening balance by its date', () => {
     const opened = [
       header,
@@ -226,6 +238,22 @@ describe('pdf-layout-rules.helper', () => {
       [50, undefined],
       [undefined, 20],
       [17.5, undefined],
+    ]);
+  });
+
+  it('signs a card that prints what is owed below zero as an account: it falls with a purchase', () => {
+    const owed = [
+      row(100, [['Date', 40], ['Description', 110], ['Amount', 395], ['Balance', 485]]),
+      row(120, [['02/09/2026', 40], ['ACME', 110], ['40.00', 400], ['-1,040.00', 480]]),
+      row(140, [['14/09/2026', 40], ['Payment', 110], ['thank', 150], ['you', 180], ['200.00', 395], ['-840.00', 485]]),
+      row(160, [['15/09/2026', 40], ['Cafe', 110], ['15.00', 400], ['-855.00', 485]]),
+    ];
+    const text = 'Credit card statement\nMinimum payment due 25.00\nCredit limit 5,000.00\nPrevious balance -1,000.00\nNew balance -855.00';
+    const best = pickByChecks(withSidesTried([readLayoutTransactions(owed)], text), text);
+    expect(best.map(t => [t.debit, t.credit])).toEqual([
+      [40, undefined],
+      [undefined, 200],
+      [15, undefined],
     ]);
   });
 

@@ -395,6 +395,26 @@ describe('marked columns against the headings over them', () => {
     );
   });
 
+  it('reads whole sums printed with a thousands mark, beside smaller ones without it', () => {
+    const lines = [
+      row(100, [
+        ['When', 40],
+        ['What', 120],
+        ['Moved', 325],
+      ]),
+      ...['1,200', '3,480', '980'].map((figure, at) =>
+        row(120 + at * 20, [
+          [`0${at + 1}-02-2025`, 40],
+          ['ACME', 120],
+          [figure, 322],
+        ]),
+      ),
+    ];
+    const marked = [area('date', 38, 100), area('description', 115, 280), area('amount', 312, 360)];
+    const marks = marked.map(region => ({ ...region, y1: 170 }));
+    expect(read(lines, marks).map(t => Math.abs(t.amount ?? 0))).toEqual([1200, 3480, 980]);
+  });
+
   it('takes no figure of an unmarked column for the marked one beside it', () => {
     // A fee stands 25pt right of the amount: near enough to pass for it.
     const fees = [
