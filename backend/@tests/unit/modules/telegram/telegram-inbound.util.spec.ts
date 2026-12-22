@@ -21,6 +21,28 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('такси 1500тг')).toEqual({ amount: 1500, currency: 'KZT', merchant: 'такси' });
   });
 
+  it.each([
+    ['кофе 12 ₪', 12, 'ILS'],
+    ['кофе ₪12', 12, 'ILS'],
+    ['кофе 12 ש"ח', 12, 'ILS'],
+    ['кофе 20 zł', 20, 'PLN'],
+    ['кофе 300 руб.', 300, 'RUB'],
+  ])('reads every currency spelling the app knows, the sign kept out of the merchant: %s (#1636)', (line, amount, currency) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency, merchant: 'кофе' });
+  });
+
+  it('takes a word that is only a property name of the alias list as the merchant', () => {
+    expect(parseExpenseText('lunch 12 constructor')).toEqual({
+      amount: 12,
+      currency: null,
+      merchant: 'lunch constructor',
+    });
+  });
+
+  it('still takes a word ending in a full stop that is not a currency as the merchant', () => {
+    expect(parseExpenseText('кофе 300 ул.')).toEqual({ amount: 300, currency: null, merchant: 'кофе ул.' });
+  });
+
   it('reads the old rouble code RUR as roubles (#1600)', () => {
     expect(parseExpenseText('кофе 350 RUR')).toEqual({ amount: 350, currency: 'RUB', merchant: 'кофе' });
   });
