@@ -44,12 +44,17 @@ export const DEBITED_WORDS = stems(
   START + NOT_YET,
 );
 
+/** A currency sign, or a code or word that ends where the letters do: "₸", "тг", "RUB". */
+const CURRENCY_SIGN = '[₸₽$€£₪₴]';
+const CURRENCY_WORD = '(?:руб|тг|тенге|грн|р|rub|rur|kzt|usd|eur|uah|byn|gbp|ils)(?!\\p{L})';
+const FIGURE = '\\d[\\d\\s.,]*';
+
 /**
- * Right before money: a figure follows, after at most a "перевод" and a currency
- * sign ("₸5 000"), and it is not bonus points or cashback ("1 000 ₸ бонусов").
+ * Right before money: a figure with its currency follows, after at most a "перевод", and it is not
+ * bonus points or cashback ("1 000 ₸ бонусов"). A bare figure is not money: "3 новых сообщения".
  */
 const BEFORE_MONEY =
-  '(?=\\s+(?:перевод\\p{L}*\\s+)?(?:[^\\s\\d\\p{L}]{1,3}\\s?)?\\d)' +
+  `(?=\\s+(?:перевод\\p{L}*\\s+)?(?:${CURRENCY_SIGN}\\s?${FIGURE}|${FIGURE}\\s?(?:${CURRENCY_SIGN}|${CURRENCY_WORD})))` +
   '(?!\\s+[^\\p{L}]*(?:\\p{L}{1,4}\\.?[^\\p{L}]*)?(?:бонус|балл|кешб|кэшб|cashback))';
 
 export const CREDITED_WORDS = stems(
