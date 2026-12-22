@@ -306,6 +306,7 @@ describe('parseBankSms', () => {
       `USD 12.00 at ${SHOP} charged to card ${TAIL}`,
       `USD 12.00 at ${SHOP} authorised on card ${TAIL}`,
       `USD 40.00 to ${SHOP} refunded`,
+      `Payment of USD 12.00 to ${SHOP} completed successfully`,
     ])('keeps the result out of the payee: %s', text => {
       expect(read(text).merchant).toBe(SHOP);
     });
@@ -313,6 +314,8 @@ describe('parseBankSms', () => {
     it.each([
       ['Rs 500.00 paid to Approved Motors via UPI', 'Approved Motors'],
       ['Rs 500.00 paid to Pre Approved Motors via UPI', 'Pre Approved Motors'],
+      ['Rs 500.00 paid to Pre Approved for Kids', 'Pre Approved'],
+      ['Rs 500.00 paid to ACME Store Completed and Sons Ltd', 'ACME Store Completed and Sons Ltd'],
       ['USD 12.00 spent at ACME Completed Homes on card 0001', 'ACME Completed Homes'],
     ])('keeps a result word that is part of the payee\'s name: %s', (text, merchant) => {
       expect(read(text).merchant).toBe(merchant);
