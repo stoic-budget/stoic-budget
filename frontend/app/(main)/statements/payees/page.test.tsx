@@ -5,6 +5,8 @@ import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PayeeDuplicateGroups, PayeesOverview } from '@/app/lib/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
+import { monthBounds, periodFromParams } from '../transactions/all-transactions';
+import { filtersFromParams, filtersToQuery } from '../transactions/transaction-filters';
 import PayeesPage from './page';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
@@ -63,6 +65,7 @@ const overview: PayeesOverview = {
   ],
   totalPayees: 2,
   withoutPayee: null,
+  othersPrivate: null,
   totalAmount: 55,
   months: [{ month: '2026-05', count: 3 }],
   missingRates: [],
@@ -139,7 +142,16 @@ describe('PayeesPage', () => {
       Promise.resolve({ data: url === '/payees/overview' ? { ...overview, ...fields } : duplicates }),
     );
   const withoutPayee = { count: 3, amount: 45, lastSeen: '2026-05-12' };
-  const behindIt = '/statements/transactions?month=2026-05&noPayee=1';
+  const behindIt = '/statements/transactions?month=2026-05&noPayee=1&side=expense';
+  /** What the transactions page asks the API for when it opens on `href`. */
+  const opens = (href: string) => {
+    const params = new URLSearchParams(href.split('?')[1]);
+    const period = periodFromParams(params);
+    return {
+      ...(period.kind === 'month' ? monthBounds(period.month) : {}),
+      ...filtersToQuery(filtersFromParams(params)),
+    };
+  };
 
   it('closes the list with the money that names nobody, opening its transactions', async () => {
     answer({ withoutPayee, totalAmount: 100 });
@@ -178,8 +190,60 @@ describe('PayeesPage', () => {
 
     expect(await screen.findByRole('link', { name: 'No payee' })).toHaveAttribute(
       'href',
-      '/statements/transactions?all=1&noPayee=1',
+      '/statements/transactions?all=1&noPayee=1&side=expense',
     );
+  });
+
+  it.each([
+    ['month=2026-05', 'expense'],
+    ['month=2026-05&direction=income', 'income'],
+  ] as const)('opens, from %s, on the rows without a payee of that side and month', async (query, side) => {
+    nav.params = new URLSearchParams(query);
+    answer({ withoutPayee });
+    renderWithQuery(<PayeesPage />);
+
+    const href = (await screen.findByRole('link', { name: 'No payee' })).getAttribute('href') ?? '';
+    expect(opens(href)).toEqual({
+      ...filtersToQuery(filtersFromParams(new URLSearchParams())),
+      from: '2026-05-01',
+      to: '2026-05-31',
+      noPayee: true,
+      side,
+    });
+  });
+
+  it('keeps the lines that close the list off the next page while it loads', async () => {
+    const othersPrivate = { count: 2, amount: 95, lastSeen: '2026-05-11' };
+    api.get.mockImplementation((url: string, config?: { params?: { page?: number } }) => {
+      if (url !== '/payees/overview') return Promise.resolve({ data: duplicates });
+      // Page 1 answers; page 2 is still on its way.
+      return config?.params?.page === 2
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: { ...overview, totalPayees: 51, withoutPayee, othersPrivate } });
+    });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    fireEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/payees/overview',
+        expect.objectContaining({ params: expect.objectContaining({ page: 2 }) }),
+      ),
+    );
+    expect(screen.queryByRole('link', { name: 'No payee' })).toBeNull();
+    expect(screen.queryByText('€95.00')).toBeNull();
+  });
+
+  it("counts another member's private money on a line of its own, opening nothing", async () => {
+    answer({ rows: [], totalPayees: 0, othersPrivate: { count: 2, amount: 95, lastSeen: '2026-05-11' } });
+    renderWithQuery(<PayeesPage />);
+
+    const amount = await screen.findByText('€95.00');
+    const row = amount.closest('tr') as HTMLElement;
+    expect(within(row).queryByRole('link')).toBeNull();
+    expect(within(row).getAllByText('—')).toHaveLength(2);
+    expect(within(row).getByText('2')).toBeInTheDocument();
   });
 
   it('switches to money received through the address', async () => {

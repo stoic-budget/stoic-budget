@@ -27,17 +27,20 @@ const LOADING_COLUMNS: SkeletonColumn[] = [
 
 /**
  * One row per payee: its mark, name, usual category, how often, when last, how much. The money
- * that names nobody closes the list, opening its transactions.
+ * that names nobody closes the list, opening its transactions; other members' private money
+ * follows under the placeholder Reports show it by, opening nothing.
  */
 export function PayeesTable({
   rows,
   currency,
   withoutPayee,
+  othersPrivate,
 }: {
   /** Null while the list loads: the header stays, the rows are placeholders. */
   rows: PayeesOverview['rows'] | null;
   currency: string;
   withoutPayee?: (NonNullable<PayeesOverview['withoutPayee']> & { href: string }) | null;
+  othersPrivate?: PayeesOverview['othersPrivate'];
 }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
   // Named as the filter its link opens the transactions with.
@@ -110,6 +113,18 @@ export function PayeesTable({
                   —
                 </td>
                 {figures(withoutPayee)}
+              </tr>
+            )}
+            {othersPrivate && (
+              <tr>
+                <td className="seneca-payees__col-icon" />
+                <td className="seneca-all-tx__muted" data-label={t.columnPayee.value}>
+                  —
+                </td>
+                <td className="seneca-all-tx__muted" data-label={t.columnCategory.value}>
+                  —
+                </td>
+                {figures(othersPrivate)}
               </tr>
             )}
           </tbody>
