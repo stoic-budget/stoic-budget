@@ -37,7 +37,8 @@ export function plannedParts(
   const window = { from: budget.startsOn, to: budget.endsOn };
   let range = computePeriodRange(budget.periodType, parseDateOnly(span.from), payPeriod);
   const last = dayNumber(span.to);
-  while (dayNumber(localDay(range.start)) <= last) {
+  // A period running into year 10000 has no end (no month name after December 9999): stop there.
+  while (dayNumber(localDay(range.start)) <= last && Number.isFinite(range.end.getTime())) {
     const period = { from: localDay(range.start), to: localDay(range.end) };
     const governed = intersect(period, window);
     const part = governed ? intersect(governed, span) : null;
@@ -58,7 +59,8 @@ export function plannedParts(
 /**
  * A workspace month is named by a key with a four-digit year, and the one after
  * December 9999 has none: from here the plan goes period by period, as
- * `plannedParts` does, and ends where it does.
+ * `plannedParts` does, and ends where it does (at the last period with an end,
+ * as the dashboard's tile has no December 9999 either).
  */
 const LAST_KEYED_DAY = dayNumber('9999-11-30');
 
@@ -82,7 +84,8 @@ export function plannedTotal(
   const last = dayNumber(days.to);
   let total = 0;
   let range = computePeriodRange(budget.periodType, parseDateOnly(days.from), payPeriod);
-  while (dayNumber(localDay(range.start)) <= last) {
+  // A period running into year 10000 has no end (no month name after December 9999): stop there.
+  while (dayNumber(localDay(range.start)) <= last && Number.isFinite(range.end.getTime())) {
     const start = dayNumber(localDay(range.start));
     const end = dayNumber(localDay(range.end));
     const limit = limitAt(budget, range.end);

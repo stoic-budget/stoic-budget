@@ -40,6 +40,10 @@ const months: Array<PayPeriodContext | undefined> = [
   undefined,
   { monthStart: { kind: 'day', day: 25 } },
   { monthStart: { kind: 'last_business_day' }, holidays: [] },
+  // A month from the 15th is named after the month it starts in.
+  { monthStart: { kind: 'day', day: 15 } },
+  // Salary on the 3rd, booked early for March 2026 and September 2031: those months start on 27 February and 30 August.
+  { monthStart: { kind: 'salary' }, salary: { dayOfMonth: 3, paydays: ['2031-08-30', '2026-02-27'] } },
 ];
 
 describe('plannedTotal', () => {
@@ -77,11 +81,23 @@ describe('plannedTotal', () => {
         ];
         for (const b of budgets) {
           for (const window of windows) {
+            expect(Number.isFinite(plannedTotal(b, window, payPeriod))).toBe(true);
             expect(plannedTotal(b, window, payPeriod)).toBeCloseTo(stepByStep(b, window, payPeriod), 6);
           }
         }
       }
     }
+  });
+
+  it('stops at the last workspace month with a name when the next runs into year 10000', () => {
+    const monthly = budget(BudgetPeriodType.MONTHLY);
+    const fromThe15th = months[3];
+    // 14 days of the month from 15 December 9998, the eleven months from 15 January to
+    // 14 December 9999, and nothing after: the month from 15 December 9999 has no end.
+    const expected = (70 * 14) / 31 + 11 * 70;
+    expect(plannedTotal(monthly, { from: '9999-01-01', to: '9999-12-31' }, fromThe15th)).toBeCloseTo(expected, 6);
+    expect(stepByStep(monthly, { from: '9999-01-01', to: '9999-12-31' }, fromThe15th)).toBeCloseTo(expected, 6);
+    expect(Number.isFinite(plannedTotal(monthly, { from: '2026-01-01', to: '9999-12-31' }, months[4]))).toBe(true);
   });
 
   it('takes a few steps for a window to the last day of year 9999, and the right figure', () => {
