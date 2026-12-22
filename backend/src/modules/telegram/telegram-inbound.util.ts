@@ -36,7 +36,6 @@ const DATE_LIKE_PATTERN = /^(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])$/u;
 const LETTER_PATTERN = /\p{L}/u;
 // decimal(15,2) holds 13 integer digits.
 const MAX_INTEGER_DIGITS = 13;
-const CURRENCY_PATTERN = /^(€|\$|£|₸|₽|₴|₺|[a-zа-яё]{2,5})$/iu;
 const SEPARATOR_PATTERN = /[\s\-–—:,;]/u;
 
 // A loop rather than /[…]+$/: an anchored run of separators backtracks
@@ -64,13 +63,23 @@ interface AmountCandidate {
   merchantParts: string[];
 }
 
+// Own keys only: "constructor" in a chat line is a word, not a currency.
+const aliasOf = (key: string): string | null =>
+  Object.hasOwn(CURRENCY_ALIASES, key) ? CURRENCY_ALIASES[key] : null;
+
+/** Any spelling the app knows ("₪", "zł", "ש"ח"), also with a closing full stop ("руб."). */
 const takeCurrency = (token: string | undefined): string | null => {
   if (!token) return null;
   const normalised = token.toLowerCase();
-  return CURRENCY_PATTERN.test(token) && CURRENCY_ALIASES[normalised]
-    ? CURRENCY_ALIASES[normalised]
-    : null;
+  return aliasOf(normalised) ?? aliasOf(normalised.replace(/\.$/u, ''));
 };
+
+/**
+ * "250р", "250 р.": the rouble's short form, kept out of the merchant. Its
+ * currency stays the workspace's: Belarus writes its rouble "р." too, and a
+ * Ukrainian "2026 р." is a year, so the letter alone never names one.
+ */
+const ROUBLE_LETTER = /^р\.?$/iu;
 
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
@@ -105,11 +114,13 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
       merchantParts: [beforeTokens.slice(0, -1).join(' '), after],
     };
   }
+  const rouble = ROUBLE_LETTER.test(afterTokens[0] ?? '');
   const weak =
     DATE_LIKE_PATTERN.test(match[1]) ||
     LETTER_PATTERN.test(text[start - 1] ?? '') ||
-    LETTER_PATTERN.test(text[end] ?? '');
-  return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, after] };
+    (!rouble && LETTER_PATTERN.test(text[end] ?? ''));
+  const rest = rouble ? afterTokens.slice(1).join(' ') : after;
+  return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, rest] };
 }
 
 /**

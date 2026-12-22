@@ -12,7 +12,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ts = createRequire(import.meta.url)('typescript');
+// TypeScript 7 has no JS API; the scanners read the syntax tree through the 6.x package.
+const ts = createRequire(import.meta.url)('typescript-api');
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOTS = ['app', 'components', 'lib'];
