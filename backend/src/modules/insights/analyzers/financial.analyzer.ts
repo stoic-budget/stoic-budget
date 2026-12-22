@@ -7,6 +7,7 @@ import {
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { Budget } from '../../../entities/budget.entity';
+import { Category } from '../../../entities/category.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
@@ -17,6 +18,7 @@ import { NetWorthService } from '../../net-worth/net-worth.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-period.service';
 import { localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
+import { budgetWatch } from './budget-watch';
 import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
 import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
@@ -65,6 +67,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
     @Optional() private readonly payPeriods?: PayPeriodService,
+    @Optional() @InjectRepository(Category) private readonly categories?: Repository<Category>,
   ) {}
 
   /**
@@ -286,7 +289,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     return convertOrNull(convert, floor, RISING_CATEGORY_MIN_INCREASE.amount);
   }
 
-  /** This month's largest expense category that no budget is watching. */
+  /** This month's largest expense category that no budget is watching: not always the largest. */
   private async unbudgetedTopCategoryAdvice(
     workspaceId: string,
     totals: CategoryMonthTotal[],
@@ -300,15 +303,9 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       return null;
     }
 
-    const budgets = await this.budgetRepository.find({
-      where: { workspaceId },
-      select: {
-        categoryId: true,
-      },
-    });
-    const budgetedIds = new Set(budgets.map(budget => budget.categoryId));
-
-    const top = currentMonth.find(row => !budgetedIds.has(row.categoryId));
+    // A subcategory under a budgeted parent has a budget; one inactive today does not.
+    const watched = await budgetWatch(this.budgetRepository, this.categories, workspaceId, now);
+    const top = currentMonth.find(row => !watched(row.categoryId));
     if (!top) {
       return null;
     }
