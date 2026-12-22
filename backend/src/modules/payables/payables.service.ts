@@ -76,6 +76,7 @@ import {
   assertSomethingOwed,
 } from './payment-guards';
 import { summaryRates } from './summary-rates';
+import { receivedTotals } from './summary-received';
 import { stampUnbooked, UnbookedPaymentsService } from './unbooked-payments.service';
 
 /** A transaction that may be the payment of a bill. */
@@ -1025,7 +1026,7 @@ export class PayablesService {
       },
     });
     const targetCurrency = currencyCodeOrDefault(workspace?.currency);
-    // What is owed at today's rate; what came in at the rate of the day it came in.
+    // What is owed at today's rate; what came in (in an account or not yet) at the rate of its day.
     const rates = summaryRates(this.exchangeRatesService, targetCurrency, workspaceId);
     const convert = rates.convert;
 
@@ -1038,22 +1039,25 @@ export class PayablesService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999),
     );
 
-    const [toPay, overdue, dueThisWeek, paidThisMonth, paidTotal] = Array.from({ length: 5 }, () =>
+    const [toPay, overdue, dueThisWeek, paidThisMonth] = Array.from({ length: 4 }, () =>
       rates.sum(),
     );
     let toPayCount = 0;
     let overdueCount = 0;
-    let paidTotalCount = 0;
     let dueThisWeekCount = 0;
-    const unbookedTotal = rates.sum();
-    let unbookedCount = 0;
-    const unbooked =
-      (await this.unbookedPayments?.unbookedByPayable(workspaceId)) ?? new Map<string, number>();
+    // Each payment at its own day's rate: an edit to the bill later moves nothing.
+    const brought = await receivedTotals(
+      rates,
+      this.paymentRepository,
+      this.unbookedPayments,
+      workspaceId,
+    );
     const convertedCurrencies = new Set<string>();
 
     for (const row of rows) {
       const currency = currencyOrOwn(row.currency, targetCurrency);
-      if (currency !== targetCurrency) {
+      // An archived bill is in no figure: the note under them does not name its currency.
+      if (currency !== targetCurrency && row.status !== PayableStatus.ARCHIVED) {
         convertedCurrencies.add(currency);
       }
       const isPaid = row.status === PayableStatus.PAID;
@@ -1081,14 +1085,7 @@ export class PayablesService {
       }
 
       if (received > 0 && row.status !== PayableStatus.ARCHIVED) {
-        paidTotal.add(await convert(received, row.currency, paidAt ?? undefined));
-        paidTotalCount += 1;
-        // Marked received (or paid) with no money in an account yet.
-        const notBooked = unbooked.get(row.id) ?? 0;
-        if (notBooked > 0) {
-          unbookedTotal.add(await convert(notBooked, row.currency));
-          unbookedCount += 1;
-        }
+        await brought.add(row, received);
       }
 
       if (isPaid && paidAt && paidAt >= startOfMonth && paidAt <= endOfMonth) {
@@ -1101,13 +1098,10 @@ export class PayablesService {
       overdue: overdue.value(),
       dueThisWeek: dueThisWeek.value(),
       paidThisMonth: paidThisMonth.value(),
-      paidTotal: paidTotal.value(),
       toPayCount,
       overdueCount,
-      paidTotalCount,
       dueThisWeekCount,
-      unbookedTotal: unbookedTotal.value(),
-      unbookedCount,
+      ...brought.value(),
       convertedCurrencies: rates.rated(convertedCurrencies),
       ...rates.missingRates(),
     };

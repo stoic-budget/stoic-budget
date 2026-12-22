@@ -88,7 +88,8 @@ function PayableSummaryCards({
                 ) : (
                   plural(locale, item.count, labels.itemsCount)
                 )}
-                {item.key === 'paidTotal' && unbooked > 0 && (
+                {/* Beside a dash (no rate) a part of it would be a figure nobody added up. */}
+                {item.key === 'paidTotal' && item.value !== null && unbooked > 0 && (
                   <span className="seneca-payable-summary__unbooked">
                     {' · '}
                     {fillTemplateNodes(unbookedText.notInAccountTotal.value, {

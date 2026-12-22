@@ -51,9 +51,9 @@ const ru: TranslationMap = {
       'Расходы в категории "{{category}}" на {{percent}}% выше среднего за 3 месяца. Спросите себя: она служит вам или вы ей?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'У самой крупной траты нет меры',
+    title: 'Самая крупная трата без бюджета',
     message:
-      '"{{category}}" — самая крупная статья расходов в этом месяце, и ее ничто не ограничивает. Предел, выбранный в спокойствии, крепче желания.',
+      '"{{category}}" — самая крупная статья расходов в этом месяце из тех, у которых нет бюджета. Предел, выбранный в спокойствии, крепче желания.',
   },
   'trend.savings_rate_up': {
     title: 'Норма сбережений выросла',
@@ -108,9 +108,9 @@ const en: TranslationMap = {
       'Spending on "{{category}}" is {{percent}}% above its 3-month average. Ask whether it serves you or you serve it.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Your largest expense has no limit',
+    title: 'Your largest expense without a budget',
     message:
-      '"{{category}}" is your largest expense this month and nothing measures it. A limit chosen in calm outlasts a craving.',
+      '"{{category}}" is your largest expense without a budget this month. A limit chosen in calm outlasts a craving.',
   },
   'trend.savings_rate_up': {
     title: 'Savings rate is up',
@@ -164,9 +164,9 @@ const kk: TranslationMap = {
       '"{{category}}" санатындағы шығыс 3 айлық орташадан {{percent}}% жоғары. Өзіңізден сұраңыз: ол сізге қызмет ете ме, әлде сіз оған?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Ең ірі шығынның шегі жоқ',
+    title: 'Бюджеті жоқ ең ірі шығын',
     message:
-      '"{{category}}" — осы айдағы ең ірі шығыс бабы, оны ештеңе шектемейді. Сабырмен таңдалған шек құмарлықтан берік.',
+      '"{{category}}" — осы айдағы бюджеті жоқ шығыстардың ең ірісі. Сабырмен таңдалған шек құмарлықтан берік.',
   },
   'trend.savings_rate_up': {
     title: 'Жинақ үлесі өсті',
@@ -222,9 +222,9 @@ const de: TranslationMap = {
       'Ausgaben für "{{category}}" liegen {{percent}}% über dem 3-Monats-Durchschnitt. Fragen Sie sich: Dient sie Ihnen oder Sie ihr?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Ihre größte Ausgabe hat kein Maß',
+    title: 'Ihre größte Ausgabe ohne Budget',
     message:
-      '"{{category}}" ist diesen Monat Ihr größter Ausgabenposten, und nichts begrenzt ihn. Eine in Ruhe gewählte Grenze hält länger als ein Verlangen.',
+      '"{{category}}" ist diesen Monat Ihr größter Ausgabenposten ohne Budget. Eine in Ruhe gewählte Grenze hält länger als ein Verlangen.',
   },
   'trend.savings_rate_up': {
     title: 'Sparquote gestiegen',
@@ -279,9 +279,9 @@ const fr: TranslationMap = {
       'Les dépenses "{{category}}" dépassent de {{percent}}% leur moyenne sur 3 mois. Demandez-vous : vous sert-elle, ou la servez-vous ?',
   },
   'pattern.unbudgeted_top_category': {
-    title: "Votre plus grosse dépense n'a pas de mesure",
+    title: 'Votre plus grosse dépense sans budget',
     message:
-      '"{{category}}" est votre plus gros poste ce mois-ci, et rien ne le limite. Une limite choisie dans le calme tient mieux qu\'une envie.',
+      '"{{category}}" est votre plus gros poste sans budget ce mois-ci. Une limite choisie dans le calme tient mieux qu\'une envie.',
   },
   'trend.savings_rate_up': {
     title: "Taux d'épargne en hausse",
@@ -334,9 +334,9 @@ const es: TranslationMap = {
       'El gasto en "{{category}}" supera en {{percent}}% su media de 3 meses. Pregúntate si te sirve a ti o tú a ella.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Tu mayor gasto no tiene medida',
+    title: 'Tu mayor gasto sin presupuesto',
     message:
-      '"{{category}}" es tu mayor gasto este mes y nada lo limita. Un límite elegido con calma dura más que un antojo.',
+      '"{{category}}" es tu mayor gasto sin presupuesto este mes. Un límite elegido con calma dura más que un antojo.',
   },
   'trend.savings_rate_up': {
     title: 'Tasa de ahorro al alza',
@@ -390,9 +390,9 @@ const pt: TranslationMap = {
       'Os gastos em "{{category}}" estão {{percent}}% acima da média de 3 meses. Pergunte-se: ela serve você, ou você a ela?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Sua maior despesa não tem medida',
+    title: 'Sua maior despesa sem orçamento',
     message:
-      '"{{category}}" é sua maior despesa neste mês, e nada a limita. Um limite escolhido com calma dura mais que um desejo.',
+      '"{{category}}" é sua maior despesa sem orçamento neste mês. Um limite escolhido com calma dura mais que um desejo.',
   },
   'trend.savings_rate_up': {
     title: 'Taxa de poupança subiu',
@@ -445,9 +445,9 @@ const tr: TranslationMap = {
       '"{{category}}" harcaması 3 aylık ortalamanın %{{percent}} üzerinde. Kendinize sorun: o mu size hizmet ediyor, siz mi ona?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'En büyük harcamanızın ölçüsü yok',
+    title: 'Bütçesi olmayan en büyük harcamanız',
     message:
-      '"{{category}}" bu ayki en büyük gider kaleminiz ve onu hiçbir şey sınırlamıyor. Sükûnetle seçilmiş bir sınır, bir arzudan daha uzun dayanır.',
+      '"{{category}}" bu ay bütçesi olmayan en büyük gider kaleminiz. Sükûnetle seçilmiş bir sınır, bir arzudan daha uzun dayanır.',
   },
   'trend.savings_rate_up': {
     title: 'Tasarruf oranı arttı',
@@ -501,9 +501,9 @@ const uk: TranslationMap = {
       'Витрати на "{{category}}" на {{percent}}% вищі за середні за 3 місяці. Запитайте себе: вона служить вам чи ви їй?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Найбільша витрата не має міри',
+    title: 'Найбільша витрата без бюджету',
     message:
-      '"{{category}}" — найбільша стаття витрат цього місяця, і її ніщо не обмежує. Межа, обрана у спокої, міцніша за бажання.',
+      '"{{category}}" — найбільша стаття витрат цього місяця з тих, що не мають бюджету. Межа, обрана у спокої, міцніша за бажання.',
   },
   'trend.savings_rate_up': {
     title: 'Норма заощаджень зросла',
@@ -556,8 +556,9 @@ const zh: TranslationMap = {
       '“{{category}}”支出比三个月均值高 {{percent}}%。问问自己：是它在为你服务，还是你在为它服务？',
   },
   'pattern.unbudgeted_top_category': {
-    title: '最大的支出没有限度',
-    message: '“{{category}}”是本月最大支出，却没有任何限制。平静时定下的限度，比一时的欲望更长久。',
+    title: '没有预算的最大支出',
+    message:
+      '“{{category}}”是本月没有预算的支出中最大的一项。平静时定下的限度，比一时的欲望更长久。',
   },
   'trend.savings_rate_up': {
     title: '储蓄率上升',
@@ -612,9 +613,9 @@ const pl: TranslationMap = {
       'Wydatki na "{{category}}" są o {{percent}}% wyższe od średniej z 3 miesięcy. Zapytaj siebie: czy ona służy Tobie, czy Ty jej?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Twój największy wydatek nie ma miary',
+    title: 'Twój największy wydatek bez budżetu',
     message:
-      '"{{category}}" to największy wydatek w tym miesiącu i nic go nie ogranicza. Granica wybrana w spokoju trwa dłużej niż pragnienie.',
+      '"{{category}}" to największy wydatek bez budżetu w tym miesiącu. Granica wybrana w spokoju trwa dłużej niż pragnienie.',
   },
   'trend.savings_rate_up': {
     title: 'Stopa oszczędności wzrosła',
@@ -668,9 +669,9 @@ const it: TranslationMap = {
       'La spesa per "{{category}}" supera del {{percent}}% la media di 3 mesi. Chiediti se è lei a servire te o tu a servire lei.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'La tua spesa maggiore non ha misura',
+    title: 'La tua spesa maggiore senza budget',
     message:
-      '"{{category}}" è la spesa maggiore del mese e nulla la limita. Un limite scelto con calma dura più di una voglia.',
+      '"{{category}}" è la spesa maggiore del mese senza un budget. Un limite scelto con calma dura più di una voglia.',
   },
   'trend.savings_rate_up': {
     title: 'Tasso di risparmio in aumento',
@@ -725,9 +726,9 @@ const sk: TranslationMap = {
       'Výdavky na "{{category}}" sú o {{percent}}% vyššie než 3-mesačný priemer. Opýtajte sa: slúži ona vám, alebo vy jej?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Váš najväčší výdavok nemá mieru',
+    title: 'Váš najväčší výdavok bez rozpočtu',
     message:
-      '"{{category}}" je tento mesiac najväčší výdavok a nič ho neobmedzuje. Hranica zvolená v pokoji vydrží dlhšie než túžba.',
+      '"{{category}}" je tento mesiac najväčší výdavok bez rozpočtu. Hranica zvolená v pokoji vydrží dlhšie než túžba.',
   },
   'trend.savings_rate_up': {
     title: 'Miera úspor stúpla',
@@ -780,9 +781,9 @@ const ja: TranslationMap = {
       '「{{category}}」の支出が3か月平均より {{percent}}% 多くなっています。それがあなたに仕えているのか、あなたがそれに仕えているのか、問いかけてみてください。',
   },
   'pattern.unbudgeted_top_category': {
-    title: '最大の支出に限度がありません',
+    title: '予算のない最大の支出',
     message:
-      '「{{category}}」は今月最大の支出ですが、何も制限していません。落ち着いて決めた限度は、欲望よりも長く持ちこたえます。',
+      '「{{category}}」は、予算のない支出の中で今月最大です。落ち着いて決めた限度は、欲望よりも長く持ちこたえます。',
   },
   'trend.savings_rate_up': {
     title: '貯蓄率が上昇',
@@ -835,9 +836,9 @@ const ko: TranslationMap = {
       '"{{category}}" 지출이 3개월 평균보다 {{percent}}% 많습니다. 그것이 당신을 섬기는지, 당신이 그것을 섬기는지 물어보세요.',
   },
   'pattern.unbudgeted_top_category': {
-    title: '가장 큰 지출에 한도가 없습니다',
+    title: '예산 없는 가장 큰 지출',
     message:
-      '"{{category}}"은(는) 이번 달 가장 큰 지출인데 아무것도 이를 제한하지 않습니다. 차분할 때 정한 한도는 욕구보다 오래갑니다.',
+      '"{{category}}"은(는) 이번 달 예산이 없는 지출 중 가장 큽니다. 차분할 때 정한 한도는 욕구보다 오래갑니다.',
   },
   'trend.savings_rate_up': {
     title: '저축률 상승',
@@ -890,9 +891,9 @@ const hi: TranslationMap = {
       '"{{category}}" पर खर्च 3-महीने के औसत से {{percent}}% अधिक है। स्वयं से पूछें: यह आपकी सेवा करता है या आप इसकी?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'आपके सबसे बड़े खर्च की कोई सीमा नहीं',
+    title: 'बिना बजट का आपका सबसे बड़ा खर्च',
     message:
-      '"{{category}}" इस महीने का सबसे बड़ा खर्च है और इसे कुछ भी सीमित नहीं करता। शांत मन से चुनी गई सीमा लालसा से अधिक टिकती है।',
+      '"{{category}}" इस महीने बिना बजट वाले खर्चों में सबसे बड़ा है। शांत मन से चुनी गई सीमा लालसा से अधिक टिकती है।',
   },
   'trend.savings_rate_up': {
     title: 'बचत दर बढ़ी',
@@ -947,9 +948,9 @@ const nl: TranslationMap = {
       'Uitgaven aan "{{category}}" liggen {{percent}}% boven het 3-maandsgemiddelde. Vraag je af: dient het jou, of dien jij het?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Je grootste uitgave heeft geen maat',
+    title: 'Je grootste uitgave zonder budget',
     message:
-      '"{{category}}" is deze maand je grootste uitgave en niets begrenst haar. Een grens die je in kalmte kiest, houdt het langer vol dan een verlangen.',
+      '"{{category}}" is deze maand je grootste uitgave zonder budget. Een grens die je in kalmte kiest, houdt het langer vol dan een verlangen.',
   },
   'trend.savings_rate_up': {
     title: 'Spaarquote gestegen',
@@ -1003,9 +1004,9 @@ const sv: TranslationMap = {
       'Utgifterna för "{{category}}" är {{percent}}% över 3-månaderssnittet. Fråga dig om den tjänar dig eller du den.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Din största utgift saknar gräns',
+    title: 'Din största utgift utan budget',
     message:
-      '"{{category}}" är månadens största utgift och inget begränsar den. En gräns som väljs i lugn håller längre än ett begär.',
+      '"{{category}}" är månadens största utgift utan budget. En gräns som väljs i lugn håller längre än ett begär.',
   },
   'trend.savings_rate_up': {
     title: 'Sparkvoten har ökat',
@@ -1059,9 +1060,9 @@ const vi: TranslationMap = {
       'Chi tiêu cho "{{category}}" cao hơn {{percent}}% so với trung bình 3 tháng. Hãy tự hỏi: nó phục vụ bạn, hay bạn phục vụ nó?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Khoản chi lớn nhất không có giới hạn',
+    title: 'Khoản chi lớn nhất chưa có ngân sách',
     message:
-      '"{{category}}" là khoản chi lớn nhất tháng này và không có gì giới hạn nó. Một giới hạn chọn trong bình tĩnh bền hơn một cơn thèm muốn.',
+      '"{{category}}" là khoản chi lớn nhất tháng này trong số các khoản chưa có ngân sách. Một giới hạn chọn trong bình tĩnh bền hơn một cơn thèm muốn.',
   },
   'trend.savings_rate_up': {
     title: 'Tỷ lệ tiết kiệm tăng',
@@ -1115,9 +1116,9 @@ const id: TranslationMap = {
       'Pengeluaran "{{category}}" {{percent}}% di atas rata-rata 3 bulan. Tanyakan pada diri sendiri: ia melayani Anda, atau Anda melayaninya?',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Pengeluaran terbesar Anda tanpa batas',
+    title: 'Pengeluaran terbesar Anda tanpa anggaran',
     message:
-      '"{{category}}" adalah pengeluaran terbesar bulan ini dan tidak ada yang membatasinya. Batas yang dipilih dengan tenang bertahan lebih lama daripada keinginan.',
+      '"{{category}}" adalah pengeluaran terbesar tanpa anggaran bulan ini. Batas yang dipilih dengan tenang bertahan lebih lama daripada keinginan.',
   },
   'trend.savings_rate_up': {
     title: 'Rasio tabungan naik',
@@ -1172,9 +1173,9 @@ const da: TranslationMap = {
       'Udgifterne til "{{category}}" er {{percent}} % over deres 3-måneders gennemsnit. Spørg, om den tjener dig, eller du tjener den.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Din største udgift har ingen grænse',
+    title: 'Din største udgift uden budget',
     message:
-      '"{{category}}" er din største udgift denne måned, og intet måler den. En grænse valgt i ro holder længere end et lune.',
+      '"{{category}}" er din største udgift uden budget denne måned. En grænse valgt i ro holder længere end et lune.',
   },
   'trend.savings_rate_up': {
     title: 'Opsparingsraten er steget',
@@ -1229,9 +1230,9 @@ const nb: TranslationMap = {
       'Utgiftene til "{{category}}" er {{percent}} % over sitt 3-måneders gjennomsnitt. Spør om den tjener deg, eller du tjener den.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Din største utgift har ingen grense',
+    title: 'Din største utgift uten budsjett',
     message:
-      '"{{category}}" er din største utgift denne måneden, og ingenting måler den. En grense valgt i ro varer lenger enn et innfall.',
+      '"{{category}}" er din største utgift uten budsjett denne måneden. En grense valgt i ro varer lenger enn et innfall.',
   },
   'trend.savings_rate_up': {
     title: 'Spareraten er opp',
@@ -1286,9 +1287,9 @@ const nn: TranslationMap = {
       'Utgiftene til "{{category}}" er {{percent}} % over sitt 3-månaders gjennomsnitt. Spør om han tener deg, eller du tener han.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Den største utgifta di har ingen grense',
+    title: 'Den største utgifta di utan budsjett',
     message:
-      '"{{category}}" er den største utgifta di denne månaden, og ingenting måler henne. Ei grense vald i ro varer lenger enn eit innfall.',
+      '"{{category}}" er den største utgifta di utan budsjett denne månaden. Ei grense vald i ro varer lenger enn eit innfall.',
   },
   'trend.savings_rate_up': {
     title: 'Sparerata er opp',
@@ -1343,9 +1344,9 @@ const fi: TranslationMap = {
       'Kulut kohteeseen "{{category}}" ovat {{percent}} % yli kolmen kuukauden keskiarvon. Kysy, palveleeko se sinua vai sinä sitä.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Suurimmalla kulullasi ei ole rajaa',
+    title: 'Suurin kulusi ilman budjettia',
     message:
-      '"{{category}}" on tämän kuun suurin kulusi, eikä mikään mittaa sitä. Rauhassa valittu raja kestää kaipauksen yli.',
+      '"{{category}}" on tämän kuun suurin kulusi, jolla ei ole budjettia. Rauhassa valittu raja kestää kaipauksen yli.',
   },
   'trend.savings_rate_up': {
     title: 'Säästöaste nousi',
@@ -1399,9 +1400,9 @@ const is: TranslationMap = {
       'Útgjöld í "{{category}}" eru {{percent}} % yfir þriggja mánaða meðaltali. Spurðu hvort hún þjóni þér eða þú henni.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Stærsta útgjaldið þitt hefur engin mörk',
+    title: 'Stærsta útgjaldið þitt án fjárhagsáætlunar',
     message:
-      '"{{category}}" er stærsta útgjaldið þitt þennan mánuð og ekkert mælir það. Mark valið í kyrrð lifir löngun af.',
+      '"{{category}}" er stærsta útgjaldið þitt án fjárhagsáætlunar þennan mánuð. Mark valið í kyrrð lifir löngun af.',
   },
   'trend.savings_rate_up': {
     title: 'Sparnaðarhlutfall hækkar',
@@ -1456,9 +1457,9 @@ const fo: TranslationMap = {
       'Útgjøldini til "{{category}}" eru {{percent}} % yvir 3-mánaða miðalinum. Spyr um hann tænar tær, ella tú honum.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Títt størsta útgjald hevur onki mark',
+    title: 'Títt størsta útgjald uttan fíggjarætlan',
     message:
-      '"{{category}}" er títt størsta útgjald henda mánaðin, og einki mátar tað. Eitt mark valt í stillheit varir longur enn eitt lund.',
+      '"{{category}}" er títt størsta útgjald uttan fíggjarætlan henda mánaðin. Eitt mark valt í stillheit varir longur enn eitt lund.',
   },
   'trend.savings_rate_up': {
     title: 'Sparistigið er hægri',
@@ -1512,9 +1513,9 @@ const cs: TranslationMap = {
       'Výdaje na "{{category}}" jsou {{percent}} % nad svým tříměsíčním průměrem. Zvažte, zda slouží vám, nebo vy jí.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Váš největší výdaj nemá limit',
+    title: 'Váš největší výdaj bez rozpočtu',
     message:
-      '"{{category}}" je tento měsíc váš největší výdaj a nic jej neměří. Limit zvolený v klidu přetrvá chuť okamžiku.',
+      '"{{category}}" je tento měsíc váš největší výdaj bez rozpočtu. Limit zvolený v klidu přetrvá chuť okamžiku.',
   },
   'trend.savings_rate_up': {
     title: 'Míra spoření vzrostla',
@@ -1570,9 +1571,9 @@ const bg: TranslationMap = {
       'Разходите за "{{category}}" са {{percent}} % над тримесечната си средна стойност. Запитайте се служи ли ви тя, или вие на нея.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Най-големият ви разход е без лимит',
+    title: 'Най-големият ви разход без бюджет',
     message:
-      '"{{category}}" е най-големият ви разход този месец и нищо не го измерва. Лимит, избран на спокойствие, надживява прищявката.',
+      '"{{category}}" е най-големият ви разход без бюджет този месец. Лимит, избран на спокойствие, надживява прищявката.',
   },
   'trend.savings_rate_up': {
     title: 'Нормата на спестяване се повиши',
@@ -1626,9 +1627,9 @@ const hr: TranslationMap = {
       'Troškovi na "{{category}}" {{percent}} % su iznad svojeg tromjesečnog prosjeka. Pitajte služi li ona vama ili vi njoj.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Vaš najveći trošak nema ograničenje',
+    title: 'Vaš najveći trošak bez proračuna',
     message:
-      '"{{category}}" je vaš najveći trošak ovaj mjesec i ništa ga ne mjeri. Ograničenje odabrano u miru nadživi hir.',
+      '"{{category}}" je vaš najveći trošak bez proračuna ovaj mjesec. Ograničenje odabrano u miru nadživi hir.',
   },
   'trend.savings_rate_up': {
     title: 'Stopa štednje je porasla',
@@ -1682,9 +1683,9 @@ const sr: TranslationMap = {
       'Трошкови на "{{category}}" {{percent}} % су изнад свог тромесечног просека. Питајте служи ли она вама или ви њој.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Ваш највећи трошак нема ограничење',
+    title: 'Ваш највећи трошак без буџета',
     message:
-      '"{{category}}" је ваш највећи трошак овог месеца и ништа га не мери. Ограничење изабрано у миру надживи хир.',
+      '"{{category}}" је ваш највећи трошак без буџета овог месеца. Ограничење изабрано у миру надживи хир.',
   },
   'trend.savings_rate_up': {
     title: 'Стопа штедње је порасла',
@@ -1738,9 +1739,9 @@ const sl: TranslationMap = {
       'Izdatki za "{{category}}" so {{percent}} % nad trimesečnim povprečjem. Vprašajte se, ali služi vam ali vi njej.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Vaš največji izdatek nima omejitve',
+    title: 'Vaš največji izdatek brez proračuna',
     message:
-      '"{{category}}" je ta mesec vaš največji izdatek in nič ga ne meri. Omejitev, izbrana v miru, preživi trenutno željo.',
+      '"{{category}}" je ta mesec vaš največji izdatek brez proračuna. Omejitev, izbrana v miru, preživi trenutno željo.',
   },
   'trend.savings_rate_up': {
     title: 'Stopnja varčevanja je zrasla',
@@ -1795,9 +1796,9 @@ const mk: TranslationMap = {
       'Трошоците за "{{category}}" се {{percent}} % над својот тримесечен просек. Прашајте се дали таа ви служи или вие на неа.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Вашиот најголем трошок нема лимит',
+    title: 'Вашиот најголем трошок без буџет',
     message:
-      '"{{category}}" е вашиот најголем трошок овој месец и ништо не го мери. Лимит избран во мир ја надживува желбата.',
+      '"{{category}}" е вашиот најголем трошок без буџет овој месец. Лимит избран во мир ја надживува желбата.',
   },
   'trend.savings_rate_up': {
     title: 'Стапката на штедење е повисока',
@@ -1851,9 +1852,9 @@ const be: TranslationMap = {
       'Выдаткі на «{{category}}» на {{percent}} % вышэй за трохмесячнае сярэдняе. Спытайце, яна служыць вам ці вы ёй.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'У вашага найбольшага выдатку няма ліміту',
+    title: 'Ваш найбольшы выдатак без бюджэту',
     message:
-      '«{{category}}» — ваш найбольшы выдатак гэтага месяца, і нішто яго не мерае. Ліміт, выбраны ў спакоі, перажывае жаданне.',
+      '«{{category}}» — ваш найбольшы выдатак без бюджэту ў гэтым месяцы. Ліміт, выбраны ў спакоі, перажывае жаданне.',
   },
   'trend.savings_rate_up': {
     title: 'Норма заашчаджэння выросла',
@@ -1907,9 +1908,9 @@ const bs: TranslationMap = {
       'Troškovi na "{{category}}" {{percent}} % su iznad svog tromjesečnog prosjeka. Pitajte služi li ona vama ili vi njoj.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Vaš najveći trošak nema ograničenje',
+    title: 'Vaš najveći trošak bez budžeta',
     message:
-      '"{{category}}" je vaš najveći trošak ovaj mjesec i ništa ga ne mjeri. Ograničenje odabrano u miru nadživi hir.',
+      '"{{category}}" je vaš najveći trošak bez budžeta ovaj mjesec. Ograničenje odabrano u miru nadživi hir.',
   },
   'trend.savings_rate_up': {
     title: 'Stopa štednje je porasla',
@@ -1964,9 +1965,9 @@ const hsb: TranslationMap = {
       'Wudawki za "{{category}}" su {{percent}} % nad swojim třiměsačnym přerězkom. Prašejće so, hač wam słuži abo wy jej.',
   },
   'pattern.unbudgeted_top_category': {
-    title: 'Waš najwjetši wudawk nima limit',
+    title: 'Waš najwjetši wudawk bjez budgeta',
     message:
-      '"{{category}}" je tutón měsac waš najwjetši wudawk a ničo jón njemjeri. Limit, w měrje wuzwoleny, dlěje traje hač chwilkowa žadosć.',
+      '"{{category}}" je tutón měsac waš najwjetši wudawk bjez budgeta. Limit, w měrje wuzwoleny, dlěje traje hač chwilkowa žadosć.',
   },
   'trend.savings_rate_up': {
     title: 'Lutowanska kwota je rostła',

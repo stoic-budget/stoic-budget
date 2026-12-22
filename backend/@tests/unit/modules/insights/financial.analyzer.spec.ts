@@ -1,6 +1,8 @@
 import { flowsSql } from '@/common/utils/counted-transactions.util';
+import { BudgetPeriodType } from '@/entities/budget.entity';
 import { InsightSeverity, InsightType } from '@/entities/insight.entity';
 import { FinancialAnalyzer } from '@/modules/insights/analyzers/financial.analyzer';
+import { renderInsight } from '@/modules/insights/insight-translations';
 
 const CONTEXT = { userId: 'user-1', workspaceId: 'workspace-1' };
 
@@ -72,8 +74,26 @@ function createWorkspaceRepository() {
   return { findOne: vi.fn(async () => ({ id: 'workspace-1', currency: 'USD' })) } as any;
 }
 
-function createBudgetRepository(categoryIds: string[]) {
-  return { find: vi.fn(async () => categoryIds.map(categoryId => ({ categoryId }))) } as any;
+function createBudgetRepository(
+  categoryIds: string[],
+  windows: Record<string, { startsOn?: string; endsOn?: string }> = {},
+) {
+  return {
+    find: vi.fn(async () =>
+      categoryIds.map(categoryId => ({
+        categoryId,
+        periodType: BudgetPeriodType.MONTHLY,
+        ...windows[categoryId],
+      })),
+    ),
+  } as any;
+}
+
+/** The category tree: each category with the one above it. */
+function createCategoryRepository(parents: Record<string, string | null>) {
+  return {
+    find: vi.fn(async () => Object.entries(parents).map(([id, parentId]) => ({ id, parentId }))),
+  } as any;
 }
 
 /** The analyzer only reads riskyPercent and the totals shown alongside it. */
@@ -353,6 +373,110 @@ describe('FinancialAnalyzer', () => {
     expect(unbudgeted).toMatchObject({
       messageKey: 'pattern.unbudgeted_top_category',
       messageParams: { category: 'Кафе' },
+    });
+  });
+
+  it('says the category is the largest without a budget, not the largest expense', () => {
+    const text = renderInsight('en', 'pattern.unbudgeted_top_category', { category: 'Dining Out' });
+
+    expect(text.title).toBe('Your largest expense without a budget');
+    expect(text.message).toMatch(/^"Dining Out" is your largest expense without a budget this month\./);
+  });
+
+  it('counts a subcategory under a budgeted parent as budgeted, as the Budgets page does', async () => {
+    // Groceries sits under Food, which has a budget; Taxi has none.
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [categoryRow('groceries', 'Groceries', 0, 900), categoryRow('taxi', 'Taxi', 0, 200)],
+      }),
+      createBudgetRepository(['food']),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+      undefined,
+      createCategoryRepository({ food: null, groceries: 'food', taxi: null }),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+    const unbudgeted = results.find(item => item.type === InsightType.CATEGORY_DOMINANCE);
+
+    expect(unbudgeted?.messageParams).toEqual({ category: 'Taxi' });
+  });
+
+  it('does not count a budget that ended before this month', async () => {
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [categoryRow('rent', 'Rent', 0, 900), categoryRow('taxi', 'Taxi', 0, 200)],
+      }),
+      createBudgetRepository(['rent'], { rent: { startsOn: '2020-01-01', endsOn: '2020-06-30' } }),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+    const unbudgeted = results.find(item => item.type === InsightType.CATEGORY_DOMINANCE);
+
+    expect(unbudgeted?.messageParams).toEqual({ category: 'Rent' });
+  });
+
+  describe('on 22 December', () => {
+    const day = (categoryId: string, categoryName: string, date: string, total: number) => ({
+      categoryId,
+      categoryName,
+      month: date,
+      currency: 'USD',
+      total: String(total),
+    });
+    const RENT_AND_TAXI = [day('rent', 'Rent', '2026-12-05', 900), day('taxi', 'Taxi', '2026-12-21', 200)];
+    const named = async (
+      windows: { startsOn?: string; endsOn?: string } | null,
+      rows = RENT_AND_TAXI,
+      payPeriods?: unknown,
+    ) => {
+      const analyzer = new FinancialAnalyzer(
+        createTransactionRepository({ categoryRows: rows }),
+        createBudgetRepository(windows ? ['rent'] : [], windows ? { rent: windows } : {}),
+        createNetWorthService(),
+        createRates(),
+        createWorkspaceRepository(),
+        payPeriods as any,
+      );
+      // A refresh is given the workspace's day, as analysisContext reads it.
+      const results = await analyzer.analyze({ ...CONTEXT, today: '2026-12-22' });
+      return results.find(item => item.type === InsightType.CATEGORY_DOMINANCE)?.messageParams?.category;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date(2026, 11, 22, 12), toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('does not count a budget that ended earlier this month: the Budgets page shows it inactive', async () => {
+      expect(await named({ endsOn: '2026-12-03' })).toBe('Rent');
+    });
+
+    it('does not count a budget that starts later this month', async () => {
+      expect(await named({ startsOn: '2026-12-28' })).toBe('Rent');
+    });
+
+    it('counts a budget on its last day', async () => {
+      expect(await named({ endsOn: '2026-12-22' })).toBe('Taxi');
+    });
+
+    it("ranks the workspace's month: one that starts on the 20th leaves 5 December in the month before", async () => {
+      const payPeriods = {
+        contextFor: vi.fn(async () => ({
+          monthStart: { kind: 'day', day: 20 },
+          salary: null,
+          holidays: [],
+          holidayCountry: null,
+        })),
+      };
+
+      expect(await named(null, RENT_AND_TAXI, payPeriods)).toBe('Taxi');
     });
   });
 
