@@ -93,6 +93,8 @@ const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;
 /** What a bank names after "from" or "to" that is the person's own account, not the other side. */
 const OWN_ACCOUNT =
   /^(?:your|you|card|xx|the\s+account|ваш|счет|счёт|карт|dr|cr)(?![\p{L}])|(?<![\p{L}])(?:a\/c|acc|acct|account)(?![\p{L}])|[x*•]{2,}\d|\*\d/iu;
+/** How the money travelled, not who sent it: "by NEFT from ACME LTD". */
+const TRANSFER_RAIL = /^(?:neft|imps|rtgs)$/i;
 /** A figure with its currency: "Rs 500", "USD 12". */
 const STARTS_WITH_MONEY = /^(?:[A-Z]{3}|rs\.?|[$€£₹₪₦₸₽])\s?\d/iu;
 
@@ -125,6 +127,7 @@ function payeeAt(text: string, from: number): string | null {
     /\p{L}/u.test(payee) &&
     !/^\d/.test(payee) &&
     !OWN_ACCOUNT.test(payee) &&
+    !TRANSFER_RAIL.test(payee) &&
     !STARTS_WITH_MONEY.test(payee) &&
     firstIndexOf(DEBIT_WORDS, payee) !== 0 &&
     firstIndexOf(CREDIT_WORDS, payee) !== 0 &&
