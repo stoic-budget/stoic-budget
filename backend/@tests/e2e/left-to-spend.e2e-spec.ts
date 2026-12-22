@@ -191,6 +191,27 @@ describe('Left to spend (e2e)', () => {
     expect(report.sections[0].total[4]).toBe(result.allowed);
   });
 
+  it('gives a rollover budget that ended on the 1st what its card shows after a limit change today', async () => {
+    const owner = await account('ended');
+    const tools = await category(owner, 'Tools');
+    const now = new Date();
+    const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const previousMonth = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+    const created = await budget(owner, 'Tools', tools, 'monthly', 400, {
+      rolloverMode: 'carry',
+      startsOn: `${previousMonth}-01`,
+      endsOn: `${month()}-01`,
+    });
+    // Last month's 400 is carried; this month's limit is 600 from today on.
+    await as(owner, request(server()).put(`/budgets/${created.body.id}`)).send({ limitAmount: 600 }).expect(200);
+
+    const result = await leftFor(owner);
+    const [card] = (await as(owner, request(server()).get('/budgets')).query({ date: today() }).expect(200)).body;
+
+    expect(card.availableAmount).toBe(1000);
+    expect(result).toMatchObject({ allowed: 1000, left: 1000 });
+  });
+
   it("answers in the workspace's currency when every budget is in another one", async () => {
     const owner = await account('foreign');
     await dataSource.query('UPDATE workspaces SET currency = $2 WHERE id = $1', [

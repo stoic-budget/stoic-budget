@@ -13,6 +13,7 @@ export interface PlannedPart {
   /** The limit the period has (earlier limits and covers counted), in the budget's currency. */
   limit: number;
   /** The days of the period the budget governs: the limit is spread over these. */
+  governed: DaySpan;
   governedDays: number;
 }
 
@@ -44,6 +45,7 @@ export function plannedParts(
         period,
         part,
         limit: limitAt(budget, range.end),
+        governed,
         governedDays: daysIn(governed),
       });
     }

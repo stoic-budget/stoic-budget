@@ -13,6 +13,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { type HistoryRequest, measurePeriods } from './budget-history';
+import { limitAt } from './budget-limit-history';
 import {
   computePeriodRange,
   localDay,
@@ -167,13 +168,17 @@ export class LeftToSpendService {
     payPeriod?: PayPeriodContext | null,
   ): Promise<DailyPlan> {
     const spans: DailyPlan['spans'] = [];
-    for (const { period, part, limit, governedDays } of plannedParts(budget, month, payPeriod)) {
+    const parts = plannedParts(budget, month, payPeriod);
+    for (const { period, part, limit, governed, governedDays } of parts) {
       const perDay = (await convert(limit, budget.currency, part.to)) / governedDays;
       // Money carried in and still unspent when the month starts counts in full,
-      // once, with the month's first period, whatever day of the week it is.
+      // once, with the month's first period, whatever day of the week it is. The
+      // carry was settled at the period's last governed day: its limit then is
+      // taken off, so a cover or a limit change after an end date is not lost.
       const settled = spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined;
+      const settledAt = limitAt(budget, parseDateOnly(governed.to));
       const carryIn =
-        settled === undefined ? 0 : await convert(settled - limit, budget.currency, part.to);
+        settled === undefined ? 0 : await convert(settled - settledAt, budget.currency, part.to);
       spans.push({ ...part, perDay, carryIn });
     }
     return { categoryId: budget.categoryId, goalId: budget.goalId, spans };

@@ -413,6 +413,27 @@ describe('LeftToSpendService', () => {
     expect(result.allowed).toBe(350 + 280 + 20);
   });
 
+  it("gives a rollover budget that ends inside the month what its card shows, a cover or a later limit included", async () => {
+    const carry = { rolloverMode: BudgetRolloverMode.CARRY, startsOn: '2026-10-20', endsOn: '2026-11-10' };
+    budgetRepository.find.mockResolvedValue([
+      // October's 100 unspent, carried; November's 100 and 50 covered from another budget.
+      budget('covered', 'utilities', BudgetPeriodType.MONTHLY, 100, {
+        ...carry,
+        periodMoves: [{ id: 'm1', end: '2026-11-30', amount: 50, peerId: 'other' }],
+      }),
+    ]);
+    expect((await service().forMonth('ws-1', '2026-11', now)).allowed).toBe(100 + 150);
+
+    budgetRepository.find.mockResolvedValue([
+      // October at 400, carried; November at 600, the limit since the 20th.
+      budget('changed', 'utilities', BudgetPeriodType.MONTHLY, 600, {
+        ...carry,
+        limitHistory: [{ until: '2026-11-20', amount: 400 }],
+      }),
+    ]);
+    expect((await service().forMonth('ws-1', '2026-11', now)).allowed).toBe(400 + 600);
+  });
+
   it('names a currency it has no rate for instead of counting it one to one', async () => {
     budgetRepository.find.mockResolvedValue([
       budget('food', 'food', BudgetPeriodType.MONTHLY, 800),
