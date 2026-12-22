@@ -120,7 +120,21 @@ export const CREDIT_WORDS = stems(
 export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит'];
 
 const BALANCE = {
-  latin: ['bal(?:ance)?', 'avl', 'avail', 'available', 'limit', 'lmt', ...CYRILLIC_BALANCE],
+  latin: [
+    'bal(?:ance)?',
+    'avl',
+    'avail',
+    'available',
+    'limit',
+    'lmt',
+    ...CYRILLIC_BALANCE,
+    'залишок',
+    'ліміт',
+    // Abbreviated, only with their dot ("Бал" alone may start a payee's name), and
+    // "бал." not after a figure, where it is bonus points: "Списано 100 бал.".
+    'ост\\.',
+    '(?<!\\d\\s?)бал\\.',
+  ],
   hebrew: ['יתרה', 'יתרת', 'מסגרת'],
 };
 
