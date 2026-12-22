@@ -68,7 +68,7 @@ export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
 
 /** What a card charge itself prints in Hebrew: the card, the amount, the currency, the place. */
 const CHARGE_WORD =
-  '(?:(?:ב|ל)?כרטיס|(?:ב|ל)?סך|(?:ב|ל)?ש["״]ח|(?:ב|ל)?שקל(?:ים)?|אצל|(?:ב)?בית\\s+העסק)(?![\\p{L}])';
+  '(?:ב(?=-)|(?:ב|ל)?כרטיס|(?:ב|ל)?סך|(?:ב|ל)?ש["״]ח|(?:ב|ל)?שקל(?:ים)?|אצל|(?:ב)?בית\\s+העסק)(?![\\p{L}])';
 /**
  * "… בוטלה" later in the same sentence, not "לא בוטלה": the charge named before it was cancelled.
  * Only the charge's own words may stand between: another subject ("והמנוי בוטל", "על הזמנה שבוטלה")
