@@ -93,8 +93,8 @@ const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;
 /** What a bank names after "from" or "to" that is the person's own account, not the other side. */
 const OWN_ACCOUNT =
   /^(?:your|you|card|xx|the\s+account|ваш|счет|счёт|карт|dr|cr)(?![\p{L}])|(?<![\p{L}])(?:a\/c|acc|acct|account)(?![\p{L}])|[x*•]{2,}\d|\*\d/iu;
-/** How the money travelled, not who sent it: "by NEFT from ACME LTD". */
-const TRANSFER_RAIL = /^(?:neft|imps|rtgs)$/i;
+/** How the money travelled, not who sent it: "by NEFT from ACME LTD", "by IMPS transfer from …". */
+const TRANSFER_RAIL = /^(?:neft|imps|rtgs|nach|ecs|ach)(?:\s+(?:transfer|txn))?$/i;
 /** A figure with its currency: "Rs 500", "USD 12". */
 const STARTS_WITH_MONEY = /^(?:[A-Z]{3}|rs\.?|[$€£₹₪₦₸₽])\s?\d/iu;
 

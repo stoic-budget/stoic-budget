@@ -73,16 +73,19 @@ describe('parseBankSms', () => {
       });
     });
 
-    it.each(['NEFT', 'IMPS', 'RTGS'])('takes the sender after an incoming %s transfer, not the rail (#1640)', rail => {
-      expect(read(`INR 500.00 credited to your A/c XX${TAIL} by ${rail} from ${PERSON}. Avl Bal INR 1,000.00`)).toMatchObject({
-        amount: 500,
-        direction: 'credit',
-        merchant: PERSON,
-      });
-    });
+    it.each(['NEFT', 'IMPS', 'RTGS', 'NACH', 'IMPS transfer'])(
+      'takes the sender after an incoming %s, not the rail (#1640)',
+      rail => {
+        expect(
+          read(`INR 500.00 credited to your A/c XX${TAIL} by ${rail} from ${PERSON}. Avl Bal INR 1,000.00`),
+        ).toMatchObject({ amount: 500, direction: 'credit', merchant: PERSON });
+      },
+    );
 
     it('leaves the payee empty when the rail is all the message names', () => {
-      expect(read(`INR 500.00 credited to your A/c XX${TAIL} by NEFT`)).toMatchObject({ merchant: null });
+      expect(read(`INR 500.00 credited to your A/c XX${TAIL} by NEFT`)).toMatchObject({
+        merchant: null,
+      });
     });
   });
 
