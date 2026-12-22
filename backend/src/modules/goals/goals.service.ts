@@ -97,7 +97,7 @@ export class GoalsService {
       : null;
     const zone = period ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
     const mark = (goal: Goal) => (period ? doneMarkInMonth(goal.completedAt, period, zone) : null);
-    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && mark(goal) !== 'before') : all;
+    const goals = monthly ? all.filter(g => monthly.has(g.id) && mark(g) !== 'before') : all;
 
     if (goals.length === 0) {
       return [];
