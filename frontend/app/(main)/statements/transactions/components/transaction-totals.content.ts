@@ -272,7 +272,7 @@ const content = {
       fr: 'Bénéficiaires ne compte que les paiements : un remboursement réduit la somme ; les lignes en Revue, en attente, les doublons, la crypto non comptée et les paiements de 0 figurent ici sans être comptés.',
       es: 'Beneficiarios solo cuenta pagos: un reembolso baja la suma; las filas en Revisión, pendientes, duplicadas, la cripto que no cuenta y los pagos de 0 aparecen aquí, pero no cuentan.',
       pt: 'Beneficiários conta só pagamentos: um reembolso reduz a soma; linhas em Revisão, pendentes, duplicadas, cripto que não conta e pagamentos de 0 aparecem aqui, mas não contam.',
-      tr: 'Alıcılar yalnızca ödemeleri sayar: iade toplamı düşürür; İnceleme\'deki, bekleyen, yinelenen satırlar, sayılmayan kripto ve 0 tutarlı ödemeler burada görünür ama sayılmaz.',
+      tr: "Alıcılar yalnızca ödemeleri sayar: iade toplamı düşürür; İnceleme'deki, bekleyen, yinelenen satırlar, sayılmayan kripto ve 0 tutarlı ödemeler burada görünür ama sayılmaz.",
       uk: 'Сторінка «Одержувачі» рахує лише платежі: повернення зменшує суму, а рядки в Розборі, очікувані, дублікати, неврахована крипта й платежі на 0 тут видно, але не рахуються.',
       zh: '收款方只计入付款：退款会减少总额；审核中、待处理、重复的行、不计入的加密货币和金额为 0 的付款在此列出，但不计入。',
       pl: 'Odbiorcy liczą tylko płatności: zwrot obniża sumę, a wiersze w Przeglądzie, oczekujące, duplikaty, niezliczane krypto i płatności na 0 są tu widoczne, ale się nie liczą.',
