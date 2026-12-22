@@ -58,6 +58,9 @@ function goal(overrides: Partial<MonthGoal> = {}): MonthGoal {
   };
 }
 
+/** `text.secondary` of MUI's default theme, which the tests render with. */
+const GREY = 'rgba(0, 0, 0, 0.6)';
+
 describe('GoalsProgressCard', () => {
   beforeEach(() => {
     apiGet.mockReset();
@@ -71,7 +74,7 @@ describe('GoalsProgressCard', () => {
     await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
     expect(apiGet).toHaveBeenCalledWith('/goals?month=2026-09', expect.anything());
     // The amount is an element of its own (privacy mode); the line is around it.
-    expect(screen.getByText(/saved this month/).textContent).toMatch(/€450 saved this month/);
+    expect(screen.getByText(/saved this month/).textContent).toMatch(/^\+€450 saved this month$/);
     expect(screen.getByRole('link', { name: /view all goals/i }).getAttribute('href')).toBe(
       '/goals',
     );
@@ -95,7 +98,7 @@ describe('GoalsProgressCard', () => {
     const line = screen.getByText(/taken out this month/);
     expect(line.textContent).toMatch(/^€150\s+taken out this month$/);
     expect(screen.queryByText(/saved this month/)).not.toBeInTheDocument();
-    expect(getComputedStyle(line).color).not.toBe(getComputedStyle(line.parentElement as Element).color);
+    expect(getComputedStyle(line).color).toBe(GREY);
   });
 
   it('shows a goal that moved nothing on balance as a bare zero, not +€0', async () => {
@@ -106,7 +109,23 @@ describe('GoalsProgressCard', () => {
     await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
     const line = screen.getByText(/saved this month/);
     expect(line.textContent).toMatch(/^€0\s+saved this month$/);
-    expect(getComputedStyle(line).color).not.toBe(getComputedStyle(line.parentElement as Element).color);
+    expect(getComputedStyle(line).color).toBe(GREY);
+  });
+
+  it('shows an amount too small to print as a bare zero, not +¥0 or ¥0 taken out', async () => {
+    apiGet.mockResolvedValue({
+      data: [
+        goal({ id: 'goal-1', currency: 'JPY', contributedInMonth: 0.3 }),
+        goal({ id: 'goal-2', name: 'Desk lamp', currency: 'JPY', contributedInMonth: -0.3 }),
+      ],
+    });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Desk lamp')).toBeInTheDocument());
+    const lines = screen.getAllByText(/saved this month/);
+    expect(lines.map(line => line.textContent)).toEqual(['¥0 saved this month', '¥0 saved this month']);
+    expect(screen.queryByText(/taken out/)).not.toBeInTheDocument();
   });
 
   it('leaves the editing buttons to the goals page', async () => {

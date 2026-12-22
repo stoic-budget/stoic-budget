@@ -27,7 +27,9 @@ export function GoalMonthNote({ amount, currency, locale, labels }: GoalMonthNot
     );
   }
   const money = formatGoalMoney(Math.abs(amount), currency, locale);
-  if (amount > 0) {
+  // The sign follows the figure as printed: ¥0.30 shows as ¥0, and that is a zero.
+  const printsZero = money === formatGoalMoney(0, currency, locale);
+  if (amount > 0 && !printsZero) {
     return (
       <>
         <PrivateAmount>{`+${money}`}</PrivateAmount> {labels.saved}
@@ -36,7 +38,7 @@ export function GoalMonthNote({ amount, currency, locale, labels }: GoalMonthNot
   }
   return (
     <Box component="span" sx={{ color: 'text.secondary' }}>
-      <PrivateAmount>{money}</PrivateAmount> {amount < 0 ? labels.takenOut : labels.saved}
+      <PrivateAmount>{money}</PrivateAmount> {amount < 0 && !printsZero ? labels.takenOut : labels.saved}
     </Box>
   );
 }

@@ -636,7 +636,7 @@ const content = {
     goalsTakenOutInMonth: t({
       ru: 'снято за месяц',
       en: 'taken out this month',
-      kk: 'осы айда алынды',
+      kk: 'осы айда шығарылды',
       de: 'in diesem Monat entnommen',
       fr: 'retiré ce mois-ci',
       es: 'retirado este mes',
@@ -644,7 +644,7 @@ const content = {
       tr: 'bu ay çekildi',
       uk: 'знято за місяць',
       zh: '本月已取出',
-      pl: 'wypłacone w tym miesiącu',
+      pl: 'pobrane w tym miesiącu',
       it: 'prelevato questo mese',
       sk: 'vybrané tento mesiac',
       ja: '今月の引き出し',
