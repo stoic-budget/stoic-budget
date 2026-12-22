@@ -58,23 +58,19 @@ export const CREDITED_WORDS = stems(
     'получен',
     'возврат',
   ],
-  [
-    'זוכה',
-    'זיכוי',
-    'הופקד',
-    'התקבל',
-    // A cancelled charge is money back, like "reversed": "ביטול עסקה", "עסקה … בוטלה".
-    '(?<![\\p{L}])[ו]?ביטול(?![\\p{L}])',
-    '(?<![\\p{L}])בוטל(?:ה|ו)?(?![\\p{L}])',
-    // "החזר כספי" is a refund; a bare "החזר" is also a loan's repayment.
-    '(?<![\\p{L}])[ו]?החזר\\s+כספי(?![\\p{L}])',
-  ],
+  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
   START + NOT_YET,
 );
 
 /** The side printed after a figure: "NGN5,000.00 DR", "Rs 500 CR". */
 export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
 export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
+
+/** "… בוטלה" later in the same sentence, not "לא בוטלה": the charge named before it was cancelled. */
+const CANCELLED_LATER =
+  '(?:(?![.!?](?:\\s|$))[^\\n]){0,80}?(?<![\\p{L}])(?<!לא\\s+)[וש]?בוטל[הו]?(?![\\p{L}])';
+/** A card charge, a debit or a purchase, with "the" or "and" at most in front. */
+const CHARGE = '(?<![\\p{L}])[וה]?(?:עסקה|חיוב|רכישה)(?![\\p{L}])';
 
 /** Nouns that say which way when no past tense does: "Purchase", "Покупка", "עסקה". */
 export const DEBIT_WORDS = stems(
@@ -93,12 +89,13 @@ export const DEBIT_WORDS = stems(
   ],
   // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
   // (continue), "משיכת יתר" (overdraft), "לרכישת" (an offer to buy) or after "ביטול" / "בגין".
+  // A charge that the same sentence calls cancelled is money back (see CREDIT_WORDS).
   [
-    'חיוב',
-    'עסקה',
+    `(?<!ביטול\\s+ה?)חיוב(?!${CANCELLED_LATER})`,
+    `(?<!ביטול\\s+ה?)עסקה(?!${CANCELLED_LATER})`,
     '(?<![\\p{L}])(?<!(?:ביטול|בגין)\\s+)[בהו]?משיכ(?:ה|ת)(?![\\p{L}])(?!\\s+יתר)',
     'תשלום',
-    '(?<![\\p{L}])(?<!(?:ביטול|בגין)\\s+)[בהו]?רכיש(?:ה|ת)(?![\\p{L}])',
+    `(?<![\\p{L}])(?<!(?:ביטול|בגין)\\s+)[בהו]?רכיש(?:ה|ת)(?![\\p{L}])(?!${CANCELLED_LATER})`,
   ],
 );
 
@@ -106,7 +103,16 @@ export const DEBIT_WORDS = stems(
 export const CREDIT_WORDS = stems(
   ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
-  ['הפקדה', '(?<!לא\\s+)הועבר[וה]?\\s+אלי(?:י?ך|כם|כן)(?![\\p{L}])'],
+  // A cancelled charge is money back, like "reversed", but only a charge: not a cancelled standing
+  // order or subscription, and a cancellation fee that "חויב" names is still a debit.
+  [
+    'הפקדה',
+    '(?<!לא\\s+)הועבר[וה]?\\s+אלי(?:י?ך|כם|כן)(?![\\p{L}])',
+    '(?<![\\p{L}])(?<!(?:דמי|עמלת)\\s+)ו?ביטול\\s+ה?(?:עסקה|חיוב|רכישה)(?![\\p{L}])',
+    `${CHARGE}(?=${CANCELLED_LATER})`,
+    // "החזר כספי" is a refund; a bare "החזר" is also a loan's repayment.
+    '(?<![\\p{L}])[וה]?החזר\\s+ה?כספי(?![\\p{L}])',
+  ],
 );
 
 /** Russian and Kazakh banks' words for what the account holds or may spend. */

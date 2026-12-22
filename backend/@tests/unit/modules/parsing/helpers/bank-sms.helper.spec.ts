@@ -137,9 +137,30 @@ describe('parseBankSms', () => {
       });
     });
 
-    it('still reads a charge named before an unrelated word as money out', () => {
-      expect(read(`רכישה בסך 150.00 ש"ח בכרטיס ${TAIL} ב-${SHOP}`)).toMatchObject({ direction: 'debit' });
-      expect(read(`החזר הלוואה בסך 500 ₪ חויב בחשבונך`)).toMatchObject({ direction: 'debit' });
+    it.each([
+      `עסקה בכרטיס ${TAIL} בסך 120.00 ש"ח ב-${SHOP} שבוטלה זוכתה`,
+      `ביטול העסקה בכרטיס ${TAIL} בסך 120.00 ש"ח ב-${SHOP}`,
+    ])('reads a cancellation with a Hebrew prefix or article as money back: %s', text => {
+      expect(read(text)).toMatchObject({ direction: 'credit', merchant: SHOP });
+    });
+
+    it('reads a refund with its article as money back', () => {
+      expect(read(`ההחזר הכספי בסך 120 ש"ח הועבר לחשבונך`)).toMatchObject({ direction: 'credit' });
+    });
+
+    it.each([
+      [`דמי ביטול בסך 50 ₪ חויבו בכרטיס ${TAIL}`, 'debit'],
+      [`עמלת ביטול עסקה בסך 50 ₪ חויבה`, 'debit'],
+      [`העסקה בסך 120 ש"ח ב-${SHOP} לא בוטלה`, 'debit'],
+      [`הוראת הקבע לטובת ${SHOP} בסך 200 ₪ בוטלה לבקשתך`, null],
+      [`המנוי ל-${SHOP} בסך 49.90 ₪ בוטל`, null],
+      [`החזר הלוואה בסך 500 ₪`, null],
+    ])('reads no money back from a cancellation fee, a charge not cancelled, a cancelled standing order or a loan repayment: %s', (text, direction) => {
+      expect(read(text).direction).toBe(direction);
+    });
+
+    it('still drops an offer that names a cancellation', () => {
+      expect(parseBankSms(`מבצע! ביטול דמי כרטיס, חסכון של 15 ₪ בחודש`, RECEIVED)).toEqual({ ignored: 'promo' });
     });
 
     it.each([
