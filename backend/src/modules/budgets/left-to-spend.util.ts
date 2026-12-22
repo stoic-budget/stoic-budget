@@ -7,7 +7,11 @@ export interface DaySpan {
   to: string;
 }
 
-const dayNumber = (day: string): number => {
+/**
+ * A day as a number, to compare and walk days by: as text, "10000-01-01" sorts
+ * before "9999-12-31", so a far-away window would never end.
+ */
+export const dayNumber = (day: string): number => {
   const [year, month, date] = day.split('-').map(Number);
   return Date.UTC(year, month - 1, date) / 86_400_000;
 };
@@ -22,9 +26,9 @@ export function intersect(
   a: DaySpan,
   b: { from: string | null; to: string | null },
 ): DaySpan | null {
-  const from = b.from && b.from > a.from ? b.from : a.from;
-  const to = b.to && b.to < a.to ? b.to : a.to;
-  return to < from ? null : { from, to };
+  const from = b.from && dayNumber(b.from) > dayNumber(a.from) ? b.from : a.from;
+  const to = b.to && dayNumber(b.to) < dayNumber(a.to) ? b.to : a.to;
+  return dayNumber(to) < dayNumber(from) ? null : { from, to };
 }
 
 type CountedBudget = Pick<Budget, 'id' | 'categoryId' | 'goalId'> & {
@@ -48,7 +52,7 @@ export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): 
   const ordered = [...budgets].sort((a, b) => created(a) - created(b) || a.id.localeCompare(b.id));
   const standalone = ordered.filter(b => !b.goalId);
   const governs = (b: CountedBudget, day: string) =>
-    !b.days || (b.days.from <= day && day <= b.days.to);
+    !b.days || (dayNumber(b.days.from) <= dayNumber(day) && dayNumber(day) <= dayNumber(b.days.to));
   const hidden = (goal: CountedBudget) => {
     const own = standalone.filter(b => b.categoryId === goal.categoryId);
     if (!goal.days) return own.length > 0;
@@ -75,12 +79,11 @@ export interface DailyPlan {
 /** Every day of a span, `YYYY-MM-DD`. */
 function eachDay(span: DaySpan): string[] {
   const days: string[] = [];
-  const [year, month, date] = span.from.split('-').map(Number);
-  for (let d = new Date(Date.UTC(year, month - 1, date)); ; d.setUTCDate(d.getUTCDate() + 1)) {
-    const day = formatDay(d);
-    if (day > span.to) return days;
-    days.push(day);
+  // Walked by day number: only days up to the last are formatted.
+  for (let day = dayNumber(span.from); day <= dayNumber(span.to); day++) {
+    days.push(formatDay(new Date(day * 86_400_000)));
   }
+  return days;
 }
 
 /**

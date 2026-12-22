@@ -34,6 +34,12 @@ describe('budget window arithmetic', () => {
     ).toBe(120);
   });
 
+  it('ends the walk at a window that runs to the last day of year 9999', () => {
+    const monthly = { limitAmount: 1, periodType: BudgetPeriodType.MONTHLY, startsOn: null, endsOn: null };
+    // 7,974 years of twelve months: dates past 9999 are not inside it.
+    expect(plannedForWindow(monthly, { from: '2026-01-01', to: '9999-12-31' })).toBe(7974 * 12);
+  });
+
   it('clips a window to a budget that starts or ends inside it', () => {
     const period = { from: '2026-01-01', to: '2026-12-31' };
     expect(overlap(period, { from: '2026-05-01', to: null })).toEqual({

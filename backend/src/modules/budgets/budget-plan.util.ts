@@ -2,7 +2,7 @@ import type { PayPeriodContext } from '../../contracts';
 import type { Budget } from '../../entities/budget.entity';
 import { limitAt } from './budget-limit-history';
 import { computePeriodRange, localDay, parseDateOnly } from './budget-period.util';
-import { type DaySpan, daysIn, intersect } from './left-to-spend.util';
+import { type DaySpan, dayNumber, daysIn, intersect } from './left-to-spend.util';
 
 /** One of a budget's periods that gives money to a span of days. */
 export interface PlannedPart {
@@ -34,7 +34,8 @@ export function plannedParts(
   const parts: PlannedPart[] = [];
   const window = { from: budget.startsOn, to: budget.endsOn };
   let range = computePeriodRange(budget.periodType, parseDateOnly(span.from), payPeriod);
-  while (localDay(range.start) <= span.to) {
+  const last = dayNumber(span.to);
+  while (dayNumber(localDay(range.start)) <= last) {
     const period = { from: localDay(range.start), to: localDay(range.end) };
     const governed = intersect(period, window);
     const part = governed ? intersect(governed, span) : null;

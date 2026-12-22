@@ -1,4 +1,4 @@
-import { countedBudgets, isUnder, plannedOverDays } from '@/modules/budgets/left-to-spend.util';
+import { countedBudgets, intersect, isUnder, plannedOverDays } from '@/modules/budgets/left-to-spend.util';
 
 /** The rules the dashboard's tile kept (#658), now on the server. */
 describe('countedBudgets', () => {
@@ -67,12 +67,27 @@ describe('plannedOverDays', () => {
     expect(plannedOverDays(plans, november, tree)).toBeCloseTo(300);
   });
 
+  it('walks the days of December 9999 and stops at its last', () => {
+    const december = { from: '9999-12-01', to: '9999-12-31' };
+    expect(plannedOverDays([{ categoryId: 'food', spans: [{ ...december, perDay: 1 }] }], december, tree)).toBe(31);
+  });
+
   it('keeps a budget whose categories loop', () => {
     const loop = new Map<string, string | null>([
       ['x', 'y'],
       ['y', 'x'],
     ]);
     expect(plannedOverDays([{ categoryId: 'x', spans: whole(1) }], november, loop)).toBeCloseTo(30);
+  });
+});
+
+describe('intersect', () => {
+  it('compares days as dates, so a week running into year 10000 ends at 9999-12-31', () => {
+    expect(intersect({ from: '9999-12-27', to: '10000-01-02' }, { from: '9999-12-01', to: '9999-12-31' })).toEqual({
+      from: '9999-12-27',
+      to: '9999-12-31',
+    });
+    expect(intersect({ from: '10000-01-03', to: '10000-01-09' }, { from: '2026-01-01', to: '9999-12-31' })).toBeNull();
   });
 });
 

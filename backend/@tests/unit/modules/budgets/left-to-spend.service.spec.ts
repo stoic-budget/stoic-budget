@@ -406,6 +406,14 @@ describe('LeftToSpendService', () => {
     });
   });
 
+  it('walks only the days of a far-away month', async () => {
+    budgetRepository.find.mockResolvedValue([budget('t', 'transport', BudgetPeriodType.WEEKLY, 70)]);
+
+    expect((await service().forMonth('ws-1', '9999-11', now)).allowed).toBe(300);
+    // The month after has no last day the month rule can name (year 10000): no day is walked.
+    expect((await service().forMonth('ws-1', '9999-12', now)).allowed).toBe(0);
+  });
+
   it('says when no budget governs the month', async () => {
     budgetRepository.find.mockResolvedValue([
       budget('food', 'food', BudgetPeriodType.MONTHLY, 800, { endsOn: '2026-10-31' }),
