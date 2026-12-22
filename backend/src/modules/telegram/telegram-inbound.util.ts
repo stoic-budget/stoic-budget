@@ -74,6 +74,13 @@ const takeCurrency = (token: string | undefined): string | null => {
   return aliasOf(normalised) ?? aliasOf(normalised.replace(/\.$/u, ''));
 };
 
+/**
+ * "250р", "250 р.": the rouble's short form, kept out of the merchant. Its
+ * currency stays the workspace's: Belarus writes its rouble "р." too, and a
+ * Ukrainian "2026 р." is a year, so the letter alone never names one.
+ */
+const ROUBLE_LETTER = /^р\.?$/iu;
+
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
   const end = start + match[0].length;
@@ -107,11 +114,13 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
       merchantParts: [beforeTokens.slice(0, -1).join(' '), after],
     };
   }
+  const rouble = ROUBLE_LETTER.test(afterTokens[0] ?? '');
   const weak =
     DATE_LIKE_PATTERN.test(match[1]) ||
     LETTER_PATTERN.test(text[start - 1] ?? '') ||
-    LETTER_PATTERN.test(text[end] ?? '');
-  return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, after] };
+    (!rouble && LETTER_PATTERN.test(text[end] ?? ''));
+  const rest = rouble ? afterTokens.slice(1).join(' ') : after;
+  return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, rest] };
 }
 
 /**
