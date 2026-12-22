@@ -221,6 +221,25 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('money sent to you, said in the second person (#1646)', () => {
+    it.each([
+      `Вам перевели 5 000 ₸ от ${PERSON}`,
+      `Вы получили 5 000 ₸ от ${PERSON}`,
+      `Вам поступил перевод 5 000 ₸ от ${PERSON}`,
+    ])('reads a credit from the sender: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction: 'credit', merchant: PERSON });
+    });
+
+    it.each([
+      `Вы перевели 5 000 ₸ ${PERSON}`,
+      `Вам будут переведены 5 000 ₸ от ${PERSON}`,
+      `Вы не получили 5 000 ₸ от ${PERSON}`,
+    ])('reads no credit when the money went out, is still to come or did not come: %s', text => {
+      const reading = parseBankSms(text, RECEIVED);
+      expect('direction' in reading ? reading.direction : null).not.toBe('credit');
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
