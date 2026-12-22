@@ -38,14 +38,14 @@ type CountedBudget = Pick<Budget, 'id' | 'categoryId' | 'goalId'> & {
 };
 
 /**
- * The budgets that plan the month's money. A goal's budget beside a standalone
- * one on the same category is the same money on the days both govern: it is
- * left out when a standalone budget governs each of its days, and gives way to
- * one day by day in `plannedOverDays` (one that takes over on the 16th from a
- * standalone budget ended on the 15th counts). Of several goals' budgets on
- * one category one counts: the oldest, so the choice does not change between
- * loads. Which budget plans which day (a subcategory's budget under a parent's,
- * two periods on one category) is settled day by day in `plannedOverDays`.
+ * The budgets that plan the month's money, oldest first. A goal's budget beside
+ * a standalone one, or beside an older goal's, on the same category is the same
+ * money on the days both govern: it is left out when those govern each of its
+ * days, and gives way to them day by day in `plannedOverDays` (one that takes
+ * over on the 16th from another ended on the 15th counts on its own days). The
+ * oldest wins, so the choice does not change between loads. Which budget plans
+ * which day (a subcategory's budget under a parent's, two periods on one
+ * category) is settled day by day in `plannedOverDays`.
  */
 export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): B[] {
   const created = (b: CountedBudget) => (b.createdAt ? new Date(b.createdAt).getTime() : 0);
@@ -53,16 +53,16 @@ export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): 
   const standalone = ordered.filter(b => !b.goalId);
   const governs = (b: CountedBudget, day: string) =>
     !b.days || (dayNumber(b.days.from) <= dayNumber(day) && dayNumber(day) <= dayNumber(b.days.to));
+  const kept: B[] = [];
   const hidden = (goal: CountedBudget) => {
-    const own = standalone.filter(b => b.categoryId === goal.categoryId);
-    if (!goal.days) return own.length > 0;
-    return eachDay(goal.days).every(day => own.some(b => governs(b, day)));
+    const before = [...standalone, ...kept].filter(b => b.categoryId === goal.categoryId);
+    if (!goal.days) return before.length > 0;
+    return eachDay(goal.days).every(day => before.some(b => governs(b, day)));
   };
-  const goals = new Set<string>();
   return ordered.filter(b => {
     if (!b.goalId) return true;
-    if (goals.has(b.categoryId) || hidden(b)) return false;
-    goals.add(b.categoryId);
+    if (hidden(b)) return false;
+    kept.push(b);
     return true;
   });
 }
@@ -93,7 +93,8 @@ function eachDay(span: DaySpan): string[] {
  * budget that ends on the 10th leaves its child the rest of the month); and
  * of several budgets on one category (a monthly and a weekly one) the
  * stricter, smaller day's money counts, a standalone budget's before a
- * goal's whatever their money. A budget's carry-in counts on the
+ * goal's and an older goal's before a newer one whatever their money (`plans`
+ * oldest first, as `countedBudgets` gives them). A budget's carry-in counts on the
  * first day of the span that brings it, with that budget's day.
  */
 export function plannedOverDays(
@@ -104,17 +105,21 @@ export function plannedOverDays(
   let total = 0;
   for (const day of eachDay(month)) {
     const present = plans
-      .map(plan => ({
+      .map((plan, index) => ({
+        index,
         categoryId: plan.categoryId,
         goalId: plan.goalId,
         span: plan.spans.find(span => span.from <= day && day <= span.to),
       }))
       .filter(entry => entry.span);
-    // On the days a standalone budget governs, a goal's budget on its category is the same money.
+    // On a day a standalone or an older goal's budget on its category governs, a goal's is the same money.
     const governing = present.filter(
       entry =>
         !entry.goalId ||
-        !present.some(other => !other.goalId && other.categoryId === entry.categoryId),
+        !present.some(
+          other =>
+            other.categoryId === entry.categoryId && (!other.goalId || other.index < entry.index),
+        ),
     );
     const strictest = new Map<string, { perDay: number; carryIn: number }>();
     for (const { categoryId, span } of governing) {
