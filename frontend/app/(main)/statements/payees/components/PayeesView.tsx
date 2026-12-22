@@ -56,6 +56,10 @@ export function PayeesView(): React.JSX.Element {
   const duplicates = usePayeeDuplicates();
   const data = overview.data;
   const totalPages = Math.max(1, Math.ceil((data?.totalPayees ?? 0) / PAGE_SIZE));
+  // They close the list, so they are on the last page only, and not under the page before's rows.
+  const closing = page >= totalPages && !overview.isPlaceholderData;
+  const withoutPayee = closing ? data?.withoutPayee : null;
+  const othersPrivate = closing ? data?.othersPrivate : null;
   const periodName =
     period.kind === 'all'
       ? t.allTime.value
@@ -167,10 +171,23 @@ export function PayeesView(): React.JSX.Element {
             <LoadError>{t.loadFailed}</LoadError>
           ) : overview.isPending ? (
             <PayeesTable rows={null} currency="" />
-          ) : (data?.rows.length ?? 0) === 0 ? (
+          ) : (data?.rows.length ?? 0) === 0 &&
+            !withoutPayee &&
+            !othersPrivate &&
+            !overview.isPlaceholderData ? (
             <p className="seneca-all-tx__state seneca-all-tx__muted">{t.empty}</p>
           ) : (
-            <PayeesTable rows={data?.rows ?? []} currency={data?.currency ?? ''} />
+            <PayeesTable
+              rows={data?.rows ?? []}
+              currency={data?.currency ?? ''}
+              withoutPayee={
+                withoutPayee && {
+                  ...withoutPayee,
+                  href: `/statements/transactions?${period.kind === 'all' ? 'all=1' : `month=${period.month}`}&noPayee=1&side=${direction}`,
+                }
+              }
+              othersPrivate={othersPrivate}
+            />
           )}
           {totalPages > 1 ? (
             <AppPagination

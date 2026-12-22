@@ -271,6 +271,8 @@ export const TransactionListQuery = Schema.Struct({
   untagged: Schema.optional(BooleanInput),
   /** `true`: only rows without a payee. */
   noPayee: Schema.optional(BooleanInput),
+  /** Only one side, as income and spending are counted: a refund is on the spending side. */
+  side: Schema.optional(Schema.Literals(['income', 'expense'])),
 });
 export type TransactionListQuery = Wire<typeof TransactionListQuery>;
 

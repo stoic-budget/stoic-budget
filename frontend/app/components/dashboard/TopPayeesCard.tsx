@@ -30,8 +30,8 @@ function shareOf(amount: number, total: number, percent: Intl.NumberFormat): str
 
 /**
  * Who the month's money went to: the biggest payees, each with its share of the
- * month's spending and how many payments made it. Counted like the Payees page,
- * which "View all" opens on the same month.
+ * month's spending (payments that name no payee included) and how many payments
+ * made it. Counted like the Payees page, which "View all" opens on the same month.
  */
 export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): React.JSX.Element {
   const t = useIntlayer('topPayeesCard');

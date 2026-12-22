@@ -28,6 +28,7 @@ const full: TransactionFilters = {
   paymentType: 'card',
   walletId: accountOne,
   owner: 'shared',
+  side: 'income',
 };
 
 describe('transaction filters in the URL', () => {
@@ -55,7 +56,7 @@ describe('transaction filters in the URL', () => {
   it('drops what the API would refuse: bad ids, negative or non-numeric amounts, odd toggles', () => {
     const filters = filtersFromParams(
       new URLSearchParams(
-        `q=%20%20&amountMin=-3&amountMax=lots&categoryIds=${categoryOne},nope,${categoryOne}&tagIds=42&uncategorized=yes&paymentType=cash`,
+        `q=%20%20&amountMin=-3&amountMax=lots&categoryIds=${categoryOne},nope,${categoryOne}&tagIds=42&uncategorized=yes&paymentType=cash&side=transfer`,
       ),
     );
     expect(filters).toEqual({ ...EMPTY_FILTERS, categoryIds: [categoryOne] });
@@ -96,6 +97,7 @@ describe('filtersToQuery', () => {
       paymentType: 'card',
       walletId: accountOne,
       owner: 'shared',
+      side: 'income',
     });
     expect(Object.values(filtersToQuery(EMPTY_FILTERS)).filter(v => v !== undefined)).toEqual([]);
   });
@@ -113,5 +115,18 @@ describe('account and owner filters', () => {
     const filters = { ...EMPTY_FILTERS, walletId: accountOne, owner: memberOne };
     expect(filtersToQuery(filters)).toMatchObject({ walletId: accountOne, owner: memberOne });
     expect(hasFilters(filters)).toBe(true);
+  });
+});
+
+describe('side filter', () => {
+  it('reads spending or income, and drops anything else', () => {
+    expect(filtersFromParams(new URLSearchParams('side=expense')).side).toBe('expense');
+    expect(filtersFromParams(new URLSearchParams('side=income')).side).toBe('income');
+    expect(filtersFromParams(new URLSearchParams('side=both')).side).toBeUndefined();
+  });
+
+  it('counts as a filter, so Clear all takes it off', () => {
+    expect(hasFilters({ ...EMPTY_FILTERS, side: 'expense' })).toBe(true);
+    expect(withFilters(new URLSearchParams('side=expense'), EMPTY_FILTERS).has('side')).toBe(false);
   });
 });

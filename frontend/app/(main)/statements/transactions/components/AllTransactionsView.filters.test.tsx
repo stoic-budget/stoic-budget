@@ -82,6 +82,32 @@ describe('All transactions filters and the URL', () => {
     expect(screen.getByRole('searchbox', { name: /Search payee/ })).toHaveProperty('value', 'ACME');
   });
 
+  it('narrows to the side a link carries, shows it, and lets it go', () => {
+    search.value = 'month=2026-06&noPayee=1&side=expense';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(useAllTransactions).toHaveBeenLastCalledWith(
+      { kind: 'month', month: '2026-06' },
+      1,
+      expect.objectContaining({ noPayee: true, side: 'expense' }),
+    );
+    const chip = screen.getByRole('button', { name: 'Spent' });
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/The Payees page counts payments only/)).toBeTruthy();
+    fireEvent.click(chip);
+    expect(Object.fromEntries(lastUrl())).toEqual({ month: '2026-06', noPayee: '1' });
+  });
+
+  it('says nothing about Payees under a filter that names no side', () => {
+    search.value = 'month=2026-06&noPayee=1';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(screen.getByText(/Rows:/)).toBeTruthy();
+    expect(screen.queryByText(/The Payees page counts payments only/)).toBeNull();
+  });
+
   it('asks the list for one account and one member, and shows the Whose picker', () => {
     const walletId = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
     search.value = `month=2026-06&walletId=${walletId}&owner=shared`;

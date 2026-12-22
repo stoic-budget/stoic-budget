@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import { rankKnown } from '../../common/utils/rank.util';
 import {
   convertRows,
@@ -15,20 +16,47 @@ export interface PayeeTotal {
   unrated: boolean;
 }
 
-/** One total per payee from its day rows, largest first (see `rankKnown`). */
+/** What the page shows of a total: no amount while a row has no rate. */
+export const figuresOf = ({ count, amount, lastSeen, unrated }: PayeeTotal) => ({
+  count,
+  amount: unrated ? null : roundToScale(amount),
+  lastSeen,
+});
+
+/**
+ * A day's rows of one amount, of one payee or (`payeeId` null) of none, or
+ * (`hidden`) another member's private ones.
+ */
+export type PayeeDayRow = DayRow<'count' | 'purchases' | 'amount'> & {
+  payeeId: string | null;
+  hidden?: boolean;
+  lastSeen: string | Date;
+};
+
+/**
+ * One total per payee from its day rows, largest first (see `rankKnown`), one
+ * for the rows without a payee and one for other members' private rows; those
+ * two are not ranked with the payees.
+ */
 export function rankedPayees(
-  rows: Array<DayRow<'payeeId' | 'count' | 'purchases' | 'amount'> & { lastSeen: string | Date }>,
+  rows: PayeeDayRow[],
   convert: DayConvert,
   target: string,
-): Array<[string, PayeeTotal]> {
+): {
+  ranked: Array<[string, PayeeTotal]>;
+  withoutPayee: PayeeTotal | null;
+  othersPrivate: PayeeTotal | null;
+} {
   const byPayee = new Map<string, PayeeTotal>();
+  let withoutPayee: PayeeTotal | null = null;
+  let othersPrivate: PayeeTotal | null = null;
   for (const row of rows) {
-    const entry = byPayee.get(row.payeeId) ?? {
-      count: 0,
-      amount: 0,
-      lastSeen: null,
-      unrated: false,
-    };
+    const known = row.hidden
+      ? othersPrivate
+      : row.payeeId === null
+        ? withoutPayee
+        : byPayee.get(row.payeeId);
+    const entry: PayeeTotal = known ?? { count: 0, amount: 0, lastSeen: null, unrated: false };
     entry.count += Number(row.purchases);
     const converted = convertRows(convert, row, target);
     entry.amount += converted;
@@ -38,11 +66,14 @@ export function rankedPayees(
     if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
       entry.lastSeen = seen;
     }
-    byPayee.set(row.payeeId, entry);
+    if (row.hidden) othersPrivate = entry;
+    else if (row.payeeId === null) withoutPayee = entry;
+    else byPayee.set(row.payeeId, entry);
   }
-  return rankKnown(
+  const ranked = rankKnown(
     byPayee,
     ([, total]) => (total.unrated ? null : total.amount),
     ([, a], [, b]) => b.count - a.count,
   );
+  return { ranked, withoutPayee, othersPrivate };
 }

@@ -40,6 +40,8 @@ export function TransactionFiltersBar({
   onChange: (next: TransactionFilters) => void;
 }): React.JSX.Element {
   const t = useIntlayer('allTransactionsFilters');
+  // A side comes from a Payees line; named as that page's tabs name it.
+  const sides = useIntlayer('payeesPage');
   const tags = useTags();
   const set = (patch: Partial<TransactionFilters>) => onChange({ ...filters, ...patch });
   // Clear all and a saved view replace every filter: the typed fields start
@@ -120,6 +122,11 @@ export function TransactionFiltersBar({
             {t[toggle]}
           </FilterChipButton>
         ))}
+        {filters.side ? (
+          <FilterChipButton active aria-pressed onClick={() => set({ side: undefined })}>
+            {filters.side === 'income' ? sides.receivedTab : sides.spentTab}
+          </FilterChipButton>
+        ) : null}
       </div>
       <div className="seneca-all-tx__filters-end">
         {hasFilters(filters) ? (

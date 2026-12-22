@@ -5,6 +5,8 @@ import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PayeeDuplicateGroups, PayeesOverview } from '@/app/lib/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
+import { monthBounds, periodFromParams } from '../transactions/all-transactions';
+import { filtersFromParams, filtersToQuery } from '../transactions/transaction-filters';
 import PayeesPage from './page';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
@@ -47,6 +49,7 @@ vi.mock('@/app/i18n', async () => {
         duplicatesAction: value('Review'),
         mergeGroup: value('Merge'),
         columnPayee: value('Payee'),
+        noPayee: value('No payee'),
       }),
   };
 });
@@ -61,6 +64,8 @@ const overview: PayeesOverview = {
     { id: 'p-bakery', name: bakery, mode: 'auto', category: null, vendorDomain: null, logoUrl: null, website: null, count: 1, amount: 5, lastSeen: '2026-05-09' },
   ],
   totalPayees: 2,
+  withoutPayee: null,
+  othersPrivate: null,
   totalAmount: 55,
   months: [{ month: '2026-05', count: 3 }],
   missingRates: [],
@@ -81,6 +86,7 @@ describe('PayeesPage', () => {
     );
     api.post.mockReset().mockResolvedValue({ data: {} });
     nav.replace.mockReset();
+    nav.params = new URLSearchParams('month=2026-05');
   });
 
   it('lists who was paid in the month, biggest first, each opening its card', async () => {
@@ -128,6 +134,139 @@ describe('PayeesPage', () => {
 
     await screen.findByText(bakery);
     expectRateLink();
+  });
+
+  /** The page as the API answers it with these fields. */
+  const answer = (fields: Partial<PayeesOverview>) =>
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/payees/overview' ? { ...overview, ...fields } : duplicates }),
+    );
+  const withoutPayee = { count: 3, amount: 45, lastSeen: '2026-05-12' };
+  const behindIt = '/statements/transactions?month=2026-05&noPayee=1&side=expense';
+  /** What the transactions page asks the API for when it opens on `href`. */
+  const opens = (href: string) => {
+    const params = new URLSearchParams(href.split('?')[1]);
+    const period = periodFromParams(params);
+    return {
+      ...(period.kind === 'month' ? monthBounds(period.month) : {}),
+      ...filtersToQuery(filtersFromParams(params)),
+    };
+  };
+
+  it('closes the list with the money that names nobody, opening its transactions', async () => {
+    answer({ withoutPayee, totalAmount: 100 });
+    renderWithQuery(<PayeesPage />);
+
+    const link = await screen.findByRole('link', { name: 'No payee' });
+    expect(link).toHaveAttribute('href', behindIt);
+    const last = screen.getAllByRole('row').at(-1) as HTMLElement;
+    expect(within(last).getByText('€45.00')).toBeInTheDocument();
+    expect(within(last).getByText('3')).toBeInTheDocument();
+    expect(screen.getByText(/Payees: 2/)).toHaveTextContent('Total: €100.00 · Payees: 2');
+  });
+
+  it('shows that line on the last page only', async () => {
+    answer({ withoutPayee, totalPayees: 51 });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    expect(screen.queryByRole('link', { name: 'No payee' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    expect(await screen.findByRole('link', { name: 'No payee' })).toBeInTheDocument();
+  });
+
+  it('shows it, not an empty page, when nobody was named', async () => {
+    answer({ rows: [], totalPayees: 0, withoutPayee: { ...withoutPayee, amount: null }, totalAmount: null });
+    renderWithQuery(<PayeesPage />);
+
+    const last = (await screen.findByRole('link', { name: 'No payee' })).closest('tr') as HTMLElement;
+    expect(within(last).getAllByText('—')).toHaveLength(2);
+  });
+
+  it('opens the transactions of all time from all time', async () => {
+    nav.params = new URLSearchParams('all=1');
+    answer({ withoutPayee });
+    renderWithQuery(<PayeesPage />);
+
+    expect(await screen.findByRole('link', { name: 'No payee' })).toHaveAttribute(
+      'href',
+      '/statements/transactions?all=1&noPayee=1&side=expense',
+    );
+  });
+
+  it.each([
+    ['month=2026-05', 'expense'],
+    ['month=2026-05&direction=income', 'income'],
+  ] as const)('opens, from %s, on the rows without a payee of that side and month', async (query, side) => {
+    nav.params = new URLSearchParams(query);
+    answer({ withoutPayee });
+    renderWithQuery(<PayeesPage />);
+
+    const href = (await screen.findByRole('link', { name: 'No payee' })).getAttribute('href') ?? '';
+    expect(opens(href)).toEqual({
+      ...filtersToQuery(filtersFromParams(new URLSearchParams())),
+      from: '2026-05-01',
+      to: '2026-05-31',
+      noPayee: true,
+      side,
+    });
+  });
+
+  it('keeps the lines that close the list off the next page while it loads', async () => {
+    const othersPrivate = { count: 2, amount: 95, lastSeen: '2026-05-11' };
+    api.get.mockImplementation((url: string, config?: { params?: { page?: number } }) => {
+      if (url !== '/payees/overview') return Promise.resolve({ data: duplicates });
+      // Page 1 answers; page 2 is still on its way.
+      return config?.params?.page === 2
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: { ...overview, totalPayees: 51, withoutPayee, othersPrivate } });
+    });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    fireEvent.click(screen.getByRole('button', { name: /page 2/i }));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/payees/overview',
+        expect.objectContaining({ params: expect.objectContaining({ page: 2 }) }),
+      ),
+    );
+    expect(screen.queryByRole('link', { name: 'No payee' })).toBeNull();
+    expect(screen.queryByText('€95.00')).toBeNull();
+  });
+
+  it('says nothing of an empty period while the next view loads', async () => {
+    api.get.mockImplementation((url: string, config?: { params?: { search?: string } }) => {
+      if (url !== '/payees/overview') return Promise.resolve({ data: duplicates });
+      // The month answers with its line only; the search is still on its way.
+      return config?.params?.search
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: { ...overview, rows: [], totalPayees: 0, withoutPayee } });
+    });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: 'No payee' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'searchPlaceholder' }), {
+      target: { value: 'ACME' },
+    });
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/payees/overview',
+        expect.objectContaining({ params: expect.objectContaining({ search: 'ACME' }) }),
+      ),
+    );
+    expect(screen.queryByText('empty')).toBeNull();
+  });
+
+  it("counts another member's private money on a line of its own, opening nothing", async () => {
+    answer({ rows: [], totalPayees: 0, othersPrivate: { count: 2, amount: 95, lastSeen: '2026-05-11' } });
+    renderWithQuery(<PayeesPage />);
+
+    const amount = await screen.findByText('€95.00');
+    const row = amount.closest('tr') as HTMLElement;
+    expect(within(row).queryByRole('link')).toBeNull();
+    expect(within(row).getAllByText('—')).toHaveLength(2);
+    expect(within(row).getByText('2')).toBeInTheDocument();
   });
 
   it('switches to money received through the address', async () => {
