@@ -1,9 +1,6 @@
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import {
-  isBalanceTableHeader,
-  type LayoutColumn,
-  readHeaderRow,
-} from './pdf-layout-columns.helper';
+import type { LayoutColumn } from './pdf-layout-columns.helper';
+import { isBalanceTableHeader, readHeaderRow } from './pdf-layout-header-row.helper';
 import { rowHeight } from './pdf-layout-wrapped.helper';
 
 /**
@@ -44,6 +41,12 @@ function stackLines(top: PdfTextRow, bottom: PdfTextRow): PdfTextRow {
   return { ...top, text: items.map(item => item.text).join(' '), items };
 }
 
+/** The two lines as one when they sit close enough to be one header's; null otherwise. */
+export function stackedPair(top: PdfTextRow, bottom: PdfTextRow | undefined): PdfTextRow | null {
+  const close = bottom?.page === top.page && bottom.y - top.y <= STACKED_LINE_GAP * rowHeight(top);
+  return close && bottom ? stackLines(top, bottom) : null;
+}
+
 const hasAmount = (columns: LayoutColumn[] | null) =>
   Boolean(columns?.some(c => c.role === 'amount'));
 const hasBalance = (columns: LayoutColumn[] | null) =>
@@ -51,14 +54,22 @@ const hasBalance = (columns: LayoutColumn[] | null) =>
 const dateCount = (columns: LayoutColumn[] | null) =>
   columns?.filter(c => c.role === 'date').length ?? 0;
 
-/** Rows in page order, with every two-line header made one row. */
+/**
+ * Rows in page order, with every two-line header made one row. A line that
+ * heads the table by itself (`isWhole`: the header a user taught) stays as it is.
+ */
 export function joinStackedHeaders(
   rows: PdfTextRow[],
   readHeader: (row: PdfTextRow) => LayoutColumn[] | null = readHeaderRow,
+  isWhole: (row: PdfTextRow) => boolean = () => false,
 ): PdfTextRow[] {
   const joined: PdfTextRow[] = [];
   for (let index = 0; index < rows.length; index += 1) {
     const [top, bottom] = [rows[index], rows[index + 1]];
+    if (isWhole(top) || (bottom && isWhole(bottom))) {
+      joined.push(top);
+      continue;
+    }
     const close =
       bottom?.page === top.page && bottom.y - top.y <= STACKED_LINE_GAP * rowHeight(top);
     const topColumns = readHeader(top);

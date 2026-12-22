@@ -1,12 +1,30 @@
 import { createHash } from 'crypto';
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
 import { type LayoutPrint, layoutPrint } from './layout-print.helper';
-import { headerLines, headingsByRole, inBand } from './layout-template-headings.helper';
-import { datedRow } from './layout-template-rows.helper';
+import { headerLines, headerPlaces, headingsByRole } from './layout-template-headings.helper';
+import {
+  type ColumnTag,
+  hasDigit,
+  inBand,
+  isColumnTag,
+  right,
+  type TeachRegion,
+  type TeachTag,
+  wordsIn,
+} from './layout-template-regions.helper';
+import { datedRow, runsThrough, undatedRow } from './layout-template-rows.helper';
+import {
+  inTwoTables,
+  isOneColumn,
+  type TaughtSection,
+  taughtSections,
+} from './layout-template-sections.helper';
+import { plainWords, type SkippedLines, skippedLines } from './layout-template-skip.helper';
+import { leadColumn, unmarkedMoney } from './layout-template-unmarked.helper';
 import type { ColumnRole, LayoutColumn } from './pdf-layout-columns.helper';
 import type { LayoutReading } from './pdf-layout-table.helper';
-import { findStatementAmounts } from './statement-amount.helper';
+import { taughtTableReader } from './pdf-layout-taught-table.helper';
+import { findStatementAmounts, parseWholeAmount } from './statement-amount.helper';
 import { foldText } from './statement-date.helper';
 
 /**
@@ -17,43 +35,21 @@ import { foldText } from './statement-date.helper';
  * description from the rows.
  */
 
-export const COLUMN_TAGS = [
-  'date',
-  'description',
-  'counterparty',
-  'debit',
-  'credit',
-  'amount',
-  'balance',
-] as const;
-export const TEACH_TAGS = [
-  ...COLUMN_TAGS,
-  'header',
-  'skip',
-  'openingBalance',
-  'closingBalance',
-  'bankName',
-] as const;
-export type TeachTag = (typeof TEACH_TAGS)[number];
-type ColumnTag = (typeof COLUMN_TAGS)[number];
-
-/** An area the user marked, in the words' coordinates: points from the page's top left. */
-export interface TeachRegion {
-  tag: TeachTag;
-  page: number;
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
+export { TEACH_TAGS, type TeachRegion } from './layout-template-regions.helper';
 
 export interface LayoutTemplate {
   /** Header phrases, folded as the header reader folds them, and the column each heads. */
   headings: { phrase: string; role: ColumnRole }[];
-  /** Where each column sits, for a table printed without a header. */
-  columns: { role: ColumnRole; x0: number; x1: number }[];
+  /** Where each heading starts on the header line, left to right: the same phrase twice is two columns. */
+  header?: { phrase: string; x0: number }[];
+  /** Where each marked column sits. */
+  columns: { role: ColumnRole; x0: number; x1: number; whole?: boolean }[];
   /** Words of lines that are no part of the table, folded, without figures. */
   skip: string[];
+  /** Titles of tables skipped whole, and whether the marked table's own header stands under one. */
+  skipTables?: SkippedLines['skipTables'];
+  /** Titles of the tables that list money in and money out apart, in one unsigned column. */
+  sections?: TaughtSection[];
   /** The label printed before each balance. */
   balances: { start?: string; end?: string };
   /** The bank's name as the statement prints it, for a bank no parser knows. */
@@ -65,51 +61,14 @@ export interface LayoutTemplate {
 /** The tags a reading cannot do without. */
 const REQUIRED: TeachTag[][] = [['date'], ['description'], ['debit', 'credit', 'amount']];
 const MONEY_TAGS: TeachTag[] = ['debit', 'credit', 'amount', 'balance'];
-/** A skip phrase shorter than this ("cr", "-") would skip rows it was never meant for. */
-const MIN_SKIP_LENGTH = 3;
 /** A label is the last few words before the balance. */
 const LABEL_WORDS = 4;
 /** A bank's name is a few words; more is a sentence the user caught along. */
 const MAX_INSTITUTION_LENGTH = 80;
-/** Checks a changed layout breaks: a reading failing one is no good reading. */
-const FORMAT_CHECKS = new Set(['balance_chain', 'printed_totals', 'section_totals']);
-
-const isColumnTag = (tag: TeachTag): tag is ColumnTag =>
-  (COLUMN_TAGS as readonly TeachTag[]).includes(tag);
-const hasDigit = (text: string) => /\d/.test(text);
-const right = (item: PdfTextItem) => item.x + item.width;
-
 /** Groups of tags still missing for a reading, each a choice of one ("debit|credit|amount"). */
 export function missingTags(regions: readonly TeachRegion[]): string[] {
   const tags = new Set(regions.map(region => region.tag));
   return REQUIRED.filter(group => !group.some(tag => tags.has(tag))).map(group => group.join('|'));
-}
-
-/**
- * How good a reading is: 0 without rows, 1 with rows a format check finds
- * wrong (the running balance, the printed totals), 2 otherwise.
- */
-export function readingScore(parsed: Pick<ParsedStatement, 'transactions' | 'checks'>): number {
-  if (parsed.transactions.length === 0) {
-    return 0;
-  }
-  const broken = (parsed.checks ?? []).some(
-    check => !check.passed && FORMAT_CHECKS.has(check.code),
-  );
-  return broken ? 1 : 2;
-}
-export const GOOD_READING = 2;
-
-/** Words whose middle lies inside the area. */
-export function wordsIn(rows: PdfTextRow[], region: TeachRegion): PdfTextItem[] {
-  return rows
-    .filter(row => row.page === region.page)
-    .flatMap(row => row.items)
-    .filter(item => {
-      const x = item.x + item.width / 2;
-      const y = item.y + item.height / 2;
-      return x >= region.x0 && x <= region.x1 && y >= region.y0 && y <= region.y1;
-    });
 }
 
 /**
@@ -119,8 +78,15 @@ export function wordsIn(rows: PdfTextRow[], region: TeachRegion): PdfTextItem[] 
 function columnFor(rows: PdfTextRow[], region: TeachRegion & { tag: ColumnTag }) {
   const words = wordsIn(rows, region);
   const edge = Math.max(...words.filter(word => hasDigit(word.text)).map(right));
-  const x1 = MONEY_TAGS.includes(region.tag) && Number.isFinite(edge) ? edge : region.x1;
-  return { role: region.tag as ColumnRole, x0: region.x0, x1 };
+  const isMoney = MONEY_TAGS.includes(region.tag);
+  const x1 = isMoney && Number.isFinite(edge) ? edge : region.x1;
+  const figures = words.filter(word => hasDigit(word.text));
+  // "-120", "11670", "20 000": a mark between digits may be a decimal one ("12.500" of three decimals).
+  const cents = figures.filter(
+    word => parseWholeAmount(word.text) === null || /\d[.,]\d/.test(word.text),
+  );
+  const whole = isMoney && figures.length > cents.length * 2;
+  return { role: region.tag as ColumnRole, x0: region.x0, x1, ...(whole && { whole }) };
 }
 
 /** The lines an area crosses. */
@@ -165,34 +131,24 @@ function labelFor(
   return words ? foldText(words.map(item => item.text).join(' ')) : undefined;
 }
 
-/** A line's words without figures, folded. */
-const plainWords = (items: PdfTextItem[]) =>
-  foldText(
-    items
-      .filter(item => !hasDigit(item.text))
-      .map(item => item.text)
-      .join(' '),
-  );
-
-/** Each line inside a skipped area, as its words without figures. */
-function skipPhrases(rows: PdfTextRow[], region: TeachRegion): string[] {
-  return rows
-    .filter(row => row.page === region.page && row.y >= region.y0 && row.y <= region.y1)
-    .map(row => plainWords(wordsIn([row], region)))
-    .filter(phrase => phrase.length >= MIN_SKIP_LENGTH);
-}
-
 /** The template the marked areas teach, read off the statement's own words. */
 export function templateFromRegions(
   marked: readonly TeachRegion[],
   rows: PdfTextRow[],
 ): LayoutTemplate {
   const dated = (row: PdfTextRow) => datedRow(row, marked);
-  // A column area crosses a transaction row; one over a title or a summary
-  // line ("Brought forward 1,000.00") is no column and teaches nothing.
-  const regions = oneOfSingleTags(marked).filter(
-    region => !isColumnTag(region.tag) || linesIn(rows, region).some(dated),
+  // A column area runs over a transaction row, though its cell there may be
+  // blank; one over a title or a summary line ("Brought forward 1,000.00") is
+  // no column and teaches nothing.
+  const isRow = (row: PdfTextRow) => dated(row) || undatedRow(row, marked, rows);
+  const kept = oneOfSingleTags(marked).filter(
+    region => !isColumnTag(region.tag) || rows.some(row => runsThrough(row, region) && isRow(row)),
   );
+  const sections = taughtSections(rows, kept, dated);
+  // Over one column in one table, money out and in are one signed column; in two tables
+  // only titles tell them apart, and without them the marks stay as drawn.
+  const isSigned = isOneColumn(kept) && !inTwoTables(rows, kept);
+  const regions = sections || isSigned ? kept.map(asOneAmount) : kept;
   const columnRegions = regions.filter((region): region is TeachRegion & { tag: ColumnTag } =>
     isColumnTag(region.tag),
   );
@@ -204,20 +160,23 @@ export function templateFromRegions(
       return phrase ? [{ phrase, role }] : [];
     },
   );
+  const places = headerPlaces(header, columnRegions);
+  const isHeader = (row: PdfTextRow) =>
+    taughtTableReader({ header: places, columns: [] })(row, null) !== null;
   const balance = (tag: TeachTag) => {
     const region = regions.find(candidate => candidate.tag === tag);
     return region ? labelFor(rows, region, dated) : undefined;
   };
   return {
     headings,
-    columns: oneColumnPerRole(columnRegions.map(region => columnFor(rows, region))),
-    skip: [
-      ...new Set(
-        regions
-          .filter(region => region.tag === 'skip')
-          .flatMap(region => skipPhrases(rows, region)),
-      ),
+    header: places,
+    columns: [
+      ...leadColumn(rows.filter(dated), columnRegions),
+      ...oneColumnPerRole(columnRegions.map(region => columnFor(rows, region))),
+      ...unmarkedMoney(rows.filter(dated), columnRegions),
     ],
+    ...skippedLines(rows, regions, isHeader),
+    ...(sections && { sections }),
     balances: { start: balance('openingBalance'), end: balance('closingBalance') },
     institution: institutionIn(
       rows,
@@ -226,6 +185,10 @@ export function templateFromRegions(
     print: layoutPrint(rows, regions, new Map(headings.map(h => [h.phrase, h.role]))),
   };
 }
+
+/** Money out and money in told apart by their tables' titles, or by a sign, are one column. */
+const asOneAmount = (region: TeachRegion): TeachRegion =>
+  region.tag === 'debit' || region.tag === 'credit' ? { ...region, tag: 'amount' } : region;
 
 /** Tags of one thing printed once: drawing one again moves it. Columns, the header and skips add up. */
 const SINGLE_TAGS: TeachTag[] = ['openingBalance', 'closingBalance', 'bankName'];
@@ -241,14 +204,19 @@ function oneOfSingleTags(regions: readonly TeachRegion[]): TeachRegion[] {
 }
 
 /** A column marked in several areas (down several pages) spans them all. */
-function oneColumnPerRole(columns: { role: ColumnRole; x0: number; x1: number }[]) {
-  const byRole = new Map<ColumnRole, { role: ColumnRole; x0: number; x1: number }>();
+function oneColumnPerRole(columns: LayoutTemplate['columns']) {
+  const byRole = new Map<ColumnRole, LayoutTemplate['columns'][number]>();
   for (const column of columns) {
     const seen = byRole.get(column.role);
     byRole.set(
       column.role,
       seen
-        ? { role: column.role, x0: Math.min(seen.x0, column.x0), x1: Math.max(seen.x1, column.x1) }
+        ? {
+            ...seen,
+            ...column,
+            x0: Math.min(seen.x0, column.x0),
+            x1: Math.max(seen.x1, column.x1),
+          }
         : column,
     );
   }
@@ -270,17 +238,25 @@ function institutionIn(rows: PdfTextRow[], region: TeachRegion | undefined): str
 export function templateSignature(template: LayoutTemplate): string {
   const lines = [
     ...template.headings.map(heading => `${heading.role}:${heading.phrase}`).sort(),
-    template.columns.map(column => column.role).join(','),
+    template.columns
+      .map(column => column.role)
+      .filter(role => isColumnTag(role as TeachTag))
+      .join(','),
   ];
   return createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 12);
 }
 
 /** How the table reader takes the template. */
 export function layoutReading(template: LayoutTemplate): LayoutReading {
-  const columns = boundTextColumns(template.columns.map(column => ({ ...column })));
+  const columns = boundTextColumns(template.columns.map(column => ({ ...column, marked: true })));
   return {
     headings: new Map(template.headings.map(heading => [heading.phrase, heading.role])),
     columns: columns.length > 0 ? columns : undefined,
+    taught: { header: template.header ?? [], columns },
+    // A layout saved before headers were kept is read as it was.
+    onlyTaught: template.header !== undefined,
+    skipTables: template.skipTables,
+    sections: template.sections,
     skip:
       template.skip.length > 0
         ? row => template.skip.some(phrase => plainWords(row.items).includes(phrase))

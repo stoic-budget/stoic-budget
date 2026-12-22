@@ -5,11 +5,15 @@ import type { IParser } from '@/modules/parsing/interfaces/parser.interface';
 import { LayoutTemplateService } from '@/modules/parsing/services/layout-template.service';
 
 const taughtParse = vi.fn();
+const isForeign = vi.fn(() => false);
 vi.mock('@/modules/parsing/parsers/taught-pdf.parser', () => ({
   TaughtPdfParser: class {
     constructor(readonly template: LayoutTemplate) {}
     parse(...args: unknown[]) {
       return taughtParse(this.template, ...args);
+    }
+    get isForeign() {
+      return isForeign();
     }
   },
 }));
@@ -63,7 +67,10 @@ const parserReturning = (parsed: ParsedStatement | Error): IParser =>
   }) as IParser;
 
 describe('LayoutTemplateService.parse', () => {
-  beforeEach(() => taughtParse.mockReset());
+  beforeEach(() => {
+    taughtParse.mockReset();
+    isForeign.mockReset().mockReturnValue(false);
+  });
 
   it("keeps a good reading without looking for the workspace's layouts", async () => {
     const { service, templates } = setup([{ id: 't1', template: template('value date') }]);
@@ -112,6 +119,39 @@ describe('LayoutTemplateService.parse', () => {
     expect((await service.parse(parserReturning(own), pdf, '/file.pdf', TEXT)).transactions).toBe(
       fixed.transactions,
     );
+  });
+
+  it("tries the workspace's layouts when the rows miss the closing balance", async () => {
+    const { service } = setup([{ id: 't1', template: template('value date') }]);
+    // Three rows of 1.00 out lead from 10.00 to 7.00, not to 6.00: a row was missed.
+    const balanced = (parsed: ParsedStatement, balanceEnd: number): ParsedStatement => ({
+      ...parsed,
+      checks: [],
+      metadata: { ...parsed.metadata, balanceStart: 10, balanceEnd },
+    });
+    const own = balanced(reading(3), 6);
+    const whole = balanced(reading(4), 6);
+    taughtParse.mockResolvedValue(whole);
+    const read = await service.parse(parserReturning(own), pdf, '/file.pdf', TEXT);
+    expect(read.transactions).toBe(whole.transactions);
+
+    // A taught reading with nothing to hold it to is no proof: the parser's rows stay.
+    taughtParse.mockResolvedValue({ ...reading(2), checks: [] });
+    expect(await service.parse(parserReturning(own), pdf, '/file.pdf', TEXT)).toBe(own);
+
+    taughtParse.mockReset();
+    const good = balanced(reading(4), 6);
+    expect(await service.parse(parserReturning(good), pdf, '/file.pdf', TEXT)).toBe(good);
+    expect(taughtParse).not.toHaveBeenCalled();
+  });
+
+  it("takes no reading by another bank's layout", async () => {
+    const { service, templates } = setup([{ id: 't1', template: template('value date') }]);
+    taughtParse.mockResolvedValue(reading(2));
+    isForeign.mockReturnValue(true);
+    const own = reading(0);
+    expect(await service.parse(parserReturning(own), pdf, '/file.pdf', TEXT)).toBe(own);
+    expect(templates.increment).not.toHaveBeenCalled();
   });
 
   it("reads a file the parser throws on, or throws the parser's error when nothing reads it", async () => {

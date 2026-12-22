@@ -23,6 +23,23 @@ describe('layoutSubmission', () => {
     });
     expect(JSON.stringify(sent)).not.toContain('member one');
   });
+
+  it('sends the marked columns alone, as the project reads them', () => {
+    const sent = layoutSubmission(
+      {
+        ...template,
+        header: [{ phrase: 'when', x0: 40 }],
+        columns: [
+          { role: 'other', x0: 10, x1: 39 },
+          { role: 'debit', x0: 295, x1: 342, whole: true },
+          { role: 'fee', x0: 350, x1: 372 },
+        ],
+      },
+      'other',
+    );
+    expect(sent.columns).toEqual([{ role: 'debit', x0: 295, x1: 342 }]);
+    expect(sent).not.toHaveProperty('header');
+  });
 });
 
 describe('checkOutcome', () => {

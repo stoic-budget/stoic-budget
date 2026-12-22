@@ -152,6 +152,18 @@ describe('layout-template headings', () => {
     );
   });
 
+  it('never takes a line that prints a date after its label for the header', () => {
+    const due = row(170, [
+      ['Payment', 40, 30],
+      ['Due', 72, 15],
+      ['Date:', 90, 20],
+      ['30SEP2026', 115, 45],
+    ]);
+    expect(templateFromRegions(areas(190), [header, due, ...rows.slice(1)]).headings).toEqual(
+      HEADINGS,
+    );
+  });
+
   it('never takes a row printing a sum for the header', () => {
     const carried = row(185, [
       ['Carried', 72, 30],

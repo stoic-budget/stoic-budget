@@ -1,5 +1,5 @@
 import type { PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import { readHeaderRow } from './pdf-layout-columns.helper';
+import { readHeaderRow } from './pdf-layout-header-row.helper';
 import { leadingDate } from './pdf-layout-row-date.helper';
 import { findStatementAmounts } from './statement-amount.helper';
 

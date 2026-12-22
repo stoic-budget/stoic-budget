@@ -11,8 +11,14 @@ const COLUMN_SLACK = 4;
  */
 function withoutRowNumber(items: PdfTextItem[], columns: LayoutColumn[]): PdfTextItem[] {
   const date = columns.find(column => column.role === 'date');
-  const number = columns.find(column => column.role === 'other' && column.x0 < (date?.x0 ?? 0));
-  if (!(date && number)) {
+  const first = columns.reduce<LayoutColumn | undefined>(
+    (left, column) => (left && left.x0 <= column.x0 ? left : column),
+    undefined,
+  );
+  const number = first?.role === 'other' ? first : undefined;
+  // Text left of the date is no number: the date is printed right of it.
+  const named = columns.find(column => !['other', 'otherDate'].includes(column.role));
+  if (!(date && number) || named?.role !== 'date') {
     return items;
   }
   return items.filter(

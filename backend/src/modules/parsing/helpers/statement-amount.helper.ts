@@ -63,6 +63,22 @@ export function parseStatementAmount(text: string): number | null {
   return normalizeNumber(bare.replace(/\+$/, ''));
 }
 
+/** A sum printed without its cents: "-120", "11670", "1,200", "(500)". */
+const WHOLE_SHAPE = /^[-+(−–]?(?:\d{1,3}(?:[ .,'’]\d{3})+|\d{1,9})\)?[-+]?$/;
+
+/**
+ * A whole sum, for a column known to print no cents; null when it is not one.
+ * Elsewhere a figure without decimals is a code, never money.
+ */
+export function parseWholeAmount(text: string): number | null {
+  const bare = text.replace(CURRENCY_MARK, '').trim();
+  if (!WHOLE_SHAPE.test(bare)) {
+    return null;
+  }
+  const value = Number(bare.replace(/\D/g, ''));
+  return /[-−–(]/.test(bare) ? -value : value;
+}
+
 /**
  * A currency mark glued to the figure, the sign of the amount before it or
  * not: "$4,082.88", "-$503.00", "S$12.00"; or after it: "-300,00€".

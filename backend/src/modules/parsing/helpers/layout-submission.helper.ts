@@ -1,4 +1,5 @@
 import type { LayoutTemplate } from './layout-template.helper';
+import { COLUMN_TAGS } from './layout-template-regions.helper';
 
 /**
  * What leaves the instance when a user shares a layout they taught (the
@@ -59,11 +60,10 @@ export function layoutSubmission(
     bankName,
     ...(template.institution ? { institution: template.institution } : {}),
     headings: template.headings,
-    columns: template.columns.map(column => ({
-      role: column.role,
-      x0: tenth(column.x0),
-      x1: tenth(column.x1),
-    })),
+    // The marked columns alone: those left unmarked are this reader's own business.
+    columns: template.columns
+      .filter(column => (COLUMN_TAGS as readonly string[]).includes(column.role))
+      .map(column => ({ role: column.role, x0: tenth(column.x0), x1: tenth(column.x1) })),
     balances: template.balances,
     ...(template.print ? { print: template.print } : {}),
     ...(appVersion ? { appVersion } : {}),
