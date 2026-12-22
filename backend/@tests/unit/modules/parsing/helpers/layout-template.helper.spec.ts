@@ -3,12 +3,12 @@ import {
   labelledBalance,
   layoutReading,
   missingTags,
-  readingScore,
   type TeachRegion,
   templateFits,
   templateFromRegions,
   templateSignature,
 } from '@/modules/parsing/helpers/layout-template.helper';
+import { readingScore } from '@/modules/parsing/helpers/reading-score.helper';
 import { readLayoutTable } from '@/modules/parsing/helpers/pdf-layout-table.helper';
 
 /** A word is [text, x]; width is 5pt per character, height 8pt. */
@@ -317,7 +317,14 @@ describe('layout-template.helper', () => {
       'went out',
       'came in',
     ]);
-    expect(template.columns.map(column => column.role)).toEqual(['date', 'description', 'debit', 'credit']);
+    // The balance column left unmarked is kept apart, so its figures pass for no other's.
+    expect(template.columns.map(column => column.role)).toEqual([
+      'date',
+      'description',
+      'debit',
+      'credit',
+      'fee',
+    ]);
     expect(template.balances).toEqual({ start: undefined, end: undefined });
     expect(template.institution).toBe('Northwind Mutual');
     expect(JSON.stringify(template).toLowerCase()).not.toMatch(/acme|member|rent/);
@@ -372,5 +379,12 @@ describe('layout-template.helper', () => {
     expect(readingScore({ transactions, checks: [{ code: 'printed_totals', passed: true }] })).toBe(
       2,
     );
+    const between = (balanceStart: number, balanceEnd: number) =>
+      readingScore({
+        transactions: [{ debit: 4 }] as never[],
+        metadata: { balanceStart, balanceEnd } as never,
+      });
+    expect(between(10, 6)).toBe(2);
+    expect(between(10, 5)).toBe(1);
   });
 });

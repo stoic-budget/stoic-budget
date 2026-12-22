@@ -1,8 +1,9 @@
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import type { TeachRegion } from './layout-template.helper';
-import { type ColumnRole, headingWord, sidesBySide } from './pdf-layout-columns.helper';
+import { inBand, right, type TeachRegion } from './layout-template-regions.helper';
+import { opensDate } from './layout-template-rows.helper';
+import { type ColumnRole, headingWord } from './pdf-layout-columns.helper';
+import { sidesBySide } from './pdf-layout-header-row.helper';
 import { HEADINGS } from './pdf-layout-headings.helper';
-import { leadingDate } from './pdf-layout-row-date.helper';
 import { parseStatementAmount } from './statement-amount.helper';
 
 /**
@@ -17,15 +18,6 @@ const KNOWN_PHRASES = new Set(Object.values(HEADINGS).flat());
 /** Widest gap inside a known heading, and inside an unknown one, in type heights. */
 const KNOWN_GAP = 1.2;
 const UNKNOWN_GAP = 0.6;
-
-const right = (item: PdfTextItem) => item.x + item.width;
-
-/** Words of a line that sit over the area's span, left to right. */
-export function inBand(row: PdfTextRow, region: TeachRegion): PdfTextItem[] {
-  return row.items
-    .filter(item => right(item) > region.x0 && item.x < region.x1)
-    .sort((a, b) => a.x - b.x);
-}
 
 const close = (words: PdfTextItem[], gap: number) =>
   words.every((word, at) => at === 0 || word.x - right(words[at - 1]) <= gap * word.height);
@@ -86,27 +78,46 @@ function mostCovered(phrase: PdfTextItem[], columns: readonly TeachRegion[], sha
  * left with none takes a spare phrase it touches: a heading printed beside its
  * figures.
  */
+function headingWords(
+  header: PdfTextRow[],
+  columns: readonly TeachRegion[],
+): Map<ColumnRole, PdfTextItem[]> {
+  const phrases = header.flatMap(phrasesOf);
+  const taken = phrases.map(phrase => mostCovered(phrase, columns, 1 / 3)?.tag);
+  const bare = columns.filter(area => !taken.includes(area.tag));
+  const found = new Map<ColumnRole, PdfTextItem[]>();
+  phrases.forEach((phrase, at) => {
+    const role = (taken[at] ?? mostCovered(phrase, bare, 0)?.tag) as ColumnRole | undefined;
+    if (role) {
+      found.set(role, [...(found.get(role) ?? []), ...phrase]);
+    }
+  });
+  return found;
+}
+
+const phraseOf = (words: PdfTextItem[]) => words.map(headingWord).join(' ');
+
+/** What each column's heading says. */
 export function headingsByRole(
   header: PdfTextRow[],
   columns: readonly TeachRegion[],
 ): Map<ColumnRole, string> {
-  const phrases = header.flatMap(phrasesOf);
-  const taken = phrases.map(phrase => mostCovered(phrase, columns, 1 / 3)?.tag);
-  const bare = columns.filter(area => !taken.includes(area.tag));
-  const found = new Map<ColumnRole, string[]>();
-  phrases.forEach((phrase, at) => {
-    const role = (taken[at] ?? mostCovered(phrase, bare, 0)?.tag) as ColumnRole | undefined;
-    if (role) {
-      found.set(role, [...(found.get(role) ?? []), ...phrase.map(headingWord)]);
-    }
-  });
-  return new Map([...found].map(([role, words]) => [role, words.join(' ')]));
+  return new Map(
+    [...headingWords(header, columns)].map(([role, words]) => [role, phraseOf(words)]),
+  );
 }
 
-/** A line that opens with a date or prints a sum of money is a row, never a header. */
+/** Where each column's heading starts, left to right. */
+export function headerPlaces(header: PdfTextRow[], columns: readonly TeachRegion[]) {
+  return [...headingWords(header, columns).values()]
+    .map(words => ({ phrase: phraseOf(words), x0: words[0].x }))
+    .sort((a, b) => a.x0 - b.x0);
+}
+
+/** A line that prints a date ("Payment Due Date: 30SEP2026") or a sum is never a header. */
 function isRow(row: PdfTextRow): boolean {
   const words = [...row.items].sort((a, b) => a.x - b.x);
-  return Boolean(leadingDate(words)) || words.some(w => parseStatementAmount(w.text) !== null);
+  return words.some((word, at) => opensDate(words, at) || parseStatementAmount(word.text) !== null);
 }
 
 /**

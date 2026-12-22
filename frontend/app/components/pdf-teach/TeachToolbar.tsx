@@ -15,7 +15,13 @@ import {
 import type { TeachSession } from './useTeachSession';
 
 /** Checks a changed layout breaks; a failed one keeps the statement for review. */
-const FORMAT_CHECKS = ['balance_chain', 'printed_totals', 'section_totals'];
+const FORMAT_CHECKS = [
+  'balance_chain',
+  'balance_mismatch',
+  'printed_balances',
+  'printed_totals',
+  'section_totals',
+];
 
 /** Keys that take a tag (1–9) or drop the last area, unless the user is typing. */
 function useTeachKeys(session: TeachSession) {

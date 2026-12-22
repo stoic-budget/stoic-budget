@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canTeach,
+  canTeachReview,
   hasTextUnderText,
   isAreaBigEnough,
   missingGroups,
@@ -36,8 +37,24 @@ describe('teach-utils', () => {
     });
     expect(canTeach(review('nothing_extracted'))).toBe(true);
     expect(canTeach(review('balance_chain'))).toBe(true);
-    // A balance that does not reconcile is the user's to confirm, not a layout to teach.
+    // The list keeps the sum of a statement whose balance does not reconcile.
     expect(canTeach(review('balance_mismatch'))).toBe(false);
+  });
+
+  it('offers teaching beside confirming when rows may be missing or misread', () => {
+    const review = (code: string, over = {}) => ({
+      fileType: 'pdf',
+      status: 'needs_review',
+      parsingDetails: { validation: { reasonCodes: [code] } },
+      ...over,
+    });
+    for (const code of ['balance_chain', 'balance_mismatch', 'printed_balances', 'rows_dropped']) {
+      expect(canTeachReview(review(code)), code).toBe(true);
+    }
+    expect(canTeachReview(review('dates_in_period'))).toBe(false);
+    expect(canTeachReview(review('balance_mismatch', { fileType: 'csv' }))).toBe(false);
+    expect(canTeachReview(review('balance_mismatch', { source: 'scan' }))).toBe(false);
+    expect(canTeachReview(review('balance_mismatch', { status: 'completed' }))).toBe(false);
   });
 
   it('names the groups still to mark and draws the first of them next', () => {
@@ -140,6 +157,49 @@ describe('teach-utils', () => {
     // The first word under the Date area decides: a description reaching into it opens no date.
     const reaching = [word('ACME', 40, 100), word('Storefront', 180, 100), word('02', 205, 100, true)];
     expect(regionWarning(date, reaching, false, [description, date])).toBe('notColumn');
+  });
+
+  it('does not warn of a column the parser keeps: blank cells, a number first, a date once a day', () => {
+    const word = (text: string, x: number, line: number, opensDate = false) => ({
+      text,
+      page: 1,
+      x,
+      y: line * 20,
+      width: 20,
+      height: 6,
+      line,
+      opensDate,
+    });
+    const on = (tag: TeachRegion['tag'], x0: number, x1: number, from: number, to: number) => ({
+      tag,
+      page: 1,
+      x0,
+      x1,
+      y0: from * 20 - 2,
+      y1: to * 20 + 8,
+    });
+    const row = [word('02-09-2025', 40, 5, true), word('ACME', 120, 5), word('12.50', 300, 5)];
+    // No money in on the marked rows: the column is there all the same.
+    expect(regionWarning(on('credit', 220, 260, 5, 5), row)).toBeNull();
+    // Beside no row at all it is no column.
+    expect(regionWarning(on('credit', 220, 260, 8, 8), row)).toBe('notColumn');
+
+    // "S1001  02-09-2025  ACME": the row's number stands before its date.
+    const numbered = [word('S1001', 10, 5), ...row];
+    const date = on('date', 38, 70, 5, 5);
+    const description = on('description', 110, 180, 5, 5);
+    expect(regionWarning(date, numbered, false, [date, description])).toBeNull();
+    expect(regionWarning(description, numbered, false, [date, description])).toBeNull();
+
+    // The day's second payment prints no date.
+    const later = [word('Northwind', 120, 6), word('7.10', 300, 6)];
+    const under = on('description', 110, 180, 6, 6);
+    expect(regionWarning(under, [...row, ...later], false, [under])).toBeNull();
+    // A line without money under the dated one, or one above it, is no row.
+    expect(regionWarning(under, [...row, later[0]], false, [under])).toBe('notColumn');
+    const above = on('description', 110, 180, 4, 4);
+    const title = [word('Northwind', 120, 4), word('7.10', 300, 4)];
+    expect(regionWarning(above, [...title, ...row], false, [above])).toBe('notColumn');
   });
 
   it('gathers the warnings of all areas into one per kind, each tag named once', () => {

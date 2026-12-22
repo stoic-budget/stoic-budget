@@ -106,6 +106,17 @@ describe('TeachToolbar', () => {
     expect(marks.setActiveTag).toHaveBeenCalledWith('debit');
   });
 
+  it.each(['balance_mismatch', 'printed_balances'])(
+    'says the statement will wait for review when %s fails',
+    code => {
+      const marks = session({
+        preview: { ...preview, checks: [...preview.checks, { code, passed: false }] },
+      });
+      render(<TeachToolbar session={marks} onDone={vi.fn()} />);
+      expect(screen.getByTestId('teach-toolbar').textContent).toContain('Checks do not add up');
+    },
+  );
+
   it('says one line per kind of misplaced area, naming every tag in it', () => {
     const heading = { text: 'Northwind', page: 1, x: 40, y: 20, width: 60, height: 6 };
     const off = (tag: TeachSession['activeTag']) => ({

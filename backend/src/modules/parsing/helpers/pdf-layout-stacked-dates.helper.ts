@@ -1,5 +1,5 @@
 import type { PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import { readHeaderRow } from './pdf-layout-columns.helper';
+import { readHeaderRow } from './pdf-layout-header-row.helper';
 import { HEADINGS } from './pdf-layout-headings.helper';
 import { isNextLine } from './pdf-layout-wrapped.helper';
 import { parseStatementAmount } from './statement-amount.helper';

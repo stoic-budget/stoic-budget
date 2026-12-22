@@ -12,7 +12,7 @@ import { canChooseColumns } from '@/app/components/choose-columns/choose-columns
 import { UnreadStatementAlert } from '@/app/components/choose-columns/UnreadStatementAlert';
 import { PDFPreviewModal } from '@/app/components/PDFPreviewModal';
 import { TeachHelp } from '@/app/components/pdf-teach/TeachHelp';
-import { canTeach } from '@/app/components/pdf-teach/teach-utils';
+import { canTeachReview } from '@/app/components/pdf-teach/teach-utils';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -290,7 +290,7 @@ export function BalanceReviewAlert({
       }}
       action={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-          {canTeach({ ...statement, status, parsingDetails }) ? (
+          {canTeachReview({ ...statement, status, parsingDetails }) ? (
             <TeachAction onTeach={() => setTeaching(true)} />
           ) : null}
           {canChooseColumns({ ...statement, status, parsingDetails }) ? (

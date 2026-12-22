@@ -1,6 +1,5 @@
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
-import type { TaughtHeadings } from './pdf-layout-columns.helper';
-import { readHeaderRow } from './pdf-layout-columns.helper';
+import { readHeaderRow, type TaughtHeadings } from './pdf-layout-header-row.helper';
 import { leadingDate } from './pdf-layout-row-date.helper';
 import { detectStatementCurrency } from './statement-metadata.helper';
 

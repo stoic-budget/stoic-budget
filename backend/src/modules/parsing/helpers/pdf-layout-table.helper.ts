@@ -1,27 +1,34 @@
 import type { PdfTextRow } from '../../../common/utils/pdf-parser.util';
+import type { TaughtSection } from './layout-template-sections.helper';
+import type { SkippedLines } from './layout-template-skip.helper';
 import { accountHeadingAt } from './pdf-layout-account-number.helper';
-import {
-  isBalanceTableHeader,
-  type LaidOutRow,
-  type LayoutColumn,
-  readHeaderRow,
-  type TaughtHeadings,
-} from './pdf-layout-columns.helper';
+import type { LayoutColumn } from './pdf-layout-columns.helper';
 import { withoutRowsAfterEnd } from './pdf-layout-end-marker.helper';
+import type { TaughtHeadings } from './pdf-layout-header-row.helper';
 import { attachLeadInLines } from './pdf-layout-lead-in.helper';
+import { appendText, isBalanceLine, openTransaction } from './pdf-layout-open-row.helper';
 import { readBareAmountsAsDebits } from './pdf-layout-plus-sign.helper';
 import { leadingDate, type RowDate, type RowRule, sameDayDate } from './pdf-layout-row-date.helper';
 import {
   alignsWithSectionText,
-  isDailyBalanceHeading,
   type LayoutSection,
-  readSectionHeading,
   type SectionSign,
+  type SectionTotal,
   sectionColumns,
+  sectionTotal,
   signBySection,
 } from './pdf-layout-sections.helper';
 import { joinStackedHeaders } from './pdf-layout-stacked-header.helper';
+import { neverWentThrough } from './pdf-layout-status.helper';
+import {
+  passesOver,
+  type SkippedTable,
+  type TableLines,
+  tableLines,
+} from './pdf-layout-table-lines.helper';
 import { readTableRow } from './pdf-layout-table-row.helper';
+import type { TaughtTable } from './pdf-layout-taught-table.helper';
+import { readTextAbove, type TextAbove } from './pdf-layout-text-above.helper';
 import { splitTwoUp } from './pdf-layout-two-up.helper';
 import {
   continuesTransaction,
@@ -76,53 +83,18 @@ export interface LayoutReading {
   headings?: TaughtHeadings;
   /** Columns for rows no header was read above: a table printed without one. */
   columns?: LayoutColumn[];
+  /** The marked table: its header line and columns, which its marks name whatever the headings say. */
+  taught?: TaughtTable;
+  /** Read no header by the built-in headings: only the marked table's, and one of its words. */
+  onlyTaught?: boolean;
+  /** Titles over tables of money in and of money out, marked by the user. */
+  sections?: TaughtSection[];
+  /** Tables the user skipped whole, by their titles. */
+  skipTables?: SkippedLines['skipTables'];
   /** Lines the user marked as no part of the table: footers, totals, notes. */
   skip?: (row: PdfTextRow) => boolean;
   /** How lines become transactions; `dated` when not given. */
   rows?: RowRule;
-}
-
-const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
-
-function appendText(transaction: LayoutTransaction, laidOut: LaidOutRow) {
-  const description = laidOut.text.description ?? [];
-  const counterparty = (laidOut.text.counterparty ?? []).filter(word => {
-    if (IBAN.test(word) && !transaction.counterpartyAccount) {
-      transaction.counterpartyAccount = word;
-      return false;
-    }
-    return true;
-  });
-  transaction.description = [transaction.description, ...description].join(' ').trim();
-  transaction.counterparty = [transaction.counterparty, ...counterparty].join(' ').trim();
-}
-
-function openTransaction(
-  date: { parts: DateParts; text: string },
-  laidOut: LaidOutRow,
-): LayoutTransaction {
-  const transaction: LayoutTransaction = {
-    date: date.parts,
-    dateText: date.text,
-    description: '',
-    firstLine: '',
-    counterparty: '',
-  };
-  for (const { role, value, plus } of laidOut.amounts) {
-    if (role === 'debit') {
-      transaction.debit = Math.abs(value);
-    } else if (role === 'credit') {
-      transaction.credit = Math.abs(value);
-    } else if (role === 'amount') {
-      transaction.amount = value;
-      transaction.plusMarked = plus;
-    } else if (role === 'balance') {
-      transaction.balance = value;
-    }
-  }
-  appendText(transaction, laidOut);
-  transaction.firstLine = transaction.description;
-  return transaction;
 }
 
 /**
@@ -134,13 +106,6 @@ export function readLayoutTransactions(
   reading: LayoutReading = {},
 ): LayoutTransaction[] {
   return readLayoutTable(rows, reading).transactions;
-}
-
-/** A deposits or withdrawals section closed by its totals line: printed and read. */
-export interface SectionTotal {
-  sign: SectionSign;
-  printed: number;
-  read: number;
 }
 
 /**
@@ -156,7 +121,8 @@ export function readLayoutTable(
   sections: SectionTotal[];
   layout: { headers: LayoutColumn[][]; sections: SectionSign[] };
 } {
-  const readHeader = (row: PdfTextRow) => readHeaderRow(row, reading.headings);
+  const lines = tableLines(reading);
+  const { readHeader } = lines;
   const ordered = splitTwoUp(
     joinStackedHeaders(
       withoutRowsAfterEnd(
@@ -166,14 +132,19 @@ export function readLayoutTable(
           .sort((a, b) => a.page - b.page || a.y - b.y),
       ),
       readHeader,
+      lines.isWhole,
     ),
     readHeader,
   );
+  // A table marked under a header starts at it: nothing above is read by the marks.
+  const fallback = ordered.some(lines.isTaughtHeader) ? null : (reading.columns ?? null);
   const state: ReadingState = {
     transactions: [],
-    readHeader,
-    fallback: reading.columns ?? null,
-    columns: reading.columns ?? null,
+    lines,
+    fallback,
+    columns: fallback,
+    // A bank's own columns go on after a balance summary; a marked table ends there.
+    afterSummary: reading.taught ? null : fallback,
     current: null,
     lastRow: null,
     sections: [],
@@ -184,9 +155,9 @@ export function readLayoutTable(
   const dateWords = (row: PdfTextRow) =>
     leadingDate([...row.items].sort((a, b) => a.x - b.x))?.used ?? 0;
   const isHeading = (row: PdfTextRow) =>
-    Boolean(readHeader(row) || readSectionHeading(row) || readAccountHeading(row.text));
-  for (const lines of attachLeadInLines(groupWrappedLines(ordered), dateWords, isHeading)) {
-    readRow(state, lines);
+    Boolean(readHeader(row) || lines.readSection(row) || readAccountHeading(row.text));
+  for (const printed of attachLeadInLines(groupWrappedLines(ordered), dateWords, isHeading)) {
+    readRow(state, printed);
   }
   return {
     transactions: readBareAmountsAsDebits(state.transactions),
@@ -197,7 +168,11 @@ export function readLayoutTable(
 
 interface ReadingState {
   transactions: LayoutTransaction[];
-  readHeader: (row: PdfTextRow) => LayoutColumn[] | null;
+  lines: TableLines;
+  /** The skipped table being passed over; its own header, once it came, is behind. */
+  skipped?: SkippedTable;
+  /** The columns read after such a summary, until the next header. */
+  afterSummary: LayoutColumn[] | null;
   /** The taught columns, for rows under no header. */
   fallback: LayoutColumn[] | null;
   columns: LayoutColumn[] | null;
@@ -215,8 +190,12 @@ interface ReadingState {
   sections: SectionTotal[];
   layout: { headers: LayoutColumn[][]; sections: SectionSign[] };
   rule: RowRule;
-  /** The date of the last transaction opened, for `money` rows printed without one. */
+  /** The last date printed in the table, for `money` rows printed without one. */
   lastDate?: RowDate;
+  /** The date of a balance line right above, for the day's rows under it. */
+  balanceDate?: RowDate;
+  /** The text waiting for its sum, under the `above` rule. */
+  above?: TextAbove;
 }
 
 function readRow(state: ReadingState, lines: PdfTextRow[]) {
@@ -224,7 +203,11 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
   if (
     lines.length > 1 &&
     lines.some(
-      line => state.readHeader(line) || isBalanceTableHeader(line) || accountHeadingAt(line, null),
+      line =>
+        state.lines.readHeader(line) ||
+        state.lines.isSummary(line) ||
+        state.lines.skippedTableAt(line) ||
+        accountHeadingAt(line, null),
     )
   ) {
     // A heading is never part of a wrapped cell: read each line on its own.
@@ -233,11 +216,18 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     }
     return;
   }
+  const over = passesOver(state.lines, state.skipped, row);
+  state.skipped = over.skipped;
+  if (over.passed) {
+    state.current = null;
+    state.pending = undefined;
+    return;
+  }
   // An account heading or a table header starts a new table.
   const heading = accountHeadingAt(row, state.current ? state.lastRow : null);
-  const header = heading ? null : state.readHeader(row);
+  const header = heading ? null : state.lines.readHeader(row);
   // "Deposits & Other Credits  Account # 123456789" heads a section of that account.
-  const section = header ? null : readSectionHeading(row);
+  const section = header ? null : state.lines.readSection(row);
   if (section) {
     state.account = heading ?? state.account;
     // A section's own header row, if it prints one, follows its heading.
@@ -253,9 +243,9 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     state.current = null;
     return;
   }
-  if (isBalanceTableHeader(row) || isDailyBalanceHeading(row)) {
+  if (state.lines.isSummary(row)) {
     // A daily balance summary: its lines are balances, and the table above is over.
-    state.columns = state.fallback;
+    state.columns = state.afterSummary;
     state.section = undefined;
     state.current = null;
     return;
@@ -287,8 +277,26 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     }
     return;
   }
+  if (lines.some(line => neverWentThrough(line, columns))) {
+    state.current = null;
+    return;
+  }
   const date = read.find(line => line.date)?.date ?? null;
   const laidOut = mergeLaidOut(read.map(line => line.laidOut));
+  // A date printed on a line without its money still dates the lines under it.
+  state.lastDate = date ?? state.lastDate;
+  if (state.rule === 'above' && !state.section) {
+    const { above, opened } = readTextAbove(state.above, lines, laidOut, state.lastDate);
+    state.above = above;
+    if (opened) {
+      state.transactions.push({
+        ...opened,
+        account: state.account,
+        at: { page: row.page, y: row.y },
+      });
+    }
+    return;
+  }
   const pending = state.pending;
   state.pending = undefined;
   if (date && laidOut.amounts.length === 0) {
@@ -307,12 +315,18 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     return;
   }
   // In a section an undated line with money is its total (below), never a row.
-  const above = state.current && { parts: state.current.date, text: state.current.dateText };
+  // Under a balance line the day's rows print their running balance; a note ("Pending 30.00") none.
+  const above = state.current
+    ? { parts: state.current.date, text: state.current.dateText }
+    : laidOut.amounts.some(cell => cell.role === 'balance')
+      ? state.balanceDate
+      : undefined;
+  state.balanceDate = undefined;
   const sameDay =
     date || state.section || state.rule === 'strict'
       ? null
       : state.rule === 'money'
-        ? sameDayDate(state.lastDate ?? null, laidOut, true)
+        ? sameDayDate(state.lastDate, laidOut, true)
         : sameDayDate(above, laidOut, isNextLine(row, state.lastRow));
   const rowDate = date ?? sameDay;
   const dated = rowDate && laidOut.amounts.length > 0 ? openTransaction(rowDate, laidOut) : null;
@@ -331,11 +345,15 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
       ) && alignsWithSectionText(state.section, lines[index]),
   );
   if (opened && (isBalanceLine(opened) || isBalanceLabel(opened.description))) {
-    // "01/06/2023 Beginning Balance $4,082.88": the balance, not a movement.
+    // "01/06/2023 Beginning Balance $4,082.88": the balance, not a movement;
+    // the day's rows may follow it without a date of their own.
     state.current = null;
+    state.balanceDate = laidOut.amounts.every(cell => cell.role === 'balance')
+      ? (rowDate ?? undefined)
+      : undefined;
+    state.lastRow = lines[lines.length - 1];
   } else if (opened) {
     state.current = { ...opened, account: state.account, at: { page: row.page, y: row.y } };
-    state.lastDate = { parts: opened.date, text: opened.dateText };
     state.transactions.push(state.current);
     state.sectionRead += Math.abs((opened.credit ?? 0) - (opened.debit ?? 0));
     state.lastRow = lines[lines.length - 1];
@@ -346,25 +364,11 @@ function readRow(state: ReadingState, lines: PdfTextRow[]) {
     // A totals line, a footer or a gap: whatever follows is not this row's text.
     // Money on an undated line is the section's total, which closes it.
     if (state.section && !date && laidOut.amounts.length > 0) {
-      const [total] = laidOut.amounts;
-      // A heading in a summary ("Deposits 15,450.75") closes with no rows read under it.
-      if (laidOut.amounts.length === 1 && state.sectionRead > 0) {
-        state.sections.push({
-          sign: state.section.sign,
-          printed: Math.abs(total.value),
-          read: state.sectionRead,
-        });
-      }
-      state.section = undefined;
+      state.sections.push(...sectionTotal(state.section, laidOut.amounts, state.sectionRead));
+      // A marked table's side holds to its next title: a subtotal leaves it open.
+      state.section = state.lines.keepsSections ? state.section : undefined;
+      state.sectionRead = 0;
     }
     state.current = null;
   }
-}
-
-function isBalanceLine(transaction: LayoutTransaction): boolean {
-  return (
-    transaction.debit === undefined &&
-    transaction.credit === undefined &&
-    transaction.amount === undefined
-  );
 }
