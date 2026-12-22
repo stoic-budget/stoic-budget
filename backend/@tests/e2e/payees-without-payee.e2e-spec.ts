@@ -48,7 +48,7 @@ describe('Payees page: rows without a payee (e2e)', () => {
 
   const spent = { store: [30, 20], bakery: 5, nameless: 40, refund: 10 };
   const received = { client: 1290, nameless: 210, crypto: 600 };
-  const secret = { withPayee: 25, nameless: 70 };
+  const secret = { withPayee: 25, nameless: 70, atStore: 9 };
   const shared = { store: 12, nameless: 8 };
 
   const as = (account: E2eAccount, req: request.Test) =>
@@ -57,6 +57,10 @@ describe('Payees page: rows without a payee (e2e)', () => {
   const read = async (path: string, account = owner) =>
     (await as(account, request(server()).get(path)).expect(200)).body;
   const overview = (query: string, account = owner) => read(`/payees/overview?${query}`, account);
+  const lastOf = (month: string) => {
+    const [year, index] = month.split('-').map(Number);
+    return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
+  };
 
   /** The same month on the cash-flow map and on the Top payees table. */
   const reported = async (month: string, type: 'expense' | 'income', account = owner) => {
@@ -167,6 +171,9 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(paid.payeeKey).toMatch(/^crypto:/);
     // Not money of the month: still in Review.
     await book(mixed, nameless, 777, { isVerified: false });
+    // Nothing paid: Reports count no payment, nor does the page.
+    await book(mixed, nameless, 0);
+    await book(mixed, bakery, 0);
 
     await book(onlyNameless, nameless, spent.nameless);
 
@@ -183,6 +190,8 @@ describe('Payees page: rows without a payee (e2e)', () => {
     await book(hidden, nameless, shared.nameless);
     await book(hidden, 'Example Florist', secret.withPayee, mine);
     await book(hidden, nameless, secret.nameless, mine);
+    // At a payee the owner sees too: their figure must not grow by it.
+    await book(hidden, store, secret.atStore, mine);
   });
 
   afterAll(async () => {
@@ -218,6 +227,7 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(result.totalAmount).toBe(total);
     expect(await reported(mixed, 'expense')).toEqual({ map: total, top: total });
     expect(result.rows.map((row: { name: string }) => row.name)).toEqual([store, bakery]);
+    expect(result.rows[1]).toMatchObject({ count: 1, amount: spent.bakery });
     // One payment; the refund lowers the sum, as it does for a payee.
     expect(result.withoutPayee).toMatchObject({ count: 1, amount: spent.nameless - spent.refund });
     const listed = result.rows.reduce((sum: number, row: { count: number }) => sum + row.count, 0);
@@ -273,23 +283,90 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(result.rows).toEqual([expect.objectContaining({ name: store, amount: spent.bakery })]);
   });
 
-  it("says nothing of another member's private rows, named or not", async () => {
+  it("counts another member's private rows under the placeholder, naming nothing of them", async () => {
+    const whole =
+      shared.store + shared.nameless + secret.withPayee + secret.nameless + secret.atStore;
     const forOwner = await overview(`month=${hidden}`);
     expect(forOwner).toMatchObject({
       totalPayees: 1,
-      totalAmount: shared.store + shared.nameless,
+      totalAmount: whole,
+      rows: [expect.objectContaining({ name: store, count: 1, amount: shared.store })],
       withoutPayee: { count: 1, amount: shared.nameless },
+      othersPrivate: {
+        count: 3,
+        amount: secret.withPayee + secret.nameless + secret.atStore,
+        lastSeen: `${hidden}-10`,
+      },
     });
-    expect(forOwner.months).toContainEqual({ month: hidden, count: 2 });
+    expect((await reported(hidden, 'expense')).map).toBe(whole);
+    expect(forOwner.months).toContainEqual({ month: hidden, count: 5 });
 
-    // Whose rows they are sees them, and the same total as Reports.
+    // Whose rows they are sees them by name, and the same total.
     const forPartner = await overview(`month=${hidden}`, partner);
-    const whole = shared.store + shared.nameless + secret.withPayee + secret.nameless;
     expect(forPartner).toMatchObject({
       totalPayees: 2,
       totalAmount: whole,
       withoutPayee: { count: 2, amount: shared.nameless + secret.nameless },
+      othersPrivate: null,
     });
     expect((await reported(hidden, 'expense', partner)).map).toBe(whole);
+    const florist = forPartner.rows.find((row: { name: string }) => row.name === 'Example Florist');
+    expect(florist).toMatchObject({ amount: secret.withPayee });
+    expect(forPartner.rows.find((row: { name: string }) => row.name === store)).toMatchObject({
+      amount: shared.store + secret.atStore,
+    });
+    // Nothing in the owner's answer says where the money went.
+    expect(JSON.stringify(forOwner)).not.toContain('Florist');
+    expect(JSON.stringify(forOwner)).not.toContain(florist.id);
+  });
+
+  it("finds no payee of another member's private rows by name, nor their sum", async () => {
+    expect(await overview(`month=${hidden}&search=Florist`)).toMatchObject({
+      rows: [],
+      totalPayees: 0,
+      totalAmount: 0,
+      withoutPayee: null,
+      othersPrivate: null,
+    });
+    const forPartner = await overview(`month=${hidden}&search=Florist`, partner);
+    expect(forPartner.rows.map((row: { name: string }) => row.name)).toEqual(['Example Florist']);
+    // A payee's own card still leaves them out: the owner's ACME Store has its four rows.
+    const storeId = (await overview(`month=${hidden}`)).rows[0].id;
+    expect((await read(`/payees/${storeId}/summary`)).count).toBe(4);
+    expect((await read(`/payees/${storeId}/summary`, partner)).count).toBe(5);
+  });
+
+  /** What the "No payee" line links to: the month, its side, the rows without a payee. */
+  const opened = async (month: string, side: 'expense' | 'income', account = owner) => {
+    const query = `startDate=${month}-01&endDate=${lastOf(month)}&noPayee=true&side=${side}`;
+    const [list, totals] = await Promise.all([
+      read(`/transactions?${query}&limit=100`, account),
+      read(`/transactions/totals?${query}`, account),
+    ]);
+    return { list, totals };
+  };
+
+  it('opens on the rows the spending line is made of, the summary equal to the line', async () => {
+    const { withoutPayee } = await overview(`month=${mixed}`);
+    const { list, totals } = await opened(mixed, 'expense');
+
+    expect(totals.currencies).toEqual([
+      { currency: 'EUR', spending: withoutPayee.amount, income: 0 },
+    ]);
+    // The payment, the refund, and two rows that count for nothing: one in Review, one of 0.
+    expect(list.data.map((row: { amount: string }) => Number(row.amount)).sort()).toEqual(
+      [0, spent.refund, spent.nameless, 777].sort(),
+    );
+    expect(totals).toMatchObject({ rows: 4, unconfirmed: 1 });
+  });
+
+  it('opens on the rows the income line is made of, the summary equal to the line', async () => {
+    const { withoutPayee } = await overview(`month=${mixed}&direction=income`);
+    const { list, totals } = await opened(mixed, 'income');
+
+    expect(totals.currencies).toEqual([
+      { currency: 'EUR', spending: 0, income: withoutPayee.amount },
+    ]);
+    expect(list.data).toHaveLength(withoutPayee.count);
   });
 });

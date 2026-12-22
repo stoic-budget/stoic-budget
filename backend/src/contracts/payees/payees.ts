@@ -95,6 +95,14 @@ export const PayeeOverviewRow = Schema.Struct({
 });
 export type PayeeOverviewRow = Wire<typeof PayeeOverviewRow>;
 
+/** A line of `GET /payees/overview` that is not a payee. */
+const PayeesLine = Schema.Struct({
+  count: Schema.Number,
+  /** Null when one of the rows has no rate for its day. */
+  amount: Schema.NullOr(Schema.Number),
+  lastSeen: Schema.NullOr(DateOnly),
+});
+
 /** `GET /payees/overview`. */
 export const PayeesOverview = Schema.Struct({
   currency: Schema.String,
@@ -106,20 +114,23 @@ export const PayeesOverview = Schema.Struct({
    * named). In `totalAmount`, but in no page and not in `totalPayees`. Null when there are none,
    * and when `search` narrows the payees by name.
    */
-  withoutPayee: Schema.NullOr(
-    Schema.Struct({
-      count: Schema.Number,
-      /** Null when one of the rows has no rate for its day. */
-      amount: Schema.NullOr(Schema.Number),
-      lastSeen: Schema.NullOr(DateOnly),
-    }),
-  ),
+  withoutPayee: Schema.NullOr(PayeesLine),
   /**
-   * The period's income or spending: every payee, not only this page, and `withoutPayee`, less
-   * other members' private rows. With `search`, the payees found. Null while any row has no rate.
+   * Other members' private rows: counted, as on Reports, under the placeholder, with no payee,
+   * name or link. In `totalAmount`, never in a page or `totalPayees`. Null when there are none,
+   * and with `search`.
+   */
+  othersPrivate: Schema.NullOr(PayeesLine),
+  /**
+   * The period's income or spending, as on Reports: every payee, not only this page, with
+   * `withoutPayee` and `othersPrivate`. With `search`, the payees found. Null while any row has
+   * no rate.
    */
   totalAmount: Schema.NullOr(Schema.Number),
-  /** Rows per month for the twelve months to the period's end; a refund is not one, as in `count`. */
+  /**
+   * Rows per period for the twelve periods to the one shown (the workspace's months, see
+   * `periodBounds`); a refund is not one, as in `count`.
+   */
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),

@@ -9,6 +9,7 @@ import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
+import { PayPeriodModule } from '../pay-period/pay-period.module';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
 import { TaxModule } from '../tax/tax.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
@@ -32,6 +33,7 @@ import { TransactionPayeeSubscriber } from './transaction-payee.subscriber';
     ReferenceDataModule,
     ExchangeRatesModule,
     WorkspaceCurrencyModule,
+    PayPeriodModule,
   ],
   controllers: [PayeesController, PayeeLogosController, PayeeFlowRuleController],
   providers: [

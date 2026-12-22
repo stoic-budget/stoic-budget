@@ -49,21 +49,28 @@ export function lastDayOf(month: string): string {
 }
 
 /**
- * Rows that count, for the viewer, whether or not they name a payee: counted
- * like every income and spending figure (`onlyFlows`, no transfers between own
- * accounts), and without another member's private rows.
+ * Rows that count, whoever's they are and whether or not they name a payee:
+ * counted like every income and spending figure (`onlyFlows`, no transfers
+ * between own accounts), as Reports count them.
  */
+export function countedFlows(transactionRepository: Repository<Transaction>, workspaceId: string) {
+  const query = transactionRepository
+    .createQueryBuilder('transaction')
+    .where('transaction.workspaceId = :workspaceId', { workspaceId })
+    .andWhere('transaction.transferPairId IS NULL');
+  return onlyFlows(query, 'transaction');
+}
+
+/** `countedFlows` without another member's private rows. */
 export function viewerFlows(
   transactionRepository: Repository<Transaction>,
   workspaceId: string,
   viewerMemberId: string | null,
 ) {
-  const query = transactionRepository
-    .createQueryBuilder('transaction')
-    .where('transaction.workspaceId = :workspaceId', { workspaceId })
-    .andWhere('transaction.transferPairId IS NULL')
-    .andWhere(readablePrivateSql('transaction'), { [PRIVACY_VIEWER_PARAM]: viewerMemberId });
-  return onlyFlows(query, 'transaction');
+  return countedFlows(transactionRepository, workspaceId).andWhere(
+    readablePrivateSql('transaction'),
+    { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
+  );
 }
 
 /** `viewerFlows` of rows with a payee. */

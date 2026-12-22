@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
@@ -29,32 +29,32 @@ import {
   wasLeftOut,
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { PayPeriodService } from '../pay-period/pay-period.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
 import {
   categoryNamesOf,
-  lastDayOf,
   monthsTo,
   NET_AMOUNT_SQL,
-  onSide,
   payeeFlows,
   SIDE_SQL,
   TX_DAY,
   toDateOnly,
-  viewerFlows,
 } from './payee-flows';
 import { payeeLogoOf } from './payee-logo';
 import { figuresOf, type PayeeDayRow, rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
+import { overviewRows, payeesPeriod, paymentsPerMonth } from './payees-overview-queries';
 
 const DEFAULT_LIMIT = 50;
 
 /**
  * What went to each payee and came from it: the Payees page and the payee
  * card. Counted like every income and spending figure (`onlyFlows`, no
- * transfers between own accounts), and without another member's private rows,
- * the same rule the payee list follows: a total would tie the merchant to them.
+ * transfers between own accounts). Another member's private rows count in the
+ * page's total, as on Reports, on a line of their own; no payee's figure holds
+ * them, nor does the card: a payee's total would tie the merchant to them.
  */
 @Injectable()
 export class PayeesOverviewService {
@@ -68,6 +68,7 @@ export class PayeesOverviewService {
     private readonly classificationService: ClassificationService,
     private readonly exchangeRates: ExchangeRatesService,
     private readonly workspaceCurrency: WorkspaceCurrencyService,
+    @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
   async overview(
@@ -80,58 +81,33 @@ export class PayeesOverviewService {
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_LIMIT;
     const search = query.search?.trim() ?? '';
-    const end = query.month
-      ? lastDayOf(query.month)
-      : await clockToday(this.transactionRepository, workspaceId);
+    const today = () => clockToday(this.transactionRepository, workspaceId);
+    // The workspace's month, as on Reports and All transactions.
+    const period = await payeesPeriod(this.payPeriods, workspaceId, query.month, today);
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
-    // With the rows that name no payee, or the total would be less than the period's on Reports.
-    const grouped = viewerFlows(this.transactionRepository, workspaceId, viewerMemberId)
-      .select('transaction.payeeId', 'payeeId')
-      .addSelect('transaction.currency', 'currency')
-      .addSelect(TX_DAY, 'day')
-      .addSelect('COUNT(*)', 'count') // One bucket per distinct amount: each row converts and rounds on its own.
-      .addSelect(NET_AMOUNT_SQL, 'amount')
-      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
-      .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
-      .andWhere(onSide(direction));
-    if (query.month) {
-      grouped
-        .andWhere('transaction.transactionDate >= :from', { from: `${query.month}-01` })
-        .andWhere('transaction.transactionDate <= :end', { end });
-    }
-    if (search) {
-      grouped
-        .innerJoin(Payee, 'payee', 'payee.id = transaction.payeeId')
-        .andWhere("payee.name ILIKE :pattern ESCAPE '\\'", {
-          pattern: `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`,
-        });
-    }
-
-    const monthQuery = viewerFlows(this.transactionRepository, workspaceId, viewerMemberId)
-      .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
-      // Payments, not refunds, as the list counts them.
-      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'count')
-      .andWhere(onSide(direction))
-      .andWhere('transaction.transactionDate >= :first', {
-        first: `${monthsTo(new Date(end)).at(-1)}-01`,
-      })
-      .andWhere('transaction.transactionDate <= :end', { end });
-
-    const [rows, monthRows] = await Promise.all([
-      grouped
-        .groupBy('transaction.payeeId')
-        .addGroupBy('transaction.currency')
-        .addGroupBy(TX_DAY)
-        .addGroupBy(NET_AMOUNT_SQL)
-        .getRawMany<PayeeDayRow>(),
-      monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
+    const [rows, counts] = await Promise.all([
+      overviewRows(
+        this.transactionRepository,
+        workspaceId,
+        viewerMemberId,
+        direction,
+        period.range,
+        search,
+      ).getRawMany<PayeeDayRow>(),
+      paymentsPerMonth(
+        this.transactionRepository,
+        workspaceId,
+        direction,
+        period,
+        period.range?.to ?? (await today()),
+      ),
     ]);
 
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
 
-    const { ranked, withoutPayee } = rankedPayees(rows, convert, target);
+    const { ranked, withoutPayee, othersPrivate } = rankedPayees(rows, convert, target);
     const byPayee = new Map(ranked);
     const pageIds = ranked.slice((page - 1) * limit, page * limit).map(([id]) => id);
     const [payees, defaults] = await Promise.all([
@@ -147,7 +123,6 @@ export class PayeesOverviewService {
     );
     const payeeById = new Map(payees.map(payee => [payee.id, payee]));
     const domains = await payeeDomains(this.payeeRepository.manager, workspaceId, payees);
-    const counts = new Map(monthRows.map(row => [row.month, Number(row.count)]));
 
     return {
       currency: target,
@@ -174,13 +149,17 @@ export class PayeesOverviewService {
         ];
       }),
       withoutPayee: withoutPayee && figuresOf(withoutPayee),
+      othersPrivate: othersPrivate && figuresOf(othersPrivate),
       totalPayees: byPayee.size,
       totalAmount: rated(convert.missingFrom).known(
         roundToScale(
-          ranked.reduce((sum, [, totals]) => sum + totals.amount, withoutPayee?.amount ?? 0),
+          ranked.reduce(
+            (sum, [, totals]) => sum + totals.amount,
+            (withoutPayee?.amount ?? 0) + (othersPrivate?.amount ?? 0),
+          ),
         ),
       ),
-      months: monthsTo(new Date(end)).map(month => ({ month, count: counts.get(month) ?? 0 })),
+      months: period.keys.map(month => ({ month, count: counts.get(month) ?? 0 })),
       missingRates: convert.missing,
     };
   }
