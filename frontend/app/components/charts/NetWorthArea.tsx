@@ -86,7 +86,13 @@ export function NetWorthArea({
   const belowZero = markZero && low < 0;
   // The line's own box runs from its lowest to its highest value, so zero sits at this share of it.
   const zeroAt = high <= 0 ? 0 : high / (high - low);
-  const color = belowZero ? `url(#${gradientId})` : trendColor(positive);
+  // A flat line has a box with no height, and a gradient paints nothing on it: one colour then.
+  const split = belowZero && high > low;
+  const color = split
+    ? `url(#${gradientId})`
+    : belowZero
+      ? 'var(--money-down)'
+      : trendColor(positive);
   // A dot or a dashed level is too thin for the gradient to paint: it takes the colour at its value.
   const colorAt = (value: number) =>
     belowZero ? (value < 0 ? 'var(--money-down)' : 'var(--primary)') : color;
@@ -98,7 +104,7 @@ export function NetWorthArea({
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={points} margin={CHART_MARGIN}>
-        {belowZero && (
+        {split && (
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <stop offset={zeroAt} stopColor="var(--primary)" />

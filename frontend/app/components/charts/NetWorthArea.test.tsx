@@ -35,6 +35,19 @@ describe('NetWorthArea zero line', () => {
     expect(container.querySelector('.recharts-reference-line')).not.toBeNull();
   });
 
+  it('paints a flat line below zero in one colour, since a gradient cannot paint it', () => {
+    const { container } = draw([-500, -500, -500], { markZero: true });
+    expect(container.querySelector('linearGradient')).toBeNull();
+    expect(container.querySelector('.recharts-area-curve')?.getAttribute('stroke')).toBe(
+      'var(--money-down)',
+    );
+  });
+
+  it('paints a line that stays below zero all red', () => {
+    const { container } = draw([-100, -300, -200], { markZero: true });
+    expect(container.querySelector('linearGradient stop')?.getAttribute('offset')).toBe('0');
+  });
+
   it('draws nothing extra while the line stays above zero', () => {
     const { container } = draw([300, 200, 100], { markZero: true });
     expect(container.querySelector('linearGradient')).toBeNull();
