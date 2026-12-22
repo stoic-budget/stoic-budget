@@ -177,6 +177,18 @@ describe('Left to spend (e2e)', () => {
     expect(round2(cards.reduce((sum, card) => sum + card.availableAmount - card.spentAmount, 0))).toBe(
       result.left,
     );
+    // Budget vs Actual over the same month plans the same money.
+    const report = (
+      await as(owner, request(server()).post('/reports/preview'))
+        .send({
+          templateId: 'budget-vs-actual',
+          dateFrom: `${month()}-01`,
+          dateTo: `${month()}-${String(daysInMonth()).padStart(2, '0')}`,
+          format: 'pdf',
+        })
+        .expect(201)
+    ).body;
+    expect(report.sections[0].total[4]).toBe(result.allowed);
   });
 
   it("answers in the workspace's currency when every budget is in another one", async () => {

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
-import type { LeftToSpend } from '../../contracts';
+import type { LeftToSpend, PayPeriodContext } from '../../contracts';
 import { rated } from '../../contracts/money/rated';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -13,7 +13,6 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { type HistoryRequest, measurePeriods } from './budget-history';
-import { limitAt } from './budget-limit-history';
 import {
   computePeriodRange,
   localDay,
@@ -22,12 +21,12 @@ import {
   ROLLOVER_MAX_PERIODS,
   resolveMonth,
 } from './budget-period.util';
+import { plannedParts } from './budget-plan.util';
 import { BudgetsService } from './budgets.service';
 import {
   countedBudgets,
   type DailyPlan,
   type DaySpan,
-  daysIn,
   intersect,
   isUnder,
   plannedOverDays,
@@ -122,7 +121,7 @@ export class LeftToSpendService {
     );
     const plans: DailyPlan[] = [];
     for (const entry of counted) {
-      plans.push(await this.dailyPlan(entry, monthDays, carried, convert));
+      plans.push(await this.dailyPlan(entry, monthDays, carried, convert, payPeriod));
     }
     const allowed = plannedOverDays(plans, monthDays, parentOf);
     const spent = Math.max(
@@ -152,43 +151,30 @@ export class LeftToSpendService {
   }
 
   /**
-   * The budget's money per day over the days of the month it governs: each of
-   * its periods spreads its money over the days of it the budget governs, so a
-   * monthly budget gives its limit to its month, the whole of it when it starts
-   * on the 20th (as its card does), and a yearly one 1/365 of it a day. With rollover,
+   * The budget's money per day over the days of the month it governs, period
+   * by period as `plannedParts` gives them (a budget started on the 20th gives
+   * its month the whole limit; a yearly one 1/365 of it a day). With rollover,
    * what the carry brings into the month's first period counts in full on its
    * first day (a weekly budget's October leftover is November's whole, not
    * the share of the week that spans the 1st). Converted at the last day of
    * the period it governs in the month.
    */
   private async dailyPlan(
-    { budget, days }: Governing,
+    { budget }: Governing,
     month: DaySpan,
     carried: ReadonlyMap<string, number>,
     convert: (amount: number, from: string, day: string) => Promise<number>,
+    payPeriod?: PayPeriodContext | null,
   ): Promise<DailyPlan> {
     const spans: DailyPlan['spans'] = [];
-    let range = await this.budgets.periodRange(budget, parseDateOnly(month.from));
-    while (localDay(range.start) <= month.to) {
-      const period = { from: localDay(range.start), to: localDay(range.end) };
-      const inMonth = intersect(period, month);
-      const part = inMonth ? intersect(inMonth, days) : null;
-      if (part) {
-        const limit = limitAt(budget, range.end);
-        const governed = intersect(period, { from: budget.startsOn, to: budget.endsOn });
-        const perDay = (await convert(limit, budget.currency, part.to)) / daysIn(governed);
-        // Money carried in and still unspent when the month starts counts in full,
-        // once, with the month's first period, whatever day of the week it is.
-        const settled = spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined;
-        const carryIn =
-          settled === undefined ? 0 : await convert(settled - limit, budget.currency, part.to);
-        spans.push({ ...part, perDay, carryIn });
-      }
-      const next = range.end;
-      range = await this.budgets.periodRange(
-        budget,
-        new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1),
-      );
+    for (const { period, part, limit, governedDays } of plannedParts(budget, month, payPeriod)) {
+      const perDay = (await convert(limit, budget.currency, part.to)) / governedDays;
+      // Money carried in and still unspent when the month starts counts in full,
+      // once, with the month's first period, whatever day of the week it is.
+      const settled = spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined;
+      const carryIn =
+        settled === undefined ? 0 : await convert(settled - limit, budget.currency, part.to);
+      spans.push({ ...part, perDay, carryIn });
     }
     return { categoryId: budget.categoryId, spans };
   }
