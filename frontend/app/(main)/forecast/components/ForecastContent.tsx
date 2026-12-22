@@ -29,6 +29,7 @@ import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastSkeleton } from './ForecastSkeleton';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
 import { isKnownForecast } from './forecast-known';
+import { runwayHeadline } from './forecast-runway';
 import { PaycheckPlanner } from './PaycheckPlanner';
 
 const formatDate = (date: string): string =>
@@ -83,6 +84,9 @@ export function ForecastContent() {
     data.events.length === 0 &&
     data.everydayMonthly === 0 &&
     data.openingBalance === 0;
+
+  const runway =
+    data?.profile === 'business' && isKnownForecast(data) ? runwayHeadline(data, t, locale) : null;
 
   // The horizon, then any scenario factor moved off 100%.
   const titleSummary = joinSummary([
@@ -157,29 +161,21 @@ export function ForecastContent() {
                   gap: 2,
                 }}
               >
-                {data.profile === 'business' ? (
-                  // A growing balance has no runway in months; it gets the period's change
-                  // as its figure, and stands in for an empty "no shortfall" card too.
+                {runway ? (
+                  // The day the money runs out, the months it lasts, or that it grows: then the
+                  // year's change is its note.
                   <Kpi
                     label={t.runway.value}
-                    value={
-                      data.runwayMonths === null
-                        ? t.runwayGrowing.value
-                        : fill(t.runwayMonths.value, {
-                            months: new Intl.NumberFormat(locale, {
-                              maximumFractionDigits: 1,
-                            }).format(data.runwayMonths),
-                          })
-                    }
+                    value={runway.text}
                     note={
-                      data.runwayMonths === null
+                      runway.status === 'growing'
                         ? fillTemplateNodes(
                             fill(t.changeOverDays.value, { days: String(data.runwayDays) }),
                             { amount: signedWhole(data.runwayChange) },
                           )
                         : undefined
                     }
-                    tone={data.runwayMonths !== null && data.runwayMonths < 3 ? 'error' : undefined}
+                    tone={runway.status === 'short' ? 'error' : undefined}
                   />
                 ) : (
                   <Kpi
@@ -211,15 +207,18 @@ export function ForecastContent() {
                   note={fill(t.onDate.value, { date: formatDate(data.lowestBalanceDate) })}
                   tone={data.lowestBalance < 0 ? 'error' : undefined}
                 />
-                {/* No shortfall is the normal case, not news: said once, in neutral. */}
-                {data.shortfallDate ? (
+                {/* No shortfall is the normal case, not news: said once, in neutral. The runway
+                already says the day it goes negative, or that it grows. */}
+                {runway && runway.status !== 'lasting' ? null : (
                   <Kpi
                     label={t.shortfall.value}
-                    value={fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })}
-                    tone="error"
+                    value={
+                      data.shortfallDate
+                        ? fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })
+                        : t.noShortfall.value
+                    }
+                    tone={data.shortfallDate ? 'error' : undefined}
                   />
-                ) : data.profile === 'business' && data.runwayMonths === null ? null : (
-                  <Kpi label={t.shortfall.value} value={t.noShortfall.value} />
                 )}
                 <Kpi
                   label={fill(t.closingBalance.value, { days: String(data.horizonDays) })}

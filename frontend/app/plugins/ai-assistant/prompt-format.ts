@@ -138,6 +138,15 @@ const FORECAST_CAVEATS: Record<
     'Caveat: the opening balance is summed from transactions, because no account holds a real balance.',
 };
 
+/** The first day of the year below zero comes first, as on the Forecast page. */
+function runwayLine(forecast: ForecastResponse): string {
+  const day = forecast.shortfallDate ?? forecast.runwayShortfallDate;
+  if (day) return `the balance goes negative on ${day}`;
+  return forecast.runwayMonths === null
+    ? 'n/a (not burning savings)'
+    : `${forecast.runwayMonths.toFixed(1)} months`;
+}
+
 /** The workspace's own projection, with the reasons it may be off. */
 export function forecastSection(forecast: ForecastResponse): string {
   const { currency } = forecast;
@@ -151,7 +160,7 @@ export function forecastSection(forecast: ForecastResponse): string {
   return [
     `Safe to spend until ${forecast.safeToSpend.untilDate}: ${money(forecast.safeToSpend.amount, currency)}${taxHeld}`,
     `Typical month: income ${money(forecast.monthlyIncome, currency)}, expenses ${money(forecast.monthlyExpense, currency)}`,
-    `Runway: ${forecast.runwayMonths === null ? 'n/a (not burning savings)' : `${forecast.runwayMonths.toFixed(1)} months`}`,
+    `Runway: ${runwayLine(forecast)}`,
     `Projected balance: ${money(forecast.openingBalance, currency)} today, ${money(forecast.closingBalance, currency)} at the end of the forecast, lowest ${money(forecast.lowestBalance, currency)} on ${forecast.lowestBalanceDate}`,
     ...(forecast.shortfallDate ? [`The balance runs short on ${forecast.shortfallDate}`] : []),
     ...((forecast.unscheduledCommitted ?? 0) > 0

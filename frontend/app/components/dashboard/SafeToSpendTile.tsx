@@ -5,6 +5,7 @@ import type React from 'react';
 import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ForecastChart } from '@/app/(main)/forecast/components/ForecastChart';
 import { isKnownForecast } from '@/app/(main)/forecast/components/forecast-known';
+import { runwayHeadline } from '@/app/(main)/forecast/components/forecast-runway';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -26,6 +27,8 @@ const fill = (template: string, values: Record<string, string>): string =>
 
 const formatDate = (date: string): string =>
   formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' });
+
+const RUNWAY_TONE = { short: 'negative', lasting: 'neutral', growing: 'positive' } as const;
 
 /** Nothing to project from: no bills, no subscriptions, no history, no balance. */
 function isEmptyForecast(data: ForecastResponse): boolean {
@@ -94,6 +97,7 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
     data.days.length > 1 ? (
       <ForecastChart days={data.days} formatValue={formatAmount} />
     ) : undefined;
+  const runway = data.profile === 'business' ? runwayHeadline(data, t, locale) : null;
   const details = [
     {
       label: t.lowestBalance.value,
@@ -105,36 +109,31 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
       ),
       plain: true,
     },
-    {
-      label: t.shortfall.value,
-      value: data.shortfallDate
-        ? fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })
-        : t.noShortfall.value,
-      plain: true,
-    },
+    // A business reads the day it goes negative in the headline.
+    ...(runway?.status === 'short'
+      ? []
+      : [
+          {
+            label: t.shortfall.value,
+            value: data.shortfallDate
+              ? fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })
+              : t.noShortfall.value,
+            plain: true,
+          },
+        ]),
     ...(data.taxReserve && data.taxReserve > 0
       ? [{ label: t.heldForTax.value, value: formatAmount(data.taxReserve) }]
       : []),
   ];
 
-  if (data.profile === 'business') {
+  if (runway) {
     return (
       <KpiCard
         label={named(t.runway.value)}
-        // A number of months, not an amount: it stays readable in privacy mode.
+        // A date or a number of months, not an amount: it stays readable in privacy mode.
         plainValue
-        value={
-          data.runwayMonths === null
-            ? t.runwayGrowing.value
-            : fill(t.runwayMonths.value, {
-                months: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
-                  data.runwayMonths,
-                ),
-              })
-        }
-        tone={
-          data.runwayMonths === null ? 'positive' : data.runwayMonths < 3 ? 'negative' : 'neutral'
-        }
+        value={runway.text}
+        tone={RUNWAY_TONE[runway.status]}
         href="/forecast"
         spark={spark}
         wideChart={wideChart}

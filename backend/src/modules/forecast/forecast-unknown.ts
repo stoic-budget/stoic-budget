@@ -17,6 +17,7 @@ export function unknownWhenUnrated(forecast: ForecastResponse): ForecastResponse
     totalIrregularIncome: null,
     lowestBalance: null,
     shortfallDate: null,
+    runwayShortfallDate: null,
     runwayMonths: null,
     runwayChange: null,
     everydayMonthly: null,

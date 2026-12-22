@@ -125,7 +125,7 @@ export async function readCommitmentCurrencies(
      SELECT DISTINCT currency FROM subscriptions WHERE workspace_id = $1 AND status = 'active'
      UNION
      SELECT DISTINCT currency FROM goals
-      WHERE workspace_id = $1 AND deleted_at IS NULL AND target_date > $2::date
+      WHERE workspace_id = $1 AND deleted_at IS NULL AND target_date >= $2::date
         AND completed_at IS NULL
      ${balances}`,
     [workspaceId, today],

@@ -601,6 +601,24 @@ describe('AI assistant prompts', () => {
     expect(requested.map(request => request.url)).not.toContain('/goals/g1');
   });
 
+  it('names the monthly sum of a goal, not what a part-paid month still asks', async () => {
+    const due = (date: string, amount: number) => ({
+      date,
+      label: 'Emergency fund',
+      amount,
+      kind: 'goal',
+      sourceId: 'g1',
+    });
+    responses.set('/goals', [goal('g1', 'Emergency fund')]);
+    responses.set('/goals/g1', { ...goal('g1', 'Emergency fund'), contributions: [] });
+    responses.set(
+      '/forecast',
+      forecast({ events: [due(daysAgo(0), -120), due(daysAgo(-20), -500), due(daysAgo(-50), -500)] }),
+    );
+
+    expect(await build('goals-runway')).toContain('needs 500 EUR a month to make the date');
+  });
+
   it('weighs goals by their real pace against the forecast and what it may be missing', async () => {
     responses.set('/goals', [goal('g1', 'Emergency fund')]);
     responses.set('/goals/g1', {
@@ -653,6 +671,15 @@ describe('AI assistant prompts', () => {
     expect(prompt).toContain('Caveat: the opening balance is summed from transactions');
     expect(prompt).toContain('Caveat: no everyday spending is left');
     expect(prompt).toContain('already sets aside the monthly amounts');
+  });
+
+  it('names the first day of the year below zero as the runway, as the forecast page does', async () => {
+    responses.set('/goals', []);
+    responses.set('/forecast', forecast({ runwayMonths: null, runwayShortfallDate: '2027-08-01' }));
+
+    const prompt = await build('goals-runway');
+    expect(prompt).toContain('Runway: the balance goes negative on 2027-08-01');
+    expect(prompt).not.toContain('not burning savings');
   });
 
   it('shows net worth only when there is something to measure', async () => {

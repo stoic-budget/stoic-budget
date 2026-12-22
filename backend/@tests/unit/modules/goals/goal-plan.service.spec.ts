@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import type { PayPeriodContext } from '@/contracts';
 import { GoalPlanService } from '@/modules/goals/goal-plan.service';
+import { dayKey } from '@/modules/pay-period/pay-period-dates';
 
 const WORKSPACE_ID = 'workspace-1';
 const GOAL_ID = 'goal-1';
@@ -13,7 +14,7 @@ const NOW = new Date(2026, 4, 8);
 interface Options {
   goal?: Record<string, unknown> | null;
   /** Total contributed, and the part of it inside the history window. */
-  contributed?: { total: string; inWindow: string };
+  contributed?: { total: string; inWindow: string; thisMonth?: number };
   budgets?: Array<Record<string, unknown>>;
   income?: Array<{ currency: string; total: string }>;
   estimatedTotal?: number;
@@ -29,6 +30,8 @@ interface Options {
   account?: Record<string, unknown>;
   /** Collects the [from, before) bounds the pace was read over. */
   window?: string[];
+  /** The same for the running month. */
+  monthWindow?: string[];
 }
 
 function createService(options: Options) {
@@ -48,6 +51,11 @@ function createService(options: Options) {
       ]),
     ),
     movedBetween: vi.fn(async (_workspaceId: string, _goals: unknown, from: string, before: string) => {
+      // The running month ends after today; the history behind the pace ends with the last one.
+      if (before > dayKey(NOW)) {
+        options.monthWindow?.push(from, before);
+        return new Map([[GOAL_ID, options.contributed?.thisMonth ?? 0]]);
+      }
       options.window?.push(from, before);
       return new Map([[GOAL_ID, Number(options.contributed?.inWindow ?? 0)]]);
     }),
@@ -131,6 +139,58 @@ describe('GoalPlanService', () => {
     expect(plan.monthsLeft).toBe(8);
     expect(plan.remaining).toBe(1800000);
     expect(plan.requiredPerMonth).toBe(225000);
+  });
+
+  it.each([
+    ['its own sum', 225000, 225000],
+    ['a part of its sum', 100000, 225000],
+    // 1.4M left over the seven months after this one.
+    ['more than its sum', 400000, 200000],
+    // Taken out: 1.9M left over all eight.
+    ['less than nothing', -100000, 237500],
+  ])('names one sum all month long: %s is in', async (_case, thisMonth, perMonth) => {
+    const service = createService({
+      goal: relocation,
+      contributed: { total: String(1200000 + thisMonth), inWindow: '0', thisMonth },
+    });
+
+    expect((await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW)).requiredPerMonth).toBe(perMonth);
+  });
+
+  it('reads what is in over the running month alone, at the rate of the goal', async () => {
+    const monthWindow: string[] = [];
+    const service = createService({
+      goal: { ...relocation, currency: 'XTS' },
+      contributed: { total: '1300000', inWindow: '0', thisMonth: 100000 },
+      rate: 2,
+      monthWindow,
+    });
+
+    // (1.7M left + 0.1M in) over eight months, doubled.
+    expect((await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW)).requiredPerMonth).toBe(450000);
+    expect(monthWindow).toEqual(['2026-05-01', '2026-06-01']);
+  });
+
+  it('needs what is left in the last month, and judges the plan by it', async () => {
+    const service = createService({
+      goal: { ...relocation, targetDate: '2026-05-31' },
+      contributed: { total: '2500000', inWindow: '0', thisMonth: 1200000 },
+      income: [{ currency: 'KZT', total: '3000000' }],
+    });
+
+    const plan = await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+    // 1M free a month carries the 500k left; the 1.7M the month began with it would not.
+    expect(plan.requiredPerMonth).toBe(500000);
+    expect(plan.status).toBe('on_track');
+  });
+
+  it('needs nothing more of a goal reached in its last month', async () => {
+    const service = createService({
+      goal: { ...relocation, targetDate: '2026-05-31' },
+      contributed: { total: '3000000', inWindow: '0', thisMonth: 400000 },
+    });
+
+    expect((await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW)).requiredPerMonth).toBe(0);
   });
 
   it('demands the whole remainder at once when the date has passed', async () => {

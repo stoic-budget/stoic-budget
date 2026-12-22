@@ -41,7 +41,8 @@ export function goalTarget(
   // A goal marked done holds nothing back, even when spending it left it short.
   if (!goal.targetDate || goal.isReached || goal.completedAt) return null;
   const target = String(goal.targetDate).slice(0, 10);
-  if (target <= today) return null;
+  // Due today it is still asked for, as the goal's page does; past its date no sum a month makes it.
+  if (target < today) return null;
   if (goal.remaining !== null) return target;
   const foreign = (codes: readonly string[]) => codes.filter(code => code !== currency);
   const rows = foreign(goal.account?.unconvertedCurrencies ?? []);

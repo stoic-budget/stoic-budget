@@ -101,6 +101,8 @@ export interface ForecastResult {
   lowestBalanceDate: string;
   /** First day the projected balance goes negative, or null. */
   shortfallDate: string | null;
+  /** The same, read over the runway's span whatever the horizon. */
+  runwayShortfallDate: string | null;
   /** Committed items and paydays only, until the next payday (or the horizon). */
   safeToSpend: { amount: number; untilDate: string; nextIncomeDate: string | null };
   /** Months the opening balance lasts at the pace of the year ahead; null when not burning. */
@@ -171,7 +173,7 @@ export function computeForecast(input: ForecastInput): ForecastResult {
   let totalIrregularIncome = 0;
   let lowestBalance = input.openingBalance;
   let lowestBalanceDate = input.today;
-  let shortfallDate: string | null = null;
+  let belowZero: string | null = null;
 
   for (let offset = 0; offset < projectionDays; offset += 1) {
     const date = addDays(input.today, offset);
@@ -180,6 +182,8 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     const everyday = spending.next() * expenseFactor;
     const irregularIncome = extraIncome.next() * incomeFactor;
     balance += inflow - outflow - everyday + irregularIncome;
+    const rounded = roundToScale(balance);
+    if (rounded < 0) belowZero ??= date;
     if (offset >= horizonDays) continue;
 
     closingBalance = balance;
@@ -187,13 +191,9 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     totalOutflow += outflow;
     totalEveryday += everyday;
     totalIrregularIncome += irregularIncome;
-    const rounded = roundToScale(balance);
     if (rounded < lowestBalance) {
       lowestBalance = rounded;
       lowestBalanceDate = date;
-    }
-    if (shortfallDate === null && rounded < 0) {
-      shortfallDate = date;
     }
     days.push({
       date,
@@ -217,7 +217,8 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     events,
     lowestBalance: roundToScale(lowestBalance),
     lowestBalanceDate,
-    shortfallDate,
+    shortfallDate: belowZero && belowZero <= horizonEnd ? belowZero : null,
+    runwayShortfallDate: belowZero,
     safeToSpend: safeToSpend(input.today, horizonEnd, input.openingBalance, events),
     runwayMonths: runwayMonths(input.openingBalance, balance, projectionDays),
     runwayChange: roundToScale(balance - input.openingBalance),

@@ -19,6 +19,7 @@ const forecast = (extra: Partial<ForecastResponse> = {}): ForecastResponse => ({
   lowestBalance: 60,
   lowestBalanceDate: '2026-12-20',
   shortfallDate: '2026-12-21',
+  runwayShortfallDate: '2026-12-21',
   safeToSpend: { amount: 40, untilDate: '2026-12-30', nextIncomeDate: null },
   runwayMonths: 4,
   runwayChange: -20,
@@ -48,6 +49,7 @@ describe('unknownWhenUnrated', () => {
     expect(result.lowestBalance).toBeNull();
     expect(result.safeToSpend.amount).toBeNull();
     expect(result.shortfallDate).toBeNull();
+    expect(result.runwayShortfallDate).toBeNull();
     expect(result.runwayMonths).toBeNull();
     expect(result.days).toEqual([]);
     expect(result.events).toEqual([]);

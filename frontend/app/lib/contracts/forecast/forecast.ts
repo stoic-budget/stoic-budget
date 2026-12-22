@@ -74,6 +74,8 @@ export const ForecastResponse = Schema.Struct({
   lowestBalanceDate: DateOnly,
   /** First day the projected balance goes negative, or null. */
   shortfallDate: Schema.NullOr(DateOnly),
+  /** The same, read over the runway's span whatever the horizon. Older answers do not have it. */
+  runwayShortfallDate: Schema.optionalKey(Schema.NullOr(DateOnly)),
   /** Committed items and paydays only, until the next payday (or the horizon). */
   safeToSpend: Schema.Struct({
     amount: Schema.NullOr(Schema.Number),
