@@ -130,7 +130,9 @@ describe('parseBankSms', () => {
     });
 
     it('keeps "לא" out of the payee when a direction mark stands before "בוטלה" (#1650)', () => {
-      expect(read(`עסקה בסך 120 ₪ ב-${SHOP} \u200fלא בוטלה`)).toMatchObject({ direction: 'debit', merchant: SHOP });
+      for (const text of [`עסקה בסך 120 ₪ ב-${SHOP} \u200fלא בוטלה`, `עסקה בסך 120 ₪ ב-${SHOP} לא\u200f בוטלה`]) {
+        expect(read(text)).toMatchObject({ direction: 'debit', merchant: SHOP });
+      }
     });
 
     it('reads a refund as money back (#1650)', () => {

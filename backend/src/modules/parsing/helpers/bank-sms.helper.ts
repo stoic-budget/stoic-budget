@@ -87,7 +87,7 @@ const PAID_TO =
   /(?<![\p{L}])(?:at|to|towards|info:?|merchant:?|payee:?|desc(?:ription)?:?|narration:?|в|у|אצל|בבית\s+העסק)\s+|(?<![\p{L}])ב-/giu;
 const PAID_BY = /(?<![\p{L}])(?:from|by|от|מאת)\s+/giu;
 const WORD_END =
-  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|\s+(?:לא[\s\u200e\u200f]+)?[וש]?בוטל[הו]?(?![\p{L}])|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
+  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|\s+[\u200e\u200f]*(?:לא[\s\u200e\u200f]+)?[וש]?בוטל[הו]?(?![\p{L}])|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
 /** The payee also ends before a balance in Russian or Kazakh, "Доступный остаток" and "Кредитный лимит" included. */
 const PAYEE_END = new RegExp(
   `${WORD_END.source}|\\s+(?:(?:кредитн|доступн)\\p{L}*\\s+)?(?:${CYRILLIC_BALANCE.join('|')})(?![\\p{L}])`,
