@@ -171,6 +171,19 @@ describe('GoalPlanService', () => {
     expect(monthWindow).toEqual(['2026-05-01', '2026-06-01']);
   });
 
+  it('needs what is left in the last month, and judges the plan by it', async () => {
+    const service = createService({
+      goal: { ...relocation, targetDate: '2026-05-31' },
+      contributed: { total: '2500000', inWindow: '0', thisMonth: 1200000 },
+      income: [{ currency: 'KZT', total: '3000000' }],
+    });
+
+    const plan = await service.getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+    // 1M free a month carries the 500k left; the 1.7M the month began with it would not.
+    expect(plan.requiredPerMonth).toBe(500000);
+    expect(plan.status).toBe('on_track');
+  });
+
   it('needs nothing more of a goal reached in its last month', async () => {
     const service = createService({
       goal: { ...relocation, targetDate: '2026-05-31' },

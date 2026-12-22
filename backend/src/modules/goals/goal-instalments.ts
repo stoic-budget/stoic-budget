@@ -21,11 +21,15 @@ export const goalMoneyAt = (
   unit: smallestPayment(goal.currency) * rate,
 });
 
+/** Whole cents, so a sum paid as named compares equal to it. */
+const cents = (amount: number): number => Math.round(amount * 100);
+
 /**
  * What a goal needs a month to be reached on its date: what the running month
  * began with, over the workspace's months to go, that one counted. So paying
  * this month's sum does not change it. More than that sum lowers it for the
- * months after. The goal's page and the forecast both ask here.
+ * months after. In the last month it is what is left. The goal's page and the
+ * forecast both ask here.
  */
 export function goalMonthly(
   { remaining, paid }: GoalMoney,
@@ -34,10 +38,10 @@ export function goalMonthly(
   payPeriod?: PayPeriodContext | null,
 ): { monthsLeft: number; perMonth: number } {
   const monthsLeft = monthsUntil(now, targetDate, payPeriod);
-  if (monthsLeft < 1 || remaining <= 0) return { monthsLeft, perMonth: remaining };
-  const share = (remaining + paid) / monthsLeft;
-  const later = monthsLeft > 1 ? remaining / (monthsLeft - 1) : share;
-  return { monthsLeft, perMonth: Math.min(share, later) };
+  if (monthsLeft <= 1 || remaining <= 0) return { monthsLeft, perMonth: remaining };
+  const share = Math.round((cents(remaining) + cents(paid)) / monthsLeft);
+  if (cents(paid) <= share) return { monthsLeft, perMonth: share / 100 };
+  return { monthsLeft, perMonth: remaining / (monthsLeft - 1) };
 }
 
 /**
@@ -56,8 +60,9 @@ export function goalInstalments(
 ): Array<{ date: string; amount: number }> {
   const { monthsLeft, perMonth } = goalMonthly(money, targetDate, now, payPeriod);
   const monthly = roundToScale(perMonth);
-  const owed = perMonth - money.paid;
-  const dueNow = owed < money.unit / 2 ? 0 : roundToScale(monthly - money.paid);
+  // Less than half the least payment of the goal's currency is what conversion left, not owed.
+  const owed = cents(monthly) - cents(money.paid);
+  const dueNow = owed * 2 <= cents(money.unit) ? 0 : owed / 100;
   const thisMonth = periodKeyAt(payPeriod, now);
   const instalments: Array<{ date: string; amount: number }> = [];
   let left = roundToScale(money.remaining);

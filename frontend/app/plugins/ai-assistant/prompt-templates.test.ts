@@ -673,6 +673,15 @@ describe('AI assistant prompts', () => {
     expect(prompt).toContain('already sets aside the monthly amounts');
   });
 
+  it('names the first day of the year below zero as the runway, as the forecast page does', async () => {
+    responses.set('/goals', []);
+    responses.set('/forecast', forecast({ runwayMonths: null, runwayShortfallDate: '2027-08-01' }));
+
+    const prompt = await build('goals-runway');
+    expect(prompt).toContain('Runway: the balance goes negative on 2027-08-01');
+    expect(prompt).not.toContain('not burning savings');
+  });
+
   it('shows net worth only when there is something to measure', async () => {
     responses.set('/goals', []);
     responses.set('/reports/net-worth', netWorth(0));

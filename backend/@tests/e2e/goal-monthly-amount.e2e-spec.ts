@@ -8,6 +8,7 @@ const TYRES = 'Example Tyres';
 const PHONE = 'Example Phone';
 const SHED = 'Example Shed';
 const LAMP = 'Example Lamp';
+const DESK = 'Example Desk';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const dayOf = (date: Date) =>
@@ -17,6 +18,7 @@ const dayOf = (date: Date) =>
  * What a goal needs a month is one figure: its own page, the forecast and the
  * pay-day plan say the same, and the forecast's contributions add up to what
  * is left. With calendar months and with months that start on another day.
+ * Each case makes its own goals; they and the month rule are undone after it.
  */
 describe('Monthly amount of a goal (e2e)', () => {
   const email = `goal-monthly-${Date.now()}@example.com`;
@@ -24,8 +26,9 @@ describe('Monthly amount of a goal (e2e)', () => {
   const today = dayOf(now);
   // Seven calendar months, this one counted.
   const target = dayOf(new Date(now.getFullYear(), now.getMonth() + 7, 0));
+  const lastDayOfMonth = dayOf(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   let ctx: ContractApp;
-  let tripId: string;
+  let created: string[] = [];
 
   beforeAll(async () => {
     ctx = await startContractApp(email, 'Member One');
@@ -38,7 +41,12 @@ describe('Monthly amount of a goal (e2e)', () => {
         initialBalance: 10000,
       })
       .expect(201);
-    tripId = await goal(TRIP, 6000, target);
+  });
+
+  afterEach(async () => {
+    for (const id of created) await ctx.call('delete', `/goals/${id}`).expect(200);
+    created = [];
+    await setMonthStart(1);
   });
 
   afterAll(async () => {
@@ -46,12 +54,20 @@ describe('Monthly amount of a goal (e2e)', () => {
     await ctx.app.close();
   });
 
-  async function goal(name: string, targetAmount: number, targetDate: string): Promise<string> {
-    const created = await ctx
-      .call('post', '/goals', { name, targetAmount, currency: 'USD', targetDate })
-      .expect(201);
-    return created.body.id;
+  async function goal(
+    name: string,
+    targetAmount: number,
+    targetDate: string,
+    extra: Record<string, unknown> = {},
+  ): Promise<string> {
+    const body = { name, targetAmount, currency: 'USD', targetDate, ...extra };
+    const { id } = (await ctx.call('post', '/goals', body).expect(201)).body;
+    created.push(id);
+    return id;
   }
+
+  const pay = (id: string, amount: number, contributionDate?: string) =>
+    ctx.call('post', `/goals/${id}/contributions`, { amount, contributionDate }).expect(201);
 
   async function screens(id: string, name: string) {
     const plan = await ctx.answer(GoalPlanResponse, ctx.call('get', `/goals/${id}/plan`));
@@ -80,7 +96,10 @@ describe('Monthly amount of a goal (e2e)', () => {
 
   it.each([1, 15, 25])('is one figure everywhere when months start on day %i', async day => {
     await setMonthStart(day);
-    const { plan, forecast, periods } = await screens(tripId, TRIP);
+    const plans = () => ctx.answer(PaycheckPlanResponse, ctx.call('get', '/forecast/paychecks'));
+    const before = (await plans()).periods[0].safeToSpend ?? 0;
+    const id = await goal(TRIP, 6000, target);
+    const { plan, forecast, periods } = await screens(id, TRIP);
 
     expect(plan.monthsLeft).toBe(forecast.length);
     expect(forecast[0]).toEqual([today, -(plan.requiredPerMonth ?? 0)]);
@@ -89,21 +108,21 @@ describe('Monthly amount of a goal (e2e)', () => {
     // Each of the plan's months holds one contribution, the running one too.
     expect(periods.map(period => period.own.length)).toEqual([1, 1, 1, 1]);
     expect(periods[0].own).toEqual([forecast[0]]);
-    expect(periods[0].safeToSpend).toBeCloseTo(10000 - (plan.requiredPerMonth ?? 0), 2);
-    await setMonthStart(1);
+    expect(periods[0].safeToSpend).toBeCloseTo(before - (plan.requiredPerMonth ?? 0), 2);
   });
 
-  // Paid in steps, on one goal: what this month still asks is its sum less what is in.
+  // What this month still asks is its sum less what is in, on a goal of 6,000 over seven months.
   it.each([
-    ['a part of it', 400, { perMonth: 857.14, now: 457.14 }],
-    ['the rest of it', 457.14, { perMonth: 857.14, now: 0 }],
+    ['a part of it', [400], { perMonth: 857.14, now: 457.14 }],
+    ['all of it, in two goes', [400, 457.14], { perMonth: 857.14, now: 0 }],
     // 4,000 left over the six later months.
-    ['more than it', 1142.86, { perMonth: 666.67, now: 0 }],
-    // Net 400 this month again.
-    ['a withdrawal', -1600, { perMonth: 857.14, now: 457.14 }],
-  ])('asks this month once: %s is in', async (_case, amount, { perMonth, now: dueNow }) => {
-    await ctx.call('post', `/goals/${tripId}/contributions`, { amount }).expect(201);
-    const { plan, forecast, periods } = await screens(tripId, TRIP);
+    ['more than it', [2000], { perMonth: 666.67, now: 0 }],
+    // Net 400 this month.
+    ['a withdrawal', [2000, -1600], { perMonth: 857.14, now: 457.14 }],
+  ])('asks this month once: %s is in', async (_case, amounts, { perMonth, now: dueNow }) => {
+    const id = await goal(TRIP, 6000, target);
+    for (const amount of amounts) await pay(id, amount);
+    const { plan, forecast, periods } = await screens(id, TRIP);
 
     expect(plan.requiredPerMonth).toBe(perMonth);
     expect(forecast.filter(([date]) => date === today)).toEqual(
@@ -112,6 +131,16 @@ describe('Monthly amount of a goal (e2e)', () => {
     expect(forecast.filter(([date]) => date > today)[0][1]).toBe(-perMonth);
     expect(total(forecast)).toBeCloseTo(plan.remaining ?? 0, 2);
     expect(periods[0].own).toEqual(forecast.filter(([date]) => date === today));
+  });
+
+  it('needs what is left in the last month, however much this month brought in', async () => {
+    const id = await goal(DESK, 1700, lastDayOfMonth);
+    await pay(id, 1200);
+    const { plan, forecast, periods } = await screens(id, DESK);
+
+    expect(plan).toMatchObject({ monthsLeft: 1, remaining: 500, requiredPerMonth: 500 });
+    expect(forecast).toEqual([[today, -500]]);
+    expect(periods[0].own).toEqual([[today, -500]]);
   });
 
   it('counts what a followed account gained this month, not what it opened with', async () => {
@@ -123,16 +152,8 @@ describe('Monthly amount of a goal (e2e)', () => {
         initialBalance: 1000,
       })
       .expect(201);
-    const created = await ctx
-      .call('post', '/goals', {
-        name: SHED,
-        targetAmount: 1700,
-        currency: 'USD',
-        targetDate: target,
-        walletId: wallet.body.id,
-      })
-      .expect(201);
-    const { plan, forecast } = await screens(created.body.id, SHED);
+    const id = await goal(SHED, 1700, target, { walletId: wallet.body.id });
+    const { plan, forecast } = await screens(id, SHED);
 
     // 700 left over seven months: the 1,000 was there before.
     expect(plan.requiredPerMonth).toBe(100);
@@ -145,14 +166,11 @@ describe('Monthly amount of a goal (e2e)', () => {
     const start = new Date(now.getFullYear(), now.getMonth(), Math.min(now.getDate(), 28));
     const dayBefore = dayOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1));
     const id = await goal(LAMP, 800, target);
-    await ctx
-      .call('post', `/goals/${id}/contributions`, { amount: 100, contributionDate: dayBefore })
-      .expect(201);
+    await pay(id, 100, dayBefore);
     await setMonthStart(start.getDate());
     const earlier = await screens(id, LAMP);
-    await ctx.call('post', `/goals/${id}/contributions`, { amount: 20 }).expect(201);
+    await pay(id, 20);
     const paid = await screens(id, LAMP);
-    await setMonthStart(1);
 
     const share = Math.round((700 / (earlier.plan.monthsLeft ?? 0)) * 100) / 100;
     expect(earlier.plan.requiredPerMonth).toBe(share);
@@ -164,7 +182,8 @@ describe('Monthly amount of a goal (e2e)', () => {
   });
 
   it('asks the whole rest today for a goal due today, as its page does', async () => {
-    const { safe } = await screens(tripId, TRIP);
+    const safe = (await ctx.answer(ForecastResponse, ctx.call('get', '/forecast?days=365')))
+      .safeToSpend.amount;
     const id = await goal(TYRES, 400, today);
     const after = await screens(id, TYRES);
 
@@ -176,9 +195,7 @@ describe('Monthly amount of a goal (e2e)', () => {
 
   it('names the rate of a goal due today', async () => {
     await ctx.call('post', '/exchange-rates/manual', { from: 'ZZY', to: 'USD', rate: 2 }).expect(201);
-    await ctx
-      .call('post', '/goals', { name: PHONE, targetAmount: 100, currency: 'ZZY', targetDate: today })
-      .expect(201);
+    await goal(PHONE, 100, today, { currency: 'ZZY' });
     const plan = await ctx.answer(PaycheckPlanResponse, ctx.call('get', '/forecast/paychecks'));
 
     expect(plan.rates).toContainEqual({ currency: 'ZZY', rate: 2, rateDate: today });

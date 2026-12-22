@@ -169,6 +169,31 @@ describe('forecast goal contributions', () => {
     expect(await planned({ ...last, remaining: 0 }, { moved: { amount: 400 } })).toEqual([]);
   });
 
+  it('names what is left as the sum of the last month, not that plus what came in', async () => {
+    const now = new Date(2026, 11, 21);
+    const goals = new Map([['goal-1', { left: 20, paid: 100, targetDate: '2026-12-30' }]]);
+
+    expect(
+      monthlySetAside({ amount: 120, nextChargeDate: null, sinkingGoalId: 'goal-1' }, { now, goals }),
+    ).toBe(20);
+  });
+
+  it.each([
+    // 5.90 over four months is 1.475 each: the page names 1.48, and that is what gets paid.
+    ['the sum the page names', 1.48, []],
+    ['a cent less than it', 1.47, [[TODAY, -0.01]]],
+  ])('reads %s as paid to the cent, and keeps the sum', async (_case, amount, now) => {
+    const remaining = Math.round((5.9 - amount) * 100) / 100;
+    const events = await planned({ targetDate: '2027-03-31', remaining }, { moved: { amount } });
+
+    expect(events).toEqual([
+      ...now,
+      ['2027-01-01', -1.48],
+      ['2027-02-01', -1.48],
+      ['2027-03-01', -1.46],
+    ]);
+  });
+
   it("reads the workspace's own month for what is already in", async () => {
     const payPeriod = { monthStart: { kind: 'day', day: 25 } } as const;
     // The 26th is a day into the next month there, and still December on the calendar.

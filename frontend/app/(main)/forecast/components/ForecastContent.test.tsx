@@ -116,7 +116,8 @@ describe('ForecastContent', () => {
     expect(screen.getAllByRole('checkbox', { name: 'Landlord' })).toHaveLength(1);
   });
 
-  it('shows the runway in months for a business whose money lasts past the horizon', () => {
+  // An answer cached before runwayShortfallDate: under a year of runway now always comes with a day.
+  it('shows the runway in months from an answer cached before the day below zero was sent', () => {
     setState({ profile: 'business', runwayMonths: 4.5, runwayChange: -800 });
     render(<ForecastContent />);
 
@@ -167,7 +168,7 @@ describe('ForecastContent', () => {
     expect(screen.getByText('None expected in this horizon')).toBeInTheDocument();
   });
 
-  it('warns in red when the money lasts under three months', () => {
+  it('warns in red when a cached answer gives under three months', () => {
     setState({ profile: 'business', runwayMonths: 2.5, runwayChange: -4000 });
     const { unmount } = render(<ForecastContent />);
     expect(screen.getByText('2.5 months at the current burn')).toHaveStyle({
@@ -211,7 +212,7 @@ describe('ForecastContent', () => {
   });
 
   it('rounds the runway to one decimal', () => {
-    setState({ profile: 'business', runwayMonths: 18.09 });
+    setState({ profile: 'business', runwayMonths: 18.09, runwayShortfallDate: null });
     render(<ForecastContent />);
 
     expect(screen.getByText('18.1 months at the current burn')).toBeInTheDocument();
