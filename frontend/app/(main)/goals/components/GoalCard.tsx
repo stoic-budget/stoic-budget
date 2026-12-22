@@ -54,13 +54,14 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
   // The day itself is not late, and a reached goal missed nothing. Unsaid where "reached" is
   // not known for today: another month's card, or progress with no rate.
   const otherMonth = useShowsOtherMonth();
-  // A goal marked done has no bar: after the purchase a followed account says nothing about it.
+  // A goal marked done has no bar and no deadline: after the purchase a followed account
+  // says nothing about it, and nothing is due any more.
   const doneOn =
     goal.completedAt && labels.completedOn
       ? labels.completedOn.replace('{date}', formatGoalMoment(goal.completedAt, locale))
       : null;
   const late =
-    !(otherMonth || goal.isReached || doneOn) &&
+    !(otherMonth || goal.isReached) &&
     goal.percent !== null &&
     goal.targetDate !== null &&
     goal.targetDate < localToday();
@@ -98,7 +99,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             >
               {goal.name}
             </Link>
-            {goal.targetDate && (
+            {goal.targetDate && !doneOn && (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {(late ? labels.deadlinePassed : labels.deadline).replace(
                   '{date}',

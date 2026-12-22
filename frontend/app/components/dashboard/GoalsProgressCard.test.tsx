@@ -26,6 +26,8 @@ vi.mock('@/app/i18n', async () => {
               remaining: value('to go'),
               reached: value('Reached'),
               completedOn: value('Completed {date}'),
+              deadlineOn: value('Deadline: {date}'),
+              deadlinePassed: value('Deadline passed: {date}'),
             }
           : {
               goalsViewAll: value('View all goals'),
@@ -91,6 +93,7 @@ describe('GoalsProgressCard', () => {
     expect(screen.getByText(/^Completed September 18, 2026$/)).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(screen.queryByText(/to go/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Deadline/)).not.toBeInTheDocument();
     expect(screen.getByText(/saved this month/).textContent).toMatch(/€450 saved this month/);
   });
 
@@ -113,6 +116,7 @@ describe('GoalsProgressCard', () => {
     await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     expect(screen.queryByText(/Completed/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Deadline/)).toBeInTheDocument();
   });
 
   it('prints a dash, not 0, for what a goal got when that cannot be told', async () => {
