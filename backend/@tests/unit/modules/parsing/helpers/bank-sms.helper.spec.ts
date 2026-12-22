@@ -239,6 +239,13 @@ describe('parseBankSms', () => {
       expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency });
     });
 
+    it.each([
+      [`Кредитный лимит до 2027 г. Списано 150,00 RUB ${SHOP}`, 150, 'RUB'],
+      [`Avl. Bal. INR 1,000.00 for card XX${TAIL}. INR 500.00 debited to ${SHOP}`, 500, 'INR'],
+    ])('looks for a balance word in the payment\'s own sentence only: %s', (text, amount, currency) => {
+      expect(read(text)).toMatchObject({ amount, currency });
+    });
+
     it('still reads a word that only starts like an abbreviation as part of the payee', () => {
       expect(read(`Покупка 350 руб Бал Маскарад`)).toMatchObject({ amount: 350, merchant: 'Бал Маскарад' });
     });
