@@ -66,6 +66,12 @@ export const CREDITED_WORDS = stems(
 export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
 export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
 
+/**
+ * "от <name>" later in the same sentence: "Перевод 5000р от Member One" is money sent to you.
+ * Not "от 20.12" (dated).
+ */
+const FROM_SENDER = '(?:(?!\\.\\s|[!?;\\n]).){0,60}?(?<![\\p{L}])от\\s+(?!\\d)';
+
 /** Nouns that say which way when no past tense does: "Purchase", "Покупка", "עסקה". */
 export const DEBIT_WORDS = stems(
   [
@@ -79,7 +85,7 @@ export const DEBIT_WORDS = stems(
     'оплата',
     'снятие',
     'выдача',
-    'перевод',
+    `перевод(?!${FROM_SENDER})`,
   ],
   // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
   // (continue), "משיכת יתר" (overdraft), "לרכישת" (an offer to buy) or after "ביטול" / "בגין".
@@ -94,7 +100,14 @@ export const DEBIT_WORDS = stems(
 
 /** "Credit card" names a card, not a credit. */
 export const CREDIT_WORDS = stems(
-  ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
+  [
+    'credit(?!\\s*card)',
+    'deposit',
+    'refund',
+    'зачисление',
+    'пополнение',
+    `перевод(?=${FROM_SENDER})`,
+  ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
   ['הפקדה', '(?<!לא\\s+)הועבר[וה]?\\s+אלי(?:י?ך|כם|כן)(?![\\p{L}])'],
 );

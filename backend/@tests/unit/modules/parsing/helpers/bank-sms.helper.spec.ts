@@ -225,6 +225,24 @@ describe('parseBankSms', () => {
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });
+
+    it.each([
+      `Перевод 5000р от ${PERSON}. Баланс: 12000р`,
+      `СЧЁТ${TAIL} 10:15 Перевод 5 000,00 RUB от ${PERSON}. Баланс: 12000р`,
+      `Перевод 5000.00р от ${PERSON}`,
+      `Перевод от ${PERSON} 5000р. Баланс: 12000р`,
+    ])('reads a transfer from someone as money in: %s (#1648)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'RUB', direction: 'credit' });
+    });
+
+    it.each([
+      `Перевод 5000р ${PERSON}. Баланс: 12000р`,
+      `Перевод 5000р на карту *${TAIL}. Баланс: 12000р`,
+      `Перевод 5000р от 20.12.2026 на карту *${TAIL}`,
+      `Перевод 5000р. Баланс 1200р от банка`,
+    ])('still reads a transfer to someone, or "от" in another sentence or before a date, as money out: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'RUB', direction: 'debit' });
+    });
   });
 
   describe('a balance right after the payee (#1602)', () => {
