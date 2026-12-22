@@ -371,6 +371,34 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a result word right after the payee (#1652)', () => {
+    it.each([
+      `Refund of INR 350.00 from ${SHOP} credited to a/c XX${TAIL}`,
+      `Purchase of USD 12.00 at ${SHOP} reversed. Avl bal USD 100.00`,
+      `USD 12.00 spent at ${SHOP} debited from card ${TAIL}`,
+      `Payment of USD 12.00 to ${SHOP} successful. Ref 123456`,
+      `Payment of USD 12.00 to ${SHOP} completed`,
+      `Txn of USD 12.00 at ${SHOP} approved`,
+      `Rs 500.00 paid to ${SHOP} successfully`,
+      `USD 12.00 at ${SHOP} charged to card ${TAIL}`,
+      `USD 12.00 at ${SHOP} authorised on card ${TAIL}`,
+      `USD 40.00 to ${SHOP} refunded`,
+      `Payment of USD 12.00 to ${SHOP} completed successfully`,
+    ])('keeps the result out of the payee: %s', text => {
+      expect(read(text).merchant).toBe(SHOP);
+    });
+
+    it.each([
+      ['Rs 500.00 paid to Approved Motors via UPI', 'Approved Motors'],
+      ['Rs 500.00 paid to Pre Approved Motors via UPI', 'Pre Approved Motors'],
+      ['Rs 500.00 paid to Pre Approved for Kids', 'Pre Approved'],
+      ['Rs 500.00 paid to ACME Store Completed and Sons Ltd', 'ACME Store Completed and Sons Ltd'],
+      ['USD 12.00 spent at ACME Completed Homes on card 0001', 'ACME Completed Homes'],
+    ])('keeps a result word that is part of the payee\'s name: %s', (text, merchant) => {
+      expect(read(text).merchant).toBe(merchant);
+    });
+  });
+
   describe('the account named right after the payee (#1654)', () => {
     it.each([
       [`Rs 500.00 received from ${SHOP} in your a/c XX${TAIL}`, SHOP],
