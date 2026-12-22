@@ -98,6 +98,7 @@ const WORD_END = new RegExp(
   '\\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\\p{L}])' +
     `|\\s+(?:${RESULT_WORD})(?=(?:\\s+(?:${RESULT_WORD})(?![\\p{L}]))*\\s*(?:$|[.,;!]|\\s(?:to|from|in|into|on|at|via|by|with)(?![\\p{L}])))` +
     '|\\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)' +
+    '|\\s+(?:не\\s+)?отмен[её]н[аоы]?(?![\\p{L}])' +
     '|\\s+[\\u200e\\u200f]*(?:לא[\\s\\u200e\\u200f]+)?[וש]?בוטל[הו]?(?![\\p{L}])' +
     '|[;,!\\n(]|\\.(?:\\s|$)|\\s\\+?\\d{6,}|\\s\\d{1,2}[./-]\\d{1,2}',
   'iu',

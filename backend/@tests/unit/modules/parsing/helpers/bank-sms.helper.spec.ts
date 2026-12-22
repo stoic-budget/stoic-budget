@@ -287,6 +287,29 @@ describe('parseBankSms', () => {
       expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
     });
 
+    it.each([
+      `Отмена покупки 350р ${SHOP}. Баланс 1200р`,
+      `Покупка 350р ${SHOP} отменена. Баланс 1200р`,
+      `Отмена операции: покупка 350р ${SHOP}`,
+      `Операция отменена: покупка 350р ${SHOP}`,
+      `Отмена оплаты 350.00 RUB ${SHOP}. Карта *${TAIL}`,
+    ])('reads a cancelled card charge as money back, the payee without the cancellation: %s (#1667)', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', direction: 'credit', merchant: SHOP });
+    });
+
+    it('reads a cancelled debit as money back (#1667)', () => {
+      expect(read('Отмена списания 350р. Баланс 1200р')).toMatchObject({ amount: 350, direction: 'credit' });
+    });
+
+    it.each([
+      [`Покупка 350р ${SHOP} не отменена`, 'debit'],
+      [`Покупка 350р ${SHOP}. Отмена возможна в течение 1 часа`, 'debit'],
+      [`Оплата 350р ${SHOP}, подписка отменена`, 'debit'],
+      [`Отмена автоплатежа 500р ${SHOP}`, null],
+    ])('reads no money back from a charge not cancelled, an offer to cancel or another cancelled thing: %s', (text, direction) => {
+      expect(read(text).direction).toBe(direction);
+    });
+
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });

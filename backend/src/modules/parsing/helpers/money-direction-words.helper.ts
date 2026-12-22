@@ -35,7 +35,8 @@ export const DEBITED_WORDS = stems(
     'transferred\\s+to',
     'purchased',
     'bought',
-    'списан',
+    // Not "Отмена списания": a cancelled debit is money back.
+    '(?<!отмена\\s+)списан',
     'оплачен',
     'снят[аоы]?(?![\\p{L}])',
     'переведен',
@@ -106,6 +107,11 @@ const CHARGE_WORD =
 const CANCELLED_LATER =
   `(?:(?![.!?](?:\\s|$))(?:[^\\p{Script=Hebrew}\\n]|${CHARGE_WORD})){0,80}?` +
   '(?<![\\p{L}])(?<!לא[\\s\\u200e\\u200f]+)[וש]?בוטל[הו]?(?![\\p{L}])';
+/** "… отменена" later in the same clause, not "не отменена": the Russian charge named before it was cancelled. */
+const CANCELLED_LATER_RU =
+  '(?:(?![.,;!?](?:\\s|$))[^\\n]){0,60}?(?<![\\p{L}])(?<!не\\s+)отмен[её]н[аоы]?(?![\\p{L}])';
+/** A Russian charge: a purchase, a payment, a debit, an operation. */
+const CHARGE_RU = '(?:покупка|оплата|списание|операция|транзакция|плат[её]ж)(?![\\p{L}])';
 /** A card charge, a debit or a purchase, with "the" or "and" at most in front. */
 const CHARGE = '(?<![\\p{L}])[וה]?(?:עסקה|חיוב|רכישה)(?![\\p{L}])';
 
@@ -117,9 +123,9 @@ export const DEBIT_WORDS = stems(
     'payment',
     'withdraw',
     'used\\s+for',
-    'списание',
-    'покупка',
-    'оплата',
+    `списание(?!${CANCELLED_LATER_RU})`,
+    `покупка(?!${CANCELLED_LATER_RU})`,
+    `оплата(?!${CANCELLED_LATER_RU})`,
     'снятие',
     'выдача',
     `перевод(?!${FROM_SENDER})`,
@@ -145,6 +151,9 @@ export const CREDIT_WORDS = stems(
     'зачисление',
     'пополнение',
     `перевод(?=${FROM_SENDER})`,
+    // A cancelled charge is money back, like "reversed": "Отмена покупки", "Покупка … отменена".
+    'отмена\\s+(?:покупки|оплаты|списания|операции|транзакции|платежа)(?![\\p{L}])',
+    `${CHARGE_RU}(?=${CANCELLED_LATER_RU})`,
   ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
   // A cancelled charge is money back, like "reversed", but only a charge: not a cancelled standing
