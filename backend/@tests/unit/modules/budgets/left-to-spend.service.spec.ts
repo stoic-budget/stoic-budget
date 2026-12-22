@@ -292,6 +292,25 @@ describe('LeftToSpendService', () => {
     expect(result).toMatchObject({ allowed: 750, spent: 200, left: 550 });
   });
 
+  it("counts a goal's budget on the days no standalone budget on its category governs", async () => {
+    const goal = { goalId: 'trip', goal: { id: 'trip' } };
+    budgetRepository.find.mockResolvedValue([
+      budget('fun-own', 'fun', BudgetPeriodType.MONTHLY, 300, { endsOn: '2026-11-15' }),
+      budget('fun-trip', 'fun', BudgetPeriodType.MONTHLY, 200, { startsOn: '2026-11-16', ...goal }),
+    ]);
+    const after = await service().forMonth('ws-1', '2026-11', now);
+    // Fun's 999 of the 21st is the goal's.
+    expect(after).toMatchObject({ allowed: 500, spent: 999 });
+
+    budgetRepository.find.mockResolvedValue([
+      // 15 a day for the 1st to the 20th, where it wins over the goal's 10 a day.
+      budget('fun-own', 'fun', BudgetPeriodType.MONTHLY, 300, { endsOn: '2026-11-20' }),
+      budget('fun-trip', 'fun', BudgetPeriodType.MONTHLY, 300, goal),
+    ]);
+    const overlap = await service().forMonth('ws-1', '2026-11', now);
+    expect(overlap.allowed).toBe(300 + 10 * 10);
+  });
+
   it("counts the oldest of two goals' budgets on one category, whichever loads first", async () => {
     const older = budget('trip-a', 'fun', BudgetPeriodType.MONTHLY, 100, {
       goalId: 'a',

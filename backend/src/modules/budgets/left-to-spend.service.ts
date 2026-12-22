@@ -176,7 +176,7 @@ export class LeftToSpendService {
         settled === undefined ? 0 : await convert(settled - limit, budget.currency, part.to);
       spans.push({ ...part, perDay, carryIn });
     }
-    return { categoryId: budget.categoryId, spans };
+    return { categoryId: budget.categoryId, goalId: budget.goalId, spans };
   }
 
   /**

@@ -29,11 +29,16 @@ export function intersect(
 
 type CountedBudget = Pick<Budget, 'id' | 'categoryId' | 'goalId'> & {
   createdAt?: Date | string | null;
+  /** The days of the month it governs; without them, all of them. */
+  days?: DaySpan;
 };
 
 /**
  * The budgets that plan the month's money. A goal's budget beside a standalone
- * one on the same category is the same money, and of several goals' budgets on
+ * one on the same category is the same money on the days both govern: it is
+ * left out when a standalone budget governs each of its days, and gives way to
+ * one day by day in `plannedOverDays` (one that takes over on the 16th from a
+ * standalone budget ended on the 15th counts). Of several goals' budgets on
  * one category one counts: the oldest, so the choice does not change between
  * loads. Which budget plans which day (a subcategory's budget under a parent's,
  * two periods on one category) is settled day by day in `plannedOverDays`.
@@ -41,11 +46,19 @@ type CountedBudget = Pick<Budget, 'id' | 'categoryId' | 'goalId'> & {
 export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): B[] {
   const created = (b: CountedBudget) => (b.createdAt ? new Date(b.createdAt).getTime() : 0);
   const ordered = [...budgets].sort((a, b) => created(a) - created(b) || a.id.localeCompare(b.id));
-  const covered = new Set(ordered.filter(b => !b.goalId).map(b => b.categoryId));
+  const standalone = ordered.filter(b => !b.goalId);
+  const governs = (b: CountedBudget, day: string) =>
+    !b.days || (b.days.from <= day && day <= b.days.to);
+  const hidden = (goal: CountedBudget) => {
+    const own = standalone.filter(b => b.categoryId === goal.categoryId);
+    if (!goal.days) return own.length > 0;
+    return eachDay(goal.days).every(day => own.some(b => governs(b, day)));
+  };
+  const goals = new Set<string>();
   return ordered.filter(b => {
     if (!b.goalId) return true;
-    if (covered.has(b.categoryId)) return false;
-    covered.add(b.categoryId);
+    if (goals.has(b.categoryId) || hidden(b)) return false;
+    goals.add(b.categoryId);
     return true;
   });
 }
@@ -53,6 +66,8 @@ export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): 
 /** A budget's money per day over a span of days, in the tile's currency. */
 export interface DailyPlan {
   categoryId: string;
+  /** A goal's budget gives way, on a day, to a standalone one on its category. */
+  goalId?: string | null;
   /** `carryIn`: rollover money brought into the month, counted whole on the span's first day. */
   spans: Array<DaySpan & { perDay: number; carryIn?: number }>;
 }
@@ -74,7 +89,8 @@ function eachDay(span: DaySpan): string[] {
  * another budget's that governs the same day is part of that one (a parent
  * budget that ends on the 10th leaves its child the rest of the month); and
  * of several budgets on one category (a monthly and a weekly one) the
- * stricter, smaller day's money counts. A budget's carry-in counts on the
+ * stricter, smaller day's money counts, a standalone budget's before a
+ * goal's whatever their money. A budget's carry-in counts on the
  * first day of the span that brings it, with that budget's day.
  */
 export function plannedOverDays(
@@ -84,12 +100,19 @@ export function plannedOverDays(
 ): number {
   let total = 0;
   for (const day of eachDay(month)) {
-    const governing = plans
+    const present = plans
       .map(plan => ({
         categoryId: plan.categoryId,
+        goalId: plan.goalId,
         span: plan.spans.find(span => span.from <= day && day <= span.to),
       }))
       .filter(entry => entry.span);
+    // On the days a standalone budget governs, a goal's budget on its category is the same money.
+    const governing = present.filter(
+      entry =>
+        !entry.goalId ||
+        !present.some(other => !other.goalId && other.categoryId === entry.categoryId),
+    );
     const strictest = new Map<string, { perDay: number; carryIn: number }>();
     for (const { categoryId, span } of governing) {
       const inside = governing.some(

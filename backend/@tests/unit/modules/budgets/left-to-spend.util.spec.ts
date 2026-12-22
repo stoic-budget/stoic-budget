@@ -15,6 +15,16 @@ describe('countedBudgets', () => {
     expect(countedBudgets([groceries, b('gt', 'groceries', 'trip'), travel])).toEqual([groceries, travel]);
   });
 
+  it("keeps a goal's budget that governs days no standalone budget on its category does", () => {
+    const days = (from: string, to: string) => ({ days: { from, to } });
+    const own = { ...b('own', 'food'), ...days('2026-11-01', '2026-11-15') };
+    const week = { ...b('week', 'food'), ...days('2026-11-16', '2026-11-20') };
+    const hidden = { ...b('hidden', 'food', 'a', '2026-01-01'), ...days('2026-11-03', '2026-11-18') };
+    const after = { ...b('after', 'food', 'b', '2026-02-01'), ...days('2026-11-10', '2026-11-30') };
+    // The older goal's days all have a standalone budget; the newer one's do not.
+    expect(countedBudgets([own, week, hidden, after])).toEqual([own, week, after]);
+  });
+
   it("counts the oldest of two goals' budgets on one category, whatever order they load in", () => {
     const older = b('a', 'food', 'a', '2026-01-01');
     const newer = b('b', 'food', 'b', '2026-02-01');
