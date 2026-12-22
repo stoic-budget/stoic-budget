@@ -262,6 +262,38 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a balance named before the payment (#1604)', () => {
+    it.each([
+      ['Залишок 900.00 грн. Списання 100.00 грн', 100, 'UAH'],
+      ['Ліміт 5000 грн. Покупка 100 грн', 100, 'UAH'],
+      ['Ост. 1234.56 руб. Покупка 350 руб', 350, 'RUB'],
+      ['Бал. 900.00UAH. Сплата 100.00UAH', 100, 'UAH'],
+    ])('pays the figure after the balance: %s', (text, amount, currency) => {
+      expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency, merchant: SHOP });
+    });
+
+    it.each([
+      ['Списано 100 бал. Покупка 350 руб', 350, 'RUB'],
+      ['Возврат остатка средств 1500 руб от', 1500, 'RUB'],
+      ['Оплата дост. 350 руб', 350, 'RUB'],
+    ])('still pays a figure after bonus points, a remainder or a delivery: %s', (text, amount, currency) => {
+      expect(read(`${text} ${SHOP}`)).toMatchObject({ amount, currency });
+    });
+
+    it.each([
+      [`Кредитный лимит до 2027 г. Списано 150,00 RUB ${SHOP}`, 150, 'RUB'],
+      [`Avl. Bal. INR 1,000.00 for card XX${TAIL}. INR 500.00 debited to ${SHOP}`, 500, 'INR'],
+      [`Avl. Bal. is INR 5,000.00 after debit of INR 500.00 at ${SHOP}`, 500, 'INR'],
+      [`Avl. Lmt. on card INR 50,000.00. Spent INR 500.00 at ${SHOP}`, 500, 'INR'],
+    ])('looks for a balance word in the payment\'s own sentence only: %s', (text, amount, currency) => {
+      expect(read(text)).toMatchObject({ amount, currency });
+    });
+
+    it('still reads a word that only starts like an abbreviation as part of the payee', () => {
+      expect(read(`Покупка 350 руб Бал Маскарад`)).toMatchObject({ amount: 350, merchant: 'Бал Маскарад' });
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
