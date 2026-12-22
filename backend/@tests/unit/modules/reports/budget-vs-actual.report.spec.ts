@@ -2,7 +2,6 @@ import { BudgetPeriodType, BudgetRolloverMode } from '../../../../src/entities/b
 import { BudgetVsActualReport } from '../../../../src/modules/reports/budget-vs-actual.report';
 import {
   categoryFamily,
-  monthsCovered,
   overlap,
   plannedForWindow,
 } from '../../../../src/modules/reports/budget-variance.util';
@@ -10,18 +9,35 @@ import { renderTemplateLabels } from '../../../../src/modules/reports/report-tem
 import type { TemplateReportRow } from '../../../../src/modules/reports/report-template.types';
 
 describe('budget window arithmetic', () => {
-  it('counts whole months exactly and a partial month by its own days', () => {
-    expect(monthsCovered('2026-01-01', '2026-03-31')).toBe(3);
-    expect(monthsCovered('2026-04-01', '2026-04-15')).toBe(0.5);
-    expect(monthsCovered('2026-03-10', '2026-03-01')).toBe(0);
+  // The dashboard's "Left in your budgets" plans the same way (one helper, plannedParts).
+  it("gives the window each period's limit by the days of it the window holds", () => {
+    const quarter = { from: '2026-01-01', to: '2026-03-31' };
+    const limit = (limitAmount: number, periodType: BudgetPeriodType, extra = {}) => ({
+      limitAmount,
+      periodType,
+      startsOn: null,
+      endsOn: null,
+      ...extra,
+    });
+    expect(plannedForWindow(limit(120, BudgetPeriodType.MONTHLY), quarter)).toBe(360);
+    expect(plannedForWindow(limit(300, BudgetPeriodType.QUARTERLY), quarter)).toBe(300);
+    // 90 of 365 days; 90 days of weeks of 12.
+    expect(plannedForWindow(limit(1200, BudgetPeriodType.ANNUAL), quarter)).toBeCloseTo((1200 * 90) / 365);
+    expect(plannedForWindow(limit(12, BudgetPeriodType.WEEKLY), quarter)).toBeCloseTo((12 * 90) / 7);
+    // From 20 March: the whole of March's limit, as its card shows it.
+    expect(
+      plannedForWindow(limit(120, BudgetPeriodType.MONTHLY, { startsOn: '2026-03-20' }), quarter),
+    ).toBe(120);
+    // Until 10 January: the whole of January's.
+    expect(
+      plannedForWindow(limit(120, BudgetPeriodType.MONTHLY, { endsOn: '2026-01-10' }), quarter),
+    ).toBe(120);
   });
 
-  it('expresses every period type per month before stretching it over the window', () => {
-    const quarter = { from: '2026-01-01', to: '2026-03-31' };
-    expect(plannedForWindow(120, BudgetPeriodType.MONTHLY, quarter)).toBe(360);
-    expect(plannedForWindow(300, BudgetPeriodType.QUARTERLY, quarter)).toBe(300);
-    expect(plannedForWindow(1200, BudgetPeriodType.ANNUAL, quarter)).toBe(300);
-    expect(plannedForWindow(12, BudgetPeriodType.WEEKLY, quarter)).toBeCloseTo(156);
+  it('ends the walk at a window that runs to the last day of year 9999', () => {
+    const monthly = { limitAmount: 1, periodType: BudgetPeriodType.MONTHLY, startsOn: null, endsOn: null };
+    // 7,974 years of twelve months: dates past 9999 are not inside it.
+    expect(plannedForWindow(monthly, { from: '2026-01-01', to: '9999-12-31' })).toBe(7974 * 12);
   });
 
   it('clips a window to a budget that starts or ends inside it', () => {
@@ -167,6 +183,28 @@ describe('BudgetVsActualReport', () => {
     expect(line.slice(4, 6)).toEqual([100, 30]);
     // January's 70 is not under any budget, so it is listed outside them.
     expect(document.sections[1].rows).toEqual([['X', 'X', 70]]);
+  });
+
+  it('plans a budget that starts or ends inside a month with its whole limit for it', async () => {
+    const { document } = await build(
+      [
+        budget({ startsOn: '2026-03-20' }),
+        budget({ id: 'b2', categoryId: 'rent', category: { name: 'Rent', parent: null }, endsOn: '2026-01-10' }),
+      ],
+      [],
+    );
+
+    expect(document.sections[0].rows.map(line => line[4])).toEqual([100, 100]);
+  });
+
+  it('plans a past month at the limit it had then, as the budget card does', async () => {
+    const { document } = await build(
+      [budget({ limitHistory: [{ until: '2026-02-10', amount: 50 }] })],
+      [],
+    );
+
+    // January at 50; February, changed inside it, and March at 100.
+    expect(document.sections[0].rows[0][4]).toBe(250);
   });
 
   it('counts a row two budgets cover once in the total', async () => {

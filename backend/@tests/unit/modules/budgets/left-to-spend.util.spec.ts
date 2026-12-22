@@ -1,4 +1,4 @@
-import { countedBudgets, isUnder, plannedOverDays } from '@/modules/budgets/left-to-spend.util';
+import { countedBudgets, intersect, isUnder, plannedOverDays } from '@/modules/budgets/left-to-spend.util';
 
 /** The rules the dashboard's tile kept (#658), now on the server. */
 describe('countedBudgets', () => {
@@ -13,6 +13,25 @@ describe('countedBudgets', () => {
     const groceries = b('g', 'groceries');
     const travel = b('t', 'travel', 'trip');
     expect(countedBudgets([groceries, b('gt', 'groceries', 'trip'), travel])).toEqual([groceries, travel]);
+  });
+
+  it("keeps a goal's budget that governs days no standalone budget on its category does", () => {
+    const days = (from: string, to: string) => ({ days: { from, to } });
+    const own = { ...b('own', 'food'), ...days('2026-11-01', '2026-11-15') };
+    const week = { ...b('week', 'food'), ...days('2026-11-16', '2026-11-20') };
+    const hidden = { ...b('hidden', 'food', 'a', '2026-01-01'), ...days('2026-11-03', '2026-11-18') };
+    const after = { ...b('after', 'food', 'b', '2026-02-01'), ...days('2026-11-10', '2026-11-30') };
+    // The older goal's days all have a standalone budget; the newer one's do not.
+    expect(countedBudgets([own, week, hidden, after])).toEqual([own, week, after]);
+  });
+
+  it("keeps a newer goal's budget on the days an older one on its category does not govern", () => {
+    const days = (from: string, to: string) => ({ days: { from, to } });
+    const first = { ...b('first', 'food', 'a', '2026-01-01'), ...days('2026-11-01', '2026-11-15') };
+    const next = { ...b('next', 'food', 'b', '2026-02-01'), ...days('2026-11-16', '2026-11-30') };
+    const inside = { ...b('inside', 'food', 'c', '2026-03-01'), ...days('2026-11-05', '2026-11-20') };
+    // The third one's days all have an older goal's budget.
+    expect(countedBudgets([inside, next, first])).toEqual([first, next]);
   });
 
   it("counts the oldest of two goals' budgets on one category, whatever order they load in", () => {
@@ -57,12 +76,27 @@ describe('plannedOverDays', () => {
     expect(plannedOverDays(plans, november, tree)).toBeCloseTo(300);
   });
 
+  it('walks the days of December 9999 and stops at its last', () => {
+    const december = { from: '9999-12-01', to: '9999-12-31' };
+    expect(plannedOverDays([{ categoryId: 'food', spans: [{ ...december, perDay: 1 }] }], december, tree)).toBe(31);
+  });
+
   it('keeps a budget whose categories loop', () => {
     const loop = new Map<string, string | null>([
       ['x', 'y'],
       ['y', 'x'],
     ]);
     expect(plannedOverDays([{ categoryId: 'x', spans: whole(1) }], november, loop)).toBeCloseTo(30);
+  });
+});
+
+describe('intersect', () => {
+  it('compares days as dates, so a week running into year 10000 ends at 9999-12-31', () => {
+    expect(intersect({ from: '9999-12-27', to: '10000-01-02' }, { from: '9999-12-01', to: '9999-12-31' })).toEqual({
+      from: '9999-12-27',
+      to: '9999-12-31',
+    });
+    expect(intersect({ from: '10000-01-03', to: '10000-01-09' }, { from: '2026-01-01', to: '9999-12-31' })).toBeNull();
   });
 });
 

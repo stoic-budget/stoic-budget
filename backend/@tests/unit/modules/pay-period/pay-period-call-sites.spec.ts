@@ -19,7 +19,7 @@ import {
   monthKey,
   monthsBetween,
 } from '@/modules/insights/analyzers/month-bounds';
-import { monthsCovered } from '@/modules/reports/budget-variance.util';
+import { plannedForWindow } from '@/modules/reports/budget-variance.util';
 import { splitMonthCharges } from '@/modules/subscriptions/charge-calendar.util';
 import { isPastMonth, monthInView } from '@/modules/subscriptions/month-status-history';
 
@@ -169,15 +169,24 @@ describe('subscriptions: month status', () => {
   });
 });
 
-describe('reports: months a window covers', () => {
+describe("reports: a monthly budget's plan over a window", () => {
+  const monthly = {
+    limitAmount: 100,
+    periodType: BudgetPeriodType.MONTHLY,
+    startsOn: null,
+    endsOn: null,
+  };
+  const plan = (from: string, to: string, payPeriod?: PayPeriodContext) =>
+    plannedForWindow(monthly, { from, to }, payPeriod);
+
   it('day 1 counts calendar months', () => {
-    expect(monthsCovered('2026-10-15', '2026-11-14')).toBeCloseTo(17 / 31 + 14 / 30);
-    expect(monthsCovered('2026-10-15', '2026-11-14', DAY_1)).toBeCloseTo(17 / 31 + 14 / 30);
+    expect(plan('2026-10-15', '2026-11-14')).toBeCloseTo(100 * (17 / 31 + 14 / 30));
+    expect(plan('2026-10-15', '2026-11-14', DAY_1)).toBeCloseTo(100 * (17 / 31 + 14 / 30));
   });
 
-  it('day 15 counts one whole shifted month as exactly 1', () => {
-    expect(monthsCovered('2026-10-15', '2026-11-14', DAY_15)).toBe(1);
-    expect(monthsCovered('2026-10-15', '2026-12-14', DAY_15)).toBe(2);
-    expect(monthsCovered('2026-11-01', '2026-11-14', DAY_15)).toBeCloseTo(14 / 31);
+  it('day 15 counts one whole shifted month as exactly one limit', () => {
+    expect(plan('2026-10-15', '2026-11-14', DAY_15)).toBe(100);
+    expect(plan('2026-10-15', '2026-12-14', DAY_15)).toBe(200);
+    expect(plan('2026-11-01', '2026-11-14', DAY_15)).toBeCloseTo((100 * 14) / 31);
   });
 });

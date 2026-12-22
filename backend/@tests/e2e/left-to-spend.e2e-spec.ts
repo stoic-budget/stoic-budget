@@ -145,11 +145,71 @@ describe('Left to spend (e2e)', () => {
     const result = await leftFor(owner);
 
     const days = daysInMonth();
-    // Home's 16th on, Tools' 1st to 15th; today's row counts once, under whichever governs today.
+    // Home's whole limit from the 16th on, Tools' 1st to 15th; today's row counts once, under whichever governs today.
     expect(result).toMatchObject({
-      allowed: round2((600 * (days - 15)) / days + (300 * 15) / days),
+      allowed: round2(600 + (300 * 15) / days),
       spent: 25,
     });
+  });
+
+  it('gives what the budget cards add up to when monthly budgets start or end inside the month', async () => {
+    const owner = await account('window');
+    const food = await category(owner, 'Food');
+    const trips = await category(owner, 'Trips');
+    const tools = await category(owner, 'Tools');
+    await budget(owner, 'Food', food, 'monthly', 800);
+    // Starts today, whatever day of the month it is.
+    await budget(owner, 'Trips', trips, 'monthly', 500.05, { startsOn: today() });
+    await budget(owner, 'Tools', tools, 'monthly', 150.01, {
+      startsOn: `${month()}-01`,
+      endsOn: today(),
+    });
+    await expense(owner, food, 200, 'ACME Store - Bread');
+    await expense(owner, trips, 40.5, 'ACME Rail');
+    await expense(owner, tools, 25, 'ACME Store - Drill');
+
+    const result = await leftFor(owner);
+    const cards: Array<{ availableAmount: number; spentAmount: number }> = (
+      await as(owner, request(server()).get('/budgets')).query({ date: today() }).expect(200)
+    ).body;
+
+    expect(result).toMatchObject({ allowed: 1450.06, spent: 265.5, left: 1184.56 });
+    expect(round2(cards.reduce((sum, card) => sum + card.availableAmount - card.spentAmount, 0))).toBe(
+      result.left,
+    );
+    // Budget vs Actual over the same month plans the same money.
+    const report = (
+      await as(owner, request(server()).post('/reports/preview'))
+        .send({
+          templateId: 'budget-vs-actual',
+          dateFrom: `${month()}-01`,
+          dateTo: `${month()}-${String(daysInMonth()).padStart(2, '0')}`,
+          format: 'pdf',
+        })
+        .expect(201)
+    ).body;
+    expect(report.sections[0].total[4]).toBe(result.allowed);
+  });
+
+  it('gives a rollover budget that ended on the 1st what its card shows after a limit change today', async () => {
+    const owner = await account('ended');
+    const tools = await category(owner, 'Tools');
+    const now = new Date();
+    const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const previousMonth = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+    const created = await budget(owner, 'Tools', tools, 'monthly', 400, {
+      rolloverMode: 'carry',
+      startsOn: `${previousMonth}-01`,
+      endsOn: `${month()}-01`,
+    });
+    // Last month's 400 is carried; this month's limit is 600 from today on.
+    await as(owner, request(server()).put(`/budgets/${created.body.id}`)).send({ limitAmount: 600 }).expect(200);
+
+    const result = await leftFor(owner);
+    const [card] = (await as(owner, request(server()).get('/budgets')).query({ date: today() }).expect(200)).body;
+
+    expect(card.availableAmount).toBe(1000);
+    expect(result).toMatchObject({ allowed: 1000, left: 1000 });
   });
 
   it("answers in the workspace's currency when every budget is in another one", async () => {

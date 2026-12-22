@@ -7,7 +7,7 @@ import { Category } from '../../entities/category.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { categoryFamily, movedWithin, overlap, plannedForWindow } from './budget-variance.util';
+import { categoryFamily, overlap, plannedForWindow } from './budget-variance.util';
 import { anyUnrated, moneyCell, UNKNOWN_CELL } from './helpers/template-money.util';
 import type { ReportCell, ReportDocument } from './report-document.util';
 import type { TemplateLabels, TemplateReportRow } from './report-template.types';
@@ -104,8 +104,7 @@ export class BudgetVsActualReport {
     const lines: BudgetLine[] = windows.map(({ budget, window }) => {
       const family = categoryFamily(budget.categoryId, parentOf);
       const planned = converter.convert(
-        plannedForWindow(Number(budget.limitAmount), budget.periodType, window, payPeriod) +
-          movedWithin(budget.periodMoves, window),
+        plannedForWindow(budget, window, payPeriod),
         normalizeCurrencyCode(budget.currency),
         window.to,
       );
