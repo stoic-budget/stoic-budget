@@ -60,6 +60,7 @@ describe('PayablesService', () => {
   let testingModule: TestingModule;
   let service: PayablesService;
   let payableRepository: Repository<Payable>;
+  let paymentRepository: Repository<PayablePayment>;
   let notificationsService: { createForWorkspaceMembers: Mock };
   let exportService: { exportPayables: Mock };
   let transactionRepository: Repository<Transaction>;
@@ -149,6 +150,7 @@ describe('PayablesService', () => {
 
     service = testingModule.get(PayablesService);
     payableRepository = testingModule.get(getRepositoryToken(Payable));
+    paymentRepository = testingModule.get(getRepositoryToken(PayablePayment));
     transactionRepository = testingModule.get(getRepositoryToken(Transaction));
     statementRepository = testingModule.get(getRepositoryToken(Statement));
     workspaceRepository = testingModule.get(getRepositoryToken(Workspace));
@@ -164,6 +166,7 @@ describe('PayablesService', () => {
     exchangeRatesService.getRateOrNull.mockResolvedValue(1);
     // The list reads the tags of its page with `find`.
     vi.spyOn(payableRepository, 'find').mockResolvedValue([]);
+    vi.spyOn(paymentRepository, 'find').mockResolvedValue([]);
   });
 
   afterAll(async () => {
@@ -827,6 +830,132 @@ describe('PayablesService', () => {
 
       expect(result.paidTotal).toBeCloseTo(300);
       expect(result.toPay).toBeCloseTo(250);
+      vi.useRealTimers();
+    });
+
+    it("counts what is not in an account yet at the payment day's rate, as a part of the paid total", async () => {
+      // 100 ILS paid on 5 March at 0.30, today 0.45, no bank row yet: the whole 30 is "not in an account".
+      vi.spyOn(payableRepository, 'find').mockResolvedValue([
+        {
+          id: 'paid-unbooked',
+          status: PayableStatus.PAID,
+          dueDate: new Date('2026-03-05T00:00:00.000Z'),
+          amount: 100,
+          currency: 'ILS',
+          paidAt: new Date('2026-03-05T10:00:00.000Z'),
+          updatedAt: new Date('2026-03-05T10:00:00.000Z'),
+        },
+      ] as Payable[]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (_from: string, _to: string, day?: Date) =>
+        day ? 0.3 : 0.45,
+      );
+      const unbooked = { unbookedByPayable: vi.fn().mockResolvedValue(new Map([['paid-unbooked', 100]])) };
+      Object.assign(service, { unbookedPayments: unbooked });
+      vi.useFakeTimers().setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
+
+      try {
+        const result = await service.getSummary('workspace-1');
+
+        expect(result.paidTotal).toBeCloseTo(30);
+        // Not 45: a part never larger than the total it is a part of.
+        expect(result.unbookedTotal).toBeCloseTo(30);
+      } finally {
+        Object.assign(service, { unbookedPayments: undefined });
+        vi.useRealTimers();
+      }
+    });
+
+    describe('each payment at the rate of its own day', () => {
+      // ILS to KZT: 0.30 on 5 March, 0.40 on 10 March, 0.45 on 17 March, 0.50 on 20 March.
+      const RATES: Record<string, number> = {
+        '2026-03-05': 0.3,
+        '2026-03-10': 0.4,
+        '2026-03-17': 0.45,
+        '2026-03-20': 0.5,
+      };
+      const payment = (paidOn: string, amount: number) =>
+        ({ payableId: 'bill', amount, paidOn }) as PayablePayment;
+      const summaryOf = async (bill: Partial<Payable>, payments: PayablePayment[], unbooked = 0) => {
+        vi.spyOn(payableRepository, 'find').mockResolvedValue([
+          { id: 'bill', amount: 100, currency: 'ILS', dueDate: new Date('2026-03-01T00:00:00.000Z'), ...bill },
+        ] as Payable[]);
+        vi.spyOn(paymentRepository, 'find').mockResolvedValue(payments);
+        Object.assign(service, {
+          unbookedPayments: { unbookedByPayable: vi.fn().mockResolvedValue(new Map([['bill', unbooked]])) },
+        });
+        return service.getSummary('workspace-1');
+      };
+
+      beforeEach(() => {
+        exchangeRatesService.getRateOrNull.mockImplementation(async (_from: string, _to: string, day?: Date) =>
+          day ? RATES[day.toISOString().slice(0, 10)] : 0.6,
+        );
+        vi.useFakeTimers().setSystemTime(new Date('2026-03-21T12:00:00.000Z'));
+      });
+      afterEach(() => {
+        Object.assign(service, { unbookedPayments: undefined });
+        vi.useRealTimers();
+      });
+
+      it('counts a part payment at its day, and an edit to the bill later does not move it', async () => {
+        const partlyPaid = { status: PayableStatus.PARTIALLY_PAID, paidAmount: 50, paidAt: null };
+        const payments = [payment('2026-03-05', 50)];
+
+        const edited17 = await summaryOf({ ...partlyPaid, updatedAt: new Date('2026-03-17T09:00:00.000Z') }, payments);
+        const edited20 = await summaryOf({ ...partlyPaid, updatedAt: new Date('2026-03-20T09:00:00.000Z') }, payments);
+
+        // 50 × 0.30, not 50 × 0.45 (the day of the edit).
+        expect(edited17.paidTotal).toBeCloseTo(15);
+        expect(edited20.paidTotal).toBeCloseTo(15);
+      });
+
+      it('adds two payments each at its own day, and keeps the part not in an account inside', async () => {
+        const result = await summaryOf(
+          {
+            status: PayableStatus.PAID,
+            paidAmount: 100,
+            paidAt: new Date('2026-03-10T00:00:00.000Z'),
+            updatedAt: new Date('2026-03-17T09:00:00.000Z'),
+          },
+          [payment('2026-03-05', 50), payment('2026-03-10', 50)],
+          50,
+        );
+
+        // 50 × 0.30 + 50 × 0.40, not 100 × 0.40 (the day it closed).
+        expect(result.paidTotal).toBeCloseTo(35);
+        // Half of what the bill brought in, at its rate: 17.5 of 35.
+        expect(result.unbookedTotal).toBeCloseTo(17.5);
+      });
+    });
+
+    it('does not name a currency only an archived bill is in: no figure holds it', async () => {
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ currency: 'USD' } as Workspace);
+      vi.spyOn(payableRepository, 'find').mockResolvedValue([
+        {
+          id: 'archived-ils',
+          status: PayableStatus.ARCHIVED,
+          dueDate: new Date('2026-03-05T00:00:00.000Z'),
+          amount: 100,
+          currency: 'ILS',
+          paidAt: null,
+          updatedAt: new Date('2026-03-05T10:00:00.000Z'),
+        },
+        {
+          id: 'usd',
+          status: PayableStatus.TO_PAY,
+          dueDate: new Date('2026-03-20T00:00:00.000Z'),
+          amount: 10,
+          currency: 'USD',
+          paidAt: null,
+          updatedAt: new Date('2026-03-01T10:00:00.000Z'),
+        },
+      ] as Payable[]);
+      exchangeRatesService.getRateOrNull.mockResolvedValue(0.3);
+      vi.useFakeTimers().setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
+
+      const result = await service.getSummary('workspace-1');
+
+      expect(result.convertedCurrencies).toEqual([]);
       vi.useRealTimers();
     });
 

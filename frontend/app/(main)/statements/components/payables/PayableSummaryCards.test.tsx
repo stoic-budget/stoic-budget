@@ -72,3 +72,27 @@ describe('PayableSummaryCards counts', () => {
     expect(screen.getByText('2 bills')).toBeInTheDocument();
   });
 });
+
+describe('PayableSummaryCards: not in an account yet', () => {
+  const unbookedPart = (container: HTMLElement) => container.querySelector('.seneca-payable-summary__unbooked');
+
+  it('shows the part beside a Paid figure', () => {
+    const { container } = render(
+      <PayableSummaryCards summary={summary({ paidTotal: 100, paidTotalCount: 1, unbookedTotal: 32 })} currency="USD" labels={labels} />,
+    );
+
+    expect(unbookedPart(container)).not.toBeNull();
+  });
+
+  it('hides it while Paid is a dash for a currency with no rate', () => {
+    const { container } = render(
+      <PayableSummaryCards
+        summary={summary({ paidTotal: null, paidTotalCount: 1, unbookedTotal: 32, missingRates: ['XTS'] })}
+        currency="USD"
+        labels={labels}
+      />,
+    );
+
+    expect(unbookedPart(container)).toBeNull();
+  });
+});
