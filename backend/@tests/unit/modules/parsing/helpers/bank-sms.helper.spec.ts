@@ -294,6 +294,32 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('the account named right after the payee (#1654)', () => {
+    it.each([
+      [`Rs 500.00 received from ${SHOP} in your a/c XX${TAIL}`, SHOP],
+      [`Payment of Rs 500.00 from ${SHOP} received in a/c XX${TAIL}`, SHOP],
+      [`Rs 500.00 received from ${PERSON} into A/c XX${TAIL} on 20-12-26`, PERSON],
+      [`You have received Rs 500.00 from ${PERSON} in your account XX${TAIL}`, PERSON],
+      [`Rs 500.00 received from ${SHOP} in your Savings Account XX${TAIL}`, SHOP],
+      [`£50.00 received from ${PERSON} into your Current Account`, PERSON],
+      [`You received $50.00 from ${PERSON} in your Checking account ending ${TAIL}`, PERSON],
+    ])('keeps the other side and leaves the account out: %s', (text, merchant) => {
+      expect(read(text).merchant).toBe(merchant);
+    });
+
+    it.each([
+      'Rs 500.00 debited from NRE Account XX0001',
+      'Rs 500.00 debited from Savings Bank A/c XX0001',
+      'Rs 500.00 debited from Joint Account XX0001 on 29-11-26.',
+    ])('still names no payee when the account is the person\'s own: %s', text => {
+      expect(read(text).merchant).toBeNull();
+    });
+
+    it('keeps a payee whose name has "account" inside a longer word', () => {
+      expect(read(`Rs 500.00 paid to ACME Accounting Ltd via UPI`).merchant).toBe('ACME Accounting Ltd');
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
