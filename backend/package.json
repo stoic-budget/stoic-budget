@@ -78,7 +78,7 @@
     "@react-email/render": "^2.2.0",
     "@scure/base": "^2.4.0",
     "@scure/bip32": "^2.5.0",
-    "@simplewebauthn/server": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@smithy/node-http-handler": "^4.14.2",
     "adm-zip": "^0.6.1",
     "archiver": "^8.0.0",
