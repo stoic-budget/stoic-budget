@@ -94,8 +94,18 @@ describe('All transactions filters and the URL', () => {
     );
     const chip = screen.getByRole('button', { name: 'Spent' });
     expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/The Payees page counts payments only/)).toBeTruthy();
     fireEvent.click(chip);
     expect(Object.fromEntries(lastUrl())).toEqual({ month: '2026-06', noPayee: '1' });
+  });
+
+  it('says nothing about Payees under a filter that names no side', () => {
+    search.value = 'month=2026-06&noPayee=1';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(screen.getByText(/Rows:/)).toBeTruthy();
+    expect(screen.queryByText(/The Payees page counts payments only/)).toBeNull();
   });
 
   it('asks the list for one account and one member, and shows the Whose picker', () => {
