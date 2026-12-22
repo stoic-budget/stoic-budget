@@ -81,7 +81,7 @@ export type PayeeAliasParams = Wire<typeof PayeeAliasParams>;
 /** `GET /payees/overview`: who was paid (or paid us) in a month, or ever. */
 export const PayeesOverviewQuery = Schema.Struct({
   /** `YYYY-MM`, the workspace's month of that name (`periodBounds`); left out for all time. */
-  month: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/))),
+  month: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/))),
   direction: Schema.optional(Schema.Literals(['expense', 'income'])),
   search: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
   page: Schema.optional(PageInput),

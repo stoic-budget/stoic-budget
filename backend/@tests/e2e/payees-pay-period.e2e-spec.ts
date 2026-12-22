@@ -129,4 +129,14 @@ describe('Payees page: the month follows the pay period (e2e)', () => {
       ]);
     }
   });
+
+  it('turns down a month that is not one of the twelve', async () => {
+    for (const month of ['2026-13', '2026-00']) {
+      await request(server())
+        .get(`/payees/overview?month=${month}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .expect(400);
+    }
+  });
 });
