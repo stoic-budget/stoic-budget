@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatInvoiceDate } from '@/app/(main)/invoices/components/invoices-format';
 import { formatDay } from '@/app/(main)/accounts/components/account-detail-styles';
+import { statementMonth } from '@/app/(main)/statements/components/statements-list-item-parts';
 import { formatDate, toDate } from './user-format';
 
 describe('calendar days west of Greenwich', () => {
@@ -21,6 +22,11 @@ describe('calendar days west of Greenwich', () => {
 
   it('shows an invoice due on 1 March on 1 March', () => {
     expect(formatInvoiceDate('2026-03-01', 'en-US')).toBe('Mar 1, 2026');
+  });
+
+  it("links a statement ending on 1 December to December's report (#1598)", () => {
+    const statement = { source: 'upload', statementDateFrom: '2026-11-02', statementDateTo: '2026-12-01' };
+    expect(statementMonth(statement as never)).toBe('2026-12');
   });
 
   it('still shows a real instant in local time', () => {
