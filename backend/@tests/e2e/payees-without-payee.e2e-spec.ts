@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -273,6 +274,33 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(result.totalAmount).toBe(-spent.refund);
     expect(result.withoutPayee).toMatchObject({ count: 0, amount: -spent.refund });
     expect((await reported(refunded, 'expense')).top).toBe(-spent.refund);
+  });
+
+  it('counts a transfer fee while its sent leg counts, as Reports do', async () => {
+    const month = '2025-12';
+    const fee = { counted: 3, waiting: 13 };
+    const move = async (amount: number, isVerified: boolean) => {
+      const transferPairId = randomUUID();
+      const sent = await book(month, nameless, amount, { transferPairId, isVerified });
+      await book(month, nameless, amount, {
+        transferPairId,
+        isVerified,
+        transactionType: TransactionType.INCOME,
+      });
+      return sent;
+    };
+    const moved = await move(100, true);
+    const waiting = await move(200, false);
+    await book(month, nameless, fee.counted, { transferFeeOfId: moved.id });
+    // Its sent leg is still in Review, so the fee is not money of the month yet.
+    await book(month, nameless, fee.waiting, { transferFeeOfId: waiting.id });
+
+    const result = await overview(`month=${month}`);
+    expect(result).toMatchObject({
+      totalAmount: fee.counted,
+      withoutPayee: { count: 1, amount: fee.counted },
+    });
+    expect(await reported(month, 'expense')).toEqual({ map: fee.counted, top: fee.counted });
   });
 
   it('gives no total while a row without a payee has no rate, and still ranks the payees', async () => {
