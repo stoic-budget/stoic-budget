@@ -170,6 +170,55 @@ describe('parseBankSms', () => {
         merchant: PERSON,
       });
     });
+
+    it('reads roubles written "р", glued to the figure or after it, and leaves the balance out (#1600)', () => {
+      expect(read(`Покупка 350р ${SHOP}. Карта *${TAIL}. Баланс: 1234.56р`)).toEqual({
+        amount: 350,
+        currency: 'RUB',
+        direction: 'debit',
+        date: TODAY,
+        merchant: SHOP,
+        cardTail: TAIL,
+      });
+      expect(read(`Оплата 1 250,50 р ${SHOP}`)).toMatchObject({ amount: 1250.5, currency: 'RUB', merchant: SHOP });
+    });
+
+    it('reads no roubles from a Ukrainian year, a district or an account written with "р"', () => {
+      expect(read(`Кредитний ліміт до 2027 р. Списано 150,00 UAH ${SHOP}`)).toMatchObject({
+        amount: 150,
+        currency: 'UAH',
+      });
+      expect(read(`Нагадуємо: до 15 грудня 2026 р. сплатіть кредит 500 грн`)).toMatchObject({
+        amount: 500,
+        currency: 'UAH',
+      });
+      expect(read(`Оплата 12 р-н ${SHOP} 100.00 RUB`)).toMatchObject({ amount: 100, currency: 'RUB' });
+      expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
+    });
+
+    it('reads the old rouble code RUR as roubles', () => {
+      expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
+    });
+  });
+
+  describe('a balance right after the payee (#1602)', () => {
+    it.each([
+      `Покупка 350 руб ${SHOP} Баланс: 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Остаток 1000 руб`,
+      `Покупка 350 руб ${SHOP} Лимит 50000 руб`,
+      `Покупка 350 руб ${SHOP} Доступный остаток 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Кредитный лимит 50000 руб`,
+    ])('ends the payee before the balance and pays the first figure: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
+    });
+
+    it('ends a Kazakh payee before Доступно', () => {
+      expect(read(`Покупка 1 250,00 ₸ ${SHOP} Доступно 98 750,00 ₸`)).toMatchObject({
+        amount: 1250,
+        currency: 'KZT',
+        merchant: SHOP,
+      });
+    });
   });
 
   describe('a balance named before the payment (#1604)', () => {

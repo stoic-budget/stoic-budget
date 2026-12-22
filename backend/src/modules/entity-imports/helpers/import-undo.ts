@@ -24,6 +24,7 @@ export const APP_IMPORT_TARGET = 'apps';
 export async function removeImportBatch(
   manager: EntityManager,
   batch: ImportBatch,
+  userId: string,
 ): Promise<{ removed: number; holdings: UndoneHoldings }> {
   const { workspaceId } = batch;
   let count = 0;
@@ -72,7 +73,7 @@ export async function removeImportBatch(
   }
   const holdings = await removeImportedHoldings(manager, workspaceId, byKind('investment_holding'));
   count += holdings.removed;
-  await restoreUpdatedRefs(manager, workspaceId, batch.updatedRefs);
+  await restoreUpdatedRefs(manager, workspaceId, batch.updatedRefs, userId);
   if (batch.target === APP_IMPORT_TARGET) {
     count += await removeUnused(manager, workspaceId, 'payees', byKind('payee'), ['payee_aliases']);
     // Subcategories were created after their groups: newest first frees the groups.

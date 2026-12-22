@@ -14,10 +14,11 @@ import { toDateOnly } from '../wallets/wallet-ledger';
  * between the two, leaves the total where it was. The rows of a bank statement are left out when
  * a statement of the same bank account (one that names its account number; a hand-entered or
  * scanned row's statement has none) that states its closing balance ends on the same day or later: that balance has them, and is counted as such (see `banksWithoutAccount`).
+ * A crypto wallet's rows are left out: its coins are the crypto line's, at their price, and counted here they would be there twice.
  */
 export function unassignedRowsSql(alias: string): string {
   // A booked transfer fee is spending only: the two legs already hold what it lost.
-  return `${alias}.wallet_id IS NULL AND ${alias}.transfer_fee_of_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
+  return `${alias}.wallet_id IS NULL AND ${alias}.crypto_wallet_id IS NULL AND ${alias}.transfer_fee_of_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
 }
 
 /** The row's statement is inside a later (or same-day) closing balance of its bank account. */
@@ -47,7 +48,7 @@ export async function coveredRowsBalances(
   const rows: Array<{ currency: string; net: string }> = await transactions.query(
     `SELECT t.currency, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS net
        FROM transactions t
-      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND t.crypto_wallet_id IS NULL AND ${countedSql('t')}
         AND t.transaction_date <= $2 AND ${coveredByClosingSql('t')}
       GROUP BY t.currency`,
     [workspaceId, date],

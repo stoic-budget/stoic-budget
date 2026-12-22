@@ -81,6 +81,8 @@ export const ManualExpenseCreated = Schema.Struct({
   ...StatementWritten.fields,
   /** Set when the `Idempotency-Key` had been seen: the first answer again. */
   cached: Schema.optional(Schema.Boolean),
+  /** False when a `goalId` was sent and the expense could not be linked to it. */
+  goalLinked: Schema.optional(Schema.Boolean),
 });
 export type ManualExpenseCreated = Wire<typeof ManualExpenseCreated>;
 

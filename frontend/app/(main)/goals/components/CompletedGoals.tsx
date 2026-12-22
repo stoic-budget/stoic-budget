@@ -14,6 +14,7 @@ import { formatGoalMoment } from '../[id]/components/goal-dates';
 import type { Goal } from '../hooks/useGoals';
 import { GoalCoverThumb } from './GoalCoverThumb';
 import { formatGoalMoney } from './goal-money';
+import { PurchaseLine } from './PurchaseLine';
 
 interface CompletedGoalsProps {
   goals: Goal[];
@@ -78,12 +79,18 @@ export function CompletedGoals({ goals, locale, labels, onReopen }: CompletedGoa
                   {goal.name}
                 </Link>
                 <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>
-                  <PrivateAmount>
-                    {formatGoalMoney(goal.targetAmount, goal.currency, locale)}
-                  </PrivateAmount>
-                  {goal.completedAt
-                    ? ` · ${labels.completedOn.replace('{date}', formatGoalMoment(goal.completedAt, locale))}`
-                    : ''}
+                  {goal.purchase ? (
+                    <PurchaseLine purchase={goal.purchase} currency={goal.currency} />
+                  ) : (
+                    <>
+                      <PrivateAmount>
+                        {formatGoalMoney(goal.targetAmount, goal.currency, locale)}
+                      </PrivateAmount>
+                      {goal.completedAt
+                        ? ` · ${labels.completedOn.replace('{date}', formatGoalMoment(goal.completedAt, locale))}`
+                        : ''}
+                    </>
+                  )}
                 </Typography>
               </Box>
               <Button size="small" onClick={() => onReopen(goal)}>

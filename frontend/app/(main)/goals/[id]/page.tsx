@@ -106,6 +106,8 @@ export default function GoalDetailPage(): React.JSX.Element {
           <GoalProgressHeader
             missing={data.missing}
             goal={data.goal}
+            purchase={detail.data?.purchase}
+            currency={detail.data?.currency}
             labels={{
               reached: goalsT.reached.value,
               remaining: goalsT.remaining.value,

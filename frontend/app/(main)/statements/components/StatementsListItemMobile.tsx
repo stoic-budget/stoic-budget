@@ -2,6 +2,8 @@
 
 import clsx from 'clsx';
 import React from 'react';
+import { ChooseColumnsButton } from '@/app/components/choose-columns/ChooseColumnsButton';
+import { canChooseColumns } from '@/app/components/choose-columns/choose-columns';
 import { DocumentTypeIcon } from '@/app/components/DocumentTypeIcon';
 import { AlertCircle } from '@/app/components/icons';
 import { canTeach } from '@/app/components/pdf-teach/teach-utils';
@@ -95,6 +97,8 @@ export function StatementsListItemMobile(props: {
             >
               {canTeach(statement) ? (
                 <TeachButton onTeach={() => onIconClick('teach')} />
+              ) : canChooseColumns(statement) ? (
+                <ChooseColumnsButton statementId={statement.id} />
               ) : showAmountLoader ? (
                 <Spinner style={{ width: 14, height: 14, color: c.ink400 }} />
               ) : hasNoRows(statement) ? null : (

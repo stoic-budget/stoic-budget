@@ -16,6 +16,7 @@ import {
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { ownCurrency } from '../exchange-rates/own-currency';
+import { cryptoPaidIn } from './crypto-paid-in';
 
 import type {
   InvestmentFlow,
@@ -118,6 +119,7 @@ export class InvestmentFlowsService {
    * was taken out, left in the currency it moved in: the caller decides which
    * day's rate to value it at, and for an attribution that is the first day
    * of the window. Dividends are not here: they never went into the account.
+   * The crypto line is one of them: what bank rows paid for its coins (`cryptoPaidIn`).
    */
   async contributionsBetween(
     workspaceId: string,
@@ -138,6 +140,7 @@ export class InvestmentFlowsService {
       .groupBy('t.investment_account_id')
       .addGroupBy('t.currency')
       .getRawMany<{ accountId: string; currency: string; total: string }>();
+    rows.push(...(await cryptoPaidIn(this.transactionRepository, workspaceId, from, to)));
 
     const byAccount = new Map<string, Map<string, number>>();
     for (const row of rows) {

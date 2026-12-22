@@ -189,7 +189,8 @@ export class BalanceService {
    *   opening balance plus the movements booked to it;
    * - plus, for bank statements no account holds, the closing balance of the
    *   latest statement of each bank account;
-   * - plus the counted rows booked to no account that no such statement covers.
+   * - plus the counted rows booked to no account that no such statement covers,
+   *   except a crypto wallet's: its coins are the crypto line's.
    *
    * All together, so creating the first account moves money between the two
    * parts instead of dropping every other bank from the total. Debts (cards,

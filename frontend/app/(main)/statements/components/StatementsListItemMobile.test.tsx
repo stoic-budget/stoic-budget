@@ -48,7 +48,7 @@ describe('StatementsListItemMobile', () => {
     expect(screen.queryByText('0.00 EUR')).toBeNull();
   });
 
-  it('keeps the amount for a file whose lines were not understood', () => {
+  it('offers to choose columns, not an amount, for lines that were not understood', () => {
     row({
       ...headerOnly,
       parsingDetails: {
@@ -58,6 +58,7 @@ describe('StatementsListItemMobile', () => {
       },
     });
     expect(screen.queryByText('No transactions in this file')).toBeNull();
-    expect(screen.getByText('0.00 EUR')).toBeTruthy();
+    expect(screen.queryByText('0.00 EUR')).toBeNull();
+    expect(screen.getByTestId('statement-choose-columns')).toBeTruthy();
   });
 });

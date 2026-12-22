@@ -14,6 +14,7 @@ import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { CompletedGoals } from './components/CompletedGoals';
 import { ContributionDrawer } from './components/ContributionDrawer';
+import { FinishingPurchaseDialog } from './components/FinishingPurchaseDialog';
 import { GoalCard } from './components/GoalCard';
 import { GoalCardSkeleton } from './components/GoalCardSkeleton';
 import { GoalFormDrawer } from './components/GoalFormDrawer';
@@ -37,6 +38,7 @@ export default function GoalsPage() {
     addContribution,
   } = useGoals({ saveFailed: t.saveFailed.value, coverFailed: t.coverFailed.value });
   const [deleting, setDeleting] = useState<Goal | null>(null);
+  const [finishingId, setFinishingId] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
@@ -95,6 +97,11 @@ export default function GoalsPage() {
   // Never closed by itself: a goal following an account drops back once the money is spent.
   const openGoals = goals.filter(goal => !goal.completedAt);
   const doneGoals = goals.filter(goal => goal.completedAt);
+  // Not asked about a goal whose purchase was already linked by hand.
+  const finishing = doneGoals.find(goal => goal.id === finishingId && !goal.purchase);
+  const markDone = async (id: string) => {
+    if (await setCompleted(id, true)) setFinishingId(id);
+  };
 
   return (
     <Box
@@ -200,7 +207,7 @@ export default function GoalsPage() {
                 <Button
                   size="small"
                   variant={goal.isReached ? 'contained' : 'text'}
-                  onClick={() => void setCompleted(goal.id, true)}
+                  onClick={() => void markDone(goal.id)}
                 >
                   {t.markDone}
                 </Button>
@@ -226,6 +233,10 @@ export default function GoalsPage() {
         }}
         onReopen={goal => void setCompleted(goal.id, false)}
       />
+
+      {finishing && (
+        <FinishingPurchaseDialog goal={finishing} onClose={() => setFinishingId(null)} />
+      )}
 
       <ConfirmModal
         isOpen={deleting !== null}

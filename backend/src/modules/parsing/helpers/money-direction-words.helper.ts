@@ -90,6 +90,9 @@ export const CREDIT_WORDS = stems(
   ['הפקדה'],
 );
 
+/** Russian and Kazakh banks' words for what the account holds or may spend. */
+export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит'];
+
 const BALANCE = {
   latin: [
     'bal(?:ance)?',
@@ -98,10 +101,7 @@ const BALANCE = {
     'available',
     'limit',
     'lmt',
-    'остаток',
-    'баланс',
-    'доступно',
-    'лимит',
+    ...CYRILLIC_BALANCE,
     'залишок',
     'ліміт',
     // Abbreviated, only with their dot ("Бал" alone may start a payee's name), and

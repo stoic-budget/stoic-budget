@@ -116,6 +116,40 @@ describe('ExcelParser header scan', () => {
   });
 });
 
+describe('ExcelParser with nothing on the first sheet', () => {
+  const parseSheets = async (later: unknown[][] | { '!ref': string }) => {
+    const xlsx = await import('xlsx');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([['Cover']]), 'Cover');
+    const sheet = Array.isArray(later) ? xlsx.utils.aoa_to_sheet(later) : { ...later };
+    xlsx.utils.book_append_sheet(wb, sheet as never, 'Data');
+    const filePath = path.join(os.tmpdir(), `parser-sheets-${process.pid}-${Math.random()}.xlsx`);
+    xlsx.writeFile(wb, filePath);
+    try {
+      return await new ExcelParser().parse(filePath).then(
+        () => 'parsed',
+        (error: Error) => error.message,
+      );
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  };
+
+  it('says the rows are on a later sheet', async () => {
+    const rows = [
+      ['Day', 'Shop', 'Spent'],
+      ['2026-06-03', 'Beta Florist', -13],
+    ];
+    expect(await parseSheets(rows)).toBe('Excel file has no data rows on its first sheet');
+  });
+
+  it('calls a later sheet with only blank cells empty', async () => {
+    const blank = Array.from({ length: 5 }, () => ['', '', '']);
+    expect(await parseSheets(blank)).toBe('Excel file is empty or has no data rows');
+    expect(await parseSheets({ '!ref': 'A1:C20' })).toBe('Excel file is empty or has no data rows');
+  });
+});
+
 describe('ExcelParser and the decimal mark question (#1139)', () => {
   const book = async (name: string, rows: unknown[][]) => {
     const xlsx = await import('xlsx');

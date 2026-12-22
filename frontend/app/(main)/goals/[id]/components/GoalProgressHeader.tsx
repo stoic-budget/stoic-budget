@@ -6,9 +6,10 @@ import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
-import type { MissingRate } from '@/app/lib/contracts';
+import type { GoalPurchase, MissingRate } from '@/app/lib/contracts';
 import type { GoalFlowResponse } from '@/app/lib/goals-api';
 import { tokens } from '@/lib/theme-tokens';
+import { PurchaseLine } from '../../components/PurchaseLine';
 import { formatGoalDate } from './goal-dates';
 
 export interface GoalProgressHeaderProps {
@@ -18,6 +19,10 @@ export interface GoalProgressHeaderProps {
   formatAmount: (value: number) => string;
   /** The response's `missing`: the day a rate is needed from. */
   missing?: readonly MissingRate[];
+  /** What a goal marked done was spent on: shown instead of its progress. */
+  purchase?: GoalPurchase | null;
+  /** The goal's own currency, which the purchase is added up in. */
+  currency?: string;
 }
 
 export function GoalProgressHeader({
@@ -26,7 +31,21 @@ export function GoalProgressHeader({
   locale,
   formatAmount,
   missing,
+  purchase,
+  currency,
 }: GoalProgressHeaderProps): React.JSX.Element {
+  if (purchase && currency) {
+    return (
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="h5" sx={{ fontWeight: 500, mb: 1 }}>
+          {goal.name}
+        </Typography>
+        <Typography variant="body1">
+          <PurchaseLine purchase={purchase} currency={currency} />
+        </Typography>
+      </Box>
+    );
+  }
   const isReached = goal.remaining === 0;
   const unknown = goal.currentAmount === null || goal.remaining === null;
 

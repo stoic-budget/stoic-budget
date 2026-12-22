@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A goal marked done can name the purchase that finished it.** After "Mark done", an optional question offers recent expenses close to the target, "Add expense" (the manual form, filled in and linked to the goal) and "Skip". A done goal with linked expenses shows "Bought for <amount> · <date>" instead of its progress, and a done goal that follows an account can have one too. `POST /statements/manual-expense` takes an optional `goalId`.
+
+### Fixed
+
+- **A goal's page no longer names another member's private transaction.** Its amount and day still count and show; the payee does not.
+
 ### Changed
 
 - **Trash is in the menu**, the last item of the Transactions group in the sidebar and in the phone menu, instead of Settings → Advanced. The delete dialog on Statements now says that deleted documents can be restored from there.

@@ -115,7 +115,8 @@ export async function readCommitmentCurrencies(
         )
      UNION
      SELECT DISTINCT t.currency FROM transactions t
-      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}`;
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND t.crypto_wallet_id IS NULL
+        AND ${countedSql('t')}`;
   const rows: Array<{ currency: string | null }> = await repo.query(
     `SELECT DISTINCT currency FROM payables
       WHERE workspace_id = $1 AND deleted_at IS NULL

@@ -40,6 +40,33 @@ export const GoalAccount = Schema.Struct({
 });
 export type GoalAccount = Wire<typeof GoalAccount>;
 
+/**
+ * What a goal marked done was spent on: its linked expenses, added up in the
+ * goal's currency. The ids point at the latest one the caller may read; both are
+ * null for another member's private rows.
+ */
+export const GoalPurchase = Schema.Struct({
+  amount: Schema.Number,
+  /** `YYYY-MM-DD` of the latest of them. */
+  date: Schema.String,
+  statementId: Schema.NullOr(Schema.String),
+  receiptId: Schema.NullOr(Schema.String),
+});
+export type GoalPurchase = Wire<typeof GoalPurchase>;
+
+/** `GET /goals/:id/purchase-candidates`: recent expenses close to the target amount. */
+export const GoalPurchaseCandidates = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    date: Schema.String,
+    name: Schema.String,
+    /** What was paid, positive, in the row's own currency. */
+    amount: Schema.Number,
+    currency: Schema.String,
+  }),
+);
+export type GoalPurchaseCandidates = Wire<typeof GoalPurchaseCandidates>;
+
 /** One goal of `GET /goals` (and `?month=`). */
 export const GoalWithProgress = Schema.Struct({
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
@@ -62,6 +89,8 @@ export const GoalWithProgress = Schema.Struct({
   account: Schema.NullOr(GoalAccount),
   /** When someone marked the goal done; null while it is open. Never set by itself. */
   completedAt: Schema.NullOr(Timestamp),
+  /** Only on a goal marked done with expenses linked to it. */
+  purchase: Schema.optional(Schema.NullOr(GoalPurchase)),
   /** Only set when the list was asked for one month: what was put aside in it. */
   contributedInMonth: Schema.optional(Schema.NullOr(Schema.Number)),
 });

@@ -56,10 +56,11 @@ import { GoalCoversService } from './goal-covers.service';
 import { GoalFlowService } from './goal-flow.service';
 import { GoalItemsService } from './goal-items.service';
 import { GoalPaceService } from './goal-pace.service';
+import { GoalPurchaseInterceptor } from './goal-purchase.interceptor';
 import { GoalsService } from './goals.service';
 
 // A key without `wallet.view` sees no followed account's name or balance.
-@UseInterceptors(GoalAccountVisibilityInterceptor)
+@UseInterceptors(GoalAccountVisibilityInterceptor, GoalPurchaseInterceptor)
 @Controller('goals')
 export class GoalsController {
   constructor(

@@ -74,7 +74,7 @@ function apart(left: PdfTextItem, right: PdfTextItem): boolean {
  * however close: only stacked over each other are they one signed column's
  * heading.
  */
-function sidesBySide(words: PdfTextItem[]): boolean {
+export function sidesBySide(words: PdfTextItem[]): boolean {
   const roles = new Set(words.map(word => PHRASES.get(headingWord(word))));
   const stacked = words.some(
     (word, at) => at > 0 && word.x < words[at - 1].x + words[at - 1].width,

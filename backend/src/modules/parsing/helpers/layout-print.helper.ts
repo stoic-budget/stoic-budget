@@ -1,6 +1,7 @@
 import type { PdfTextItem, PdfTextRow } from '../../../common/utils/pdf-parser.util';
 import type { TaughtHeadings } from './pdf-layout-columns.helper';
 import { readHeaderRow } from './pdf-layout-columns.helper';
+import { leadingDate } from './pdf-layout-row-date.helper';
 import { detectStatementCurrency } from './statement-metadata.helper';
 
 /**
@@ -38,7 +39,8 @@ type Area = { tag: string; page: number; x0: number; y0: number; x1: number; y1:
 
 const MONEY_TAGS = ['debit', 'credit', 'amount', 'balance'];
 const DATE_SHAPE = /^[#\p{L} .,/'-]{4,24}$/u;
-const MARK = /^[A-Za-z]{2,3}$/;
+// Only these: any other short word in a money area is a row's or a heading's ("OUT", "SEP").
+const MARK = /^(?:CR|DR|DB|CRD|DBT|OD)$/i;
 
 const inArea = (item: PdfTextItem, area: Area) => {
   const x = item.x + item.width / 2;
@@ -61,20 +63,19 @@ const mostCommon = (values: string[]) => {
 const round1 = (value: number | undefined) =>
   value === undefined ? undefined : Math.round(value * 10) / 10;
 
-/** The cells of the date column, as shapes: digits as #, words kept. */
+/**
+ * The cells of the date column, as shapes: digits as #, the month kept. Only
+ * the date's own words: an area drawn wide also holds the row's first words.
+ */
 function dateShape(rows: PdfTextRow[], date: Area | undefined): string | undefined {
   if (!date) {
     return undefined;
   }
-  const cells = linesOf(rows, date)
-    .map(row =>
-      row.items
-        .filter(item => inArea(item, date))
-        .map(item => item.text)
-        .join(' '),
-    )
-    .filter(cell => /\d/.test(cell))
-    .map(cell => cell.replace(/\d/g, '#'));
+  const cells = linesOf(rows, date).flatMap(row => {
+    const words = row.items.filter(item => inArea(item, date)).sort((a, b) => a.x - b.x);
+    const found = leadingDate(words);
+    return found ? [found.text.replace(/\d/g, '#')] : [];
+  });
   const shape = mostCommon(cells);
   return shape && DATE_SHAPE.test(shape) ? shape : undefined;
 }
@@ -127,7 +128,7 @@ export function layoutPrint(
   // Pages with rows: any line, on any page, that starts with a date of this shape.
   const shape = dateShape(rows, date);
   const startsDated = shape
-    ? new RegExp(`^${shape.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/#/g, '\\d')}`)
+    ? new RegExp(`^${shape.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/#+/g, '\\d+')}`)
     : null;
   const datedPages = new Set(
     rows.filter(row => startsDated?.test(row.text.trim())).map(row => row.page),

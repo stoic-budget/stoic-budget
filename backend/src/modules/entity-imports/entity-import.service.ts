@@ -26,6 +26,7 @@ import { MetalsService } from '../investments/metals.service';
 import { ensureAppImportPermission } from './apps/app-import-permission';
 import { importCategoryResolver } from './helpers/import-category';
 import { announceImported, categorizeImported } from './helpers/import-follow-up';
+import { replacementOf, runReplacing } from './helpers/import-replace';
 import { APP_IMPORT_TARGET, removeImportBatch } from './helpers/import-undo';
 import { importCurrency, importPeriod } from './helpers/import-values';
 import { type ImportTargetKind, TARGET_FIELDS } from './target-aliases';
@@ -151,6 +152,7 @@ export class EntityImportService {
         investmentAccountId: dto.options?.investmentAccountId ?? null,
         createMissingHoldings: dto.options?.createMissingHoldings === true,
         period: importPeriod(dto.options),
+        replaces: replacementOf(dto, apiKey),
         headers: [...(dto.headers ?? [])],
         cell: (row, field) => {
           const index = dto.mapping[field];
@@ -160,7 +162,7 @@ export class EntityImportService {
         created,
         updated: [],
       };
-      const results = await target.run(rows, ctx, dryRun);
+      const results = await runReplacing(ctx, dryRun, preview => target.run(rows, ctx, preview));
       return { ctx, results };
     };
 
@@ -204,6 +206,7 @@ export class EntityImportService {
       await this.audit(userId, workspaceId, batch.id, dto.target, AuditAction.IMPORT, {
         target: dto.target,
         ...counts,
+        replacedStatementId: ctx.replaces?.id,
       });
       const statementIds = ctx.created.filter(ref => ref.kind === 'statement').map(ref => ref.id);
       if (dto.target === 'transactions' && ctx.categorize) {
@@ -263,7 +266,7 @@ export class EntityImportService {
       // Under the holdings' locks, so a sale entered meanwhile either waits
       // for the undo or is counted in this check.
       await this.tradesService?.assertRemovable(workspaceId, tradeIds, manager);
-      const { removed: count, holdings } = await removeImportBatch(manager, batch);
+      const { removed: count, holdings } = await removeImportBatch(manager, batch, userId);
       await manager.getRepository(ImportBatch).update(batch.id, { undoneAt: new Date() });
       return { removed: count, holdings };
     });

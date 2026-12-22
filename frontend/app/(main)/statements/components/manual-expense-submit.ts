@@ -1,7 +1,9 @@
 import toast from 'react-hot-toast';
 import apiClient from '@/app/lib/api';
+import type { ManualExpenseCreated } from '@/app/lib/contracts/statements/statement-writes';
 import { enqueue, indexedDbStore, isOfflineStoreAvailable } from '@/app/lib/offline/offline-queue';
 import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
+import { getQueryClient } from '@/app/lib/query-client';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import { readTypedMoney } from '@/app/lib/typed-money';
 
@@ -37,6 +39,7 @@ function manualExpenseFields(
     ...(taxRateId ? { taxRateId } : {}),
     ...(draft.walletId ? { walletId: draft.walletId } : {}),
     ...(direction ? { direction } : {}),
+    ...(draft.goalId && !direction ? { goalId: draft.goalId } : {}),
     date,
     allowDuplicates: allowDuplicates ? 'true' : 'false',
   };
@@ -50,7 +53,7 @@ export async function submitManualExpense(
   payload: ManualExpensePayload,
   taxRateId: string,
   onSuccess: () => Promise<void>,
-  messages: { created: string; failed: string; savedOffline: string },
+  messages: { created: string; failed: string; savedOffline: string; goalNotLinked: string },
 ): Promise<void> {
   const fields = manualExpenseFields(payload, taxRateId);
 
@@ -76,14 +79,22 @@ export async function submitManualExpense(
   for (const file of payload.files) {
     formData.append('files', file);
   }
+  let goalLinked: boolean | undefined;
   try {
-    await apiClient.post('/statements/manual-expense', formData, {
+    const response = await apiClient.post('/statements/manual-expense', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    goalLinked = (response?.data as ManualExpenseCreated | undefined)?.goalLinked;
   } catch (error: unknown) {
     console.error('Failed to create manual expense:', error);
     throw new Error(messages.failed, { cause: error });
   }
   toast.success(messages.created);
+  if (goalLinked === false) {
+    toast.error(messages.goalNotLinked);
+  }
+  if (fields.goalId) {
+    await getQueryClient().invalidateQueries({ queryKey: ['goals'] });
+  }
   await onSuccess();
 }

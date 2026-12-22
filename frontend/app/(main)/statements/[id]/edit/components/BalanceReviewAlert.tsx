@@ -7,6 +7,9 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { ChooseColumnsButton } from '@/app/components/choose-columns/ChooseColumnsButton';
+import { canChooseColumns } from '@/app/components/choose-columns/choose-columns';
+import { UnreadStatementAlert } from '@/app/components/choose-columns/UnreadStatementAlert';
 import { PDFPreviewModal } from '@/app/components/PDFPreviewModal';
 import { TeachHelp } from '@/app/components/pdf-teach/TeachHelp';
 import { canTeach } from '@/app/components/pdf-teach/teach-utils';
@@ -269,7 +272,7 @@ export function BalanceReviewAlert({
 
   const { status } = statement;
   if (status !== NEEDS_REVIEW_STATUS) {
-    return null;
+    return <UnreadStatementAlert statement={{ ...statement, parsingDetails }} />;
   }
   const reasons = parsingDetails?.validation?.reasonCodes ?? [];
   const checks = parsingDetails?.checks ?? [];
@@ -289,6 +292,9 @@ export function BalanceReviewAlert({
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
           {canTeach({ ...statement, status, parsingDetails }) ? (
             <TeachAction onTeach={() => setTeaching(true)} />
+          ) : null}
+          {canChooseColumns({ ...statement, status, parsingDetails }) ? (
+            <ChooseColumnsButton statementId={statement.id} />
           ) : null}
           <ConfirmButton confirming={confirming} label={labels.confirm} onConfirm={confirm} />
         </Box>
