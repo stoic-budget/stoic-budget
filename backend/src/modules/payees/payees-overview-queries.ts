@@ -14,8 +14,8 @@ import {
 import { Payee } from '../../entities/payee.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
-import type { PayeeDayRow } from './payee-totals';
 import { AMOUNT_SQL, countedFlows, monthsTo, NET_AMOUNT_SQL, onSide, TX_DAY } from './payee-flows';
+import type { PayeeDayRow } from './payee-totals';
 
 /**
  * Another member's private row: it counts, under the placeholder, naming no
