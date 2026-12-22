@@ -94,6 +94,17 @@ describe('GoalsProgressCard', () => {
     expect(screen.getByText(/saved this month/).textContent).toMatch(/€450 saved this month/);
   });
 
+  it('prints no saved line under a done goal whose account was emptied for the purchase', async () => {
+    const completedAt = '2026-09-18T10:00:00.000Z';
+    apiGet.mockResolvedValue({ data: [goal({ completedAt, contributedInMonth: -1550 })] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    expect(screen.getByText(/^Completed September 18, 2026$/)).toBeInTheDocument();
+    expect(screen.queryByText(/saved this month/)).not.toBeInTheDocument();
+  });
+
   it('keeps the bar for a goal still open in the month', async () => {
     apiGet.mockResolvedValue({ data: [goal()] });
 

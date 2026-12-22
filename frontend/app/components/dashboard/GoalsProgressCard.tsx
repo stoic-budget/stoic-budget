@@ -89,14 +89,18 @@ export function GoalsProgressCard({
                 completedOn: goalsText.completedOn.value,
               }}
               note={
-                <>
-                  <PrivateAmount>
-                    {goal.contributedInMonth === null
-                      ? '—'
-                      : `+${formatGoalMoney(goal.contributedInMonth, goal.currency, locale)}`}
-                  </PrivateAmount>{' '}
-                  {t.goalsSavedInMonth.value}
-                </>
+                // A done goal that follows an account lost the purchase from it in its last
+                // month: under "Completed" only money that went in is worth a line.
+                goal.completedAt && !((goal.contributedInMonth ?? 0) > 0) ? undefined : (
+                  <>
+                    <PrivateAmount>
+                      {goal.contributedInMonth === null
+                        ? '—'
+                        : `+${formatGoalMoney(goal.contributedInMonth, goal.currency, locale)}`}
+                    </PrivateAmount>{' '}
+                    {t.goalsSavedInMonth.value}
+                  </>
+                )
               }
             />
           ))}
