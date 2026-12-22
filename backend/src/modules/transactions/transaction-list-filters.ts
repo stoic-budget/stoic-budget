@@ -6,7 +6,7 @@ import {
   awaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
-import { AMOUNT_SQL } from '../payees/payee-flows';
+import { AMOUNT_SQL, onSide } from '../payees/payee-flows';
 import { transactionTagPairsSql } from '../tags/transaction-tag-pairs.util';
 
 /** What `GET /transactions` narrows the list by. */
@@ -35,6 +35,8 @@ export interface TransactionListFilters {
   uncategorized?: boolean;
   untagged?: boolean;
   noPayee?: boolean;
+  /** One side as income and spending count it: a refund is spending. */
+  side?: 'income' | 'expense';
   page?: number;
   limit?: number;
 }
@@ -68,6 +70,7 @@ export function listFiltersFromQuery(
     uncategorized: query.uncategorized,
     untagged: query.untagged,
     noPayee: query.noPayee,
+    side: query.side,
     page: query.page ?? 1,
     limit: query.limit ?? 50,
   };
@@ -229,5 +232,9 @@ function applySearchFilters(
   if (filters.noPayee) {
     // Another member's private row hides its payee, so it is left out rather than told apart.
     query.andWhere(`(transaction.payeeId IS NULL AND ${READABLE_SQL})`, { viewerMemberId });
+  }
+
+  if (filters.side) {
+    query.andWhere(onSide(filters.side));
   }
 }

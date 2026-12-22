@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -18,8 +19,10 @@ export function useTransactionTotals(options: {
 }) {
   const workspaceId = useWorkspaceId();
   const { period, filters, ids } = options;
+  // The workspace's month, as the list beside it is bounded.
+  const payPeriod = usePayPeriods().context;
   const bounds: { from?: string; to?: string } =
-    period.kind === 'month' ? monthBounds(period.month) : {};
+    period.kind === 'month' ? monthBounds(period.month, payPeriod) : {};
   const params = {
     startDate: bounds.from,
     endDate: bounds.to,

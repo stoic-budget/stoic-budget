@@ -17,6 +17,8 @@ export interface TransactionFilters {
   walletId?: string;
   /** Whose rows: a membership id, or `shared` for the ones nobody claimed. */
   owner?: string;
+  /** One side as income and spending count it (a refund is spending): what a Payees line opens. */
+  side?: 'income' | 'expense';
 }
 
 export const EMPTY_FILTERS: TransactionFilters = {
@@ -40,6 +42,7 @@ const FILTER_KEYS = [
   'paymentType',
   'walletId',
   'owner',
+  'side',
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +53,10 @@ function idOf(value: string | null): string | undefined {
 
 function ownerOf(value: string | null): string | undefined {
   return value === 'shared' ? value : idOf(value);
+}
+
+function sideOf(value: string | null): TransactionFilters['side'] {
+  return value === 'income' || value === 'expense' ? value : undefined;
 }
 
 function idsOf(value: string | null): string[] {
@@ -76,6 +83,7 @@ export function filtersFromParams(params: {
 }): TransactionFilters {
   const q = params.get('q')?.trim().slice(0, 200);
   const paymentType = paymentTypeFromParams(params);
+  const side = sideOf(params.get('side'));
   return {
     ...(q ? { q } : {}),
     ...withDefined('amountMin', amountOf(params.get('amountMin'))),
@@ -88,6 +96,7 @@ export function filtersFromParams(params: {
     ...(paymentType ? { paymentType } : {}),
     ...withText('walletId', idOf(params.get('walletId'))),
     ...withText('owner', ownerOf(params.get('owner'))),
+    ...(side ? { side } : {}),
   };
 }
 
@@ -137,6 +146,9 @@ export function withFilters(
   if (filters.owner) {
     params.set('owner', filters.owner);
   }
+  if (filters.side) {
+    params.set('side', filters.side);
+  }
   return params;
 }
 
@@ -163,5 +175,6 @@ export function filtersToQuery(filters: TransactionFilters) {
     paymentType: filters.paymentType,
     walletId: filters.walletId,
     owner: filters.owner,
+    side: filters.side,
   } satisfies ContractInput<'TransactionListQuery'>;
 }

@@ -5,6 +5,7 @@ import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { renderHookWithQuery } from '@/app/test/query-wrapper';
 import { EMPTY_FILTERS } from './transaction-filters';
 import { useAllTransactions, useTransactionsOverview } from './use-all-transactions';
+import { useTransactionTotals } from './use-transaction-totals';
 
 const workspace = vi.hoisted(() => ({
   current: null as { id: string; currency: string } | null,
@@ -63,5 +64,23 @@ describe('useTransactionsOverview', () => {
     expect(vi.mocked(apiClient.get).mock.calls[0]?.[1]).toMatchObject({
       params: { startDate: '2026-02-15', endDate: '2026-03-14' },
     });
+  });
+
+  it('sums the same days the list shows when the month starts on another day', async () => {
+    payPeriods.context = { monthStart: { kind: 'day', day: 15 } };
+    const period = { kind: 'month', month: '2026-02' } as const;
+    const filters = { ...EMPTY_FILTERS, noPayee: true };
+    renderHookWithQuery(() => {
+      useAllTransactions(period, 1, filters);
+      useTransactionTotals({ period, filters, enabled: true });
+    });
+
+    await waitFor(() => expect(apiQueryDecoded).toHaveBeenCalledTimes(1));
+    const listed = vi.mocked(apiClient.get).mock.calls[0]?.[1] as { params: object };
+    expect(vi.mocked(apiQueryDecoded).mock.calls[0]?.[0]).toMatchObject({
+      url: '/transactions/totals',
+      params: { startDate: '2026-02-15', endDate: '2026-03-14', noPayee: true },
+    });
+    expect(listed.params).toMatchObject({ startDate: '2026-02-15', endDate: '2026-03-14' });
   });
 });
