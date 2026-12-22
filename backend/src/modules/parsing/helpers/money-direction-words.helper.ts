@@ -66,9 +66,17 @@ export const CREDITED_WORDS = stems(
 export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
 export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
 
-/** "… בוטלה" later in the same sentence, not "לא בוטלה": the charge named before it was cancelled. */
+/** What a card charge itself prints in Hebrew: the card, the amount, the currency, the place. */
+const CHARGE_WORD =
+  '(?:(?:ב|ל)?כרטיס|(?:ב|ל)?סך|(?:ב|ל)?ש["״]ח|(?:ב|ל)?שקל(?:ים)?|אצל|(?:ב)?בית\\s+העסק)(?![\\p{L}])';
+/**
+ * "… בוטלה" later in the same sentence, not "לא בוטלה": the charge named before it was cancelled.
+ * Only the charge's own words may stand between: another subject ("והמנוי בוטל", "על הזמנה שבוטלה")
+ * means something else was cancelled and the charge went through.
+ */
 const CANCELLED_LATER =
-  '(?:(?![.!?](?:\\s|$))[^\\n]){0,80}?(?<![\\p{L}])(?<!לא\\s+)[וש]?בוטל[הו]?(?![\\p{L}])';
+  `(?:(?![.!?](?:\\s|$))(?:[^\\p{Script=Hebrew}\\n]|${CHARGE_WORD})){0,80}?` +
+  `(?<![\\p{L}])(?<!לא[\\s\\u200e\\u200f]+)[וש]?בוטל[הו]?(?![\\p{L}])`;
 /** A card charge, a debit or a purchase, with "the" or "and" at most in front. */
 const CHARGE = '(?<![\\p{L}])[וה]?(?:עסקה|חיוב|רכישה)(?![\\p{L}])';
 

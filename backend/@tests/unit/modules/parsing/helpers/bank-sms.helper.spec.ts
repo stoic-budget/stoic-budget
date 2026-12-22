@@ -129,6 +129,10 @@ describe('parseBankSms', () => {
       expect(read(text)).toMatchObject({ amount: 120, currency: 'ILS', direction: 'credit', merchant: SHOP });
     });
 
+    it('keeps "לא" out of the payee when a direction mark stands before "בוטלה" (#1650)', () => {
+      expect(read(`עסקה בסך 120 ₪ ב-${SHOP} \u200fלא בוטלה`)).toMatchObject({ direction: 'debit', merchant: SHOP });
+    });
+
     it('reads a refund as money back (#1650)', () => {
       expect(read(`החזר כספי בסך 120.00 ש"ח לכרטיס ${TAIL}`)).toMatchObject({
         amount: 120,
@@ -155,6 +159,9 @@ describe('parseBankSms', () => {
       [`הוראת הקבע לטובת ${SHOP} בסך 200 ₪ בוטלה לבקשתך`, null],
       [`המנוי ל-${SHOP} בסך 49.90 ₪ בוטל`, null],
       [`החזר הלוואה בסך 500 ₪`, null],
+      [`רכישה בסך 150 ₪ בכרטיס ${TAIL} ב-${SHOP} והמנוי בוטל`, 'debit'],
+      [`רכישה בסך 150 ₪ בכרטיס ${TAIL} ב-${SHOP} (המשלוח בוטל)`, 'debit'],
+      [`חיוב בסך 40 ₪ בכרטיס ${TAIL} ב-${SHOP} על הזמנה שבוטלה`, 'debit'],
     ])('reads no money back from a cancellation fee, a charge not cancelled, a cancelled standing order or a loan repayment: %s', (text, direction) => {
       expect(read(text).direction).toBe(direction);
     });
