@@ -38,7 +38,8 @@ export function GoalMonthNote({ amount, currency, locale, labels }: GoalMonthNot
   }
   return (
     <Box component="span" sx={{ color: 'text.secondary' }}>
-      <PrivateAmount>{money}</PrivateAmount> {amount < 0 && !printsZero ? labels.takenOut : labels.saved}
+      <PrivateAmount>{money}</PrivateAmount>{' '}
+      {amount < 0 && !printsZero ? labels.takenOut : labels.saved}
     </Box>
   );
 }
