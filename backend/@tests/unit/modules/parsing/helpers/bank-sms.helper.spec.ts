@@ -225,7 +225,8 @@ describe('parseBankSms', () => {
     it.each([
       `Вам перевели 5 000 ₸ от ${PERSON}`,
       `Вы получили 5 000 ₸ от ${PERSON}`,
-      `Вам поступил перевод 5 000 ₸ от ${PERSON}`,
+      `Вы получили перевод 5 000 ₸ от ${PERSON}`,
+      `Вам переведено 5 000 ₸ от ${PERSON}`,
     ])('reads a credit from the sender: %s', text => {
       expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction: 'credit', merchant: PERSON });
     });
@@ -234,9 +235,21 @@ describe('parseBankSms', () => {
       `Вы перевели 5 000 ₸ ${PERSON}`,
       `Вам будут переведены 5 000 ₸ от ${PERSON}`,
       `Вы не получили 5 000 ₸ от ${PERSON}`,
+      `Покупка 5 000 ₸ ${SHOP}. Вы получили кешбэк 50 ₸`,
+      `Покупка 2 300 RUB ${SHOP}. Карта *${TAIL}. Вам перевели кэшбэк 23 RUB`,
+      `Покупка 5 000 ₸ ${SHOP}. Если вы получили это сообщение по ошибке, позвоните нам`,
     ])('reads no credit when the money went out, is still to come or did not come: %s', text => {
       const reading = parseBankSms(text, RECEIVED);
       expect('direction' in reading ? reading.direction : null).not.toBe('credit');
+    });
+  });
+
+  describe('a code or an offer said to the reader (#1646)', () => {
+    it.each([
+      [`Вы получили код 4821 для оплаты 12 000 ₸ в ${SHOP}. Никому не сообщайте`, 'otp'],
+      [`Вы получили 1 000 ₸ бонусов! Акция до 31.12, подробнее в приложении`, 'promo'],
+    ])('is still skipped: %s', (text, ignored) => {
+      expect(parseBankSms(text, RECEIVED)).toEqual({ ignored });
     });
   });
 

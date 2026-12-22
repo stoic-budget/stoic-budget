@@ -44,6 +44,14 @@ export const DEBITED_WORDS = stems(
   START + NOT_YET,
 );
 
+/**
+ * Right before money: a figure follows, after at most a "перевод" and a currency
+ * sign ("₸5 000"), and it is not bonus points or cashback ("1 000 ₸ бонусов").
+ */
+const BEFORE_MONEY =
+  '(?=\\s+(?:перевод\\p{L}*\\s+)?(?:[^\\s\\d\\p{L}]{1,3}\\s?)?\\d)' +
+  '(?!\\s+[^\\p{L}]*(?:\\p{L}{1,4}\\.?[^\\p{L}]*)?(?:бонус|балл|кешб|кэшб|cashback))';
+
 export const CREDITED_WORDS = stems(
   [
     'credited',
@@ -57,9 +65,9 @@ export const CREDITED_WORDS = stems(
     'поступ',
     'получен',
     'возврат',
-    // Said to the reader: "Вам перевели", "Вы получили"; not "Вы перевели" or "Вы не получили".
-    'вам\\s+перевел[аио]?(?![\\p{L}])',
-    'вы\\s+получил[аи]?(?![\\p{L}])',
+    // Said to the reader and right before the money: "Вам перевели 5 000 ₸", "Вы получили
+    // перевод 5 000 ₸"; not "Вы перевели", "Вы не получили" or "Вы получили кешбэк 50 ₸".
+    `(?:вам\\s+(?:перевел[аио]?|переведен[оаы]?)|вы\\s+получил[аи]?)${BEFORE_MONEY}`,
   ],
   ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
   START + NOT_YET,
