@@ -25,6 +25,7 @@ vi.mock('@/app/i18n', async () => {
           : {
               goalsViewAll: value('View all goals'),
               goalsSavedInMonth: value('saved this month'),
+              goalsTakenOutInMonth: value('taken out this month'),
               goalsEmptyInMonth: value('No goal moved forward this month'),
             },
       ),
@@ -83,6 +84,29 @@ describe('GoalsProgressCard', () => {
 
     await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
     expect(screen.getByText(/saved this month/).textContent).toMatch(/^—\s+saved this month/);
+  });
+
+  it('says money taken out of a goal as taken out, in grey, with no plus or minus', async () => {
+    apiGet.mockResolvedValue({ data: [goal({ contributedInMonth: -150 })] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    const line = screen.getByText(/taken out this month/);
+    expect(line.textContent).toMatch(/^€150\s+taken out this month$/);
+    expect(screen.queryByText(/saved this month/)).not.toBeInTheDocument();
+    expect(getComputedStyle(line).color).not.toBe(getComputedStyle(line.parentElement as Element).color);
+  });
+
+  it('shows a goal that moved nothing on balance as a bare zero, not +€0', async () => {
+    apiGet.mockResolvedValue({ data: [goal({ contributedInMonth: 0 })] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    const line = screen.getByText(/saved this month/);
+    expect(line.textContent).toMatch(/^€0\s+saved this month$/);
+    expect(getComputedStyle(line).color).not.toBe(getComputedStyle(line.parentElement as Element).color);
   });
 
   it('leaves the editing buttons to the goals page', async () => {
