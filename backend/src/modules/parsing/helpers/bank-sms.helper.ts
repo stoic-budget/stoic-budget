@@ -11,6 +11,7 @@ import {
   CREDIT_MARK,
   CREDIT_WORDS,
   CREDITED_WORDS,
+  CYRILLIC_BALANCE,
   DEBIT_MARK,
   DEBIT_WORDS,
   DEBITED_WORDS,
@@ -85,8 +86,13 @@ function directionOf(text: string): Direction {
 const PAID_TO =
   /(?<![\p{L}])(?:at|to|towards|info:?|merchant:?|payee:?|desc(?:ription)?:?|narration:?|в|у|אצל|בבית\s+העסק)\s+|(?<![\p{L}])ב-/giu;
 const PAID_BY = /(?<![\p{L}])(?:from|by|от|מאת)\s+/giu;
-const PAYEE_END =
+const WORD_END =
   /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
+/** The payee also ends before a balance in Russian or Kazakh, "Доступный остаток" and "Кредитный лимит" included. */
+const PAYEE_END = new RegExp(
+  `${WORD_END.source}|\\s+(?:(?:кредитн|доступн)\\p{L}*\\s+)?(?:${CYRILLIC_BALANCE.join('|')})(?![\\p{L}])`,
+  'iu',
+);
 /** A payee does not start with a word that only joins: "on 09-Sep-2025", "of airtime". */
 const FUNCTION_WORD = /^(?:on|of|at|to|for|from|via|is|was|the|and|in)(?![\p{L}])/iu;
 const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;

@@ -90,19 +90,11 @@ export const CREDIT_WORDS = stems(
   ['הפקדה'],
 );
 
+/** Russian and Kazakh banks' words for what the account holds or may spend. */
+export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит'];
+
 const BALANCE = {
-  latin: [
-    'bal(?:ance)?',
-    'avl',
-    'avail',
-    'available',
-    'limit',
-    'lmt',
-    'остаток',
-    'баланс',
-    'доступно',
-    'лимит',
-  ],
+  latin: ['bal(?:ance)?', 'avl', 'avail', 'available', 'limit', 'lmt', ...CYRILLIC_BALANCE],
   hebrew: ['יתרה', 'יתרת', 'מסגרת'],
 };
 

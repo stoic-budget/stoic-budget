@@ -201,6 +201,26 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a balance right after the payee (#1602)', () => {
+    it.each([
+      `Покупка 350 руб ${SHOP} Баланс: 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Остаток 1000 руб`,
+      `Покупка 350 руб ${SHOP} Лимит 50000 руб`,
+      `Покупка 350 руб ${SHOP} Доступный остаток 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Кредитный лимит 50000 руб`,
+    ])('ends the payee before the balance and pays the first figure: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
+    });
+
+    it('ends a Kazakh payee before Доступно', () => {
+      expect(read(`Покупка 1 250,00 ₸ ${SHOP} Доступно 98 750,00 ₸`)).toMatchObject({
+        amount: 1250,
+        currency: 'KZT',
+        merchant: SHOP,
+      });
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
