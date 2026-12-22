@@ -128,6 +128,11 @@ describe('Payees page: the month follows the pay period (e2e)', () => {
         { month, count: counted },
       ]);
     }
+    // All time counts its months from its own rows; a search counts them in a query of their
+    // own (the rows are only the payees found), and the two agree.
+    const allTime = await read('/payees/overview');
+    const searched = await read(`/payees/overview?search=${encodeURIComponent(store)}`);
+    expect(allTime.months).toEqual(searched.months);
   });
 
   it('turns down a month that is not one of the twelve', async () => {

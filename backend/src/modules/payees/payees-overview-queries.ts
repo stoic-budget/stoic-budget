@@ -14,6 +14,7 @@ import {
 import { Payee } from '../../entities/payee.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
+import type { PayeeDayRow } from './payee-totals';
 import { AMOUNT_SQL, countedFlows, monthsTo, NET_AMOUNT_SQL, onSide, TX_DAY } from './payee-flows';
 
 /**
@@ -112,9 +113,35 @@ export async function paymentsPerMonth(
     .andWhere('transaction.transactionDate <= :to', { to })
     .groupBy('1')
     .getRawMany<{ day: string; count: string }>();
+  return byPeriod(period.context, days);
+}
+
+/**
+ * `paymentsPerMonth` from the rows of all time, which already hold every
+ * payment of the twelve months: one query fewer, and Postgres compiles (JIT)
+ * each of these for seconds on a large workspace.
+ */
+export function paymentsInRows(
+  rows: PayeeDayRow[],
+  period: PayeesPeriod,
+  to: string,
+): Map<string, number> {
+  const from = periodBounds(period.context, period.keys.at(-1) as string).from;
+  return byPeriod(
+    period.context,
+    rows
+      .filter(row => row.day >= from && row.day <= to)
+      .map(row => ({ day: row.day, count: row.purchases })),
+  );
+}
+
+function byPeriod(
+  context: PayPeriodContext,
+  days: Array<{ day: string; count: string }>,
+): Map<string, number> {
   const counts = new Map<string, number>();
   for (const { day, count } of days) {
-    const key = periodOf(period.context, day);
+    const key = periodOf(context, day);
     counts.set(key, (counts.get(key) ?? 0) + Number(count));
   }
   return counts;

@@ -45,7 +45,12 @@ import {
 import { payeeLogoOf } from './payee-logo';
 import { figuresOf, type PayeeDayRow, rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
-import { overviewRows, payeesPeriod, paymentsPerMonth } from './payees-overview-queries';
+import {
+  overviewRows,
+  payeesPeriod,
+  paymentsInRows,
+  paymentsPerMonth,
+} from './payees-overview-queries';
 
 const DEFAULT_LIMIT = 50;
 
@@ -86,7 +91,8 @@ export class PayeesOverviewService {
     const period = await payeesPeriod(this.payPeriods, workspaceId, query.month, today);
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
-    const [rows, counts] = await Promise.all([
+    const to = period.range?.to ?? (await today());
+    const [rows, counted] = await Promise.all([
       overviewRows(
         this.transactionRepository,
         workspaceId,
@@ -95,14 +101,11 @@ export class PayeesOverviewService {
         period.range,
         search,
       ).getRawMany<PayeeDayRow>(),
-      paymentsPerMonth(
-        this.transactionRepository,
-        workspaceId,
-        direction,
-        period,
-        period.range?.to ?? (await today()),
-      ),
+      period.range || search
+        ? paymentsPerMonth(this.transactionRepository, workspaceId, direction, period, to)
+        : null,
     ]);
+    const counts = counted ?? paymentsInRows(rows, period, to);
 
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
