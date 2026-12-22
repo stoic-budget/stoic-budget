@@ -145,7 +145,7 @@ export function CryptoPortfolioCard({
           <tr key={holding.asset}>
             <td>
               <span className="seneca-dashboard__holdings-asset">
-                <TokenIcon asset={holding.asset} size={16} />
+                <TokenIcon asset={holding.asset} size={22} />
                 {holding.asset}
               </span>
             </td>
@@ -177,7 +177,7 @@ export function CryptoPortfolioCard({
       <Link href="/crypto" className="seneca-dashboard__card" style={STACKED_CARD_STYLE}>
         <div style={HEAD_STYLE}>
           {overview}
-          <ChevronRight size={18} />
+          <ChevronRight size={20} style={CHEVRON_STYLE} />
         </div>
         {table}
       </Link>
@@ -188,7 +188,7 @@ export function CryptoPortfolioCard({
     <Link href="/crypto" className="seneca-dashboard__card" style={CARD_STYLE}>
       {overview}
       {table}
-      <ChevronRight size={18} />
+      <ChevronRight size={20} style={CHEVRON_STYLE} />
     </Link>
   );
 }
@@ -212,5 +212,8 @@ const HEAD_STYLE = {
   justifyContent: 'space-between',
   gap: 16,
 } as const;
+
+// The card is a link, whose own colour is not the app's: the arrow takes the brand green.
+const CHEVRON_STYLE = { color: 'var(--primary)', flexShrink: 0 } as const;
 
 const VALUE_STYLE = { fontSize: 22 } as const;
