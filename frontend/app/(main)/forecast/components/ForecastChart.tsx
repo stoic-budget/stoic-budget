@@ -58,6 +58,8 @@ export function ForecastChart({
         <LazyNetWorthArea
           points={points}
           positive={positive}
+          markZero
+          yearLabels={false}
           locale={locale}
           formatValue={formatValue}
           formatTick={formatTick}
