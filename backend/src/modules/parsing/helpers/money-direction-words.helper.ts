@@ -67,10 +67,14 @@ export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
 export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
 
 /**
- * "от <name>" later in the same sentence: "Перевод 5000р от Member One" is money sent to you.
- * Not "от 20.12" (dated).
+ * A sentence or clause ends here. The full stop of "5000 р." or "руб." ends it
+ * only when "от" does not follow; "5 000,00" is a figure.
  */
-const FROM_SENDER = '(?:(?!\\.\\s|[!?;\\n]).){0,60}?(?<![\\p{L}])от\\s+(?!\\d)';
+const CLAUSE_END = '\\.\\s(?!(?<=(?<![\\p{L}])(?:р|руб|коп|тг)\\.\\s)от\\s)|,\\s|[!?;]';
+/** "от" that names no sender: a date, the person's own card or account, "от имени", "от сегодня". */
+const NOT_A_SENDER = '\\s|\\d|[*•]|карт|сч[её]т|имени|сегодня|вчера';
+/** "от <name>" later in the same clause: "Перевод 5000р от Member One" is money sent to you. */
+const FROM_SENDER = `(?:(?!${CLAUSE_END}).){0,60}?(?<![\\p{L}])от\\s+(?!${NOT_A_SENDER})`;
 
 /** Nouns that say which way when no past tense does: "Purchase", "Покупка", "עסקה". */
 export const DEBIT_WORDS = stems(
