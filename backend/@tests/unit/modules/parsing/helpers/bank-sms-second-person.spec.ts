@@ -4,6 +4,7 @@ import { isSkippedSms, type ParsedSms, parseBankSms, type SmsReading } from '@/m
 const RECEIVED = new Date(2026, 10, 30, 12, 0);
 const SHOP = 'ACME Store';
 const PERSON = 'MEMBER ONE';
+const TAIL = '0001';
 
 function parsed(reading: SmsReading): ParsedSms {
   if (isSkippedSms(reading)) {
