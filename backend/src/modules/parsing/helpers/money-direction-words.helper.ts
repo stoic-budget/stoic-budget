@@ -66,6 +66,19 @@ export const CREDITED_WORDS = stems(
 export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
 export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
 
+/**
+ * A sentence or clause ends here. The full stop of "5000 р." or "руб." ends it
+ * only when "от" does not follow; "5 000,00" is a figure.
+ */
+const CLAUSE_END = '\\.\\s(?!(?<=(?<![\\p{L}])(?:р|руб|коп|тг)\\.\\s)от\\s)|,\\s|[!?;]';
+/**
+ * "от" that names no sender: a date, the person's own card or account, "от имени", "от сегодня",
+ * or a thing a fee is a share of ("комиссия 1% от суммы", "от банка") rather than a person.
+ */
+const NOT_A_SENDER =
+  '\\s|\\d|[*•]|карт|сч[её]т|имени|сегодня|вчера|сумм|банк|перевод|операци|остатк|лимит';
+/** "от <name>" later in the same clause: "Перевод 5000р от Member One" is money sent to you. */
+const FROM_SENDER = `(?:(?!${CLAUSE_END}).){0,60}?(?<![\\p{L}])от\\s+(?!${NOT_A_SENDER})`;
 /** What a card charge itself prints in Hebrew: the card, the amount, the currency, the place. */
 const CHARGE_WORD =
   '(?:ב(?=-)|(?:ב|ל)?כרטיס|(?:ב|ל)?סך|(?:ב|ל)?ש["״]ח|(?:ב|ל)?שקל(?:ים)?|אצל|(?:ב)?בית\\s+העסק)(?![\\p{L}])';
@@ -76,7 +89,7 @@ const CHARGE_WORD =
  */
 const CANCELLED_LATER =
   `(?:(?![.!?](?:\\s|$))(?:[^\\p{Script=Hebrew}\\n]|${CHARGE_WORD})){0,80}?` +
-  `(?<![\\p{L}])(?<!לא[\\s\\u200e\\u200f]+)[וש]?בוטל[הו]?(?![\\p{L}])`;
+  '(?<![\\p{L}])(?<!לא[\\s\\u200e\\u200f]+)[וש]?בוטל[הו]?(?![\\p{L}])';
 /** A card charge, a debit or a purchase, with "the" or "and" at most in front. */
 const CHARGE = '(?<![\\p{L}])[וה]?(?:עסקה|חיוב|רכישה)(?![\\p{L}])';
 
@@ -93,7 +106,7 @@ export const DEBIT_WORDS = stems(
     'оплата',
     'снятие',
     'выдача',
-    'перевод',
+    `перевод(?!${FROM_SENDER})`,
   ],
   // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
   // (continue), "משיכת יתר" (overdraft), "לרכישת" (an offer to buy) or after "ביטול" / "בגין".
@@ -109,7 +122,14 @@ export const DEBIT_WORDS = stems(
 
 /** "Credit card" names a card, not a credit. */
 export const CREDIT_WORDS = stems(
-  ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
+  [
+    'credit(?!\\s*card)',
+    'deposit',
+    'refund',
+    'зачисление',
+    'пополнение',
+    `перевод(?=${FROM_SENDER})`,
+  ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
   // A cancelled charge is money back, like "reversed", but only a charge: not a cancelled standing
   // order or subscription, and a cancellation fee that "חויב" names is still a debit.

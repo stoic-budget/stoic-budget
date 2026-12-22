@@ -290,6 +290,33 @@ describe('parseBankSms', () => {
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });
+
+    it.each([
+      `Перевод 5000р от ${PERSON}. Баланс: 12000р`,
+      `СЧЁТ${TAIL} 10:15 Перевод 5 000,00 RUB от ${PERSON}. Баланс: 12000р`,
+      `Перевод 5000.00р от ${PERSON}`,
+      `Перевод от ${PERSON} 5000р. Баланс: 12000р`,
+      `Перевод 5000 р. от ${PERSON}. Баланс: 12000 р.`,
+      `Перевод 5000 руб. от ${PERSON}`,
+    ])('reads a transfer from someone as money in: %s (#1648)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'RUB', direction: 'credit' });
+    });
+
+    it.each([
+      `Перевод 5000р ${PERSON}. Баланс: 12000р`,
+      `Перевод 5000р на карту *${TAIL}. Баланс: 12000р`,
+      `Перевод 5000р от 20.12.2026 на карту *${TAIL}`,
+      `Перевод 5000р. Баланс 1200р от банка`,
+      `Перевод 5000р ${PERSON}, комиссия 1% от суммы`,
+      `Перевод 5000р на карту *${TAIL} от карты *5678`,
+      `Перевод 5000р на счёт ${PERSON} от имени ACME STORE`,
+      `Перевод 5000р от  20.12.2026 на карту *${TAIL}`,
+      `Перевод 5000р ${PERSON} Комиссия 1% от суммы`,
+      `Перевод 5000р на карту *${TAIL} Комиссия 0р от банка`,
+      `Перевод 5000р клиенту ACME Комиссия от операции 10р`,
+    ])('still reads a transfer to someone, or "от" in another sentence or before a date, as money out: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'RUB', direction: 'debit' });
+    });
   });
 
   describe('a balance right after the payee (#1602)', () => {
@@ -341,6 +368,32 @@ describe('parseBankSms', () => {
 
     it('still reads a word that only starts like an abbreviation as part of the payee', () => {
       expect(read(`Покупка 350 руб Бал Маскарад`)).toMatchObject({ amount: 350, merchant: 'Бал Маскарад' });
+    });
+  });
+
+  describe('the account named right after the payee (#1654)', () => {
+    it.each([
+      [`Rs 500.00 received from ${SHOP} in your a/c XX${TAIL}`, SHOP],
+      [`Payment of Rs 500.00 from ${SHOP} received in a/c XX${TAIL}`, SHOP],
+      [`Rs 500.00 received from ${PERSON} into A/c XX${TAIL} on 20-12-26`, PERSON],
+      [`You have received Rs 500.00 from ${PERSON} in your account XX${TAIL}`, PERSON],
+      [`Rs 500.00 received from ${SHOP} in your Savings Account XX${TAIL}`, SHOP],
+      [`£50.00 received from ${PERSON} into your Current Account`, PERSON],
+      [`You received $50.00 from ${PERSON} in your Checking account ending ${TAIL}`, PERSON],
+    ])('keeps the other side and leaves the account out: %s', (text, merchant) => {
+      expect(read(text).merchant).toBe(merchant);
+    });
+
+    it.each([
+      'Rs 500.00 debited from NRE Account XX0001',
+      'Rs 500.00 debited from Savings Bank A/c XX0001',
+      'Rs 500.00 debited from Joint Account XX0001 on 29-11-26.',
+    ])('still names no payee when the account is the person\'s own: %s', text => {
+      expect(read(text).merchant).toBeNull();
+    });
+
+    it('keeps a payee whose name has "account" inside a longer word', () => {
+      expect(read(`Rs 500.00 paid to ACME Accounting Ltd via UPI`).merchant).toBe('ACME Accounting Ltd');
     });
   });
 
