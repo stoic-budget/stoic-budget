@@ -127,8 +127,11 @@ export function moneyIn(masked: string): Money[] {
   }).filter((money): money is Money => money !== null);
 }
 
-/** A full stop that ends a sentence: the next one starts with a letter, not a figure ("Бал. 900.00"). */
-const SENTENCE_END = /[.!?]\s+(?=\p{L})/u;
+/**
+ * A full stop that ends a sentence: the next one starts with a capital, not a
+ * figure ("Бал. 900.00") or a small letter ("Avl. Bal. is INR 5,000.00").
+ */
+const SENTENCE_END = /[.!?]\s+(?=\p{Lu})/u;
 
 /** Words close before a figure that make it a balance, a limit or a fee. */
 const LOOK_BACK = 30;

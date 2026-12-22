@@ -242,6 +242,8 @@ describe('parseBankSms', () => {
     it.each([
       [`Кредитный лимит до 2027 г. Списано 150,00 RUB ${SHOP}`, 150, 'RUB'],
       [`Avl. Bal. INR 1,000.00 for card XX${TAIL}. INR 500.00 debited to ${SHOP}`, 500, 'INR'],
+      [`Avl. Bal. is INR 5,000.00 after debit of INR 500.00 at ${SHOP}`, 500, 'INR'],
+      [`Avl. Lmt. on card INR 50,000.00. Spent INR 500.00 at ${SHOP}`, 500, 'INR'],
     ])('looks for a balance word in the payment\'s own sentence only: %s', (text, amount, currency) => {
       expect(read(text)).toMatchObject({ amount, currency });
     });
