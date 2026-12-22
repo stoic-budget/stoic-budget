@@ -100,9 +100,13 @@ const WORD_END = new RegExp(
     '|\\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\\n(]|\\.(?:\\s|$)|\\s\\+?\\d{6,}|\\s\\d{1,2}[./-]\\d{1,2}',
   'iu',
 );
-/** The payee also ends before a balance in Russian or Kazakh, "Доступный остаток" and "Кредитный лимит" included. */
+/**
+ * The payee also ends before a balance in Russian or Kazakh, "Доступный остаток" and "Кредитный лимит"
+ * included, and before the account the money landed in: "from ACME STORE (received) in your Savings a/c XX0001".
+ */
 const PAYEE_END = new RegExp(
-  `${WORD_END.source}|\\s+(?:(?:кредитн|доступн)\\p{L}*\\s+)?(?:${CYRILLIC_BALANCE.join('|')})(?![\\p{L}])`,
+  `${WORD_END.source}|\\s+(?:(?:кредитн|доступн)\\p{L}*\\s+)?(?:${CYRILLIC_BALANCE.join('|')})(?![\\p{L}])` +
+    '|\\s+(?:(?:received|credited|deposited)\\s+)?(?:in|into)\\s+(?:(?:your|the)\\s+)?(?:[\\p{L}\\d]+\\s+){0,3}?(?:a\\/c|acc|acct|account)(?![\\p{L}])',
   'iu',
 );
 /** A payee does not start with a word that only joins: "on 09-Sep-2025", "of airtime". */
