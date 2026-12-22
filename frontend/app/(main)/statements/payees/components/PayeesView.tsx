@@ -171,7 +171,10 @@ export function PayeesView(): React.JSX.Element {
             <LoadError>{t.loadFailed}</LoadError>
           ) : overview.isPending ? (
             <PayeesTable rows={null} currency="" />
-          ) : (data?.rows.length ?? 0) === 0 && !withoutPayee && !othersPrivate ? (
+          ) : (data?.rows.length ?? 0) === 0 &&
+            !withoutPayee &&
+            !othersPrivate &&
+            !overview.isPlaceholderData ? (
             <p className="seneca-all-tx__state seneca-all-tx__muted">{t.empty}</p>
           ) : (
             <PayeesTable

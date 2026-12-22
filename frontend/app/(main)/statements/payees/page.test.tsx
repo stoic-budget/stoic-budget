@@ -235,6 +235,29 @@ describe('PayeesPage', () => {
     expect(screen.queryByText('€95.00')).toBeNull();
   });
 
+  it('says nothing of an empty period while the next view loads', async () => {
+    api.get.mockImplementation((url: string, config?: { params?: { search?: string } }) => {
+      if (url !== '/payees/overview') return Promise.resolve({ data: duplicates });
+      // The month answers with its line only; the search is still on its way.
+      return config?.params?.search
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: { ...overview, rows: [], totalPayees: 0, withoutPayee } });
+    });
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: 'No payee' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'searchPlaceholder' }), {
+      target: { value: 'ACME' },
+    });
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/payees/overview',
+        expect.objectContaining({ params: expect.objectContaining({ search: 'ACME' }) }),
+      ),
+    );
+    expect(screen.queryByText('empty')).toBeNull();
+  });
+
   it("counts another member's private money on a line of its own, opening nothing", async () => {
     answer({ rows: [], totalPayees: 0, othersPrivate: { count: 2, amount: 95, lastSeen: '2026-05-11' } });
     renderWithQuery(<PayeesPage />);
