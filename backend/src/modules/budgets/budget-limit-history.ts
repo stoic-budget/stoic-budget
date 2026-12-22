@@ -1,6 +1,7 @@
 import type { Budget, BudgetLimitChange } from '../../entities/budget.entity';
 import { parseDateOnly } from './budget-period.util';
 import type { PastPeriod } from './budget-rollover.util';
+import { dayNumber } from './left-to-spend.util';
 
 /** A day as `YYYY-MM-DD` in local time, as budget periods are counted. */
 function dayOf(date: Date): string {
@@ -17,9 +18,10 @@ function dayOf(date: Date): string {
 export function limitAt(budget: LimitSource, end: Date): number {
   const last = dayOf(end);
   const history = Array.isArray(budget.limitHistory) ? budget.limitHistory : [];
+  // As numbers: a period ending in year 10000 would sort before a change in 2026 as text.
   const replaced = [...history]
-    .sort((a, b) => a.until.localeCompare(b.until))
-    .find(change => change.until > last);
+    .sort((a, b) => dayNumber(a.until) - dayNumber(b.until))
+    .find(change => dayNumber(change.until) > dayNumber(last));
   return (replaced ? Number(replaced.amount) : Number(budget.limitAmount)) + movedAt(budget, last);
 }
 
