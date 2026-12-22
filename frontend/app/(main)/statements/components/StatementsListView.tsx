@@ -17,6 +17,7 @@ import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import type { CreateTaxRatePayload, TaxRateOption } from '@/app/lib/statement-expense-drawer';
 import { DocumentDialogs } from './DocumentDialogs';
+import { useManualExpenseMessages } from './hooks/useManualExpenseMessages';
 import { useSelectionActions } from './hooks/useSelectionActions';
 import { type PreviewableStatement, previewOf } from './hooks/useStatementPreview';
 import { useStatementsView } from './hooks/useStatementsView';
@@ -84,7 +85,7 @@ export default function StatementsListView(): React.JSX.Element {
   const queryClient = useQueryClient();
   const workspaceId = useWorkspaceId();
   const listText = useIntlayer('statementsListUi');
-  const offlineText = useIntlayer('offlineBanner');
+  const manualExpenseMessages = useManualExpenseMessages();
 
   useLockBodyScroll(v.expenseDrawerOpen);
 
@@ -154,11 +155,8 @@ export default function StatementsListView(): React.JSX.Element {
 
   const handleCreateManualExpense = async (payload: ManualExpensePayload): Promise<void> => {
     const fallbackId = v.manualExpenseTaxRates.find(tr => tr.isEnabled && tr.isDefault)?.id ?? '';
-    await submitManualExpense(payload, payload.draft.taxRateId ?? fallbackId, refreshAfterCreate, {
-      created: listText.manualExpenseCreated.value,
-      failed: listText.manualExpenseFailed.value,
-      savedOffline: offlineText.savedOffline.value,
-    });
+    const taxRateId = payload.draft.taxRateId ?? fallbackId;
+    await submitManualExpense(payload, taxRateId, refreshAfterCreate, manualExpenseMessages);
   };
 
   const handleCreateTaxRate = async (payload: CreateTaxRatePayload): Promise<TaxRateOption> => {

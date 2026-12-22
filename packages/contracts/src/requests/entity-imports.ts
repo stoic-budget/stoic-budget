@@ -28,6 +28,13 @@ export const EntityImportOptionsInput = Schema.Struct({
    */
   dateFrom: optionalNullable(DateOnlyInput),
   dateTo: optionalNullable(DateOnlyInput),
+  /**
+   * Transactions only: a CSV or Excel statement that could not be read, which
+   * this import takes the place of. It moves to the trash with its rows.
+   */
+  replacesStatementId: optionalNullable(Schema.String.check(Schema.isUUID())),
+  /** The new row count the person saw and accepted, when it is below the old one. */
+  confirmFewerRows: optionalNullable(Schema.Int),
 });
 export type EntityImportOptionsInput = Wire<typeof EntityImportOptionsInput>;
 
@@ -57,6 +64,12 @@ export const RunEntityImportBody = Schema.Struct({
   options: optionalNullable(EntityImportOptionsInput),
 });
 export type RunEntityImportBody = Wire<typeof RunEntityImportBody>;
+
+/** `GET /entity-imports/replaceable/:statementId`. */
+export const ReplaceableStatementParams = Schema.Struct({
+  statementId: Schema.String.check(Schema.isUUID()),
+});
+export type ReplaceableStatementParams = Wire<typeof ReplaceableStatementParams>;
 
 /** `DELETE /entity-imports/:batchId`: an import batch id (uuid). */
 export const EntityImportBatchParams = Schema.Struct({

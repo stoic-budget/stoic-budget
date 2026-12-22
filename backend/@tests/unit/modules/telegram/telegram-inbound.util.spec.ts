@@ -50,6 +50,10 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('кофе 250 р-н')).toEqual({ amount: 250, currency: null, merchant: 'кофе р-н' });
   });
 
+  it('reads the old rouble code RUR as roubles (#1600)', () => {
+    expect(parseExpenseText('кофе 350 RUR')).toEqual({ amount: 350, currency: 'RUB', merchant: 'кофе' });
+  });
+
   it('leaves the merchant empty when only an amount was sent', () => {
     expect(parseExpenseText('25')).toEqual({ amount: 25, currency: null, merchant: '' });
   });

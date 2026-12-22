@@ -9,6 +9,7 @@ import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
+import { GoalsModule } from '../goals/goals.module';
 import { ParsingModule } from '../parsing/parsing.module';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { TaxModule } from '../tax/tax.module';
@@ -50,6 +51,7 @@ import { StatementsService } from './statements.service';
     ]),
     AuditModule,
     ClassificationModule,
+    GoalsModule,
     ParsingModule,
     TaxModule,
     ReceiptsModule,

@@ -3,6 +3,8 @@
 import clsx from 'clsx';
 import { useTheme } from 'next-themes';
 import type React from 'react';
+import { ChooseColumnsButton } from '@/app/components/choose-columns/ChooseColumnsButton';
+import { canChooseColumns } from '@/app/components/choose-columns/choose-columns';
 import { TeachHelp } from '@/app/components/pdf-teach/TeachHelp';
 import { canTeach } from '@/app/components/pdf-teach/teach-utils';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -175,6 +177,8 @@ export function StatementAmountCell({
     >
       {canTeach(statement) ? (
         <TeachButton onTeach={onTeach} />
+      ) : canChooseColumns(statement) ? (
+        <ChooseColumnsButton statementId={statement.id} />
       ) : (
         <span
           className={clsx('seneca-stmt-list-item__amount', PRIVATE_CLASS)}

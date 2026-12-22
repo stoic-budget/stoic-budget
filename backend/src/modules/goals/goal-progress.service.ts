@@ -265,6 +265,16 @@ export class GoalProgressService {
     if (before) {
       query.andWhere('contribution.contribution_date < :before', { before });
     }
+    // What a month moved is money saved or taken back. Buying what a done goal was
+    // saved for is neither, and would draw that month as a loss.
+    if (from || before) {
+      query.andWhere(
+        `NOT (contribution.transaction_id IS NOT NULL AND contribution.amount < 0 AND EXISTS (
+          SELECT 1 FROM goals done
+          WHERE done.id = contribution.goal_id AND done.completed_at IS NOT NULL
+        ))`,
+      );
+    }
     const rows = await query
       .groupBy('contribution.goal_id')
       .getRawMany<{ goalId: string; total: string }>();

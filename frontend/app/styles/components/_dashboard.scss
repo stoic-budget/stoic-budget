@@ -700,6 +700,24 @@
     font-weight: 500;
   }
 
+  /* A step larger on a wide screen, as the crypto page's tables; a phone keeps its size. */
+  @media (min-width: 900px) {
+    &__holdings {
+      font-size: 15px;
+
+      th {
+        font-size: 14px;
+      }
+    }
+  }
+
+  /* The coin icon is drawn for the wide size; a phone shrinks it back to 16px. */
+  @media (max-width: 899.95px) {
+    &__holdings-asset > :first-child {
+      zoom: 0.73;
+    }
+  }
+
   /* A chart with the row to itself, and what explains it beside (net worth, cash runway). */
   &__chart-aside {
     display: grid;

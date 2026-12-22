@@ -72,6 +72,21 @@ describe('parseBankSms', () => {
         date: TODAY,
       });
     });
+
+    it.each(['NEFT', 'IMPS', 'RTGS', 'NACH', 'IMPS transfer'])(
+      'takes the sender after an incoming %s, not the rail (#1640)',
+      rail => {
+        expect(
+          read(`INR 500.00 credited to your A/c XX${TAIL} by ${rail} from ${PERSON}. Avl Bal INR 1,000.00`),
+        ).toMatchObject({ amount: 500, direction: 'credit', merchant: PERSON });
+      },
+    );
+
+    it('leaves the payee empty when the rail is all the message names', () => {
+      expect(read(`INR 500.00 credited to your A/c XX${TAIL} by NEFT`)).toMatchObject({
+        merchant: null,
+      });
+    });
   });
 
   describe('Israel', () => {
@@ -95,6 +110,32 @@ describe('parseBankSms', () => {
         direction: 'credit',
         cardTail: TAIL,
       });
+    });
+
+    it.each([
+      [`רכישה בסך 150.00 ש"ח בכרטיס ${TAIL}`, 'debit'],
+      [`משיכת מזומן בסך 500 ₪ בכרטיס ${TAIL}`, 'debit'],
+      [`הועברו אליך 200 ₪ מ-${PERSON} בביט`, 'credit'],
+      [`הועבר אלייך 200 ₪ מ-${PERSON}`, 'credit'],
+    ])('reads which way money went from a purchase, a withdrawal or money sent to you: %s (#1638)', (text, direction) => {
+      expect(read(text)).toMatchObject({ currency: 'ILS', direction });
+    });
+
+    it.each([
+      [`שים לב, חשבונך נמצא במשיכת יתר של 1,200 ₪`, null],
+      [`ממשיכים! הפקדה בסך 300 ₪ לחשבונך`, 'credit'],
+      [`עסקה בסך 150 ₪ ב-${SHOP} בכרטיס ${TAIL}. קאשבק של 15 ₪ הועבר אליך`, 'debit'],
+      [`העברה בסך 200 ₪ ל-${PERSON}. הכסף הועבר אליו`, null],
+      [`הכסף לא הועבר אליך, 200 ₪`, null],
+      [`ביטול רכישה בסך 150.00 ש"ח בכרטיס ${TAIL}`, null],
+      [`הטבה לרכישת כרטיסים ב-49 ₪ בלבד`, null],
+    ])('reads no new direction from an overdraft, "continue", cashback, someone else, a refusal, a cancellation or an offer: %s', (text, direction) => {
+      const reading = parseBankSms(text, RECEIVED);
+      expect('direction' in reading ? reading.direction : null).toBe(direction);
+    });
+
+    it('still reads money sent from the account as a debit', () => {
+      expect(read(`העברה בסך 200 ₪ ל-${PERSON} בוצעה, חויב חשבונך`)).toMatchObject({ direction: 'debit' });
     });
   });
 
@@ -168,6 +209,55 @@ describe('parseBankSms', () => {
         currency: 'KZT',
         direction: 'credit',
         merchant: PERSON,
+      });
+    });
+
+    it('reads roubles written "р", glued to the figure or after it, and leaves the balance out (#1600)', () => {
+      expect(read(`Покупка 350р ${SHOP}. Карта *${TAIL}. Баланс: 1234.56р`)).toEqual({
+        amount: 350,
+        currency: 'RUB',
+        direction: 'debit',
+        date: TODAY,
+        merchant: SHOP,
+        cardTail: TAIL,
+      });
+      expect(read(`Оплата 1 250,50 р ${SHOP}`)).toMatchObject({ amount: 1250.5, currency: 'RUB', merchant: SHOP });
+    });
+
+    it('reads no roubles from a Ukrainian year, a district or an account written with "р"', () => {
+      expect(read(`Кредитний ліміт до 2027 р. Списано 150,00 UAH ${SHOP}`)).toMatchObject({
+        amount: 150,
+        currency: 'UAH',
+      });
+      expect(read(`Нагадуємо: до 15 грудня 2026 р. сплатіть кредит 500 грн`)).toMatchObject({
+        amount: 500,
+        currency: 'UAH',
+      });
+      expect(read(`Оплата 12 р-н ${SHOP} 100.00 RUB`)).toMatchObject({ amount: 100, currency: 'RUB' });
+      expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
+    });
+
+    it('reads the old rouble code RUR as roubles', () => {
+      expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
+    });
+  });
+
+  describe('a balance right after the payee (#1602)', () => {
+    it.each([
+      `Покупка 350 руб ${SHOP} Баланс: 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Остаток 1000 руб`,
+      `Покупка 350 руб ${SHOP} Лимит 50000 руб`,
+      `Покупка 350 руб ${SHOP} Доступный остаток 1234.56 руб`,
+      `Покупка 350 руб ${SHOP} Кредитный лимит 50000 руб`,
+    ])('ends the payee before the balance and pays the first figure: %s', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
+    });
+
+    it('ends a Kazakh payee before Доступно', () => {
+      expect(read(`Покупка 1 250,00 ₸ ${SHOP} Доступно 98 750,00 ₸`)).toMatchObject({
+        amount: 1250,
+        currency: 'KZT',
+        merchant: SHOP,
       });
     });
   });

@@ -21,11 +21,12 @@ describe('StatementsListView utils', () => {
       id: 'statement-1',
       status: 'parsed',
       createdAt: uploaded,
-      statementDateFrom: '2023-01-06T00:00:00.000Z',
-      statementDateTo: '2023-02-05T00:00:00.000Z',
+      statementDateFrom: '2023-01-06',
+      statementDateTo: '2023-02-05',
     };
     expect(resolveStatementAddedTime(statement)).toBe(Date.parse(uploaded));
-    expect(resolveStatementSortDate(statement)).toBe(Date.parse('2023-02-05T00:00:00.000Z'));
+    // A period end is a calendar day: local midnight of that day, wherever the browser is.
+    expect(resolveStatementSortDate(statement)).toBe(new Date(2023, 1, 5).getTime());
   });
 
   it('builds statement request params from search and applied filters without server pagination', () => {

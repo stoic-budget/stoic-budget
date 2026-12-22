@@ -87,14 +87,30 @@ function purposeOf(detail: string): string {
   return structured || xmlTag(detail, 'AddtlTxInf') || '';
 }
 
+/**
+ * A date or date-time as the bank wrote it, the UTC offset left out: the day
+ * of `2026-12-02T00:30:00+01:00` stays 2 December, and its time still orders
+ * two reports of one day.
+ */
+function wallClock(text: string | undefined): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text ?? '');
+  if (!match) {
+    return null;
+  }
+  const [y, m, d, hh = 0, mm = 0, ss = 0] = match.slice(1).map(part => Number(part ?? 0));
+  // Out of range is no date, as `new Date` read it; 30 February still rolls over as it did.
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
+    return null;
+  }
+  return new Date(Date.UTC(y, m - 1, d, hh, mm, ss));
+}
+
 function entryDate(entry: string): Date | null {
   const booked = firstBlock(entry, 'BookgDt');
-  const text =
+  return wallClock(
     xmlTag(booked || firstBlock(entry, 'ValDt'), 'Dt') ??
-    xmlTag(booked || firstBlock(entry, 'ValDt'), 'DtTm');
-  if (!text) return null;
-  const date = new Date(text.length === 10 ? `${text}T00:00:00Z` : text);
-  return Number.isNaN(date.getTime()) ? null : date;
+      xmlTag(booked || firstBlock(entry, 'ValDt'), 'DtTm'),
+  );
 }
 
 /** The payments of an entry with their amounts, or null when it stays one row. */
@@ -181,16 +197,16 @@ function parseCamtBlock(statement: string): StatementBlock {
     return (xmlTag(block, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? -value : value;
   };
   const period = firstBlock(statement, 'FrToDt');
-  const from = xmlTag(period, 'FrDtTm');
-  const to = xmlTag(period, 'ToDtTm');
+  const from = wallClock(xmlTag(period, 'FrDtTm'));
+  const to = wallClock(xmlTag(period, 'ToDtTm'));
   const sequence = Number.parseInt(xmlTag(statement, 'ElctrncSeqNb') ?? '', 10);
   return {
     metadata: {
       accountNumber,
       currency,
       institution: xmlTag(firstBlock(accountBlock, 'Svcr'), 'Nm'),
-      ...(from && { dateFrom: new Date(from) }),
-      ...(to && { dateTo: new Date(to) }),
+      ...(from && { dateFrom: from }),
+      ...(to && { dateTo: to }),
       // PRCD, the previous statement's closing balance, is how many banks give the opening one.
       balanceStart: balanceOf('OPBD') ?? balanceOf('PRCD'),
       balanceEnd: balanceOf('CLBD'),

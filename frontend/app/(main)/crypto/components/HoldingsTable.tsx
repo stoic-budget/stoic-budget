@@ -85,14 +85,14 @@ function GainCell({
   return (
     <Typography
       component="span"
-      variant="body2"
+      variant="inherit"
       className={PRIVATE_CLASS}
       sx={{ color, fontVariantNumeric: 'tabular-nums' }}
     >
       {holding.unrealized > 0 ? '+' : ''}
       {money(holding.unrealized)}
       {percent === null ? null : (
-        <Box component="span" sx={{ ml: 0.75, fontSize: 13, color: 'var(--text-muted)' }}>
+        <Box component="span" sx={{ ml: 0.75, fontSize: '0.9em', color: 'var(--text-muted)' }}>
           {percent > 0 ? '+' : ''}
           {percent}%
         </Box>
@@ -183,7 +183,17 @@ export function HoldingsTable({
         </Typography>
       ) : (
         <Box role="group" aria-label={labels.asset} tabIndex={0} sx={{ overflowX: 'auto' }}>
-          <Table size="small" sx={{ '& td, & th': { px: 3 } }}>
+          <Table
+            size="small"
+            sx={{
+              '& td, & th': { px: { xs: 3, md: 1 } },
+              '& td:first-of-type, & th:first-of-type': { pl: 3 },
+              '& td:last-of-type, & th:last-of-type': { pr: 3 },
+              // A step above the app's 14px, as in the activity card below.
+              '& tbody .MuiTableCell-root': { fontSize: { md: 15 } },
+              '& thead .MuiTableCell-root': { fontSize: { md: 14 } },
+            }}
+          >
             <TableHead>
               <TableRow>
                 <TableCell>{labels.asset}</TableCell>
@@ -202,7 +212,7 @@ export function HoldingsTable({
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
                       <TokenIcon asset={holding.asset} />
                       <Typography
-                        variant="body2"
+                        variant="inherit"
                         sx={{
                           fontWeight: 500,
                         }}
@@ -231,7 +241,7 @@ export function HoldingsTable({
                     {holding.avgCost === null ? (
                       <Typography
                         component="span"
-                        variant="body2"
+                        variant="inherit"
                         sx={{
                           color: 'text.disabled',
                         }}

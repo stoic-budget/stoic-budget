@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { ChooseColumnsHost } from '@/app/components/choose-columns/ChooseColumnsHost';
 import { AlertBanner } from '@/app/components/insights/AlertBanner';
 import { MainPageFrame } from '@/app/components/MainPageFrame';
 import { SystemHealthBanner } from '@/app/components/system-health/SystemHealthBanner';
@@ -14,6 +15,7 @@ export default function MainLayout({ children }: { children: ReactNode }): React
         <AlertBanner />
       </div>
       {children}
+      <ChooseColumnsHost />
     </MainPageFrame>
   );
 }

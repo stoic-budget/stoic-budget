@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import type { ImportCreatedRef, ImportUpdatedRef } from '../../../entities/import-batch.entity';
+import type { Replacement } from '../helpers/import-replace';
 import type { ImportTargetKind } from '../target-aliases';
 
 export type RowStatus = 'created' | 'updated' | 'skipped' | 'error';
@@ -27,6 +28,8 @@ export interface ImportContext {
   createMissingHoldings: boolean;
   /** Transactions only: just the rows dated in it (`YYYY-MM-DD`, ends included); null takes all. */
   period: { from: string | null; to: string | null } | null;
+  /** The statement this import takes the place of. */
+  replaces: Replacement | null;
   /** The sheet's header row; empty when the client sent none. */
   headers: string[];
   /** Read a mapped cell of a row; '' when the field is not mapped. */
