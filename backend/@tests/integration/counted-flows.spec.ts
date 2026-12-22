@@ -19,7 +19,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
-import { countedSql } from '../../src/common/utils/counted-transactions.util';
+import {
+  countedSql,
+  countedWhere,
+  onlyFlows,
+} from '../../src/common/utils/counted-transactions.util';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -117,7 +121,7 @@ const DAY = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 15));
 
 /** What the seeded rows must add up to, wherever they are summed. */
 const INCOME = 1000 + 150 + 40;
-const EXPENSE = 200 + 60 + 7 + 30;
+const EXPENSE = 200 + 60 + 7 + 30 + 3;
 
 describe('one rule for income and spending (real Postgres)', () => {
   vi.setConfig({ testTimeout: 180_000 });
@@ -330,6 +334,12 @@ describe('one rule for income and spending (real Postgres)', () => {
     for (const payment of [waiting, binned, unread, repeated]) {
       await expense(11, { walletId, loanInterestOfId: payment.id });
     }
+    // A fee booked beside a transfer goes with the leg that was sent (#1595):
+    // counted with the counted move, left out with each leg that does not count.
+    await expense(3, { transferFeeOfId: moved.id });
+    for (const leg of [waiting, binned, unread, repeated]) {
+      await expense(13, { transferFeeOfId: leg.id });
+    }
     await txRepo.save(
       txRepo.create({
         workspaceId: otherWorkspaceId,
@@ -505,6 +515,33 @@ describe('one rule for income and spending (real Postgres)', () => {
     expect(await budgeted()).toBe(limit);
   });
 
+  it('takes a fee out with its sent leg in find() options and in the data-health counts (#1595)', async () => {
+    // A workspace of its own, with no interest rows: only the fee link decides.
+    const own = (await dataSource.getRepository(Workspace).save({ name: 'Fees', currency: 'EUR' })).id;
+    const bin = await statement(StatementStatus.COMPLETED, new Date());
+    const leg = (fields: Partial<Transaction>) =>
+      expense(500, { workspaceId: own, transferPairId: randomUUID(), ...fields });
+    const fee = async (sent: Transaction, name: string) =>
+      (await expense(2.5, { workspaceId: own, transferFeeOfId: sent.id, counterpartyName: name }))
+        .counterpartyName;
+    await fee(await leg({}), 'counted');
+    await fee(await leg({ isVerified: false }), 'in review');
+    await fee(await leg({ statementId: bin }), 'binned');
+    await fee(await leg({ isDuplicate: true }), 'duplicate');
+    const names = (rows: Transaction[]) =>
+      rows.filter(row => row.transferFeeOfId).map(row => row.counterpartyName).sort();
+
+    expect(names(await txRepo.find({ where: countedWhere({ workspaceId: own }) }))).toEqual([
+      'counted',
+    ]);
+    const waiting = onlyFlows(
+      txRepo.createQueryBuilder('t').where('t.workspaceId = :own', { own }),
+      't',
+      { includeUnconfirmed: true },
+    );
+    expect(names(await waiting.getMany())).toEqual(['counted', 'in review']);
+  });
+
   it('asks the planner next to nothing for the interest check', async () => {
     // The estimate decides when Postgres compiles a query (jit_above_cost). A
     // per-row lookup of the payment (`IS NULL OR EXISTS`, or an anti-join) once
@@ -535,6 +572,19 @@ describe('one rule for income and spending (real Postgres)', () => {
        INSERT INTO transactions (workspace_id, transaction_date, counterparty_name, payment_purpose,
                                  currency, transaction_type, amount, debit, is_verified, loan_interest_of_id)
        SELECT $1, transaction_date, 'ACME Bank', 'Interest', 'EUR', 'expense', 40, 40, true, id FROM paid`,
+      [busy, statements[0]],
+    );
+    // Fees booked beside transfers, linked as interest is (#1595).
+    await dataSource.query(
+      `WITH sent AS (
+         INSERT INTO transactions (workspace_id, statement_id, transaction_date, counterparty_name,
+                                   payment_purpose, currency, transaction_type, amount, debit, is_verified)
+         SELECT $1, $2, date '2025-01-20' + 30 * m, 'Member One', 'Savings', 'EUR', 'expense', 500, 500, true
+           FROM generate_series(0, 11) m
+         RETURNING id, transaction_date)
+       INSERT INTO transactions (workspace_id, transaction_date, counterparty_name, payment_purpose,
+                                 currency, transaction_type, amount, debit, is_verified, transfer_fee_of_id)
+       SELECT $1, transaction_date, 'Member One', 'Fee', 'EUR', 'expense', 2.5, 2.5, true, id FROM sent`,
       [busy, statements[0]],
     );
     await dataSource.query('ANALYZE transactions');
