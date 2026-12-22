@@ -21,6 +21,27 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('такси 1500тг')).toEqual({ amount: 1500, currency: 'KZT', merchant: 'такси' });
   });
 
+  it.each([
+    ['кофе 250р', 250],
+    ['кофе 250 р', 250],
+    ['кофе 300 р.', 300],
+    ['кофе 1 250 р', 1250],
+  ])('reads roubles written "р": %s (#1642)', (line, amount) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency: 'RUB', merchant: 'кофе' });
+  });
+
+  it('reads no roubles from "р" in Ukrainian, where "2026 р." is a year', () => {
+    expect(parseExpenseText('квитки на 2026 р. 500 грн')).toMatchObject({
+      amount: 500,
+      currency: 'UAH',
+    });
+  });
+
+  it('reads no roubles from "р" before the amount or inside a word', () => {
+    expect(parseExpenseText('р 250')).toEqual({ amount: 250, currency: null, merchant: 'р' });
+    expect(parseExpenseText('кофе 250 р-н')).toMatchObject({ currency: null });
+  });
+
   it('leaves the merchant empty when only an amount was sent', () => {
     expect(parseExpenseText('25')).toEqual({ amount: 25, currency: null, merchant: '' });
   });

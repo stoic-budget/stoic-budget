@@ -72,6 +72,21 @@ const takeCurrency = (token: string | undefined): string | null => {
     : null;
 };
 
+/**
+ * "250р", "250 р.": roubles, but only right after the amount, never in
+ * Ukrainian, and never beside another currency ("квитки на 2026 р. 500 грн":
+ * there "р." is a year).
+ */
+const ROUBLE_LETTER = /^р\.?$/iu;
+const UKRAINIAN_LETTERS = /[іїєґ]/iu;
+const roubleAfter = (token: string | undefined, text: string): string | null =>
+  token &&
+  ROUBLE_LETTER.test(token) &&
+  !UKRAINIAN_LETTERS.test(text) &&
+  !text.split(/[\s\d.,]+/u).some(word => takeCurrency(word) !== null)
+    ? 'RUB'
+    : null;
+
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
   const end = start + match[0].length;
@@ -85,7 +100,7 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
   // A currency glued to the amount ("4.50€", "450тг") or the next/previous token.
   const afterTokens = after.split(/\s+/).filter(Boolean);
   const beforeTokens = before.split(/\s+/).filter(Boolean);
-  const afterCurrency = takeCurrency(afterTokens[0]);
+  const afterCurrency = takeCurrency(afterTokens[0]) ?? roubleAfter(afterTokens[0], text);
   if (afterCurrency) {
     return {
       ...base,
