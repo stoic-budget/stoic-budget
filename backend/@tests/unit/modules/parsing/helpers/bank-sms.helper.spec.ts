@@ -294,6 +294,24 @@ describe('parseBankSms', () => {
     });
   });
 
+  describe('a result word right after the payee (#1652)', () => {
+    it.each([
+      `Refund of INR 350.00 from ${SHOP} credited to a/c XX${TAIL}`,
+      `Purchase of USD 12.00 at ${SHOP} reversed. Avl bal USD 100.00`,
+      `USD 12.00 spent at ${SHOP} debited from card ${TAIL}`,
+      `Payment of USD 12.00 to ${SHOP} successful. Ref 123456`,
+      `Payment of USD 12.00 to ${SHOP} completed`,
+      `Txn of USD 12.00 at ${SHOP} approved`,
+      `Rs 500.00 paid to ${SHOP} successfully`,
+    ])('keeps the result out of the payee: %s', text => {
+      expect(read(text).merchant).toBe(SHOP);
+    });
+
+    it('keeps a payee whose own first word is a result word', () => {
+      expect(read('Rs 500.00 paid to Approved Motors via UPI').merchant).toBe('Approved Motors');
+    });
+  });
+
   describe('what is not a payment', () => {
     it.each([
       [
