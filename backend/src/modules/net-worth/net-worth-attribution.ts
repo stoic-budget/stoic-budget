@@ -157,7 +157,8 @@ export function buildAttribution(input: {
  * is not in `kept`, so its income would only drag the rate down. Once moved
  * on into a counted account it is counted, as it is then part of `kept`.
  * A crypto row without an account is not income here either, even one that
- * settles a bill: the coins sit on the crypto line, which `kept` never reads.
+ * settles a bill: the coins sit on the crypto line, of which `kept` reads only
+ * what was paid for them (`cryptoPaidIn`), a move and not income.
  * Booked to an account (a rule, an edit), the cash line reads it, so it counts.
  */
 export async function buildSavings(input: {

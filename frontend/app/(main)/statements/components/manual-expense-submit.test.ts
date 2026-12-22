@@ -9,7 +9,8 @@ vi.mock('@/app/lib/offline/offline-queue', () => ({
   indexedDbStore: {},
   isOfflineStoreAvailable: () => true,
 }));
-vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: toastError } }));
 
 const merchant = 'ACME Store';
 const workspaceId = 'workspace-1';
@@ -28,7 +29,12 @@ const payload = {
   files: [receipt],
   allowDuplicates: false,
 } as unknown as Parameters<typeof submitManualExpense>[0];
-const messages = { created: 'created', failed: 'failed', savedOffline: 'saved' };
+const messages = {
+  created: 'created',
+  failed: 'failed',
+  savedOffline: 'saved',
+  goalNotLinked: 'not linked',
+};
 const online = (value: boolean) =>
   vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(value);
 
@@ -89,5 +95,16 @@ describe('submitManualExpense', () => {
     post.mockRejectedValue(new Error('400'));
 
     await expect(submitManualExpense(payload, '', vi.fn(), messages)).rejects.toThrow('failed');
+  });
+
+  it("sends a goal's expense with the goal, and says when it could not be linked", async () => {
+    online(true);
+    post.mockResolvedValue({ data: { goalLinked: false } });
+    const forGoal = { ...payload, draft: { ...payload.draft, goalId: 'goal-1' } };
+
+    await submitManualExpense(forGoal, '', vi.fn(), messages);
+
+    expect((post.mock.calls[0]?.[1] as FormData).get('goalId')).toBe('goal-1');
+    expect(toastError).toHaveBeenCalledWith('not linked');
   });
 });

@@ -94,6 +94,9 @@ export function ActivityCard({
         role="tabpanel"
         sx={{
           mt: 2,
+          // A step above the app's 14px: these rows are read one by one, on a wide card.
+          '& tbody .MuiTableCell-root': { fontSize: { md: 15 } },
+          '& thead .MuiTableCell-root': { fontSize: { md: 14 } },
           // Both tables run from the tabs' left edge to the card's padding.
           '& th:first-of-type, & td:first-of-type': { pl: 0 },
           '& th:last-of-type, & td:last-of-type': { pr: 0 },

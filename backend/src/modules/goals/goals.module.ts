@@ -21,6 +21,9 @@ import { GoalItemsService } from './goal-items.service';
 import { GoalPaceService } from './goal-pace.service';
 import { GoalPlanService } from './goal-plan.service';
 import { GoalProgressService } from './goal-progress.service';
+import { GoalPurchaseController } from './goal-purchase.controller';
+import { GoalPurchaseInterceptor } from './goal-purchase.interceptor';
+import { GoalPurchaseService } from './goal-purchase.service';
 import { GoalTransactionLinkController } from './goal-transaction-link.controller';
 import { GoalTransactionLinkService } from './goal-transaction-link.service';
 import { GoalsController } from './goals.controller';
@@ -45,7 +48,7 @@ import { GoalsService } from './goals.service';
     WorkspaceCurrencyModule,
     PayPeriodModule,
   ],
-  controllers: [GoalsController, GoalTransactionLinkController],
+  controllers: [GoalsController, GoalTransactionLinkController, GoalPurchaseController],
   providers: [
     GoalsService,
     GoalFlowService,
@@ -55,6 +58,8 @@ import { GoalsService } from './goals.service';
     GoalCoversService,
     GoalTransactionLinkService,
     GoalProgressService,
+    GoalPurchaseService,
+    GoalPurchaseInterceptor,
     GoalContributionFollowSubscriber,
     IdempotencyService,
   ],
@@ -65,6 +70,7 @@ import { GoalsService } from './goals.service';
     GoalPlanService,
     GoalPaceService,
     GoalCoversService,
+    GoalTransactionLinkService,
   ],
 })
 export class GoalsModule {}

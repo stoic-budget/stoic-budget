@@ -23,9 +23,12 @@ import { fillTemplate } from './import-wizard-utils';
 export function TransactionImportOptions({
   choices,
   onChange,
+  newRows,
 }: {
   choices: ImportChoices;
   onChange: (patch: Partial<ImportChoices>) => void;
+  /** The rows the dry run would create. */
+  newRows?: number;
 }): React.JSX.Element {
   const { categorize, walletId, period, heldToPeriod } = choices;
   const t = useIntlayer('importWizard');
@@ -81,6 +84,21 @@ export function TransactionImportOptions({
             {fillTemplate(t.heldToPeriod.value, {
               from: formatDate(period.from, { locale }),
               to: formatDate(period.to, { locale }),
+            })}
+          </span>
+        </div>
+      )}
+      {choices.replacesStatementId && <p className="seneca-iw__hint">{t.replacesNote}</p>}
+      {newRows !== undefined && newRows > 0 && newRows < choices.replacesRows && (
+        <div className="seneca-iw__check" data-testid="import-wizard-fewer-rows">
+          <Checkbox
+            checked={choices.confirmedRows === newRows}
+            onCheckedChange={value => onChange({ confirmedRows: value ? newRows : null })}
+          />
+          <span>
+            {fillTemplate(t.confirmFewerRows.value, {
+              held: choices.replacesRows,
+              created: newRows,
             })}
           </span>
         </div>

@@ -169,3 +169,9 @@ export const BrokerStatementTable = Schema.Struct({
   ),
 });
 export type BrokerStatementTable = Wire<typeof BrokerStatementTable>;
+
+/** A statement an import may take the place of: the rows it holds now. */
+export const ReplaceableStatement = Schema.Struct({
+  rows: Schema.Int,
+});
+export type ReplaceableStatement = Wire<typeof ReplaceableStatement>;

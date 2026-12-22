@@ -254,6 +254,8 @@ export const StatementDetail = Schema.Struct({
   fileType: Schema.String,
   bankName: Schema.String,
   status: StatementStatus,
+  /** Why the reading failed, as the list has it. */
+  errorMessage: Schema.optional(Schema.NullOr(Schema.String)),
   stage: StatementStage,
   totalTransactions: Schema.Number,
   balanceStart: Schema.NullOr(DecimalString),

@@ -10,6 +10,8 @@ import { CURRENCY_CODES } from './statement-currency-codes.helper';
 export interface Money extends Span {
   amount: number;
   currency: string | null;
+  /** Roubles read from a lone "р": a weaker reading than a code or a sign. */
+  roubleLetter?: true;
 }
 
 /** An alias that is also an English word ("please try 2 times"); its code in capitals still counts. */
@@ -41,6 +43,8 @@ const CURRENCY = [
   )
   // The rand's "R" glued to a figure: "R250.50".
   .concat('(?<![\\p{L}])R(?=\\d)')
+  // Roubles the way many Russian banks print them, "350р"; not "р-н" (district) or "р/с" (account).
+  .concat('(?<![\\p{L}])[рР](?![\\p{L}/-])')
   .join('|');
 const NUMBER = "(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.'’]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?";
 const MONEY = new RegExp(
@@ -50,9 +54,16 @@ const MONEY = new RegExp(
 /** With no currency anywhere, a figure with two decimals is the next best thing. */
 const BARE_MONEY = /(?<![\d.,])(?:\d{1,3}(?:[ ,.'’]\d{3})+|\d+)[.,]\d{2}(?![\d.,]?\d)/gu;
 
+const isRoubleLetter = (token: string) => token === 'р' || token === 'Р';
+/** "2026 р." is a year in Ukrainian: these letters are in Ukrainian words and not in Russian ones. */
+const UKRAINIAN_LETTERS = /[іїєґІЇЄҐ]/u;
+
 function currencyOf(token: string): string {
   if (token === 'R') {
     return 'ZAR';
+  }
+  if (isRoubleLetter(token)) {
+    return 'RUB';
   }
   return CURRENCY_CODES.has(token) ? token : CURRENCY_ALIASES[token.toLowerCase()];
 }
@@ -90,13 +101,22 @@ function tagged(match: RegExpMatchArray): Money | null {
   }
   const currency = currencyOf(token);
   const amount = amountOf(figure, currency);
-  return amount === null ? null : { start, end, amount, currency };
+  if (amount === null) {
+    return null;
+  }
+  return isRoubleLetter(token)
+    ? { start, end, amount, currency, roubleLetter: true }
+    : { start, end, amount, currency };
 }
 
 export function moneyIn(masked: string): Money[] {
-  const withCurrency = Array.from(masked.matchAll(MONEY), tagged).filter(
+  const found = Array.from(masked.matchAll(MONEY), tagged).filter(
     (money): money is Money => money !== null,
   );
+  // A lone "р" is roubles only in Russian text that names no other currency: "до 2027 р. ... 150,00 UAH" is a year.
+  const dropLetter =
+    UKRAINIAN_LETTERS.test(masked) || found.some(money => money.currency !== 'RUB');
+  const withCurrency = dropLetter ? found.filter(money => !money.roubleLetter) : found;
   if (withCurrency.length > 0) {
     return withCurrency;
   }
