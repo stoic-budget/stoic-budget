@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { PayeesOverviewService } from '../../src/modules/payees/payees-overview.service';
 import {
   CryptoWallet,
   Payable,
@@ -318,6 +319,19 @@ describe('Payees page: rows without a payee (e2e)', () => {
     // Nothing in the owner's answer says where the money went.
     expect(JSON.stringify(forOwner)).not.toContain('Florist');
     expect(JSON.stringify(forOwner)).not.toContain(florist.id);
+  });
+
+  it('counts every private row as somebody else\'s for a reader who is no member', async () => {
+    const forNobody = await app
+      .get(PayeesOverviewService)
+      .overview(owner.workspaceId, { month: hidden }, null);
+
+    expect(forNobody).toMatchObject({
+      totalPayees: 1,
+      rows: [expect.objectContaining({ name: store, amount: shared.store })],
+      othersPrivate: { count: 3, amount: secret.withPayee + secret.nameless + secret.atStore },
+    });
+    expect(JSON.stringify(forNobody)).not.toContain('Florist');
   });
 
   it("finds no payee of another member's private rows by name, nor their sum", async () => {

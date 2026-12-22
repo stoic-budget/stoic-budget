@@ -16,8 +16,12 @@ import type { Transaction } from '../../entities/transaction.entity';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
 import { AMOUNT_SQL, countedFlows, monthsTo, NET_AMOUNT_SQL, onSide, TX_DAY } from './payee-flows';
 
-/** Another member's private row: it counts, under the placeholder, naming no payee. */
-const HIDDEN_SQL = `NOT ${readablePrivateSql('transaction')}`;
+/**
+ * Another member's private row: it counts, under the placeholder, naming no
+ * payee. `IS NOT TRUE`, not `NOT`: with no viewer (or no owner) the test is
+ * null, and every private row is then somebody else's.
+ */
+const HIDDEN_SQL = `${readablePrivateSql('transaction')} IS NOT TRUE`;
 
 /** The workspace's months the Payees page lists, and the one it shows (`range`, none for all time). */
 export interface PayeesPeriod {
@@ -60,7 +64,10 @@ export function overviewRows(
 ) {
   const query = countedFlows(transactionRepository, workspaceId)
     .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
-    .select(`CASE WHEN ${HIDDEN_SQL} THEN NULL ELSE transaction.payee_id END`, 'payeeId')
+    .select(
+      `CASE WHEN ${readablePrivateSql('transaction')} THEN transaction.payee_id END`,
+      'payeeId',
+    )
     .addSelect(HIDDEN_SQL, 'hidden')
     .addSelect('transaction.currency', 'currency')
     .addSelect(TX_DAY, 'day')
