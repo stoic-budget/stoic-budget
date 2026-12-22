@@ -220,6 +220,17 @@
   place-items: center;
   padding: 0;
   overflow: hidden;
+  // A definite track, or a tall logo's 100% height grows past the circle.
+  grid-template: 100% / 100%;
+}
+
+// A logo or favicon fills the circle; our one-colour marks and initials stay inset.
+// `contain`: an uploaded logo keeps its shape, and a cropped wordmark names nobody.
+.seneca-item-badge--vendor > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: contain;
 }
 
 // The drawer's summary card: the anchor sits in the top corner, clear of the name.
