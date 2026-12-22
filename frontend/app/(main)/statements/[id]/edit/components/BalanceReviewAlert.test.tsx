@@ -184,12 +184,20 @@ describe('BalanceReviewAlert', () => {
     expect(onConfirmed).not.toHaveBeenCalled();
   });
 
-  it('offers teaching the layout when the parser read nothing or its checks broke', async () => {
+  it('offers teaching the layout beside confirming when the reading may be wrong', async () => {
     const teachButton = () => container.querySelector('[data-testid="teach-layout-button"]');
-    await render({ parsingDetails: { validation: { passed: false, reasonCodes: ['balance_mismatch'] } } });
+    const reasons = (code: string) => ({
+      parsingDetails: { validation: { passed: false, reasonCodes: [code] } },
+    });
+    await render(reasons('dates_in_period'));
     expect(teachButton()).toBeNull();
 
-    await render({ parsingDetails: { validation: { passed: false, reasonCodes: ['balance_chain'] } } });
+    // A balance that does not reconcile usually means rows the parser missed.
+    await render(reasons('balance_mismatch'));
+    expect(teachButton()).not.toBeNull();
+    expect(container.querySelector('[data-testid="confirm-balance-button"]')).not.toBeNull();
+
+    await render(reasons('balance_chain'));
     await act(async () => (teachButton() as HTMLButtonElement).click());
     expect(container.querySelector('[data-testid="preview-modal"]')?.textContent).toBe('teach');
   });

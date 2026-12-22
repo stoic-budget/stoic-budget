@@ -28,7 +28,17 @@ export function leadingDate(
 export function startsLeftOfText(first: PdfTextItem, columns: readonly LayoutColumn[]): boolean {
   const date = columns.find(column => column.role === 'date');
   const text = columns.find(column => column.role === 'description');
-  return !(date && text && date.x0 < text.x0) || first.x < text.x0;
+  if (!(date && text && date.x0 < text.x0)) {
+    return true;
+  }
+  // A heading may be centred over its text, but a marked area starts where the text does:
+  // a page printed a shade further left starts its text just before the area's edge. A
+  // word whose middle lies in the Date area, or nearer its start than the text's, is no text.
+  const isNearDate =
+    !text.marked ||
+    first.x + first.width / 2 <= date.x1 ||
+    Math.abs(first.x - date.x0) <= text.x0 - first.x;
+  return first.x < text.x0 && isNearDate;
 }
 
 /** A row's date: its parts, and the date as printed. */
@@ -38,10 +48,11 @@ export type RowDate = { parts: DateParts; text: string };
  * How lines become transactions. `dated`: a dated line with money opens one,
  * and so does a line of text and money right under one (the same day's next
  * payment). `strict`: only a dated line. `money`: any line with text and
- * money, dated by the last date printed above it. The reader tries each and
+ * money, dated by the last date printed above it. `above`: the text first, its
+ * sum on a line under it (pdf-layout-text-above). The reader tries each and
  * keeps the one the statement's own checks agree with (pdf-layout-rules).
  */
-export type RowRule = 'dated' | 'strict' | 'money';
+export type RowRule = 'dated' | 'strict' | 'money' | 'above';
 
 /**
  * The date of a line printed without one that is still a transaction of its
@@ -52,12 +63,14 @@ export type RowRule = 'dated' | 'strict' | 'money';
  * column, and keep out of the date column; a totals line is not one.
  */
 export function sameDayDate(
-  day: RowDate | null,
+  day: RowDate | null | undefined,
   laidOut: LaidOutRow,
   follows: boolean,
 ): RowDate | null {
   const text = (laidOut.text.description ?? []).join(' ').trim();
-  const movesMoney = laidOut.amounts.some(cell => cell.role !== 'balance' && cell.value !== 0);
+  const movesMoney = laidOut.amounts.some(
+    cell => !['balance', 'fee'].includes(cell.role) && cell.value !== 0,
+  );
   if (
     !(day && follows && text && movesMoney) ||
     (laidOut.text.date ?? []).length > 0 ||

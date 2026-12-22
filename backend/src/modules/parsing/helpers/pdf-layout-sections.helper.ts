@@ -179,3 +179,24 @@ export function signBySection<T extends { debit?: number; credit?: number; amoun
   const { amount: _amount, debit: _debit, credit: _credit, ...rest } = row;
   return { ...rest, [sign]: Math.abs(value) } as T;
 }
+
+/** A deposits or withdrawals section closed by its totals line: printed and read. */
+export interface SectionTotal {
+  sign: SectionSign;
+  printed: number;
+  read: number;
+}
+
+/**
+ * The total a line of money alone closes the section with. A heading in a
+ * summary ("Deposits 15,450.75") closes with no rows read under it: no total.
+ */
+export function sectionTotal(
+  { sign }: LayoutSection,
+  amounts: readonly { value: number }[],
+  read: number,
+): SectionTotal[] {
+  return amounts.length === 1 && read > 0
+    ? [{ sign, printed: Math.abs(amounts[0].value), read }]
+    : [];
+}

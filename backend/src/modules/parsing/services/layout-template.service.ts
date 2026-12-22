@@ -13,18 +13,15 @@ import type { StatementLayoutWords, TeachLayoutPreview } from '../../../contract
 import { ParsingLayoutTemplate } from '../../../entities/parsing-layout-template.entity';
 import { FileType, Statement, StatementStatus } from '../../../entities/statement.entity';
 import {
-  GOOD_READING,
   type LayoutTemplate,
-  layoutReading,
   missingTags,
-  readingScore,
   type TeachRegion,
   templateFits,
   templateFromRegions,
   templateSignature,
 } from '../helpers/layout-template.helper';
 import { opensDate } from '../helpers/layout-template-rows.helper';
-import { readLayoutTable } from '../helpers/pdf-layout-table.helper';
+import { addsUp, GOOD_READING, missesClosing, readingScore } from '../helpers/reading-score.helper';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
 import type { IParser } from '../interfaces/parser.interface';
 import { TaughtPdfParser } from '../parsers/taught-pdf.parser';
@@ -87,8 +84,8 @@ export class LayoutTemplateService {
   /**
    * A statement taught by hand is read with its own layout, whatever the
    * parser makes of it. Any other gets the parser's reading, or the reading
-   * of a layout the workspace taught when the parser's finds no rows, fails a
-   * format check or throws; a taught reading is kept only when it scores
+   * of a layout the workspace taught when the parser's finds no rows, does not
+   * add up by the statement's figures or throws; a taught reading is kept only when it scores
    * better (readingScore).
    */
   async parse(
@@ -166,9 +163,13 @@ export class LayoutTemplateService {
       null;
     for (const template of templates.filter(candidate => templateFits(candidate.template, text))) {
       try {
-        const parsed = await new TaughtPdfParser(template.template).parse(filePath, cachedText);
+        const parser = new TaughtPdfParser(template.template);
+        const parsed = await parser.parse(filePath, cachedText);
         const score = readingScore(parsed);
-        if (score > (best?.score ?? floor)) {
+        // Two headings in the text are no proof: the marked header has to stand on a page.
+        // Over the parser's own rows, a taught reading must add up by the statement's figures.
+        const isProof = floor < 1 || addsUp(parsed);
+        if (!parser.isForeign && isProof && score > (best?.score ?? floor)) {
           best = { parsed, score, template };
         }
       } catch (error) {
@@ -226,13 +227,17 @@ export class LayoutTemplateService {
     return this.withFile(statement, async (filePath): Promise<TeachLayoutPreview> => {
       const { rows } = await extractTextAndLayoutFromPdf(filePath);
       const template = templateFromRegions(regions, rows);
-      const parsed = await new TaughtPdfParser(template).parse(filePath);
-      const read = readLayoutTable(rows, layoutReading(template)).transactions;
-      const checks = (parsed.checks ?? []).map(check => ({
-        code: check.code,
-        passed: check.passed,
-        ...(check.detail?.row === undefined ? {} : { row: check.detail.row }),
-      }));
+      const parser = new TaughtPdfParser(template);
+      const parsed = await parser.parse(filePath);
+      const checks = [
+        ...(parsed.checks ?? []).map(check => ({
+          code: check.code as string,
+          passed: check.passed,
+          ...(check.detail?.row === undefined ? {} : { row: check.detail.row }),
+        })),
+        // The statement would wait for review for this too: said before it is saved.
+        ...(missesClosing(parsed) ? [{ code: 'balance_mismatch', passed: false }] : []),
+      ];
       const broken = checks.find(check => check.code === 'balance_chain' && !check.passed)?.row;
       return {
         missing,
@@ -240,7 +245,7 @@ export class LayoutTemplateService {
         ...previewTotals(parsed.transactions, statement.currency),
         rowsByHand,
         checks,
-        rows: read.flatMap((row, index) =>
+        rows: parser.rowsRead.flatMap((row, index) =>
           row.at ? [{ ...row.at, broken: index + 1 === broken }] : [],
         ),
       };

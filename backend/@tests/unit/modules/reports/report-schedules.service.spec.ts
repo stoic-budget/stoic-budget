@@ -120,6 +120,31 @@ describe('ReportSchedulesService.computeNextRunAt', () => {
       service.computeNextRunAt(ReportScheduleCadence.MONTHLY, new Date('2026-12-20T07:00:00.000Z')),
     ).toEqual(new Date('2027-01-01T06:00:00.000Z'));
   });
+
+  it('keeps a monthly schedule this morning when it is the 1st and 06:00 is still ahead (#1644)', () => {
+    expect(
+      service.computeNextRunAt(ReportScheduleCadence.MONTHLY, new Date('2027-01-01T05:00:00.000Z')),
+    ).toEqual(new Date('2027-01-01T06:00:00.000Z'));
+  });
+
+  it('moves a monthly schedule to next month once the 1st 06:00 has passed', () => {
+    expect(
+      service.computeNextRunAt(ReportScheduleCadence.MONTHLY, new Date('2027-01-01T06:00:00.000Z')),
+    ).toEqual(new Date('2027-02-01T06:00:00.000Z'));
+  });
+
+  it('reads the 1st on the owner\'s clock, not on UTC\'s', () => {
+    // 22:00 UTC on 31 December is 02:00 on 1 January in Jerusalem (UTC+2).
+    expect(
+      service
+        .computeNextRunAt(
+          ReportScheduleCadence.MONTHLY,
+          new Date('2026-12-31T22:00:00.000Z'),
+          'Asia/Jerusalem',
+        )
+        .toISOString(),
+    ).toBe('2027-01-01T04:00:00.000Z');
+  });
 });
 
 describe('ReportSchedulesService.runDue', () => {

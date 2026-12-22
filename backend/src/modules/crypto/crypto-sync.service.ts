@@ -33,6 +33,7 @@ import {
 } from './crypto.constants';
 import { type AwaitingRow, awaitingTransfer, writeAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { transfersToBook } from './crypto-booked-fees';
 import { pairExchangeMoves } from './crypto-exchange-moves';
 import {
   CryptoPriceService,
@@ -44,7 +45,6 @@ import {
   type ChainTransfer,
   type EtherscanTokenBalance,
   type EtherscanTokenTx,
-  finalizeTransfers,
   mapChainTransfers,
   mapWalletBalances,
   withInternalTransfers,
@@ -182,7 +182,7 @@ export class CryptoSyncService {
     // current prices, so a historical-price outage has no business freezing it.
     await this.walletRepo.update(wallet.id, { balances: chain.balances });
 
-    const transfers = finalizeTransfers(chain.transfers);
+    const transfers = await transfersToBook(this.transactionRepo, wallet, chain.transfers);
     await this.primePrices(wallet, transfers);
 
     const importedIds: string[] = [];

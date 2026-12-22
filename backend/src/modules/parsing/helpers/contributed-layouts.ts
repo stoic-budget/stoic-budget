@@ -1,5 +1,6 @@
 import { CONTRIBUTED_LAYOUT_DATA } from './contributed-layouts.data';
-import type { ColumnRole, TaughtHeadings } from './pdf-layout-columns.helper';
+import type { ColumnRole } from './pdf-layout-columns.helper';
+import type { TaughtHeadings } from './pdf-layout-header-row.helper';
 import { foldText } from './statement-date.helper';
 
 /**

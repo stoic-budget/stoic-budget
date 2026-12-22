@@ -2,7 +2,7 @@ import type { PdfTextRow } from '@/common/utils/pdf-parser.util';
 import {
   isBalanceTableHeader,
   readHeaderRow,
-} from '@/modules/parsing/helpers/pdf-layout-columns.helper';
+} from '@/modules/parsing/helpers/pdf-layout-header-row.helper';
 import { readLayoutTransactions } from '@/modules/parsing/helpers/pdf-layout-table.helper';
 import { joinStackedHeaders } from '@/modules/parsing/helpers/pdf-layout-stacked-header.helper';
 import {

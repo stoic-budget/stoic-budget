@@ -11,7 +11,12 @@ import { findAccountNumberInColumn } from '../helpers/pdf-layout-account-number.
 import { withCreditMarks } from '../helpers/pdf-layout-credit-marks.helper';
 import { statementLayout } from '../helpers/pdf-layout-fingerprint.helper';
 import type { RowRule } from '../helpers/pdf-layout-row-date.helper';
-import { pickByChecks, ROW_RULES } from '../helpers/pdf-layout-rules.helper';
+import {
+  isHeldGood,
+  pickByChecks,
+  ROW_RULES,
+  withSidesTried,
+} from '../helpers/pdf-layout-rules.helper';
 import { withoutStackedDates } from '../helpers/pdf-layout-stacked-dates.helper';
 import {
   type LayoutReading,
@@ -69,6 +74,9 @@ export class GenericPdfParser extends BaseParser {
   /** How the table is read: the built-in headings, or a workspace's taught layout on top. */
   protected reading: LayoutReading = {};
 
+  /** The last file's printed lines, and the rows read off them. */
+  protected lastRead: { lines: PdfTextRow[]; rows: LayoutTransaction[] } = { lines: [], rows: [] };
+
   async canParse(
     bankName: BankName,
     fileType: FileType,
@@ -86,6 +94,7 @@ export class GenericPdfParser extends BaseParser {
     const localeInfo = this.detectLocale(text);
     const reading = this.readingFor(text);
     const layoutTransactions = this.checkedReading(layoutRows, reading, text);
+    this.lastRead = { lines: layoutRows, rows: layoutTransactions };
     // A currency every row's account heading names stands for the statement;
     // none stated leaves it to the wallet, then the workspace (#675).
     const detectedCurrency =
@@ -136,10 +145,12 @@ export class GenericPdfParser extends BaseParser {
       detectedCurrency,
       isCard,
     );
+    // A table a user marked is read by the marks; the page's ruling lines have no say in it.
+    const ruledRows = this.reading.taught && layoutParsed.length > 0 ? [] : rowSets;
     const transactions = pickReconciledTransactions(
       [
         layoutParsed,
-        ...rowSets.map(rows =>
+        ...ruledRows.map(rows =>
           mapPdfTableRowsToTransactions(rows, {
             defaultCurrency: detectedCurrency,
             stopWords: ['итого', 'оборот', 'остаток'],
@@ -247,11 +258,20 @@ export class GenericPdfParser extends BaseParser {
    */
   private checkedReading(rows: PdfTextRow[], reading: LayoutReading, text: string) {
     try {
-      const readings = ROW_RULES.map(rule => {
-        this.rowRule = rule;
-        return this.readTransactions(rows, reading);
-      });
-      return pickByChecks(readings, text);
+      const under = (read: LayoutReading) =>
+        ROW_RULES.map(rule => {
+          this.rowRule = rule;
+          return this.readTransactions(rows, read);
+        });
+      const own = under(reading);
+      const picked = pickByChecks(withSidesTried(own, text), text);
+      if (!reading.onlyTaught || isHeldGood(picked, text)) {
+        return picked;
+      }
+      // Beside the marked table the built-in headings may know another: read too, and
+      // taken where the statement's own checks agree with it better.
+      const wider = under({ ...reading, onlyTaught: false });
+      return pickByChecks(withSidesTried([...own, ...wider], text), text);
     } finally {
       this.rowRule = 'dated';
     }

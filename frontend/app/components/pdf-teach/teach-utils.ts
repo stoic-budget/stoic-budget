@@ -149,34 +149,71 @@ export function hasTextUnderText(words: readonly LayoutWord[]): boolean {
   return overprinted >= MIN_OVERPRINTED;
 }
 
+/** Whether the line runs through the area's height, whatever stands on it there. */
+function runsThrough(line: readonly LayoutWord[], area: TeachRegion): boolean {
+  const middle = line[0].y + line[0].height / 2;
+  return line[0].page === area.page && middle >= area.y0 && middle <= area.y1;
+}
+
 /**
  * Whether a line is a transaction row, as the parser judges it
  * (layout-template-rows.helper): its first word opens a date, or, on a line a
- * Date area covers and that area lies right of a marked description, the first
- * word under that area does (a date printed right of the text).
+ * Date area covers beside a marked description, the first word under that area
+ * does (a date printed right of the text, or after the row's number).
  */
 function isDatedLine(line: readonly LayoutWord[], marked: readonly TeachRegion[]): boolean {
-  const sorted = [...line].sort((a, b) => a.x - b.x);
   const texts = marked.filter(area => area.tag === 'description');
   return (
-    Boolean(sorted[0]?.opensDate) ||
+    line[0].opensDate ||
     marked.some(
       date =>
         date.tag === 'date' &&
-        texts.some(text => date.x0 > text.x0) &&
+        texts.some(text => date.x0 > text.x0 || runsThrough(line, text)) &&
         wordsInRegion(line, date).length > 0 &&
-        (sorted.find(word => word.x + word.width > date.x0 && word.x < date.x1)?.opensDate ??
-          false),
+        (line.find(word => word.x + word.width > date.x0 && word.x < date.x1)?.opensDate ?? false),
     )
   );
 }
 
+/** A figure with cents, whichever mark parts them. */
+const SUM = /\d[.,]\d{2}(?!\d)/;
+
+/**
+ * Whether a line is a later row of a day whose date is printed once: words
+ * under a marked description and a sum, somewhere under a dated row.
+ */
+function isUndatedRow(
+  line: readonly LayoutWord[],
+  marked: readonly TeachRegion[],
+  dated: readonly LayoutWord[][],
+): boolean {
+  const first = line.find(word => !SUM.test(word.text));
+  return (
+    first !== undefined &&
+    line.some(word => SUM.test(word.text)) &&
+    marked.some(
+      text =>
+        text.tag === 'description' && first.x + first.width / 2 >= text.x0 && first.x <= text.x1,
+    ) &&
+    dated.some(([other]) => other.page === first.page && other.y < first.y)
+  );
+}
+
+/** The words of each printed line, left to right. */
+function linesOf(words: readonly LayoutWord[]): LayoutWord[][] {
+  const lines = new Map<number, LayoutWord[]>();
+  for (const word of words) {
+    lines.set(word.line, [...(lines.get(word.line) ?? []), word]);
+  }
+  return [...lines.values()].map(line => line.sort((a, b) => a.x - b.x));
+}
+
 /**
  * The first look of an area against its tag, as the parser will judge it:
- * a column crosses at least one transaction row (`isDatedLine`, judged with
- * the areas `marked`); one figure is one line with a figure, not a
- * whole column. With text under the text (`hasTextUnderText`) no line reads
- * as dated, so a column is not judged.
+ * a column runs over at least one transaction row (judged with the areas
+ * `marked`), though its cell there may be blank; one figure is one line with a
+ * figure, not a whole column. With text under the text (`hasTextUnderText`) no
+ * line reads as dated, so a column is not judged.
  */
 export function regionWarning(
   region: TeachRegion,
@@ -184,22 +221,18 @@ export function regionWarning(
   textUnderText = false,
   marked: readonly TeachRegion[] = [],
 ): RegionWarning | null {
-  const lines = new Set(wordsInRegion(words, region).map(lineKey));
   if (COLUMN_TAGS.has(region.tag)) {
-    const crossed = new Set(wordsInRegion(words, region).map(word => word.line));
-    const dated = [...crossed].some(line =>
-      isDatedLine(
-        words.filter(word => word.line === line),
-        marked,
-      ),
+    const lines = linesOf(words);
+    const dated = lines.filter(line => isDatedLine(line, marked));
+    const isColumn = lines.some(
+      line =>
+        runsThrough(line, region) && (dated.includes(line) || isUndatedRow(line, marked, dated)),
     );
-    return textUnderText || dated ? null : 'notColumn';
+    return textUnderText || isColumn ? null : 'notColumn';
   }
   if (ONE_FIGURE_TAGS.has(region.tag)) {
-    const withFigures = [...lines].filter(key =>
-      wordsInRegion(words, region).some(word => lineKey(word) === key && /\d/.test(word.text)),
-    );
-    return withFigures.length > 1 ? 'notOneFigure' : null;
+    const figures = wordsInRegion(words, region).filter(word => /\d/.test(word.text));
+    return new Set(figures.map(lineKey)).size > 1 ? 'notOneFigure' : null;
   }
   return null;
 }
@@ -231,31 +264,44 @@ export function nextTag(regions: readonly TeachRegion[], current: TeachTag): Tea
   return missingGroups(regions)[0]?.[0] ?? current;
 }
 
+type Teachable = {
+  status: string;
+  fileType: string;
+  source?: string;
+  parsingDetails?: { validation?: { reasonCodes?: readonly string[] | null } | null } | null;
+};
+
 /** Codes a changed layout leaves behind (statement-validation.helper on the server). */
-const LAYOUT_REASONS = new Set([
+const LAYOUT_REASONS = [
   'nothing_extracted',
   'no_rows_kept',
   'balance_chain',
   'printed_totals',
   'section_totals',
-]);
+];
+/** Codes of a reading that may miss rows or misread them, though its sum is worth showing. */
+const DOUBT_REASONS = ['balance_mismatch', 'printed_balances', 'rows_dropped'];
+
+const isTaughtFile = ({ fileType, source }: Teachable) => fileType === 'pdf' && source !== 'scan';
+
+const heldFor = ({ status, parsingDetails }: Teachable, codes: readonly string[]) =>
+  status === 'needs_review' &&
+  (parsingDetails?.validation?.reasonCodes ?? []).some(code => codes.includes(code));
 
 /**
  * Whether the statement is one to teach rather than show a sum for: a PDF the
  * parser failed on, read nothing from, or read wrongly by its own checks.
  */
-export function canTeach(statement: {
-  status: string;
-  fileType: string;
-  source?: string;
-  parsingDetails?: { validation?: { reasonCodes?: readonly string[] | null } | null } | null;
-}): boolean {
-  if (statement.fileType !== 'pdf' || statement.source === 'scan') {
-    return false;
-  }
-  if (statement.status === 'error') {
-    return true;
-  }
-  const reasons = statement.parsingDetails?.validation?.reasonCodes ?? [];
-  return statement.status === 'needs_review' && reasons.some(code => LAYOUT_REASONS.has(code));
+export function canTeach(statement: Teachable): boolean {
+  return (
+    isTaughtFile(statement) && (statement.status === 'error' || heldFor(statement, LAYOUT_REASONS))
+  );
+}
+
+/**
+ * Whether to offer teaching beside confirming a statement held for review: also
+ * when only its balances disagree with the rows, most often because rows are missing.
+ */
+export function canTeachReview(statement: Teachable): boolean {
+  return isTaughtFile(statement) && heldFor(statement, [...LAYOUT_REASONS, ...DOUBT_REASONS]);
 }

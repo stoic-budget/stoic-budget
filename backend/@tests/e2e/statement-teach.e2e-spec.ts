@@ -103,11 +103,13 @@ describe('Teaching a statement layout (e2e)', () => {
     other: `teach-other-${stamp}@example.com`,
     sharer: `teach-sharer-${stamp}@example.com`,
     dater: `teach-dater-${stamp}@example.com`,
+    balancer: `teach-balancer-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let other: E2eAccount;
   let sharer: E2eAccount;
   let dater: E2eAccount;
+  let balancer: E2eAccount;
   const files: string[] = [];
 
   const as = (account: E2eAccount, req: request.Test) =>
@@ -149,6 +151,7 @@ describe('Teaching a statement layout (e2e)', () => {
     other = await registerAccount(app, emails.other, 'Teach Other');
     sharer = await registerAccount(app, emails.sharer, 'Teach Sharer');
     dater = await registerAccount(app, emails.dater, 'Teach Dater');
+    balancer = await registerAccount(app, emails.balancer, 'Teach Balancer');
   });
 
   afterAll(async () => {
@@ -262,6 +265,45 @@ describe('Teaching a statement layout (e2e)', () => {
     const elsewhere = await seedStatement(other);
     expect(elsewhere.status).not.toBe(StatementStatus.COMPLETED);
     expect(await rowsOf(elsewhere.id)).toHaveLength(0);
+  });
+
+  it('skips a whole marked table, and says in the preview when the balances disagree', async () => {
+    const extra = (closing: string): Placed[] => [
+      { text: 'Opening balance 1,000.00', x: 40, top: 40 },
+      { text: `Closing balance ${closing}`, x: 40, top: 75 },
+      ...LINES,
+      { text: 'Balance by day', x: 40, top: 180 },
+      { text: 'When', x: 40, top: 200 },
+      { text: 'Went Out', x: 300, top: 200 },
+      { text: '01-02-2025', x: 40, top: 220 },
+      { text: 'Main account', x: 120, top: 220 },
+      { text: '987.50', right: 342, top: 220 },
+    ];
+    const skip = { tag: 'skip', page: 1, x0: 35, y0: 175, x1: 505, y1: 235 };
+    const preview = async (closing: string, regions: object[]) => {
+      const statement = await seedStatement(balancer, await statementPdf(extra(closing)));
+      const response = await as(
+        balancer,
+        request(server()).post(`/statements/${statement.id}/teach/preview`),
+      )
+        .send({ regions })
+        .expect(200);
+      return response.body;
+    };
+
+    const read = await preview('1,087.50', [...REGIONS, skip]);
+    expect(read).toMatchObject({ transactions: 2, totalDebit: 12.5, totalCredit: 100 });
+    expect(read.checks.every((check: { passed: boolean }) => check.passed)).toBe(true);
+
+    const short = await preview('1,187.50', [...REGIONS, skip]);
+    expect(short.transactions).toBe(2);
+    expect(short.checks).toContainEqual({ code: 'printed_balances', passed: false });
+
+    // With no running balance marked, the rows are held against the two printed balances.
+    const unmarked = REGIONS.filter(region => region.tag !== 'balance');
+    const loose = await preview('1,187.50', [...unmarked, skip]);
+    expect(loose.transactions).toBe(2);
+    expect(loose.checks).toContainEqual({ code: 'balance_mismatch', passed: false });
   });
 
   it('reads a statement that prints the date right of the description once it is marked', async () => {

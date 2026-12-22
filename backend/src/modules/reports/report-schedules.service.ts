@@ -113,7 +113,11 @@ export class ReportSchedulesService {
       return monday > from ? monday : at(daysUntilMonday + 7);
     }
 
-    return zonedTime(local.year, local.month + 1, 1, SEND_HOUR, zone);
+    // On the 1st before 06:00, this morning's run is still ahead, as for daily and weekly.
+    const thisMonth = zonedTime(local.year, local.month, 1, SEND_HOUR, zone);
+    return thisMonth > from
+      ? thisMonth
+      : zonedTime(local.year, local.month + 1, 1, SEND_HOUR, zone);
   }
 
   async list(workspaceId: string): Promise<ZonedSchedule[]> {
