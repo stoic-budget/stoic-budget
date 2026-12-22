@@ -176,6 +176,9 @@ describe('Payees page: rows without a payee (e2e)', () => {
     // Nothing paid: Reports count no payment, nor does the page.
     await book(mixed, nameless, 0);
     await book(mixed, bakery, 0);
+    // Listed, never counted: a duplicate and a payment still pending.
+    await book(mixed, nameless, 55, { isDuplicate: true });
+    await book(mixed, nameless, 66, { isPending: true });
 
     await book(onlyNameless, nameless, spent.nameless);
 
@@ -395,11 +398,13 @@ describe('Payees page: rows without a payee (e2e)', () => {
     expect(totals.currencies).toEqual([
       { currency: 'EUR', spending: withoutPayee.amount, income: 0 },
     ]);
-    // The payment, the refund, and two rows that count for nothing: one in Review, one of 0.
+    // The payment, the refund, and rows that count for nothing (in Review, of 0, a duplicate,
+    // pending): the note under the totals names them, and the line counts one payment.
     expect(list.data.map((row: { amount: string }) => Number(row.amount)).sort()).toEqual(
-      [0, spent.refund, spent.nameless, 777].sort(),
+      [0, spent.refund, spent.nameless, 777, 55, 66].sort(),
     );
-    expect(totals).toMatchObject({ rows: 4, unconfirmed: 1 });
+    expect(totals).toMatchObject({ rows: 6, unconfirmed: 1 });
+    expect(withoutPayee.count).toBe(1);
   });
 
   it('opens on the rows the income line is made of, the summary equal to the line', async () => {
