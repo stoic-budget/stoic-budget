@@ -86,8 +86,9 @@ function directionOf(text: string): Direction {
 const PAID_TO =
   /(?<![\p{L}])(?:at|to|towards|info:?|merchant:?|payee:?|desc(?:ription)?:?|narration:?|в|у|אצל|בבית\s+העסק)\s+|(?<![\p{L}])ב-/giu;
 const PAID_BY = /(?<![\p{L}])(?:from|by|от|מאת)\s+/giu;
+/** A result printed right after the payee ("… to ACME STORE successful."), not a word inside a name ("Pre Approved Motors"). */
 const WORD_END =
-  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by|credited|debited|reversed|refunded|successful(?:ly)?|completed|approved)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
+  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:credited|debited|charged|deducted|deposited|reversed|refunded|processed|authori[sz]ed|successful(?:ly)?|completed|approved)(?=\s*(?:$|[.,;!]|\s(?:to|from|in|into|on|at|for|via|by|with|and)(?![\p{L}])))|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
 /** The payee also ends before a balance in Russian or Kazakh, "Доступный остаток" and "Кредитный лимит" included. */
 const PAYEE_END = new RegExp(
   `${WORD_END.source}|\\s+(?:(?:кредитн|доступн)\\p{L}*\\s+)?(?:${CYRILLIC_BALANCE.join('|')})(?![\\p{L}])`,

@@ -303,12 +303,19 @@ describe('parseBankSms', () => {
       `Payment of USD 12.00 to ${SHOP} completed`,
       `Txn of USD 12.00 at ${SHOP} approved`,
       `Rs 500.00 paid to ${SHOP} successfully`,
+      `USD 12.00 at ${SHOP} charged to card ${TAIL}`,
+      `USD 12.00 at ${SHOP} authorised on card ${TAIL}`,
+      `USD 40.00 to ${SHOP} refunded`,
     ])('keeps the result out of the payee: %s', text => {
       expect(read(text).merchant).toBe(SHOP);
     });
 
-    it('keeps a payee whose own first word is a result word', () => {
-      expect(read('Rs 500.00 paid to Approved Motors via UPI').merchant).toBe('Approved Motors');
+    it.each([
+      ['Rs 500.00 paid to Approved Motors via UPI', 'Approved Motors'],
+      ['Rs 500.00 paid to Pre Approved Motors via UPI', 'Pre Approved Motors'],
+      ['USD 12.00 spent at ACME Completed Homes on card 0001', 'ACME Completed Homes'],
+    ])('keeps a result word that is part of the payee\'s name: %s', (text, merchant) => {
+      expect(read(text).merchant).toBe(merchant);
     });
   });
 
