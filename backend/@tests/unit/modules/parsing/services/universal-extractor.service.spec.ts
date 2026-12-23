@@ -25,6 +25,18 @@ describe('UniversalExtractorService', () => {
       expect(result.currency).toBeUndefined();
     });
 
+    it.each([
+      ['ACME Konbini\nRice Ball ¥300\nTea ¥900\nTOTAL ¥1,200', 1200, 'JPY'],
+      ['ACME Mart\nCoffee ₩4,500\nTOTAL ₩12,000', 12000, 'KRW'],
+      ['ACME Shop\nTotal 1,234,567 VND', 1234567, 'VND'],
+      ['ACME Konbini\nTOTAL ¥1.200', 1200, 'JPY'],
+      ['ACME Store\nTotal $1,234,567.00', 1234567, 'USD'],
+    ])('reads thousands in a currency without decimals, and two commas as thousands: %s', async (text, amount, currency) => {
+      const result = await service.extractFromText(text);
+      expect(result.totalAmount).toBe(amount);
+      expect(result.currency).toBe(currency);
+    });
+
     it('extracts amount and expense type from receipt text', async () => {
       const text = 'Payment Receipt\nStore ABC\nItem 1  $10.00\nItem 2  $20.49\nTotal: $30.49';
       const result = await service.extractFromText(text);
