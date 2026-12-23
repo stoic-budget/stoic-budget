@@ -296,6 +296,10 @@ describe('parseBankSms', () => {
       [`${PERSON} сізге 5 000 ₸ аударды`, 'credit'],
       [`Сізге ${PERSON} 5000.00 KZT аударды`, 'credit'],
       [`Сатып алу 5 000 ₸ ${SHOP} қайтарылды`, 'credit'],
+      // A cashback line beside a purchase says nothing of the purchase; money paid to the reader is in.
+      [`Сатып алу. 5 000 ₸ ${SHOP}. Шотқа кэшбэк 50 ₸ түсті`, 'debit'],
+      ['Сізге 5 000 ₸ жалақы төленді', 'credit'],
+      ['Коммуналдық қызмет 5 000 ₸ төленді', 'debit'],
     ])('reads which way money went from a Kazakh-language SMS: %s (#1674)', (text, direction) => {
       expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction });
     });
