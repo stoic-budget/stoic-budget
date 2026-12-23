@@ -170,16 +170,20 @@ describe('Transactions overview (e2e)', () => {
     }
   });
 
-  it('counts the rows of the twelve months to the period end', async () => {
+  it('counts the rows of the months up to this one, the same list whichever month is open', async () => {
     const res = await as(owner, request(server()).get(october)).expect(200);
-    expect(res.body.months).toHaveLength(12);
-    expect(res.body.months[0]).toEqual({ month: '2026-10', count: 5 });
-    expect(res.body.months[1]).toEqual({ month: '2026-09', count: 1 });
+    const count = (month: string) =>
+      res.body.months.find((row: { month: string }) => row.month === month)?.count;
+    expect(res.body.months[0].month).toBe(new Date().toISOString().slice(0, 7));
+    expect(count('2026-10')).toBe(5);
+    expect(count('2026-09')).toBe(1);
+    const all = await as(owner, request(server()).get('/transactions/overview')).expect(200);
+    expect(all.body.months.slice(0, 12)).toEqual(res.body.months.slice(0, 12));
   });
 
   it("shows another workspace's rows to nobody", async () => {
     const res = await as(other, request(server()).get(october)).expect(200);
-    expect(res.body.months[0]).toEqual({ month: '2026-10', count: 1 });
+    expect(res.body.months).toContainEqual({ month: '2026-10', count: 1 });
     expect(byName(res.body.destinations)).toEqual({ [merchant]: 777 });
   });
 
