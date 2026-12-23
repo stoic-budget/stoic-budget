@@ -38,6 +38,7 @@ import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interf
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
 import { resolvePayeeId } from '../payees/payee-resolution';
+import { readableReceiptFind, readableReceiptWhere } from '../statements/document-visibility';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { TransactionAttachmentsService } from '../transactions/services/transaction-attachments.service';
 import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
@@ -185,22 +186,16 @@ export class ReceiptsService {
     return result;
   }
 
-  async findAll(workspaceId: string, query: ReceiptsQuery) {
+  async findAll(workspaceId: string, query: ReceiptsQuery, viewerMemberId: string | null) {
     const { page, limit, skip } = normalizePagination(query);
-    const where: Record<string, unknown> = { workspaceId };
-
-    if (query.source) {
-      where.source = query.source;
-    }
-    if (query.status) {
-      where.status = query.status;
-    }
-    if (query.statementId) {
-      where.statementId = query.statementId;
-    }
-
     const [data, total] = await this.receiptRepository.findAndCount({
-      where,
+      where: {
+        workspaceId,
+        id: await readableReceiptWhere(this.receiptRepository, workspaceId, viewerMemberId),
+        ...(query.source && { source: query.source }),
+        ...(query.status && { status: query.status }),
+        ...(query.statementId && { statementId: query.statementId }),
+      } as Record<string, unknown>,
       order: { receivedAt: 'DESC' },
       skip,
       take: limit,
@@ -212,8 +207,11 @@ export class ReceiptsService {
   async findOne(
     id: string,
     workspaceId: string,
+    viewerMemberId: string | null,
   ): Promise<(ReceiptWithCategory & { transactionSplit: boolean }) | null> {
-    const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
+    const receipt = await this.receiptRepository.findOne({
+      where: await readableReceiptFind(this.receiptRepository, workspaceId, viewerMemberId, id),
+    });
     if (!receipt) {
       return null;
     }

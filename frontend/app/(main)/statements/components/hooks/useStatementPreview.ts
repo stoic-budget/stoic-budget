@@ -19,6 +19,8 @@ export interface PreviewParams {
   source: PreviewSource;
   allowAttachFile?: boolean;
   teach?: boolean;
+  /** The file is not this viewer's to open: there is nothing to show. */
+  withheld?: boolean;
 }
 
 export interface UseStatementPreviewResult {
@@ -40,6 +42,7 @@ export interface PreviewableStatement {
   id: string;
   source?: string;
   fileName: string;
+  fileAvailable?: boolean;
   parsingDetails?: StatementParsingDetails | null;
 }
 
@@ -54,6 +57,7 @@ export function previewOf(statement: PreviewableStatement, mode?: 'teach'): Prev
       fileName: statement.fileName || 'receipt.pdf',
       source: 'receipt',
       allowAttachFile: false,
+      withheld: statement.fileAvailable === false,
     };
   }
   const isManual = statement.fileName.toLowerCase().startsWith('manual-expense-');
@@ -64,6 +68,7 @@ export function previewOf(statement: PreviewableStatement, mode?: 'teach'): Prev
     source: 'statement',
     allowAttachFile: isManual && attachCount === 0,
     teach: mode === 'teach',
+    withheld: statement.fileAvailable === false,
   };
 }
 
@@ -71,6 +76,9 @@ export function useStatementPreview(): UseStatementPreviewResult {
   const [preview, setPreview] = useState<StatementPreviewState>(INITIAL_STATE);
 
   const openPreview = (params: PreviewParams) => {
+    if (params.withheld) {
+      return;
+    }
     setPreview({
       isOpen: true,
       fileId: params.fileId,
