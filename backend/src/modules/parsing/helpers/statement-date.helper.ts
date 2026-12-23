@@ -65,6 +65,13 @@ function valid(parts: DateParts): DateParts | null {
   return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? parts : null;
 }
 
+/**
+ * Spanish in full: "5 de mayo de 2026", "1 de enero del 2026", "5 de mayo". The month in full, and
+ * "de" before the year too, so a street such as "Av. 16 de Septiembre 2010" stays an address.
+ */
+const SPANISH_LONG_DATE =
+  /^(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+del?\s+((?:19|20)\d{2}))?$/;
+
 const YEAR_FIRST = /^((?:19|20)\d{2})([/.])(\d{1,2})\2(\d{1,2})$/;
 
 /** Parses text that is exactly one date, or returns null. */
@@ -93,11 +100,12 @@ export function parseDateParts(text: string, order: NumericDateOrder): DateParts
     return valid({ day, month, year: fullYear(numeric[3]) });
   }
 
-  const dayFirst = value.match(
-    // "18 May 23." closes with a full stop on some statements; "12th Apr" writes the day's ordinal,
-    // German "3. März 2026" a full stop after the day, Spanish "5 de mayo de 2026" a "de".
-    /^(\d{1,2})(?:er|st|nd|rd|th|\.)?[\s-]*(?:de\s+)?([a-z]+)\.?,?(?:[\s-]*(?:de\s+)?((?:19|20)\d{2}|\d{2}))?\.?$/,
-  );
+  const dayFirst =
+    value.match(
+      // "18 May 23." closes with a full stop on some statements; "12th Apr" writes the day's ordinal,
+      // German "3. März 2026" a full stop after the day.
+      /^(\d{1,2})(?:er|st|nd|rd|th|\.)?[\s-]*([a-z]+)\.?,?(?:[\s-]*((?:19|20)\d{2}|\d{2}))?\.?$/,
+    ) ?? value.match(SPANISH_LONG_DATE);
   if (dayFirst) {
     const month = monthFromName(dayFirst[2]);
     return month ? valid({ day: Number(dayFirst[1]), month, year: fullYear(dayFirst[3]) }) : null;
@@ -174,8 +182,10 @@ const FULL_DATE_PATTERNS = [
   /\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b/g,
   // Spaced, as Czech statements print it: "20. 06. 2023".
   /\b\d{1,2}\. \d{1,2}\. \d{4}\b/g,
-  // "1er mai 2026", "1. März 2026", "1 de mayo de 2026".
-  /\b\d{1,2}(?:er|st|nd|rd|th|\.)?[\s-]+(?:de\s+)?[a-z]+\.?[\s-]+(?:de\s+)?\d{4}\b/g,
+  // "1er mai 2026", "1. März 2026", "1.März 2026".
+  /\b\d{1,2}(?:\.\s*|(?:er|st|nd|rd|th)?[\s-]+)[a-z]+\.?[\s-]+\d{4}\b/g,
+  // "1 de mayo de 2026", "1 de enero del 2026": "de" before the month and before the year.
+  /\b\d{1,2}\s+de\s+[a-z]+\s+del?\s+\d{4}\b/g,
   /\b[a-z]+\.?\s+\d{1,2}(?:,?\s+|,)\d{4}\b/g,
   // "JUL 31/24": the month, the day and a two-digit year.
   /\b[a-z]{3}\.?\s+\d{1,2}\/\d{2}\b/g,

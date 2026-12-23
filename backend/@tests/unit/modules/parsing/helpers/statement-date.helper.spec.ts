@@ -28,6 +28,7 @@ describe('statement-date.helper', () => {
     ['3. Mai', 'dmy', { day: 3, month: 5, year: undefined }],
     ['5 de mayo de 2026', 'dmy', { day: 5, month: 5, year: 2026 }],
     ['5 de mayo', 'dmy', { day: 5, month: 5, year: undefined }],
+    ['1 de enero del 2026', 'dmy', { day: 1, month: 1, year: 2026 }],
     ['Sep 3, 2025', 'dmy', { day: 3, month: 9, year: 2025 }],
     ['September 7,2017', 'dmy', { day: 7, month: 9, year: 2017 }],
     ['14 dic', 'dmy', { day: 14, month: 12, year: undefined }],
@@ -36,7 +37,20 @@ describe('statement-date.helper', () => {
     expect(parseDateParts(text, order)).toEqual(expected);
   });
 
-  it.each(['8373579', '13/13', '1 Sep Faster', 'Paynow', '38.2gal', '1.450,77', 'Jun 18 4239'])(
+  it.each([
+    '8373579',
+    '13/13',
+    '1 Sep Faster',
+    'Paynow',
+    '38.2gal',
+    '1.450,77',
+    'Jun 18 4239',
+    '16 de Septiembre 2010',
+    '5 de mar',
+    '5 de mei',
+    'Nr. 5 de 2026',
+    '3. Rate 2026',
+  ])(
     'does not read %s as a date',
     text => {
       expect(parseDateParts(text, 'dmy')).toBeNull();
@@ -46,6 +60,9 @@ describe('statement-date.helper', () => {
   it.each([
     ['Kontoauszug vom 1. März 2026 bis 31. März 2026', ['2026-03-01', '2026-03-31']],
     ['Extracto del 1 de mayo de 2026 al 31 de mayo de 2026', ['2026-05-01', '2026-05-31']],
+    ['Extracto del 1 de enero del 2026 al 31 de enero del 2026', ['2026-01-01', '2026-01-31']],
+    ['Kontoauszug 1.März 2026 bis 31.März 2026', ['2026-03-01', '2026-03-31']],
+    ['ACME AV 16 DE SEPTIEMBRE 2010 CDMX', []],
   ])('finds the German and Spanish full dates in %s', (text, days) => {
     expect(findFullDates(text, 'dmy').map(found => iso(found.date))).toEqual(days);
   });
