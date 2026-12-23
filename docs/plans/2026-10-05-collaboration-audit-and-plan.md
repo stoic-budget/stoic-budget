@@ -1,4 +1,4 @@
-# Teamwork in Lumio: what we have, what competitors have, what people say
+# Teamwork in Stoic Budget: what we have, what competitors have, what people say
 
 > User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
@@ -86,7 +86,7 @@ summary across several workspaces.
 
 ## 3. What competitors have
 
-| | Monarch | YNAB | Copilot | Actual Budget | Firefly III | **Lumio** |
+| | Monarch | YNAB | Copilot | Actual Budget | Firefly III | **Stoic Budget** |
 |---|---|---|---|---|---|---|
 | Several people on the same data | yes, unlimited, included in $99,99/year | YNAB Together, up to 6 people | **no** (two people = 2×$95/year) | yes, but via an OpenID server | **no**: an administration is tied to one user | yes, unlimited |
 | Roles / permissions | roles exist, but everyone sees the data | you can choose which budgets to share | — | no permissions on parts of a budget | — (planned) | 4 roles + 5 fine-grained permissions |

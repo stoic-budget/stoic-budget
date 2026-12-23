@@ -2485,7 +2485,7 @@ git commit -m "feat(frontend): show import status and conflict resolution link
 
 ## Summary
 
-This implementation plan provides a complete, test-driven approach to integrating the idempotent import flow into the Lumio application. Key achievements:
+This implementation plan provides a complete, test-driven approach to integrating the idempotent import flow into the Stoic Budget application. Key achievements:
 
 1. **Fuzzy Conflict Detection** - Loads candidate transactions by date/amount window for tolerant matching
 2. **Import Session Integration** - Statement processing uses preview/commit workflow instead of direct saves

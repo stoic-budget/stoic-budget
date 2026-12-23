@@ -1,4 +1,4 @@
-# Crypto in Lumio: what users complain about, what we have, what to do
+# Crypto in Stoic Budget: what users complain about, what we have, what to do
 
 Date: 2026-10-04. Author: a Claude session commissioned by Symon.
 The short conclusion: **“everything is fine” — it is not.** The storefront (holdings, wallets, price) is
@@ -204,7 +204,7 @@ wrong.
 
 ## 6. Implementation progress (2026-10-04)
 
-Symon's decisions: Lumio is **also a portfolio tracker**; auto-confirmation of on-chain rows
+Symon's decisions: Stoic Budget is **also a portfolio tracker**; auto-confirmation of on-chain rows
 is acceptable; the crypto class moves **entirely** to the wallet side.
 
 **P0 — done.** A swap inside one txHash is detected and linked as a pair
@@ -254,7 +254,7 @@ Not checked live in the logged-in UI: the browser extension was not connected.
 
 ## 7. Questions for Symon
 
-- Positioning: is Lumio “finance with crypto on the side” or “also a portfolio tracker”?
+- Positioning: is Stoic Budget “finance with crypto on the side” or “also a portfolio tracker”?
   The answer determines whether to do P1.8 (cost basis) at all.
 - Auto-confirming on-chain rows in Review — is it acceptable, or does it break the rule “a sync
   always waits for confirmation”?

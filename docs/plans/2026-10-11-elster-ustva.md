@@ -62,7 +62,7 @@ This goes into the yearly re-check (item 4 of the reference data plan).
 
 ## Decisions for Symon
 
-1. **Whose Hersteller-ID.** The ID is tied to the product, so it makes sense for Lumio to get one ID in Symon's name. Risks:
+1. **Whose Hersteller-ID.** The ID is tied to the product, so it makes sense for Stoic Budget to get one ID in Symon's name. Risks:
    - the tax authority blocks an ID for violations, and one bad-faith self-hoster could block submission for everyone;
    - a fork is a different product.
 

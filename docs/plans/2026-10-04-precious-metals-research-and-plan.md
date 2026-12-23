@@ -1,4 +1,4 @@
-# Precious metals in Lumio: demand research and implementation plan
+# Precious metals in Stoic Budget: demand research and implementation plan
 
 > User quotes here were translated back from Russian notes, so they are not the authors' exact words.
 
@@ -15,7 +15,7 @@ because the verdict depends on the reading:
 2. **Rare earth metals (rare earths)** — neodymium, dysprosium and the like. There is no retail
    spot market: "there is no retail spot market where you can buy neodymium oxide
    the way you buy ounces of gold", and all retail exposure goes through mining
-   company shares and funds such as REMX. So **for Lumio this is not a separate feature**:
+   company shares and funds such as REMX. So **for Stoic Budget this is not a separate feature**:
    REMX and MP Materials are already covered by the existing `stock` / `etf` classes
    in `investment_holdings`. No separate tracking is required — **verdict: no**.
 
@@ -32,7 +32,7 @@ Briefly, why:
   threads** with literally the same request: "let me enter the weight in ounces and value it
   at spot within investments and net worth". In r/ynab (envelope budgeting)
   the same query gives **zero**: all matches are about the Robinhood Gold credit card.
-  That is exactly the boundary: Lumio has net worth, investments and asset allocation, so
+  That is exactly the boundary: Stoic Budget has net worth, investments and asset allocation, so
   the request lands on us.
 - Competitors have **not solved** it. In Monarch users still get by in
   three ways: recording metal as an ETF equivalent (SIVR/GLD), keeping the inventory in a
@@ -84,7 +84,7 @@ Separate threads with the same request (id → gist):
 | `1p6ktj0` | 1 | "is there automatic tracking of gold and silver? ETFs do not get picked up" |
 | `1flohce` | 3 | **"tracking metals not in USD; APMEX only does USD, found nothing else"** |
 
-The last item is a direct hit on our strength: Lumio is multi-currency
+The last item is a direct hit on our strength: Stoic Budget is multi-currency
 by design, we have 35 locales and day-by-day conversion.
 
 For contrast: `r/ynab` + "precious metals" → 2 posts, neither about metals;
@@ -112,7 +112,7 @@ Dedicated apps cannot give this in principle: they do not have the rest of the w
 The second takeaway from the same community is **privacy**: a thread polling "how do you
 track your net worth" (`1tsuz4s`) ended with the author being downvoted and
 reported, and the top comments: "in an age of leaks these apps only do harm",
-"Excel and a notebook are the way", "if the product is free, you are the product". For Lumio this
+"Excel and a notebook are the way", "if the product is free, you are the product". For Stoic Budget this
 is not a problem but an argument: we are self-hosted, the data stays with the user.
 
 ### 2.3 State of the competitors
@@ -137,7 +137,7 @@ total wealth + multi-currency + self-hosting + the German tax holding period.**
   selling physical gold and silver is **completely tax-free after one year of holding**
   (§ 23 Abs. 1 Nr. 2 EStG), when selling earlier — the personal rate with a limit of 1 000 €
   (§ 23 Abs. 3 S. 5 EStG). Silver on purchase carries 19% VAT.
-- Practical conclusion: the lot's purchase date in Lumio gives what no
+- Practical conclusion: the lot's purchase date in Stoic Budget gives what no
   metals tracker gives: a "tax-free from 14.03.2027" badge and a line in the draft tax return.
 
 ## 3. Technical reconnaissance (what turned up in the code and at the providers)
