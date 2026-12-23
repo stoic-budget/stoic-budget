@@ -117,3 +117,23 @@ export const CryptoGainsQuery = Schema.Struct({
   ),
 });
 export type CryptoGainsQuery = Wire<typeof CryptoGainsQuery>;
+
+/** `GET /crypto/coins/search?ticker=`. */
+export const CryptoCoinSearchQuery = Schema.Struct({ ticker: Ticker });
+export type CryptoCoinSearchQuery = Wire<typeof CryptoCoinSearchQuery>;
+
+/** `PUT /crypto/coins/:ticker`: a ticker outside the built-in list. */
+export const CryptoCoinParams = Schema.Struct({ ticker: Ticker });
+export type CryptoCoinParams = Wire<typeof CryptoCoinParams>;
+
+/**
+ * `PUT /crypto/coins/:ticker`. The coin must carry the ticker (400
+ * CRYPTO_COIN_TICKER_MISMATCH). A built-in ticker is refused (409 CRYPTO_COIN_BUILT_IN),
+ * and so is a new coin for a ticker something is already booked at (409 CRYPTO_COIN_IN_USE).
+ */
+export const CryptoCoinChoiceBody = Schema.Struct({
+  coingeckoId: Schema.String.check(
+    Schema.isPattern(/^[a-z0-9-]{1,100}$/, { message: 'A CoinGecko id is lower-case letters, digits and dashes' }),
+  ),
+});
+export type CryptoCoinChoiceBody = Wire<typeof CryptoCoinChoiceBody>;
