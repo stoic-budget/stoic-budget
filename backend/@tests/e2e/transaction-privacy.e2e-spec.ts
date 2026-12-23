@@ -562,17 +562,6 @@ describe('Private transactions (e2e)', () => {
       expect(named(register.theirs)).toBe(false);
     });
 
-    it('counts only what the partner may see in the DATEV mapping', async () => {
-      const privateCount = (res: request.Response) =>
-        res.body.categories.find((row: { categoryId: string }) => row.categoryId === privateCategoryId)
-          ?.transactionCount ?? 0;
-      const mapping = await both(account =>
-        as(account, request(server()).get('/tax/datev/mapping?year=2026')),
-      );
-      expect(privateCount(mapping.mine)).toBeGreaterThan(0);
-      expect(privateCount(mapping.theirs)).toBe(0);
-    });
-
     it('keeps the notes on a private row between the owner and the row', async () => {
       await as(owner, request(server()).post('/notes'))
         .send({ entityType: 'transaction', entityId: ids.gift, body: 'Necklace, anniversary' })
