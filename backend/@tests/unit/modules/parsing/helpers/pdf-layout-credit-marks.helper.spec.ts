@@ -48,6 +48,19 @@ describe('withCreditMarks', () => {
     ]);
   });
 
+  it('does not take a column printed after the balance for it', () => {
+    // FNB prints the accrued bank charges after the balance; here they equal it.
+    const rows = [
+      line(10, '04 Jul ACME Store 254.46 4.40Cr 4.40'),
+      line(20, '05 Jul ACME Pay 50.00 Cr 54.40Cr'),
+    ];
+    const marked = withCreditMarks(rows, [read(10, 254.46, 4.4), read(20, 50, 54.4)]);
+    expect(marked.map(row => [row.amount, row.balance])).toEqual([
+      [-254.46, 4.4],
+      [50, 54.4],
+    ]);
+  });
+
   it('leaves a statement that marks both sides, or neither, as read', () => {
     const both = [line(10, 'ACME 10.00 Dr 90.00 Cr'), line(20, 'ACME 5.00 Cr 95.00 Cr')];
     const rows = [read(10, -10, 90), read(20, 5, 95)];
