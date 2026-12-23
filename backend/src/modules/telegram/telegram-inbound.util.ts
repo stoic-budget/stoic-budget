@@ -21,9 +21,10 @@ export interface ParsedExpenseText {
 /** A refusal names the bot reply to send; null is "no amount found". */
 export type ParsedExpenseLine = ParsedExpenseText | 'expense_text_ambiguous' | null;
 
-// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP.
+// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP. A comma or dot
+// groups only where no other reading is left: "1,200.50", "1.234,56", "12,345,678".
 const AMOUNT_PATTERN =
-  /(?<![\d.,])((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
+  /(?<![\d.,])(\d{1,3}(?:,\d{3})+\.\d{1,2}|\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:([.,])\d{3})(?:\2\d{3})+|(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
 const GROUP_SPACE_PATTERN = /[ \u00a0\u202f]/gu;
 // Digits that are never a price: 18:30, 24/7, 50 %, +7 701 123 45 67.
 // A +phone holds at most 15 digits (E.164) and ends on a whole digit run.
@@ -81,12 +82,22 @@ const takeCurrency = (token: string | undefined): string | null => {
  */
 const ROUBLE_LETTER = /^р\.?$/iu;
 
+/** The figure as `Number` reads it: a mark that repeats or comes first groups, the last one before cents is decimal. */
+function plainFigure(figure: string): string {
+  const marks = figure.match(/[.,]/g) ?? [];
+  if (marks.length < 2) {
+    return figure.replace(',', '.');
+  }
+  const ungrouped = figure.split(marks[0]).join('');
+  return marks[marks.length - 1] === marks[0] ? ungrouped : ungrouped.replace(',', '.');
+}
+
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
   const end = start + match[0].length;
-  const digits = match[1].replace(GROUP_SPACE_PATTERN, '');
-  const amount = Number(digits.replace(',', '.'));
-  const integerDigits = digits.split(/[.,]/)[0].length;
+  const digits = plainFigure(match[1].replace(GROUP_SPACE_PATTERN, ''));
+  const amount = Number(digits);
+  const integerDigits = digits.split('.')[0].length;
   const before = text.slice(0, start).trim();
   const after = text.slice(end).trim();
   const base = { amount, integerDigits, weak: false };

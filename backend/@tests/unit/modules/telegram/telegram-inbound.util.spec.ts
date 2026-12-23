@@ -117,6 +117,20 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText(text)).toEqual({ amount, currency, merchant });
   });
 
+  it.each([
+    ['rent 1,200.50', 1200.5, null, 'rent'],
+    ['аренда 1.234,56', 1234.56, null, 'аренда'],
+    ['laptop 1,299.99 EUR', 1299.99, 'EUR', 'laptop'],
+    ['car 12,345,678', 12345678, null, 'car'],
+    ['car 12.345.678', 12345678, null, 'car'],
+  ])('reads %j, grouped by a mark that only one reading allows', (text, amount, currency, merchant) => {
+    expect(parseExpenseText(text)).toEqual({ amount, currency, merchant });
+  });
+
+  it.each(['rent 1,2,3', 'rent 1,200,50', 'rent 1.200.5'])('refuses a figure no grouping reads: %j', (text) => {
+    expect(parseExpenseText(text)).toBeNull();
+  });
+
   it.each(['rent 1,500', 'rent 1.500'])('still refuses the ambiguous thousand %j', (text) => {
     expect(parseExpenseText(text)).toBeNull();
   });
