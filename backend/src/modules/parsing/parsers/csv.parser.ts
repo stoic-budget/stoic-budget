@@ -6,6 +6,7 @@ import { type BankName, FileType } from '../../../entities/statement.entity';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
+import { sideFigure } from '../helpers/tabular-amount.helper';
 import {
   amountSidesCheck,
   descriptionAsPayee,
@@ -79,7 +80,10 @@ export class CsvParser extends BaseTabularParser {
         reading,
       );
       if (transaction) {
-        transactions.push(transaction);
+        transactions.push(
+          transaction,
+          ...this.feeRow(transaction, row, columnMapping, reading, preset?.name),
+        );
       }
     }
 
@@ -129,6 +133,38 @@ export class CsvParser extends BaseTabularParser {
         .length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
+  }
+
+  /**
+   * The fee a preset's Fee column prints beside a row (Revolut: "Amount -100.00,
+   * Fee 2.00"), as money out of its own on the row's day, paid to the bank whose
+   * export it is, as the PDF reader books it (#1831). None when the file has no
+   * such column or the fee is nothing.
+   */
+  private feeRow(
+    transaction: ParsedTransaction,
+    row: string[],
+    columnMapping: Record<string, number>,
+    reading: { decimalMark?: DecimalMark },
+    bank?: string,
+  ): ParsedTransaction[] {
+    const feeIndex = columnMapping.fee;
+    const fee =
+      feeIndex === undefined
+        ? undefined
+        : sideFigure(row[feeIndex], transaction.currency, reading.decimalMark);
+    if (!fee) {
+      return [];
+    }
+    return [
+      {
+        transactionDate: transaction.transactionDate,
+        counterpartyName: bank || transaction.counterpartyName,
+        paymentPurpose: `Fee: ${transaction.counterpartyName}`,
+        debit: fee,
+        currency: transaction.currency,
+      },
+    ];
   }
 
   private readRows(text: string): Promise<string[][]> {

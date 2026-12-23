@@ -399,7 +399,7 @@ describe('CSV presets', () => {
     const headers = ['Type', 'Product', 'Started Date', 'Completed Date', 'Description', 'Amount', 'Fee', 'Currency', 'State', 'Balance'];
     const preset = findCsvPreset(headers);
     expect(preset?.name).toBe('Revolut');
-    expect(presetColumnMapping(preset!, headers)).toEqual({ purpose: 0, date: 3, counterparty: 4, amount: 5, currency: 7 });
+    expect(presetColumnMapping(preset!, headers)).toEqual({ purpose: 0, date: 3, counterparty: 4, amount: 5, fee: 6, currency: 7 });
   });
 
   it('leaves unknown layouts to the header guesser', () => {
