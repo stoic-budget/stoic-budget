@@ -31,6 +31,7 @@ describe('UniversalExtractorService', () => {
       ['ACME Shop\nTotal 1,234,567 VND', 1234567, 'VND'],
       ['ACME Konbini\nTOTAL ¥1.200', 1200, 'JPY'],
       ['ACME Store\nTotal $1,234,567.00', 1234567, 'USD'],
+      ['ACME Store\nTotal: 12,345,678 IDR', 12345678, 'IDR'],
     ])('reads thousands in a currency without decimals, and two commas as thousands: %s', async (text, amount, currency) => {
       const result = await service.extractFromText(text);
       expect(result.totalAmount).toBe(amount);

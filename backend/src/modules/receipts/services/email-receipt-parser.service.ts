@@ -124,6 +124,7 @@ export class EmailReceiptParserService {
     // when the amount scan above found none).
     let lineItems: NonNullable<Receipt['parsedData']>['lineItems'] = [];
     let fallbackAmount: number | undefined;
+    let fallbackCurrency: string | undefined;
     if (bodyText && this.universalExtractor) {
       try {
         const document = await this.universalExtractor.extractFromText(bodyText);
@@ -131,6 +132,7 @@ export class EmailReceiptParserService {
           .filter(item => item.description && Number.isFinite(item.amount) && item.amount > 0)
           .map(item => ({ description: item.description, amount: item.amount }));
         fallbackAmount = document.totalAmount;
+        fallbackCurrency = document.currency;
       } catch (error) {
         this.logger.warn('Line-item extraction from email body failed', error);
       }
@@ -139,8 +141,9 @@ export class EmailReceiptParserService {
     const amount = amountWithCurrency?.amount ?? fallbackAmount;
     return {
       amount,
-      // Only a stated currency; a stored receipt without one takes its workspace's (#685).
-      currency: amountWithCurrency?.currency,
+      // Only a stated currency, the one stated by the total that was taken; a stored receipt
+      // without one takes its workspace's (#685).
+      currency: amountWithCurrency ? amountWithCurrency.currency : fallbackCurrency,
       date: normalizeDateHeader(context.dateHeader),
       vendor,
       confidence: vendor ? 0.6 : 0.3,

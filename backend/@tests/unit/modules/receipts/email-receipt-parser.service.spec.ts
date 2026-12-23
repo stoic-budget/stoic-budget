@@ -2,7 +2,11 @@ import type { MockedFunction } from 'vitest';
 vi.mock('../../../../src/common/utils/pdf-text.util', () => ({ parsePdf: vi.fn() }));
 
 import { parsePdf } from '../../../../src/common/utils/pdf-text.util';
+import { DocumentClassifierService } from '../../../../src/modules/parsing/services/document-classifier.service';
+import { OcrService } from '../../../../src/modules/parsing/services/ocr.service';
+import { TransactionTypeDetectorService } from '../../../../src/modules/parsing/services/transaction-type-detector.service';
 import { UniversalAmountParser } from '../../../../src/modules/parsing/services/universal-amount-parser.service';
+import { UniversalExtractorService } from '../../../../src/modules/parsing/services/universal-extractor.service';
 import {
   EmailReceiptParserService,
   normalizeDateHeader,
@@ -145,6 +149,26 @@ describe('EmailReceiptParserService', () => {
       amount,
       currency,
     });
+  });
+
+  it('keeps the currency of the total the body extractor read when the amount scan read none', async () => {
+    const bodyService = new EmailReceiptParserService(
+      new UniversalAmountParser(),
+      new UniversalExtractorService(
+        new UniversalAmountParser(),
+        new TransactionTypeDetectorService(),
+        new DocumentClassifierService(),
+        new OcrService(),
+      ),
+    );
+    const parsed = await bodyService.parseFromEmailOnly({
+      sender: 'ACME Shop <billing@example.com>',
+      subject: 'Your receipt',
+      dateHeader: '2026-02-16',
+      emailBody: '<p>ACME Shop</p><p>Total 1,234,567 VND</p>',
+    });
+
+    expect(parsed).toMatchObject({ amount: 1234567, currency: 'VND' });
   });
 
   it('extracts KZT amount from a total line with KZT suffix', async () => {
