@@ -40,6 +40,7 @@ export async function restoreDeletedTransaction(
   before: Record<string, unknown>,
   links: DeletedRowLinks,
   audit?: AuditWriter,
+  actorId: string | null = null,
 ): Promise<void> {
   await manager.transaction(async tx => {
     const repo = tx.getRepository(Transaction);
@@ -104,7 +105,7 @@ export async function restoreDeletedTransaction(
     await restoreLinks(tx, workspaceId, saved, links);
     // The delete put its repayments back under their own category; linked again, they follow it.
     if (audit && links.reimbursements.length > 0) {
-      await refileRepaymentsOf(tx, audit, saved, null);
+      await refileRepaymentsOf(tx, audit, saved, actorId);
     }
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.
