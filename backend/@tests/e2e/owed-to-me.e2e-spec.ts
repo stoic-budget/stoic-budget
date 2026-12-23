@@ -172,6 +172,23 @@ describe('Owed to me (e2e)', () => {
     expect(await owedOn(bakery)).toBeNull();
   });
 
+  it('holds the debt to the whole expense after a split, whatever the order of its parts', async () => {
+    for (const parts of [
+      [10, 50],
+      [50, 10],
+    ]) {
+      const dinner = await bookExpense('60', 'Example Grill', daysAgo(7));
+      await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+        .send({ person: 'Member Three', amount: 30 })
+        .expect(200);
+      await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+        .send({ parts: parts.map(amount => ({ amount, categoryId })) })
+        .expect(200);
+      expect(await owedOn(dinner)).toMatchObject({ amount: 30, open: 30 });
+      await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    }
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))

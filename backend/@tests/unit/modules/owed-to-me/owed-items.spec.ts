@@ -44,5 +44,7 @@ describe('owed items held to what the expense costs now (#1810)', () => {
     expect(heldAmount({ ...owedOnDinner, debit: '0' })).toBe(0);
     expect(heldAmount({ ...owedOnDinner, debit: null })).toBe(0);
     expect(heldAmount({ ...owedOnDinner, transaction_type: 'income', debit: null })).toBe(0);
+    // A row turned into income keeps its old debit: still nothing is owed on it.
+    expect(heldAmount({ ...owedOnDinner, transaction_type: 'income', debit: '60.00' })).toBe(0);
   });
 });

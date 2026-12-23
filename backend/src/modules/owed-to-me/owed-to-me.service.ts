@@ -12,7 +12,11 @@ import { repaidByExpense } from './repaid';
 
 const OWED_SQL = `
   SELECT o.transaction_id, o.person_name, o.amount, o.written_off_at,
-         t.transaction_date, t.counterparty_name, t.currency, t.debit, t.transaction_type
+         t.transaction_date, t.counterparty_name, t.currency, t.transaction_type,
+         -- A split keeps the debt on its first part: the expense costs all its parts.
+         COALESCE((SELECT SUM(part.debit) FROM transactions part
+                    WHERE part.workspace_id = t.workspace_id
+                      AND part.split_group_id = t.split_group_id), t.debit) AS debit
     FROM owed_amounts o
     JOIN transactions t ON t.id = o.transaction_id AND t.workspace_id = o.workspace_id
    WHERE o.workspace_id = $1
