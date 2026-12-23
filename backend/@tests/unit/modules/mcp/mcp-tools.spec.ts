@@ -280,6 +280,17 @@ describe('planning and money tools', () => {
   });
 });
 
+describe('list_statements', () => {
+  it('asks for the documents as the member who is calling', async () => {
+    const statements = { findAll: vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, limit: 20 }) };
+    const tools = statementTools(statements as never, {} as never);
+
+    await tool(tools, 'list_statements').run(ctx, {});
+
+    expect(statements.findAll).toHaveBeenCalledWith('ws-1', expect.objectContaining({ page: 1 }), ctx.memberId);
+  });
+});
+
 describe('get_statement', () => {
   it('answers a row with no currency in the workspace currency', async () => {
     const answered = { id: 's1', transactions: [{ currency: 'GBP' }] };
@@ -289,7 +300,7 @@ describe('get_statement', () => {
 
     const result = (await tool(tools, 'get_statement').run(ctx, { id: 's1' })) as typeof answered;
 
-    expect(statements.findOneForAnswer).toHaveBeenCalledWith('s1', 'ws-1');
+    expect(statements.findOneForAnswer).toHaveBeenCalledWith('s1', 'ws-1', ctx.memberId);
     expect(result.transactions[0].currency).toBe('GBP');
   });
 });

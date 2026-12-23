@@ -351,8 +351,8 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       expect(ids).toContain(live);
       expect(ids).not.toContain(gone);
       expect(listed.total).toBe(listed.data.length);
-      expect(await receipts.findOne(gone, workspaceId)).toBeNull();
-      expect(await receipts.findOne(live, workspaceId)).not.toBeNull();
+      expect(await receipts.findOne(gone, workspaceId, null)).toBeNull();
+      expect(await receipts.findOne(live, workspaceId, null)).not.toBeNull();
       expect(await receipts.getFilePayload(gone, workspaceId)).toBeNull();
     });
 

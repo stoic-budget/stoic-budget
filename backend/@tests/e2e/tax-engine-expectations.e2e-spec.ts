@@ -112,7 +112,7 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
       [workspaceId],
     );
     const paid = await auth(api().put(`/payables/${bill.body.id}/mark-paid`))
-      // Last year: the reserve and threshold below measure this one.
+      // Last year: the reserve below measures this one.
       .send({ inHand: true, paidOn: '2025-03-12', categoryId: sales.id })
       .expect(200);
 
@@ -156,12 +156,14 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
       expect(res.status).toBeLessThan(300);
     });
 
-    // The tax stays on the row with no rate: the VAT return counts it, so does UStVA.
-    const ustva = await auth(api().get(`/tax/returns/ustva?${period}`)).expect(200);
-    expect(ustva.body.form.fields).toContainEqual(
-      expect.objectContaining({ kz: '66', amount: 19 }),
+    // The tax stays on the row with no rate: the VAT return still counts it.
+    const [kept] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
+      created.body.id,
+    ]);
+    const preview = await auth(api().get(`/tax/returns/preview?${period}`)).expect(200);
+    expect(preview.body.lines).toContainEqual(
+      expect.objectContaining({ transactionId: kept.id, direction: 'input', taxAmount: 19 }),
     );
-    expect(ustva.body.form.kz83).toBe(-19);
 
     await dataSource.query('DELETE FROM transactions WHERE statement_id = $1', [created.body.id]);
   });
@@ -263,14 +265,9 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     await vatStatus({ status: 'registered', effectiveFrom: '2026-03-01' });
     expect(Number((await row()).tax_amount)).toBe(7.79);
 
-    // Deregistered from July: the first quarter, registered then, still has a return.
+    // Deregistered from July, then registered for the whole past again, as the
+    // cases after this one expect: a status equal to the current one changes nothing.
     await vatStatus({ status: 'not_registered', effectiveFrom: '2026-07-01' });
-    const q1 = await auth(api().get('/tax/returns/ustva?periodStart=2026-01-01&periodEnd=2026-03-31')).expect(200);
-    expect(q1.body.unsupported).toBeNull();
-    const q3 = await auth(api().get('/tax/returns/ustva?periodStart=2026-07-01&periodEnd=2026-09-30')).expect(200);
-    expect(q3.body.unsupported).toBe('not_registered');
-
-    // Registered for the whole past again, as the cases after this one expect.
     await vatStatus({ status: 'registered' });
   });
 
@@ -302,33 +299,15 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     expect((await row()).tax_reverse_charge).toBe(false);
   });
 
-  it('knows when the next VAT returns are due, by the filing frequency chosen', async () => {
+  it('keeps the VAT filing frequency and extension chosen', async () => {
     const filing = await auth(api().get('/tax/settings/vat-filing')).expect(200);
-    expect(filing.body).toMatchObject({
-      frequency: 'quarterly',
-      isDefault: true,
-      extensionName: 'Dauerfristverlängerung',
-      deadlinesKnown: true,
-    });
+    expect(filing.body).toMatchObject({ frequency: 'quarterly', isDefault: true, extension: false });
 
     await auth(api().put('/tax/settings/vat-filing'))
       .send({ frequency: 'monthly', extension: true })
       .expect(200);
-    const deadlines = await auth(api().get('/tax/deadlines')).expect(200);
-    const vat = (deadlines.body as Array<{ kind: string; periodStart: string; periodEnd: string; dueDate: string }>)
-      .filter(item => item.kind === 'vat_return');
-    expect(vat.length).toBeGreaterThan(0);
-    for (const item of vat) {
-      // A month, due the 10th of the second month after it with the extension
-      // (later when that day falls on a weekend).
-      expect(item.periodStart.slice(8)).toBe('01');
-      const end = new Date(`${item.periodEnd}T00:00:00Z`);
-      const due = new Date(`${item.dueDate}T00:00:00Z`);
-      const months = (due.getUTCFullYear() - end.getUTCFullYear()) * 12 + due.getUTCMonth() - end.getUTCMonth();
-      expect(months).toBe(2);
-      expect(due.getUTCDate()).toBeGreaterThanOrEqual(10);
-      expect(due.getUTCDate()).toBeLessThanOrEqual(12);
-    }
+    const chosen = await auth(api().get('/tax/settings/vat-filing')).expect(200);
+    expect(chosen.body).toEqual({ frequency: 'monthly', isDefault: false, extension: true });
 
     await auth(api().put('/tax/settings/vat-filing'))
       .send({ frequency: null, extension: false })
@@ -491,37 +470,7 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     });
   });
 
-  it('watches the registration threshold only for a business below it', async () => {
-    // A sale, entered as an expense and turned into income like a refund would be.
-    const created = await auth(api().post('/statements/manual-expense'))
-      .field('amount', '20000')
-      .field('currency', 'EUR')
-      .field('merchant', 'Kunde AG')
-      .field('categoryId', groceries)
-      .field('date', '2026-05-05')
-      .expect(201);
-    const [sale] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
-      created.body.id,
-    ]);
-    const [incomeCategory] = await dataSource.query(
-      `SELECT id FROM categories WHERE workspace_id = $1 AND system_key = 'sales'`,
-      [workspaceId],
-    );
-    await auth(api().put(`/transactions/${sale.id}`))
-      .send({ debit: 0, credit: 20000, categoryId: incomeCategory?.id })
-      .expect(200);
-
-    // Registered: past the threshold, nothing to watch.
-    const registered = await auth(api().get('/tax/settings/threshold')).expect(200);
-    expect(registered.body === null || Object.keys(registered.body).length === 0).toBe(true);
-
-    // A Kleinunternehmer has no VAT assessed, and the sale still counts in full.
-    await auth(api().put('/tax/settings/vat-status')).send({ status: 'small_business' }).expect(200);
-    const watched = await auth(api().get('/tax/settings/threshold')).expect(200);
-    expect(watched.body).toMatchObject({ threshold: 25000, turnover: 20000, currency: 'EUR' });
-    expect(watched.body.percentUsed).toBe(80);
-
-    // Wages, and a loan left in Uncategorized, are no sales.
+  it('holds no tax back for wages or a loan left in Uncategorized', async () => {
     const [salary] = await dataSource.query(
       `SELECT id FROM categories WHERE workspace_id = $1 AND system_key = 'salary'`,
       [workspaceId],
@@ -558,9 +507,6 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
         [workspaceId, categoryId],
       );
     }
-    const still = await auth(api().get('/tax/settings/threshold')).expect(200);
-    expect(still.body).toMatchObject({ turnover: 20000 });
-    // Nor are they earnings the reserve holds tax back for.
     const reserveAfter = (await auth(api().get('/tax/settings/reserve/amount')).expect(200)).body;
     expect(reserveAfter.incomeTax).toEqual(reserveBefore.incomeTax);
   });

@@ -11,6 +11,14 @@ const appLocale = vi.hoisted(() => ({ current: 'en-US' }));
 vi.mock('@/app/lib/api', () => ({ default: api }));
 vi.mock('react-hot-toast', () => ({ default: toast }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+// The paid edition's parts of the page: here only what they are handed.
+const slots = vi.hoisted(() => ({ seen: new Map<string, Record<string, unknown>>() }));
+vi.mock('@/app/extensions/slots', () => ({
+  ExtensionSlot: (props: { name: string }) => {
+    slots.seen.set(props.name, props);
+    return null;
+  },
+}));
 vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: appLocale.current }),
   useIntlayer: () =>
@@ -105,6 +113,14 @@ describe('TaxYearView', () => {
     appLocale.current = 'en-US';
     vi.clearAllMocks();
     api.put.mockResolvedValue({ data: {} });
+  });
+
+  it('hands the picked year to the extension slots', async () => {
+    mockApi();
+    renderWithQuery(<TaxYearView />);
+
+    await waitFor(() => expect(slots.seen.get('tax-year.bottom')).toMatchObject({ year: YEAR }));
+    expect(slots.seen.get('tax-year.top')).toEqual({ name: 'tax-year.top' });
   });
 
   it('points to the settings when no reserve is set up', async () => {
