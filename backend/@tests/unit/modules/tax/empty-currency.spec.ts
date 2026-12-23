@@ -1,6 +1,5 @@
 import { TaxPackService } from '@/modules/tax-pack/tax-pack.service';
 import { TaxReserveService } from '@/modules/tax/tax-reserve.service';
-import { UstvaService } from '@/modules/tax/ustva/ustva.service';
 
 // A row with no currency is in the workspace's; a workspace with none readable falls to the
 // installation default, never to a fixed euro.
@@ -13,34 +12,6 @@ describe('a money figure with no currency in the tax code', () => {
   afterEach(() => {
     if (before === undefined) delete process.env.DEFAULT_CURRENCY;
     else process.env.DEFAULT_CURRENCY = before;
-  });
-
-  it('on the VAT return form is in the workspace currency', async () => {
-    const transaction = {
-      id: 'tx-1',
-      currency: '',
-      transactionDate: '2026-03-15',
-      taxRateId: 'rate-1',
-      taxRate: { rate: '19' },
-      taxAmount: '19',
-      amount: '119',
-    };
-    const service = new UstvaService(
-      {
-        findOne: async () => ({
-          currency: 'KZT',
-          vatStatus: 'registered',
-          taxJurisdiction: { code: 'DE' },
-        }),
-      } as never,
-      { find: async () => [transaction], manager: { query: async () => [] } } as never,
-      { getRateOrNull: async () => null } as never,
-      { getVatFiling: async () => ({ extension: false, frequency: 'quarterly' }) } as never,
-    );
-
-    const result = await service.build('ws-1', '2026-01-01', '2026-03-31');
-
-    expect(result.missingRates.map(row => row.currency)).toEqual(['KZT']);
   });
 
   it('in the tax reserve is the installation default only when the workspace has no currency', async () => {

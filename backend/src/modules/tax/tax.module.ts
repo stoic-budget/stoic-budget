@@ -25,9 +25,7 @@ import { TaxReturnsController } from './tax-returns.controller';
 import { TaxReturnsService } from './tax-returns.service';
 import { TaxRulesController } from './tax-rules.controller';
 import { TaxRulesService } from './tax-rules.service';
-import { TaxThresholdService } from './tax-threshold.service';
 import { TransactionTaxSubscriber } from './transaction-tax.subscriber';
-import { UstvaService } from './ustva/ustva.service';
 import { WorkspaceTaxController } from './workspace-tax.controller';
 import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
 
@@ -62,13 +60,11 @@ import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
     TaxRulesService,
     TaxAssignmentService,
     TaxReturnsService,
-    TaxThresholdService,
     TransactionTaxSubscriber,
     InvoiceRateListener,
     WorkspaceTaxSettingsService,
     TaxReserveService,
     OfficialVatRatesService,
-    UstvaService,
   ],
   exports: [
     TaxRatesService,
@@ -77,7 +73,6 @@ import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
     TaxRulesService,
     TaxAssignmentService,
     TaxReturnsService,
-    TaxThresholdService,
     WorkspaceTaxSettingsService,
     TaxReserveService,
   ],
