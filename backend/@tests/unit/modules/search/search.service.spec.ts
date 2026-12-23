@@ -9,11 +9,14 @@ const createQueryBuilderMock = (rows: unknown[]) => ({
   andWhere: vi.fn().mockReturnThis(),
   orderBy: vi.fn().mockReturnThis(),
   take: vi.fn().mockReturnThis(),
+  select: vi.fn().mockReturnThis(),
   getMany: vi.fn().mockResolvedValue(rows),
+  getRawMany: vi.fn().mockResolvedValue(rows.map(row => ({ id: (row as { id?: string }).id }))),
 });
 
 const createRepoMock = (rows: unknown[] = []) =>
   ({
+    query: vi.fn().mockResolvedValue([{ hidden: false }]),
     createQueryBuilder: vi.fn(() => createQueryBuilderMock(rows)),
     find: vi.fn().mockResolvedValue(rows),
   }) as any;
@@ -121,9 +124,17 @@ describe('SearchService', () => {
         paymentPurpose: 'Groceries',
       },
     ]);
+    // The statement's rows are all the viewer's to read.
+    const statementRepo = {
+      query: vi.fn().mockResolvedValue([{ hidden: false }]),
+      createQueryBuilder: vi.fn(() => ({
+        ...createQueryBuilderMock([]),
+        getRawMany: vi.fn().mockResolvedValue([{ id: 's-9' }]),
+      })),
+    } as any;
     const service = new SearchService(
       transactionRepo,
-      createRepoMock(),
+      statementRepo,
       createRepoMock(),
       createRepoMock(),
       createRepoMock(),
@@ -148,7 +159,10 @@ describe('SearchService', () => {
       { id: 's-1', fileName: 'receipt-scan.jpg', bankName: null, status: 'uploaded' },
       { id: 's-2', fileName: 'march.pdf', bankName: 'Kaspi', status: 'parsed' },
     ]);
-    const statementRepo = { createQueryBuilder: vi.fn(() => builder) } as any;
+    const statementRepo = {
+      query: vi.fn().mockResolvedValue([{ hidden: false }]),
+      createQueryBuilder: vi.fn(() => builder),
+    } as any;
     const transactionRepo = createRepoMock();
     const service = new SearchService(
       transactionRepo,

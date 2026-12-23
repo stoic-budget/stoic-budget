@@ -10,14 +10,16 @@ import { ZipArchive } from 'archiver';
 import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
-import {
-  PRIVACY_VIEWER_PARAM,
-  readablePrivateSql,
-} from '../../common/utils/transaction-privacy.util';
 import type { ExportDocumentsBody } from '../../contracts';
 import { Receipt } from '../../entities/receipt.entity';
 import { BankName, Statement } from '../../entities/statement.entity';
 import { BANK_DISPLAY_NAMES } from '../dashboard/bank-display-names';
+import {
+  type HiddenRowParams,
+  hiddenRowParams,
+  receiptHoldsHiddenRowSql,
+  statementHoldsHiddenRowSql,
+} from './document-visibility';
 import {
   type ArchivedDocument,
   dayOf,
@@ -32,35 +34,6 @@ interface ArchivedFile extends ArchivedDocument {
 }
 
 const IDS_PER_QUERY = 500;
-
-/**
- * Rows that must not leave with a document: another member's private ones. "Is
- * not true", so a private row without an owner, or a viewer who is no member
- * (an API key), hides it too: plain NOT would answer null and let it through.
- */
-const HIDDEN_ROW_SQL = `${readablePrivateSql('hidden')} IS NOT TRUE`;
-
-/**
- * A receipt's rows: the one it is attached to with its split parts, and its
- * scan's own. Looked up one by one, as a single OR could use no index.
- */
-const receiptHoldsHiddenRowSql = (receipt: string): string =>
-  `(${[
-    `hidden.id = ${receipt}.transaction_id`,
-    `hidden.statement_id = ${receipt}.statement_id`,
-    `hidden.split_group_id = (
-       SELECT booked.split_group_id FROM transactions booked
-        WHERE booked.id = ${receipt}.transaction_id
-          AND booked.workspace_id = ${receipt}.workspace_id)`,
-  ]
-    .map(
-      row => `EXISTS (
-  SELECT 1 FROM transactions hidden
-   WHERE hidden.workspace_id = ${receipt}.workspace_id
-     AND ${row}
-     AND ${HIDDEN_ROW_SQL})`,
-    )
-    .join(' OR ')})`;
 
 /**
  * The files of chosen documents as one ZIP, in folders by month and vendor.
@@ -92,11 +65,12 @@ export class DocumentArchiveService {
   ): Promise<{ folder: string; file: string; missing: number }> {
     const statementIds = [...new Set(ids.statementIds)];
     const receiptIds = [...new Set(ids.receiptIds)];
+    const hidden = await hiddenRowParams(this.statementRepository, workspaceId, viewerMemberId);
     const statements = await this.visible(statementIds, chunk =>
-      this.statementQuery(workspaceId, viewerMemberId, chunk),
+      this.statementQuery(workspaceId, hidden, chunk),
     );
     const receipts = await this.visible(receiptIds, chunk =>
-      this.receiptQuery(workspaceId, viewerMemberId, chunk),
+      this.receiptQuery(workspaceId, hidden, chunk),
     );
     const files = [
       ...receipts.flatMap(receipt => this.receiptFiles(receipt)),
@@ -168,38 +142,19 @@ export class DocumentArchiveService {
     return ids.flatMap(id => found.get(id) ?? []);
   }
 
-  private statementQuery(workspaceId: string, viewerMemberId: string | null, ids: string[]) {
-    return (
-      this.statementRepository
-        .createQueryBuilder('statement')
-        .where({ workspaceId, id: In(ids) })
-        .andWhere('statement.deletedAt IS NULL')
-        .andWhere(
-          `NOT EXISTS (
-          SELECT 1 FROM transactions hidden
-           WHERE hidden.workspace_id = statement.workspace_id
-             AND hidden.statement_id = statement.id
-             AND ${HIDDEN_ROW_SQL})`,
-          { [PRIVACY_VIEWER_PARAM]: viewerMemberId },
-        )
-        // A scan's statement is the receipt's file under another id.
-        .andWhere(
-          `NOT EXISTS (
-          SELECT 1 FROM receipts scanned
-           WHERE scanned.workspace_id = statement.workspace_id
-             AND scanned.statement_id = statement.id
-             AND ${receiptHoldsHiddenRowSql('scanned')})`,
-        )
-    );
+  private statementQuery(workspaceId: string, hidden: HiddenRowParams, ids: string[]) {
+    return this.statementRepository
+      .createQueryBuilder('statement')
+      .where({ workspaceId, id: In(ids) })
+      .andWhere('statement.deletedAt IS NULL')
+      .andWhere(`NOT ${statementHoldsHiddenRowSql('statement')}`, hidden);
   }
 
-  private receiptQuery(workspaceId: string, viewerMemberId: string | null, ids: string[]) {
+  private receiptQuery(workspaceId: string, hidden: HiddenRowParams, ids: string[]) {
     return this.receiptRepository
       .createQueryBuilder('receipt')
       .where({ workspaceId, id: In(ids) })
-      .andWhere(`NOT ${receiptHoldsHiddenRowSql('receipt')}`, {
-        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
-      });
+      .andWhere(`NOT ${receiptHoldsHiddenRowSql('receipt')}`, hidden);
   }
 
   private receiptFiles(receipt: Receipt): ArchivedFile[] {

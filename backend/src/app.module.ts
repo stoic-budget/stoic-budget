@@ -82,7 +82,6 @@ import { CryptoModule } from './modules/crypto/crypto.module';
 import { CustomTablesModule } from './modules/custom-tables/custom-tables.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DataEntryModule } from './modules/data-entry/data-entry.module';
-import { DatevModule } from './modules/datev/datev.module';
 import { EntityImportsModule } from './modules/entity-imports/entity-imports.module';
 import { ExchangeRatesModule } from './modules/exchange-rates/exchange-rates.module';
 import { ForecastModule } from './modules/forecast/forecast.module';
@@ -248,7 +247,6 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     TaxModule,
     TaxPackModule,
     TaxRemindersModule,
-    DatevModule,
     LedgerModule,
     DataEntryModule,
     CustomTablesModule,
