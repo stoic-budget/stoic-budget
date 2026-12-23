@@ -241,6 +241,22 @@ describe('rule preview against the rules ranked above', () => {
     expect(preview.matches[0].wonBy).toBeNull();
   });
 
+  it('leaves a row with the rule ranked above that filed it', async () => {
+    const { rulesService, transactions } = build(
+      [row('buds', { categoryId: 'cat-gifts', categorySource: TransactionCategorySource.RULE })],
+      { allRules: [bakeryFirst, { ...storeRule }] },
+    );
+
+    const result = await rulesService.applyRuleToExisting({
+      rule: storeRule,
+      userId: 'user-1',
+      viewerMemberId: ME,
+    });
+
+    expect(result.applied).toBe(0);
+    expect(transactions.update).not.toHaveBeenCalled();
+  });
+
   it('applies only what no higher rule sets: the category stays with the rule above, the tags are added', async () => {
     const below = {
       ...storeRule,
@@ -349,7 +365,7 @@ describe('applying a rule to existing rows', () => {
     expect(transactions.update).not.toHaveBeenCalled();
   });
 
-  it('files only undecided matches and keeps what a person or a rule chose', async () => {
+  it('files the matches nobody picked by hand, a rule-filed one too, and keeps what a person chose (#1814)', async () => {
     const { rulesService, transactions, rules, audit } = build([
       row('open'),
       row('guessed', { categoryId: 'cat-food', categorySource: TransactionCategorySource.HISTORY }),
@@ -364,19 +380,20 @@ describe('applying a rule to existing rows', () => {
       viewerMemberId: ME,
     });
 
-    expect(result).toEqual({ applied: 2, skippedManual: 2, tagged: 0, moved: 0, commented: 0, renamed: 0, excluded: 0 });
+    expect(result).toEqual({ applied: 3, skippedManual: 1, tagged: 0, moved: 0, commented: 0, renamed: 0, excluded: 0 });
     const [where, values] = transactions.update.mock.calls[0] as unknown as [
       { id: { value: string[] }; workspaceId: string },
       Record<string, unknown>,
     ];
-    expect(where.id.value).toEqual(['open', 'guessed']);
+    // No rule ranked above files "ruled": the one that did is below this one, or gone.
+    expect(where.id.value).toEqual(['open', 'guessed', 'ruled']);
     expect(where.workspaceId).toBe(WORKSPACE);
     expect(values).toEqual({
       categoryId: 'cat-electronics',
       categorySource: TransactionCategorySource.RULE,
       categoryReason: storeRule.name,
     });
-    expect(audit.createBatchEvents.mock.calls[0][0]).toHaveLength(2);
+    expect(audit.createBatchEvents.mock.calls[0][0]).toHaveLength(3);
     const [counted, counter] = rules.update.mock.calls[0] as unknown as [
       { id: { value: string[] }; workspaceId: string },
       Record<string, unknown>,
@@ -420,6 +437,27 @@ describe('applying a rule to existing rows', () => {
       'open',
     ]);
     expect(tax.reassess).toHaveBeenCalledWith(WORKSPACE, { ids: ['open'] });
+  });
+
+  it('refiles a row a rule filed and a person then approved: the rule order decides (#1814)', async () => {
+    const { rulesService, transactions } = build([
+      row('approved-ruled', {
+        isVerified: true,
+        categoryId: 'cat-food',
+        categorySource: TransactionCategorySource.RULE,
+      }),
+    ]);
+
+    const result = await rulesService.applyRuleToExisting({
+      rule: storeRule,
+      userId: 'user-1',
+      viewerMemberId: ME,
+    });
+
+    expect(result.applied).toBe(1);
+    expect((transactions.update.mock.calls[0] as unknown as [{ id: { value: string[] } }])[0].id.value).toEqual([
+      'approved-ruled',
+    ]);
   });
 
   it('leaves the category a person approved in Review, and files an approved row with none', async () => {
