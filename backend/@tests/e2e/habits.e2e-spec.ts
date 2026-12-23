@@ -296,15 +296,16 @@ describe('Habits (e2e)', () => {
         .expect(201)
     ).body.id;
     const SHOP = `ACME Store ${stamp}`;
+    const PRICE = 30;
     const boughtOn = new Date(Date.parse(`${today}T00:00:00Z`) - 10 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    const bought = await book(30, SHOP, boughtOn);
+    const bought = await book(PRICE, SHOP, boughtOn);
     await as(author, request(server()).put(`/transactions/${bought}/tags`))
       .send({ tagIds: [habitId] })
       .expect(200);
     // The shop pays it back today: income booked to the expense category, a refund.
-    const refund = await book(30, SHOP);
+    const refund = await book(PRICE, SHOP);
     await dataSource.query(
       "UPDATE transactions SET transaction_type = 'income', credit = debit, debit = NULL WHERE id = $1",
       [refund],
@@ -314,6 +315,14 @@ describe('Habits (e2e)', () => {
     const habit = (await habits()).find((one: { id: string }) => one.id === habitId);
     expect(habit.lastDate).toBe(boughtOn);
     expect(habit.daysSince).toBe(10);
+    // Each month counts its purchase less its refund: nothing when both fall in one month.
+    const net = (month: string) =>
+      (boughtOn.startsWith(month) ? PRICE : 0) - (today.startsWith(month) ? PRICE : 0);
+    expect(habit.thisMonth).toBe(net(today.slice(0, 7)));
+    const boughtMonth = habit.months.find(
+      (one: { month: string }) => one.month === boughtOn.slice(0, 7),
+    );
+    expect(boughtMonth.amount).toBe(net(boughtOn.slice(0, 7)));
   });
 
   it('refuses a habit with a blank name', async () => {
