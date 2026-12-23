@@ -22,6 +22,7 @@ import {
   recordedLinks,
   restoreDeletedTransaction,
 } from '../../transactions/helpers/transaction-undo-delete';
+import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
 type SnapshotRecord = Record<string, unknown>;
@@ -67,6 +68,9 @@ export class RollbackService {
     @InjectRepository(AuditEvent)
     private readonly auditEventRepository: Repository<AuditEvent>,
   ) {}
+
+  /** Set by the audit service: undo writes history of its own (a repayment filed again). */
+  auditWriter?: AuditWriter;
 
   static supports(entityType: EntityType): boolean {
     return ROLLBACK_ENTITY_TYPES.has(entityType);
@@ -135,7 +139,8 @@ export class RollbackService {
       return { success: false, message: 'Missing before state for rollback' };
     }
     try {
-      await restoreDeletedTransaction(manager, workspaceId, before, recordedLinks(event.meta));
+      const links = recordedLinks(event.meta);
+      await restoreDeletedTransaction(manager, workspaceId, before, links, this.auditWriter);
       return { success: true, message: 'Delete rolled back' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

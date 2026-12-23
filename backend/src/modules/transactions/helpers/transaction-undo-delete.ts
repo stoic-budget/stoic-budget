@@ -3,6 +3,8 @@ import { type DeepPartial, type EntityManager, In } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
+import type { AuditWriter } from '../services/reimbursement-category';
+import { refileRepaymentsOf } from './repayments-on-delete';
 import { type DeletedRowLinks, restoreLinks } from './transaction-delete-links';
 
 /** The links a delete event recorded; an event written before they were recorded has none. */
@@ -37,6 +39,7 @@ export async function restoreDeletedTransaction(
   workspaceId: string,
   before: Record<string, unknown>,
   links: DeletedRowLinks,
+  audit?: AuditWriter,
 ): Promise<void> {
   await manager.transaction(async tx => {
     const repo = tx.getRepository(Transaction);
@@ -99,6 +102,10 @@ export async function restoreDeletedTransaction(
     const saved = await repo.save(row);
     await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
+    // The delete put its repayments back under their own category; linked again, they follow it.
+    if (audit && links.reimbursements.length > 0) {
+      await refileRepaymentsOf(tx, audit, saved, null);
+    }
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.
       await tx.query(

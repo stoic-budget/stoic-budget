@@ -15,6 +15,9 @@ const PUT_BACK_BY_UNLINK = 'categoryPutBackByUnlink';
 
 type CategoryState = Pick<Transaction, 'categoryId' | 'categorySource'>;
 
+/** What writes the history entries: the audit service, or what undo hands in for it. */
+export type AuditWriter = Pick<AuditService, 'createEvent'>;
+
 /**
  * The category a repayment takes when it is linked: the expense's, so it lowers
  * that category's spending as a refund does (`refundSql`). Only over no category
@@ -42,7 +45,7 @@ export async function categoryForRepayment(
 /** Files the repayment under `categoryId` (none when null) and says so in its history, with the category it had. */
 export async function setCategoryByLink(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   expenseId: string,
   categoryId: string | null,
@@ -76,7 +79,7 @@ export async function setCategoryByLink(
  */
 export async function putBackCategoryOnUnlink(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   actorId: string | null,
 ): Promise<void> {
@@ -137,7 +140,7 @@ async function categoryBefore(
 
 function record(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   before: CategoryState,
   after: CategoryState,
