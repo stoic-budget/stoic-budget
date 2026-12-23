@@ -852,7 +852,7 @@ describe('API contracts (e2e)', () => {
         if (url.pathname.endsWith('/search')) return { coins: [] };
         if (url.pathname.endsWith('/simple/price')) return {};
         if (url.pathname.endsWith('/market_chart/range')) {
-          return { prices: [[Date.now() - 2 * 86_400_000, 4], [Date.now(), 4]] };
+          return { prices: [2, 1, 0].map(days => [Date.now() - days * 86_400_000, 4]) };
         }
         return coin('zzq-coin-two', 'Zzq Two');
       };
