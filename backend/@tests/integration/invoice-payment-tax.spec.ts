@@ -1286,6 +1286,15 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect(await stored(row.id)).toMatchObject({ taxRateId: null, taxSource: null });
     });
 
+    it('keeps the figures of an invoice at the same rate the row came to pay meanwhile', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+      const invoiced = { taxRateId: rates.reduced, taxSource: TaxSource.PARSED, taxAmount: 3.5 };
+
+      expect(await reassessDuring(row, invoiced)).toBe(0);
+      expect(await stored(row.id)).toMatchObject(invoiced);
+    });
+
     it('still works out the figures of a rate picked by hand that nobody changes', async () => {
       const row = await quietRow();
       await txRepo.update({ id: row.id }, byHand('reduced'));
