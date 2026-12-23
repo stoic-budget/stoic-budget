@@ -36,7 +36,10 @@ export class SearchController {
   @Get('recent')
   @WorkspaceAuth(...SEARCH_PERMISSIONS)
   @SchemaResponse(SearchResponse)
-  async recent(@WorkspaceId() workspaceId: string) {
-    return this.searchService.recent(workspaceId);
+  async recent(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return this.searchService.recent(workspaceId, selfMemberId);
   }
 }

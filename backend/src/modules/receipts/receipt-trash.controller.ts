@@ -35,8 +35,9 @@ export class ReceiptTrashController {
   async list(
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(ReceiptTrashQuery) query: ReceiptTrashQuery,
+    @WorkspaceMemberId() viewerMemberId: string | null,
   ) {
-    return this.trashList.list(workspaceId, query);
+    return this.trashList.list(workspaceId, query, viewerMemberId);
   }
 
   @Delete('trash')
