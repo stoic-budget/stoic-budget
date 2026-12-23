@@ -194,6 +194,17 @@ describe('chargedInWindow', () => {
     expect(chargedInWindow(row, window)).toBe(true);
   });
 
+  it('a plan billed on the 31st, now due on a clamped 30th, was charged on the 31st before it (#1835)', () => {
+    // Started and charged on 31 October; the next charge rolled to 30 November.
+    const row = schedule({
+      billingDay: 31,
+      nextChargeDate: new Date(2026, 10, 30),
+      createdAt: new Date(2026, 9, 31),
+    });
+
+    expect(chargedInWindow(row, window)).toBe(true);
+  });
+
   it('a subscription with no next charge date and no last one was not', () => {
     expect(chargedInWindow(schedule({ nextChargeDate: null }), window)).toBe(false);
   });
