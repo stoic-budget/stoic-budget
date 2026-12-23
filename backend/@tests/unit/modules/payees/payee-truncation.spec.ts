@@ -1,3 +1,5 @@
+import { payeeKeyOf } from '@/common/utils/payee-key.util';
+import { PayeeEditsService } from '@/modules/payees/payee-edits.service';
 import { movePayeesInto, sameTruncatedName } from '@/modules/payees/payee-truncation';
 
 describe('sameTruncatedName', () => {
@@ -47,5 +49,57 @@ describe('movePayeesInto', () => {
       WORKSPACE,
       'rule-1',
     ]);
+  });
+});
+
+describe('splitAlias of a cut-off name', () => {
+  const WORKSPACE = 'workspace-1';
+  const PAYEE = '11111111-1111-4111-8111-111111111111';
+  const FULL = 'MEMBER ONE KUMAR DAS';
+  const CUT = 'MEMBER ONE KUM';
+  const keyOf = (name: string) => payeeKeyOf({ counterpartyName: name }) as string;
+
+  it('moves the name to a payee of its own, not back to the payee it was split from (#1901)', async () => {
+    const aliases = new Map([
+      [keyOf(FULL), PAYEE],
+      [keyOf(CUT), PAYEE],
+    ]);
+    const rows = [{ id: 'row-1', payeeKey: keyOf(CUT), payeeId: PAYEE }];
+    const query = vi.fn(async (sql: string, params: string[] = []) => {
+      if (sql.startsWith('DELETE FROM payee_aliases')) {
+        aliases.delete(params[2]);
+        return [[{ payee_key: params[2] }], 1];
+      }
+      if (sql.includes('LIMIT 1')) return [{ counterpartyName: CUT }];
+      if (sql.startsWith('SELECT payee_id FROM payee_aliases')) {
+        const id = aliases.get(params[1]);
+        return id ? [{ payee_id: id }] : [];
+      }
+      if (sql.includes('SELECT payee_id, payee_key')) {
+        return [...aliases].map(([payee_key, payee_id]) => ({ payee_id, payee_key }));
+      }
+      if (sql.includes('INSERT INTO payee_aliases') && !aliases.has(params[1])) {
+        aliases.set(params[1], params[2]);
+        return [{ payee_id: params[2] }];
+      }
+      if (sql.startsWith('INSERT INTO payees')) return [{ id: 'payee-new' }];
+      if (sql.includes('SET payee_id = $1')) {
+        const moved = rows.filter(row => row.payeeId === params[2] && row.payeeKey === params[3]);
+        for (const row of moved) row.payeeId = params[0];
+        return [moved.map(({ id }) => ({ id })), moved.length];
+      }
+      return [];
+    });
+    const edits = new PayeeEditsService(
+      { findOne: async () => ({ id: PAYEE, workspaceId: WORKSPACE }) } as never,
+      { transaction: async (work: (m: unknown) => unknown) => work({ query }) } as never,
+      { createEvent: vi.fn() } as never,
+      {} as never,
+    );
+
+    await edits.splitAlias(WORKSPACE, 'user-1', PAYEE, keyOf(CUT));
+
+    expect(aliases.get(keyOf(CUT))).toBe('payee-new');
+    expect(rows[0].payeeId).toBe('payee-new');
   });
 });

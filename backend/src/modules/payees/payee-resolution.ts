@@ -21,8 +21,11 @@ export async function resolvePayeeId(
   manager: EntityManager,
   workspaceId: string,
   descriptor: PayeeKeyInput,
-  /** `createNew: false` only finds a payee that already exists: a hidden row must not put its name on the Payees page. */
-  options: { createNew?: boolean } = {},
+  /**
+   * `createNew: false` only finds a payee that already exists: a hidden row must not put its name on the Payees page.
+   * `notPayeeId`: the payee a person just said this descriptor is not, so not its cut-off twin either.
+   */
+  options: { createNew?: boolean; notPayeeId?: string } = {},
 ): Promise<string | null> {
   const payeeKey = payeeKeyOf(descriptor);
   if (!payeeKey) {
@@ -41,7 +44,7 @@ export async function resolvePayeeId(
 
   // A bank that cuts names short ("MAMTA KUM" for "MAMTA KUMARI DAS") still
   // means the one payee already known under the full or the shorter name.
-  const twin = await truncatedTwinId(manager, workspaceId, payeeKey);
+  const twin = await truncatedTwinId(manager, workspaceId, payeeKey, options.notPayeeId);
   if (twin) {
     await manager.query(
       `INSERT INTO payee_aliases (workspace_id, payee_key, payee_id) VALUES ($1, $2, $3)

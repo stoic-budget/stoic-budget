@@ -107,7 +107,10 @@ export class PayeeEditsService {
           ORDER BY transaction_date DESC LIMIT 1`,
         [workspaceId, payeeKey],
       );
-      const newPayeeId = sample ? await resolvePayeeId(manager, workspaceId, sample) : null;
+      // Not back to this payee as a cut-off of one of its other names.
+      const newPayeeId = sample
+        ? await resolvePayeeId(manager, workspaceId, sample, { notPayeeId: payeeId })
+        : null;
       if (!newPayeeId && isCryptoPayeeKey(payeeKey)) {
         // An address that is not this payee is nobody's until it is named again.
         const unnamed: unknown[] = await manager.query(

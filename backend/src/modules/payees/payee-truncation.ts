@@ -53,6 +53,8 @@ export async function truncatedTwinId(
   manager: EntityManager,
   workspaceId: string,
   payeeKey: string,
+  /** A payee the key was just taken from: it is not a twin of it. */
+  exceptPayeeId?: string,
 ): Promise<string | null> {
   const key = compact(payeeKey);
   if (key.length < MIN_RESPACED) {
@@ -65,7 +67,9 @@ export async function truncatedTwinId(
     [workspaceId, key],
   );
   const twins = new Set(
-    rows.filter(row => sameTruncatedName(row.payee_key, payeeKey)).map(row => row.payee_id),
+    rows
+      .filter(row => row.payee_id !== exceptPayeeId && sameTruncatedName(row.payee_key, payeeKey))
+      .map(row => row.payee_id),
   );
   const [only] = twins;
   return twins.size === 1 && only ? only : null;
