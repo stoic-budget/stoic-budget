@@ -23,8 +23,9 @@ import { TransactionsController } from '@/modules/transactions/transactions.cont
 import { WalletsController } from '@/modules/wallets/wallets.controller';
 
 // The tools only keep references to the services; building them calls nothing.
+// `available` lets the deadline tool in, as a build with a deadline source does.
 const registry = new (McpToolRegistry as unknown as new (...services: unknown[]) => McpToolRegistry)(
-  ...Array.from({ length: McpToolRegistry.length }, () => ({})),
+  ...Array.from({ length: McpToolRegistry.length }, () => ({ available: true })),
 );
 
 /** The REST route each tool stands in for: the tool must ask for what the route asks for. */

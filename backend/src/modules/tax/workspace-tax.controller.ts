@@ -21,7 +21,6 @@ import {
   TaxReassessment,
   TaxReserve,
   TaxReserveSettings,
-  TaxThresholdStatus,
   VatFilingSettings,
   VatStatusChange,
   WorkspaceTaxSettings,
@@ -34,7 +33,6 @@ import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { OfficialVatRatesService } from './official-vat-rates.service';
 import { TaxRatesService } from './tax-rates.service';
 import { TaxReserveService } from './tax-reserve.service';
-import { TaxThresholdService } from './tax-threshold.service';
 import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
 
 /**
@@ -46,7 +44,6 @@ export class WorkspaceTaxController {
   constructor(
     private readonly adoptionService: JurisdictionAdoptionService,
     private readonly taxRatesService: TaxRatesService,
-    private readonly taxThresholdService: TaxThresholdService,
     private readonly settingsService: WorkspaceTaxSettingsService,
     private readonly taxReserveService: TaxReserveService,
     private readonly officialRatesService: OfficialVatRatesService,
@@ -101,7 +98,7 @@ export class WorkspaceTaxController {
     };
   }
 
-  /** How often the workspace files VAT returns: drives the period presets and the reminders. */
+  /** How often the workspace files VAT returns: drives the period presets. */
   @Get('vat-filing')
   @WorkspaceAuth(Permission.CATEGORY_VIEW)
   @SchemaResponse(VatFilingSettings)
@@ -163,18 +160,6 @@ export class WorkspaceTaxController {
     @SchemaQuery(TaxRatesOnDateQuery) query: TaxRatesOnDateQuery,
   ) {
     return this.taxRatesService.findEnabledForDate(workspaceId, query.date);
-  }
-
-  /**
-   * Turnover against the registration threshold for the current window.
-   * Null when the workspace has no jurisdiction, or its jurisdiction
-   * publishes no threshold we track.
-   */
-  @Get('threshold')
-  @WorkspaceAuth(Permission.CATEGORY_VIEW)
-  @SchemaResponse(TaxThresholdStatus)
-  async getThreshold(@WorkspaceId() workspaceId: string) {
-    return this.taxThresholdService.getStatus(workspaceId);
   }
 
   /**
