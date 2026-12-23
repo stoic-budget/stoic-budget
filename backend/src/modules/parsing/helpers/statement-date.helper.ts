@@ -94,8 +94,9 @@ export function parseDateParts(text: string, order: NumericDateOrder): DateParts
   }
 
   const dayFirst = value.match(
-    // "18 May 23." closes with a full stop on some statements; "12th Apr" writes the day's ordinal.
-    /^(\d{1,2})(?:er|st|nd|rd|th)?[\s-]*([a-z]+)\.?,?(?:[\s-]*((?:19|20)\d{2}|\d{2}))?\.?$/,
+    // "18 May 23." closes with a full stop on some statements; "12th Apr" writes the day's ordinal,
+    // German "3. März 2026" a full stop after the day, Spanish "5 de mayo de 2026" a "de".
+    /^(\d{1,2})(?:er|st|nd|rd|th|\.)?[\s-]*(?:de\s+)?([a-z]+)\.?,?(?:[\s-]*(?:de\s+)?((?:19|20)\d{2}|\d{2}))?\.?$/,
   );
   if (dayFirst) {
     const month = monthFromName(dayFirst[2]);
@@ -173,7 +174,8 @@ const FULL_DATE_PATTERNS = [
   /\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b/g,
   // Spaced, as Czech statements print it: "20. 06. 2023".
   /\b\d{1,2}\. \d{1,2}\. \d{4}\b/g,
-  /\b\d{1,2}(?:er|st|nd|rd|th)?[\s-]+[a-z]+\.?[\s-]+\d{4}\b/g,
+  // "1er mai 2026", "1. März 2026", "1 de mayo de 2026".
+  /\b\d{1,2}(?:er|st|nd|rd|th|\.)?[\s-]+(?:de\s+)?[a-z]+\.?[\s-]+(?:de\s+)?\d{4}\b/g,
   /\b[a-z]+\.?\s+\d{1,2}(?:,?\s+|,)\d{4}\b/g,
   // "JUL 31/24": the month, the day and a two-digit year.
   /\b[a-z]{3}\.?\s+\d{1,2}\/\d{2}\b/g,

@@ -24,6 +24,10 @@ describe('statement-date.helper', () => {
     ['02Jul24', 'dmy', { day: 2, month: 7, year: 2024 }],
     ['1er février 2025', 'dmy', { day: 1, month: 2, year: 2025 }],
     ['3 März', 'dmy', { day: 3, month: 3, year: undefined }],
+    ['3. März 2026', 'dmy', { day: 3, month: 3, year: 2026 }],
+    ['3. Mai', 'dmy', { day: 3, month: 5, year: undefined }],
+    ['5 de mayo de 2026', 'dmy', { day: 5, month: 5, year: 2026 }],
+    ['5 de mayo', 'dmy', { day: 5, month: 5, year: undefined }],
     ['Sep 3, 2025', 'dmy', { day: 3, month: 9, year: 2025 }],
     ['September 7,2017', 'dmy', { day: 7, month: 9, year: 2017 }],
     ['14 dic', 'dmy', { day: 14, month: 12, year: undefined }],
@@ -38,6 +42,13 @@ describe('statement-date.helper', () => {
       expect(parseDateParts(text, 'dmy')).toBeNull();
     },
   );
+
+  it.each([
+    ['Kontoauszug vom 1. März 2026 bis 31. März 2026', ['2026-03-01', '2026-03-31']],
+    ['Extracto del 1 de mayo de 2026 al 31 de mayo de 2026', ['2026-05-01', '2026-05-31']],
+  ])('finds the German and Spanish full dates in %s', (text, days) => {
+    expect(findFullDates(text, 'dmy').map(found => iso(found.date))).toEqual(days);
+  });
 
   it('settles day/month order from a component that can only be a day', () => {
     expect(detectNumericDateOrder(['01/01/2025', '17/01/2025'])).toBe('dmy');
