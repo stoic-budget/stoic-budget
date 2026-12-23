@@ -65,6 +65,7 @@ export function StatementsListItemMobile(props: {
         <button
           type="button"
           className="seneca-stmt-list-item__mobile-icon"
+          disabled={statement.fileAvailable === false}
           onClick={event => {
             event.stopPropagation();
             onIconClick();
