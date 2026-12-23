@@ -1293,6 +1293,15 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect(await taxAssignment.reassess(workspaceId, { ids: [row.id] })).toBe(1);
       expect(await stored(row.id)).toMatchObject({ ...byHand('reduced'), taxAmount: 7 });
     });
+
+    it('hands a row whose rate picked by hand was deleted back to the engine', async () => {
+      const row = await quietRow();
+      // What deleting the rate leaves: its foreign key clears the id alone.
+      await txRepo.update({ id: row.id }, { taxRateId: null, taxSource: TaxSource.MANUAL, taxAmount: 7 });
+
+      expect(await taxAssignment.reassess(workspaceId, { ids: [row.id] })).toBe(1);
+      expect(await stored(row.id)).toMatchObject(engine(107));
+    });
   });
 
   it('names on the return a payment in another currency still waiting for its VAT', async () => {
