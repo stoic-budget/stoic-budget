@@ -28,10 +28,12 @@ function useRecordTags(
   const t = useIntlayer('tagsPage');
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey, queryFn: ({ signal }) => load(signal) });
+  const saving = { mutationKey: queryKey, status: 'pending' } as const;
   const unsaved = useMutationState({
-    filters: { mutationKey: queryKey, status: 'pending' },
+    filters: saving,
     select: mutation => mutation.state.variables as TagRow[],
   }).at(-1);
+  const tags = unsaved ?? query.data ?? [];
 
   const { mutate } = useMutation({
     mutationKey: queryKey,
@@ -55,7 +57,20 @@ function useRecordTags(
     },
   });
 
-  return { tags: unsaved ?? query.data ?? [], loading: query.isPending, change: mutate };
+  // `next` was made from the tags drawn at the click. A newer set may be on its
+  // way by now, so only the difference is applied to it.
+  const change = (next: readonly TagRow[]): void => {
+    const newest = queryClient.getMutationCache().findAll(saving).at(-1)?.state.variables;
+    const base = (newest as TagRow[] | undefined) ?? query.data ?? [];
+    const has = (set: readonly TagRow[], { id }: TagRow) => set.some(tag => tag.id === id);
+    mutate([
+      ...base.filter(tag => has(next, tag) || !has(tags, tag)),
+      ...next.filter(tag => !has(tags, tag) && !has(base, tag)),
+    ]);
+  };
+
+  // Unknown tags are not "no tags": a save sends the whole set and would drop them.
+  return { tags, loading: query.data === undefined, change };
 }
 
 /** The tags of a receipt (`GET/PUT /receipts/:id/tags`). */

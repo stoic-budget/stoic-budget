@@ -333,6 +333,85 @@ describe('StatementTagsField', () => {
       }
     });
 
+    it('keeps both tags when the second is clicked before the first is drawn', async () => {
+      const drawer = await openDrawer();
+      const [first, second] = await Promise.all(
+        [trip, project].map(({ name }) => within(drawer).findByRole('button', { name })),
+      );
+      act(() => {
+        first.click();
+        second.click();
+      });
+
+      await waitFor(() => expect(saves).toHaveLength(1));
+      await act(async () => saves[0].finish());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [trip.id, project.id] });
+    });
+
+    it('keeps a tag ticked while a new one is being created', async () => {
+      let create = () => {};
+      api.post.mockReturnValue(
+        new Promise(resolve => {
+          create = () => resolve(apiResponse(move));
+        }),
+      );
+      const drawer = await openDrawer();
+      fireEvent.click(await within(drawer).findByRole('button', { name: 'Create a new tag' }));
+      fireEvent.change(await screen.findByLabelText('Name'), { target: { value: move.name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(within(drawer).getByText(project.name));
+      await waitFor(() => expect(saves).toHaveLength(1));
+
+      await act(async () => create());
+      await act(async () => saves[0].finish());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [project.id, move.id] });
+    });
+
+    it('offers no change while the tags the document has are unknown', async () => {
+      api.get.mockRejectedValue(new Error('offline'));
+      const client = getQueryClient();
+      client.setDefaultOptions({ queries: { retry: false } });
+      renderWithQuery(<StatementTagsField statementId="stmt-1" />, { client });
+
+      await waitFor(() =>
+        expect(client.getQueryCache().getAll().some(({ state }) => state.status === 'error')).toBe(
+          true,
+        ),
+      );
+      expect(screen.getByRole('button', { name: 'Add tag' })).toBeDisabled();
+    });
+
+    it('shows the last saved set, not an older read, when the last save fails', async () => {
+      const drawer = await pickBoth();
+      let answer = () => {};
+      api.get.mockReturnValueOnce(
+        new Promise(resolve => {
+          answer = () => resolve(apiResponse(storageFileDetails('stmt-1', [])));
+        }),
+      );
+      void getQueryClient().refetchQueries({
+        predicate: ({ queryKey }) => queryKey.includes('stmt-1'),
+      });
+      await act(async () => saves[0].finish());
+      await act(async () => answer());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      api.get.mockRejectedValue(new Error('offline'));
+      await act(async () => saves[1].fail());
+
+      await waitFor(() =>
+        expect(within(drawer).getByRole('button', { name: project.name })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        ),
+      );
+      expect(within(drawer).getByRole('button', { name: trip.name })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
     it("falls back to the server's set when the last save fails", async () => {
       const drawer = await pickBoth();
 
