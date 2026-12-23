@@ -265,7 +265,9 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     await vatStatus({ status: 'registered', effectiveFrom: '2026-03-01' });
     expect(Number((await row()).tax_amount)).toBe(7.79);
 
-    // Registered for the whole past again, as the cases after this one expect.
+    // Deregistered from July, then registered for the whole past again, as the
+    // cases after this one expect: a status equal to the current one changes nothing.
+    await vatStatus({ status: 'not_registered', effectiveFrom: '2026-07-01' });
     await vatStatus({ status: 'registered' });
   });
 
