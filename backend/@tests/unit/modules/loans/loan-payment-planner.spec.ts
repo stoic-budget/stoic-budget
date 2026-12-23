@@ -124,6 +124,34 @@ describe('planPayments', () => {
     expect(plan?.suggestion?.interest).toBe(schedule[0].interest);
   });
 
+  it('leaves an extra paid on its own earlier in the period out of the regular payment (#1836)', () => {
+    const extra = { date: '2026-03-01', amount: 2_000 };
+    const plan = terms({ extraMode: 'reduce_payment', extraPayments: [extra] });
+    const schedule = buildSchedule(plan).rows;
+    const march = schedule[1];
+    const plans = planPayments(
+      schedule,
+      [
+        pay('feb', schedule[0].date, schedule[0].payment),
+        pay('extra', extra.date, extra.amount),
+        pay('mar', march.date, march.payment),
+      ],
+      loanOf(plan),
+    );
+    expect(march.extraDue).toBe(0);
+    expect(plans.get('mar')?.suggestion).toMatchObject({
+      period: 2,
+      scheduledPayment: march.payment,
+      interest: march.interest,
+    });
+    expect(plans.get('extra')?.suggestion).toEqual({
+      period: null,
+      scheduledPayment: null,
+      interest: 0,
+      principal: extra.amount,
+    });
+  });
+
   it('does not divide a payment before the loan starts or in another currency', () => {
     const plans = planPayments(
       rows,
