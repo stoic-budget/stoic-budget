@@ -291,8 +291,14 @@ describe('parseBankSms', () => {
       `Қалдық: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
       `Карта *${TAIL}. Қолжетімді: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
       `Покупка 5 000 ₸ ${SHOP} Қалдық 12 000 ₸`,
+      `Шот қалдығы: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Қол жетімді: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
     ])('leaves out a balance the Kazakh way, "Қалдық" or "Қолжетімді": %s (#1672)', text => {
       expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', merchant: SHOP });
+    });
+
+    it('keeps a payee whose name only starts like the balance word', () => {
+      expect(read('Покупка 5 000 ₸ Қалдықсыз Маркет').merchant).toBe('Қалдықсыз Маркет');
     });
 
     it('reads the old rouble code RUR as roubles', () => {
