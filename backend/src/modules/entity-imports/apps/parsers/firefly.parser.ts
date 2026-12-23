@@ -31,6 +31,30 @@ const OWN_TYPES: Record<string, WalletType> = {
 
 const isOwn = (type: string) => type.toLowerCase() in OWN_TYPES;
 
+/**
+ * Each account's currency, from the rows whose currency is plainly that
+ * account's: a withdrawal's or a transfer's source, and the destination of a
+ * deposit from outside (TransactionJournalFactory, getCurrencyByAccount).
+ */
+function accountCurrencies(rows: string[][], cell: (row: string[], name: string) => string) {
+  const currencies = new Map<string, string>();
+  const note = (name: string, code: string | null) => {
+    if (name && code && !currencies.has(name)) {
+      currencies.set(name, code);
+    }
+  };
+  for (const row of rows) {
+    const type = cell(row, 'type').toLowerCase();
+    const code = normalizeCurrencyCode(cell(row, 'currency_code'));
+    if (type === 'withdrawal' || type === 'transfer') {
+      note(cell(row, 'source_name'), code);
+    } else if (type === 'deposit' && !isOwn(cell(row, 'source_type'))) {
+      note(cell(row, 'destination_name'), code);
+    }
+  }
+  return currencies;
+}
+
 export function parseFirefly(
   fileName: string,
   format: DetectedFormat,
@@ -42,6 +66,7 @@ export function parseFirefly(
     const group = cell(row, 'group_id');
     journalsPerGroup.set(group, (journalsPerGroup.get(group) ?? 0) + 1);
   }
+  const currencies = accountCurrencies(rows, cell);
   const txns: AppTxn[] = [];
   const problems: AppProblem[] = [];
 
@@ -83,26 +108,28 @@ export function parseFirefly(
     }
     const groupId = cell(row, 'group_id');
     const description = cell(row, 'description');
-    const currency = normalizeCurrencyCode(cell(row, 'currency_code'));
-    const foreign = parseAppAmount(cell(row, 'foreign_amount'), '.');
-    const foreignCurrency = normalizeCurrencyCode(cell(row, 'foreign_currency_code'));
+    const moved = transfer
+      ? transferLegs(row, cell, type, size, currencies)
+      : { left: null, arrived: null };
+    const currency = moved.left?.currency ?? normalizeCurrencyCode(cell(row, 'currency_code'));
     txns.push(
       appTxn({
         fileName,
         row: line,
         account: side.name,
         date,
-        amount: side.amount,
+        amount: moved.left ? -moved.left.amount : side.amount,
         // Firefly's description is what the row is called; the counter account is a fallback.
         payee: transfer ? side.payee : description || side.payee,
         memo: cell(row, 'notes'),
         category: transfer ? null : cell(row, 'category') || null,
         transferTo: transfer ? target.name : null,
-        arrived: transfer
-          ? foreign && foreignCurrency
-            ? { amount: Math.abs(foreign), currency: foreignCurrency }
-            : { amount: size, currency }
-          : null,
+        arrived: moved.arrived,
+        // Before #1731 a loan payment or payout was an ordinary row of its own side.
+        former:
+          transfer && type !== 'transfer'
+            ? formerOf(type, source, target, size, description)
+            : null,
         splitKey:
           !transfer && (journalsPerGroup.get(groupId) ?? 0) > 1 ? `${fileName}#g${groupId}` : null,
         opening: type === 'opening balance',
@@ -112,6 +139,52 @@ export function parseFirefly(
     );
   });
   return { txns, problems };
+}
+
+type Moved = { amount: number; currency: string | null };
+
+/**
+ * What left the source and what reached the destination of a transfer row,
+ * each in its own account's currency. The amount is the source's and the
+ * foreign amount the destination's, but a deposit out of a loan was kept in
+ * the destination's currency before Firefly 6.2.13 (its #10265): the
+ * accounts' own rows tell which.
+ */
+function transferLegs(
+  row: string[],
+  cell: (row: string[], name: string) => string,
+  type: string,
+  size: number,
+  currencies: Map<string, string>,
+): { left: Moved; arrived: Moved } {
+  const main = { amount: size, currency: normalizeCurrencyCode(cell(row, 'currency_code')) };
+  const amount = Math.abs(parseAppAmount(cell(row, 'foreign_amount'), '.') ?? 0);
+  const currency = normalizeCurrencyCode(cell(row, 'foreign_currency_code'));
+  if (!(amount && currency)) {
+    return { left: main, arrived: main };
+  }
+  const foreign = { amount, currency };
+  const [source, target] = [cell(row, 'source_name'), cell(row, 'destination_name')];
+  const kept = (name: string, code: string | null) => currencies.get(name) === code;
+  const inTarget =
+    type === 'deposit' &&
+    currency !== main.currency &&
+    !kept(source, main.currency) &&
+    (kept(target, main.currency) || kept(source, currency));
+  return inTarget ? { left: foreign, arrived: main } : { left: main, arrived: foreign };
+}
+
+/** The ordinary row a loan payment or payout was read as before #1731: one of its own side. */
+function formerOf(
+  type: string,
+  source: { name: string },
+  target: { name: string },
+  size: number,
+  description: string,
+): AppTxn['former'] {
+  return type === 'withdrawal'
+    ? { account: source.name, amount: -size, payee: description || target.name }
+    : { account: target.name, amount: size, payee: description || source.name };
 }
 
 /** The wallet type of a transfer's receiving account, by the row's destination type. */
