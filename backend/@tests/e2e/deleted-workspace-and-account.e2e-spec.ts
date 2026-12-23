@@ -25,6 +25,8 @@ describe('Deleting a workspace and an account (e2e)', () => {
   const leftEmail = `deleted-left-${stamp}@example.com`;
   const hostEmail = `deleted-host-${stamp}@example.com`;
   const goneEmail = `deleted-gone-${stamp}@example.com`;
+  const keeperEmail = `deleted-keeper-${stamp}@example.com`;
+  const ghostEmail = `deleted-ghost-${stamp}@example.com`;
   let member: E2eAccount;
   let other: E2eAccount;
 
@@ -67,6 +69,8 @@ describe('Deleting a workspace and an account (e2e)', () => {
       await deleteUserByEmail(dataSource, leftEmail);
       await deleteUserByEmail(dataSource, hostEmail);
       await deleteUserByEmail(dataSource, goneEmail);
+      await deleteUserByEmail(dataSource, keeperEmail);
+      await deleteUserByEmail(dataSource, ghostEmail);
     }
     await app.close();
   });
@@ -102,6 +106,8 @@ describe('Deleting a workspace and an account (e2e)', () => {
         .members as Array<{ userId?: string; id?: string }>;
     expect(await members()).toHaveLength(2);
 
+    // As in #1779: the person deletes their own workspace, then the account.
+    await as(left, request(server()).delete(`/workspaces/${left.workspaceId}`)).expect(200);
     await request(server())
       .delete('/users/me')
       .set('Authorization', `Bearer ${left.token}`)
@@ -120,6 +126,34 @@ describe('Deleting a workspace and an account (e2e)', () => {
       owner.workspaceId,
     ]);
     expect(workspace.owner_id).toBe(owner.userId);
+  });
+
+  it('refuses to hand a workspace to a row whose account is gone, and changes nothing (#1855)', async () => {
+    const owner = await registerAccount(app, keeperEmail, 'Member Seven');
+    const ghost = await registerAccount(app, ghostEmail, 'Member Eight');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [owner.workspaceId, ghost.userId],
+    );
+    // A row left by a deletion from before this release.
+    await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [ghost.userId]);
+
+    const handover = await as(
+      owner,
+      request(server()).patch(`/workspaces/${owner.workspaceId}/members/${ghost.userId}/role`),
+    )
+      .send({ role: 'owner' })
+      .expect(404);
+    expect(handover.body.error.code).toBe('MEMBER_NOT_FOUND');
+    const [workspace] = await dataSource.query('SELECT owner_id FROM workspaces WHERE id = $1', [
+      owner.workspaceId,
+    ]);
+    expect(workspace.owner_id).toBe(owner.userId);
+    const [kept] = await dataSource.query(
+      'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, owner.userId],
+    );
+    expect(kept.role).toBe('owner');
   });
 
   it('removes the memberships deleted accounts kept from before, but not an owner row', async () => {

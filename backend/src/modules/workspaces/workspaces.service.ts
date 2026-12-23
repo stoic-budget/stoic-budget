@@ -389,7 +389,8 @@ export class WorkspacesService {
       },
     });
 
-    if (!member) {
+    // A deleted account's row has no user behind it: no one to give a role (#1855).
+    if (!member?.user) {
       throw new NotFoundException(appError('MEMBER_NOT_FOUND'));
     }
 
