@@ -73,7 +73,10 @@ describe('TransactionsService.split — tax', () => {
       }),
     };
     return {
-      transaction: vi.fn(async (cb: any) => cb({ getRepository: () => repo })),
+      // query: the split copies the row's tag links onto the new parts.
+      transaction: vi.fn(async (cb: any) =>
+        cb({ getRepository: () => repo, query: vi.fn(async () => []) }),
+      ),
       getRepository: () => ({
         countBy: vi.fn(async ({ id }: any) => id.value.length),
         exists: vi.fn(async () => false),
