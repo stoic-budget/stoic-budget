@@ -43,7 +43,7 @@ opening the list would create, and the GEL test stays as a guard.
 - **Tokens in wallets are still matched by contract address only.** A coin choice applies to exchange files
   and manual holdings; the spam protection is not weakened.
 
-Decided by the owner during PR 1:
+Decided by the coordinating agent during PR 1, waiting for the owner's confirmation:
 
 - **A unique top-250 match is saved to `workspace_coins`**, so rows booked at one coin never silently become
   another coin or lose their price when the top 250 changes. It is saved only on writes (an import, a retry, a
