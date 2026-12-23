@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { fetchBudgets } from '@/app/(main)/budgets/hooks/useBudgetsPage';
 import { Plus } from '@/app/components/icons';
@@ -79,7 +79,11 @@ export function AllTransactionsView(): React.JSX.Element {
   const { context: payPeriod } = usePayPeriods();
   const period = periodFromParams(searchParams);
   const filters = filtersFromParams(searchParams);
-  const periodKey = `${period.kind === 'all' ? 'all' : period.month}:${filtersKey(filters)}`;
+  // The controls follow the address at once; the rows, which take longer to draw, right after.
+  const shownParams = useDeferredValue(searchParams);
+  const shownPeriod = periodFromParams(shownParams);
+  const shownFilters = filtersFromParams(shownParams);
+  const periodKey = `${shownPeriod.kind === 'all' ? 'all' : shownPeriod.month}:${filtersKey(shownFilters)}`;
 
   // The page and the ticked rows belong to one period and filter; a new one starts afresh.
   const [paging, setPaging] = useState({ periodKey, page: 1 });
@@ -92,8 +96,8 @@ export function AllTransactionsView(): React.JSX.Element {
   const [opened, setOpened] = useState<Transaction | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const list = useAllTransactions(period, page, filters);
-  const overview = useTransactionsOverview(period);
+  const list = useAllTransactions(shownPeriod, page, shownFilters);
+  const overview = useTransactionsOverview(shownPeriod);
   const categoriesQuery = useQuery({
     queryKey: queryKeys.categories(workspaceId),
     queryFn: ({ signal }) =>
@@ -119,6 +123,13 @@ export function AllTransactionsView(): React.JSX.Element {
   const formatAmount = (value: number) =>
     formatMoney(value, overview.data?.currency ?? currency, locale, { fractionDigits: 0 });
 
+  // Not the router: it asks the server for the page first, so a tick would wait for
+  // the answer, and a second click before it would start from the old filters.
+  const showQuery = (params: URLSearchParams) => {
+    const query = params.toString();
+    window.history.replaceState(null, '', query ? `${pathname}?${query}` : pathname);
+  };
+
   const goTo = (next: { month?: string; all?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete('month');
@@ -130,14 +141,11 @@ export function AllTransactionsView(): React.JSX.Element {
     } else if (next.month) {
       params.set('month', next.month);
     }
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    showQuery(params);
   };
 
-  const setFilters = (next: TransactionFilters) => {
-    const query = withFilters(new URLSearchParams(searchParams.toString()), next).toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+  const setFilters = (next: TransactionFilters) =>
+    showQuery(withFilters(new URLSearchParams(searchParams.toString()), next));
   const setPaymentType = (next: FilterPaymentType | undefined) =>
     setFilters({ ...filters, paymentType: next });
 
@@ -219,7 +227,7 @@ export function AllTransactionsView(): React.JSX.Element {
             <h2 className="seneca-all-tx__card-title">
               {summarize(
                 { all: t.allTransactions.value, some: t.transactions.value },
-                spanOf(period, payPeriod),
+                spanOf(shownPeriod, payPeriod),
                 [],
               )}
             </h2>
@@ -231,12 +239,14 @@ export function AllTransactionsView(): React.JSX.Element {
               {t.createTransaction}
             </Button>
           </div>
-          {hasFilters(filters) ? <FilterTotals period={period} filters={filters} /> : null}
+          {hasFilters(shownFilters) ? (
+            <FilterTotals period={shownPeriod} filters={shownFilters} />
+          ) : null}
           {list.isError ? (
             <LoadError>{t.loadFailed}</LoadError>
           ) : !list.isPending && rows.length === 0 ? (
             <p className="seneca-all-tx__state seneca-all-tx__muted">
-              {hasFilters(filters) ? tFilters.noMatches : t.empty}
+              {hasFilters(shownFilters) ? tFilters.noMatches : t.empty}
             </p>
           ) : (
             <AllTransactionsTable

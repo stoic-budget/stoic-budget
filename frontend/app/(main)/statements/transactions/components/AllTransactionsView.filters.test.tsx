@@ -1,21 +1,32 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { AllTransactionsView } from './AllTransactionsView';
 
 const tagId = '4c1d9e2a-3b5f-4a6c-8d7e-9f0a1b2c3d4e';
+const otherTagId = '7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a';
 const memberId = vi.hoisted(() => '2f3e4d5c-6b7a-4988-a7b6-c5d4e3f2a1b0');
-const replace = vi.hoisted(() => vi.fn());
-const search = vi.hoisted(() => ({ value: '' }));
+const navigate = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '', listeners: new Set<() => void>() }));
 const useAllTransactions = vi.hoisted(() => vi.fn());
 const preference = vi.hoisted(() => vi.fn());
 const apiPut = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ replace: navigate, push: navigate }),
   usePathname: () => '/statements/transactions',
-  useSearchParams: () => new URLSearchParams(search.value),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        listener => {
+          search.listeners.add(listener);
+          return () => search.listeners.delete(listener);
+        },
+        () => search.value,
+      ),
+    ),
 }));
 vi.mock('../use-all-transactions', () => ({
   PAGE_SIZE: 50,
@@ -43,7 +54,12 @@ vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
   ],
 }));
 vi.mock('@/app/hooks/useTags', () => ({
-  useTags: () => ({ data: [{ id: tagId, name: 'Holiday', color: null, usageCount: 1 }] }),
+  useTags: () => ({
+    data: [
+      { id: tagId, name: 'Holiday', color: null, usageCount: 1 },
+      { id: otherTagId, name: 'Garden', color: null, usageCount: 1 },
+    ],
+  }),
 }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
@@ -53,11 +69,21 @@ vi.mock('./OverviewPies', () => ({ OverviewPies: () => null }));
 vi.mock('../../components/TransactionsPageTitle', () => ({ TransactionsPageTitle: () => null }));
 
 /** The query the page last put in the URL. */
-const lastUrl = () => new URLSearchParams(String(replace.mock.lastCall?.[0]).split('?')[1] ?? '');
+const replaceState = vi.spyOn(window.history, 'replaceState');
+const lastUrl = () =>
+  new URLSearchParams(String(replaceState.mock.lastCall?.[2]).split('?')[1] ?? '');
 
 describe('All transactions filters and the URL', () => {
   beforeEach(() => {
-    replace.mockReset();
+    navigate.mockReset();
+    // As the app router does: the page reads the new address at once.
+    replaceState.mockReset();
+    replaceState.mockImplementation(() => {
+      search.value = lastUrl().toString();
+      for (const listener of search.listeners) {
+        listener();
+      }
+    });
     useAllTransactions.mockReset();
     useAllTransactions.mockReturnValue({ isPending: false, isError: false, data: { data: [], total: 0 } });
     preference.mockReset();
@@ -140,6 +166,24 @@ describe('All transactions filters and the URL', () => {
     expect(Object.fromEntries(lastUrl())).toEqual({ month: '2026-06', q: 'ACME', untagged: '1' });
   });
 
+  it('ticks each tag at once and keeps both, without asking the server for the page', () => {
+    search.value = 'month=2026-06';
+    preference.mockReturnValue(new Promise(() => undefined));
+    renderWithQuery(<AllTransactionsView />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
+    const drawer = screen.getByRole('presentation');
+    for (const name of ['Holiday', 'Garden']) {
+      fireEvent.click(within(drawer).getByRole('button', { name }));
+      expect(within(drawer).getByRole('button', { name }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    }
+
+    expect(lastUrl().get('tagIds')).toBe(`${tagId},${otherTagId}`);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('commits the search once typing pauses', () => {
     vi.useFakeTimers();
     search.value = 'all=1';
@@ -149,12 +193,12 @@ describe('All transactions filters and the URL', () => {
     const box = screen.getByRole('searchbox', { name: /Search payee/ });
     fireEvent.change(box, { target: { value: 'AC' } });
     fireEvent.change(box, { target: { value: 'ACME ' } });
-    expect(replace).not.toHaveBeenCalled();
+    expect(replaceState).not.toHaveBeenCalled();
     act(() => {
       vi.advanceTimersByTime(400);
     });
 
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replaceState).toHaveBeenCalledTimes(1);
     expect(Object.fromEntries(lastUrl())).toEqual({ all: '1', q: 'ACME' });
   });
 

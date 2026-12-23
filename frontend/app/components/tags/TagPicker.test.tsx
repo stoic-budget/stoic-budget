@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageTag, TagListItem } from '@/app/lib/contracts';
+import { getQueryClient, resetQueryClient } from '@/app/lib/query-client';
+import { queryKeys } from '@/app/lib/query-keys';
 import { apiResponse } from '@/app/test/api-response';
 import { storageFileDetails } from '@/app/test/fixtures/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
@@ -182,5 +185,92 @@ describe('StatementTagsField', () => {
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/storage/files/stmt-1/tags', { tagIds: [] }),
     );
+  });
+
+  describe('while saves are on their way', () => {
+    const url = '/storage/files/stmt-1/tags';
+    let stored: StorageTag[];
+    let saves: { finish: () => void; fail: () => void }[];
+
+    beforeEach(() => {
+      resetQueryClient();
+      stored = [];
+      saves = [];
+      serveTags(path =>
+        path === '/storage/files/stmt-1' ? storageFileDetails('stmt-1', stored) : undefined,
+      );
+      api.patch.mockImplementation(
+        (_url: string, body: { tagIds: string[] }) =>
+          new Promise((resolve, reject) => {
+            saves.push({
+              finish: () => {
+                stored = [trip, project].filter(tag => body.tagIds.includes(tag.id)).map(asTag);
+                resolve(apiResponse({}));
+              },
+              fail: () => reject(new Error('offline')),
+            });
+          }),
+      );
+    });
+
+    async function pickBoth(): Promise<HTMLElement> {
+      renderWithQuery(<StatementTagsField statementId="stmt-1" />, { client: getQueryClient() });
+      const add = screen.getByRole('button', { name: 'Add tag' });
+      await waitFor(() => expect(add).toBeEnabled());
+      fireEvent.click(add);
+      const drawer = await screen.findByRole('presentation');
+      for (const { name } of [trip, project]) {
+        fireEvent.click(await within(drawer).findByRole('button', { name }));
+        await waitFor(() =>
+          expect(within(drawer).getByRole('button', { name })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+          ),
+        );
+      }
+      return drawer;
+    }
+
+    it('keeps the second tag ticked when the first save lands, and saves in order', async () => {
+      const documents = queryKeys.statements({ workspaceId: 'w1', params: {} });
+      getQueryClient().setQueryData(documents, []);
+      const drawer = await pickBoth();
+      const ticked = (name: string) => within(drawer).getByRole('button', { name });
+
+      expect(api.patch.mock.calls).toEqual([[url, { tagIds: [trip.id] }]]);
+      await act(async () => saves[0].finish());
+      await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
+      expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [trip.id, project.id] });
+      expect(ticked(project.name)).toHaveAttribute('aria-pressed', 'true');
+      expect(getQueryClient().getQueryState(documents)?.isInvalidated).toBe(false);
+
+      await act(async () => saves[1].finish());
+      // The Tag column of the documents list is asked again, not shown from memory.
+      await waitFor(() =>
+        expect(getQueryClient().getQueryState(documents)?.isInvalidated).toBe(true),
+      );
+      expect(ticked(trip.name)).toHaveAttribute('aria-pressed', 'true');
+      expect(ticked(project.name)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it("falls back to the server's set when the last save fails", async () => {
+      const drawer = await pickBoth();
+
+      await act(async () => saves[0].finish());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      await act(async () => saves[1].fail());
+
+      await waitFor(() =>
+        expect(within(drawer).getByRole('button', { name: project.name })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        ),
+      );
+      expect(within(drawer).getByRole('button', { name: trip.name })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(toast.error).toHaveBeenCalledTimes(1);
+    });
   });
 });
