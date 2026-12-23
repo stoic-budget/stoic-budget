@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 import { type AppErrorBody, isAppErrorBody } from '../errors/app-error';
@@ -93,7 +94,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const errorResponse = {
       error: {
         code: appError?.code ?? this.getErrorCode(status),
-        message: appError?.message ?? this.extractMessage(status, message),
+        message:
+          appError?.message ??
+          (exception instanceof ThrottlerException ? throttledMessage(response) : undefined) ??
+          this.extractMessage(status, message),
         params: appError?.params,
         details: appError
           ? this.extraFields(message)
@@ -150,13 +154,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
       403: 'Forbidden',
       404: 'Not found',
       422: 'Validation error',
-      429: 'Too many attempts. Wait a minute and try again.',
+      429: 'Too many requests',
       500: 'Internal server error',
     };
-    // The throttler's own text ("ThrottlerException: Too Many Requests") is a class name, not a message (#1784).
-    if (status === 429) {
-      return defaultByStatus[429];
-    }
 
     const extracted =
       typeof rawMessage === 'string'
@@ -176,4 +176,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     return defaultByStatus[status] ?? 'Error';
   }
+}
+
+/**
+ * The throttler's own text ("ThrottlerException: Too Many Requests") is a class name,
+ * not a message (#1784). The wait comes from the Retry-After the guard set: a minute
+ * for every limit a person meets, longer for a machine client's (an hour on
+ * `/oauth/register`).
+ */
+function throttledMessage(response: Response): string {
+  const seconds = Number(response.getHeader('Retry-After'));
+  if (!(seconds > 60)) {
+    return 'Too many attempts. Wait a minute and try again.';
+  }
+  return `Too many attempts. Try again in ${Math.ceil(seconds / 60)} minutes.`;
 }

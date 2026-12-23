@@ -4452,7 +4452,6 @@ const content = {
       bs: 'Upravo se pravi snimak; pokušajte ponovo za trenutak',
       hsb: 'Runje so snapshot wotewzaja; spytajće za wokomik hišće raz',
     }),
-    /** Not a backend code: the message when an error carries no text of its own. */
     TOO_MANY_REQUESTS: t({
       ru: 'Слишком много попыток. Подождите минуту и попробуйте снова',
       en: 'Too many attempts. Wait a minute and try again',
@@ -4490,6 +4489,7 @@ const content = {
       bs: 'Previše pokušaja. Sačekajte minutu i pokušajte ponovo',
       hsb: 'Přewjele pospytow. Čakajće minutu a spytajće hišće raz',
     }),
+    /** Not a backend code: the message when an error carries no text of its own. */
     fallback: t({
       ru: 'Произошла ошибка',
       en: 'An error occurred',

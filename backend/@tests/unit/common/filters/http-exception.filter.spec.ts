@@ -1,4 +1,4 @@
-import { type ArgumentsHost, Logger } from '@nestjs/common';
+import { type ArgumentsHost, HttpException, Logger } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { QueryFailedError } from 'typeorm';
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
@@ -10,12 +10,15 @@ const queryFailed = (code: string, message: string) =>
     Object.assign(new Error(message), { code }),
   );
 
-function respond(exception: unknown): { status: number; body: { error: Record<string, unknown> } } {
+function respond(
+  exception: unknown,
+  headers: Record<string, string> = {},
+): { status: number; body: { error: Record<string, unknown> } } {
   const json = vi.fn();
   const status = vi.fn((_code: number) => ({ json }));
   const host = {
     switchToHttp: () => ({
-      getResponse: () => ({ status }),
+      getResponse: () => ({ status, getHeader: (name: string) => headers[name] }),
       getRequest: () => ({ url: '/probe', method: 'POST' }),
     }),
   } as unknown as ArgumentsHost;
@@ -34,6 +37,16 @@ describe('HttpExceptionFilter', () => {
       message: 'Too many attempts. Wait a minute and try again.',
     });
     expect(JSON.stringify(body)).not.toContain('ThrottlerException');
+  });
+
+  it("names a longer wait when the limit's window is longer than a minute", () => {
+    const { body } = respond(new ThrottlerException(), { 'Retry-After': '3600' });
+    expect(body.error.message).toBe('Too many attempts. Try again in 60 minutes.');
+  });
+
+  it('keeps the text of a 429 that is not the throttler', () => {
+    const { body } = respond(new HttpException('Try again in 10 minutes', 429));
+    expect(body.error.message).toBe('Try again in 10 minutes');
   });
 
   it('answers a value Postgres refused with a 400, without the database message', () => {
