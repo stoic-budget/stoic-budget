@@ -10,6 +10,14 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/app/lib/api', () => ({ default: api }));
 vi.mock('react-hot-toast', () => ({ default: toast }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+// The paid edition's part beside the filing frequency: here only what it is handed.
+const slot = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock('@/app/extensions/slots', () => ({
+  ExtensionSlot: (props: Record<string, unknown>) => {
+    if (props.name === 'tax-settings.vat-filing') slot.props = props;
+    return null;
+  },
+}));
 vi.mock('@/app/i18n', () => ({
   // Every string is its own key, so the test reads which text was meant.
   useIntlayer: () =>
@@ -36,10 +44,7 @@ function mockApi(
             ? {
                 frequency: 'quarterly',
                 isDefault: true,
-                extension: false,
-                extensionName: 'Dauerfristverlängerung',
-                deadlinesKnown: true,
-                knownFrequencies: ['monthly', 'quarterly'],
+                extension: true,
               }
             : url === '/tax/settings/reserve'
             ? reserve
@@ -171,28 +176,29 @@ describe('TaxStatusSection', () => {
   it('saves the filing frequency and keeps the extension as it was', async () => {
     mockApi();
     renderWithQuery(<TaxStatusSection />);
-    await screen.findByText('remindersOn');
+    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
 
     selectOption(screen.getAllByRole('combobox')[1], 'frequencyMonthly');
 
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith('/tax/settings/vat-filing', {
         frequency: 'monthly',
-        extension: false,
+        extension: true,
       }),
     );
   });
 
-  it('holds the extension without pinning the default frequency', async () => {
+  it('hands the filing settings and their save to the extension slot', async () => {
     mockApi();
     renderWithQuery(<TaxStatusSection />);
+    await waitFor(() => expect(slot.props?.filing).toMatchObject({ frequency: 'quarterly' }));
 
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'extensionLabel' }));
+    (slot.props?.save as (body: unknown) => void)({ frequency: null, extension: false });
 
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith('/tax/settings/vat-filing', {
         frequency: null,
-        extension: true,
+        extension: false,
       }),
     );
   });
