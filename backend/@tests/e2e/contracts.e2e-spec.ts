@@ -52,6 +52,8 @@ import {
   CreatedWebhookEndpoint,
   CreditNoteList,
   CryptoAddressNamed,
+  CryptoCoinChoice,
+  CryptoCoinSearchResult,
   CryptoGains,
   CryptoHistory,
   CryptoNetworkList,
@@ -79,6 +81,7 @@ import {
   DuplicateGroups,
   EntityImportResult,
   BrokerStatementTable,
+  ExchangeImportResult,
   ExchangeRateCoverage,
   ExchangeRateQuote,
   ForecastResponse,
@@ -836,6 +839,70 @@ describe('API contracts (e2e)', () => {
       matches(CryptoHistory, (await get('/crypto/history')).body);
       matches(CryptoGains, (await get('/crypto/gains?year=2026')).body);
       matches(CryptoNetworkList, (await get('/crypto/networks')).body);
+
+      // A coin outside the built-in list: CoinGecko answers from a stub, with two ZZQs.
+      const coin = (id: string, name: string) => ({ id, symbol: 'zzq', name });
+      const gecko = (url: URL): unknown => {
+        if (url.pathname.endsWith('/coins/markets')) {
+          return [
+            { ...coin('zzq-coin-one', 'Zzq One'), market_cap_rank: 120, current_price: 3 },
+            { ...coin('zzq-coin-two', 'Zzq Two'), market_cap_rank: 200, current_price: 4 },
+          ];
+        }
+        if (url.pathname.endsWith('/search')) return { coins: [] };
+        if (url.pathname.endsWith('/simple/price')) return {};
+        if (url.pathname.endsWith('/market_chart/range')) {
+          return { prices: [[Date.now() - 2 * 86_400_000, 4], [Date.now(), 4]] };
+        }
+        return coin('zzq-coin-two', 'Zzq Two');
+      };
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        if (url.hostname !== 'api.coingecko.com') return realFetch(input, init);
+        return new Response(JSON.stringify(gecko(url)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      try {
+        const search = await get('/crypto/coins/search?ticker=zzq');
+        matches(CryptoCoinSearchResult, search.body);
+        expect(search.body.candidates.map((c: { id: string }) => c.id)).toEqual([
+          'zzq-coin-one',
+          'zzq-coin-two',
+        ]);
+        const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+        const imported = await request(app.getHttpServer())
+          .post('/crypto/import')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .attach(
+            'file',
+            Buffer.from(
+              `User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n1,${yesterday} 09:00:00,Spot,Deposit,ZZQ,5,`,
+            ),
+            { filename: 'binance.csv', contentType: 'text/csv' },
+          )
+          .expect(201);
+        matches(ExchangeImportResult, imported.body);
+        expect(imported.body).toMatchObject({ imported: 0, unknownCoins: ['ZZQ'] });
+        const chosen = await request(app.getHttpServer())
+          .put('/crypto/coins/ZZQ')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .send({ coingeckoId: 'zzq-coin-two' })
+          .expect(200);
+        matches(CryptoCoinChoice, chosen.body);
+        expect(chosen.body).toEqual({
+          ticker: 'ZZQ',
+          coingeckoId: 'zzq-coin-two',
+          name: 'Zzq Two',
+          booked: 1,
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
     }, 120_000);
   });
 

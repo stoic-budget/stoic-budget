@@ -52,7 +52,12 @@ export class ImportPricing {
     const first = priced.reduce((day, entry) => (entry.date < day ? entry.date : day), '9999');
     const from = new Date(new Date(`${first}T00:00:00.000Z`).getTime() - DAY_MS);
     await this.prices
-      .primeHistoricalPrices(this.ids, priced.map(entry => entry.asset), from, new Date())
+      .primeHistoricalPrices(
+        this.ids,
+        priced.map(entry => entry.asset),
+        from,
+        new Date(),
+      )
       .catch(() => {
         this.refused = true;
       });

@@ -11,9 +11,12 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { COINGECKO_IDS } from './crypto.constants';
+import { awaitingCoinRows } from './crypto-awaiting-coin';
 import { awaitingGains, awaitingNotes, gainTotals, rowsOfOwner } from './crypto-awaiting-gains';
 import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { closedGains } from './crypto-closed-gains';
+import { CryptoCoinsService } from './crypto-coins.service';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
 import { type LotWallet, lotEventsFromRows } from './crypto-lot-events';
@@ -26,9 +29,6 @@ import {
 } from './crypto-lots';
 import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
-import { COINGECKO_IDS } from './crypto.constants';
-import { awaitingCoinRows } from './crypto-awaiting-coin';
-import { CryptoCoinsService } from './crypto-coins.service';
 
 /** A chain wallet's balances count only for built-in coins, matched by contract by the sync. */
 function countedBalances(wallet: Pick<CryptoWallet, 'kind' | 'balances'>) {
