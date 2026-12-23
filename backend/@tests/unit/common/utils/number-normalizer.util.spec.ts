@@ -95,6 +95,23 @@ describe('normalizeNumber', () => {
     expect(normalizeNumber('100-')).toBe(-100);
   });
 
+  it.each([
+    ['25,-', 25],
+    ['1.234,-', 1234],
+    ["1'000.-", 1000],
+    ['12,–', 12],
+    ['12,- €', 12],
+    ['1 200,- CZK', 1200],
+    ['-25,-', -25],
+    ['(25,-)', -25],
+  ])('reads a dash in place of the cents as none, not a minus: %s', (text, amount) => {
+    expect(normalizeNumber(text)).toBe(amount);
+  });
+
+  it('still reads a minus after the cents as one', () => {
+    expect(normalizeNumber('12,00-')).toBe(-12);
+  });
+
   it('handles parenthesised negative notation', () => {
     expect(normalizeNumber('(100.50)')).toBe(-100.5);
   });

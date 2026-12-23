@@ -62,6 +62,9 @@ export function normalizeNumber(
     normalized = normalized.slice(1, -1);
   }
 
+  // A dash in place of the cents is none, not a minus: "25,-", "1.234,-", "1'000.-".
+  normalized = normalized.replace(/(?<=\d)[.,][-–]$/, '');
+
   // Trailing minus: "100-" = -100
   if (normalized.endsWith('-')) {
     negative = true;
