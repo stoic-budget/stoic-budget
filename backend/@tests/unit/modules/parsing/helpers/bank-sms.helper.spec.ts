@@ -287,6 +287,14 @@ describe('parseBankSms', () => {
       expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
     });
 
+    it.each([
+      `Қалдық: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Карта *${TAIL}. Қолжетімді: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Покупка 5 000 ₸ ${SHOP} Қалдық 12 000 ₸`,
+    ])('leaves out a balance the Kazakh way, "Қалдық" or "Қолжетімді": %s (#1672)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', merchant: SHOP });
+    });
+
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });

@@ -160,7 +160,7 @@ export const CREDIT_WORDS = stems(
 );
 
 /** Russian and Kazakh banks' words for what the account holds or may spend. */
-export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит'];
+export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит', 'қалдық', 'қолжетімді'];
 
 const BALANCE = {
   latin: [
