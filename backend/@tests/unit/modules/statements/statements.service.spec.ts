@@ -49,6 +49,8 @@ describe('StatementsService', () => {
   // create() оборачивает проверку дубликатов и вставку в транзакцию с advisory-lock;
   // менеджер прокидывает вызовы в тот же мок-репозиторий, чтобы ассерты не менялись.
   const statementRepositoryMock: Record<string, unknown> = {
+    // The privacy check: no row here is private.
+    query: vi.fn(async () => [{ hidden: false }]),
     find: vi.fn(),
     findOne: vi.fn(),
     create: vi.fn(),
@@ -399,7 +401,9 @@ describe('StatementsService', () => {
         take: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),
         andWhere: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
         setParameters: vi.fn().mockReturnThis(),
+        getRawMany: vi.fn().mockResolvedValue(data.map(row => ({ id: (row as { id?: string }).id }))),
         getOne: vi.fn().mockResolvedValue(data[0] ?? null),
         getManyAndCount: vi.fn().mockResolvedValue([data, total] as const),
         ...qbOverrides,

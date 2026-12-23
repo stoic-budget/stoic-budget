@@ -485,6 +485,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+#### German VAT return, DATEV export, VAT deadlines and the VAT threshold watch move to the paid edition (2026-12-23)
+
+- These parts follow each country's law and have to be checked again every year, so they leave the
+  open-source app and continue, with yearly updates, in the paid edition. The last release that has
+  them is v2.0.0:
+  - the German VAT advance return (UStVA) card on Reports;
+  - the DATEV export on Reports;
+  - VAT filing deadlines and their reminders (Reports, the dashboard, the calendar feed, Telegram and
+    e-mail reminders, the `tax.deadline.upcoming` webhook, the MCP tool `get_tax_deadlines`);
+  - the VAT registration threshold watch (the Reports card, the dashboard row, its alerts and the
+    `tax.threshold.reached` webhook).
+- What stays: VAT rates and rules, the EU rate check, VAT on receipts, invoices and e-invoices, reverse
+  charge, the VAT return with "File and lock", the tax year report, the tax pack and the tax reserve.
+  The filing frequency setting stays; the filing extension switch moves with the deadlines.
+- Your data stays: no table, column or migration changes. The DATEV settings and the threshold alert
+  state are kept as they are.
+- **Breaking for API clients:** `GET /tax/returns/ustva`, `GET`/`PUT /tax/datev/settings`,
+  `GET /tax/datev/mapping`, `GET /tax/datev/preview`, `GET /tax/datev/export` and
+  `GET /tax/settings/threshold` are gone (404). `GET /tax/deadlines` answers an empty list.
+  `GET /tax/settings/vat-filing` answers `frequency`, `isDefault` and `extension` only (no
+  `extensionName`, `deadlinesKnown` or `knownFrequencies`).
+- Payees no longer offer "Goods or services", which only the German VAT return read; the stored value
+  is kept.
+- Extension points for a paid build: `frontend/app/extensions/slots.tsx` fills named slots on the tax
+  pages and the workspace tax settings, adds rows to the dashboard's Taxes card and names the features
+  it brings; deadlines still join through `TAX_DEADLINE_SOURCE`.
+
 #### Income tax declaration moves to the paid edition (2026-11-15)
 
 - The year-end income tax declaration (`/tax-declaration`, `/income-tax/*`, the DE/ES/PL form packs
