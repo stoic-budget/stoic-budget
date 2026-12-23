@@ -89,6 +89,16 @@ describe('PublicCalendarFeedService', () => {
     });
   });
 
+  it("speaks the language the member picked in this workspace, else the account's (#1890)", async () => {
+    members.findOne.mockResolvedValueOnce(member({ locale: 'de' }, { locale: 'en' }));
+    const picked = await service.render('token-for-member-one');
+    expect(events.events.mock.calls[0][0]).toEqual(expect.objectContaining({ locale: 'de' }));
+    expect(picked).toContain('Geldtermine');
+
+    members.findOne.mockResolvedValueOnce(member({ locale: null }, { locale: 'de' }));
+    expect(await service.render('token-for-member-one')).toContain('Geldtermine');
+  });
+
   it('answers 404 for an unknown token, a missing member or a disabled account', async () => {
     feeds.findByToken.mockResolvedValueOnce(null);
     await expect(service.render('unknown-token-value')).rejects.toBeInstanceOf(NotFoundException);
