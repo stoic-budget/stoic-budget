@@ -741,6 +741,12 @@ describe('BalanceService', () => {
         expect.stringContaining('MIN(leg.transaction_date)'),
         'start',
       );
+      // Only counted legs set the day: a duplicate, pending or trashed earlier copy never does.
+      const start = legs.addSelect.mock.calls.find((call: unknown[]) => call[1] === 'start')?.[0];
+      expect(start).toContain('leg.workspace_id');
+      expect(start).toContain('leg.is_duplicate = false');
+      expect(start).toContain('leg.is_pending = false');
+      expect(start).toContain('trashed.deleted_at IS NOT NULL');
     });
 
     it('holds a transfer whose legs post on different days at one date', async () => {
