@@ -11,3 +11,8 @@ reason = "xlsx 0.20.3 from cdn.sheetjs.com is past the fix (0.19.3)"
 [[IgnoredVulns]]
 id = "GHSA-5pgg-2g8v-p4x9"
 reason = "xlsx 0.20.3 from cdn.sheetjs.com is past the fix (0.20.2)"
+
+# Pillow has no fixed release yet. The flaw is in ImageMath, which nothing in backend/ calls.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+reason = "ImageMath is not used; no fixed Pillow exists"

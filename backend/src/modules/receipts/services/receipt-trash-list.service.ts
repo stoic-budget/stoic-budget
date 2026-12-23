@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 import type { ReceiptTrashPage, ReceiptTrashQuery } from '../../../contracts';
 import { Receipt } from '../../../entities/receipt.entity';
+import { readableReceiptWhere } from '../../statements/document-visibility';
 import { receiptPurgeDate, receiptTrashTtlDays } from '../receipt-trash-ttl';
 
 const DEFAULT_LIMIT = 50;
@@ -21,11 +22,19 @@ export class ReceiptTrashListService {
     private readonly receiptRepository: Repository<Receipt>,
   ) {}
 
-  async list(workspaceId: string, query: ReceiptTrashQuery): Promise<ReceiptTrashPage> {
+  async list(
+    workspaceId: string,
+    query: ReceiptTrashQuery,
+    viewerMemberId: string | null,
+  ): Promise<ReceiptTrashPage> {
     const limit = Math.min(Number(query.limit ?? DEFAULT_LIMIT), MAX_LIMIT);
     const offset = Number(query.offset ?? 0);
     const [rows, total] = await this.receiptRepository.findAndCount({
-      where: { workspaceId, deletedAt: Not(IsNull()) },
+      where: {
+        workspaceId,
+        deletedAt: Not(IsNull()),
+        id: await readableReceiptWhere(this.receiptRepository, workspaceId, viewerMemberId),
+      },
       withDeleted: true,
       order: { deletedAt: 'DESC', id: 'ASC' },
       take: limit,

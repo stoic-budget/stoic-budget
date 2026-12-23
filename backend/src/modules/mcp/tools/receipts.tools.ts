@@ -38,7 +38,8 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
       permissions: [Permission.STATEMENT_VIEW],
       output: ReceiptListPage,
       readOnly: true,
-      run: (ctx, args) => receipts.findAll(ctx.workspaceId, args satisfies ReceiptsQuery),
+      run: (ctx, args) =>
+        receipts.findAll(ctx.workspaceId, args satisfies ReceiptsQuery, ctx.memberId),
     }),
     defineTool({
       name: 'get_receipt',
@@ -48,7 +49,7 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
       output: ReceiptRecord,
       readOnly: true,
       run: async (ctx, args) => {
-        const receipt = await receipts.findOne(args.id, ctx.workspaceId);
+        const receipt = await receipts.findOne(args.id, ctx.workspaceId, ctx.memberId);
         if (!receipt) {
           throw new BadRequestException(appError('MCP_RECEIPT_NOT_FOUND'));
         }

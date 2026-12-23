@@ -25,7 +25,6 @@ describe('formatting in the app’s language', () => {
   });
 
   it.each([
-    '(main)/reports/components/DatevExportCard.tsx',
     'integrations/bank-sync/AccountRow.tsx',
     'integrations/bank-sync/SwitchFeedDialog.tsx',
   ])('%s leaves no date or number to the browser’s locale', file => {

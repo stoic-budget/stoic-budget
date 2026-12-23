@@ -3,6 +3,7 @@
 import { useTheme } from 'next-themes';
 import React from 'react';
 import { DocumentThumbnailPreview } from '@/app/components/DocumentThumbnailPreview';
+import { DocumentTypeIcon } from '@/app/components/DocumentTypeIcon';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { tokens } from '@/lib/theme-tokens';
 import { type StatementColumnId } from './columns/statement-columns';
@@ -85,6 +86,9 @@ export function StatementsListItem(props: StatementsListItemProps) {
   );
 
   const renderColumnCell = (columnId: StatementColumnId): React.JSX.Element => {
+    if (columnId === 'receipt' && statement.fileAvailable === false)
+      // A file that is not this viewer's to open: the type icon, no preview to ask for.
+      return <DocumentTypeIcon fileType={statement.fileType} size={40} muted />;
     if (columnId === 'receipt')
       return (
         <DocumentThumbnailPreview
