@@ -84,12 +84,13 @@ const ROUBLE_LETTER = /^р\.?$/iu;
 
 /** The figure as `Number` reads it: a mark that repeats or comes first groups, the last one before cents is decimal. */
 function ungroupFigure(figure: string): string {
-  const marks = figure.match(/[.,]/g) ?? [];
+  const marks: string[] = figure.match(/[.,]/g) ?? [];
+  const [group = '', last = group] = [marks[0], marks[marks.length - 1]];
   if (marks.length < 2) {
     return figure.replace(',', '.');
   }
-  const ungrouped = figure.split(marks[0]).join('');
-  return marks[marks.length - 1] === marks[0] ? ungrouped : ungrouped.replace(',', '.');
+  const ungrouped = figure.split(group).join('');
+  return last === group ? ungrouped : ungrouped.replace(',', '.');
 }
 
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
