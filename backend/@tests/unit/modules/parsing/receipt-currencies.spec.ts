@@ -20,6 +20,8 @@ describe('receipt currency from the text', () => {
     ['Blue pen 2.00\nTotal 2.00'],
     ['Sar Café\nTotal 4.00'],
     ['Cop Shop\nTotal 4.00'],
+    ['2 Pen 3.00\nTotal 3.00'],
+    ['Order 4521 Try our app\nTotal 9.00'],
   ])('reads no currency from an ordinary word: %s', text => {
     expect(guess(text)).toBeUndefined();
   });
@@ -32,6 +34,12 @@ describe('receipt currency from the text', () => {
     ['TRY 120.00', 'TRY'],
   ])('reads a code written as a code: %s', (text, currency) => {
     expect(guess(text)).toBe(currency);
+  });
+
+  it('keeps a long e-mail quick to read', () => {
+    const started = Date.now();
+    guess(`${'thanks for your order and see you again '.repeat(8000)}Total 12.00`);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it.each([
