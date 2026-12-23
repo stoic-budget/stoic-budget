@@ -289,12 +289,13 @@ describe('parseBankSms', () => {
 
     it.each([
       [`Сатып алу 5 000 ₸ ${SHOP}`, 'debit'],
-      [`Төлем 5 000 ₸ ${SHOP}`, 'debit'],
       [`Сіз ${PERSON}-ге 5 000 ₸ аудардыңыз`, 'debit'],
       ['Толықтыру 5 000 ₸', 'credit'],
       [`Түсім 5 000 ₸ ${PERSON}`, 'credit'],
       ['Шотқа 5 000 ₸ түсті', 'credit'],
       [`${PERSON} сізге 5 000 ₸ аударды`, 'credit'],
+      [`Сізге ${PERSON} 5000.00 KZT аударды`, 'credit'],
+      [`Сатып алу 5 000 ₸ ${SHOP} қайтарылды`, 'credit'],
     ])('reads which way money went from a Kazakh-language SMS: %s (#1674)', (text, direction) => {
       expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction });
     });
@@ -304,10 +305,22 @@ describe('parseBankSms', () => {
       expect(read(`${PERSON} сізге 5 000 ₸ аударды`).merchant).toBeNull();
     });
 
-    it('reads no payment from a Kazakh due-date notice', () => {
-      const reading = parseBankSms('Төлем мерзімі 25.12. Сома 5 000 ₸', RECEIVED);
+    it.each([
+      'Бағасы түсті! ACME phone 5 000 ₸',
+      'Сатып алуға 10% жеңілдік! 5 000 ₸',
+      'Шотты толықтыруды ұмытпаңыз: 5 000 ₸',
+      'Келесі төлем: 25.12, 5 000 ₸',
+    ])('reads no direction from a Kazakh offer, reminder or notice: %s', text => {
+      const reading = parseBankSms(text, RECEIVED);
       expect('direction' in reading ? reading.direction : null).toBeNull();
     });
+
+    it.each(['Сатып алу қабылданбады: 5 000 ₸', 'Төлем жүргізілмеді: 5 000 ₸', 'Сатып алу 5 000 ₸ сәтсіз'])(
+      'skips a refused Kazakh payment: %s',
+      text => {
+        expect(parseBankSms(text, RECEIVED)).toEqual({ ignored: 'failed' });
+      },
+    );
 
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });

@@ -73,10 +73,10 @@ export const CREDITED_WORDS = stems(
     'поступ',
     'получен',
     'возврат',
-    // Kazakh: "… түсті" (arrived), "есептелді" (credited), "сізге … аударды" (sent you).
-    'түсті(?![\\p{L}])',
-    'есептелді',
-    'сізге\\s+(?:[^\\s.!?]+\\s+){0,4}?аударды(?![\\p{L}])',
+    // Kazakh, said of the account or the reader: "Шотқа 5 000 ₸ түсті" (arrived), "сізге … аударды"
+    // (sent you), "қайтарылды" (refunded); not "Бағасы түсті" (the price dropped).
+    '(?:шотқа|есепшотқа|картаға|сізге)(?:(?![.!?](?:\\s|$))[^\\n]){0,40}?(?<![\\p{L}])(?:түсті|аударды)(?![\\p{L}])',
+    'қайтарылды(?![\\p{L}])',
     // Said to the reader and right before the money: "Вам перевели 5 000 ₸", "Вы получили
     // перевод 5 000 ₸"; not "Вы перевели", "Вы не получили" or "Вы получили кешбэк 50 ₸".
     `(?:вам\\s+(?:перевел[аио]?|переведен[оаы]?)|вы\\s+получил[аи]?)${BEFORE_MONEY}`,
@@ -129,10 +129,8 @@ export const DEBIT_WORDS = stems(
     'оплата',
     'снятие',
     'выдача',
-    // Kazakh: "Сатып алу" (purchase), "Төлем" (payment).
-    'сатып\\s+алу',
-    // Not "Төлем мерзімі": a payment's due date.
-    'төлем(?:і)?(?![\\p{L}])(?!\\s+мерзім)',
+    // Kazakh: "Сатып алу" (purchase); not "Сатып алуға … жеңілдік" (an offer).
+    'сатып\\s+алу(?![\\p{L}])',
     `перевод(?!${FROM_SENDER})`,
   ],
   // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
@@ -155,9 +153,9 @@ export const CREDIT_WORDS = stems(
     'refund',
     'зачисление',
     'пополнение',
-    // Kazakh: "Толықтыру" (top-up), "Түсім" (income).
-    'толықтыру',
-    'түсім',
+    // Kazakh: "Толықтыру" (top-up), "Түсім" (income); not "толықтыруды ұмытпаңыз" (a reminder).
+    'толықтыру(?![\\p{L}])',
+    'түсім(?![\\p{L}])',
     `перевод(?=${FROM_SENDER})`,
   ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
@@ -223,7 +221,7 @@ export const SHARE_WARNING =
 
 /** A payment that did not go through: no money moved, whatever else the message says. */
 export const FAILED_WORDS =
-  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл)|נדחת|לא\s+אושר|נכשל/giu;
+  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл|қабылданбады|сәтсіз|жүргізілмеді)|נדחת|לא\s+אושר|נכשל/giu;
 
 /** A payment still to come: a reminder, a due date, an auto-debit announced. */
 export const NOTICE_WORDS =
