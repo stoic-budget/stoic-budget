@@ -29,6 +29,14 @@ function createRepoMock<T>() {
 describe('WorkspacesService — member management', () => {
   const workspaceRepository = createRepoMock<Workspace>();
   const workspaceMemberRepository = createRepoMock<WorkspaceMember>();
+  // An ownership handover writes the workspace and both memberships in one transaction.
+  (workspaceRepository as Record<string, unknown>).manager = {
+    transaction: async (work: (tx: unknown) => Promise<unknown>) =>
+      work({
+        save: (row: Record<string, unknown>) =>
+          'ownerId' in row ? workspaceRepository.save(row) : workspaceMemberRepository.save(row),
+      }),
+  };
   const invitationRepository = createRepoMock<WorkspaceInvitation>();
   const userRepository = createRepoMock<User>();
   const integrationRepository = createRepoMock<Integration>();
@@ -48,7 +56,8 @@ describe('WorkspacesService — member management', () => {
     ({ id: WS_ID, name: 'Test', ownerId: OWNER_ID, ...overrides }) as Workspace;
 
   const makeMember = (userId: string, role: WorkspaceRole, overrides = {}) =>
-    ({ id: `m-${userId}`, workspaceId: WS_ID, userId, role, permissions: null, ...overrides }) as WorkspaceMember;
+    // A live account behind the row: a deleted one's row has none (#1855).
+    ({ id: `m-${userId}`, workspaceId: WS_ID, userId, user: { id: userId }, role, permissions: null, ...overrides }) as WorkspaceMember;
 
   /** Stubs requireAdminMembership to return given membership */
   function stubAdminCheck(membership: WorkspaceMember) {

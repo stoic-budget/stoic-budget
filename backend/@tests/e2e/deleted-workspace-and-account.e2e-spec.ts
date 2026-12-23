@@ -27,6 +27,10 @@ describe('Deleting a workspace and an account (e2e)', () => {
   const goneEmail = `deleted-gone-${stamp}@example.com`;
   const keeperEmail = `deleted-keeper-${stamp}@example.com`;
   const ghostEmail = `deleted-ghost-${stamp}@example.com`;
+  const wholeOwnerEmail = `deleted-whole-owner-${stamp}@example.com`;
+  const wholeHeirEmail = `deleted-whole-heir-${stamp}@example.com`;
+  const halfHostEmail = `deleted-half-host-${stamp}@example.com`;
+  const halfNamedEmail = `deleted-half-named-${stamp}@example.com`;
   let member: E2eAccount;
   let other: E2eAccount;
 
@@ -71,6 +75,9 @@ describe('Deleting a workspace and an account (e2e)', () => {
       await deleteUserByEmail(dataSource, goneEmail);
       await deleteUserByEmail(dataSource, keeperEmail);
       await deleteUserByEmail(dataSource, ghostEmail);
+      for (const address of [wholeOwnerEmail, wholeHeirEmail, halfHostEmail, halfNamedEmail]) {
+        await deleteUserByEmail(dataSource, address);
+      }
     }
     await app.close();
   });
@@ -154,6 +161,62 @@ describe('Deleting a workspace and an account (e2e)', () => {
       [owner.workspaceId, owner.userId],
     );
     expect(kept.role).toBe('owner');
+  });
+
+  it('hands a workspace over all or not at all (#1855)', async () => {
+    const owner = await registerAccount(app, wholeOwnerEmail, 'Member Nine');
+    const heir = await registerAccount(app, wholeHeirEmail, 'Member Ten');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [owner.workspaceId, heir.userId],
+    );
+    // The third write, promoting the heir, fails; the two before it must not stay.
+    await dataSource.query(`CREATE OR REPLACE FUNCTION e2e_fail_heir() RETURNS trigger AS $$ BEGIN
+      IF NEW.role = 'owner' AND NEW.user_id = '${heir.userId}' THEN RAISE EXCEPTION 'third write fails'; END IF;
+      RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await dataSource.query(
+      'CREATE TRIGGER e2e_fail_heir BEFORE UPDATE ON workspace_members FOR EACH ROW EXECUTE FUNCTION e2e_fail_heir()',
+    );
+    try {
+      await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}/members/${heir.userId}/role`))
+        .send({ role: 'owner' })
+        .expect(500);
+    } finally {
+      await dataSource.query('DROP TRIGGER e2e_fail_heir ON workspace_members');
+      await dataSource.query('DROP FUNCTION e2e_fail_heir()');
+    }
+
+    const [workspace] = await dataSource.query('SELECT owner_id FROM workspaces WHERE id = $1', [
+      owner.workspaceId,
+    ]);
+    expect(workspace.owner_id).toBe(owner.userId);
+    const owners = await dataSource.query(
+      `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner'`,
+      [owner.workspaceId],
+    );
+    expect(owners).toEqual([{ user_id: owner.userId }]);
+  });
+
+  it('keeps the row of the user a half-done handover named owner (#1855)', async () => {
+    const host = await registerAccount(app, halfHostEmail, 'Member Eleven');
+    const named = await registerAccount(app, halfNamedEmail, 'Member Twelve');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')`,
+      [host.workspaceId, named.userId],
+    );
+    // What a handover that failed on its third write left before this release.
+    await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [named.userId]);
+    await dataSource.query('UPDATE workspaces SET owner_id = $1 WHERE id = $2', [named.userId, host.workspaceId]);
+
+    const runner = dataSource.createQueryRunner();
+    await new RemoveDeletedAccountsFromWorkspaces1796254000000().up(runner);
+    await runner.release();
+
+    const rows = await dataSource.query(
+      'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [host.workspaceId, named.userId],
+    );
+    expect(rows).toEqual([{ role: 'viewer' }]);
   });
 
   it('removes the memberships deleted accounts kept from before, but not an owner row', async () => {
