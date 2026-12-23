@@ -75,7 +75,6 @@ export * from './requests/custom-table-queries';
 export * from './requests/custom-tables';
 export * from './requests/dashboard';
 export * from './requests/data-entry';
-export * from './requests/datev';
 export * from './requests/entity-imports';
 export * from './requests/exchange-rates';
 export * from './requests/goals';

@@ -31,11 +31,13 @@ function listWorld(owned: any[], opts: { shared?: any[]; members?: any[]; links?
     sharedLinkRepository: memoryRepo(opts.links ?? []),
   });
   const qb: any = {};
-  for (const method of ['leftJoinAndSelect', 'where', 'orderBy', 'distinct']) {
+  for (const method of ['leftJoinAndSelect', 'where', 'andWhere', 'select', 'orderBy', 'distinct']) {
     qb[method] = vi.fn(() => qb);
   }
   qb.getMany = vi.fn(async () => owned);
+  qb.getRawMany = vi.fn(async () => owned.map(row => ({ id: row.id })));
   built.deps.statementRepository.createQueryBuilder.mockReturnValue(qb);
+  built.deps.statementRepository.query = vi.fn(async () => [{ hidden: false }]);
   return built;
 }
 

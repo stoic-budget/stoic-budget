@@ -33,11 +33,13 @@ function world() {
     ]),
   });
   const qb: any = {};
-  for (const method of ['addSelect', 'where', 'andWhere', 'orderBy']) {
+  for (const method of ['select', 'addSelect', 'where', 'andWhere', 'orderBy']) {
     qb[method] = vi.fn(() => qb);
   }
+  qb.getRawMany = vi.fn(async () => [{ id: FILE.id }]);
   qb.getOne = vi.fn(async () => ({ ...FILE, fileData: Buffer.from('bytes') }));
   built.deps.statementRepository.createQueryBuilder.mockReturnValue(qb);
+  built.deps.statementRepository.query = vi.fn(async () => [{ hidden: false }]);
   return built;
 }
 
