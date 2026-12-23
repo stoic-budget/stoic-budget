@@ -100,6 +100,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   let dataSource: DataSource;
   let payables: PayablesService;
   let taxAssignment: TaxAssignmentService;
+  let taxSubscriber: TransactionTaxSubscriber;
   let rateService: { getRateOrNull: ReturnType<typeof vi.fn> };
   let unbooked: UnbookedPaymentsService;
   let occurrences: PayableOccurrencesService;
@@ -351,7 +352,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     payables = moduleRef.get(PayablesService);
     unbooked = moduleRef.get(UnbookedPaymentsService);
     occurrences = moduleRef.get(PayableOccurrencesService);
-    moduleRef.get(TransactionTaxSubscriber);
+    taxSubscriber = moduleRef.get(TransactionTaxSubscriber);
     rateService = moduleRef.get(ExchangeRatesService) as never;
     taxAssignment = moduleRef.get(TaxAssignmentService);
     txRepo = dataSource.getRepository(Transaction);
@@ -1231,6 +1232,67 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
 
     expect(await stored(row.id)).toMatchObject(byHand);
+  });
+
+  describe('a reassessment that read the row before the user changed its rate', () => {
+    const byHand = (rate: 'reduced' | 'twenty') => ({
+      taxRateId: rates[rate],
+      taxSource: TaxSource.MANUAL,
+    });
+
+    /** Reassesses the row while `change` lands between its read and its write. */
+    async function reassessDuring(row: Transaction, change: object): Promise<number> {
+      const resolve = taxAssignment.resolve.bind(taxAssignment);
+      const spy = vi.spyOn(taxAssignment, 'resolve').mockImplementation(async (...args) => {
+        const figures = await resolve(...args);
+        await txRepo.update({ id: row.id }, change);
+        return figures;
+      });
+      try {
+        return await taxAssignment.reassess(workspaceId, { ids: [row.id] });
+      } finally {
+        spy.mockRestore();
+      }
+    }
+
+    /** A bank row with no assessment of its own still running. */
+    async function quietRow(): Promise<Transaction> {
+      const row = await bankRow(107);
+      await taxSubscriber.settled();
+      return row;
+    }
+
+    it('keeps the rate picked by hand meanwhile', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, { taxRateId: null, taxSource: null, taxAmount: null });
+
+      expect(await reassessDuring(row, byHand('reduced'))).toBe(0);
+      expect(await stored(row.id)).toMatchObject(byHand('reduced'));
+    });
+
+    it('keeps the second of two rates picked by hand', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await reassessDuring(row, byHand('twenty'))).toBe(0);
+      expect(await stored(row.id)).toMatchObject(byHand('twenty'));
+    });
+
+    it('does not bring back a rate the user just took off', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await reassessDuring(row, { taxRateId: null, taxSource: null })).toBe(0);
+      expect(await stored(row.id)).toMatchObject({ taxRateId: null, taxSource: null });
+    });
+
+    it('still works out the figures of a rate picked by hand that nobody changes', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await taxAssignment.reassess(workspaceId, { ids: [row.id] })).toBe(1);
+      expect(await stored(row.id)).toMatchObject({ ...byHand('reduced'), taxAmount: 7 });
+    });
   });
 
   it('names on the return a payment in another currency still waiting for its VAT', async () => {
