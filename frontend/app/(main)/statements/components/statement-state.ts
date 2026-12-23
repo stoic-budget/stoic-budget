@@ -17,6 +17,8 @@ export type StatementLike = {
   id: string;
   source?: string;
   receiptSource?: string;
+  /** False when the file is not the viewer's to open. */
+  fileAvailable?: boolean;
   status: string;
   totalDebit?: number | string | null;
   totalCredit?: number | string | null;
@@ -189,6 +191,10 @@ export const DUPLICATE_GROUP_TONES: DuplicateGroupTone[] = [
 // ---------------------------------------------------------------------------
 // API endpoint helpers
 // ---------------------------------------------------------------------------
+
+/** A document whose file is not this viewer's to open: no preview, no download, no storage page. */
+export const isFileWithheld = (document: { fileAvailable?: boolean }): boolean =>
+  document.fileAvailable === false;
 
 export const getExportEndpoint = (
   statement: Pick<StatementLike, 'id' | 'source' | 'receiptSource'>,

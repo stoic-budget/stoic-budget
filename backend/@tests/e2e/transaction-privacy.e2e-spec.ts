@@ -199,20 +199,22 @@ describe('Private transactions (e2e)', () => {
         'SELECT statement_id FROM transactions WHERE id = $1',
         [ids.gift],
       );
+      // Storage opens a document only for someone who may read all of its rows: for the
+      // partner it answers as for a document that is not there.
       const viaFile = await as(partner, request(server()).get(`/storage/files/${statementId}`)).expect(
-        200,
+        404,
       );
+      expect(JSON.stringify(viaFile.body)).not.toMatch(/jewellery/i);
       const viaStatement = await as(partner, request(server()).get(`/statements/${statementId}`)).expect(
         200,
       );
-      for (const rows of [viaFile.body.transactions, viaStatement.body.transactions]) {
-        const row = rows.find((tx: ListedTransaction) => tx.id === ids.gift);
-        expect(row.counterpartyName).toBe('—');
-        expect(row.paymentPurpose).toBe('—');
-        expect(Number(row.amount)).toBe(70);
-      }
-      // The payee names the merchant as plainly: the file's rows carry it, but not here.
-      expect(viaFile.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift).payee).toBeNull();
+      const row = viaStatement.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift);
+      expect(row.counterpartyName).toBe('—');
+      expect(row.paymentPurpose).toBe('—');
+      expect(Number(row.amount)).toBe(70);
+      expect(JSON.stringify(viaStatement.body)).not.toMatch(/jewellery/i);
+      // The payee names the merchant as plainly: the owner's rows carry it, but not here.
+      expect(row.payee ?? null).toBeNull();
       // Still the owner's to read in full.
       const own = await as(owner, request(server()).get(`/storage/files/${statementId}`)).expect(200);
       const ownRow = own.body.transactions.find((tx: ListedTransaction) => tx.id === ids.gift);
@@ -438,11 +440,17 @@ describe('Private transactions (e2e)', () => {
       expect(preview.body.count).toBe(1);
       expect(named(preview)).toBe(false);
 
-      const csv = await both(account =>
-        as(account, request(server()).get(`/storage/files/${statementId}/transactions/export`)),
-      );
-      expect(named(csv.theirs)).toBe(false);
-      expect(named(csv.mine)).toBe(true);
+      // The export belongs to the document, which Storage does not open for the partner.
+      const mine = await as(
+        owner,
+        request(server()).get(`/storage/files/${statementId}/transactions/export`),
+      ).expect(200);
+      expect(named(mine)).toBe(true);
+      const theirs = await as(
+        partner,
+        request(server()).get(`/storage/files/${statementId}/transactions/export`),
+      ).expect(404);
+      expect(named(theirs)).toBe(false);
     });
 
     it('rolls the private money up under a placeholder in the goal flow and the payee list', async () => {
