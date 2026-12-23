@@ -66,6 +66,34 @@ describe('parseClosesCsv', () => {
     ]);
   });
 
+  it.each([
+    ['Data,Otwarcie,Najwyzszy,Najnizszy,Zamkniecie,Wolumen', '2026-03-02,10,11,9,10.5,1000'],
+    ['Date,Open,High,Low,Close*,Adj Close**,Volume', '2026-03-02,10,11,9,10.5,9.9,1000'],
+    ['Date;Ouverture;Plus haut;Plus bas;Dernier;Volume', '02/03/2026;10;11;9;10,5;1000'],
+  ])('reads the close, not the open, under %s (#1843)', (header, line) => {
+    expect(parseClosesCsv([header, line].join('\n'), TODAY).rows).toEqual([
+      { line: 2, date: '2026-03-02', close: 10.5 },
+    ]);
+  });
+
+  it('takes no column as the close when the header names none of several prices (#1843)', () => {
+    const csv = ['Date,Opening,Top,Bottom,Final', '2026-03-02,10,11,9,10.5', '2026-03-03,10.5,12,10,11'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY)).toEqual({
+      rows: [],
+      skipped: [
+        { line: 2, reason: 'unreadable_close' },
+        { line: 3, reason: 'unreadable_close' },
+      ],
+    });
+  });
+
+  it('still reads a dated two-column file with any value header (#1843)', () => {
+    const csv = ['Date,Value', '2026-03-02,10.5'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY).rows).toEqual([{ line: 2, date: '2026-03-02', close: 10.5 }]);
+  });
+
   it('has nothing for an empty file', () => {
     expect(parseClosesCsv('\n\n', TODAY)).toEqual({ rows: [], skipped: [] });
   });
