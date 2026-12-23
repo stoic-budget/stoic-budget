@@ -85,7 +85,9 @@ export function GoalItemDialog({
     );
   }, [open, editing, defaultCurrency]);
 
-  const estimated = readFormAmount(form.estimatedAmount, form.currency);
+  // An empty estimate is a line named before it is priced, saved as 0 as before #1816.
+  const estimated =
+    form.estimatedAmount.trim() === '' ? 0 : readFormAmount(form.estimatedAmount, form.currency);
   const actual =
     form.actualAmount.trim() === '' ? null : readFormAmount(form.actualAmount, form.currency);
   const isValid =
