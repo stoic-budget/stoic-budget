@@ -30,6 +30,7 @@ describe('receipt currency from the text', () => {
     ['Total 12.00 EUR', 'EUR'],
     ['Total 12.00\nCurrency: EUR', 'EUR'],
     ['Total 12.00 eur', 'EUR'],
+    ['Total 12.00\nCurrency: eur', 'EUR'],
     ['Total 90,000.00KZT', 'KZT'],
     ['TRY 120.00', 'TRY'],
   ])('reads a code written as a code: %s', (text, currency) => {
@@ -38,8 +39,8 @@ describe('receipt currency from the text', () => {
 
   it('keeps a long e-mail quick to read', () => {
     const started = Date.now();
-    guess(`${'thanks for your order and see you again '.repeat(8000)}Total 12.00`);
-    expect(Date.now() - started).toBeLessThan(1000);
+    guess(`${'thanks for your order and see you again '.repeat(32000)}Total 12.00`);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it.each([
