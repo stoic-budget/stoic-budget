@@ -29,6 +29,8 @@ describe('Workspaces (e2e)', () => {
     invitee: `ws-invitee-${stamp}@example.com`,
     cfo: `ws-cfo-${stamp}@example.com`,
     second: `ws-second-${stamp}@example.com`,
+    openViewer: `ws-open-viewer-${stamp}@example.com`,
+    openPending: `ws-open-pending-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let member: E2eAccount;
@@ -461,8 +463,8 @@ describe('Workspaces (e2e)', () => {
   });
 
   /**
-   * `GET /workspaces/me` answers about the caller's home workspace. A viewer
-   * who joined by invitation has the inviter's workspace as home, so the open
+   * `GET /workspaces/me` without a workspace named answers about the caller's home
+   * workspace. A viewer who joined by invitation has the inviter's workspace as home, so the open
    * invitation links there must not reach them: with one in hand, and an
    * account renamed to the invitee's address, they could accept it.
    */
@@ -570,6 +572,33 @@ describe('Workspaces (e2e)', () => {
         .expect(201);
       expect(await invitationsOf(secondId)).toContain(emails.second);
       expect(await invitationsOf(owner.workspaceId)).not.toContain(emails.second);
+    });
+
+    it('keeps its invitation links from a viewer of it, whose home is elsewhere', async () => {
+      const invite = await as(owner, request(server()).post(`/workspaces/${secondId}/invitations`))
+        .send({ email: emails.openViewer, role: 'viewer' })
+        .expect(201);
+      const viewer = await registerAccount(app, emails.openViewer, 'Open Viewer');
+      await as(
+        viewer,
+        request(server()).post(`/workspaces/invitations/${invite.body.invitation.token}/accept`),
+      ).expect(200);
+      const pending = await as(owner, request(server()).post(`/workspaces/${secondId}/invitations`))
+        .send({ email: emails.openPending, role: 'member' })
+        .expect(201);
+      const pendingToken: string = pending.body.invitation.token;
+
+      const seen = await as(viewer, request(server()).get('/workspaces/me'))
+        .set('X-Workspace-Id', secondId)
+        .expect(200);
+      expect(seen.body.workspace.id).toBe(secondId);
+      expect(seen.body.invitations).toEqual([]);
+      expect(JSON.stringify(seen.body)).not.toContain(pendingToken);
+
+      const ownerView = await as(owner, request(server()).get('/workspaces/me'))
+        .set('X-Workspace-Id', secondId)
+        .expect(200);
+      expect(JSON.stringify(ownerView.body)).toContain(pendingToken);
     });
 
     it('refuses a workspace the caller is not a member of', async () => {
