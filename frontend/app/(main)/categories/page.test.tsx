@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { AxiosError, AxiosHeaders } from 'axios';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CategorizationRule,
@@ -205,6 +207,62 @@ describe('CategoriesPage', () => {
     expect(await screen.findByText('Delete category?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  });
+
+  // #1727: a category with subcategories was offered for deletion, then refused with "Failed to delete category".
+  it('says a category with subcategories cannot go before its subcategories, and offers no Delete', async () => {
+    const parent = categoryItem({
+      id: 'cat-parent',
+      name: 'Hobbies Parent',
+      children: [
+        categoryRef({ id: 'cat-child-1', name: 'Hobbies Child', parentId: 'cat-parent' }),
+        categoryRef({ id: 'cat-child-2', name: 'Hobbies Other Child', parentId: 'cat-parent' }),
+      ],
+    });
+    serve([parent]);
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(parent.name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+    expect(
+      await screen.findByText(
+        'Hobbies Parent has subcategories: Hobbies Child, Hobbies Other Child. Delete them or merge them into another category first.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/left without one/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  // #1692: the only feedback for a refused delete was "Failed to delete category".
+  it('says why the server refused a delete', async () => {
+    serve([customCategory]);
+    api.delete.mockRejectedValue(
+      new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {
+          error: {
+            code: 'CATEGORY_HAS_SUBCATEGORIES',
+            params: { name: customCategory.name, names: 'Seeds' },
+          },
+        },
+      }),
+    );
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(customCategory.name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Garden Supplies has subcategories: Seeds. Delete them or merge them into another category first.',
+      ),
+    );
   });
 
   it('asks before disabling a category that is in use', async () => {

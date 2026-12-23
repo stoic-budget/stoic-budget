@@ -50,6 +50,7 @@ describe('CategoriesService', () => {
             create: vi.fn(),
             save: vi.fn(),
             remove: vi.fn(),
+            manager: { transaction: vi.fn() },
           },
         },
         {
@@ -582,15 +583,20 @@ describe('CategoriesService', () => {
       vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
     });
 
-    it('should delete category', async () => {
-      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
-      const removeSpy = vi
-        .spyOn(categoryRepository, 'remove')
-        .mockResolvedValue(mockCategory as Category);
+    it('should delete category, clearing it on statements first', async () => {
+      const category = { ...mockCategory, workspaceId: '1', children: [] } as Category;
+      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(category);
+      const query = vi.fn();
+      (categoryRepository.manager.transaction as Mock).mockImplementation(
+        async (work: (tx: { query: Mock }) => Promise<void>) => work({ query }),
+      );
 
       await service.remove('cat-1', '1', '1');
 
-      expect(removeSpy).toHaveBeenCalledWith(mockCategory);
+      expect(query.mock.calls).toEqual([
+        [expect.stringContaining('UPDATE statements SET category_id = NULL'), ['1', 'cat-1']],
+        [expect.stringContaining('DELETE FROM categories'), ['cat-1', '1']],
+      ]);
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: AuditAction.DELETE,
