@@ -123,24 +123,25 @@ export class EmailReceiptParserService {
     // that reads a PDF reads the stripped text for its line items (and a total
     // when the amount scan above found none).
     let lineItems: NonNullable<Receipt['parsedData']>['lineItems'] = [];
-    let fallbackAmount: number | undefined;
+    let fallback: { amount?: number; currency?: string } = {};
     if (bodyText && this.universalExtractor) {
       try {
         const document = await this.universalExtractor.extractFromText(bodyText);
         lineItems = (document.lineItems ?? [])
           .filter(item => item.description && Number.isFinite(item.amount) && item.amount > 0)
           .map(item => ({ description: item.description, amount: item.amount }));
-        fallbackAmount = document.totalAmount;
+        fallback = { amount: document.totalAmount, currency: document.currency };
       } catch (error) {
         this.logger.warn('Line-item extraction from email body failed', error);
       }
     }
 
-    const amount = amountWithCurrency?.amount ?? fallbackAmount;
+    const amount = amountWithCurrency?.amount ?? fallback.amount;
     return {
       amount,
-      // Only a stated currency; a stored receipt without one takes its workspace's (#685).
-      currency: amountWithCurrency?.currency,
+      // Only a stated currency, the one stated by the total that was taken; a stored receipt
+      // without one takes its workspace's (#685).
+      currency: amountWithCurrency ? amountWithCurrency.currency : fallback.currency,
       date: normalizeDateHeader(context.dateHeader),
       vendor,
       confidence: vendor ? 0.6 : 0.3,

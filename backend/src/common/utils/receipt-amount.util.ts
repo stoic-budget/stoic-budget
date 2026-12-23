@@ -1,5 +1,6 @@
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import { extractAmountFragments as extractSharedAmountFragments } from './receipt-extraction.util';
-import { plainFigure } from './receipt-figures.util';
+import { plainFigure, zeroDecimalFigure } from './receipt-figures.util';
 
 export interface ReceiptAmountParserLike {
   parseAmount(amountString: string): Promise<{ amount: number; currency?: string } | null>;
@@ -163,7 +164,11 @@ export async function parseAmountFragment(
   if (!printed) {
     return null;
   }
-  const numberPart = plainFigure(printed);
+  // A currency without decimals ("¥1,200", "₩12,000") groups thousands with any mark.
+  const numberPart =
+    currency && minorUnitsOf(currency) === 0
+      ? zeroDecimalFigure(plainFigure(printed))
+      : plainFigure(printed);
 
   const parsedNumber = await options.amountParser.parseAmount(numberPart);
   if (parsedNumber && options.amountParser.isValidAmount(parsedNumber.amount)) {
