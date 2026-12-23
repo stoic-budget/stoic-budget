@@ -78,30 +78,40 @@ export type ReimbursementLinked = Wire<typeof ReimbursementLinked>;
 export const PairUnlinked = Schema.Struct({ unlinked: Schema.Boolean });
 export type PairUnlinked = Wire<typeof PairUnlinked>;
 
-/** A leg of the row's transfer or refund pair, as a delete of the row leaves it. */
+/** A row a delete of another row changes: a leg of its pair, its fee, a repayment of its partner. */
 const PairLegOnDelete = Schema.Struct({
   id: Schema.String,
-  /** What the leg moves, unsigned, in its own currency; `side` says which way. */
+  /** What the row moves, unsigned, in its own currency; `side` says which way. */
   amount: DecimalString,
   currency: Schema.String,
   side: Schema.Literals(['in', 'out']),
-  /** The account it is in; null when it is in none. */
+  /** The account (or crypto wallet) it is in; null when it is in none. */
   account: Schema.NullOr(Schema.String),
   /**
-   * Where a released leg counts once it is no longer a transfer: `refund` takes
-   * spending off; null when it counts in no figure (still in Review, left out
-   * of budgets) and for a leg deleted with the row.
+   * Where the row counts once the delete is done (its pair gone, a link to a
+   * deleted row cleared): `refund` takes spending off; null when it counts in
+   * no income or spending total, and for a row deleted too.
    */
   countsAs: Schema.NullOr(Schema.Literals(['income', 'spending', 'refund'])),
+  /** It still waits in Review, which is why it counts nowhere yet. */
+  inReview: Schema.Boolean,
 });
 
 /**
  * `GET /transactions/:id/delete-preview`: what deleting the row does to the
- * other legs of its pair. `released` stay as plain rows; `deletedWith` go with
- * it (the leg "transfer to account" booked, a loan payment's other leg).
+ * rows around it. `writable` false: this person may not delete it (it, or the
+ * other leg of its pair, is another member's private row), and nothing else is
+ * said. `released` legs stay as plain rows; `deletedWith` go with it (the leg
+ * "transfer to account" booked, a loan payment's other leg); `feesDeleted` are
+ * the fee booked beside the transfer; `repaymentsCounting` are partial
+ * repayments of a released leg, left out while it was a transfer leg, that
+ * count from then on.
  */
 export const TransactionDeletePreview = Schema.Struct({
+  writable: Schema.Boolean,
   released: Schema.Array(PairLegOnDelete),
   deletedWith: Schema.Array(PairLegOnDelete),
+  feesDeleted: Schema.Array(PairLegOnDelete),
+  repaymentsCounting: Schema.Array(PairLegOnDelete),
 });
 export type TransactionDeletePreview = Wire<typeof TransactionDeletePreview>;

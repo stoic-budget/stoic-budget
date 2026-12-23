@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { flowsSql, refundSql } from '../../src/common/utils/counted-transactions.util';
 import { Transaction } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
@@ -15,7 +16,8 @@ import {
  * Before one leg of a transfer is deleted, the drawer asks what the delete
  * does to the other leg (#1724): a leg linked by hand stays and counts as
  * income or spending from then on; the leg "transfer to account" booked goes
- * with it. The answer is what the delete then does.
+ * with it. The answer is what the delete then does: each case checks the
+ * rows afterwards with the rule every total counts by.
  */
 describe('Transaction delete preview (e2e)', () => {
   let app: INestApplication;
@@ -24,9 +26,12 @@ describe('Transaction delete preview (e2e)', () => {
   const emails = {
     owner: `delete-preview-${stamp}@example.com`,
     other: `delete-preview-other-${stamp}@example.com`,
+    partner: `delete-preview-partner-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let other: E2eAccount;
+  let partner: E2eAccount;
+  let ownerMemberId: string;
   let spendingCategoryId: string;
   let incomeCategoryId: string;
   const CHECKING = 'Checking Example';
@@ -34,8 +39,8 @@ describe('Transaction delete preview (e2e)', () => {
   const CASH = 'Cash Example';
   const DAY = '2026-04-01';
 
-  const as = (account: E2eAccount, req: request.Test) =>
-    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', account.workspaceId);
+  const as = (account: E2eAccount, req: request.Test, workspaceId = account.workspaceId) =>
+    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', workspaceId);
   const server = () => app.getHttpServer();
 
   async function wallet(name: string): Promise<string> {
@@ -76,8 +81,17 @@ describe('Transaction delete preview (e2e)', () => {
       .expect(200);
   }
 
-  const preview = (id: string, account = owner) =>
-    as(account, request(server()).get(`/transactions/${id}/delete-preview`));
+  const preview = (id: string, account = owner, workspaceId = account.workspaceId) =>
+    as(account, request(server()).get(`/transactions/${id}/delete-preview`), workspaceId);
+
+  /** How the row counts now, by the rule every income and spending total uses. */
+  async function countedNow(id: string): Promise<{ counts: boolean; refund: boolean }> {
+    const [row] = await dataSource.query(
+      `SELECT ${flowsSql('t')} AS counts, ${refundSql('t')} AS refund FROM transactions t WHERE t.id = $1`,
+      [id],
+    );
+    return row;
+  }
 
   const remove = (id: string) =>
     as(owner, request(server()).delete(`/transactions/${id}`)).expect(204);
@@ -96,6 +110,21 @@ describe('Transaction delete preview (e2e)', () => {
     dataSource = moduleFixture.get<DataSource>(DataSource);
     owner = await registerAccount(app, emails.owner, 'Member One');
     other = await registerAccount(app, emails.other, 'Member Two');
+    partner = await registerAccount(app, emails.partner, 'Member Three');
+    const invite = await as(
+      owner,
+      request(server()).post(`/workspaces/${owner.workspaceId}/invitations`),
+    )
+      .send({ email: partner.email, role: 'admin' })
+      .expect(201);
+    await request(server())
+      .post(`/workspaces/invitations/${invite.body.invitation.token}/accept`)
+      .set('Authorization', `Bearer ${partner.token}`)
+      .expect(200);
+    [{ id: ownerMemberId }] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, owner.userId],
+    );
     const spending = await as(owner, request(server()).get('/categories?type=expense')).expect(200);
     spendingCategoryId = spending.body[0].id;
     const income = await as(owner, request(server()).get('/categories?type=income')).expect(200);
@@ -134,6 +163,7 @@ describe('Transaction delete preview (e2e)', () => {
 
     await remove(inId);
     expect(await reload(outId)).toMatchObject({ transferPairId: null });
+    expect(await countedNow(outId)).toEqual({ counts: true, refund: false });
   });
 
   it('names the in leg that stays and counts as income', async () => {
@@ -166,7 +196,9 @@ describe('Transaction delete preview (e2e)', () => {
 
     const { body } = await preview(inId).expect(200);
 
-    expect(body.released).toEqual([expect.objectContaining({ id: outId, countsAs: null })]);
+    expect(body.released).toEqual([
+      expect.objectContaining({ id: outId, countsAs: null, inReview: true }),
+    ]);
   });
 
   it('names the mirror leg "transfer to account" booked as deleted with the row', async () => {
@@ -196,10 +228,110 @@ describe('Transaction delete preview (e2e)', () => {
     expect(await reload(mirrorId)).toBeNull();
   });
 
+  it('says a full repayment stays as a refund once its expense is deleted', async () => {
+    const expenseId = await book(checkingId, 'ACME Store - Concert Tickets', 300, 'out');
+    const repaymentId = await book(savingsId, 'Member Two paid back', 300, 'in');
+    await as(owner, request(server()).post(`/transactions/${repaymentId}/link-reimbursement`))
+      .send({ expenseId })
+      .expect(200);
+
+    const { body } = await preview(expenseId).expect(200);
+
+    expect(body.released).toEqual([
+      expect.objectContaining({ id: repaymentId, side: 'in', countsAs: 'refund', inReview: false }),
+    ]);
+    await remove(expenseId);
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: true });
+  });
+
+  it('names the partial repayments of the leg that stays, which count from then on', async () => {
+    const outId = await book(checkingId, 'Move to savings', 400, 'out');
+    const inId = await book(savingsId, 'From checking', 400, 'in');
+    await link(outId, inId);
+    const repaymentId = await book(savingsId, 'Member Two paid back part', 100, 'in');
+    // Linked while the expense was not yet a transfer leg; left out while it is one.
+    await dataSource.getRepository(Transaction).update(repaymentId, { reimbursementOfId: outId });
+    expect((await countedNow(repaymentId)).counts).toBe(false);
+
+    const { body } = await preview(inId).expect(200);
+
+    expect(body.released).toEqual([expect.objectContaining({ id: outId, countsAs: 'spending' })]);
+    expect(body.repaymentsCounting).toEqual([
+      expect.objectContaining({ id: repaymentId, side: 'in', account: SAVINGS, countsAs: 'refund' }),
+    ]);
+    expect(Number(body.repaymentsCounting[0].amount)).toBe(100);
+    await remove(inId);
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: true });
+  });
+
+  it('names the fee booked beside the transfer, deleted with the pair', async () => {
+    const outId = await book(checkingId, 'Move to savings', 500, 'out');
+    const inId = await book(savingsId, 'From checking', 498, 'in');
+    await as(owner, request(server()).post(`/transactions/${outId}/link-transfer`))
+      .send({ otherId: inId, bookFee: true })
+      .expect(200);
+    const fee = await dataSource
+      .getRepository(Transaction)
+      .findOneByOrFail({ transferFeeOfId: outId });
+
+    const { body } = await preview(inId).expect(200);
+
+    expect(body.feesDeleted).toEqual([
+      expect.objectContaining({ id: fee.id, side: 'out', countsAs: null }),
+    ]);
+    expect(Number(body.feesDeleted[0].amount)).toBe(2);
+    await remove(inId);
+    expect(await reload(fee.id)).toBeNull();
+  });
+
+  it("says another member's private row is not this person's to delete, and nothing more", async () => {
+    const id = await book(checkingId, 'ACME Store - Ring', 90, 'out');
+    await dataSource
+      .getRepository(Transaction)
+      .update(id, { isPrivate: true, ownerMemberId });
+
+    const { body } = await preview(id, partner, owner.workspaceId).expect(200);
+
+    expect(body).toEqual({
+      writable: false,
+      released: [],
+      deletedWith: [],
+      feesDeleted: [],
+      repaymentsCounting: [],
+    });
+    await as(partner, request(server()).delete(`/transactions/${id}`), owner.workspaceId).expect(
+      404,
+    );
+  });
+
+  it("says the same when only the other leg is another member's private row", async () => {
+    const outId = await book(checkingId, 'Move to savings', 70, 'out');
+    const inId = await book(savingsId, 'From checking', 70, 'in');
+    await link(outId, inId);
+    await dataSource
+      .getRepository(Transaction)
+      .update(outId, { isPrivate: true, ownerMemberId });
+
+    const { body } = await preview(inId, partner, owner.workspaceId).expect(200);
+
+    expect(body.writable).toBe(false);
+    expect(body.released).toEqual([]);
+    // Its owner may delete it, and is told what becomes of the other leg.
+    expect((await preview(inId).expect(200)).body.released).toEqual([
+      expect.objectContaining({ id: outId }),
+    ]);
+  });
+
   it('answers nothing for a row with no pair', async () => {
     const id = await book(checkingId, 'ACME Store - Wireless Buds', 40, 'out');
 
-    expect((await preview(id).expect(200)).body).toEqual({ released: [], deletedWith: [] });
+    expect((await preview(id).expect(200)).body).toEqual({
+      writable: true,
+      released: [],
+      deletedWith: [],
+      feesDeleted: [],
+      repaymentsCounting: [],
+    });
   });
 
   it("refuses another workspace's row as not found", async () => {

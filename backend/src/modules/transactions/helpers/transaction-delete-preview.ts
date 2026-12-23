@@ -6,6 +6,7 @@ import {
   flowsSql,
   refundSql,
 } from '../../../common/utils/counted-transactions.util';
+import { touchesHiddenRows } from '../../../common/utils/private-row-writes.util';
 import type { TransactionDeletePreview } from '../../../contracts';
 import { withLoanPaymentLegs } from './loan-payment-legs';
 import { mirrorLegsOf } from './transfer-mirrors';
@@ -24,62 +25,186 @@ export async function rowsDeletedTogether(
   return [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
 }
 
+type Leg = TransactionDeletePreview['released'][number];
+
 interface LegRow {
   id: string;
   amount: string;
   currency: string;
   transaction_type: 'income' | 'expense';
   account: string | null;
+  is_verified: boolean;
   counts: boolean;
   refund: boolean;
 }
 
+/** The columns the counting rule (`flowsSql`, `refundSql`, `flowAmountSql`) reads. */
+const COUNTED_COLUMNS = [
+  'id',
+  'workspace_id',
+  'currency',
+  'transaction_type',
+  'debit',
+  'credit',
+  'amount',
+  'wallet_id',
+  'branch_id',
+  'crypto_wallet_id',
+  'counts_as_flow',
+  'is_verified',
+  'is_duplicate',
+  'is_pending',
+  'statement_id',
+  'loan_interest_of_id',
+  'transfer_fee_of_id',
+  'excluded_from_budgets',
+  'category_id',
+  'transfer_pair_id',
+  'reimbursement_of_id',
+];
+
+/** `source`'s row as the counting rule reads it, some columns as they will be. */
+function rowAs(source: string, will: Record<string, string>): string {
+  return COUNTED_COLUMNS.map(column =>
+    column in will ? `${will[column]} AS ${column}` : `${source}.${column}`,
+  ).join(', ');
+}
+
+/** The answer's fields of a row aliased `alias`, its account, and whether it counts (`counts`). */
+function legSql(alias: string, counts = flowsSql(alias)): string {
+  return `SELECT ${alias}.id, ${alias}.currency, ${alias}.transaction_type, ${alias}.is_verified,
+            ${flowAmountSql(alias)}::text AS amount,
+            COALESCE(w.name, b.name, cw.label, cw.address) AS account,
+            ${counts} AS counts, ${refundSql(alias)} AS refund`;
+}
+
+function accountJoins(alias: string): string {
+  return `LEFT JOIN wallets w ON w.id = ${alias}.wallet_id AND w.workspace_id = ${alias}.workspace_id
+          LEFT JOIN branches b ON b.id = ${alias}.branch_id AND b.workspace_id = ${alias}.workspace_id
+          LEFT JOIN crypto_wallets cw
+            ON cw.id = ${alias}.crypto_wallet_id AND cw.workspace_id = ${alias}.workspace_id`;
+}
+
+const NOTHING = { released: [], deletedWith: [], feesDeleted: [], repaymentsCounting: [] };
+
 /**
- * What deleting the row does to the other legs of its pair, before it is
- * deleted: each leg either goes with it or is released, and a released leg
- * counts as income or spending from then on (or nowhere, while it does not count).
+ * What deleting the row does to the rows around it, before it is deleted:
+ * each other leg of its pair goes with it or is released, the fee booked
+ * beside the pair goes, and partial repayments of a released leg, left out
+ * while it was a transfer leg, count from then on. A released leg is counted
+ * as it will be: no pair, and no link to a row the delete takes (the database
+ * clears it). Another member's private row (the row or its other leg) is not
+ * this person's to delete, as the delete refuses it: only that is said.
  * No merchant: the question needs only the money and the account.
  */
 export async function deletePreview(
   manager: EntityManager,
   workspaceId: string,
   id: string,
+  viewerMemberId: string | null,
 ): Promise<TransactionDeletePreview> {
   const found: unknown[] = await manager.query(
     'SELECT 1 FROM transactions WHERE workspace_id = $1 AND id = $2',
     [workspaceId, id],
   );
   if (found.length === 0) throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+  if (await touchesHiddenRows(manager, workspaceId, [id], viewerMemberId, { transferLegs: true })) {
+    return { writable: false, ...NOTHING };
+  }
 
+  const gone = await rowsDeletedTogether(manager, workspaceId, [id]);
   const legs: LegRow[] = await manager.query(
-    `SELECT leg.id, leg.currency, leg.transaction_type,
-            ${flowAmountSql('leg')}::text AS amount,
-            COALESCE(w.name, b.name) AS account,
-            ${flowsSql('leg')} AS counts, ${refundSql('leg')} AS refund
-       FROM transactions t
-       JOIN transactions leg
-         ON leg.workspace_id = t.workspace_id
-        AND leg.transfer_pair_id = t.transfer_pair_id AND leg.id <> t.id
-       LEFT JOIN wallets w ON w.id = leg.wallet_id AND w.workspace_id = leg.workspace_id
-       LEFT JOIN branches b ON b.id = leg.branch_id AND b.workspace_id = leg.workspace_id
-      WHERE t.workspace_id = $1 AND t.id = $2
-      ORDER BY leg.id`,
+    `${legSql('l')}
+       FROM (SELECT ${rowAs('leg', {
+         transfer_pair_id: 'NULL::uuid',
+         reimbursement_of_id:
+           'CASE WHEN leg.reimbursement_of_id = ANY($3::uuid[]) THEN NULL ELSE leg.reimbursement_of_id END',
+       })}
+               FROM transactions t
+               JOIN transactions leg
+                 ON leg.workspace_id = t.workspace_id
+                AND leg.transfer_pair_id = t.transfer_pair_id AND leg.id <> t.id
+              WHERE t.workspace_id = $1 AND t.id = $2) l
+       ${accountJoins('l')}
+      ORDER BY l.id`,
+    [workspaceId, id, gone],
+  );
+  if (legs.length === 0) return { writable: true, ...NOTHING };
+
+  const released = legs.filter(row => !gone.includes(row.id));
+  const [fees, repayments] = await Promise.all([
+    feesOfPair(manager, workspaceId, id),
+    repaymentsCounting(
+      manager,
+      workspaceId,
+      released.filter(row => row.counts).map(row => row.id),
+      gone,
+    ),
+  ]);
+  return {
+    writable: true,
+    released: released.map(row => leg(row, true)),
+    deletedWith: legs.filter(row => gone.includes(row.id)).map(row => leg(row, false)),
+    feesDeleted: fees.map(row => leg(row, false)),
+    repaymentsCounting: repayments.map(row => leg(row, true)),
+  };
+}
+
+/** The fee booked beside the row's transfer: the delete drops it with the pair. */
+function feesOfPair(manager: EntityManager, workspaceId: string, id: string): Promise<LegRow[]> {
+  return manager.query(
+    `${legSql('fee')}
+       FROM transactions fee
+       ${accountJoins('fee')}
+      WHERE fee.workspace_id = $1
+        AND fee.transfer_fee_of_id IN (
+          SELECT leg.id FROM transactions t
+            JOIN transactions leg
+              ON leg.workspace_id = t.workspace_id AND leg.transfer_pair_id = t.transfer_pair_id
+           WHERE t.workspace_id = $1 AND t.id = $2)
+      ORDER BY fee.id`,
     [workspaceId, id],
   );
-  if (legs.length === 0) return { released: [], deletedWith: [] };
+}
 
-  const together = new Set(await rowsDeletedTogether(manager, workspaceId, [id]));
-  const leg = (row: LegRow, released: boolean) => ({
+/**
+ * Partial repayments of these released legs that count in no total now (their
+ * expense is a transfer leg) and will once it is not: counted as they will be,
+ * their own checks only, the expense being one that counts.
+ */
+function repaymentsCounting(
+  manager: EntityManager,
+  workspaceId: string,
+  countingLegs: string[],
+  gone: string[],
+): Promise<LegRow[]> {
+  if (countingLegs.length === 0) return Promise.resolve([]);
+  return manager.query(
+    // Each counts from then on, as a refund: it pays back an expense.
+    `${legSql('r', 'true')}
+       FROM transactions r
+       JOIN (SELECT ${rowAs('own', { reimbursement_of_id: 'NULL::uuid' })}
+               FROM transactions own WHERE own.workspace_id = $1) own_checks
+         ON own_checks.id = r.id
+       ${accountJoins('r')}
+      WHERE r.workspace_id = $1 AND r.reimbursement_of_id = ANY($2::uuid[])
+        AND NOT (r.id = ANY($3::uuid[]))
+        AND NOT ${flowsSql('r')} AND ${flowsSql('own_checks')}
+      ORDER BY r.id`,
+    [workspaceId, countingLegs, gone],
+  );
+}
+
+/** A row as the answer says it: where it counts only when it stays. */
+function leg(row: LegRow, stays: boolean): Leg {
+  return {
     id: row.id,
     amount: row.amount,
     currency: row.currency,
-    side: row.transaction_type === 'income' ? ('in' as const) : ('out' as const),
+    side: row.transaction_type === 'income' ? 'in' : 'out',
     account: row.account,
-    countsAs: !(released && row.counts) ? null : countsAs(row),
-  });
-  return {
-    released: legs.filter(row => !together.has(row.id)).map(row => leg(row, true)),
-    deletedWith: legs.filter(row => together.has(row.id)).map(row => leg(row, false)),
+    countsAs: stays && row.counts ? countsAs(row) : null,
+    inReview: stays && !row.is_verified,
   };
 }
 

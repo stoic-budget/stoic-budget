@@ -6,11 +6,16 @@ import { fillTemplateNodes, PrivateAmount } from '../ui/private-amount';
 import { type PairLegOnDelete, useDeletePreview } from './hooks/useDeletePreview';
 import type { Transaction } from './types';
 
+type Sheet = ReturnType<typeof useIntlayer<'transactionsDrawer'>>['sheet'];
+
 /**
  * The delete, asked once more in the drawer's footer. On one leg of a transfer
- * or refund it also says what becomes of the other leg (#1724): it stays and
- * counts as income or spending from then on, or it is deleted with this one.
- * Delete waits until that is known, so a quick tap never skips the sentence.
+ * or refund it also says what becomes of the rows around it (#1724): the other
+ * leg stays and counts as income or spending from then on (or in no total), or
+ * goes with this one; a fee booked beside the transfer goes too; repayments of
+ * the leg that stays start to count. Delete waits until that is known, so a
+ * quick tap never skips the sentence, and stays off when the delete would be
+ * refused (another member's private row).
  */
 export function TransactionDeleteConfirm({
   transaction,
@@ -28,17 +33,29 @@ export function TransactionDeleteConfirm({
     transaction.id,
     Boolean(transaction.transferPairId),
   );
-  const legs = preview ? [...preview.released, ...preview.deletedWith] : [];
+  const refused = preview?.writable === false;
+  const lines: Array<{ leg: PairLegOnDelete; sentence: { value: string } }> = preview
+    ? [
+        ...preview.released.map(leg => ({ leg, sentence: releasedSentence(t.sheet, leg) })),
+        ...preview.deletedWith.map(leg => ({ leg, sentence: t.sheet.deleteLinkedGoes })),
+        ...preview.feesDeleted.map(leg => ({ leg, sentence: t.sheet.deleteFeeGoes })),
+        ...preview.repaymentsCounting.map(leg => ({
+          leg,
+          sentence: t.sheet.deleteRepaymentCounts,
+        })),
+      ]
+    : [];
 
   return (
     <div className="seneca-tx-footer">
       <div className="seneca-tx-footer__question">
         {t.sheet.deleteQuestion}
-        {legs.map(leg => (
+        {lines.map(({ leg, sentence }) => (
           <p key={leg.id} className="seneca-tx-footer__note">
-            <LegSentence leg={leg} goes={preview?.deletedWith.includes(leg) ?? false} />
+            <LegSentence leg={leg} sentence={sentence.value} />
           </p>
         ))}
+        {refused && <p className="seneca-tx-footer__note">{t.sheet.deleteNotYours}</p>}
         {/* Not knowing is said, not left out: the delete itself still works. */}
         {failed && <p className="seneca-tx-footer__note">{t.sheet.deleteLinkedUnknown}</p>}
       </div>
@@ -54,7 +71,7 @@ export function TransactionDeleteConfirm({
         type="button"
         className="seneca-tx-footer__danger-btn"
         onClick={onDelete}
-        disabled={busy || loading}
+        disabled={busy || loading || refused}
       >
         {t.sheet.delete}
       </button>
@@ -62,18 +79,24 @@ export function TransactionDeleteConfirm({
   );
 }
 
+/** What a released leg becomes: counted on a side, or in no total (and why, when it waits in Review). */
+function releasedSentence(sheet: Sheet, leg: PairLegOnDelete): { value: string } {
+  if (leg.countsAs === 'spending') return sheet.deleteLinkedSpending;
+  if (leg.countsAs === 'income') return sheet.deleteLinkedIncome;
+  if (leg.countsAs === 'refund') return sheet.deleteLinkedRefund;
+  return leg.inReview ? sheet.deleteLinkedInReview : sheet.deleteLinkedUnlinked;
+}
+
 /** "The transaction linked to this one, −$500.00 in Checking, stays and will count as spending." */
-function LegSentence({ leg, goes }: { leg: PairLegOnDelete; goes: boolean }): React.JSX.Element {
+function LegSentence({
+  leg,
+  sentence,
+}: {
+  leg: PairLegOnDelete;
+  sentence: string;
+}): React.JSX.Element {
   const t = useIntlayer('transactionsDrawer');
   const { locale } = useLocale();
-  const sentence = goes
-    ? t.sheet.deleteLinkedGoes
-    : {
-        spending: t.sheet.deleteLinkedSpending,
-        income: t.sheet.deleteLinkedIncome,
-        refund: t.sheet.deleteLinkedRefund,
-        none: t.sheet.deleteLinkedUnlinked,
-      }[leg.countsAs ?? 'none'];
   const amount = `${leg.side === 'in' ? '+' : '−'}${formatMoney(Number(leg.amount), leg.currency, locale)}`;
   const where = leg.account
     ? // A function, so a "$" in an account name is not read as a replacement pattern.
@@ -82,7 +105,7 @@ function LegSentence({ leg, goes }: { leg: PairLegOnDelete; goes: boolean }): Re
         { amount },
       )
     : [<PrivateAmount key="amount">{amount}</PrivateAmount>];
-  const [before, after = ''] = sentence.value.split('{{leg}}');
+  const [before, after = ''] = sentence.split('{{leg}}');
   return (
     <>
       {before}

@@ -43,15 +43,16 @@ export class TransactionDeleteController {
     return { deleted: await this.deleteService.remove(body.ids, workspaceId, user.id) };
   }
 
-  /** Asked before the delete: what it does to the other legs of the row's pair. */
+  /** Asked before the delete: whether this person may, and what it does to the rows around it. */
   @Get(':id/delete-preview')
   @WorkspaceAuth(Permission.TRANSACTION_DELETE)
   @SchemaResponse(TransactionDeletePreview)
   preview(
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return deletePreview(this.dataSource.manager, workspaceId, id);
+    return deletePreview(this.dataSource.manager, workspaceId, id, selfMemberId);
   }
 
   @Delete(':id')

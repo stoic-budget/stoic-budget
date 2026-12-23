@@ -35,6 +35,7 @@ function leg(overrides: Record<string, unknown> = {}) {
     side: 'out',
     account: CHECKING,
     countsAs: 'spending',
+    inReview: false,
     ...overrides,
   };
 }
@@ -70,6 +71,22 @@ function renderConfirm(transaction: Transaction) {
 }
 
 const note = () => document.querySelector('.seneca-tx-footer__note');
+const notes = () =>
+  [...document.querySelectorAll('.seneca-tx-footer__note')].map(node => node.textContent);
+
+/** The preview's answer, nothing around the row unless given. */
+function answer(parts: Record<string, unknown>) {
+  return {
+    data: {
+      writable: true,
+      released: [],
+      deletedWith: [],
+      feesDeleted: [],
+      repaymentsCounting: [],
+      ...parts,
+    },
+  };
+}
 
 describe('TransactionDeleteConfirm', () => {
   beforeEach(() => {
@@ -77,7 +94,7 @@ describe('TransactionDeleteConfirm', () => {
   });
 
   it('says the out leg stays and will count as spending', async () => {
-    api.get.mockResolvedValue({ data: { released: [leg()], deletedWith: [] } });
+    api.get.mockResolvedValue(answer({ released: [leg()] }));
     renderConfirm(row());
 
     await waitFor(() =>
@@ -92,12 +109,9 @@ describe('TransactionDeleteConfirm', () => {
   });
 
   it('says the in leg stays and will count as income', async () => {
-    api.get.mockResolvedValue({
-      data: {
-        released: [leg({ id: 'tx-in', side: 'in', account: SAVINGS, countsAs: 'income' })],
-        deletedWith: [],
-      },
-    });
+    api.get.mockResolvedValue(
+      answer({ released: [leg({ id: 'tx-in', side: 'in', account: SAVINGS, countsAs: 'income' })] }),
+    );
     renderConfirm(row({ id: 'tx-out', transactionType: 'expense', debit: 500, credit: 0 }));
 
     await waitFor(() =>
@@ -107,16 +121,62 @@ describe('TransactionDeleteConfirm', () => {
     );
   });
 
-  it('says a leg that counts nowhere stays, only no longer linked', async () => {
-    api.get.mockResolvedValue({ data: { released: [leg({ countsAs: null })], deletedWith: [] } });
+  it('says a leg that counts nowhere stays, unlinked and in no total', async () => {
+    api.get.mockResolvedValue(answer({ released: [leg({ countsAs: null })] }));
     renderConfirm(row());
 
-    await waitFor(() => expect(note()).toHaveTextContent('stays and is no longer linked.'));
+    await waitFor(() =>
+      expect(note()).toHaveTextContent(
+        'stays, no longer linked, and counts in no income or spending total.',
+      ),
+    );
+  });
+
+  it('says a leg still waiting to be confirmed counts in no total until then', async () => {
+    api.get.mockResolvedValue(answer({ released: [leg({ countsAs: null, inReview: true })] }));
+    renderConfirm(row());
+
+    await waitFor(() =>
+      expect(note()).toHaveTextContent(
+        'stays, no longer linked, and counts in no total while it waits to be confirmed.',
+      ),
+    );
+  });
+
+  it('names the fee deleted too and the repayments that start to count', async () => {
+    api.get.mockResolvedValue(
+      answer({
+        released: [leg()],
+        feesDeleted: [leg({ id: 'fee-1', amount: '2.00', account: null, countsAs: null })],
+        repaymentsCounting: [
+          leg({ id: 'rep-1', amount: '100.00', side: 'in', account: SAVINGS, countsAs: 'refund' }),
+        ],
+      }),
+    );
+    renderConfirm(row());
+
+    await waitFor(() => expect(notes()).toHaveLength(3));
+    expect(notes()[1]).toBe('The transfer fee booked beside it, −$2.00, is deleted too.');
+    expect(notes()[2]).toBe(
+      `A repayment of the linked transaction, +$100.00 in ${SAVINGS}, will then count as a refund, lowering spending.`,
+    );
+  });
+
+  it("says plainly when the row is not this person's to delete, and keeps Delete off", async () => {
+    api.get.mockResolvedValue(answer({ writable: false }));
+    renderConfirm(row());
+
+    await waitFor(() =>
+      expect(note()).toHaveTextContent(
+        'You can’t delete this: it, or the transaction linked to it, is another member’s private transaction.',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('says the leg booked by "transfer to account" is deleted with it', async () => {
     api.get.mockResolvedValue({
-      data: { released: [], deletedWith: [leg({ side: 'in', account: 'Cash Example', countsAs: null })] },
+      ...answer({ deletedWith: [leg({ side: 'in', account: 'Cash Example', countsAs: null })] }),
     });
     renderConfirm(row());
 
@@ -128,8 +188,8 @@ describe('TransactionDeleteConfirm', () => {
   });
 
   it('keeps Delete off until it knows what happens to the other leg', async () => {
-    let answer: (value: unknown) => void = () => {};
-    api.get.mockReturnValue(new Promise(resolve => (answer = resolve)));
+    let resolveAnswer: (value: unknown) => void = () => {};
+    api.get.mockReturnValue(new Promise(resolve => (resolveAnswer = resolve)));
     const { onDelete } = renderConfirm(row());
 
     const remove = screen.getByRole('button', { name: 'Delete' });
@@ -137,7 +197,7 @@ describe('TransactionDeleteConfirm', () => {
     fireEvent.click(remove);
     expect(onDelete).not.toHaveBeenCalled();
 
-    answer({ data: { released: [leg()], deletedWith: [] } });
+    resolveAnswer(answer({ released: [leg()] }));
     await waitFor(() => expect(remove).toBeEnabled());
     fireEvent.click(remove);
     expect(onDelete).toHaveBeenCalled();
@@ -180,8 +240,12 @@ describe('the other-leg sentences', () => {
       'deleteLinkedRefund',
       'deleteLinkedUnlinked',
       'deleteLinkedGoes',
+      'deleteLinkedInReview',
+      'deleteFeeGoes',
+      'deleteRepaymentCounts',
     ];
     expect(Object.keys(sheet.deleteLinkedUnknown.translation)).toHaveLength(35);
+    expect(Object.keys(sheet.deleteNotYours.translation)).toHaveLength(35);
     const languages = Object.keys(sheet.deleteQuestion.translation);
     expect(languages).toHaveLength(35);
     for (const key of sentences) {
