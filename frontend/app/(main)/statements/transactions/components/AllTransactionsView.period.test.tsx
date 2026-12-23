@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { AllTransactionsView } from './AllTransactionsView';
 
-const replace = vi.hoisted(() => vi.fn());
 const search = vi.hoisted(() => ({ value: '' }));
 const overviewCurrency = vi.hoisted(() => ({ value: 'EUR' }));
 const payPeriods = vi.hoisted(() => ({
@@ -13,7 +12,7 @@ const payPeriods = vi.hoisted(() => ({
 const titleSpan = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/statements/transactions',
   useSearchParams: () => new URLSearchParams(search.value),
 }));
@@ -48,11 +47,13 @@ vi.mock('../../components/TransactionsPageTitle', () => ({
 }));
 
 /** The query the page last put in the URL. */
-const lastUrl = () => new URLSearchParams(String(replace.mock.lastCall?.[0]).split('?')[1] ?? '');
+const replaceState = vi.spyOn(window.history, 'replaceState');
+const lastUrl = () =>
+  new URLSearchParams(String(replaceState.mock.lastCall?.[2]).split('?')[1] ?? '');
 
 describe('All transactions period', () => {
   beforeEach(() => {
-    replace.mockReset();
+    replaceState.mockReset();
     titleSpan.mockReset();
     payPeriods.context = undefined;
     overviewCurrency.value = 'EUR';
