@@ -410,10 +410,11 @@ function toDate(raw: unknown): Date {
     throw new FormulaError('FORMULA_NOT_DATE');
   }
   const text = raw.trim();
+  // The two day shapes filters and sorting read (row-query): ISO, and DD.MM.YYYY day first.
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  const date = iso
-    ? new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])))
-    : new Date(text);
+  const dmy = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text);
+  const [y, m, d] = iso ? iso.slice(1) : dmy ? [dmy[3], dmy[2], dmy[1]] : [];
+  const date = y ? new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))) : new Date(text);
   if (Number.isNaN(date.getTime())) {
     throw new FormulaError('FORMULA_NOT_DATE');
   }
