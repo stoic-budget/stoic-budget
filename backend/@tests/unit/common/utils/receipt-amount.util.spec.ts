@@ -31,6 +31,32 @@ describe('receipt amount utilities', () => {
     expect(extractCurrency('Итого: 700 KZT', amountParser, SYMBOL_TO_CURRENCY)).toBe('KZT');
   });
 
+  it.each([
+    ['Bakery\nBread 2.50\nTotal 2.50'],
+    ['Sourdough Brioche\nTOTAL 7.40'],
+    ['Okra 1.20 Total 1.20'],
+    ['Leipzig Hbf\nSumme 12,40'],
+  ])('reads no currency from letters inside a word: %s', text => {
+    expect(extractCurrency(text, amountParser, DEFAULT_RECEIPT_SYMBOL_TO_CURRENCY)).toBeUndefined();
+  });
+
+  it.each([
+    ['Celkem 1 200 Kč', 'CZK'],
+    ['Kč 120', 'CZK'],
+    ['Összesen 1 500 Ft', 'HUF'],
+    ['Razem 25,50zł', 'PLN'],
+    ['Итого 5,50 Br', 'BYN'],
+    ['Totalt 100 kr', 'SEK'],
+    ['Общо 12,40 лв.', 'BGN'],
+    ['Итого 1500 тенге', 'KZT'],
+    ['Итого 1500 тг', 'KZT'],
+    ['Итого 990 руб.', 'RUB'],
+    ['Итого 990 рублей', 'RUB'],
+    ['Итого 20 евро', 'EUR'],
+  ])('reads a currency written as a word next to the figure: %s', (text, currency) => {
+    expect(extractCurrency(text, amountParser, DEFAULT_RECEIPT_SYMBOL_TO_CURRENCY)).toBe(currency);
+  });
+
   it('collects currency and numeric fragments from a total line', () => {
     const fragments = extractAmountFragments('Amount Due: $1,234.56', true, NUMBER_PATTERN, '(?:\\$|USD)');
 
