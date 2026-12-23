@@ -1,7 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
@@ -14,10 +13,12 @@ import { TagPicker } from './TagPicker';
 type TagRow = { id: string; name: string; color: string | null };
 
 /**
- * Wires a TagPicker to one record's tags. The chips show the new set at once;
- * each save sends the whole set, so saves of one record run in turn. After the
+ * Wires a TagPicker to one record's tags. The chips show the set being saved
+ * until its save ends; the cache holds only what the server has, so a read
+ * that lands meanwhile changes nothing and a failed save needs no undoing.
+ * Each save sends the whole set, so saves of one record run in turn. After the
  * last one every list that shows tags is asked again (the Tag column, the usage
- * counts), which also brings back the server's set when that save failed.
+ * counts).
  */
 function useRecordTags(
   queryKey: readonly unknown[],
@@ -27,9 +28,10 @@ function useRecordTags(
   const t = useIntlayer('tagsPage');
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey, queryFn: ({ signal }) => load(signal) });
-  const isOnlySave = () => queryClient.isMutating({ mutationKey: queryKey }) === 1;
-  // The last set the server is known to hold: what a failed save falls back to.
-  const saved = useRef<readonly TagRow[] | undefined>(undefined);
+  const unsaved = useMutationState({
+    filters: { mutationKey: queryKey, status: 'pending' },
+    select: mutation => mutation.state.variables as TagRow[],
+  }).at(-1);
 
   const { mutate } = useMutation({
     mutationKey: queryKey,
@@ -37,33 +39,23 @@ function useRecordTags(
     // Offline a save fails and says so, instead of waiting under a ticked tag.
     networkMode: 'always',
     mutationFn: (next: TagRow[]) => save(next.map(tag => tag.id)),
-    onMutate: async next => {
-      const first = isOnlySave();
+    onSuccess: async (_answer, next) => {
       // A read still on its way would put the old set back.
       await queryClient.cancelQueries({ queryKey, exact: true });
-      if (first) {
-        saved.current = queryClient.getQueryData<readonly TagRow[]>(queryKey);
-      }
       queryClient.setQueryData<readonly TagRow[]>(queryKey, next);
-    },
-    onSuccess: (_answer, next) => {
-      saved.current = next;
     },
     onError: error => {
       console.error('Failed to update tags:', error);
       toast.error(t.picker.saveFailed.value);
-      if (isOnlySave()) {
-        queryClient.setQueryData(queryKey, saved.current);
-      }
     },
     onSettled: () => {
-      if (isOnlySave()) {
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1) {
         invalidateDocumentLists();
       }
     },
   });
 
-  return { tags: query.data ?? [], loading: query.isPending, change: mutate };
+  return { tags: unsaved ?? query.data ?? [], loading: query.isPending, change: mutate };
 }
 
 /** The tags of a receipt (`GET/PUT /receipts/:id/tags`). */

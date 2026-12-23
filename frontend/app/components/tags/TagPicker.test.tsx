@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { onlineManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageTag, TagListItem } from '@/app/lib/contracts';
@@ -32,6 +32,7 @@ const listItem = (id: string, name: string): TagListItem => ({
 });
 const project = listItem('tag-project', 'Project Alpha');
 const trip = listItem('tag-trip', 'Summer Trip');
+const move = listItem('tag-move', 'Office Move');
 const asTag = ({ id, name, color }: TagListItem): StorageTag => ({ id, name, color });
 
 function serveTags(
@@ -205,7 +206,9 @@ describe('StatementTagsField', () => {
           new Promise((resolve, reject) => {
             saves.push({
               finish: () => {
-                stored = [trip, project].filter(tag => body.tagIds.includes(tag.id)).map(asTag);
+                stored = [trip, project, move]
+                  .filter(tag => body.tagIds.includes(tag.id))
+                  .map(asTag);
                 resolve(apiResponse({}));
               },
               fail: () => reject(new Error('offline')),
@@ -214,21 +217,28 @@ describe('StatementTagsField', () => {
       );
     });
 
-    async function pickBoth(): Promise<HTMLElement> {
+    async function openDrawer(): Promise<HTMLElement> {
       renderWithQuery(<StatementTagsField statementId="stmt-1" />, { client: getQueryClient() });
       const add = screen.getByRole('button', { name: 'Add tag' });
       await waitFor(() => expect(add).toBeEnabled());
       fireEvent.click(add);
-      const drawer = await screen.findByRole('presentation');
-      for (const { name } of [trip, project]) {
-        fireEvent.click(await within(drawer).findByRole('button', { name }));
-        await waitFor(() =>
-          expect(within(drawer).getByRole('button', { name })).toHaveAttribute(
-            'aria-pressed',
-            'true',
-          ),
-        );
-      }
+      return screen.findByRole('presentation');
+    }
+
+    async function pick(drawer: HTMLElement, { name }: TagListItem): Promise<void> {
+      fireEvent.click(await within(drawer).findByRole('button', { name }));
+      await waitFor(() =>
+        expect(within(drawer).getByRole('button', { name })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        ),
+      );
+    }
+
+    async function pickBoth(): Promise<HTMLElement> {
+      const drawer = await openDrawer();
+      await pick(drawer, trip);
+      await pick(drawer, project);
       return drawer;
     }
 
@@ -276,6 +286,50 @@ describe('StatementTagsField', () => {
         }
       } finally {
         onlineManager.setOnline(true);
+      }
+    });
+
+    it('keeps a tag created from the drawer when another is ticked before it is saved', async () => {
+      api.post.mockResolvedValue(apiResponse(move));
+      const drawer = await openDrawer();
+      fireEvent.click(await within(drawer).findByRole('button', { name: 'Create a new tag' }));
+      fireEvent.change(await screen.findByLabelText('Name'), { target: { value: move.name } });
+      const reads = () =>
+        api.get.mock.calls.filter(([path]) => path === '/storage/files/stmt-1').length;
+      const before = reads();
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Creating a tag reads the document again, and the answer does not have the new tag yet.
+      await waitFor(() => expect(saves).toHaveLength(1));
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      await waitFor(() =>
+        expect(getQueryClient().isFetching({ queryKey: queryKeys.tags('w1') })).toBe(0),
+      );
+      expect(screen.getByText(move.name)).toBeInTheDocument();
+
+      fireEvent.click(within(drawer).getByRole('button', { name: project.name }));
+      await act(async () => saves[0].finish());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [move.id, project.id] });
+    });
+
+    it('unticks what was never saved when the field was mounted again between two ticks', async () => {
+      await pick(await openDrawer(), trip);
+      cleanup();
+      const drawer = await openDrawer();
+      await pick(drawer, project);
+
+      api.get.mockRejectedValue(new Error('offline'));
+      await act(async () => saves[0].fail());
+      await waitFor(() => expect(saves).toHaveLength(2));
+      await act(async () => saves[1].fail());
+      for (const { name } of [trip, project]) {
+        await waitFor(() =>
+          expect(within(drawer).getByRole('button', { name })).toHaveAttribute(
+            'aria-pressed',
+            'false',
+          ),
+        );
       }
     });
 
