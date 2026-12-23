@@ -162,6 +162,10 @@ describe('CategoriesService', () => {
       expect(transactionQb.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
         workspaceId: 'ws-1',
       });
+      // A suspected copy of a charge is not a second use of its category (#1726).
+      expect(transactionQb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('transaction.isDuplicate = false'),
+      );
     });
   });
 
