@@ -14,6 +14,11 @@ import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
 import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
+import {
+  hiddenRowParams,
+  readableReceiptIds,
+  receiptHoldsHiddenRowSql,
+} from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
 import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
 
@@ -85,6 +90,10 @@ export class ReceiptDocumentsService {
         [PRIVACY_VIEWER_PARAM]: viewerMemberId,
       })
       .where('receipt.workspaceId = :workspaceId', { workspaceId })
+      .andWhere(
+        `NOT ${receiptHoldsHiddenRowSql('receipt')}`,
+        await hiddenRowParams(this.receiptRepository, workspaceId, viewerMemberId),
+      )
       .orderBy('receipt.receivedAt', 'DESC');
 
     if (!includeInvalidReceipts) {
@@ -154,13 +163,20 @@ export class ReceiptDocumentsService {
     };
   }
 
+  /** Whether the viewer may take the receipt's file: none of its rows is a row only another member can read. */
+  async isReadable(id: string, workspaceId: string, viewerMemberId: string | null) {
+    const ids = await readableReceiptIds(this.receiptRepository, workspaceId, [id], viewerMemberId);
+    return ids.has(id);
+  }
+
   async thumbnail(
     id: string,
     workspaceId: string,
     width: number | undefined,
+    viewerMemberId: string | null,
   ): Promise<ReceiptThumbnail> {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
-    if (!receipt) {
+    if (!(receipt && (await this.isReadable(id, workspaceId, viewerMemberId)))) {
       return { kind: 'missing', error: 'Receipt not found' };
     }
 

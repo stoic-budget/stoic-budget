@@ -34,6 +34,7 @@ describe('ReceiptsService', () => {
     rowsFor: vi.fn(async (ids: string[]) => ids),
   };
   let receiptRepository: {
+    query: Mock;
     create: Mock;
     save: Mock;
     findAndCount: Mock;
@@ -64,6 +65,7 @@ describe('ReceiptsService', () => {
 
   beforeEach(async () => {
     receiptRepository = {
+      query: vi.fn().mockResolvedValue([{ hidden: false }]),
       create: vi.fn().mockImplementation(payload => payload),
       save: vi.fn().mockImplementation(async payload => ({ id: 'receipt-1', ...payload })),
       findAndCount: vi.fn().mockResolvedValue([[{ id: 'receipt-1' }], 1]),
@@ -298,7 +300,7 @@ describe('ReceiptsService', () => {
       limit: 10,
       source: ReceiptSource.SCAN,
       status: ReceiptStatus.NEEDS_REVIEW,
-    });
+    }, null);
 
     expect(receiptRepository.findAndCount).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -320,11 +322,11 @@ describe('ReceiptsService', () => {
   });
 
   it('finds the receipt behind a scan’s statement', async () => {
-    await service.findAll('workspace-1', { statementId: 'statement-1', limit: 1 });
+    await service.findAll('workspace-1', { statementId: 'statement-1', limit: 1 }, null);
 
     expect(receiptRepository.findAndCount).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { workspaceId: 'workspace-1', statementId: 'statement-1' },
+        where: expect.objectContaining({ workspaceId: 'workspace-1', statementId: 'statement-1' }),
         take: 1,
       }),
     );
@@ -337,7 +339,7 @@ describe('ReceiptsService', () => {
     ]);
     categoryRepository.find.mockResolvedValue([{ id: 'cat-1', name: 'Interest income' }]);
 
-    const result = await service.findAll('workspace-1', {});
+    const result = await service.findAll('workspace-1', {}, null);
 
     expect(result.data[0]).toMatchObject({
       id: 'receipt-1',

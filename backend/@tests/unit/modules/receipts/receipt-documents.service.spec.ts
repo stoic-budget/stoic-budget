@@ -15,6 +15,7 @@ describe('ReceiptDocumentsService', () => {
     getManyAndCount: vi.fn(),
   };
   const receiptRepository = {
+    query: vi.fn(async () => [{ hidden: false }]),
     createQueryBuilder: vi.fn(),
     findOne: vi.fn(),
   };
@@ -44,6 +45,8 @@ describe('ReceiptDocumentsService', () => {
       receiptRepository as never,
       categoryRepository as never,
     );
+    // The privacy check has its own e2e; no row here is private.
+    vi.spyOn(service, 'isReadable').mockResolvedValue(true);
   });
 
   describe('list', () => {
@@ -140,7 +143,7 @@ describe('ReceiptDocumentsService', () => {
     it('reports a receipt of another workspace as not found', async () => {
       receiptRepository.findOne.mockResolvedValue(null);
 
-      await expect(service.thumbnail('missing-receipt', workspaceId, undefined)).resolves.toEqual({
+      await expect(service.thumbnail('missing-receipt', workspaceId, undefined, null)).resolves.toEqual({
         kind: 'missing',
         error: 'Receipt not found',
       });
@@ -157,7 +160,7 @@ describe('ReceiptDocumentsService', () => {
       } as Receipt);
       vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
 
-      await expect(service.thumbnail('receipt-1', workspaceId, undefined)).resolves.toEqual({
+      await expect(service.thumbnail('receipt-1', workspaceId, undefined, null)).resolves.toEqual({
         kind: 'missing',
         error: 'No PDF attachment found',
       });
@@ -171,7 +174,7 @@ describe('ReceiptDocumentsService', () => {
       } as Receipt);
       vi.spyOn(fs.promises, 'access').mockRejectedValue(new Error('ENOENT'));
 
-      await expect(service.thumbnail('receipt-1', workspaceId, undefined)).resolves.toEqual({
+      await expect(service.thumbnail('receipt-1', workspaceId, undefined, null)).resolves.toEqual({
         kind: 'missing',
         error: 'No attachment found',
       });
@@ -186,7 +189,7 @@ describe('ReceiptDocumentsService', () => {
       const accessSpy = vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
       const readFileSpy = vi.spyOn(fs.promises, 'readFile');
 
-      await expect(service.thumbnail('receipt-1', workspaceId, undefined)).resolves.toEqual({
+      await expect(service.thumbnail('receipt-1', workspaceId, undefined, null)).resolves.toEqual({
         kind: 'missing',
         error: 'No attachment found',
       });
@@ -203,7 +206,7 @@ describe('ReceiptDocumentsService', () => {
       vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
       vi.spyOn(fs.promises, 'readFile').mockResolvedValue(Buffer.from('thumbnail-image'));
 
-      await expect(service.thumbnail('receipt-thumb-1', workspaceId, 240)).resolves.toEqual({
+      await expect(service.thumbnail('receipt-thumb-1', workspaceId, 240, null)).resolves.toEqual({
         kind: 'image',
         mimeType: 'image/jpeg',
         data: Buffer.from('thumbnail-image'),
