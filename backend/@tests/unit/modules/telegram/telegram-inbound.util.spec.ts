@@ -76,6 +76,22 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('кофе 350 RUR')).toEqual({ amount: 350, currency: 'RUB', merchant: 'кофе' });
   });
 
+  it.each([
+    ['кофе 10к', 10000, null, 'кофе'],
+    ['rent 1.5k', 1500, null, 'rent'],
+    ['rent 1.1k', 1100, null, 'rent'],
+    ['кофе 10К', 10000, null, 'кофе'],
+    ['аренда 30к ₸', 30000, 'KZT', 'аренда'],
+    ['аренда 30к₸', 30000, 'KZT', 'аренда'],
+    ['10k taxi', 10000, null, 'taxi'],
+  ])('reads a glued "к" or "k" as thousands: %s (#1679)', (line, amount, currency, merchant) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency, merchant });
+  });
+
+  it('still takes a longer word glued to the figure as the merchant', () => {
+    expect(parseExpenseText('кофе 10кг')).toEqual({ amount: 10, currency: null, merchant: 'кофе кг' });
+  });
+
   it('leaves the merchant empty when only an amount was sent', () => {
     expect(parseExpenseText('25')).toEqual({ amount: 25, currency: null, merchant: '' });
   });

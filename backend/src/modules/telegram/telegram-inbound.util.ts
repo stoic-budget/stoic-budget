@@ -81,12 +81,16 @@ const takeCurrency = (token: string | undefined): string | null => {
  */
 const ROUBLE_LETTER = /^р\.?$/iu;
 
+/** "10к", "1.5k": thousands, the letter glued to the figure and ending the word. */
+const THOUSANDS_SUFFIX = /^[kк](?![\p{L}\d])/iu;
+
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
-  const end = start + match[0].length;
+  const thousands = THOUSANDS_SUFFIX.test(text.slice(start + match[0].length));
+  const end = start + match[0].length + (thousands ? 1 : 0);
   const digits = match[1].replace(GROUP_SPACE_PATTERN, '');
-  const amount = Number(digits.replace(',', '.'));
-  const integerDigits = digits.split(/[.,]/)[0].length;
+  const amount = Number(digits.replace(',', '.')) * (thousands ? 1000 : 1);
+  const integerDigits = digits.split(/[.,]/)[0].length + (thousands ? 3 : 0);
   const before = text.slice(0, start).trim();
   const after = text.slice(end).trim();
   const base = { amount, integerDigits, weak: false };
