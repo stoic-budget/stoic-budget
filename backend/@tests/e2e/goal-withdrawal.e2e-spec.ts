@@ -60,6 +60,29 @@ describe('Goal withdrawals (e2e)', () => {
     expect(await savedOn(goalId)).toBe(0);
   });
 
+  it('keeps a deposit that a withdrawal took money out of (#1811)', async () => {
+    const goalId = await newGoal();
+    const deposited = await add(goalId, 300).expect(201);
+    const deposit = deposited.body.contributions.find(
+      (row: { amount: number }) => row.amount === 300,
+    );
+    const withdrawn = await add(goalId, -200).expect(201);
+    const withdrawal = withdrawn.body.contributions.find(
+      (row: { amount: number }) => row.amount === -200,
+    );
+    const remove = (id: string) =>
+      as(request(server()).delete(`/goals/${goalId}/contributions/${id}`));
+
+    const refused = await remove(deposit.id).expect(409);
+    expect(refused.body.error.code).toBe('GOAL_DEPOSIT_ALREADY_WITHDRAWN');
+    expect(await savedOn(goalId)).toBe(100);
+
+    // Without the withdrawal the deposit goes: the goal is back at zero, never below.
+    await remove(withdrawal.id).expect(200);
+    await remove(deposit.id).expect(200);
+    expect(await savedOn(goalId)).toBe(0);
+  });
+
   it('never goes below zero when withdrawals arrive at once', async () => {
     const goalId = await newGoal();
     await add(goalId, 350).expect(201);

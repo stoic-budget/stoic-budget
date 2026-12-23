@@ -69,12 +69,13 @@ function createService(options: {
     findOne: vi.fn(async () => goals[0] ?? null),
     softRemove: vi.fn(async (data: Goal) => data),
   } as any;
-  // Withdrawals run in a transaction that locks the goal row and saves through it.
+  // Withdrawals and removed deposits run in a transaction that locks the goal row and writes through it.
   goalRepository.manager = {
     transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
       work({
         getRepository: () => ({ findOne: vi.fn(async () => goals[0] ?? null) }),
         save: (data: unknown) => contributionRepository.save(data),
+        remove: (data: unknown) => contributionRepository.remove(data),
       }),
     ),
   };
@@ -577,12 +578,15 @@ describe('GoalsService', () => {
     });
 
     it('records a removed contribution as a change to its goal', async () => {
-      const { service, auditService } = createService({
+      const { service, auditService, contributionRepository } = createService({
         goals: [goal()],
         contributions: [contribution(300)],
+        totals: [{ goalId: 'goal-1', total: '300' }],
       });
 
       await service.removeContribution('goal-1', 'contribution-300', WORKSPACE_ID, USER_ID);
+
+      expect(contributionRepository.remove).toHaveBeenCalled();
 
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
