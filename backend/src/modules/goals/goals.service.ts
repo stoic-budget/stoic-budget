@@ -18,7 +18,7 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { countedLinkSql } from './counted-contribution';
 import { normalizeCurrency, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
-import { keepingSavedAboveZero } from './goal-saved-floor';
+import { keepingSavedAboveZero, removeContributionKeepingSaved } from './goal-saved-floor';
 import { GoalTransactionLinkService } from './goal-transaction-link.service';
 import {
   contributionSnapshot,
@@ -275,7 +275,7 @@ export class GoalsService {
             this.goalRepository.manager,
             this.progressService,
             goal,
-            { amount: dto.amount, refusal: 'GOAL_WITHDRAWAL_OVER_SAVED' },
+            'GOAL_WITHDRAWAL_OVER_SAVED',
             manager => manager.save(contribution),
           )
         : await this.contributionRepository.save(contribution);
@@ -305,15 +305,11 @@ export class GoalsService {
     assertFound(contribution, 'Contribution');
     const removed = contributionSnapshot(contribution);
 
-    // A deposit that withdrawals since took money out of stays (#1811).
-    await keepingSavedAboveZero(
-      this.goalRepository.manager,
-      this.progressService,
-      { id, workspaceId },
-      { amount: -removed.amount, refusal: 'GOAL_DEPOSIT_ALREADY_WITHDRAWN' },
-      manager => manager.remove(contribution),
-    );
+    const manager = this.goalRepository.manager;
+    const gone = await removeContributionKeepingSaved(manager, this.progressService, contribution);
     const detail = await this.findOne(id, workspaceId);
+    // A second remove of the same row, sent at once, finds it gone: nothing to record.
+    if (!gone) return detail;
     await this.audit({
       workspaceId,
       actorType: ActorType.USER,
