@@ -10,6 +10,8 @@ import { WhatChangedService } from '../categories/what-changed.service';
 import { DashboardService } from '../dashboard/dashboard.service';
 import type { NotificationParams } from '../notifications/notification-params';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
+import { isCalendar } from '../pay-period/pay-period-dates';
 import { isRecapDue, periodDays, recapPeriod } from './recap-schedule';
 
 const CHANGES_SHOWN = 3;
@@ -32,6 +34,7 @@ export class MonthlyRecapService {
     private readonly dashboard: DashboardService,
     private readonly whatChanged: WhatChangedService,
     private readonly notifications: NotificationsService,
+    private readonly payPeriods: PayPeriodService,
   ) {}
 
   /** Sends every recap that is due at `now`; returns how many went out. */
@@ -63,8 +66,7 @@ export class MonthlyRecapService {
 
   private async sendTo(preference: NotificationPreference, now: Date): Promise<number> {
     const user = await this.users.findOne({ where: { id: preference.userId } });
-    const period = user ? recapPeriod(user.timeZone, now) : null;
-    if (!user || !period) return 0;
+    if (!user) return 0;
     const memberships = await this.members
       .createQueryBuilder('member')
       .innerJoinAndSelect('member.workspace', 'workspace')
@@ -76,8 +78,11 @@ export class MonthlyRecapService {
     let sent = 0;
     for (const member of memberships) {
       const workspaceId = member.workspaceId;
-      if (!isRecapDue(preference.recapSent, workspaceId, period)) continue;
-      const recap = await this.compose(user, member, period);
+      // Each workspace's own month: one starting on payday ends on another day than the 31st.
+      const payPeriod = await this.payPeriods.contextFor(workspaceId);
+      const period = recapPeriod(user.timeZone, now, payPeriod);
+      if (!(period && isRecapDue(preference.recapSent, workspaceId, period))) continue;
+      const recap = await this.compose(user, member, period, payPeriod);
       if ('skip' in recap) {
         // A month with nothing counted is skipped for good; one waiting on a rate is tried again.
         if (recap.skip === 'empty') await this.claim(preference, workspaceId, period);
@@ -108,8 +113,13 @@ export class MonthlyRecapService {
     return sent;
   }
 
-  private async compose(user: User, member: WorkspaceMember, period: string): Promise<Recap> {
-    const { start, end } = periodDays(period);
+  private async compose(
+    user: User,
+    member: WorkspaceMember,
+    period: string,
+    payPeriod: ResolvedPayPeriod,
+  ): Promise<Recap> {
+    const { start, end } = periodDays(period, payPeriod);
     const workspaceId = member.workspaceId;
     const dashboard = await this.dashboard.getDashboard(
       user.id,
@@ -126,9 +136,10 @@ export class MonthlyRecapService {
 
     const money = (amount: number) => ({ kind: 'money' as const, amount, currency });
     const changed = await this.whatChanged.whatChanged(workspaceId, member.id);
-    // Its "last full month" is the month recapped, within the first week of the next.
+    // Its "last full month" is the month recapped, within the first week of the next; it counts
+    // calendar months, so a workspace month starting on another day gets none.
     const changes =
-      changed.month === period
+      changed.month === period && isCalendar(payPeriod)
         ? [...changed.up, ...changed.down]
             .sort((a, b) => Math.abs(b.amount - b.usual) - Math.abs(a.amount - a.usual))
             .slice(0, CHANGES_SHOWN)
