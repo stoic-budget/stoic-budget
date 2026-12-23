@@ -345,7 +345,7 @@ describe('GoalsService', () => {
 
   // #1365: €350 saved, a withdrawal of €1,000 would leave the goal at -€650.
   it('refuses a withdrawal larger than what was saved', async () => {
-    const { service, contributionRepository } = createService({
+    const { service, auditService } = createService({
       goals: [goal()],
       totals: [{ goalId: 'goal-1', total: '350' }],
     });
@@ -353,7 +353,8 @@ describe('GoalsService', () => {
     await expect(
       service.addContribution('goal-1', WORKSPACE_ID, USER_ID, { amount: -1000 }),
     ).rejects.toThrow(ConflictException);
-    expect(contributionRepository.save).not.toHaveBeenCalled();
+    // The row is written inside the transaction the refusal rolls back (#1811); nothing is recorded.
+    expect(auditService.createEvent).not.toHaveBeenCalled();
   });
 
   it('takes out everything that was saved, down to zero', async () => {
