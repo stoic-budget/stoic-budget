@@ -16,6 +16,9 @@ The backend defines its entities under `backend/src/entities`. Highlights, by ta
 - `income_tax_profiles`, `income_tax_line_mappings`, `income_tax_returns`, `income_tax_disclaimer_acceptances`
   for the income tax declaration, which moved to the paid edition; the tables and their migrations stay
   so existing data is kept
+- `workspaces.tax_threshold_alert_level` / `tax_threshold_alert_window` and the `datev` row of
+  `workspace_service_settings` belong to the VAT threshold watch and the DATEV export, which also moved to
+  the paid edition; they stay for the same reason
 - `integration_tokens`, `user_ai_settings`, `idempotency_keys` for integrations and request safety
 
 ## Migrations

@@ -21,6 +21,7 @@ import {
   Statement,
   Transaction,
 } from '../../entities';
+import { readableStatementIds } from '../statements/document-visibility';
 import { StorageAccessService } from './storage-access.service';
 
 /** Links that share a file outside the app, and opening one. */
@@ -176,6 +177,18 @@ export class StorageSharedLinksService {
     // A file in the trash is gone for whoever holds a link to it, the same
     // answer as for a link that never existed. Restoring it opens the link again.
     if (!link || link.statement?.deletedAt) {
+      throw new NotFoundException(appError('STORAGE_SHARED_LINK_NOT_FOUND'));
+    }
+
+    // Whoever holds the link is nobody's member, so a file with a row that
+    // belongs to one member alone is no longer there for them either.
+    const readable = await readableStatementIds(
+      this.statementRepository,
+      link.statement.workspaceId,
+      [link.statement.id],
+      null,
+    );
+    if (!readable.has(link.statement.id)) {
       throw new NotFoundException(appError('STORAGE_SHARED_LINK_NOT_FOUND'));
     }
 
