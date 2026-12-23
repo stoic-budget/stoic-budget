@@ -86,3 +86,47 @@ describe('bookedAmountOf', () => {
     expect(bookedAmountOf({ amount: undefined, einvoice: { amountDue: 69 } })).toBeUndefined();
   });
 });
+
+/** A negative invoice (380) or correction (384) credits money back (#1851). */
+describe('negative e-invoice totals (#1851)', () => {
+  const negative = (payable: number | null, grossTotal: number | null = -GROSS): EInvoice => ({
+    ...invoiceOf(payable, grossTotal),
+    netTotal: -(GROSS - TAX),
+    taxTotal: -TAX,
+  });
+
+  it.each(['380', '384'])('books a %s with negative totals as income of the positive total', code => {
+    const invoice = { ...negative(-GROSS), typeCode: code };
+    expect(parsedDocumentOf(invoice)).toMatchObject({ transactionType: 'income', totalAmount: GROSS });
+    expect(summarizeEInvoice(invoice)).toMatchObject({ amountDue: GROSS, prepaid: 0 });
+  });
+
+  it('reads the direction from the amount due when the total is missing', () => {
+    const invoice = negative(-69, null);
+    expect(parsedDocumentOf(invoice)).toMatchObject({ transactionType: 'income', totalAmount: 69 });
+    expect(summarizeEInvoice(invoice)).toMatchObject({ amountDue: 69, prepaid: null });
+  });
+
+  it('books only what is still due of a partly settled negative invoice', () => {
+    const due = 69;
+    const invoice = negative(-due);
+    const parsed = parsedDocumentOf(invoice);
+    const einvoice = summarizeEInvoice(invoice);
+    expect(einvoice).toMatchObject({ amountDue: due, prepaid: GROSS - due });
+    expect(bookedAmountOf({ amount: parsed.totalAmount, einvoice })).toBe(due);
+  });
+
+  it('keeps a credit note income whatever the sign of its totals', () => {
+    const positive = { ...invoiceOf(GROSS), typeCode: '381', isCreditNote: true };
+    const malformed = { ...negative(-GROSS), typeCode: '381', isCreditNote: true };
+    expect(parsedDocumentOf(positive)).toMatchObject({ transactionType: 'income', totalAmount: GROSS });
+    expect(parsedDocumentOf(malformed).transactionType).toBe('income');
+  });
+
+  it('keeps an ordinary invoice an expense', () => {
+    expect(parsedDocumentOf(invoiceOf(GROSS))).toMatchObject({
+      transactionType: 'expense',
+      totalAmount: GROSS,
+    });
+  });
+});

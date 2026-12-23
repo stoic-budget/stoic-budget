@@ -71,7 +71,25 @@ export const EINVOICE_ISSUES = {
 
 const cents = (value: number) => Math.round(value * 100);
 
+/**
+ * An invoice (not a credit note) whose total is negative: a Peppol
+ * negative invoice (380) or a correction (384) credits money back (#1851). Its
+ * figures are read as a credit note's, positive. A credit note stays as it is.
+ */
+function isNegativeInvoice(invoice: EInvoice): boolean {
+  const total = invoice.grossTotal ?? invoice.payable;
+  return !invoice.isCreditNote && total !== null && total < 0;
+}
+
+/** The invoice's totals, positive for a negative invoice (`0 - x`: never -0). */
+function creditedTotals(invoice: EInvoice): Pick<EInvoice, 'grossTotal' | 'payable'> {
+  const negative = isNegativeInvoice(invoice);
+  const signed = (value: number | null) => (value !== null && negative ? 0 - value : value);
+  return { grossTotal: signed(invoice.grossTotal), payable: signed(invoice.payable) };
+}
+
 export function summarizeEInvoice(invoice: EInvoice): EInvoiceSummary {
+  const { grossTotal, payable } = creditedTotals(invoice);
   return {
     syntax: invoice.syntax,
     profile: invoice.profile,
@@ -89,18 +107,17 @@ export function summarizeEInvoice(invoice: EInvoice): EInvoiceSummary {
     },
     reverseCharge: invoice.vat.some(item => item.category === 'AE' || item.category === 'K'),
     vat: invoice.vat,
-    amountDue: invoice.payable,
+    amountDue: payable,
     prepaid:
-      invoice.grossTotal !== null && invoice.payable !== null
-        ? (cents(invoice.grossTotal) - cents(invoice.payable)) / 100
-        : null,
+      grossTotal !== null && payable !== null ? (cents(grossTotal) - cents(payable)) / 100 : null,
   };
 }
 
 /**
  * The invoice as the rest of the receipt pipeline reads documents. Every
  * figure is the XML's own: certain, so confidence is 1. A received invoice
- * is a purchase; a credit note from the supplier is money coming back.
+ * is a purchase; a credit note from the supplier, or an invoice with a
+ * negative total, is money coming back.
  */
 export function parsedDocumentOf(invoice: EInvoice): ParsedDocument {
   const issues: string[] = [];
@@ -113,11 +130,12 @@ export function parsedDocumentOf(invoice: EInvoice): ParsedDocument {
   }
   const rates = [...new Set(invoice.vat.map(item => item.rate).filter(rate => rate !== null))];
   const certain = 1;
+  const { grossTotal, payable } = creditedTotals(invoice);
   return {
     documentType: 'invoice',
-    transactionType: invoice.isCreditNote ? 'income' : 'expense',
+    transactionType: invoice.isCreditNote || isNegativeInvoice(invoice) ? 'income' : 'expense',
     // The total, not what is still due: a prepaid invoice cost as much (#1130).
-    totalAmount: invoice.grossTotal ?? invoice.payable ?? undefined,
+    totalAmount: grossTotal ?? payable ?? undefined,
     currency: invoice.currency ?? undefined,
     date: invoice.issueDate ? new Date(`${invoice.issueDate}T00:00:00Z`) : undefined,
     vendor: invoice.seller.name ?? undefined,
