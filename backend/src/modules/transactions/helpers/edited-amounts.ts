@@ -85,7 +85,7 @@ const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as cons
  * under the lock: a link or unlink that committed after the edit read it is
  * kept (with the category it filed, unless the edit picks one), and the check
  * sees it. `before` is brought up to the row as locked, since the caller writes it
- * to the history. The row's statement is recounted in the same transaction.
+ * to the history. A changed amount recounts the row's statement in the same transaction.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
@@ -124,9 +124,13 @@ export function saveEdit(
       row,
     );
     const saved = await rows.save(row);
-    // The statement's stored total and row count follow the row's new amount or type,
-    // locked after the row as every writer of a statement's rows does (#1722).
-    await recountStatementTotals(manager, row.workspaceId, [row.statementId]);
+    // The statement's stored totals follow the row's new amount or type, locked after
+    // the row as every writer of a statement's rows does (#1722). An edit that left
+    // both sides alone (a category, a note) cannot move them.
+    const moved = (['debit', 'credit'] as const).some(
+      side => Number(current[side] ?? 0) !== Number(saved[side] ?? 0),
+    );
+    if (moved) await recountStatementTotals(manager, row.workspaceId, [row.statementId]);
     return saved;
   });
 }
