@@ -47,6 +47,16 @@ export function payeeNameSql(alias: string): string {
 }
 
 /**
+ * `payeeNameSql` without the join, for a filter on a query that has none: the expense is looked up
+ * by a subquery, in the row's workspace. Bound like `payeeNameSql` (`:privacyViewerId`).
+ */
+export function payeeNameLookupSql(alias: string): string {
+  const filed = 'filed_under';
+  const expenseName = `(SELECT CASE WHEN ${readablePrivateSql(filed)} THEN ${filed}.counterparty_name ELSE '${PRIVATE_PLACEHOLDER}' END FROM transactions ${filed} WHERE ${filed}.id = ${alias}.reimbursement_of_id AND ${filed}.workspace_id = ${alias}.workspace_id)`;
+  return `(CASE WHEN ${readablePrivateSql(alias)} THEN (CASE WHEN ${alias}.reimbursement_of_id IS NULL THEN ${alias}.counterparty_name ELSE ${expenseName} END) ELSE '${PRIVATE_PLACEHOLDER}' END)`;
+}
+
+/**
  * For a loaded row (already redacted, its `reimbursementOf` joined): the row whose payee it counts
  * under, redacted for the viewer. Another member's private repayment stays as it is.
  */

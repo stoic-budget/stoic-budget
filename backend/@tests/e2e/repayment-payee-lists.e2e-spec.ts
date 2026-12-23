@@ -42,7 +42,17 @@ describe('Repayments in the lists by payee (e2e)', () => {
   const march = { month: '2026-03', from: '2026-03-01', to: '2026-03-31' };
   const april = { month: '2026-04', from: '2026-04-01', to: '2026-04-30' };
   const secretStore = 'Example Jeweller';
+  const otherShop = 'Other Workspace Shop';
+  const may = { from: '2026-05-01', to: '2026-05-31' };
+  /** A day this many days back: the payee card covers the last twelve months to today. */
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const recent = { store: 'ACME Hardware', repayer: 'Member Four', spent: 80, paidBack: 30 };
   let categories = 0;
+  const ids = { recentStore: '', recentRepayer: '' };
+  const payeeOf = async (transactionId: string): Promise<string> =>
+    (await dataSource.query('SELECT payee_id FROM transactions WHERE id = $1', [transactionId]))[0]
+      .payee_id;
 
   async function book(
     account: E2eAccount,
@@ -115,6 +125,15 @@ describe('Repayments in the lists by payee (e2e)', () => {
       .send({ expenseId: expense })
       .expect(200);
 
+    // Within the last twelve months, for the payee cards: €80, €30 of it paid back.
+    const recentExpense = await book(owner, recent.store, recent.spent, daysAgo(2));
+    const recentRepayment = await bookIncome(recent.repayer, recent.paidBack, daysAgo(1));
+    await as(owner, request(server()).post(`/transactions/${recentRepayment}/link-reimbursement`))
+      .send({ expenseId: recentExpense })
+      .expect(200);
+    ids.recentStore = await payeeOf(recentExpense);
+    ids.recentRepayer = await payeeOf(recentRepayment);
+
     // April: another member's private €50, €20 of it paid back to the owner.
     const secret = await book(owner, secretStore, 50, '2026-04-10');
     await dataSource.query(
@@ -127,7 +146,13 @@ describe('Repayments in the lists by payee (e2e)', () => {
       secret,
     ]);
 
-    await book(other, 'Other Workspace Shop', 999, '2026-03-10');
+    const othersExpense = await book(other, otherShop, 999, '2026-03-10');
+    // May: a repayment pointed straight at another workspace's expense must not take its name.
+    const stray = await bookIncome('Member Five', 10, '2026-05-12');
+    await dataSource.query('UPDATE transactions SET reimbursement_of_id = $2 WHERE id = $1', [
+      stray,
+      othersExpense,
+    ]);
   });
 
   afterAll(async () => {
@@ -158,6 +183,8 @@ describe('Repayments in the lists by payee (e2e)', () => {
     ]);
     expect(overview.totalAmount).toBe(net);
     expect(overview.withoutPayee).toBeNull();
+    // Last seen is the store's own purchase, not the day the money came back.
+    expect(overview.rows[0].lastSeen).toBe('2026-03-10');
 
     // Searching for the store finds it at the same figure.
     const found = await get(
@@ -178,6 +205,44 @@ describe('Repayments in the lists by payee (e2e)', () => {
     expect(report.totals.expense).toBe(net);
   });
 
+  it('/reports/top-categories?counterparties= matches the payee the repayment counts under', async () => {
+    const url = `/reports/top-categories?dateFrom=${march.from}&dateTo=${march.to}&counterparties=`;
+    const byStore = await get(owner, `${url}${encodeURIComponent(store)}`);
+    expect(byStore.counterparties.map((row: any) => [row.name, row.amount])).toEqual([
+      [store, net],
+    ]);
+    const byRepayer = await get(owner, `${url}${encodeURIComponent(repayer)}`);
+    expect(byRepayer.counterparties).toEqual([]);
+    expect(byRepayer.totals.expense).toBe(0);
+  });
+
+  it('/reports/monthly (the Telegram monthly report): the store at the net, 100%', async () => {
+    const report = await get(owner, '/reports/monthly?year=2026&month=3');
+    expect(
+      report.counterpartyDistribution.map((row: any) => [
+        row.counterpartyName,
+        row.amount,
+        row.percentage,
+      ]),
+    ).toEqual([[store, net, 100]]);
+  });
+
+  it('the payee cards: the store nets the repayment, the person who paid back has spent nothing', async () => {
+    const storeCard = await get(owner, `/payees/${ids.recentStore}/summary`);
+    expect(storeCard.spentLastYear).toBe(recent.spent - recent.paidBack);
+    expect(storeCard.spentCount).toBe(1);
+    // The average of the payments themselves: the one purchase, not the net over it (#1688).
+    expect(storeCard.averageSpent).toBe(recent.spent);
+
+    const repayerCard = await get(owner, `/payees/${ids.recentRepayer}/summary`);
+    expect(repayerCard.spentLastYear).toBe(0);
+    expect(repayerCard.spentCount).toBe(0);
+    expect(repayerCard.averageSpent).toBeNull();
+    expect(repayerCard.months.every((month: any) => month.spent === 0)).toBe(true);
+    // Its own row is still its own: listed and counted on its page.
+    expect(repayerCard.count).toBe(1);
+  });
+
   it('dashboard top merchants: the store at the net', async () => {
     const dashboard = await get(owner, `/dashboard?range=month&date=${march.to}`);
     expect(dashboard.topMerchants).toEqual([{ name: store, amount: net, count: 1 }]);
@@ -192,9 +257,16 @@ describe('Repayments in the lists by payee (e2e)', () => {
       await get(owner, `/payees/overview?month=${april.month}&direction=expense`),
       await get(owner, `/reports/top-categories?dateFrom=${april.from}&dateTo=${april.to}`),
       await get(owner, `/dashboard?range=month&date=${april.to}`),
+      await get(owner, '/reports/monthly?year=2026&month=4'),
     ];
-    const [table, overview, report, dashboard] = lists;
-    for (const list of [table, overview, report.counterparties, dashboard.topMerchants]) {
+    const [table, overview, report, dashboard, monthly] = lists;
+    for (const list of [
+      table,
+      overview,
+      report.counterparties,
+      dashboard.topMerchants,
+      monthly.counterpartyDistribution,
+    ]) {
       expect(JSON.stringify(list)).not.toContain('Jeweller');
       expect(JSON.stringify(list)).not.toContain(repayer);
     }
@@ -202,6 +274,27 @@ describe('Repayments in the lists by payee (e2e)', () => {
     expect(overview.rows).toEqual([]);
     expect(overview.othersPrivate).toMatchObject({ amount: 30 });
     expect(report.counterparties.map((row: any) => [row.name, row.amount])).toEqual([['—', 30]]);
+    expect(
+      monthly.counterpartyDistribution.map((row: any) => [row.counterpartyName, row.amount]),
+    ).toEqual([['—', 30]]);
+  });
+
+  it("a repayment pointed at another workspace's expense never takes that workspace's shop name", async () => {
+    const lists = [
+      await get(
+        owner,
+        `/reports/top-leaderboard?groupBy=payee&type=expense&dateFrom=${may.from}&dateTo=${may.to}`,
+      ),
+      await get(owner, '/payees/overview?month=2026-05&direction=expense'),
+      await get(owner, `/reports/top-categories?dateFrom=${may.from}&dateTo=${may.to}`),
+      await get(
+        owner,
+        `/reports/top-categories?dateFrom=${may.from}&dateTo=${may.to}&counterparties=${encodeURIComponent(otherShop)}`,
+      ),
+      await get(owner, `/dashboard?range=month&date=${may.to}`),
+      await get(owner, '/reports/monthly?year=2026&month=5'),
+    ];
+    for (const list of lists) expect(JSON.stringify(list)).not.toContain(otherShop);
   });
 
   it('another workspace sees none of it', async () => {
@@ -209,8 +302,6 @@ describe('Repayments in the lists by payee (e2e)', () => {
       other,
       `/reports/top-leaderboard?groupBy=payee&type=expense&dateFrom=${march.from}&dateTo=${march.to}`,
     );
-    expect(table.rows.map((row: any) => [row.label, row.total])).toEqual([
-      ['Other Workspace Shop', 999],
-    ]);
+    expect(table.rows.map((row: any) => [row.label, row.total])).toEqual([[otherShop, 999]]);
   });
 });

@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { refundSql } from '../../common/utils/counted-transactions.util';
 import {
   joinPaidBack,
+  PAID_BACK,
   payeeColumnSql,
   payeeReadableSql,
 } from '../../common/utils/repayment-payee.util';
@@ -16,7 +17,16 @@ import {
 import { Payee } from '../../entities/payee.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
-import { AMOUNT_SQL, countedFlows, monthsTo, NET_AMOUNT_SQL, onSide, TX_DAY } from './payee-flows';
+import {
+  AMOUNT_SQL,
+  countedFlows,
+  monthsTo,
+  NET_AMOUNT_SQL,
+  onSide,
+  SIDE_SQL,
+  TX_DAY,
+  viewerFlows,
+} from './payee-flows';
 import type { PayeeDayRow } from './payee-totals';
 
 /**
@@ -78,7 +88,11 @@ export function overviewRows(
     .addSelect('COUNT(*)', 'count') // One bucket per distinct amount: each row converts and rounds on its own.
     .addSelect(NET_AMOUNT_SQL, 'amount')
     .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
-    .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
+    // Last seen on the payee's own rows: a repayment filed under it is not a visit there.
+    .addSelect(
+      `MAX(transaction.transactionDate) FILTER (WHERE ${PAID_BACK}.id IS NULL)`,
+      'lastSeen',
+    )
     .andWhere(onSide(direction))
     .andWhere(`${AMOUNT_SQL} > 0`);
   if (range) {
@@ -96,6 +110,39 @@ export function overviewRows(
       });
   }
   return query.groupBy('1').addGroupBy('2').addGroupBy('3').addGroupBy('4').addGroupBy('6');
+}
+
+/**
+ * One payee's counted rows the viewer may read since `first`, by month, side, day and amount, for
+ * its card: counted as the list counts them, so money paid back for an expense there nets under it
+ * and is not the spending of whoever paid it back.
+ */
+export function payeeMonthRows(
+  transactionRepository: Repository<Transaction>,
+  workspaceId: string,
+  viewerMemberId: string | null,
+  payeeId: string,
+  first: string,
+) {
+  return joinPaidBack(
+    viewerFlows(transactionRepository, workspaceId, viewerMemberId),
+    'transaction',
+  )
+    .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
+    .addSelect(SIDE_SQL, 'type')
+    .addSelect('transaction.currency', 'currency')
+    .addSelect(TX_DAY, 'day')
+    .addSelect('COUNT(*)', 'count')
+    .addSelect(NET_AMOUNT_SQL, 'amount')
+    .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
+    .andWhere(payeeReadableSql('transaction'))
+    .andWhere(`${PAYEE_ID_SQL} = :payeeId`, { payeeId })
+    .andWhere('transaction.transactionDate >= :first', { first })
+    .groupBy('1')
+    .addGroupBy('2')
+    .addGroupBy('3')
+    .addGroupBy('4')
+    .addGroupBy('6');
 }
 
 /** Payments (not refunds) of one side per month key, from `from` to `to`, as `overviewRows` counts them. */
