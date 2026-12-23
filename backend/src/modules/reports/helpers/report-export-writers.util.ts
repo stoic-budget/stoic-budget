@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as xlsx from 'xlsx';
+import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
 import type { CustomReport } from '../interfaces/custom-report.interface';
 import type { DailyReport } from '../interfaces/daily-report.interface';
 import type { MonthlyReport } from '../interfaces/monthly-report.interface';
@@ -84,10 +85,14 @@ export async function exportToExcel(
   xlsx.writeFile(workbook, filePath);
 }
 
-/** One CSV line: a cell holding a comma, quote or line break is quoted, so no column shifts. */
+/**
+ * One CSV line: a cell holding a comma, quote or line break is quoted, so no
+ * column shifts. A text cell that starts like a formula (=, +, -, @) is opened
+ * as text; numbers are left alone so a signed amount keeps its sign.
+ */
 function csvLine(cells: ReadonlyArray<string | number | null | undefined>): string {
   const quoted = cells.map(cell => {
-    const text = String(cell ?? '');
+    const text = String(neutralizeSpreadsheetFormulaCell(cell ?? ''));
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   });
   return `${quoted.join(',')}\n`;
