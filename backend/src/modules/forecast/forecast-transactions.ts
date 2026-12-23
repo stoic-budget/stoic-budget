@@ -63,10 +63,10 @@ export function incomeHistory(
  * out of the curve and of safe-to-spend from the first day, and are listed as
  * such. A row of a trashed statement or a suspected duplicate is no money,
  * and neither is a hold older than the bank keeps one: only a pull removes it,
- * and an account no longer pulled would otherwise hold it out forever. Only a
- * bank-sync pull (an OFX statement) keeps its pending rows in step with the
- * bank: a pending row of an uploaded file (camt) is never replaced by its
- * booked version, which arrives as a row of its own, so it is left out (#1821).
+ * and an account no longer pulled would otherwise hold it out forever. A bank-sync
+ * pull keeps its pending rows in step with the bank; a pending row of an
+ * uploaded camt file is never replaced by its booked version, which arrives as
+ * a row of its own, so it is left out (#1821).
  */
 export async function pendingEvents(
   transactions: Repository<Transaction>,
@@ -94,8 +94,8 @@ export async function pendingEvents(
       'NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = t.statementId AND trashed.deleted_at IS NOT NULL)',
     )
     .andWhere(
-      'NOT EXISTS (SELECT 1 FROM statements uploaded WHERE uploaded.id = t.statementId AND uploaded.workspace_id = t.workspaceId AND uploaded.file_type <> :pulledFileType)',
-      { pulledFileType: FileType.OFX },
+      'NOT EXISTS (SELECT 1 FROM statements uploaded WHERE uploaded.id = t.statementId AND uploaded.workspace_id = t.workspaceId AND uploaded.file_type = :unsettledFileType)',
+      { unsettledFileType: FileType.CAMT },
     )
     .getRawMany<{
       id: string;

@@ -6,7 +6,8 @@
  * camt.053 that follows books the pending debit as a row of its own. Nothing
  * retires the report's pending row, so the forecast must not take it as money
  * still to go, and an information-only entry is no money at all. A bank-sync
- * pull's pending row (an OFX statement) still counts: the next pull settles it.
+ * pull's pending row (an OFX statement) still counts, since the next pull settles it, and so
+ * does a pending row of any statement that is not a camt file.
  */
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';

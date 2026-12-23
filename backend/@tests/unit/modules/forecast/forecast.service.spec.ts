@@ -114,17 +114,17 @@ describe('ForecastService pending rows', () => {
     expect(query.conditions.join(' ')).toContain('trashed.deleted_at IS NOT NULL');
   });
 
-  it('leaves out pending rows of an uploaded file, which no pull replaces once booked (#1821)', async () => {
+  it('leaves out pending rows of an uploaded camt file, which no pull replaces once booked (#1821)', async () => {
     const { query, repository } = repositoryWith([]);
 
     await pendingEvents(repository, 'ws-1', '2026-10-04', null, asIs);
 
     const call = query.andWhere.mock.calls.find((args: unknown[]) =>
-      String(args[0]).includes('uploaded.file_type <> :pulledFileType'),
+      String(args[0]).includes('uploaded.file_type = :unsettledFileType'),
     );
     expect(call?.[0]).toContain('uploaded.id = t.statementId');
     expect(call?.[0]).toContain('uploaded.workspace_id = t.workspaceId');
-    expect(call?.[1]).toEqual({ pulledFileType: 'ofx' });
+    expect(call?.[1]).toEqual({ unsettledFileType: 'camt' });
   });
 
   it('leaves out holds older than the bank keeps one, which only a pull would remove', async () => {
