@@ -17,12 +17,6 @@ export interface CurrencyInfo {
   thousandsSeparator: string;
 }
 
-/**
- * Two commas or more, each before three digits: thousands, "1,234,567", which no decimal mark
- * could be. A lone "1,500" stays as it was read (a decision item, see receipt-amounts.spec).
- */
-const COMMA_GROUPS = /^-?[1-9]\d{0,2}(?:,\d{3}){2,}$/;
-
 @Injectable()
 export class UniversalAmountParser {
   private readonly logger = new Logger(UniversalAmountParser.name);
@@ -626,8 +620,6 @@ export class UniversalAmountParser {
         if (lastArabicDecimalIndex !== -1) {
           decimalSeparator = '٫';
           thousandsSeparator = ',';
-        } else if (COMMA_GROUPS.test(cleanString)) {
-          // Already the defaults: "." decimal, "," thousands.
         } else if (lastCommaIndex > lastDotIndex && lastCommaIndex !== -1) {
           decimalSeparator = ',';
           thousandsSeparator = '.';

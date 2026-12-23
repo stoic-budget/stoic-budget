@@ -153,16 +153,6 @@ describe('UniversalAmountParser', () => {
       expect(result!.format).toBe('WITH_SEPARATORS');
     });
 
-    it.each([
-      ['1,234,567', 1234567],
-      ['12,345,678', 12345678],
-      ['12,50', 12.5],
-      ['0,125', 0.125],
-      ['1,5', 1.5],
-    ])('reads commas grouping thousands twice as thousands, a short tail as decimals: %s', async (text, amount) => {
-      await expect(service.parseAmount(text)).resolves.toMatchObject({ amount });
-    });
-
     it('parses large number with multiple thousands groups', async () => {
       await expect(service.parseAmount('1,234,567.89')).resolves.toMatchObject({
         amount: 1234567.89,

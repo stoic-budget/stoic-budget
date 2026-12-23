@@ -27,7 +27,7 @@ describe('UniversalExtractorService', () => {
 
     it.each([
       ['ACME Konbini\nRice Ball ¥300\nTea ¥900\nTOTAL ¥1,200', 1200, 'JPY'],
-      ['ACME Mart\nCoffee ₩4,500\nTOTAL ₩12,000', 12000, 'KRW'],
+      ['ACME Mart\nLatte ₩4,500\nBagel ₩7,500\nTOTAL ₩12,000', 12000, 'KRW'],
       ['ACME Shop\nTotal 1,234,567 VND', 1234567, 'VND'],
       ['ACME Konbini\nTOTAL ¥1.200', 1200, 'JPY'],
       ['ACME Store\nTotal $1,234,567.00', 1234567, 'USD'],

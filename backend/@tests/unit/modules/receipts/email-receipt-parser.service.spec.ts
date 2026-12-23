@@ -136,6 +136,17 @@ describe('EmailReceiptParserService', () => {
     expect(parsed).toEqual({ amount: 1234.56, currency: 'USD' });
   });
 
+  it.each([
+    ['Total: 1.234.567 ₫', 1234567, 'VND'],
+    ['Total: ₩1,234,567', 1234567, 'KRW'],
+    ['Total: 12.345.678 VND', 12345678, 'VND'],
+  ])('keeps a dong or won total with two groups whole in an e-mail: %s', async (line, amount, currency) => {
+    await expect((service as any).extractAmountWithCurrency(line)).resolves.toEqual({
+      amount,
+      currency,
+    });
+  });
+
   it('extracts KZT amount from a total line with KZT suffix', async () => {
     const parsed = await (service as any).extractAmountWithCurrency('TOTAL 90,000.00KZT');
 
