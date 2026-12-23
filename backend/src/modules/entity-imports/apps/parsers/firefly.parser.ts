@@ -61,14 +61,17 @@ export function parseFirefly(
       problems.push({ fileName, row: line, reason: 'amount' });
       return;
     }
+    // Paying a loan off is a Withdrawal into it and borrowing a Deposit out of it
+    // (Firefly's account_to_transaction): between two own accounts, a transfer.
+    const transfer =
+      type === 'transfer' ||
+      ((type === 'withdrawal' || type === 'deposit') && isOwn(source.type) && isOwn(target.type));
     // The side that is one of the user's own accounts, and what moved on it.
     let side: { name: string; type: string; amount: number; payee: string } | null = null;
-    if (type === 'withdrawal') {
+    if (type === 'withdrawal' || transfer) {
       side = { ...source, amount: -size, payee: target.name };
     } else if (type === 'deposit') {
       side = { ...target, amount: size, payee: source.name };
-    } else if (type === 'transfer') {
-      side = { ...source, amount: -size, payee: target.name };
     } else if (type === 'opening balance' || type === 'reconciliation') {
       side = isOwn(source.type)
         ? { ...source, amount: -size, payee: target.name }
@@ -83,7 +86,6 @@ export function parseFirefly(
     const currency = normalizeCurrencyCode(cell(row, 'currency_code'));
     const foreign = parseAppAmount(cell(row, 'foreign_amount'), '.');
     const foreignCurrency = normalizeCurrencyCode(cell(row, 'foreign_currency_code'));
-    const transfer = type === 'transfer';
     txns.push(
       appTxn({
         fileName,

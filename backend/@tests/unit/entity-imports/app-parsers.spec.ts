@@ -240,6 +240,27 @@ describe('Firefly III export', () => {
     expect(file.txns.find(txn => txn.opening)).toMatchObject({ account: 'Main account', amount: 1250 });
   });
 
+  it('reads a loan payment and a loan payout as transfers, not as spending (#1731)', () => {
+    const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
+    const loan = 'Home loan';
+    const rows = [
+      `1,30,300,,,,Withdrawal,EUR,-500.00,,,,,,Loan payment,2026-03-10T00:00:00+01:00,Main account,,Asset account,${loan},,Loan,false,Housing,,,,`,
+      `1,31,301,,,,Deposit,EUR,1000.00,,,,,,Loan payout,2026-03-11T00:00:00+01:00,${loan},,Loan,Main account,,Asset account,false,,,,,`,
+    ];
+    const types = new Map<string, WalletType>();
+    const parsed = parseAppFile(textFile('ff.csv', `${header}\n${rows.join('\n')}\n`), types);
+    expect(parsed.txns.map(({ account, amount, transferTo, category }) => ({
+      account,
+      amount,
+      transferTo,
+      category,
+    }))).toEqual([
+      { account: 'Main account', amount: -500, transferTo: loan, category: null },
+      { account: loan, amount: -1000, transferTo: 'Main account', category: null },
+    ]);
+    expect(types.get(loan)).toBe('loan');
+  });
+
   it('reports a row of a type it does not book', () => {
     const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
     const row =
