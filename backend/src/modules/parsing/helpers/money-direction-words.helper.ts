@@ -39,6 +39,9 @@ export const DEBITED_WORDS = stems(
     'оплачен',
     'снят[аоы]?(?![\\p{L}])',
     'переведен',
+    // Kazakh: "төленді" (paid), "аудардыңыз" (you transferred).
+    'төленді',
+    'аудардыңыз',
   ],
   ['חויב', 'נמשך'],
   START + NOT_YET,
@@ -70,6 +73,10 @@ export const CREDITED_WORDS = stems(
     'поступ',
     'получен',
     'возврат',
+    // Kazakh: "… түсті" (arrived), "есептелді" (credited), "сізге … аударды" (sent you).
+    'түсті(?![\\p{L}])',
+    'есептелді',
+    'сізге\\s+(?:[^\\s.!?]+\\s+){0,4}?аударды(?![\\p{L}])',
     // Said to the reader and right before the money: "Вам перевели 5 000 ₸", "Вы получили
     // перевод 5 000 ₸"; not "Вы перевели", "Вы не получили" or "Вы получили кешбэк 50 ₸".
     `(?:вам\\s+(?:перевел[аио]?|переведен[оаы]?)|вы\\s+получил[аи]?)${BEFORE_MONEY}`,
@@ -122,6 +129,10 @@ export const DEBIT_WORDS = stems(
     'оплата',
     'снятие',
     'выдача',
+    // Kazakh: "Сатып алу" (purchase), "Төлем" (payment).
+    'сатып\\s+алу',
+    // Not "Төлем мерзімі": a payment's due date.
+    'төлем(?:і)?(?![\\p{L}])(?!\\s+мерзім)',
     `перевод(?!${FROM_SENDER})`,
   ],
   // Whole nouns, with a one-letter prefix at most: "משיכת מזומן", "רכישה"; not "ממשיכים"
@@ -144,6 +155,9 @@ export const CREDIT_WORDS = stems(
     'refund',
     'зачисление',
     'пополнение',
+    // Kazakh: "Толықтыру" (top-up), "Түсім" (income).
+    'толықтыру',
+    'түсім',
     `перевод(?=${FROM_SENDER})`,
   ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.

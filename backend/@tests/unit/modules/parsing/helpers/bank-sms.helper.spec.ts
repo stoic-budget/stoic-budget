@@ -287,6 +287,28 @@ describe('parseBankSms', () => {
       expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
     });
 
+    it.each([
+      [`Сатып алу 5 000 ₸ ${SHOP}`, 'debit'],
+      [`Төлем 5 000 ₸ ${SHOP}`, 'debit'],
+      [`Сіз ${PERSON}-ге 5 000 ₸ аудардыңыз`, 'debit'],
+      ['Толықтыру 5 000 ₸', 'credit'],
+      [`Түсім 5 000 ₸ ${PERSON}`, 'credit'],
+      ['Шотқа 5 000 ₸ түсті', 'credit'],
+      [`${PERSON} сізге 5 000 ₸ аударды`, 'credit'],
+    ])('reads which way money went from a Kazakh-language SMS: %s (#1674)', (text, direction) => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction });
+    });
+
+    it('takes no Kazakh verb as the payee', () => {
+      expect(read('Шотқа 5 000 ₸ түсті').merchant).toBeNull();
+      expect(read(`${PERSON} сізге 5 000 ₸ аударды`).merchant).toBeNull();
+    });
+
+    it('reads no payment from a Kazakh due-date notice', () => {
+      const reading = parseBankSms('Төлем мерзімі 25.12. Сома 5 000 ₸', RECEIVED);
+      expect('direction' in reading ? reading.direction : null).toBeNull();
+    });
+
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
     });
