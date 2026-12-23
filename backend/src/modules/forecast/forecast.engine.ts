@@ -23,7 +23,7 @@
 import { roundToScale } from '../../common/utils/money.util';
 import type { ForecastEventKind } from '../../contracts';
 import { sameParty } from './forecast-parties';
-import { incomeStreams } from './income-streams';
+import { incomeStreams, monthlyPayDay } from './income-streams';
 
 export type { ForecastEventKind };
 export { sameParty };
@@ -381,7 +381,8 @@ export function detectRecurringIncome(rows: IncomeRow[], today: string): Recurri
     if (daysBetween(last.date, today) > 2 * interval + wobble) continue;
     const income = {
       intervalDays: Math.round(interval),
-      dayOfMonth: interval >= 27 && interval <= 33 ? Number(last.date.slice(8, 10)) : null,
+      dayOfMonth:
+        interval >= 27 && interval <= 33 ? monthlyPayDay(sorted.map(row => row.date)) : null,
     };
     let next = nextPayday(income, last.date);
     while (daysBetween(next, today) > wobble) {
