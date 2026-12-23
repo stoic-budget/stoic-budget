@@ -77,7 +77,7 @@ export function AllTransactionsView(): React.JSX.Element {
   const { currentWorkspace } = useWorkspace();
   const currency = resolveCurrencyCode(currentWorkspace?.currency);
   const { context: payPeriod } = usePayPeriods();
-  const period = periodFromParams(searchParams);
+  const period = periodFromParams(searchParams, payPeriod);
   const filters = filtersFromParams(searchParams);
   // The controls follow the address at once; the rows, which take longer to draw, right after.
   const shownParams = useDeferredValue(searchParams);
