@@ -61,8 +61,10 @@ export function rowsMatching<Above extends TriedRule>(
  * Whether applying a rule files `row` under its category. Not a row a person
  * stands behind (keepsCategoryOnRerun), unless a rule put the category there
  * and that rule is ranked below this one and still matches: the rule order the
- * person set decides (#1814). A category a rule above set stays with it, and so
- * does one no rule here sets (a subscription's budget, a rule since deleted).
+ * person set decides (#1814). The rules below are tried in their order on the
+ * row as the rules above left it, each reading what the ones before it set. A
+ * category a rule above set stays with it, and so does one no rule here sets
+ * (a subscription's budget, a rule since deleted).
  * A row this rule already filed is left: there is nothing to change.
  */
 export function refilesCategory(
@@ -86,8 +88,9 @@ export function refilesCategory(
     ruled &&
     !row.isPrivate &&
     !row.taxLocked &&
-    (input.below ?? []).some(
-      lower => lower.result.categoryId === row.categoryId && matchesRule(row, lower, state),
+    // The lower rules run as a chain, as on import: one may read what another set.
+    passRules(input.below ?? [], row, state).matching.some(
+      lower => lower.result.categoryId === row.categoryId,
     )
   );
 }

@@ -600,6 +600,87 @@ describe('a rule ranked above the rule that filed a row (#1814)', () => {
     expect(preview.overridable).toBe(0);
     expect(result.applied).toBe(0);
   });
+
+  it('refiles what a lower rule on a tag filed: the rows\' tags are read for the rules below too', async () => {
+    const tagged = 'tag-weekly-shop';
+    const byTag = {
+      id: 'rule-tag',
+      workspaceId: WORKSPACE,
+      name: 'Weekly shop is groceries',
+      conditions: [{ field: 'tags', operator: 'equals', value: tagged }],
+      result: { categoryId: 'cat-groceries' },
+      isActive: true,
+    };
+    const { rulesService, transactions, manager } = build([byCard('shop')], {
+      allRules: [storeRule, byTag],
+    });
+    manager.query.mockResolvedValue([{ transaction_id: 'shop', tag_id: tagged }] as never);
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: storeRule.conditions,
+      ruleId: storeRule.id,
+    });
+    const result = await apply(rulesService);
+
+    expect(preview.overridable).toBe(1);
+    expect(result.applied).toBe(1);
+    expect(refiledIds(transactions)).toEqual(['shop']);
+  });
+
+  it('refiles what a lower rule filed reading a payee another lower rule set: they run as a chain', async () => {
+    const payee = 'payee-acme';
+    const names = {
+      id: 'rule-name',
+      workspaceId: WORKSPACE,
+      name: 'ACME is the ACME payee',
+      conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'acme' }],
+      result: { payeeId: payee },
+      isActive: true,
+    };
+    const byPayee = {
+      id: 'rule-payee',
+      workspaceId: WORKSPACE,
+      name: 'The ACME payee is groceries',
+      conditions: [{ field: 'payee', operator: 'equals', value: payee }],
+      result: { categoryId: 'cat-groceries' },
+      isActive: true,
+    };
+    const { rulesService, transactions } = build([byCard('chained', { payeeId: payee, payeeSource: 'rule' })], {
+      allRules: [storeRule, names, byPayee],
+    });
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: storeRule.conditions,
+      ruleId: storeRule.id,
+    });
+    const result = await apply(rulesService);
+
+    expect(preview.overridable).toBe(1);
+    expect(result.applied).toBe(1);
+    expect(refiledIds(transactions)).toEqual(['chained']);
+  });
+
+  it("counts in the preview what the draft's category would refile, not the saved one's", async () => {
+    const { rulesService } = build([byCard('filed')], { allRules: [storeRule, cardRule] });
+    const previewWith = (input: { ruleId?: string; categoryId?: string }) =>
+      rulesService.previewRule({
+        workspaceId: WORKSPACE,
+        viewerMemberId: ME,
+        conditions: storeRule.conditions,
+        ...input,
+      });
+
+    // A new rule setting the category the lower rule already gave the row: nothing to refile.
+    expect((await previewWith({ categoryId: 'cat-groceries' })).overridable).toBe(0);
+    // The saved rule edited to that category: the same.
+    expect((await previewWith({ ruleId: storeRule.id, categoryId: 'cat-groceries' })).overridable).toBe(0);
+    // Saved as it is, it would refile the row.
+    expect((await previewWith({ ruleId: storeRule.id })).overridable).toBe(1);
+  });
 });
 
 describe('a rule that names an account', () => {

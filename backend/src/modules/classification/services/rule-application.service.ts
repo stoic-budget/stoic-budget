@@ -159,13 +159,15 @@ export class RuleApplicationService {
     ruleId?: string;
     /** The account the rule sets: matches elsewhere would move there. */
     walletId?: string;
+    /** The category the draft sets; without it, the saved rule's. */
+    categoryId?: string;
   }) {
     const { rows, truncated } = await this.rowsForRule(input.workspaceId, input.transactionIds);
     const { above, below, active, self } = await this.rulesAround(input.workspaceId, input.ruleId);
-    // Which rows applying would refile: the saved rule's category is what an apply sets.
-    const refiling = { below, categoryId: self?.result.categoryId };
+    // Which rows applying would refile: the draft's category, as it will be saved, else the saved one.
+    const refiling = { below, categoryId: input.categoryId ?? self?.result.categoryId };
     const readable = rows.filter(row => canReadPrivate(row, input.viewerMemberId));
-    const tagIds = await this.tagsFor(input.workspaceId, readable, [input, ...above]);
+    const tagIds = await this.tagsFor(input.workspaceId, readable, [input, ...above, ...below]);
     const matches = rowsMatching(readable, input, {
       above,
       written: active,
@@ -246,7 +248,7 @@ export class RuleApplicationService {
         categoryId,
         written: [rule, ...active],
         viewerMemberId,
-        tagIds: await this.tagsFor(workspaceId, rows, [rule, ...above]),
+        tagIds: await this.tagsFor(workspaceId, rows, [rule, ...above, ...below]),
         setsCategory: Boolean(categoryId),
         setsTags: tagIds.length > 0,
         walletId,
