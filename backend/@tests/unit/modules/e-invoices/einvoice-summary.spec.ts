@@ -89,11 +89,38 @@ describe('bookedAmountOf', () => {
 
 /** A negative invoice (380) or correction (384) credits money back (#1851). */
 describe('negative e-invoice totals (#1851)', () => {
+  const NET = GROSS - TAX;
   const negative = (payable: number | null, grossTotal: number | null = -GROSS): EInvoice => ({
     ...invoiceOf(payable, grossTotal),
-    netTotal: -(GROSS - TAX),
+    netTotal: -NET,
     taxTotal: -TAX,
+    vat: [{ category: 'S', rate: 19, base: -NET, tax: -TAX, exemptionReason: null }],
+    lines: [
+      {
+        name: 'Wireless Buds',
+        quantity: -1,
+        unitCode: 'C62',
+        net: -NET,
+        vatCategory: 'S',
+        vatRate: 19,
+      },
+    ],
   });
+  /** Every figure of a money-back document, read positive. */
+  const credited = {
+    parsed: {
+      transactionType: 'income',
+      totalAmount: GROSS,
+      tax: TAX,
+      subtotal: NET,
+      lineItems: [{ description: 'Wireless Buds', quantity: 1, amount: NET }],
+    },
+    summary: {
+      amountDue: GROSS,
+      prepaid: 0,
+      vat: [{ category: 'S', rate: 19, base: NET, tax: TAX, exemptionReason: null }],
+    },
+  };
 
   it.each(['380', '384'])('books a %s with negative totals as income of the positive total', code => {
     const invoice = { ...negative(-GROSS), typeCode: code };
@@ -118,9 +145,37 @@ describe('negative e-invoice totals (#1851)', () => {
 
   it('keeps a credit note income whatever the sign of its totals', () => {
     const positive = { ...invoiceOf(GROSS), typeCode: '381', isCreditNote: true };
-    const malformed = { ...negative(-GROSS), typeCode: '381', isCreditNote: true };
     expect(parsedDocumentOf(positive)).toMatchObject({ transactionType: 'income', totalAmount: GROSS });
-    expect(parsedDocumentOf(malformed).transactionType).toBe('income');
+  });
+
+  it.each([
+    ['380', false],
+    ['384', false],
+    ['381', true],
+  ])('reads every figure of a %s with negative totals as positive', (code, isCreditNote) => {
+    const invoice = { ...negative(-GROSS), typeCode: code, isCreditNote };
+    expect(parsedDocumentOf(invoice)).toMatchObject(credited.parsed);
+    expect(summarizeEInvoice(invoice)).toMatchObject(credited.summary);
+  });
+
+  it('a negative credit note books its positive amount due', () => {
+    const invoice = { ...negative(-GROSS), typeCode: '381', isCreditNote: true };
+    const parsed = parsedDocumentOf(invoice);
+    const einvoice = summarizeEInvoice(invoice);
+    expect(bookedAmountOf({ amount: parsed.totalAmount, einvoice })).toBe(GROSS);
+  });
+
+  it('reads a negative total with a positive amount due without failing', () => {
+    const invoice = negative(GROSS);
+    expect(parsedDocumentOf(invoice)).toMatchObject({ transactionType: 'income', totalAmount: GROSS });
+    expect(() => summarizeEInvoice(invoice)).not.toThrow();
+  });
+
+  it('reads a line count positive when the minus sits on the price', () => {
+    const invoice = negative(-GROSS);
+    const [line] = invoice.lines;
+    const priced = { ...invoice, lines: line ? [{ ...line, quantity: 1 }] : [] };
+    expect(parsedDocumentOf(priced).lineItems).toEqual(credited.parsed.lineItems);
   });
 
   it('keeps an ordinary invoice an expense', () => {

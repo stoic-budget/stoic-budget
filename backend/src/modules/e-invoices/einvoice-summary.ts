@@ -72,24 +72,44 @@ export const EINVOICE_ISSUES = {
 const cents = (value: number) => Math.round(value * 100);
 
 /**
- * An invoice (not a credit note) whose total is negative: a Peppol
- * negative invoice (380) or a correction (384) credits money back (#1851). Its
- * figures are read as a credit note's, positive. A credit note stays as it is.
+ * A document whose total is negative credits money back: a Peppol negative
+ * invoice (380), a correction (384) or a credit note (381) written with a
+ * minus (#1851).
  */
-function isNegativeInvoice(invoice: EInvoice): boolean {
+function hasNegativeTotal(invoice: EInvoice): boolean {
   const total = invoice.grossTotal ?? invoice.payable;
-  return !invoice.isCreditNote && total !== null && total < 0;
+  return total !== null && total < 0;
 }
 
-/** The invoice's totals, positive for a negative invoice (`0 - x`: never -0). */
-function creditedTotals(invoice: EInvoice): Pick<EInvoice, 'grossTotal' | 'payable'> {
-  const negative = isNegativeInvoice(invoice);
-  const signed = (value: number | null) => (value !== null && negative ? 0 - value : value);
-  return { grossTotal: signed(invoice.grossTotal), payable: signed(invoice.payable) };
+/**
+ * The invoice with every figure read positive when its total is negative, as
+ * a money-back document (`0 - x`: never -0). Otherwise as it is.
+ */
+function creditedInvoice(invoice: EInvoice): EInvoice {
+  if (!hasNegativeTotal(invoice)) {
+    return invoice;
+  }
+  const flip = (value: number) => 0 - value;
+  const flipOrNull = (value: number | null) => (value === null ? null : flip(value));
+  return {
+    ...invoice,
+    netTotal: flipOrNull(invoice.netTotal),
+    taxTotal: flipOrNull(invoice.taxTotal),
+    grossTotal: flipOrNull(invoice.grossTotal),
+    payable: flipOrNull(invoice.payable),
+    vat: invoice.vat.map(item => ({ ...item, base: flip(item.base), tax: flip(item.tax) })),
+    lines: invoice.lines.map(line => ({
+      ...line,
+      // A line may carry the minus on its quantity or on its price: read the count positive.
+      quantity: line.quantity === null ? null : Math.abs(line.quantity),
+      net: flip(line.net),
+    })),
+  };
 }
 
-export function summarizeEInvoice(invoice: EInvoice): EInvoiceSummary {
-  const { grossTotal, payable } = creditedTotals(invoice);
+export function summarizeEInvoice(document: EInvoice): EInvoiceSummary {
+  const invoice = creditedInvoice(document);
+  const { grossTotal, payable } = invoice;
   return {
     syntax: invoice.syntax,
     profile: invoice.profile,
@@ -119,7 +139,8 @@ export function summarizeEInvoice(invoice: EInvoice): EInvoiceSummary {
  * is a purchase; a credit note from the supplier, or an invoice with a
  * negative total, is money coming back.
  */
-export function parsedDocumentOf(invoice: EInvoice): ParsedDocument {
+export function parsedDocumentOf(document: EInvoice): ParsedDocument {
+  const invoice = creditedInvoice(document);
   const issues: string[] = [];
   if (!invoice.meetsEn16931) {
     issues.push(EINVOICE_ISSUES.notEn16931);
@@ -130,12 +151,11 @@ export function parsedDocumentOf(invoice: EInvoice): ParsedDocument {
   }
   const rates = [...new Set(invoice.vat.map(item => item.rate).filter(rate => rate !== null))];
   const certain = 1;
-  const { grossTotal, payable } = creditedTotals(invoice);
   return {
     documentType: 'invoice',
-    transactionType: invoice.isCreditNote || isNegativeInvoice(invoice) ? 'income' : 'expense',
+    transactionType: invoice.isCreditNote || hasNegativeTotal(document) ? 'income' : 'expense',
     // The total, not what is still due: a prepaid invoice cost as much (#1130).
-    totalAmount: grossTotal ?? payable ?? undefined,
+    totalAmount: invoice.grossTotal ?? invoice.payable ?? undefined,
     currency: invoice.currency ?? undefined,
     date: invoice.issueDate ? new Date(`${invoice.issueDate}T00:00:00Z`) : undefined,
     vendor: invoice.seller.name ?? undefined,
