@@ -34,15 +34,38 @@ const params = (query: string) => new URLSearchParams(query);
 
 describe('periodFromParams', () => {
   const now = new Date(2026, 9, 23);
+  const startingOn = (day: number) => ({ monthStart: { kind: 'day' as const, day } });
 
   it('reads a valid month and falls back to this one', () => {
-    expect(periodFromParams(params('month=2026-07'), now)).toEqual({ kind: 'month', month: '2026-07' });
-    expect(periodFromParams(params('month=2026-13'), now)).toEqual({ kind: 'month', month: '2026-10' });
-    expect(periodFromParams(params(''), now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(periodFromParams(params('month=2026-07'), undefined, now)).toEqual({ kind: 'month', month: '2026-07' });
+    expect(periodFromParams(params('month=2026-13'), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(periodFromParams(params(''), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+  });
+
+  it('falls back to the workspace month today falls in', () => {
+    // Months from the 10th: 5 January is still December's (10 Dec – 9 Jan).
+    expect(periodFromParams(params(''), startingOn(10), new Date(2027, 0, 5))).toEqual({
+      kind: 'month',
+      month: '2026-12',
+    });
+    expect(periodFromParams(params(''), startingOn(10), new Date(2027, 0, 10))).toEqual({
+      kind: 'month',
+      month: '2027-01',
+    });
+    // Months from the 16th: 20 December is already January's (16 Dec – 15 Jan).
+    expect(periodFromParams(params(''), startingOn(16), new Date(2026, 11, 20))).toEqual({
+      kind: 'month',
+      month: '2027-01',
+    });
+    // A month in the address stays as it is.
+    expect(periodFromParams(params('month=2026-07'), startingOn(16), new Date(2026, 11, 20))).toEqual({
+      kind: 'month',
+      month: '2026-07',
+    });
   });
 
   it('shows everything with all=1', () => {
-    expect(periodFromParams(params('all=1&month=2026-07'), now)).toEqual({ kind: 'all' });
+    expect(periodFromParams(params('all=1&month=2026-07'), undefined, now)).toEqual({ kind: 'all' });
   });
 });
 

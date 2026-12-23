@@ -176,7 +176,12 @@ describe('Transactions overview (e2e)', () => {
       res.body.months.find((row: { month: string }) => row.month === month)?.count;
     expect(res.body.months[0].month).toBe(new Date().toISOString().slice(0, 7));
     expect(count('2026-10')).toBe(5);
-    expect(count('2026-09')).toBe(1);
+    // September opened, so its card is listed whatever today is.
+    const september = await as(
+      owner,
+      request(server()).get('/transactions/overview?dateFrom=2026-09-01&dateTo=2026-09-30'),
+    ).expect(200);
+    expect(september.body.months).toContainEqual({ month: '2026-09', count: 1 });
     const all = await as(owner, request(server()).get('/transactions/overview')).expect(200);
     expect(all.body.months.slice(0, 12)).toEqual(res.body.months.slice(0, 12));
   });
@@ -238,7 +243,12 @@ describe('Transactions overview (e2e)', () => {
       const count = (month: string) =>
         older.body.months.find((row: { month: string }) => row.month === month)?.count;
       expect(count('2026-10')).toBe(6);
-      expect(count('2026-09')).toBe(0);
+      // September (16 Aug – 15 Sep) opened, so its card is listed whatever today is.
+      const september = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2026-08-16&dateTo=2026-09-15'),
+      ).expect(200);
+      expect(september.body.months).toContainEqual({ month: '2026-09', count: 0 });
     } finally {
       await monthStart(1);
     }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { AllTransactionsView } from './AllTransactionsView';
 
@@ -58,6 +58,10 @@ describe('All transactions period', () => {
     overviewCurrency.value = 'EUR';
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("stops naming the dashboard's month once another period is picked", () => {
     search.value = 'month=2026-02&asOf=2026-02';
     renderWithQuery(<AllTransactionsView />);
@@ -76,6 +80,20 @@ describe('All transactions period', () => {
       kind: 'between',
       from: new Date('2026-02-15T00:00:00'),
       to: new Date('2026-03-14T00:00:00'),
+    });
+  });
+
+  it('opens the workspace month today falls in when the address names none', () => {
+    // Months from the 10th, on 5 January: still December's month, 10 Dec – 9 Jan.
+    vi.useFakeTimers({ now: new Date(2027, 0, 5, 12), toFake: ['Date'] });
+    search.value = '';
+    payPeriods.context = { monthStart: { kind: 'day', day: 10 } };
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(titleSpan).toHaveBeenLastCalledWith({
+      kind: 'between',
+      from: new Date('2026-12-10T00:00:00'),
+      to: new Date('2027-01-09T00:00:00'),
     });
   });
 
