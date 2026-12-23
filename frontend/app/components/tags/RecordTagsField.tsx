@@ -58,10 +58,13 @@ function useRecordTags(
   });
 
   // `next` was made from the tags drawn at the click. A newer set may be on its
-  // way by now, so only the difference is applied to it.
+  // way or saved by now, so only the difference is applied to it.
   const change = (next: readonly TagRow[]): void => {
     const newest = queryClient.getMutationCache().findAll(saving).at(-1)?.state.variables;
-    const base = (newest as TagRow[] | undefined) ?? query.data ?? [];
+    const base =
+      (newest as TagRow[] | undefined) ??
+      queryClient.getQueryData<readonly TagRow[]>(queryKey) ??
+      [];
     const has = (set: readonly TagRow[], { id }: TagRow) => set.some(tag => tag.id === id);
     mutate([
       ...base.filter(tag => has(next, tag) || !has(tags, tag)),

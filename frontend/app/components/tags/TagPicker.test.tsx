@@ -349,7 +349,12 @@ describe('StatementTagsField', () => {
       expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [trip.id, project.id] });
     });
 
-    it('keeps a tag ticked while a new one is being created', async () => {
+    it.each([
+      { when: 'before', saved: false },
+      { when: 'after', saved: true },
+    ])('keeps a tag ticked while a new one is being created, answered $when its save', async ({
+      saved,
+    }) => {
       let create = () => {};
       api.post.mockReturnValue(
         new Promise(resolve => {
@@ -363,8 +368,14 @@ describe('StatementTagsField', () => {
       fireEvent.click(within(drawer).getByText(project.name));
       await waitFor(() => expect(saves).toHaveLength(1));
 
-      await act(async () => create());
-      await act(async () => saves[0].finish());
+      if (saved) {
+        await act(async () => saves[0].finish());
+        await waitFor(() => expect(getQueryClient().isMutating()).toBe(0));
+        await act(async () => create());
+      } else {
+        await act(async () => create());
+        await act(async () => saves[0].finish());
+      }
       await waitFor(() => expect(saves).toHaveLength(2));
       expect(api.patch).toHaveBeenLastCalledWith(url, { tagIds: [project.id, move.id] });
     });
