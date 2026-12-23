@@ -1,6 +1,7 @@
 import { SubscriptionFrequency } from '../../../../src/entities/subscription.entity';
 import {
   chargedInWindow,
+  everydayWithoutSubscriptions,
   placedSubscriptions,
   withoutSubscriptions,
 } from '../../../../src/modules/forecast/forecast-subscriptions';
@@ -207,5 +208,64 @@ describe('chargedInWindow', () => {
 
   it('a subscription with no next charge date and no last one was not', () => {
     expect(chargedInWindow(schedule({ nextChargeDate: null }), window)).toBe(false);
+  });
+});
+
+describe('everydayWithoutSubscriptions', () => {
+  /** A query builder whose every step chains, ending in `rows`. */
+  const builderOf = (rows: unknown[]) => {
+    const builder: Record<string, unknown> = {};
+    for (const step of [
+      'innerJoin',
+      'select',
+      'addSelect',
+      'where',
+      'andWhere',
+      'setParameters',
+      'groupBy',
+      'addGroupBy',
+    ]) {
+      builder[step] = () => builder;
+    }
+    builder.getRawMany = async () => rows;
+    return builder;
+  };
+
+  it('reads the billing day with the schedule, so a plan on a clamped 30th counts as charged (#1835)', async () => {
+    const GROCER = 2000;
+    const PLAN = 600;
+    const subscriptionId = 'sub-stream';
+    // Billed on the 31st, started 31 October; the next charge rolled to a clamped 30 November.
+    const query = vi.fn(async () => [
+      {
+        id: subscriptionId,
+        frequency: SubscriptionFrequency.MONTHLY,
+        billingDay: 31,
+        next: '2026-11-30',
+        last: null,
+        created: '2026-10-31',
+      },
+    ]);
+    const repo = { createQueryBuilder: () => builderOf([]), query };
+
+    const result = await everydayWithoutSubscriptions(
+      repo as never,
+      {
+        workspaceId: 'ws-1',
+        today: new Date(2026, 10, 15),
+        viewerMemberId: null,
+        convert: async amount => amount,
+      },
+      {
+        monthlyExpense: GROCER + PLAN / 12,
+        monthsObserved: 3,
+        expenseByParty: [{ party: 'ACME Grocer', monthly: GROCER }],
+      },
+      [{ source: 'subscription', sourceId: subscriptionId, label: 'Stream Co', amount: PLAN }],
+    );
+
+    expect(query.mock.calls[0]?.[0]).toContain('billing_day');
+    expect(query.mock.calls[0]?.[1]).toEqual(['ws-1', [subscriptionId]]);
+    expect(result.everydayMonthly).toBeCloseTo(GROCER);
   });
 });
