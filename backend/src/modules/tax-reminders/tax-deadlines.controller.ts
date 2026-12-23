@@ -11,7 +11,7 @@ import { TaxDeadlinesService } from './tax-deadlines.service';
 export class TaxDeadlinesController {
   constructor(private readonly deadlinesService: TaxDeadlinesService) {}
 
-  /** The workspace's VAT and income-tax returns around today, with their due dates. */
+  /** The workspace's returns around today, with their due dates; empty without a deadline source. */
   @Get('deadlines')
   @WorkspaceAuth(Permission.REPORT_VIEW)
   @SchemaResponse(TaxDeadlineList)

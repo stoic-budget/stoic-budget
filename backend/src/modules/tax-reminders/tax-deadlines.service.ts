@@ -3,8 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
-import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
-import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
+import { Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import {
   WorkspaceServiceSettings,
   WorkspaceServiceSettingsKey,
@@ -16,23 +15,11 @@ import type {
 import { PublicHolidaysService } from '../reference-data/public-holidays.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
 import {
-  type Period,
-  periodContaining,
-  previousPeriod,
-  VAT_DEADLINE_RULES,
-  VAT_DEADLINES_CHECKED_AT,
-  vatReturnDueDate,
-} from '../tax/vat-deadlines';
-import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
-import {
-  daysBetween,
   TAX_DEADLINE_SOURCE,
   type TaxDeadline,
   type TaxDeadlineSource,
 } from './tax-deadline-source';
 
-/** Previous VAT periods looked at: an overdue return stays visible for a while, then drops off. */
-const VAT_LOOKBACK_PERIODS = 2;
 /** Reminder points, in days before the due date; 0 = the day itself, -1 = overdue. */
 const VAT_REMINDERS = [7, 1, -1];
 const INCOME_TAX_REMINDERS = [30, 7, 1];
@@ -51,11 +38,10 @@ function returnKey(item: { kind: string; periodEnd: string }): string {
  * What tax returns are coming up for a workspace, and the daily sweep that
  * reminds its members.
  *
- * Only verified rules are used: a country whose VAT deadline was not checked
- * gets no VAT reminders. Other returns come from a `TAX_DEADLINE_SOURCE` when
- * an edition provides one. "Done" means filed or finalized here; a return
- * filed elsewhere is unknown to the app, so the reminders stop once it is
- * filed in Seneca too, or once the return falls out of the look-back window.
+ * The returns and their due dates come from a `TAX_DEADLINE_SOURCE` when an
+ * edition provides one; the open-source build has none, so its list is empty
+ * and nothing is swept. "Done" means filed or finalized here, or marked as
+ * filed elsewhere.
  */
 @Injectable()
 export class TaxDeadlinesService {
@@ -64,17 +50,19 @@ export class TaxDeadlinesService {
   constructor(
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
-    @InjectRepository(TaxReturn)
-    private readonly taxReturnRepository: Repository<TaxReturn>,
     @InjectRepository(WorkspaceServiceSettings)
     private readonly settingsRepository: Repository<WorkspaceServiceSettings>,
-    private readonly taxSettingsService: WorkspaceTaxSettingsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly publicHolidaysService: PublicHolidaysService,
     @Optional()
     @Inject(TAX_DEADLINE_SOURCE)
-    private readonly otherReturns?: TaxDeadlineSource,
+    private readonly source?: TaxDeadlineSource,
   ) {}
+
+  /** Whether this build knows any deadline at all; without a source the list is always empty. */
+  get available(): boolean {
+    return Boolean(this.source);
+  }
 
   async getUpcoming(
     workspaceId: string,
@@ -85,7 +73,7 @@ export class TaxDeadlinesService {
       relations: { taxJurisdiction: true },
     });
     const country = workspace?.taxJurisdiction?.code;
-    if (!(workspace && country)) {
+    if (!(this.source && workspace && country)) {
       return [];
     }
     const elsewhere = new Set((await this.reminderState(workspaceId)).filedElsewhere);
@@ -96,10 +84,7 @@ export class TaxDeadlinesService {
       thisYear,
       thisYear + 1,
     ]);
-    return [
-      ...(await this.vatDeadlines(workspace, country, today, holidays)),
-      ...((await this.otherReturns?.deadlinesFor(workspace, country, today, holidays)) ?? []),
-    ]
+    return (await this.source.deadlinesFor(workspace, country, today, holidays))
       .map(item => {
         const filedElsewhere = elsewhere.has(returnKey(item));
         return { ...item, filedElsewhere, done: item.done || filedElsewhere };
@@ -156,68 +141,10 @@ export class TaxDeadlinesService {
     return { sent: config.sent ?? [], filedElsewhere: config.filedElsewhere ?? [] };
   }
 
-  private async vatDeadlines(
-    workspace: Workspace,
-    country: string,
-    today: string,
-    holidays: ReadonlySet<string>,
-  ): Promise<TaxDeadline[]> {
-    const rule = VAT_DEADLINE_RULES[country];
-    if (workspace.vatStatus !== VatStatus.REGISTERED || !rule) {
-      return [];
-    }
-    const filing = await this.taxSettingsService.getVatFiling(workspace.id);
-    if (!(filing.frequency && rule.frequencies[filing.frequency])) {
-      return [];
-    }
-
-    // The current period and the ones before it; the current one is not due
-    // until it ends, so it is listed only to show what comes next.
-    const periods: Period[] = [periodContaining(today, filing.frequency)];
-    for (let i = 0; i < VAT_LOOKBACK_PERIODS; i++) {
-      periods.push(previousPeriod(periods[periods.length - 1], filing.frequency));
-    }
-
-    const deadlines: TaxDeadline[] = [];
-    for (const period of periods) {
-      const dueDate = vatReturnDueDate(
-        country,
-        filing.frequency,
-        period.end,
-        filing.extension,
-        holidays,
-      );
-      if (!dueDate) {
-        continue;
-      }
-      const filed = await this.taxReturnRepository.exists({
-        where: {
-          workspaceId: workspace.id,
-          periodStart: period.start,
-          periodEnd: period.end,
-          status: TaxReturnStatus.FILED,
-        },
-      });
-      deadlines.push({
-        kind: 'vat_return',
-        periodStart: period.start,
-        periodEnd: period.end,
-        dueDate,
-        daysLeft: daysBetween(today, dueDate),
-        done: filed,
-        filedElsewhere: false,
-        returnName: rule.returnName,
-        basis: 'statute',
-        checkedAt: VAT_DEADLINES_CHECKED_AT,
-      });
-    }
-    return deadlines;
-  }
-
   /**
    * Sends each reminder once: a week and a day before a VAT return is due and
-   * the day after it was missed; a month, a week and a day before the income
-   * tax return. The keys sent are kept per workspace, so re-running the sweep
+   * the day after it was missed; a month, a week and a day before any other
+   * return. The keys sent are kept per workspace, so re-running the sweep
    * the same day sends nothing new.
    */
   async remindWorkspace(
@@ -274,6 +201,9 @@ export class TaxDeadlinesService {
 
   @Cron(CronExpression.EVERY_DAY_AT_7AM)
   async remindAll(): Promise<void> {
+    if (!this.source) {
+      return;
+    }
     // A past version is a copy, not a workspace anyone files from.
     const workspaces = await this.workspaceRepository.find({
       where: { taxJurisdictionId: Not(IsNull()), kind: WorkspaceKind.STANDARD },
