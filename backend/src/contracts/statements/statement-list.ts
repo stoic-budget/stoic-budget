@@ -218,6 +218,8 @@ export const StatementListItem = Schema.Struct({
     }),
   ),
   parsingDetails: Schema.NullOr(StatementParsingDetails),
+  /** False when the file is not the viewer's to open: its name reads as a placeholder. */
+  fileAvailable: Schema.optional(Schema.Boolean),
   transactionSummary: Schema.Struct({
     description: Schema.NullOr(Schema.String),
     /** A raw MIN() over a decimal column: a string from Postgres, typed loosely in case a driver converts it. */
@@ -270,6 +272,8 @@ export const StatementDetail = Schema.Struct({
   walletId: Schema.NullOr(Schema.String),
   /** Free-form parser output; read leniently by the editor. */
   parsingDetails: Schema.NullOr(StatementParsingDetails),
+  /** False when the file is not the viewer's to open: its name reads as a placeholder. */
+  fileAvailable: Schema.optional(Schema.Boolean),
   createdAt: Timestamp,
   /** Its rows as stored, without their category, branch or wallet. */
   transactions: Schema.optional(
