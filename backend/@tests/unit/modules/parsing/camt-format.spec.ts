@@ -31,20 +31,28 @@ describe('camt entries', () => {
         `${status}<BookgDt>`,
       );
 
-    it('marks pending and information-only entries pending, in both spellings of the status', () => {
+    it('marks pending entries pending, in both spellings of the status', () => {
       const body =
         withStatus('<Sts><Cd>BOOK</Cd></Sts>', '10.00', 'BOOKED') +
         withStatus('<Sts><Cd>PDNG</Cd></Sts>', '25.00', 'PENDING') +
-        withStatus('<Sts>INFO</Sts>', '40.00', 'NOTICE') +
         withStatus('<Sts>PDNG</Sts>', '5.00', 'PENDING-V2');
       const rows = parseCamt053(statement(body)).transactions;
 
       expect(rows.map(row => [row.documentNumber, row.pending === true])).toEqual([
         ['BOOKED', false],
         ['PENDING', true],
-        ['NOTICE', true],
         ['PENDING-V2', true],
       ]);
+    });
+
+    it('imports no row for an information-only entry, in either spelling: nothing is booked, ever', () => {
+      const body =
+        withStatus('<Sts><Cd>BOOK</Cd></Sts>', '10.00', 'BOOKED') +
+        withStatus('<Sts>INFO</Sts>', '40.00', 'NOTICE') +
+        withStatus('<Sts><Cd>INFO</Cd></Sts>', '15.00', 'NOTICE-V2');
+      const rows = parseCamt053(statement(body)).transactions;
+
+      expect(rows.map(row => row.documentNumber)).toEqual(['BOOKED']);
     });
 
     it('takes an entry with no status as booked, whatever its payment details hold', () => {
