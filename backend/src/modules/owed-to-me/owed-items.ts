@@ -27,9 +27,12 @@ export type OwedRow = {
  * the new cost closes it. The amount asked stays stored: the cost going back up
  * gives it back. Nothing on a free expense or a row that is no longer an expense.
  */
-export function heldAmount(row: Pick<OwedRow, 'amount' | 'debit' | 'transaction_type'>): number {
+export function heldAmount(
+  row: Pick<OwedRow, 'amount' | 'debit' | 'transaction_type' | 'currency'>,
+): number {
   if (row.transaction_type !== TransactionType.EXPENSE) return 0;
-  return Math.max(0, Math.min(Number(row.amount), Number(row.debit ?? 0)));
+  const cost = roundToCurrency(Number(row.debit ?? 0), row.currency);
+  return Math.max(0, Math.min(Number(row.amount), cost));
 }
 
 /** One debt as people see it: what is still open after the repayments linked to the expense. */

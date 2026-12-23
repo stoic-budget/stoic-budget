@@ -36,6 +36,10 @@ describe('owed items held to what the expense costs now (#1810)', () => {
     expect(heldAmount({ ...owedOnDinner, debit: '75.00' })).toBe(30);
   });
 
+  it('reads the cost in the currency\'s own cents, whatever decimals a writer stored', () => {
+    expect(heldAmount({ ...owedOnDinner, debit: '20.1234' })).toBe(20.12);
+  });
+
   it('holds nothing on a free expense or a row that is no longer an expense', () => {
     expect(heldAmount({ ...owedOnDinner, debit: '0' })).toBe(0);
     expect(heldAmount({ ...owedOnDinner, debit: null })).toBe(0);
