@@ -22,6 +22,7 @@ import { AuditService } from '../../audit/audit.service';
 import type { DataDeletedEvent } from '../../notifications/events/notification-events';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
+import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
@@ -103,9 +104,9 @@ export class TransactionDeleteService {
     const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
-      ? await this.deleteRows(outer, unique, workspaceId)
+      ? await this.deleteRows(outer, unique, workspaceId, userId)
       : await this.transactionRepository.manager.transaction(manager =>
-          this.deleteRows(manager, unique, workspaceId),
+          this.deleteRows(manager, unique, workspaceId, userId),
         );
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
@@ -198,6 +199,7 @@ export class TransactionDeleteService {
     manager: EntityManager,
     ids: string[],
     workspaceId: string,
+    userId: string,
   ): Promise<RemovedRow[]> {
     const repo = manager.getRepository(Transaction);
 
@@ -227,6 +229,8 @@ export class TransactionDeleteService {
       },
     }));
 
+    // Before the delete: the foreign key clears the link the put-back looks for.
+    await putBackRepaymentsOf(manager, this.auditService, workspaceId, ids, userId);
     await deleteAndDetach(manager, workspaceId, targets);
     await recountStatementTotals(
       manager,
