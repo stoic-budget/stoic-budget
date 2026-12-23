@@ -254,7 +254,10 @@ export function AllTransactionsTable({
                     <Checkbox
                       checked={selected.has(row.id)}
                       onCheckedChange={() => onToggle(row.id)}
-                      aria-label={tTable.selectTransaction.value.replace('{name}', description || row.counterpartyName)}
+                      aria-label={tTable.selectTransaction.value.replace(
+                        '{name}',
+                        description || row.counterpartyName,
+                      )}
                     />
                   </td>
                 </tr>
