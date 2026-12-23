@@ -21,7 +21,6 @@ import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import type { DataDeletedEvent } from '../../notifications/events/notification-events';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
-import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
 import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
 import {
   type DeletedRowLinks,
@@ -29,7 +28,8 @@ import {
   linksOf,
   lockDeleteClosure,
 } from '../helpers/transaction-delete-links';
-import { foldMirrors, mirrorLegsOf } from '../helpers/transfer-mirrors';
+import { rowsDeletedTogether } from '../helpers/transaction-delete-preview';
+import { foldMirrors } from '../helpers/transfer-mirrors';
 
 type RemovedRow = { row: Transaction; links: DeletedRowLinks };
 
@@ -189,10 +189,7 @@ export class TransactionDeleteService {
       'canEditStatements',
       'STATEMENTS_EDIT_FORBIDDEN',
     );
-    const manager = this.transactionRepository.manager;
-    const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
-    // A mirror leg goes with its row, and comes back with it on undo.
-    return [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
+    return rowsDeletedTogether(this.transactionRepository.manager, workspaceId, ids);
   }
 
   private async deleteRows(

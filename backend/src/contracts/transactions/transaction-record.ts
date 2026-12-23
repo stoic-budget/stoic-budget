@@ -79,3 +79,31 @@ export type ReimbursementLinked = Wire<typeof ReimbursementLinked>;
 /** `POST /transactions/:id/unlink-transfer` and `/unlink-reimbursement`. */
 export const PairUnlinked = Schema.Struct({ unlinked: Schema.Boolean });
 export type PairUnlinked = Wire<typeof PairUnlinked>;
+
+/** A leg of the row's transfer or refund pair, as a delete of the row leaves it. */
+const PairLegOnDelete = Schema.Struct({
+  id: Schema.String,
+  /** What the leg moves, unsigned, in its own currency; `side` says which way. */
+  amount: DecimalString,
+  currency: Schema.String,
+  side: Schema.Literals(['in', 'out']),
+  /** The account it is in; null when it is in none. */
+  account: Schema.NullOr(Schema.String),
+  /**
+   * Where a released leg counts once it is no longer a transfer: `refund` takes
+   * spending off; null when it counts in no figure (still in Review, left out
+   * of budgets) and for a leg deleted with the row.
+   */
+  countsAs: Schema.NullOr(Schema.Literals(['income', 'spending', 'refund'])),
+});
+
+/**
+ * `GET /transactions/:id/delete-preview`: what deleting the row does to the
+ * other legs of its pair. `released` stay as plain rows; `deletedWith` go with
+ * it (the leg "transfer to account" booked, a loan payment's other leg).
+ */
+export const TransactionDeletePreview = Schema.Struct({
+  released: Schema.Array(PairLegOnDelete),
+  deletedWith: Schema.Array(PairLegOnDelete),
+});
+export type TransactionDeletePreview = Wire<typeof TransactionDeletePreview>;

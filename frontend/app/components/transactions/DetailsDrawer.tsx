@@ -23,6 +23,7 @@ import { useRowCurrency } from './hooks/useRowCurrency';
 import { useTransactionReviewActions } from './hooks/useTransactionReviewActions';
 import { useWorkspaceMembers } from './hooks/useWorkspaceMembers';
 import { TransactionCommentSection } from './TransactionCommentSection';
+import { TransactionDeleteConfirm } from './TransactionDeleteConfirm';
 import { TransactionDetailsTab } from './TransactionDetailsTab';
 import { TransactionFilesSection } from './TransactionFilesSection';
 import { TransactionHistoryTab } from './TransactionHistoryTab';
@@ -142,25 +143,12 @@ function TransactionFooter({
   // Deleting is final, so it asks once more, in place, rather than in a blocking dialog.
   if (askingDelete) {
     return (
-      <div className="seneca-tx-footer">
-        <span className="seneca-tx-footer__question">{t.sheet.deleteQuestion}</span>
-        <button
-          type="button"
-          className="seneca-tx-footer__text-btn"
-          onClick={() => setAskingDelete(false)}
-          disabled={busy}
-        >
-          {t.transfer.cancel}
-        </button>
-        <button
-          type="button"
-          className="seneca-tx-footer__danger-btn"
-          onClick={() => remove(transaction.id)}
-          disabled={busy}
-        >
-          {t.sheet.delete}
-        </button>
-      </div>
+      <TransactionDeleteConfirm
+        transaction={transaction}
+        busy={busy}
+        onCancel={() => setAskingDelete(false)}
+        onDelete={() => remove(transaction.id)}
+      />
     );
   }
 

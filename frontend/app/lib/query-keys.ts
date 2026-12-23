@@ -137,6 +137,8 @@ export const queryKeys = {
   // Under the transactions prefix, so an edit or a new rate refreshes it with the rows.
   transactionHomeValue: (workspaceId: string | null, id: string) =>
     ['transactions', workspaceId, 'home-value', id] as const,
+  transactionDeletePreview: (workspaceId: string | null, id: string) =>
+    ['transactions', workspaceId, 'delete-preview', id] as const,
   leftToSpend: (workspaceId: string | null, month: string) =>
     ['budgets', workspaceId, 'left-to-spend', month] as const,
   balanceSheet: (o: { workspaceId: string | null; date: string | null; locale: string }) =>
