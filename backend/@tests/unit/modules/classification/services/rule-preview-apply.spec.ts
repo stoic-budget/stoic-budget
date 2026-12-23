@@ -241,22 +241,6 @@ describe('rule preview against the rules ranked above', () => {
     expect(preview.matches[0].wonBy).toBeNull();
   });
 
-  it('leaves a row with the rule ranked above that filed it', async () => {
-    const { rulesService, transactions } = build(
-      [row('buds', { categoryId: 'cat-gifts', categorySource: TransactionCategorySource.RULE })],
-      { allRules: [bakeryFirst, { ...storeRule }] },
-    );
-
-    const result = await rulesService.applyRuleToExisting({
-      rule: storeRule,
-      userId: 'user-1',
-      viewerMemberId: ME,
-    });
-
-    expect(result.applied).toBe(0);
-    expect(transactions.update).not.toHaveBeenCalled();
-  });
-
   it('applies only what no higher rule sets: the category stays with the rule above, the tags are added', async () => {
     const below = {
       ...storeRule,
@@ -365,7 +349,7 @@ describe('applying a rule to existing rows', () => {
     expect(transactions.update).not.toHaveBeenCalled();
   });
 
-  it('files the matches nobody picked by hand, a rule-filed one too, and keeps what a person chose (#1814)', async () => {
+  it('files only undecided matches and keeps what a person or a rule chose', async () => {
     const { rulesService, transactions, rules, audit } = build([
       row('open'),
       row('guessed', { categoryId: 'cat-food', categorySource: TransactionCategorySource.HISTORY }),
@@ -380,20 +364,19 @@ describe('applying a rule to existing rows', () => {
       viewerMemberId: ME,
     });
 
-    expect(result).toEqual({ applied: 3, skippedManual: 1, tagged: 0, moved: 0, commented: 0, renamed: 0, excluded: 0 });
+    expect(result).toEqual({ applied: 2, skippedManual: 2, tagged: 0, moved: 0, commented: 0, renamed: 0, excluded: 0 });
     const [where, values] = transactions.update.mock.calls[0] as unknown as [
       { id: { value: string[] }; workspaceId: string },
       Record<string, unknown>,
     ];
-    // No rule ranked above files "ruled": the one that did is below this one, or gone.
-    expect(where.id.value).toEqual(['open', 'guessed', 'ruled']);
+    expect(where.id.value).toEqual(['open', 'guessed']);
     expect(where.workspaceId).toBe(WORKSPACE);
     expect(values).toEqual({
       categoryId: 'cat-electronics',
       categorySource: TransactionCategorySource.RULE,
       categoryReason: storeRule.name,
     });
-    expect(audit.createBatchEvents.mock.calls[0][0]).toHaveLength(3);
+    expect(audit.createBatchEvents.mock.calls[0][0]).toHaveLength(2);
     const [counted, counter] = rules.update.mock.calls[0] as unknown as [
       { id: { value: string[] }; workspaceId: string },
       Record<string, unknown>,
@@ -437,27 +420,6 @@ describe('applying a rule to existing rows', () => {
       'open',
     ]);
     expect(tax.reassess).toHaveBeenCalledWith(WORKSPACE, { ids: ['open'] });
-  });
-
-  it('refiles a row a rule filed and a person then approved: the rule order decides (#1814)', async () => {
-    const { rulesService, transactions } = build([
-      row('approved-ruled', {
-        isVerified: true,
-        categoryId: 'cat-food',
-        categorySource: TransactionCategorySource.RULE,
-      }),
-    ]);
-
-    const result = await rulesService.applyRuleToExisting({
-      rule: storeRule,
-      userId: 'user-1',
-      viewerMemberId: ME,
-    });
-
-    expect(result.applied).toBe(1);
-    expect((transactions.update.mock.calls[0] as unknown as [{ id: { value: string[] } }])[0].id.value).toEqual([
-      'approved-ruled',
-    ]);
   });
 
   it('leaves the category a person approved in Review, and files an approved row with none', async () => {
@@ -522,6 +484,121 @@ describe('applying a rule to existing rows', () => {
 
     expect(result).toEqual({ applied: 0, skippedManual: 0, tagged: 0, moved: 0, commented: 0, renamed: 0, excluded: 0 });
     expect(transactions.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('a rule ranked above the rule that filed a row (#1814)', () => {
+  // Ranked below the ACME rule: it files every card payment under groceries.
+  const cardRule = {
+    id: 'rule-card',
+    workspaceId: WORKSPACE,
+    name: 'Card payments are groceries',
+    conditions: [{ field: 'payment_purpose', operator: 'contains', value: 'card payment' }],
+    result: { categoryId: 'cat-groceries' },
+    isActive: true,
+  };
+  const byCard = (id: string, overrides: Partial<Transaction> = {}) =>
+    row(id, { categoryId: 'cat-groceries', categorySource: TransactionCategorySource.RULE, ...overrides });
+  const apply = (rulesService: RuleApplicationService) =>
+    rulesService.applyRuleToExisting({ rule: storeRule, userId: 'user-1', viewerMemberId: ME });
+  const refiledIds = (transactions: { update: { mock: { calls: unknown[][] } } }) =>
+    (transactions.update.mock.calls[0] as unknown as [{ id: { value: string[] } }] | undefined)?.[0].id.value ?? [];
+
+  it('refiles what the lower rule filed, approved in Review or not, and counts it in the preview', async () => {
+    const { rulesService, transactions } = build([byCard('open'), byCard('approved', { isVerified: true })], {
+      allRules: [storeRule, cardRule],
+    });
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: storeRule.conditions,
+      ruleId: storeRule.id,
+    });
+    const result = await apply(rulesService);
+
+    expect(preview.overridable).toBe(2);
+    expect(result.applied).toBe(2);
+    expect(refiledIds(transactions)).toEqual(['open', 'approved']);
+  });
+
+  it('leaves a row filed by hand, a private one and one on a filed tax return (must fail)', async () => {
+    const { rulesService, transactions } = build(
+      [
+        row('picked', { categoryId: 'cat-groceries', categorySource: TransactionCategorySource.MANUAL }),
+        byCard('private', { isPrivate: true, ownerMemberId: ME }),
+        byCard('filed', { taxLocked: true }),
+      ],
+      { allRules: [storeRule, cardRule] },
+    );
+
+    expect((await apply(rulesService)).applied).toBe(0);
+    expect(transactions.update).not.toHaveBeenCalled();
+  });
+
+  it('leaves a category no rule here sets: a rule since deleted, or a budget a subscription paid from', async () => {
+    const { rulesService } = build(
+      [
+        byCard('gone'),
+        row('budget', {
+          categoryId: 'cat-streaming',
+          categorySource: TransactionCategorySource.RULE,
+          categoryReason: 'Streaming budget',
+          isVerified: true,
+        }),
+      ],
+      { allRules: [storeRule] },
+    );
+
+    expect((await apply(rulesService)).applied).toBe(0);
+  });
+
+  it('writes nothing on its own rows applied again, and the preview offers nothing', async () => {
+    const own = (id: string) =>
+      row(id, {
+        categoryId: 'cat-electronics',
+        categorySource: TransactionCategorySource.RULE,
+        categoryReason: storeRule.name,
+      });
+    const { rulesService, transactions, audit, tax } = build([own('a'), own('b')], {
+      allRules: [storeRule, cardRule],
+    });
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: storeRule.conditions,
+      ruleId: storeRule.id,
+    });
+    const result = await apply(rulesService);
+
+    expect(preview.overridable).toBe(0);
+    expect(result.applied).toBe(0);
+    expect(transactions.update).not.toHaveBeenCalled();
+    expect(tax.reassess).not.toHaveBeenCalled();
+    expect(audit.createBatchEvents.mock.calls.flat(2)).toHaveLength(0);
+  });
+
+  it('counts in the preview of the lower rule none of the rows a rule above filed, as its apply does', async () => {
+    const { rulesService } = build([row('buds', { categoryId: 'cat-electronics', categorySource: TransactionCategorySource.RULE })], {
+      allRules: [storeRule, cardRule],
+    });
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: cardRule.conditions,
+      ruleId: cardRule.id,
+    });
+    const result = await rulesService.applyRuleToExisting({
+      rule: cardRule as unknown as CategorizationRule,
+      userId: 'user-1',
+      viewerMemberId: ME,
+    });
+
+    expect(preview.shadowed).toBe(1);
+    expect(preview.overridable).toBe(0);
+    expect(result.applied).toBe(0);
   });
 });
 

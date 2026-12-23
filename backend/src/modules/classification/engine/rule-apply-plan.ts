@@ -1,5 +1,5 @@
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
-import type { Transaction } from '../../../entities/transaction.entity';
+import { type Transaction, TransactionCategorySource } from '../../../entities/transaction.entity';
 import type {
   ClassificationResult,
   MatchMode,
@@ -57,6 +57,41 @@ export function rowsMatching<Above extends TriedRule>(
   });
 }
 
+/**
+ * Whether applying a rule files `row` under its category. Not a row a person
+ * stands behind (keepsCategoryOnRerun), unless a rule put the category there
+ * and that rule is ranked below this one and still matches: the rule order the
+ * person set decides (#1814). A category a rule above set stays with it, and so
+ * does one no rule here sets (a subscription's budget, a rule since deleted).
+ * A row this rule already filed is left: there is nothing to change.
+ */
+export function refilesCategory(
+  row: Transaction,
+  state: RuleRowState,
+  input: {
+    /** This rule's category, when known (a rule not saved yet has none). */
+    categoryId?: string;
+    /** The active rules ranked below this one. */
+    below?: readonly TriedRule[];
+  },
+): boolean {
+  const ruled = row.categorySource === TransactionCategorySource.RULE;
+  if (ruled && row.categoryId === input.categoryId) {
+    return false;
+  }
+  if (!keepsCategoryOnRerun(row)) {
+    return true;
+  }
+  return (
+    ruled &&
+    !row.isPrivate &&
+    !row.taxLocked &&
+    (input.below ?? []).some(
+      lower => lower.result.categoryId === row.categoryId && matchesRule(row, lower, state),
+    )
+  );
+}
+
 /** What applying a rule changes among a page of existing rows. */
 export interface RuleApplyPlan {
   /** Rows the caller may read that the rule matches. */
@@ -87,8 +122,8 @@ export function movesToWallet(
 }
 
 /**
- * The category goes only on rows nobody decided: a category picked by hand, or
- * put there by a rule, stays, and so does one on a filed tax return. Tags go on
+ * The category goes only on rows nobody decided (`refilesCategory`): a category
+ * picked by hand stays, and so does one on a filed tax return. Tags go on
  * every match, since adding one takes nothing away. Another member's private
  * row is not a match at all. A rule that names an account moves its matches
  * there: the user asked for it knowing the balances of both accounts change.
@@ -104,6 +139,10 @@ export function planRuleApply(
   input: {
     /** The active rules ranked above this one: what they set on a row, this one does not. */
     above?: readonly TriedRule[];
+    /** The active rules ranked below: a category one of them set, this one may refile. */
+    below?: readonly TriedRule[];
+    /** The category the rule sets. */
+    categoryId?: string;
     /** Every active rule, as for `rowsMatching`. */
     written?: readonly { result: ClassificationResult }[];
     viewerMemberId: string | null;
@@ -120,12 +159,17 @@ export function planRuleApply(
   const matching = rowsMatching(rows, rule, input);
   const matches = matching.map(({ row }) => row);
   const aboveOf = new Map(matching.map(({ row, above }) => [row.id, above]));
+  const refiles = new Set(
+    matching
+      .filter(({ row, state }) => refilesCategory(row, state, input))
+      .map(({ row }) => row.id),
+  );
   const wins = (row: Transaction, field: LayeredField) =>
     !(aboveOf.get(row.id) ?? []).some(higher => decides(higher.result, field));
   return {
     matches,
     refiled: input.setsCategory
-      ? matches.filter(row => !keepsCategoryOnRerun(row) && wins(row, 'categoryId'))
+      ? matches.filter(row => refiles.has(row.id) && wins(row, 'categoryId'))
       : [],
     tagged: input.setsTags ? matches : [],
     moved: matches.filter(row => movesToWallet(row, input.walletId) && wins(row, 'walletId')),
