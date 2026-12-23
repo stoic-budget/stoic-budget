@@ -28,3 +28,10 @@ export function requestAppOrigin(req: Request): string | undefined {
 
   return undefined;
 }
+
+/** The workspace a request has open (`X-Workspace-Id`), as the app sends on every call. */
+export function openWorkspaceIdOf(req: Request): string | undefined {
+  const header = req.headers['x-workspace-id'];
+  const value = Array.isArray(header) ? header[0] : header;
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}

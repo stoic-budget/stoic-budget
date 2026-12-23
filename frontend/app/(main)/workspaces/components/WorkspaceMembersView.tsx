@@ -231,9 +231,11 @@ export default function WorkspaceMembersView() {
       });
   };
 
+  // The open workspace's members: the API reads it from the request, so load again on a switch (#1778).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loadOverview reads the workspace from the request
   useEffect(() => {
     void loadOverview();
-  }, []);
+  }, [currentWorkspace?.id]);
 
   const canRemoveMember = (member: WorkspaceOverview['members'][number]) => {
     if (!overview) {

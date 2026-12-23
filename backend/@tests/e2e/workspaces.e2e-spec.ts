@@ -28,6 +28,7 @@ describe('Workspaces (e2e)', () => {
     squatter: `ws-squatter-${stamp}@example.com`,
     invitee: `ws-invitee-${stamp}@example.com`,
     cfo: `ws-cfo-${stamp}@example.com`,
+    second: `ws-second-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let member: E2eAccount;
@@ -528,6 +529,57 @@ describe('Workspaces (e2e)', () => {
         invitee,
         request(server()).post(`/workspaces/invitations/${cfoToken}/accept`),
       ).expect(403);
+    });
+  });
+
+  /** `/workspaces/me` and the routes without an id follow the workspace the app has open (#1778). */
+  describe('the open workspace', () => {
+    let secondId: string;
+    const invitationsOf = async (workspaceId: string) => {
+      const res = await as(
+        owner,
+        request(server()).get(`/workspaces/${workspaceId}/invitations`),
+      ).expect(200);
+      return res.body.map((invitation: { email: string }) => invitation.email);
+    };
+
+    beforeAll(async () => {
+      const res = await as(owner, request(server()).post('/workspaces'))
+        .send({ name: `Second ${stamp}` })
+        .expect(201);
+      secondId = res.body.id;
+    });
+
+    it('lists the members of the open workspace, not those of the home one', async () => {
+      const res = await as(owner, request(server()).get('/workspaces/me'))
+        .set('X-Workspace-Id', secondId)
+        .expect(200);
+      expect(res.body.workspace.id).toBe(secondId);
+      expect(res.body.members.map((m: { id: string }) => m.id)).toEqual([owner.userId]);
+    });
+
+    it('answers the home workspace when no workspace is named', async () => {
+      const res = await as(owner, request(server()).get('/workspaces/me')).expect(200);
+      expect(res.body.workspace.id).toBe(owner.workspaceId);
+    });
+
+    it('invites into the open workspace', async () => {
+      await as(owner, request(server()).post('/workspaces/invitations'))
+        .set('X-Workspace-Id', secondId)
+        .send({ email: emails.second, role: 'member' })
+        .expect(201);
+      expect(await invitationsOf(secondId)).toContain(emails.second);
+      expect(await invitationsOf(owner.workspaceId)).not.toContain(emails.second);
+    });
+
+    it('refuses a workspace the caller is not a member of', async () => {
+      await as(outsider, request(server()).get('/workspaces/me'))
+        .set('X-Workspace-Id', owner.workspaceId)
+        .expect(403);
+      await as(outsider, request(server()).post('/workspaces/invitations'))
+        .set('X-Workspace-Id', owner.workspaceId)
+        .send({ email: emails.second, role: 'member' })
+        .expect(403);
     });
   });
 });

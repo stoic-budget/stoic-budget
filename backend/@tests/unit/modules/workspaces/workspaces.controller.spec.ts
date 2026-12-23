@@ -21,6 +21,23 @@ describe('WorkspacesController', () => {
     expect(workspacesService.getWorkspaceOverview).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'u1' }),
       'https://app.example.com',
+      undefined,
+    );
+  });
+
+  it('answers about the workspace the request has open (#1778)', async () => {
+    const workspacesService = { getWorkspaceOverview: vi.fn(async () => ({ ok: true })) };
+    const controller = new WorkspacesController(workspacesService as any);
+
+    await controller.getMyWorkspace(
+      { id: 'u1' } as any,
+      { headers: { 'x-workspace-id': 'ws-open' } } as any,
+    );
+
+    expect(workspacesService.getWorkspaceOverview).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'u1' }),
+      undefined,
+      'ws-open',
     );
   });
 
