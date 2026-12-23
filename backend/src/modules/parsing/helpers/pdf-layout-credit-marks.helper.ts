@@ -25,7 +25,9 @@ const markOf = (
   value: number | undefined,
   from: 'start' | 'end',
 ): Mark | undefined => {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const same = found.filter(figure => figure.value === Math.abs(value));
   return (from === 'start' ? same[0] : same[same.length - 1])?.mark;
 };
