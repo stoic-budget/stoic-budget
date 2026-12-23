@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
@@ -26,7 +27,9 @@ function useRecordTags(
   const t = useIntlayer('tagsPage');
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey, queryFn: ({ signal }) => load(signal) });
-  const isLastSave = () => queryClient.isMutating({ mutationKey: queryKey }) === 1;
+  const isOnlySave = () => queryClient.isMutating({ mutationKey: queryKey }) === 1;
+  // The last set the server is known to hold: what a failed save falls back to.
+  const saved = useRef<readonly TagRow[] | undefined>(undefined);
 
   const { mutate } = useMutation({
     mutationKey: queryKey,
@@ -35,21 +38,26 @@ function useRecordTags(
     networkMode: 'always',
     mutationFn: (next: TagRow[]) => save(next.map(tag => tag.id)),
     onMutate: async next => {
+      const first = isOnlySave();
       // A read still on its way would put the old set back.
       await queryClient.cancelQueries({ queryKey, exact: true });
-      const previous = queryClient.getQueryData<readonly TagRow[]>(queryKey);
+      if (first) {
+        saved.current = queryClient.getQueryData<readonly TagRow[]>(queryKey);
+      }
       queryClient.setQueryData<readonly TagRow[]>(queryKey, next);
-      return { previous };
     },
-    onError: (error, _next, context) => {
+    onSuccess: (_answer, next) => {
+      saved.current = next;
+    },
+    onError: error => {
       console.error('Failed to update tags:', error);
       toast.error(t.picker.saveFailed.value);
-      if (isLastSave()) {
-        queryClient.setQueryData(queryKey, context?.previous);
+      if (isOnlySave()) {
+        queryClient.setQueryData(queryKey, saved.current);
       }
     },
     onSettled: () => {
-      if (isLastSave()) {
+      if (isOnlySave()) {
         invalidateDocumentLists();
       }
     },

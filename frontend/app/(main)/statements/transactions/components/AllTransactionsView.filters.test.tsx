@@ -173,6 +173,7 @@ describe('All transactions filters and the URL', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
     const drawer = screen.getByRole('presentation');
+    useAllTransactions.mockClear();
     for (const name of ['Holiday', 'Garden']) {
       fireEvent.click(within(drawer).getByRole('button', { name }));
       expect(within(drawer).getByRole('button', { name }).getAttribute('aria-pressed')).toBe(
@@ -181,6 +182,10 @@ describe('All transactions filters and the URL', () => {
     }
 
     expect(lastUrl().get('tagIds')).toBe(`${tagId},${otherTagId}`);
+    // The tick is drawn with the old rows first; the new ones follow.
+    const asked = useAllTransactions.mock.calls.map(([, , filters]) => filters.tagIds);
+    expect(asked[0]).toEqual([]);
+    expect(asked.at(-1)).toEqual([tagId, otherTagId]);
     expect(navigate).not.toHaveBeenCalled();
   });
 

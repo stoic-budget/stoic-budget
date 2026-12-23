@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -251,6 +252,31 @@ describe('StatementTagsField', () => {
       );
       expect(ticked(trip.name)).toHaveAttribute('aria-pressed', 'true');
       expect(ticked(project.name)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it.each([
+      { why: 'the server is down', online: true },
+      { why: 'the browser is offline', online: false },
+    ])('unticks every tag that was never saved when $why', async ({ online }) => {
+      const drawer = await pickBoth();
+      api.get.mockRejectedValue(new Error('offline'));
+      onlineManager.setOnline(online);
+      try {
+        await act(async () => saves[0].fail());
+        await waitFor(() => expect(saves).toHaveLength(2));
+        await act(async () => saves[1].fail());
+
+        for (const { name } of [trip, project]) {
+          await waitFor(() =>
+            expect(within(drawer).getByRole('button', { name })).toHaveAttribute(
+              'aria-pressed',
+              'false',
+            ),
+          );
+        }
+      } finally {
+        onlineManager.setOnline(true);
+      }
     });
 
     it("falls back to the server's set when the last save fails", async () => {
