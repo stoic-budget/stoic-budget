@@ -1,3 +1,4 @@
+import { CODE_LETTERS, writtenAsCode } from './currency-code-text.util';
 import { extractAmountFragments as extractSharedAmountFragments } from './receipt-extraction.util';
 import { plainFigure } from './receipt-figures.util';
 
@@ -54,9 +55,9 @@ export function extractCurrency(
   // Not `\b[A-Z]{3}\b`: receipts print the code glued to the number
   // ("90,000.00KZT"), and a digit on the left kills the word boundary. Letters
   // on either side still rule a match out, so TOTAL does not read as TOT.
-  const codeMatches = normalized.toUpperCase().match(/(?<![A-Z])[A-Z]{3}(?![A-Z])/g) || [];
-  for (const code of codeMatches) {
-    if (supportedCurrencies.has(code)) {
+  for (const match of normalized.matchAll(CODE_LETTERS)) {
+    const code = match[0].toUpperCase();
+    if (supportedCurrencies.has(code) && writtenAsCode(normalized, match[0], match.index)) {
       return code;
     }
   }
