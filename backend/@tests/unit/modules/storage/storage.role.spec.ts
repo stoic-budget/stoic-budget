@@ -61,11 +61,13 @@ function world(isUploader: boolean, member: Member, fileGrant: Grant) {
     ),
   });
   const qb: any = {};
-  for (const method of ['leftJoinAndSelect', 'where', 'orderBy', 'distinct']) {
+  for (const method of ['select', 'andWhere', 'leftJoinAndSelect', 'where', 'orderBy', 'distinct']) {
     qb[method] = vi.fn(() => qb);
   }
+  qb.getRawMany = vi.fn(async () => [{ id: file.id }]);
   qb.getMany = vi.fn(async () => (member ? [file] : []));
   built.deps.statementRepository.createQueryBuilder.mockReturnValue(qb);
+  built.deps.statementRepository.query = vi.fn(async () => [{ hidden: false }]);
   return built;
 }
 

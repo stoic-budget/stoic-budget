@@ -6,6 +6,8 @@ export type StatementListItem = {
   source?: 'statement' | 'scan';
   receiptSource?: string;
   fileName: string;
+  /** False when the file is not the viewer's to open. */
+  fileAvailable?: boolean;
   subject?: string;
   sender?: string;
   status: string;
