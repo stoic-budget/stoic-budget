@@ -15,13 +15,14 @@ export function incomeStreams(rows: IncomeRow[]): Map<string, IncomeRow[]> {
 }
 
 /**
- * The day of the month a monthly payer pays on, from its paydays (YYYY-MM-DD,
+ * The day of the month a monthly payer pays on, from its paydays (dated YYYY-MM-DD,
  * oldest first). A payday on the last day of a month shorter than 31 days may
  * have been cut short (a payer of the 31st pays on 30 April): it only says the
  * day is at least that one, so the latest payday that was not cut short wins
  * when its day is later (a payer who moved to the month's end stays there).
  */
-export function monthlyPayDay(dates: readonly string[]): number {
+export function monthlyPayDay(paydays: ReadonlyArray<{ date: string }>): number {
+  const dates = paydays.map(payday => payday.date);
   const day = (date: string) => Number(date.slice(8, 10));
   const cutShort = (date: string) => {
     const [year, month] = date.split('-').map(Number);

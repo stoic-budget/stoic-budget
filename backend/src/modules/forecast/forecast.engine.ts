@@ -381,8 +381,7 @@ export function detectRecurringIncome(rows: IncomeRow[], today: string): Recurri
     if (daysBetween(last.date, today) > 2 * interval + wobble) continue;
     const income = {
       intervalDays: Math.round(interval),
-      dayOfMonth:
-        interval >= 27 && interval <= 33 ? monthlyPayDay(sorted.map(row => row.date)) : null,
+      dayOfMonth: interval >= 27 && interval <= 33 ? monthlyPayDay(sorted) : null,
     };
     let next = nextPayday(income, last.date);
     while (daysBetween(next, today) > wobble) {
