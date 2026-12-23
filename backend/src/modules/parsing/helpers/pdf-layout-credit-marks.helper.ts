@@ -15,11 +15,20 @@ function figures(row: PdfTextRow): { value: number; mark: Mark }[] {
   }));
 }
 
+/**
+ * The side of the figure printed for `value`: the first such figure for the
+ * amount, the last for the balance, which follows it on the line. When the two
+ * are equal ("50.00   50.00 Cr") each keeps its own mark (#1825).
+ */
 const markOf = (
   found: { value: number; mark: Mark }[],
   value: number | undefined,
-): Mark | undefined =>
-  value === undefined ? undefined : found.find(figure => figure.value === Math.abs(value))?.mark;
+  from: 'start' | 'end',
+): Mark | undefined => {
+  if (value === undefined) return undefined;
+  const same = found.filter(figure => figure.value === Math.abs(value));
+  return (from === 'start' ? same[0] : same[same.length - 1])?.mark;
+};
 
 /**
  * Statements that write "Cr" after money in and nothing after money out
@@ -37,7 +46,10 @@ export function withCreditMarks(
   const marks = transactions.map(row => {
     const line = lineOf(row);
     const found = line ? figures(line) : [];
-    return { amount: markOf(found, row.amount), balance: markOf(found, row.balance) };
+    return {
+      amount: markOf(found, row.amount, 'start'),
+      balance: markOf(found, row.balance, 'end'),
+    };
   });
   const creditOnly = (side: 'amount' | 'balance') =>
     marks.some(mark => mark[side] === 'cr') && !marks.some(mark => mark[side] === 'dr');

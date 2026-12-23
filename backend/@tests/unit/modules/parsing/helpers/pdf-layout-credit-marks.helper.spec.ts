@@ -27,6 +27,27 @@ describe('withCreditMarks', () => {
     ]);
   });
 
+  it('keeps the balance its own mark when it equals the amount (#1825)', () => {
+    const rows = [
+      line(10, '02 Mar Salary ACME Ltd 100.00 Cr 100.00 Cr'),
+      line(20, '03 Mar ACME Store 50.00 50.00 Cr'),
+      line(30, '04 Mar ACME Fuel 20.00 30.00 Cr'),
+      line(40, '05 Mar ACME Bank 30.00 Cr 30.00'),
+    ];
+    const marked = withCreditMarks(rows, [
+      read(10, 100, 100),
+      read(20, 50, 50),
+      read(30, 20, 30),
+      read(40, 30, 30),
+    ]);
+    expect(marked.map(row => [row.amount, row.balance])).toEqual([
+      [100, 100],
+      [-50, 50],
+      [-20, 30],
+      [30, -30],
+    ]);
+  });
+
   it('leaves a statement that marks both sides, or neither, as read', () => {
     const both = [line(10, 'ACME 10.00 Dr 90.00 Cr'), line(20, 'ACME 5.00 Cr 95.00 Cr')];
     const rows = [read(10, -10, 90), read(20, 5, 95)];
