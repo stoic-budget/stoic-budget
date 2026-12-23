@@ -159,6 +159,14 @@ describe('evaluateFormula v2 grammar', () => {
     expect(evaluateFormula('EOMONTH([paid], 0)', dotted)).toBe('2026-03-31');
   });
 
+  it('refuses a day or month out of range instead of rolling it over (#1899)', () => {
+    const odd = { monthFirst: '05.13.2026', noDay: '00.03.2026', leap: '29.02.2026' };
+    expect(evaluateFormula('MONTH([monthFirst])', odd)).toBeNull();
+    expect(evaluateFormula('EOMONTH([noDay], 0)', odd)).toBeNull();
+    expect(evaluateFormula('DAY([leap])', odd)).toBeNull();
+    expect(evaluateFormula('DAY("29.02.2028")', odd)).toBe(29);
+  });
+
   it('accepts a semicolon as an argument separator and lowercase function names', () => {
     expect(evaluateFormula('round([amount]; 1)', row)).toBe(1250.5);
   });
