@@ -1141,6 +1141,11 @@ describe('PayablesService', () => {
       };
 
       expect(await service.findDueSoonPayables()).toEqual([partlyPaid]);
+      // One marked partly paid with nothing left to pay is not reminded of 0.
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        '(payable.status <> :partly OR payable.amount > payable.paidAmount)',
+        { partly: PayableStatus.PARTIALLY_PAID },
+      );
       vi.useRealTimers();
     });
 
