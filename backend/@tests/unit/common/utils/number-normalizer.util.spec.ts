@@ -104,8 +104,15 @@ describe('normalizeNumber', () => {
     ['1 200,- CZK', 1200],
     ['-25,-', -25],
     ['(25,-)', -25],
+    ['Fr. 25.--', 25],
+    ['25,--', 25],
   ])('reads a dash in place of the cents as none, not a minus: %s', (text, amount) => {
     expect(normalizeNumber(text)).toBe(amount);
+  });
+
+  it('keeps the comma that makes the dot a grouping when a lone dot is a decimal', () => {
+    expect(normalizeNumber('1.234,-', { loneDotIsDecimal: true })).toBe(1234);
+    expect(normalizeNumber('2.500,- €', { minorUnits: 3 })).toBe(2500);
   });
 
   it('still reads a minus after the cents as one', () => {
