@@ -129,7 +129,8 @@ function batchPayments(total: { value: number; currency?: string }, details: str
  * `<Sts>PDNG</Sts>` before version 8 and `<Sts><Cd>PDNG</Cd></Sts>` from it on.
  */
 function notBooked(entry: string): boolean {
-  const status = firstBlock(entry, 'Sts');
+  // The entry's own status, not one inside a payment's details.
+  const status = firstBlock(entry.split(/<(?:\w+:)?NtryDtls[\s>]/i)[0], 'Sts');
   const code = xmlTag(status, 'Cd') ?? xmlTag(status, 'Sts') ?? '';
   return /^(?:PDNG|INFO)$/i.test(code);
 }

@@ -47,8 +47,9 @@ describe('camt entries', () => {
       ]);
     });
 
-    it('takes an entry with no status as booked', () => {
-      const [row] = parseCamt053(statement(withStatus('', '10.00', 'PLAIN'))).transactions;
+    it('takes an entry with no status as booked, whatever its payment details hold', () => {
+      const body = withStatus('', '10.00', 'PLAIN').replace('<TxDtls>', '<TxDtls><Sts>PDNG</Sts>');
+      const [row] = parseCamt053(statement(body)).transactions;
       expect(row.pending).toBeUndefined();
     });
 
