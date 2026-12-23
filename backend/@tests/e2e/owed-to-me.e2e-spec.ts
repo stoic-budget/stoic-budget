@@ -189,6 +189,31 @@ describe('Owed to me (e2e)', () => {
     }
   });
 
+  it("never counts another workspace's row that shares the split's group id", async () => {
+    const dinner = await bookExpense('60', 'Example Diner', daysAgo(7));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 30 })
+      .expect(200);
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send({ parts: [10, 50].map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    // The second part lowered to 5: the expense now costs 15, below the 30 owed.
+    await dataSource.query(
+      `UPDATE transactions SET debit = 5
+        WHERE split_group_id = (SELECT split_group_id FROM transactions WHERE id = $1) AND id <> $1`,
+      [dinner],
+    );
+    // A restore keeps a group id it cannot map, so another workspace's row can carry it.
+    const foreign = await bookExpense('1000', 'Example Foreign', daysAgo(7));
+    await dataSource.query(
+      `UPDATE transactions SET workspace_id = $1,
+         split_group_id = (SELECT split_group_id FROM transactions WHERE id = $2) WHERE id = $3`,
+      [other.workspaceId, dinner, foreign],
+    );
+    expect(await owedOn(dinner)).toMatchObject({ amount: 15, open: 15 });
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))
