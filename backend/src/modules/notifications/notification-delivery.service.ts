@@ -15,7 +15,12 @@ import { PushService } from '../push/push.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { clipForTelegram, digestText, isTelegramGone, telegramDigest } from './delivery-channels';
 import { notificationUrl } from './notification-url';
-import { getLocalHour, getLocalWeekday, isWithinQuietHours } from './quiet-hours.util';
+import {
+  getLocalHour,
+  getLocalWeekday,
+  isWithinQuietHours,
+  localHourStart,
+} from './quiet-hours.util';
 
 /** Digests go out in the morning rather than at midnight, when nobody reads them. */
 const DIGEST_HOUR = 9;
@@ -193,6 +198,12 @@ export class NotificationDeliveryService {
     }
 
     const digest = preference.digestMode !== NotificationDigestMode.INSTANT;
+    // A digest carries what waited for this morning's slot. Something that came in after it, with
+    // nothing older waiting, goes with the next morning's digest, not straight away in the evening.
+    const slot = localHourStart(now, DIGEST_HOUR, user.timeZone);
+    if (digest && pending[0].createdAt.getTime() > slot.getTime()) {
+      return;
+    }
     await (digest
       ? this.sendDigest(pending, user, preference)
       : this.sendIndividually(pending, user));

@@ -106,6 +106,31 @@ describe('NotificationDeliveryService', () => {
     });
   });
 
+  describe('daily digest slot', () => {
+    // Moscow is UTC+3: yesterday's digest went at 09:00, today's morning passed with nothing waiting.
+    const lastDigestAt = new Date('2026-12-21T06:00:00Z');
+    const arrivedAt = new Date('2026-12-22T12:00:00Z'); // 15:00 in Moscow
+    const flush = async (now: Date) => {
+      const daily = preference({ digestMode: NotificationDigestMode.DAILY, lastDigestAt });
+      preferenceRepository.findOne.mockResolvedValue(daily);
+      (service as any).userRepository.findOne.mockResolvedValue(user);
+      const pending = [{ ...notification, pendingChannels: ['email'], createdAt: arrivedAt }];
+      const qb: Record<string, Mock> = {};
+      for (const step of ['where', 'andWhere', 'orderBy', 'limit']) qb[step] = vi.fn(() => qb);
+      qb.getMany = vi.fn(async () => pending);
+      notificationRepository.createQueryBuilder.mockReturnValue(qb);
+      await (service as any).flushForRecipient(user.id, now);
+    };
+
+    it('keeps what came in after the morning for the next morning (#1900)', async () => {
+      await flush(new Date('2026-12-22T12:30:00Z')); // 15:30 in Moscow
+      expect(mailerService.send).not.toHaveBeenCalled();
+
+      await flush(new Date('2026-12-23T06:00:00Z')); // 09:00 the next morning
+      expect(mailerService.send).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('deliver', () => {
     it('sends over both channels and reports nothing failed', async () => {
       const failed = await service.deliver(notification, user, ['email', 'telegram']);

@@ -22,6 +22,31 @@ export const getLocalHour = (date: Date, timeZone?: string | null): number => {
   }
 };
 
+/**
+ * When `hour` o'clock struck today on the user's clock, as an instant. Assumes the clock was not
+ * changed since then; meaningful only once that hour has come.
+ */
+export const localHourStart = (date: Date, hour: number, timeZone?: string | null): Date => {
+  const sinceMidnight = (h: number, m: number, s: number) => (h * 60 + m) * 60 + s;
+  let elapsed = sinceMidnight(date.getHours(), date.getMinutes(), date.getSeconds());
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+        hour12: false,
+      }).formatToParts(date);
+      const part = (type: string) => Number(parts.find(item => item.type === type)?.value ?? 0);
+      elapsed = sinceMidnight(part('hour') % 24, part('minute'), part('second'));
+    } catch {
+      // Unknown time zone: the server's clock, as getLocalHour does.
+    }
+  }
+  return new Date(date.getTime() - (elapsed - hour * 3600) * 1000 - date.getMilliseconds());
+};
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** The day of the week (0 = Sunday) on the clock the user reads, like getLocalHour. */
