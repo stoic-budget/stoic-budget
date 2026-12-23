@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import {
@@ -17,8 +17,9 @@ import { Wallet } from '../../../entities/wallet.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { PayPeriodService } from '../../pay-period/pay-period.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
-import { overviewMonths } from './overview-months';
+import { openMonth, overviewMonths } from './overview-months';
 
 /** Slice keys the page names itself: a row with no category, or with no wallet. */
 export const UNCATEGORIZED_SLICE = '__uncategorized__';
@@ -70,6 +71,7 @@ export class TransactionsOverviewService {
     private readonly exchangeRatesService: ExchangeRatesService,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
+    @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
   async getOverview(
@@ -228,7 +230,8 @@ export class TransactionsOverviewService {
     timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
     // This month on the workspace's clock: the list ends there whichever month is open.
-    const { months, ranges } = overviewMonths(todayInZone(timeZone).slice(0, 7), filters);
+    const open = openMonth(await this.payPeriods?.contextFor(workspaceId), filters);
+    const { months, ranges } = overviewMonths(todayInZone(timeZone).slice(0, 7), open);
     const query = this.transactionRepository
       .createQueryBuilder('transaction')
       .leftJoin('transaction.statement', 'statement')

@@ -190,6 +190,33 @@ describe('Transactions overview (e2e)', () => {
     }
   });
 
+  it("counts the rows of an open month's own card, named the workspace's way", async () => {
+    const monthStart = (day: number) =>
+      as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ monthStart: { kind: 'day', day } })
+        .expect(200);
+    await rows().update(ids.coffee, { transactionDate: new Date('2019-01-10T00:00:00.000Z') });
+    try {
+      const january = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2019-01-01&dateTo=2019-01-31'),
+      ).expect(200);
+      expect(january.body.months.at(-1)).toEqual({ month: '2019-01', count: 1 });
+
+      // Months start on the 16th: 16 Dec – 15 Jan is January, as the period picker names it.
+      await monthStart(16);
+      const payMonth = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2018-12-16&dateTo=2019-01-15'),
+      ).expect(200);
+      expect(payMonth.body.months).toHaveLength(13);
+      expect(payMonth.body.months.at(-1)).toEqual({ month: '2019-01', count: 1 });
+    } finally {
+      await monthStart(1);
+      await rows().update(ids.coffee, { transactionDate: new Date('2026-10-03T00:00:00.000Z') });
+    }
+  });
+
   it("shows another workspace's rows to nobody", async () => {
     const res = await as(other, request(server()).get(october)).expect(200);
     expect(res.body.months).toContainEqual({ month: '2026-10', count: 1 });
