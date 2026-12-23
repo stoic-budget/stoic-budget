@@ -88,8 +88,19 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText(line)).toEqual({ amount, currency, merchant });
   });
 
-  it('still takes a longer word glued to the figure as the merchant', () => {
-    expect(parseExpenseText('кофе 10кг')).toEqual({ amount: 10, currency: null, merchant: 'кофе кг' });
+  it.each([
+    ['кофе 10кг', 10, 'кофе кг'],
+    ['товар 10к-во', 10, 'товар к-во'],
+    ['модель x10k', 10, 'модель x k'],
+  ])('reads no thousands in a longer word, a quantity or a model code: %s', (line, amount, merchant) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency: null, merchant });
+  });
+
+  it.each([
+    ['аренда 2к квартира 30000', 30000],
+    ['4K монитор 1500', 1500],
+  ])('prefers a plain price over a bare "к" figure: %s', (line, amount) => {
+    expect(parseExpenseText(line)).toMatchObject({ amount });
   });
 
   it('leaves the merchant empty when only an amount was sent', () => {

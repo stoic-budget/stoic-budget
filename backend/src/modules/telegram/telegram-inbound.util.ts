@@ -81,12 +81,20 @@ const takeCurrency = (token: string | undefined): string | null => {
  */
 const ROUBLE_LETTER = /^р\.?$/iu;
 
-/** "10к", "1.5k": thousands, the letter glued to the figure and ending the word. */
-const THOUSANDS_SUFFIX = /^[kк](?![\p{L}\d])/iu;
+/**
+ * "10к", "1.5k": thousands, the letter glued to the figure and ending the word; not "10кг",
+ * "10к-во" (quantity), "10k's", "x10k" (a model code) or a date-like "05.11к".
+ */
+const THOUSANDS_SUFFIX = /^[kк](?![\p{L}\d.\-'’])/iu;
+
+const isThousands = (text: string, match: RegExpMatchArray, start: number): boolean =>
+  THOUSANDS_SUFFIX.test(text.slice(start + match[0].length)) &&
+  !LETTER_PATTERN.test(text[start - 1] ?? '') &&
+  !DATE_LIKE_PATTERN.test(match[1]);
 
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
-  const thousands = THOUSANDS_SUFFIX.test(text.slice(start + match[0].length));
+  const thousands = isThousands(text, match, start);
   const end = start + match[0].length + (thousands ? 1 : 0);
   const digits = match[1].replace(GROUP_SPACE_PATTERN, '');
   const amount = Number(digits.replace(',', '.')) * (thousands ? 1000 : 1);
@@ -119,7 +127,9 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
     };
   }
   const rouble = ROUBLE_LETTER.test(afterTokens[0] ?? '');
+  // A bare "2к" is a price only when nothing better is there ("аренда 2к квартира 30000").
   const weak =
+    thousands ||
     DATE_LIKE_PATTERN.test(match[1]) ||
     LETTER_PATTERN.test(text[start - 1] ?? '') ||
     (!rouble && LETTER_PATTERN.test(text[end] ?? ''));
