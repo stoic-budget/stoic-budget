@@ -107,11 +107,11 @@ describe('NotificationDeliveryService', () => {
   });
 
   describe('daily digest slot', () => {
-    // Moscow is UTC+3: yesterday's digest went at 09:00, today's morning passed with nothing waiting.
+    // Moscow is UTC+3, so its 09:00 is 06:00 UTC: each check below answers the other way if the
+    // slot were read on the server's UTC clock. Yesterday's digest went at 09:00 Moscow time.
     const lastDigestAt = new Date('2026-12-21T06:00:00Z');
-    const arrivedAt = new Date('2026-12-22T12:00:00Z'); // 15:00 in Moscow
-    const flush = async (now: Date) => {
-      const daily = preference({ digestMode: NotificationDigestMode.DAILY, lastDigestAt });
+    const flush = async (now: Date, arrivedAt: Date, over: Partial<NotificationPreference> = {}) => {
+      const daily = preference({ digestMode: NotificationDigestMode.DAILY, lastDigestAt, ...over });
       preferenceRepository.findOne.mockResolvedValue(daily);
       (service as any).userRepository.findOne.mockResolvedValue(user);
       const pending = [{ ...notification, pendingChannels: ['email'], createdAt: arrivedAt }];
@@ -122,11 +122,25 @@ describe('NotificationDeliveryService', () => {
       await (service as any).flushForRecipient(user.id, now);
     };
 
-    it('keeps what came in after the morning for the next morning (#1900)', async () => {
-      await flush(new Date('2026-12-22T12:30:00Z')); // 15:30 in Moscow
+    it('keeps what came in after an empty morning for the next morning (#1900)', async () => {
+      const arrivedAt = new Date('2026-12-22T08:00:00Z'); // 11:00 in Moscow, 08:00 UTC
+      await flush(new Date('2026-12-22T09:00:00Z'), arrivedAt); // 12:00 in Moscow
       expect(mailerService.send).not.toHaveBeenCalled();
 
-      await flush(new Date('2026-12-23T06:00:00Z')); // 09:00 the next morning
+      await flush(new Date('2026-12-23T06:00:00Z'), arrivedAt); // 09:00 the next morning
+      expect(mailerService.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes what comes in while the morning sweep runs', async () => {
+      // 09:00:30 in Moscow, half a minute into the 09:00 sweep.
+      await flush(new Date('2026-12-22T06:00:00Z'), new Date('2026-12-22T06:00:30Z'));
+      expect(mailerService.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the slot when quiet hours end after 09:00', async () => {
+      // Quiet 22:00-10:00 Moscow time; the item came at 09:20, the first sweep allowed is 10:00.
+      const quiet = { quietHoursStart: 22, quietHoursEnd: 10 };
+      await flush(new Date('2026-12-22T07:00:00Z'), new Date('2026-12-22T06:20:00Z'), quiet);
       expect(mailerService.send).toHaveBeenCalledTimes(1);
     });
   });

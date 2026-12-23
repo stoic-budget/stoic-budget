@@ -79,3 +79,16 @@ export const isWithinQuietHours = (
 
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
 };
+
+/** The first hour from `from` on (up to 23) that falls outside the quiet window. */
+export const firstHourOutside = (
+  from: number,
+  start: number | null | undefined,
+  end: number | null | undefined,
+): number => {
+  let hour = from;
+  while (hour < 23 && isWithinQuietHours(hour, start, end)) {
+    hour += 1;
+  }
+  return hour;
+};
