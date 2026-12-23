@@ -45,7 +45,7 @@ export function DataTab({ section, user, logout }: SettingsTabProps): React.JSX.
 
   // The account is gone; clear the client session rather than leaving a dead token around.
   const handleAccountDeleted = (): void => {
-    void logout();
+    void logout('/login?account=deleted');
   };
 
   return (

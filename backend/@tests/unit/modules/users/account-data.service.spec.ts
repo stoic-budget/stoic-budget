@@ -142,11 +142,31 @@ describe('AccountDataService', () => {
       memberRepo.find.mockResolvedValue([
         { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
       ]);
+      // One owner (the caller) among three members: hand it over.
+      memberRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
+
+      await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
+        response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
+      });
+      expect(userRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('tells a person alone in their workspace to delete it, not to transfer it (#1783)', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'user-1',
+        passwordHash: await bcrypt.hash('right-password', 4),
+      });
+      memberRepo.find.mockResolvedValue([
+        { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
+      ]);
       memberRepo.count.mockResolvedValue(1);
 
       await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toBeInstanceOf(
         ConflictException,
       );
+      await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
+        response: { code: 'USER_DELETE_ONLY_MEMBER', params: { workspace: 'Acme' } },
+      });
       expect(userRepo.softDelete).not.toHaveBeenCalled();
     });
 

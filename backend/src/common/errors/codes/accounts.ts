@@ -81,6 +81,8 @@ export const ACCOUNTS_ERRORS = {
   USER_DELETE_SELF_FORBIDDEN: 'You cannot delete your own account',
   USER_DELETE_ONLY_OWNER:
     'You are the only owner of workspace "{{workspace}}". Transfer ownership or delete the workspace before deleting your account.',
+  USER_DELETE_ONLY_MEMBER:
+    'You are the only member of workspace "{{workspace}}", so there is nobody to hand it to. Delete the workspace first, then your account.',
   // ── workspaces (context, refs, backgrounds) ─────────────────────────────
   WORKSPACE_CONTEXT_REQUIRED: 'Workspace context is required',
   WORKSPACE_REF_NOT_FOUND: 'Referenced record not found in this workspace',

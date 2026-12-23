@@ -9,5 +9,5 @@ export type SettingsTabProps = {
   section: SettingsSectionId | null;
   user: User;
   setUser: (user: User) => void;
-  logout: () => Promise<void>;
+  logout: (to?: string) => Promise<void>;
 };

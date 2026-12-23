@@ -72,7 +72,8 @@ export interface User {
 export interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  logout: () => Promise<void>;
+  /** Signs out and opens `to` (the sign-in page unless given). */
+  logout: (to?: string) => Promise<void>;
   setUser: React.Dispatch<React.SetStateAction<User | null>>;
 }
 
@@ -207,16 +208,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       });
   }, [router, pathname, attempt]);
 
-  const logout = useCallback(async () => {
-    // No try/finally: React Compiler skips components containing one.
-    await apiClient.post('/auth/logout').catch((error: unknown) => {
-      console.error('Logout error:', error);
-    });
-    loadedSessionRef.current = false;
-    clearStoredSession();
-    setUser(null);
-    router.push('/login');
-  }, [router]);
+  const logout = useCallback(
+    async (to = '/login') => {
+      // No try/finally: React Compiler skips components containing one.
+      await apiClient.post('/auth/logout').catch((error: unknown) => {
+        console.error('Logout error:', error);
+      });
+      loadedSessionRef.current = false;
+      clearStoredSession();
+      setUser(null);
+      router.push(to);
+    },
+    [router],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({ user, loading, logout, setUser }),
