@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { periodBounds } from '../../../../../src/contracts/workspaces/pay-period';
 import { overviewMonths } from '../../../../../src/modules/transactions/services/overview-months';
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -13,30 +14,43 @@ describe('overviewMonths', () => {
 
   it('lists the twelve months up to this month whichever of them is open', () => {
     for (const open of [period('2026-12-01', '2026-12-31'), period('2026-11-01', '2026-11-30'), {}]) {
-      expect(overviewMonths(thisMonth, open).months).toEqual(twelve);
+      expect(overviewMonths(thisMonth, open)).toEqual({
+        months: twelve,
+        ranges: [{ first: '2026-01-01', last: '2026-12-31' }],
+      });
     }
   });
 
-  it('bounds the count query half-open from the oldest month to after the newest', () => {
-    expect(overviewMonths(thisMonth, {})).toMatchObject({ first: '2026-01-01', before: '2027-01-01' });
+  it('keeps the same twelve cards for every month of a month that starts on the 10th or the 25th', () => {
+    for (const start of [10, 25]) {
+      const context = { monthStart: { kind: 'day' as const, day: start } };
+      for (const open of ['2026-12', '2026-11', '2026-01']) {
+        const { from, to } = periodBounds(context, open);
+        expect(overviewMonths(thisMonth, period(from, to)).months).toEqual(twelve);
+      }
+    }
   });
 
-  it('stretches down to an older open month without moving the newer ones', () => {
-    const { months, first } = overviewMonths(thisMonth, period('2025-10-01', '2025-10-31'));
-    expect(months.slice(0, 12)).toEqual(twelve);
-    expect(months.slice(12)).toEqual(['2025-12', '2025-11', '2025-10']);
-    expect(first).toBe('2025-10-01');
+  it('gives an older open month one card at the bottom, the twelve unmoved', () => {
+    const { months, ranges } = overviewMonths(thisMonth, period('2019-03-01', '2019-03-31'));
+    expect(months).toEqual([...twelve, '2019-03']);
+    expect(ranges[1]).toEqual({ first: '2019-03-01', last: '2019-03-31' });
   });
 
-  it('stretches up to a month after this one', () => {
-    const { months, before } = overviewMonths(thisMonth, period('2027-02-01', '2027-02-28'));
-    expect(months.slice(0, 3)).toEqual(['2027-02', '2027-01', '2026-12']);
-    expect(months).toHaveLength(14);
-    expect(before).toBe('2027-03-01');
+  it('gives a later open month one card on top', () => {
+    const { months, ranges } = overviewMonths(thisMonth, period('2027-02-01', '2027-02-28'));
+    expect(months).toEqual(['2027-02', ...twelve]);
+    expect(ranges[1]).toEqual({ first: '2027-02-01', last: '2027-02-28' });
   });
 
-  it('covers both months a pay period spans', () => {
-    const { months } = overviewMonths(thisMonth, period('2025-11-25', '2025-12-24'));
-    expect(months.slice(-2)).toEqual(['2025-12', '2025-11']);
+  it('stays bounded at the ends of the calendar', () => {
+    expect(overviewMonths(thisMonth, period('0050-01-01', '0050-01-31')).months.at(-1)).toBe('0050-01');
+    const far = overviewMonths(thisMonth, period('9999-12-01', '9999-12-31'));
+    expect(far.months).toHaveLength(13);
+    expect(far.ranges[1]).toEqual({ first: '9999-12-01', last: '9999-12-31' });
+  });
+
+  it('knows February of a leap year', () => {
+    expect(overviewMonths(thisMonth, period('2024-02-01', '2024-02-29')).ranges[1].last).toBe('2024-02-29');
   });
 });

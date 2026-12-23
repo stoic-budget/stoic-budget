@@ -181,6 +181,15 @@ describe('Transactions overview (e2e)', () => {
     expect(all.body.months.slice(0, 12)).toEqual(res.body.months.slice(0, 12));
   });
 
+  it('answers a month at either end of the calendar with one card of its own', async () => {
+    for (const [from, to] of [['0050-01-01', '0050-01-31'], ['9999-12-01', '9999-12-31']]) {
+      const res = await as(owner, request(server()).get(`/transactions/overview?dateFrom=${from}&dateTo=${to}`))
+        .expect(200);
+      expect(res.body.months).toHaveLength(13);
+      expect(res.body.months).toContainEqual({ month: from.slice(0, 7), count: 0 });
+    }
+  });
+
   it("shows another workspace's rows to nobody", async () => {
     const res = await as(other, request(server()).get(october)).expect(200);
     expect(res.body.months).toContainEqual({ month: '2026-10', count: 1 });

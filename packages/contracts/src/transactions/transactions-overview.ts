@@ -14,8 +14,9 @@ const OverviewSlice = Schema.Struct({
 
 /**
  * `GET /transactions/overview`: what the period's money was spent on, which
- * accounts it left and where it went, plus how many rows each of the last twelve
- * months holds. Slices count confirmed rows only; month counts follow the list.
+ * accounts it left and where it went, plus how many rows each of the twelve
+ * months up to this one holds (and the open month, when it is not among them).
+ * Slices count confirmed rows only; month counts follow the list.
  */
 export const TransactionsOverview = Schema.Struct({
   currency: Schema.String,

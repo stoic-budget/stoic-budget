@@ -228,7 +228,7 @@ export class TransactionsOverviewService {
     timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
     // This month on the workspace's clock: the list ends there whichever month is open.
-    const { months, first, before } = overviewMonths(todayInZone(timeZone).slice(0, 7), filters);
+    const { months, ranges } = overviewMonths(todayInZone(timeZone).slice(0, 7), filters);
     const query = this.transactionRepository
       .createQueryBuilder('transaction')
       .leftJoin('transaction.statement', 'statement')
@@ -236,8 +236,17 @@ export class TransactionsOverviewService {
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .andWhere('transaction.transactionDate >= :first', { first })
-      .andWhere('transaction.transactionDate < :before', { before });
+      .andWhere(
+        `(${ranges
+          .map((_, at) => `transaction.transactionDate BETWEEN :first${at} AND :last${at}`)
+          .join(' OR ')})`,
+        Object.fromEntries(
+          ranges.flatMap(({ first, last }, at) => [
+            [`first${at}`, first],
+            [`last${at}`, last],
+          ]),
+        ),
+      );
     applyOwnerFilter(query, 'transaction', filters.owner);
     const rows = await query.groupBy('1').getRawMany<{ month: string; count: string }>();
     const counts = new Map(rows.map(row => [row.month, Number(row.count)]));
