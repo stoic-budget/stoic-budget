@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { NumberAmountField, readFormAmount } from './amount-text-field';
+import { AmountTextField, NumberAmountField, readFormAmount } from './amount-text-field';
 
 /** The field inside a form that keeps the amount as a number, as budgets and goals do. */
 function Form({ initial = 0, onValue = vi.fn() }: { initial?: number; onValue?: (v: number) => void }) {
@@ -30,13 +30,20 @@ function Form({ initial = 0, onValue = vi.fn() }: { initial?: number; onValue?: 
 const field = () => screen.getByLabelText('Limit') as HTMLInputElement;
 
 describe('readFormAmount', () => {
-  it('reads a decimal comma as the decimal mark and a lone group of three as thousands', () => {
+  it('reads a decimal comma as the decimal mark, as the manual expense does', () => {
     expect(readFormAmount('150,50')).toBe(150.5);
     expect(readFormAmount('150.50')).toBe(150.5);
-    expect(readFormAmount('1,500')).toBe(1500);
     expect(readFormAmount('1.234,56')).toBe(1234.56);
+    expect(readFormAmount('1,234.56')).toBe(1234.56);
     expect(readFormAmount('-20,50', 'EUR', true)).toBe(-20.5);
     expect(readFormAmount('1,2,3')).toBeNull();
+  });
+
+  it('refuses what reads two ways instead of guessing thousands', () => {
+    expect(readFormAmount('1,500', 'EUR')).toBeNull();
+    expect(readFormAmount('12.500', 'EUR')).toBeNull();
+    // In a currency with fils three decimals are the amount itself.
+    expect(readFormAmount('12.345', 'KWD')).toBe(12.345);
   });
 });
 
@@ -64,11 +71,17 @@ describe('NumberAmountField', () => {
     expect(onValue).toHaveBeenLastCalledWith(0);
   });
 
-  it('shows a figure it cannot hold as typed without looping: three decimals, an average', () => {
-    render(<Form initial={12.345} />);
-    expect(field().value).toBe('12.35');
+  it('opens a stored figure finer than cents as it is stored, readable, without looping', () => {
+    render(<Form initial={1234.567} />);
+    expect(field().value).toBe('1234.5670');
+    expect(field()).toHaveAttribute('aria-invalid', 'false');
     fireEvent.click(screen.getByText('Use 168.6666'));
-    expect(field().value).toBe('168.67');
+    expect(field().value).toBe('168.6666');
+  });
+
+  it('does not mark a minus typed first in a field that takes withdrawals', () => {
+    render(<AmountTextField label="Amount" value="-" onChange={vi.fn()} signed />);
+    expect(screen.getByLabelText('Amount')).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('shows a value set from outside', () => {

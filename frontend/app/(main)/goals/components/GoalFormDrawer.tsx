@@ -18,6 +18,8 @@ interface GoalFormDrawerProps {
   open: boolean;
   title: string;
   form: GoalFormData;
+  /** The goal's currency, or the workspace's for a new one: how many decimals the target has. */
+  currency?: string;
   saving: boolean;
   /** The cover the goal already has, shown until the picker changes it. */
   currentCover: GoalCover | null;
@@ -42,6 +44,7 @@ export function GoalFormDrawer({
   open,
   title,
   form,
+  currency,
   saving,
   currentCover,
   accounts,
@@ -86,6 +89,7 @@ export function GoalFormDrawer({
         fullWidth
         value={form.targetAmount}
         onChange={targetAmount => onChange({ ...form, targetAmount })}
+        currency={currency}
       />
       <CustomDatePicker
         label={labels.date}

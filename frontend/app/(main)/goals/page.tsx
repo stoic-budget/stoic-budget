@@ -12,6 +12,7 @@ import { FlagLineIcon } from '@/app/components/ui/empty-state-icons';
 import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
+import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { CompletedGoals } from './components/CompletedGoals';
 import { ContributionDrawer } from './components/ContributionDrawer';
@@ -26,6 +27,7 @@ import { followsAccount } from './lib/goal-account';
 export default function GoalsPage() {
   const t = useIntlayer('goalsPage');
   const { locale } = useLocale();
+  const { currentWorkspace } = useWorkspace();
   const {
     goals,
     isPending,
@@ -264,6 +266,7 @@ export default function GoalsPage() {
         open={formOpen}
         title={editing ? t.edit.value : t.newGoal.value}
         form={form}
+        currency={editing?.currency ?? currentWorkspace?.currency}
         saving={saving}
         currentCover={editing?.cover ?? null}
         accounts={accounts}

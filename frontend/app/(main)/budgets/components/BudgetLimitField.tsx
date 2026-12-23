@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { useCategorySummary } from '@/app/(main)/categories/hooks/useCategoryDetail';
 import { NumberAmountField } from '@/app/components/ui/amount-text-field';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { formatMoney } from '@/app/lib/format-money';
 import { monthRange, usualSpending } from './usual-spending';
 
@@ -52,7 +53,7 @@ export function BudgetLimitField({
             size="small"
             variant="text"
             sx={{ minWidth: 0, p: 0, verticalAlign: 'baseline' }}
-            onClick={() => onChange(reference.amount)}
+            onClick={() => onChange(roundToScale(reference.amount, currency))}
           >
             {usual.use.value}
           </Button>

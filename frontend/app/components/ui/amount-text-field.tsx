@@ -3,21 +3,24 @@
 import TextField, { type TextFieldProps } from '@mui/material/TextField';
 import { useState } from 'react';
 import { useIntlayer } from '@/app/i18n';
-import { minorUnitsOf } from '@/app/lib/currency';
 import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 
 /**
- * An amount typed into a form: "150,50" and "150.50" are both 150.50, and a lone
- * group of three is thousands ("1,500"), as the number fields these replace read it.
- * Null for text that cannot be read one way only.
+ * An amount typed into a form, read as the manual expense reads it: "150,50" and
+ * "150.50" are both 150.50, "1.234,56" and "1,234.56" both 1234.56. Null for text
+ * that cannot be read one way only, such as "1,500" (one and a half, or fifteen
+ * hundred) in a currency with cents: refused, never guessed.
  */
 export function readFormAmount(
   text: string,
   currency?: string | null,
   signed = false,
 ): number | null {
-  return readTypedMoney(text, currency, { grouped: true, signed });
+  return readTypedMoney(text, currency, { signed });
 }
+
+/** A minus typed first is a withdrawal on its way, not a mistake yet. */
+const unfinished = (text: string, signed: boolean) => signed && /^[-−–]$/.test(text.trim());
 
 type FieldProps = Omit<TextFieldProps, 'type' | 'value' | 'onChange' | 'error' | 'slotProps'> & {
   currency?: string | null;
@@ -39,7 +42,10 @@ export function AmountTextField({
   ...props
 }: FieldProps & { value: string; onChange: (text: string) => void }): React.JSX.Element {
   const t = useIntlayer('accountBalanceCheck');
-  const unreadable = value.trim() !== '' && readFormAmount(value, currency, signed) === null;
+  const unreadable =
+    value.trim() !== '' &&
+    !unfinished(value, signed) &&
+    readFormAmount(value, currency, signed) === null;
   return (
     <TextField
       {...props}
@@ -52,9 +58,9 @@ export function AmountTextField({
   );
 }
 
-/** A stored figure as field text, to the currency's minor unit: a suggested 168.666… reads as 168.67. */
+/** A stored figure as field text, as it is stored: the field and the saved figure agree. */
 const textOf = (value: number, currency?: string | null) =>
-  value ? moneyText(Number(value.toFixed(minorUnitsOf(currency))), currency) : '';
+  value ? moneyText(value, currency) : '';
 
 /**
  * `AmountTextField` for a form that keeps the amount as a number: the typed text
