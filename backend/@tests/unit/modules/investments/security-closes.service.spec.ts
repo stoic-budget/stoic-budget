@@ -32,6 +32,8 @@ function createService(options: {
   closes?: Array<Omit<CloseRow, 'id' | 'workspaceId' | 'symbol' | 'source'>>;
   /** What the feed and the workspace's closes merged say, oldest first. */
   merged?: Array<{ date: string; close: number; currency: string; source: 'auto' | 'manual' | 'import' }>;
+  /** The holding's trades as stored: decimals as strings, oldest entry first. */
+  trades?: Array<Record<string, unknown>>;
 }) {
   const holding: HoldingRow = {
     id: 'holding-1',
@@ -93,13 +95,19 @@ function createService(options: {
   const prices = {
     closesFor: vi.fn(async () => new Map([[SYMBOL, options.merged ?? []]])),
   };
+  const tradeRepository = {
+    find: vi.fn(async ({ where }: { where: { workspaceId: string } }) =>
+      (options.trades ?? []).filter(trade => trade.workspaceId === where.workspaceId),
+    ),
+  };
   const service = new SecurityClosesService(
     closeRepository as never,
     holdingRepository as never,
     investments as never,
     prices as never,
+    tradeRepository as never,
   );
-  return { service, holding, holdingRepository, investments, rows };
+  return { service, holding, holdingRepository, tradeRepository, investments, rows };
 }
 
 describe('SecurityClosesService', () => {
@@ -206,6 +214,53 @@ describe('SecurityClosesService', () => {
     expect(holdingRepository.update).not.toHaveBeenCalled();
   });
 
+  /** Bought 10 on 1 October; a 2-for-1 split recorded on 4 November. */
+  const splitTrades = [
+    trade('buy-1', 'buy', '2026-10-01', { quantity: '10', price: '100' }),
+    trade('split-1', 'split', '2026-11-04', { splitFrom: '1', splitTo: '2' }),
+  ];
+  const beforeSplit = {
+    price: 100,
+    priceCurrency: 'USD',
+    priceSource: InvestmentPriceSource.MANUAL,
+    pricedAt: new Date('2026-10-01T00:00:00.000Z'),
+  };
+
+  it('prices per current share from a close dated before a recorded split (#1837)', async () => {
+    const quoted = 120;
+    const { service, holding, tradeRepository } = createService({
+      holding: beforeSplit,
+      trades: splitTrades,
+    });
+
+    await service.upsert('user-1', WORKSPACE, 'holding-1', { date: '2026-11-03', close: quoted });
+
+    expect(holding).toMatchObject({
+      price: quoted / 2,
+      pricedAt: new Date('2026-11-03T00:00:00.000Z'),
+    });
+    expect(tradeRepository.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a split-adjusted price from a deleted close back to the close left (#1837)', async () => {
+    const removed = 120;
+    const left = 118;
+    const { service, holding, rows } = createService({
+      holding: { ...beforeSplit, price: removed / 2, pricedAt: new Date('2026-11-03T00:00:00.000Z') },
+      closes: [{ priceDate: '2026-11-03', close: String(removed), currency: 'USD' }],
+      merged: [{ date: '2026-11-02', close: left, currency: 'USD', source: 'auto' }],
+      trades: splitTrades,
+    });
+
+    await service.remove('user-1', WORKSPACE, rows[0].id);
+
+    expect(holding).toMatchObject({
+      price: left / 2,
+      priceSource: InvestmentPriceSource.AUTO,
+      pricedAt: new Date('2026-11-02T00:00:00.000Z'),
+    });
+  });
+
   it('takes the user\'s today east of UTC, and nothing after it', async () => {
     // 21:30 UTC is already the next morning in UTC+5.
     const { service } = createService({ holding: fresh });
@@ -218,3 +273,21 @@ describe('SecurityClosesService', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+function trade(id: string, kind: string, date: string, fields: Record<string, string>) {
+  return {
+    id,
+    workspaceId: WORKSPACE,
+    holdingId: 'holding-1',
+    kind,
+    tradeDate: date,
+    quantity: '0',
+    price: '0',
+    fee: '0',
+    amount: null,
+    splitFrom: null,
+    splitTo: null,
+    acquiredOn: null,
+    ...fields,
+  };
+}
