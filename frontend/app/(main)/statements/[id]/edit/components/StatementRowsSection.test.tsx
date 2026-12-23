@@ -72,7 +72,8 @@ describe('StatementRowsSection', () => {
       fireEvent.change(screen.getByLabelText(label, { selector: 'input' }), { target: { value } });
     type('Date', '2026-09-08');
     type('Counterparty', 'ACME Cafe');
-    type('Amount', '5,000');
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    // In KWD "5.000" is five dinars; with no currency it would be refused as thousands or fils.
+    type('Amount', '5.000');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
 });
