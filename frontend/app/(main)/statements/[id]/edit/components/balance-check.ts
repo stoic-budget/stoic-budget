@@ -1,5 +1,11 @@
 import { amountScaleOf } from '@/app/lib/currency';
 
+/** A stored balance as a number; null when there is none. */
+export const toAmount = (value: unknown): number | null =>
+  value === null || value === undefined || value === '' || Number.isNaN(Number(value))
+    ? null
+    : Number(value);
+
 /**
  * The closing balance the rows lead to, and whether the bank's own figure is
  * the same, both to the statement's minor unit (fils for a dinar account).

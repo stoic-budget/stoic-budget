@@ -27,7 +27,7 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { BalanceReviewAlert, balanceReviewLabels } from './components/BalanceReviewAlert';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
-import { checkClosingBalance } from './components/balance-check';
+import { checkClosingBalance, toAmount } from './components/balance-check';
 import { EditStatementSkeleton } from './components/EditStatementSkeleton';
 import { ParsingFacts } from './components/ParsingFacts';
 import { StatementDetailsFields } from './components/StatementDetailsFields';
@@ -180,10 +180,6 @@ export default function EditStatementPage(): React.JSX.Element {
     null;
   // Totals, groups and balances in the statement's currency; a row, in its own.
   const formatNumber = numberFormatter(locale, statementCurrency);
-  const toAmount = (value: unknown): number | null =>
-    value === null || value === undefined || value === '' || Number.isNaN(Number(value))
-      ? null
-      : Number(value);
   const openingBalance = toAmount(statement?.balanceStart);
   const bankClosing = toAmount(statement?.balanceEnd);
   const { closing: closingBalance, matches: closingMatches } = checkClosingBalance({
@@ -575,6 +571,7 @@ export default function EditStatementPage(): React.JSX.Element {
         onDelete={handleDelete}
         onPickRows={handleOpenRowsCategory}
         fixRows={statement?.status === 'needs_review' ? LoadData : undefined}
+        currency={statement?.currency}
       />
 
       {statement && (
