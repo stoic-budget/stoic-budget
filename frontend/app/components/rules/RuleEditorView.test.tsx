@@ -160,6 +160,8 @@ describe('RuleEditorView', () => {
             { field: 'counterparty_name', operator: 'contains', value: STORE },
             { field: 'direction', operator: 'equals', value: 'expense' },
           ],
+          // The draft's category: the preview counts what applying it would refile.
+          categoryId: ELECTRONICS.id,
         },
         expect.anything(),
       ),
