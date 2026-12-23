@@ -20,9 +20,10 @@ export interface TaxDeadline {
 }
 
 /**
- * Returns the core does not know about, such as the income tax return of the
- * paid edition, join the deadline list and the reminder sweep through this
- * token. The open-source build lists VAT returns only.
+ * Returns and their due dates join the deadline list, the calendar feed and
+ * the reminder sweep through this token. The open-source build provides none,
+ * so it lists no deadlines; a paid edition provides one provider, which may
+ * combine several kinds of return.
  */
 export const TAX_DEADLINE_SOURCE = Symbol('TAX_DEADLINE_SOURCE');
 

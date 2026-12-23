@@ -10,6 +10,7 @@ import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Copy } from '@/app/components/icons';
 import { Button } from '@/app/components/ui/button';
+import { EXTENSION_FEATURES } from '@/app/extensions/slots';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { CalendarFeedInclude } from '@/app/lib/contracts';
@@ -22,6 +23,10 @@ const KINDS: ReadonlyArray<keyof CalendarFeedInclude> = [
   'taxDeadlines',
   'invoices',
 ];
+
+// Tax deadlines come from the paid edition; without it the feed has none to show.
+const offered = (kind: keyof CalendarFeedInclude): boolean =>
+  kind !== 'taxDeadlines' || EXTENSION_FEATURES.has('tax-deadlines');
 
 const mutedText = { fontSize: 14, color: 'var(--text-muted)' } as const;
 
@@ -107,7 +112,7 @@ export function CalendarFeedSection(): React.JSX.Element | null {
 
       <Stack spacing={0.5}>
         <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{t.kindsLabel}</Typography>
-        {KINDS.map(kind => (
+        {KINDS.filter(offered).map(kind => (
           <FormControlLabel
             key={kind}
             control={

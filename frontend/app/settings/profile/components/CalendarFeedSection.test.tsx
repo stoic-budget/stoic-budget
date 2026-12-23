@@ -9,6 +9,9 @@ const hook = vi.hoisted(() => ({
 }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toast }));
+// What the build adds; empty as in the open-source build unless a test fills it.
+const features = vi.hoisted(() => new Set<string>());
+vi.mock('@/app/extensions/slots', () => ({ EXTENSION_FEATURES: features }));
 
 vi.mock('@/app/settings/profile/hooks/useCalendarFeed', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/settings/profile/hooks/useCalendarFeed')>()),
@@ -95,7 +98,15 @@ describe('CalendarFeedSection', () => {
     expect(screen.getByText('No calendar app has read it yet.')).toBeInTheDocument();
   });
 
+  it('offers tax deadlines only where an edition lists them', () => {
+    features.clear();
+    renderWithQuery(<CalendarFeedSection />);
+    expect(screen.queryByRole('switch', { name: 'Tax deadlines' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Invoice due dates' })).toBeInTheDocument();
+  });
+
   it('switches one kind at a time', () => {
+    features.add('tax-deadlines');
     renderWithQuery(<CalendarFeedSection />);
     const tax = screen.getByRole('switch', { name: 'Tax deadlines' });
     expect(tax).not.toBeChecked();
