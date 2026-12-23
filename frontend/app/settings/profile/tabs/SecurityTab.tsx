@@ -43,8 +43,10 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
     handleEmailSubmit,
   } = useEmailForm(user, {
     passwordRequired: t.validation.passwordRequiredForEmail.value,
-    successFallback: t.emailCard.successFallback.value,
     errorFallback: t.emailCard.errorFallback.value,
+    sent: t.emailCard.linkSent.value,
+    noMailServer: t.emailCard.noMailServer.value,
+    mailFailed: t.emailCard.mailFailed.value,
   });
 
   const {

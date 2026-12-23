@@ -251,6 +251,7 @@ import {
   CustomTablesReport,
   CustomTablesReportDrillDown,
   DuplicatesMarked,
+  EmailChangeRequested,
   FileCategoryUpdate,
   IntegrationConnection,
   InvitationAccepted,
@@ -3591,7 +3592,7 @@ describe('API contracts (e2e)', () => {
           .set('Authorization', `Bearer ${invitee.token}`)
           .send(body);
       matches(
-        MessageResult,
+        EmailChangeRequested,
         (
           await as('/users/me/email', {
             email: `contracts-moved-${Date.now()}@example.com`,
