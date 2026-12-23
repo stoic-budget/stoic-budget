@@ -73,7 +73,14 @@ export async function deleteReceiptSteps(
       : false;
     const removed =
       expenseIds.length > 0
-        ? await transactionDelete.removeWithEvents(expenseIds, workspaceId, userId, tx, prepared)
+        ? await transactionDelete.removeWithEvents(
+            expenseIds,
+            workspaceId,
+            userId,
+            tx,
+            prepared,
+            id,
+          )
         : { auditEventIds: [], afterCommit: async () => {} };
     if (permanent) await tx.getRepository(Receipt).delete({ id, workspaceId });
     else await trashReceipt(tx.getRepository(Receipt), { id, workspaceId }, removed.auditEventIds);

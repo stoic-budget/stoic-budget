@@ -27,6 +27,7 @@ import {
   deleteAndDetach,
   linksOf,
   lockDeleteClosure,
+  sendReceiptsBackToReview,
 } from '../helpers/transaction-delete-links';
 import { foldMirrors, mirrorLegsOf } from '../helpers/transfer-mirrors';
 
@@ -51,9 +52,10 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  *
  * Everything else that hangs on a row follows its foreign key and is NOT put
  * back by an undo: tags, attachments, notes, goal contributions, subscription
- * charges and item images are deleted with it (CASCADE); receipts, payables,
- * payable payments and ledger entries lose the link (SET NULL), and the ledger
- * sync reverses the orphaned postings.
+ * charges and item images are deleted with it (CASCADE); payables, payable
+ * payments and ledger entries lose the link (SET NULL), and the ledger sync
+ * reverses the orphaned postings. A receipt approved onto a deleted row goes
+ * back to Review, to be booked or attached again (#1800).
  */
 @Injectable()
 export class TransactionDeleteService {
@@ -97,13 +99,15 @@ export class TransactionDeleteService {
     userId: string,
     outer?: EntityManager,
     prepared?: string[],
+    /** The receipt going to the trash with these rows: it keeps its approval for a restore. */
+    leaveReceiptId?: string,
   ): Promise<{ count: number; auditEventIds: string[]; afterCommit: () => Promise<void> }> {
     // With `outer`, the caller asks `rowsFor` before it opens its transaction: reads
     // through other pool connections while it is open can starve the pool.
     const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
-      ? await this.deleteRows(outer, unique, workspaceId)
+      ? await this.deleteRows(outer, unique, workspaceId, leaveReceiptId)
       : await this.transactionRepository.manager.transaction(manager =>
           this.deleteRows(manager, unique, workspaceId),
         );
@@ -198,6 +202,7 @@ export class TransactionDeleteService {
     manager: EntityManager,
     ids: string[],
     workspaceId: string,
+    leaveReceiptId?: string,
   ): Promise<RemovedRow[]> {
     const repo = manager.getRepository(Transaction);
 
@@ -227,6 +232,7 @@ export class TransactionDeleteService {
       },
     }));
 
+    await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
     await deleteAndDetach(manager, workspaceId, targets);
     await recountStatementTotals(
       manager,

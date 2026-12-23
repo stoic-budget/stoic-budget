@@ -341,4 +341,34 @@ describe('Receipt ↔ transaction (e2e)', () => {
       is_verified: true,
     });
   });
+
+  it('sends a receipt back to Review when its bank row is deleted, and keeps no dead link (#1800)', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '7')
+      .field('currency', 'KZT')
+      .field('merchant', 'EXAMPLE SHOP 77')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-11-28')
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const rowId = listed.body.data[0].id;
+    const receiptId = await insertReceipt({
+      amount: 7,
+      currency: 'KZT',
+      date: '2026-11-28',
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    await as(request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({ transactionId: rowId })
+      .expect(201);
+
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+
+    const [receipt] = await dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [receiptId]);
+    expect(receipt).toEqual({ transaction_id: null, status: 'reviewed' });
+    // It can be attached again, so the page and Review offer it.
+    const matches = await as(request(server()).get(`/receipts/${receiptId}/transaction-matches`)).expect(200);
+    expect(Array.isArray(matches.body.data)).toBe(true);
+  });
 });
