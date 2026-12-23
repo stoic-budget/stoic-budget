@@ -261,6 +261,29 @@ describe('SecurityClosesService', () => {
     });
   });
 
+  it('writes a split-adjusted close on a half rounded as stored, and finds it on delete (#1837)', async () => {
+    // 0.506713 / 2 = 0.2533565: Postgres stores 0.253357 in numeric(20,6).
+    const quoted = 0.506713;
+    const stored = 0.253357;
+    const left = 0.5;
+    const written = createService({ holding: beforeSplit, trades: splitTrades });
+
+    await written.service.upsert('user-1', WORKSPACE, 'holding-1', { date: '2026-11-03', close: quoted });
+
+    expect(written.holding.price).toBe(stored);
+
+    const { service, holding, rows } = createService({
+      holding: { ...beforeSplit, price: stored, pricedAt: new Date('2026-11-03T00:00:00.000Z') },
+      closes: [{ priceDate: '2026-11-03', close: String(quoted), currency: 'USD' }],
+      merged: [{ date: '2026-11-02', close: left, currency: 'USD', source: 'auto' }],
+      trades: splitTrades,
+    });
+
+    await service.remove('user-1', WORKSPACE, rows[0].id);
+
+    expect(holding).toMatchObject({ price: left / 2, pricedAt: new Date('2026-11-02T00:00:00.000Z') });
+  });
+
   it('takes the user\'s today east of UTC, and nothing after it', async () => {
     // 21:30 UTC is already the next morning in UTC+5.
     const { service } = createService({ holding: fresh });
