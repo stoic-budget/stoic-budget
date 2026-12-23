@@ -83,7 +83,17 @@ export function memoryRepo<T extends Row = Row>(initial: T[] = []) {
       }
       return entity;
     }),
-    createQueryBuilder: vi.fn(),
+    // Only the privacy check asks: no row here is private, so every id is readable.
+    query: vi.fn(async () => [{ hidden: false }]),
+    createQueryBuilder: vi.fn(() => {
+      const builder: any = {
+        select: () => builder,
+        where: () => builder,
+        andWhere: () => builder,
+        getRawMany: async () => rows.map(row => ({ id: row.id })),
+      };
+      return builder;
+    }),
     // A transaction runs on this repository; raw queries (rows set aside in the trash) find none.
     manager: {
       query: vi.fn(async () => []),
