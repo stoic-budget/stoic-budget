@@ -1,4 +1,5 @@
 import type { SelectQueryBuilder } from 'typeorm';
+import { toDay } from '../../common/recurrence/date-only';
 import type { FilterPayablesBody } from '../../contracts';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
 
@@ -15,6 +16,22 @@ export function parsePayableDate(value?: string | Date | null): Date | null {
   const normalized = value.length <= 10 ? `${value}T00:00:00.000Z` : value;
   const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * The due date an edit sets, if it sends one. A new day earns a new due-soon
+ * reminder; the edit form sends the whole bill back, so the same day keeps it.
+ */
+export function dueDateEdit(
+  value: string | null | undefined,
+  current: Date | null,
+): Pick<Partial<Payable>, 'dueDate' | 'dueSoonNotifiedAt'> {
+  if (value === undefined) {
+    return {};
+  }
+  const dueDate = parsePayableDate(value);
+  const day = (date: Date | null) => (date ? toDay(date) : null);
+  return day(dueDate) === day(current) ? { dueDate } : { dueDate, dueSoonNotifiedAt: null };
 }
 
 /** Narrows the payables list query (`payable` alias) to the filters of the list and export. */
