@@ -21,13 +21,13 @@ const MESSAGES = {
 };
 const SUBMIT = { preventDefault: () => {} } as FormEvent;
 
-/** Submits a change to NEXT, with the server answering `mail`. */
-async function submitWith(mail: 'sent' | 'no-mail-server' | 'failed') {
+/** Submits a change to `next`, with the server answering `mail`. */
+async function submitWith(mail: 'sent' | 'no-mail-server' | 'failed', next = NEXT) {
   // The server's own sentence is English: the screen must not show it.
-  mocks.patch.mockResolvedValue(apiResponse({ email: NEXT, mail, message: 'Server sentence' }));
+  mocks.patch.mockResolvedValue(apiResponse({ email: next, mail, message: 'Server sentence' }));
   const form = renderHook(() => useEmailForm(USER as User, MESSAGES)).result;
   act(() => {
-    form.current.setEmail(NEXT);
+    form.current.setEmail(next);
     form.current.setEmailPassword('Secret-Pass-1');
   });
   await act(async () => form.current.handleEmailSubmit(SUBMIT));
@@ -57,5 +57,12 @@ describe('useEmailForm', () => {
 
     expect(form.emailMessage).toBeNull();
     expect(form.emailError).toBe(`Mail to ${NEXT} failed; still ${USER.email}.`);
+  });
+
+  // Addresses are filled in as typed, never read as replacement patterns or placeholders.
+  it.each(["a$'b@example.com", '{current}@example.com'])('shows %s as typed', async next => {
+    const form = await submitWith('no-mail-server', next);
+
+    expect(form.emailError).toBe(`No mail server: nothing sent to ${next}; still ${USER.email}.`);
   });
 });

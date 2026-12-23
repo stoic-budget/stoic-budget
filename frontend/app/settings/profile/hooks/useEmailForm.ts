@@ -60,8 +60,11 @@ export function useEmailForm(
       // The address changes only once the emailed link is opened, and a server
       // without mail sends no link at all: say which (#1782).
       const answer = await checkContract('EmailChangeRequested', response.data, '/users/me/email');
+      // One pass with a function: an address may hold `$&` or `{current}` itself.
       const fill = (text: string) =>
-        text.replace('{email}', answer.email).replace('{current}', user?.email ?? '');
+        text.replace(/\{(email|current)\}/g, (_, key: string) =>
+          key === 'email' ? answer.email : (user?.email ?? ''),
+        );
       if (answer.mail === 'sent') setEmailMessage(fill(messages.sent));
       else
         setEmailError(fill(answer.mail === 'failed' ? messages.mailFailed : messages.noMailServer));
