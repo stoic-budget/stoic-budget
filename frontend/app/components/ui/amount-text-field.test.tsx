@@ -20,6 +20,9 @@ function Form({ initial = 0, onValue = vi.fn() }: { initial?: number; onValue?: 
       <button type="button" onClick={() => setValue(212)}>
         Use 212
       </button>
+      <button type="button" onClick={() => setValue(168.6666)}>
+        Use 168.6666
+      </button>
     </>
   );
 }
@@ -59,6 +62,13 @@ describe('NumberAmountField', () => {
     expect(field()).toHaveAttribute('aria-invalid', 'true');
     expect(field().getAttribute('aria-describedby')).toBeTruthy();
     expect(onValue).toHaveBeenLastCalledWith(0);
+  });
+
+  it('shows a figure it cannot hold as typed without looping: three decimals, an average', () => {
+    render(<Form initial={12.345} />);
+    expect(field().value).toBe('12.35');
+    fireEvent.click(screen.getByText('Use 168.6666'));
+    expect(field().value).toBe('168.67');
   });
 
   it('shows a value set from outside', () => {

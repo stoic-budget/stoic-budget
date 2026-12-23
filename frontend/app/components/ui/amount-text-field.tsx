@@ -3,6 +3,7 @@
 import TextField, { type TextFieldProps } from '@mui/material/TextField';
 import { useState } from 'react';
 import { useIntlayer } from '@/app/i18n';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 
 /**
@@ -51,8 +52,9 @@ export function AmountTextField({
   );
 }
 
+/** A stored figure as field text, to the currency's minor unit: a suggested 168.666… reads as 168.67. */
 const textOf = (value: number, currency?: string | null) =>
-  value ? moneyText(value, currency) : '';
+  value ? moneyText(Number(value.toFixed(minorUnitsOf(currency))), currency) : '';
 
 /**
  * `AmountTextField` for a form that keeps the amount as a number: the typed text
@@ -65,19 +67,22 @@ export function NumberAmountField({
   currency,
   ...props
 }: FieldProps & { value: number; onChange: (value: number) => void }): React.JSX.Element {
-  const [text, setText] = useState(() => textOf(value, currency));
-  // A value set from outside (a suggestion, another goal opened) replaces the text.
-  if ((readFormAmount(text, currency) ?? 0) !== (value || 0)) {
-    setText(textOf(value, currency));
+  const [shown, setShown] = useState(() => ({ value, text: textOf(value, currency) }));
+  // A value set from outside (a suggestion, another budget opened) replaces the text,
+  // unless the text already reads as it. Only when the value changed: never a loop.
+  if (shown.value !== value) {
+    const reads = (readFormAmount(shown.text, currency) ?? 0) === (value || 0);
+    setShown({ value, text: reads ? shown.text : textOf(value, currency) });
   }
   return (
     <AmountTextField
       {...props}
       currency={currency}
-      value={text}
-      onChange={next => {
-        setText(next);
-        onChange(readFormAmount(next, currency) ?? 0);
+      value={shown.text}
+      onChange={text => {
+        const next = readFormAmount(text, currency) ?? 0;
+        setShown({ value: next, text });
+        onChange(next);
       }}
     />
   );
