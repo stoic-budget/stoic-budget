@@ -12,7 +12,7 @@ import type { NotificationParams } from '../notifications/notification-params';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
 import { isCalendar } from '../pay-period/pay-period-dates';
-import { isRecapDue, periodDays, recapPeriod } from './recap-schedule';
+import { isRecapDue, isSendHour, periodDays, recapPeriod } from './recap-schedule';
 
 const CHANGES_SHOWN = 3;
 
@@ -65,7 +65,7 @@ export class MonthlyRecapService {
   }
 
   private async sendTo(preference: NotificationPreference, now: Date): Promise<number> {
-    const user = await this.users.findOne({ where: { id: preference.userId } });
+    const user = await this.recipientAt(preference.userId, now);
     if (!user) return 0;
     const memberships = await this.members
       .createQueryBuilder('member')
@@ -111,6 +111,12 @@ export class MonthlyRecapService {
       if (created) sent += 1;
     }
     return sent;
+  }
+
+  /** Who to send to; null before 9:00 their time, when no workspace's recap is due yet. */
+  private async recipientAt(userId: string, now: Date): Promise<User | null> {
+    const user = await this.users.findOne({ where: { id: userId } });
+    return user && isSendHour(user.timeZone, now) ? user : null;
   }
 
   private async compose(

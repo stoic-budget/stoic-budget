@@ -40,6 +40,11 @@ function localClock(timeZone: string | null, now: Date): LocalClock {
   }
 }
 
+/** Whether it is 9:00 or later in their time zone: before that no recap goes out. */
+export function isSendHour(timeZone: string | null, now: Date): boolean {
+  return localClock(timeZone, now).hour >= SEND_FROM_HOUR;
+}
+
 /**
  * The month to recap for someone, `YYYY-MM`, or null when it is not the time:
  * the workspace month (`settings.monthStart`, the calendar month without one)

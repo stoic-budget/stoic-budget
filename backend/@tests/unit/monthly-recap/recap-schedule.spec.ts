@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   isRecapDue,
+  isSendHour,
   periodDays,
   recapPeriod,
 } from '../../../src/modules/monthly-recap/recap-schedule';
+
+describe('isSendHour', () => {
+  it('opens at 9:00 in the person’s own zone', () => {
+    const now = new Date('2026-12-01T08:30:00Z');
+    expect(isSendHour('Europe/Berlin', now)).toBe(true);
+    expect(isSendHour('America/New_York', now)).toBe(false);
+    expect(isSendHour(null, now)).toBe(false);
+    expect(isSendHour(null, new Date('2026-12-01T09:00:00Z'))).toBe(true);
+  });
+});
 
 describe('recapPeriod', () => {
   it('names the month that ended, from 9:00 on the first day in the person’s own zone', () => {

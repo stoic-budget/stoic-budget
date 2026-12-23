@@ -4,6 +4,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { MonthlyRecapService } from '../../src/modules/monthly-recap/monthly-recap.service';
+import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -16,6 +17,7 @@ describe('Monthly recap (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let recap: MonthlyRecapService;
+  let notifications: NotificationsService;
   const stamp = Date.now();
   const emails = { asked: `recap-asked-${stamp}@example.com`, quiet: `recap-quiet-${stamp}@example.com` };
   let asked: E2eAccount;
@@ -52,6 +54,7 @@ describe('Monthly recap (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get<DataSource>(DataSource);
     recap = moduleFixture.get(MonthlyRecapService);
+    notifications = moduleFixture.get(NotificationsService);
     asked = await registerAccount(app, emails.asked, 'Member One');
     quiet = await registerAccount(app, emails.quiet, 'Member Two');
     await book(asked, 'income', 3000);
@@ -116,6 +119,47 @@ describe('Monthly recap (e2e)', () => {
       expect(await recapsOf(empty)).toHaveLength(0);
     } finally {
       await deleteUserByEmail(dataSource, `recap-empty-${stamp}@example.com`);
+    }
+  });
+
+  it('follows a workspace month that starts on the 10th (#1891)', async () => {
+    const email = `recap-tenth-${stamp}@example.com`;
+    const tenth = await registerAccount(app, email, 'Member Five');
+    const create = vi.spyOn(notifications, 'create');
+    try {
+      await as(tenth, request(server()).patch(`/workspaces/${tenth.workspaceId}`))
+        .send({ monthStart: { kind: 'day', day: 10 } })
+        .expect(200);
+      // Booked on the 10th of this month: inside the workspace month "this month",
+      // which runs from the 10th to the 9th of next month.
+      await book(tenth, 'expense', 75);
+      await as(tenth, request(server()).patch('/notifications/preferences'))
+        .send({ channels: { monthlyRecap: { inApp: true } } })
+        .expect(200);
+
+      // The 2nd of next month is still inside that workspace month.
+      await recap.sendDue(now);
+      expect(await recapsOf(tenth)).toHaveLength(0);
+
+      const year = now.getUTCFullYear();
+      const month = now.getUTCMonth();
+      await recap.sendDue(new Date(Date.UTC(year, month, 10, 8)));
+      expect(await recapsOf(tenth)).toHaveLength(0);
+
+      await recap.sendDue(new Date(Date.UTC(year, month, 10, 12)));
+      expect(await recapsOf(tenth)).toHaveLength(1);
+      const sent = create.mock.calls
+        .map(([payload]) => payload)
+        .filter(payload => payload.recipientId === tenth.userId);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].messageParams.month).toEqual({
+        kind: 'taxPeriod',
+        start: `${period}-10`,
+        end: new Date(Date.UTC(year, month, 9)).toISOString().slice(0, 10),
+      });
+    } finally {
+      create.mockRestore();
+      await deleteUserByEmail(dataSource, email);
     }
   });
 });
