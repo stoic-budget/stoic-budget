@@ -43,10 +43,18 @@ describe('comparison windows', () => {
       from: '2023-12-01',
       to: '2024-02-29',
     });
-    // Only an end on the month's last day moves: a range from 28 February keeps its start.
+    // Only a range of whole months moves its end: other ranges keep their length.
     expect(sameRangeLastYear('2025-02-28', '2025-03-05')).toEqual({
       from: '2024-02-28',
       to: '2024-03-05',
+    });
+    expect(sameRangeLastYear('2025-02-28', '2025-02-28')).toEqual({
+      from: '2024-02-28',
+      to: '2024-02-28',
+    });
+    expect(sameRangeLastYear('2025-01-30', '2025-02-28')).toEqual({
+      from: '2024-01-30',
+      to: '2024-02-28',
     });
   });
 });
