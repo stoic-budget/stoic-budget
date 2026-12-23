@@ -1,0 +1,224 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { deleteUserByEmail, e2eTestingModule, registerAccount } from './helpers/e2e-app';
+import { stubRateProviders } from './helpers/money-fixture';
+
+type ListedStatement = {
+  id: string;
+  totalDebit: string | number | null;
+  totalTransactions: number;
+  categoryId: string | null;
+  category: { id: string; name: string } | null;
+};
+
+/**
+ * The Statements list says what the rows say now: a row's new amount moves the
+ * statement's total and its row count (#1722), and a statement of one row shows
+ * that row's category, also after the row moves to another one (#1723). A
+ * category picked for such a statement from the list lands on its row.
+ */
+describe('The Statements list follows edits of its rows (e2e)', () => {
+  const email = `list-follows-edits-${Date.now()}@example.com`;
+  let app: INestApplication;
+  let dataSource: DataSource;
+  let token: string;
+  let workspaceId: string;
+  const categories: Record<'office' | 'shopping' | 'gadgets', string> = {
+    office: '',
+    shopping: '',
+    gadgets: '',
+  };
+
+  const call = (method: 'get' | 'post' | 'put' | 'patch', url: string) =>
+    request(app.getHttpServer())
+      [method](url)
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-workspace-id', workspaceId);
+
+  async function manualEntry(merchant: string, amount: string, categoryId: string) {
+    const created = await call('post', '/statements/manual-expense')
+      .field('amount', amount)
+      .field('currency', 'USD')
+      .field('merchant', merchant)
+      .field('categoryId', categoryId)
+      .field('date', '2026-03-10')
+      .expect(201);
+    const statementId: string = created.body.id;
+    return { statementId, rowId: (await rowIds(statementId))[0] };
+  }
+
+  async function rowIds(statementId: string): Promise<string[]> {
+    const rows: Array<{ id: string }> = await dataSource.query(
+      'SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2 ORDER BY created_at, id',
+      [workspaceId, statementId],
+    );
+    return rows.map(row => row.id);
+  }
+
+  async function listed(statementId: string): Promise<ListedStatement> {
+    const list = (await call('get', '/statements').expect(200)).body.data as ListedStatement[];
+    const found = list.find(row => row.id === statementId);
+    if (!found) throw new Error(`statement ${statementId} is not on the list`);
+    return found;
+  }
+
+  beforeAll(async () => {
+    stubRateProviders();
+    const moduleRef: TestingModule = await (
+      await e2eTestingModule({ imports: [AppModule] })
+    ).compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    await app.init();
+    dataSource = app.get(DataSource);
+    const owner = await registerAccount(app, email, 'Member One');
+    token = owner.token;
+    workspaceId = owner.workspaceId;
+    await call('patch', `/workspaces/${workspaceId}`).send({ currency: 'USD' }).expect(200);
+    for (const [key, name] of [
+      ['office', 'Office example'],
+      ['shopping', 'Shopping example'],
+      ['gadgets', 'Gadgets example'],
+    ] as const) {
+      categories[key] = (
+        await call('post', '/categories').send({ name, type: 'expense' }).expect(201)
+      ).body.id;
+    }
+  });
+
+  afterAll(async () => {
+    await deleteUserByEmail(dataSource, email);
+    await app.close();
+  });
+
+  it("shows a row's new amount as the statement's total (#1722)", async () => {
+    const { statementId, rowId } = await manualEntry(
+      'Pet Example Store',
+      '15.00',
+      categories.shopping,
+    );
+    expect(Number((await listed(statementId)).totalDebit)).toBe(15);
+
+    await call('put', `/transactions/${rowId}`).send({ debit: 25 }).expect(200);
+
+    expect(Number((await listed(statementId)).totalDebit)).toBe(25);
+  });
+
+  it('recounts a statement of several rows after a bulk edit (#1722)', async () => {
+    const { statementId } = await manualEntry('City Power Utility', '85.25', categories.office);
+    // A second row of the same document, as an uploaded file holds several.
+    await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          statement_id, amount, debit, currency, is_verified)
+       VALUES ('2026-03-11', 'ACME Store', 'Wireless Buds', 'expense', $1, $2, 20, 20, 'USD', true)`,
+      [workspaceId, statementId],
+    );
+    await dataSource.query(
+      'UPDATE statements SET total_debit = 105.25, total_transactions = 2 WHERE id = $1',
+      [statementId],
+    );
+    const [utility] = await rowIds(statementId);
+
+    await call('post', '/transactions/bulk-update')
+      .send({ items: [{ id: utility, updates: { debit: 95.25 } }] })
+      .expect(200);
+
+    const after = await listed(statementId);
+    expect(Number(after.totalDebit)).toBe(115.25);
+    expect(after.totalTransactions).toBe(2);
+  });
+
+  it("shows a manual entry under its row's new category (#1723)", async () => {
+    const { statementId, rowId } = await manualEntry(
+      'Stationery Example Shop',
+      '12.00',
+      categories.office,
+    );
+    expect((await listed(statementId)).category?.name).toBe('Office example');
+
+    await call('put', `/transactions/${rowId}`)
+      .send({ categoryId: categories.shopping })
+      .expect(200);
+
+    const after = await listed(statementId);
+    expect(after.category?.name).toBe('Shopping example');
+    expect(after.categoryId).toBe(categories.shopping);
+  });
+
+  it('counts the parts of a split entry, and one row again after unsplit (#1722, #1723)', async () => {
+    const { statementId, rowId } = await manualEntry('ACME Gadgets', '60.00', categories.gadgets);
+
+    await call('post', `/transactions/${rowId}/split`)
+      .send({
+        parts: [
+          { amount: 40, categoryId: categories.gadgets },
+          { amount: 20, categoryId: categories.shopping },
+        ],
+      })
+      .expect(200);
+
+    // Two rows: the list says how their categories stand, not one of them.
+    const split = await listed(statementId);
+    expect(split.totalTransactions).toBe(2);
+    expect(Number(split.totalDebit)).toBe(60);
+
+    await call('post', `/transactions/${rowId}/unsplit`).expect(200);
+
+    const merged = await listed(statementId);
+    expect(merged.totalTransactions).toBe(1);
+    expect(Number(merged.totalDebit)).toBe(60);
+    expect(merged.category?.name).toBe('Gadgets example');
+  });
+
+  it('puts a category picked on the list onto the row of a one-row statement', async () => {
+    const { statementId, rowId } = await manualEntry('ACME Store', '9.00', categories.office);
+
+    await call('patch', `/storage/files/${statementId}/category`)
+      .send({ categoryId: categories.gadgets })
+      .expect(200);
+
+    const row = (await call('get', `/transactions/${rowId}`).expect(200)).body;
+    expect(row.categoryId).toBe(categories.gadgets);
+    expect((await listed(statementId)).category?.name).toBe('Gadgets example');
+  });
+
+  it("leaves the rows of a statement with several alone when the list's category is picked (must not move them)", async () => {
+    const { statementId } = await manualEntry('ACME Market', '5.00', categories.office);
+    await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          statement_id, amount, debit, currency, is_verified, category_id)
+       VALUES ('2026-03-11', 'ACME Market', 'Bread', 'expense', $1, $2, 3, 3, 'USD', true, $3)`,
+      [workspaceId, statementId, categories.office],
+    );
+
+    await call('patch', `/storage/files/${statementId}/category`)
+      .send({ categoryId: categories.gadgets })
+      .expect(200);
+
+    const rows: Array<{ category_id: string }> = await dataSource.query(
+      'SELECT category_id FROM transactions WHERE workspace_id = $1 AND statement_id = $2',
+      [workspaceId, statementId],
+    );
+    expect(rows.map(row => row.category_id)).toEqual([categories.office, categories.office]);
+  });
+
+  it('no longer shows the category a manual entry had before it was made private', async () => {
+    const { statementId, rowId } = await manualEntry('ACME Clinic', '30.00', categories.office);
+    // The row is its owner's: only an owner may hide one.
+    await dataSource.query(
+      `UPDATE transactions SET owner_member_id =
+         (SELECT id FROM workspace_members WHERE workspace_id = $1 LIMIT 1)
+       WHERE id = $2`,
+      [workspaceId, rowId],
+    );
+
+    await call('put', `/transactions/${rowId}`).send({ isPrivate: true }).expect(200);
+
+    expect((await listed(statementId)).category?.name).toBe('Private');
+  });
+});

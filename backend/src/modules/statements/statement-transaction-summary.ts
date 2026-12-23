@@ -119,3 +119,28 @@ export async function loadTransactionSummaries(
     ]),
   );
 }
+
+/**
+ * The category of each of these statements that holds exactly one row: that
+ * row's, or null when it has none. Such a statement is one purchase, and its
+ * row is what the reports, the budgets and the list's category filter count, so
+ * the list shows it too, also after the row moves to another category (#1723).
+ */
+export async function loadOneRowCategoryIds(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  statementIds: string[],
+): Promise<Map<string, string | null>> {
+  if (statementIds.length === 0) {
+    return new Map();
+  }
+  const rows: Array<{ statementId: string; categoryId: string | null }> = await transactions.query(
+    `SELECT t.statement_id AS "statementId", (array_agg(t.category_id))[1] AS "categoryId"
+       FROM transactions t
+      WHERE t.workspace_id = $1 AND t.statement_id = ANY($2::uuid[])
+      GROUP BY t.statement_id
+     HAVING count(*) = 1`,
+    [workspaceId, statementIds],
+  );
+  return new Map((rows ?? []).map(row => [row.statementId, row.categoryId]));
+}

@@ -4,15 +4,17 @@ import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
-import { Category, Statement, Tag, Transaction } from '../../entities';
+import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
+import { memberIdOf } from '../transactions/helpers/split-guards';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { TransactionsService } from '../transactions/transactions.service';
 import { purgeFromTrash } from './purge-from-trash';
 import { StorageAccessService } from './storage-access.service';
 import { buildStorageCategoryWhere } from './storage-category-scope.util';
@@ -31,6 +33,9 @@ export class StorageFileActionsService {
     private readonly transactionRepository: Repository<Transaction>,
     private readonly statementsService: StatementsService,
     private readonly storageAccess: StorageAccessService,
+    @InjectRepository(WorkspaceMember)
+    private readonly memberRepository: Repository<WorkspaceMember>,
+    private readonly transactionsService: TransactionsService,
   ) {}
 
   /**
@@ -61,6 +66,7 @@ export class StorageFileActionsService {
       }
     }
 
+    await this.putOnOnlyRow(statement, userId, category ? category.id : null);
     statement.categoryId = category ? category.id : null;
     statement.category = category;
 
@@ -68,6 +74,32 @@ export class StorageFileActionsService {
 
     // Only what changed: the whole row would hand out the server path and the file hash.
     return { id: saved.id, categoryId: saved.categoryId, category };
+  }
+
+  /**
+   * A statement of one row is one purchase, and the list shows that row's
+   * category: the one picked goes onto the row, through the same edit as from
+   * the row itself (its checks, history and reports). A statement of several
+   * rows keeps them as they are.
+   */
+  private async putOnOnlyRow(statement: Statement, userId: string, categoryId: string | null) {
+    if (!statement.workspaceId) return;
+    const workspaceId = statement.workspaceId;
+    const rows = await this.transactionRepository.find({
+      where: { workspaceId, statementId: statement.id },
+      select: { id: true, categoryId: true },
+      take: 2,
+    });
+    if (rows.length !== 1 || rows[0].categoryId === categoryId) return;
+    const memberId = await memberIdOf(this.memberRepository, workspaceId, userId);
+    await this.transactionsService.update(
+      rows[0].id,
+      workspaceId,
+      userId,
+      { categoryId },
+      null,
+      memberId,
+    );
   }
 
   async updateFileTags(statementId: string, userId: string, tagIds: string[]) {

@@ -4,6 +4,7 @@ import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { Transaction } from '../../../entities/transaction.entity';
+import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
@@ -84,7 +85,7 @@ const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as cons
  * under the lock: a link or unlink that committed after the edit read it is
  * kept (with the category it filed, unless the edit picks one), and the check
  * sees it. `before` is brought up to the row as locked, since the caller writes it
- * to the history.
+ * to the history. The row's statement is recounted in the same transaction.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
@@ -122,7 +123,11 @@ export function saveEdit(
       { ...before, reimbursementOfId: current.reimbursementOfId },
       row,
     );
-    return rows.save(row);
+    const saved = await rows.save(row);
+    // The statement's stored total and row count follow the row's new amount or type,
+    // locked after the row as every writer of a statement's rows does (#1722).
+    await recountStatementTotals(manager, row.workspaceId, [row.statementId]);
+    return saved;
   });
 }
 

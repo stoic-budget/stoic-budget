@@ -305,6 +305,26 @@ describe('Storage categories and tags', () => {
     expect((await service.updateFileCategory('st-1', ME, 'cat-1')).categoryId).toBe('cat-1');
   });
 
+  it('puts the category on the row of a one-row statement, and leaves several rows alone', async () => {
+    const category = { id: 'cat-1', workspaceId: WS, name: 'Bills' };
+    const row = (id: string) => ({ id, workspaceId: WS, statementId: 'st-1', categoryId: null });
+    const one = world({
+      categoryRepository: { findOne: vi.fn(async () => category) },
+      transactionRepository: memoryRepo([row('tx-1')]),
+    });
+    await one.service.updateFileCategory('st-1', ME, 'cat-1');
+    expect(one.deps.transactionsService.update).toHaveBeenCalledWith(
+      'tx-1', WS, ME, { categoryId: 'cat-1' }, null, ME_MEMBER.id,
+    );
+
+    const two = world({
+      categoryRepository: { findOne: vi.fn(async () => category) },
+      transactionRepository: memoryRepo([row('tx-1'), row('tx-2')]),
+    });
+    await two.service.updateFileCategory('st-1', ME, 'cat-1');
+    expect(two.deps.transactionsService.update).not.toHaveBeenCalled();
+  });
+
   it('refuses an unknown category', async () => {
     const { service } = world({ categoryRepository: { findOne: vi.fn(async () => null) } });
     expect(await errorCode(service.updateFileCategory('st-1', ME, 'cat-x'))).toBe('CATEGORY_NOT_FOUND');

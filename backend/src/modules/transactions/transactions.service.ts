@@ -34,6 +34,7 @@ import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { recountStatementTotals } from '../statements/helpers/statement-totals';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
@@ -195,7 +196,15 @@ export class TransactionsService {
     await this.ensureCanEditStatements(userId, workspaceId);
     const transaction = await this.findOne(id, workspaceId);
     assertEditAllowed(transaction, updateDto, viewerMemberId);
-    await this.assertWorkspaceOwnedRefs(updateDto, workspaceId);
+    // Every workspace-scoped reference the body carries.
+    await Promise.all([
+      assertWorkspaceRefs(this.transactionRepository.manager, workspaceId, updateDto),
+      assertOwnerMemberInWorkspace(
+        this.workspaceMemberRepository,
+        workspaceId,
+        updateDto.ownerMemberId,
+      ),
+    ]);
     const movedForPrivacy = await applyPrivacy(
       this.categoryRepository,
       transaction,
@@ -322,24 +331,6 @@ export class TransactionsService {
     return { updated, postedIds };
   }
 
-  /** Every workspace-scoped reference an update body can carry. */
-  private assertWorkspaceOwnedRefs(
-    updateDto: Pick<
-      UpdateTransactionBody,
-      'categoryId' | 'branchId' | 'walletId' | 'ownerMemberId'
-    >,
-    workspaceId: string,
-  ): Promise<unknown> {
-    return Promise.all([
-      assertWorkspaceRefs(this.transactionRepository.manager, workspaceId, updateDto),
-      assertOwnerMemberInWorkspace(
-        this.workspaceMemberRepository,
-        workspaceId,
-        updateDto.ownerMemberId,
-      ),
-    ]);
-  }
-
   /**
    * Splits one transaction into N parts in place.
    *
@@ -432,7 +423,8 @@ export class TransactionsService {
 
         rows.push(await repo.save(row));
       }
-
+      // One row became several: the statement counts them (#1722).
+      await recountStatementTotals(manager, workspaceId, [locked.statementId]);
       return cloneTags(manager, workspaceId, locked.id, rows);
     });
 
@@ -560,7 +552,11 @@ export class TransactionsService {
         repointed = await repointSplitParts(manager, workspaceId, removedIds, survivor.id);
         await repo.remove(rest);
       }
-
+      await recountStatementTotals(
+        manager,
+        workspaceId,
+        parts.map(part => part.statementId),
+      );
       return saved;
     });
 

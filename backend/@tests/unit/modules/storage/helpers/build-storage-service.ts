@@ -132,6 +132,7 @@ export interface StorageDeps {
   statementsService: any;
   transactionRepository: any;
   categoryRepository: any;
+  transactionsService: any;
   metricsService: any;
 }
 
@@ -163,6 +164,7 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
     },
     transactionRepository: transactionRepo(),
     categoryRepository: memoryRepo(),
+    transactionsService: { update: vi.fn(async () => undefined) },
     metricsService: undefined,
     ...overrides,
   };
@@ -203,6 +205,8 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
       deps.transactionRepository,
       deps.statementsService,
       storageAccess,
+      deps.workspaceMemberRepository,
+      deps.transactionsService,
     ),
     new StorageVersionsService(
       deps.statementRepository,
