@@ -108,6 +108,8 @@ describe('findDocumentDate', () => {
       ['Date: 31-Feb-2026'],
       ['Ref 21-Jun/2026'],
       ['Order 21-Jun-20261'],
+      ['Order PO-12-MAR-24'],
+      ['Qty 2/May/25.00'],
     ])('ignores what is not a real date: %s', text => {
       expect(findDocumentDate(text)).toBeUndefined();
     });

@@ -67,7 +67,10 @@ const DATE_PATTERNS: Array<{ regex: RegExp; read: (m: RegExpExecArray) => DatePa
   },
   // 21-Jun-2026 · 21-JUN-26 · 21/Jun/2026: one mark between all three parts.
   {
-    regex: new RegExp(`(?<![\\d./-])(\\d{1,2})([-/])${MONTH}\\2(\\d{4}|\\d{2})(?!\\d)`, 'giu'),
+    regex: new RegExp(
+      `(?<![\\d./-])(\\d{1,2})([-/])${MONTH}\\2(\\d{4}|\\d{2})(?!\\d|[.,]\\d)`,
+      'giu',
+    ),
     read: m => ({
       day: Number(m[1]),
       month: monthOf(m[3]),
