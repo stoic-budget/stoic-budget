@@ -8,8 +8,10 @@ import {
   TransferPairKind,
   TransferPairSource,
 } from '../../entities/transaction.entity';
+import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { COINGECKO_IDS } from './crypto.constants';
 import type { AwaitingCoinRow } from './crypto-awaiting-coin';
 import { type AwaitingRow, awaitingRef } from './crypto-awaiting-rate';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
@@ -122,8 +124,37 @@ export async function persistRow(
       fiat = roundToScale(amount * usd * usdRate);
     }
   }
-  const id = await insertRow(deps.transactions, wallet, entry, exchange, currency, fiat);
+  const coinId = entry.value || COINGECKO_IDS[entry.asset] ? null : pricing.ids[entry.asset];
+  const id = coinId
+    ? await insertAtCoin(deps.transactions, wallet, entry, coinId, row =>
+        insertRow(row, wallet, entry, exchange, currency, fiat),
+      )
+    : await insertRow(deps.transactions, wallet, entry, exchange, currency, fiat);
+  if (id === 'coin-changed') return { waitsForCoin: true };
   return id ? { stored: id } : { repeat: true };
+}
+
+/**
+ * Stores a row priced at the coin the workspace chose for its ticker, if that is still the
+ * coin. The choice is read FOR SHARE in the row's transaction and `PUT /crypto/coins` takes
+ * it FOR UPDATE, so a swap either waits for the row and then sees it (409), or lands first
+ * and the row waits for the new coin instead of being booked at the old one's price.
+ */
+async function insertAtCoin(
+  transactions: Repository<Transaction>,
+  wallet: CryptoWallet,
+  entry: ExchangeEntry,
+  coinId: string,
+  insert: (transactions: Repository<Transaction>) => Promise<string | null>,
+): Promise<string | null | 'coin-changed'> {
+  return transactions.manager.transaction(async manager => {
+    const chosen = await manager.getRepository(WorkspaceCoin).findOne({
+      where: { workspaceId: wallet.workspaceId, ticker: entry.asset },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (chosen?.coingeckoId !== coinId) return 'coin-changed';
+    return insert(manager.getRepository(Transaction));
+  });
 }
 
 async function insertRow(

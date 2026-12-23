@@ -102,6 +102,8 @@ interface Gecko {
   rangeAnswers: boolean;
   topAnswers: boolean;
   calls: string[];
+  /** Runs once, while the first price window is being fetched: what happens mid-import. */
+  duringRange?: () => Promise<void>;
 }
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -113,6 +115,9 @@ function stubCoinGecko(gecko: Gecko): void {
     gecko.calls.push(url.pathname);
     const coin = /\/coins\/([^/]+)/.exec(url.pathname)?.[1] ?? '';
     if (url.pathname.endsWith('/market_chart/range')) {
+      const during = gecko.duringRange;
+      gecko.duringRange = undefined;
+      await during?.();
       if (!gecko.rangeAnswers || USD[coin] === undefined) return tooMany();
       const prices: [number, number][] = [];
       const to = Number(url.searchParams.get('to')) * 1000;
@@ -415,6 +420,26 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
     expect(await held(workspaceId, 'ETH')).toBe('0.5');
   });
 
+  it('leaves the realised gain unknown while a sale waits for its price', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-one');
+    await importer.importCsv(workspaceId, userId, binance([daysAgo(30), 'Deposit', 'ZZQ', 5]));
+    // What a later file leaves when CoinGecko refuses the sale's day: the sale waits, nothing is held.
+    const day = daysAgo(10);
+    const sale = { reference: 'sale', date: day, asset: 'ZZQ', amount: -5, kind: 'trade' as const, description: '' };
+    await walletRepo.update((await exchangeWallet(workspaceId)).id, {
+      balances: [],
+      awaitingCoin: [
+        { ref: 'sale|ZZQ|value|expense', asset: 'ZZQ', day, side: 'expense', coinId: 'zzq-coin-one', entry: sale },
+      ],
+    });
+
+    const result = await holdings.getHoldings(workspaceId, 'USD');
+
+    expect(result.holdings).toEqual([]);
+    expect(result.realizedClosed).toBeNull();
+  });
+
   describe('a coin the user picks', () => {
     it('books the rows that waited for it and counts it in the portfolio', async () => {
       const { workspaceId, userId } = await newWorkspace();
@@ -519,6 +544,43 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-one');
       await importer.importCsv(workspaceId, userId, binance([daysAgo(30), 'Deposit', 'ZZQ', 5]));
       await expect(confirmed('ZZQ', 'grm-renamed-coin')).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'CRYPTO_COIN_IN_USE' }),
+      });
+    });
+
+    it('is not booked at the old coin when it is swapped while an import is pricing', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-one');
+      gecko.duringRange = async () => {
+        await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-two');
+      };
+
+      const result = await importer.importCsv(
+        workspaceId,
+        userId,
+        binance([daysAgo(30), 'Deposit', 'ZZQ', 5]),
+      );
+
+      expect(result.imported).toBe(0);
+      expect(await rowsOf(workspaceId, 'ZZQ')).toEqual([]);
+      expect(await held(workspaceId, 'ZZQ')).toBe('5');
+      await expect(importer.retryAwaiting(await exchangeWallet(workspaceId))).resolves.toBe(1);
+      const [row] = await rowsOf(workspaceId, 'ZZQ');
+      expect(Number(row.amount)).toBe(5 * USD['zzq-coin-two']);
+    });
+
+    it('cannot be swapped while stored rows use it, even with nothing left on balance', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-one');
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance([daysAgo(30), 'Deposit', 'ZZQ', 5], [daysAgo(20), 'Withdraw', 'ZZQ', -5]),
+      );
+      expect(await rowsOf(workspaceId, 'ZZQ')).toHaveLength(2);
+
+      await expect(choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-two')).rejects.toMatchObject({
         status: 409,
         response: expect.objectContaining({ code: 'CRYPTO_COIN_IN_USE' }),
       });

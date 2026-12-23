@@ -136,8 +136,8 @@ export type CryptoCoinParams = Wire<typeof CryptoCoinParams>;
  */
 export const CryptoCoinChoiceBody = Schema.Struct({
   coingeckoId: Schema.String.check(
-    Schema.isPattern(/^[a-z0-9-]{1,100}$/, {
-      message: 'A CoinGecko id is lower-case letters, digits and dashes',
+    Schema.isPattern(/^[a-z0-9_-]{1,100}$/, {
+      message: 'A CoinGecko id is lower-case letters, digits, dashes and underscores',
     }),
   ),
   tickerDiffers: Schema.optionalKey(Schema.Boolean),

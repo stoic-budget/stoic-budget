@@ -125,6 +125,7 @@ export class CryptoHoldingsService {
       },
     });
     const awaiting = wallets.flatMap(wallet => wallet.awaitingRate ?? []);
+    const awaitingCoin = awaitingCoinRows(wallets);
 
     const amountByAsset = new Map<string, string>();
     for (const wallet of wallets) {
@@ -139,7 +140,12 @@ export class CryptoHoldingsService {
     if (amountByAsset.size === 0) {
       // Nothing held, maybe all of it sold: no prices are needed, the gains still count.
       const basis = wallets.length > 0 ? await this.costBasis(workspaceId, wallets) : new Map();
-      return { currency, holdings: [], unpriced: [], ...closedGains(basis, new Set(), awaiting) };
+      return {
+        currency,
+        holdings: [],
+        unpriced: [],
+        ...closedGains(basis, new Set(), awaiting, awaitingCoin),
+      };
     }
 
     const { ids } = await this.coins.resolve(workspaceId, [...amountByAsset.keys()], { save });
@@ -177,12 +183,12 @@ export class CryptoHoldingsService {
           })
           .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
         // A coin with a row waiting for its price has a basis missing that row too.
-        [...awaiting, ...awaitingCoinRows(wallets)],
+        [...awaiting, ...awaitingCoin],
       ),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),
-      ...closedGains(basis, shown, awaiting),
+      ...closedGains(basis, shown, awaiting, awaitingCoin),
       ...(unrated
         ? {
             missingRates: ['USD'],
