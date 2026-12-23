@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { join } from 'node:path';
-import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { Global, type INestApplication, Module, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Schema } from 'effect';
 import { generateSync } from 'otplib';
@@ -13,6 +13,10 @@ import { encryptText } from '../../src/common/utils/encryption.util';
 import { BackupRun, BackupRunStatus, BackupRunTrigger } from '../../src/entities/backup-run.entity';
 import { Receipt, ReceiptSource, ReceiptStatus } from '../../src/entities/receipt.entity';
 import { PEPPOL_DOCTYPES } from '../../src/modules/e-invoices/peppol-ubl-writer';
+import {
+  TAX_DEADLINE_SOURCE,
+  type TaxDeadlineSource,
+} from '../../src/modules/tax-reminders/tax-deadline-source';
 import {
   Transaction,
   TransactionCategorySource,
@@ -198,7 +202,6 @@ import {
   TaxReturnPreview,
   TaxReturnRecord,
   TaxRuleList,
-  TaxThresholdStatus,
   TelegramBotStatus,
   TelegramReportPage,
   TransactionAttachmentList,
@@ -227,16 +230,12 @@ import {
   WorkspaceOverview,
   WorkspaceSummary,
   WorkspaceTaxSettings,
-  DatevMapping,
-  DatevPreview,
-  DatevSettings,
   OfficialRatesCheck,
   TaxDeadlineList,
   TaxReassessment,
   TaxReserve,
   TaxReserveSettings,
   TaxYearReport,
-  UstvaResult,
   VatFilingSettings,
   VatStatusChange,
   AuditEventList,
@@ -288,6 +287,38 @@ import {
  * checked here against the real backend, with data in it, so a contract that
  * only matches empty answers does not pass.
  */
+
+/**
+ * The open-source build lists no deadlines; a paid edition plugs a source in.
+ * One return due in three weeks, so the deadline contract is read with data in it.
+ */
+const deadlineSource: TaxDeadlineSource = {
+  deadlinesFor: async (_workspace, _country, today) => {
+    const due = new Date(Date.parse(`${today}T00:00:00Z`) + 21 * 86_400_000).toISOString();
+    return [
+      {
+        kind: 'vat_return',
+        periodStart: `${today.slice(0, 4)}-01-01`,
+        periodEnd: `${today.slice(0, 4)}-03-31`,
+        dueDate: due.slice(0, 10),
+        daysLeft: 21,
+        done: false,
+        filedElsewhere: false,
+        returnName: 'Example VAT return',
+        basis: 'statute',
+        checkedAt: today,
+      },
+    ];
+  },
+};
+
+@Global()
+@Module({
+  providers: [{ provide: TAX_DEADLINE_SOURCE, useValue: deadlineSource }],
+  exports: [TAX_DEADLINE_SOURCE],
+})
+class TestDeadlineSourceModule {}
+
 describe('API contracts (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -309,7 +340,7 @@ describe('API contracts (e2e)', () => {
     // Read once when the backups module starts: where a local backup run writes.
     process.env.BACKUP_LOCAL_ROOT ??= mkdtempSync(join(tmpdir(), 'seneca-contracts-backups-'));
     const moduleFixture: TestingModule = await e2eTestingModule({
-      imports: [AppModule],
+      imports: [AppModule, TestDeadlineSourceModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
@@ -2388,7 +2419,7 @@ describe('API contracts (e2e)', () => {
       }).expect(201);
     });
 
-    it('GET the jurisdictions, their rates, the workspace rates, settings and threshold', async () => {
+    it('GET the jurisdictions, their rates, the workspace rates and settings', async () => {
       const jurisdictions = await get('/tax/jurisdictions');
       matches(TaxJurisdictionList, jurisdictions.body);
       expect(jurisdictions.body.length).toBeGreaterThan(10);
@@ -2398,17 +2429,10 @@ describe('API contracts (e2e)', () => {
       expect(rates.body.length).toBeGreaterThan(0);
       matches(TaxRateList, (await get('/tax/settings/rates')).body);
       matches(WorkspaceTaxSettings, (await get('/tax/settings')).body);
-      // A VAT-registered business is past the threshold: null, an empty body.
-      expect((await get('/tax/settings/threshold')).text).toBe('');
-      await send('put', '/tax/settings/vat-status', { status: 'not_registered' }).expect(200);
-      const threshold = await get('/tax/settings/threshold');
-      expect(threshold.body).toEqual(expect.objectContaining({ currency: 'EUR' }));
-      matches(TaxThresholdStatus, threshold.body);
-      await send('put', '/tax/settings/vat-status', { status: 'registered' }).expect(200);
       matches(TaxRuleList, (await get('/tax/rules')).body);
     });
 
-    it('GET and PUT the VAT filing, the reserve, the deadlines, the year report, UStVA and DATEV', async () => {
+    it('GET and PUT the VAT filing, the reserve, the deadlines and the year report', async () => {
       const year = new Date().getFullYear();
       matches(VatFilingSettings, (await get('/tax/settings/vat-filing')).body);
       const filing = await send('put', '/tax/settings/vat-filing', {
@@ -2432,19 +2456,22 @@ describe('API contracts (e2e)', () => {
       matches(TaxReserve, amount.body);
       expect(amount.body.incomeTax).not.toBeNull();
 
+      // Listed by the test source above: the open-source build has none of its own.
       const deadlines = await get('/tax/deadlines');
       matches(TaxDeadlineList, deadlines.body);
-      const vatReturn = deadlines.body.find((row: { kind: string }) => row.kind === 'vat_return');
-      expect(vatReturn).toBeDefined();
+      expect(deadlines.body).toMatchObject([
+        { kind: 'vat_return', periodEnd: `${year}-03-31`, done: false },
+      ]);
       const filed = await send('put', '/tax/deadlines/filed-elsewhere', {
         kind: 'vat_return',
-        periodEnd: vatReturn.periodEnd,
+        periodEnd: `${year}-03-31`,
         filed: true,
       }).expect(200);
       matches(TaxDeadlineList, filed.body);
+      expect(filed.body).toMatchObject([{ done: true, filedElsewhere: true }]);
       await send('put', '/tax/deadlines/filed-elsewhere', {
         kind: 'vat_return',
-        periodEnd: vatReturn.periodEnd,
+        periodEnd: `${year}-03-31`,
         filed: false,
       }).expect(200);
 
@@ -2457,34 +2484,7 @@ describe('API contracts (e2e)', () => {
         200,
       );
       matches(VatStatusChange, status.body);
-      const ustva = await get(`/tax/returns/ustva?periodStart=${year}-01-01&periodEnd=${year}-03-31`);
-      matches(UstvaResult, ustva.body);
-      expect(ustva.body.unsupported).not.toBe('not_germany');
       matches(OfficialRatesCheck, (await get('/tax/settings/official-rates')).body);
-
-      matches(DatevSettings, (await get('/tax/datev/settings')).body);
-      const datev = await send('put', '/tax/datev/settings', {
-        chart: '03',
-        consultantNumber: 1001,
-        clientNumber: 1,
-        bankAccount: '1200',
-      }).expect(200);
-      matches(DatevSettings, datev.body);
-      // A row of its own: earlier tests pair the shared expense, which DATEV leaves out.
-      await request(app.getHttpServer())
-        .post('/statements/manual-expense')
-        .set('Authorization', `Bearer ${owner.token}`)
-        .set('x-workspace-id', owner.workspaceId)
-        .field('amount', '19.00')
-        .field('currency', 'EUR')
-        .field('merchant', 'DATEV Supplies')
-        .field('categoryId', categories.body[0].id)
-        .field('date', new Date().toISOString().slice(0, 10))
-        .expect(201);
-      const mapping = await get(`/tax/datev/mapping?year=${year}`);
-      matches(DatevMapping, mapping.body);
-      expect(mapping.body.categories.length).toBeGreaterThan(0);
-      matches(DatevPreview, (await get(`/tax/datev/preview?from=${year}-01-01&to=${year}-12-31`)).body);
     });
 
     it('GET /tax/returns/preview and /tax/returns/period', async () => {
@@ -2883,7 +2883,19 @@ describe('API contracts (e2e)', () => {
         currency: 'USD',
         dueDate: '2026-12-01',
       }).expect(201);
-      const transactionId = (await get('/transactions')).body.data[0].id;
+      // A row of its own: earlier tests pair the shared expense already.
+      const expenses = await get('/categories?type=expense');
+      const own = await request(app.getHttpServer())
+        .post('/statements/manual-expense')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .field('amount', '19.00')
+        .field('currency', 'EUR')
+        .field('merchant', 'Allocation Supplies')
+        .field('categoryId', expenses.body[0].id)
+        .field('date', new Date().toISOString().slice(0, 10))
+        .expect(201);
+      const transactionId = (await get(`/transactions?statementId=${own.body.id}`)).body.data[0].id;
       const allocated = await call('post', '/payables/allocate', {
         transactionId,
         allocations: [{ payableId: bill.body.id, amount: 30 }],

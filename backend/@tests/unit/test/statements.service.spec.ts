@@ -17,6 +17,7 @@ describe('StatementsService', () => {
   // create() оборачивает проверку дубликатов и вставку в транзакцию с advisory-lock;
   // менеджер прокидывает вызовы в тот же мок-репозиторий, чтобы ассерты не менялись.
   const statementRepository: Record<string, any> = {
+    query: vi.fn(async () => [{ hidden: false }]),
     create: vi.fn(data => data),
     save: vi.fn(),
     findOne: vi.fn(),
@@ -66,6 +67,7 @@ describe('StatementsService', () => {
       take: vi.fn(() => qb),
       where: vi.fn(() => qb),
       andWhere: vi.fn(() => qb),
+      setParameters: vi.fn(() => qb),
       getManyAndCount: vi.fn(async () => [[], 0]),
     };
     statementRepository.createQueryBuilder = vi.fn(() => qb);
@@ -165,9 +167,12 @@ describe('StatementsService', () => {
       .mockResolvedValue('/tmp/statement.pdf.png');
 
     statementRepository.createQueryBuilder = vi.fn(() => ({
+      select: vi.fn().mockReturnThis(),
       leftJoinAndSelect: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
+      // The privacy check: no row here is private.
+      getRawMany: vi.fn().mockResolvedValue([{ id: 'stmt-thumb' }]),
       getOne: vi.fn().mockResolvedValue({
         id: 'stmt-thumb',
         workspaceId: 'ws-1',
@@ -197,7 +202,7 @@ describe('StatementsService', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' });
 
     try {
-      const result = await service.getThumbnail('stmt-thumb', 'ws-1', 200);
+      const result = await service.getThumbnail('stmt-thumb', 'ws-1', null, 200);
 
       expect(result).toEqual(Buffer.from('png-data'));
       expect(pythonSpy).toHaveBeenCalledTimes(1);

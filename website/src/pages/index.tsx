@@ -27,7 +27,7 @@ const features = [
   {
     title: 'VAT',
     description:
-      'A VAT engine with returns, EU VAT numbers checked against VIES, and filing deadlines for 25 EU countries.',
+      'A VAT engine with returns and EU VAT numbers checked against VIES.',
   },
   {
     title: 'Receipts on a map',
