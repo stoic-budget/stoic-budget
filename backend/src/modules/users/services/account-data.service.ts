@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { shownSession } from '../../../common/demo/demo-mode';
 import { appError } from '../../../common/errors/app-error';
 import {
@@ -187,8 +187,9 @@ export class AccountDataService {
 
       if (ownerCount <= 1) {
         // Alone in it, there is nobody to transfer ownership to: say so (#1783).
+        // A member who deleted their account keeps a row, with no one behind it.
         const memberCount = await this.memberRepository.count({
-          where: { workspaceId: membership.workspaceId },
+          where: { workspaceId: membership.workspaceId, user: { deletedAt: IsNull() } },
         });
         throw new ConflictException(
           appError(memberCount <= 1 ? 'USER_DELETE_ONLY_MEMBER' : 'USER_DELETE_ONLY_OWNER', {
