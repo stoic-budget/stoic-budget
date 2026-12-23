@@ -10,13 +10,17 @@ export type CompareTo = 'previous' | 'year';
  * month with month, which is what people mean by "versus last year".
  */
 export function sameRangeLastYear(from: string, to: string): { from: string; to: string } {
-  const shift = (date: string): string => {
+  const shift = (date: string, isEnd: boolean): string => {
     const [y, m, d] = date.split('-').map(Number);
     // 29 February has no counterpart in an ordinary year: it becomes 28 February.
     const lastDay = new Date(y - 1, m, 0).getDate();
-    return `${y - 1}-${String(m).padStart(2, '0')}-${String(Math.min(d, lastDay)).padStart(2, '0')}`;
+    // A range that ends on a month's last day ends on that month's last day a year
+    // earlier too: February 2025 is held against all of February 2024 (#1844).
+    const endsMonth = isEnd && d === new Date(y, m, 0).getDate();
+    const day = endsMonth ? lastDay : Math.min(d, lastDay);
+    return `${y - 1}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   };
-  return { from: shift(from), to: shift(to) };
+  return { from: shift(from, false), to: shift(to, true) };
 }
 
 /** The earlier window for a period: the one just before it, or the same dates last year. */

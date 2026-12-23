@@ -33,4 +33,20 @@ describe('comparison windows', () => {
       to: '2023-02-28',
     });
   });
+
+  it('holds February against all of February in a leap year, 29 February included (#1844)', () => {
+    expect(sameRangeLastYear('2025-02-01', '2025-02-28')).toEqual({
+      from: '2024-02-01',
+      to: '2024-02-29',
+    });
+    expect(sameRangeLastYear('2024-12-01', '2025-02-28')).toEqual({
+      from: '2023-12-01',
+      to: '2024-02-29',
+    });
+    // Only an end on the month's last day moves: a range from 28 February keeps its start.
+    expect(sameRangeLastYear('2025-02-28', '2025-03-05')).toEqual({
+      from: '2024-02-28',
+      to: '2024-03-05',
+    });
+  });
 });
