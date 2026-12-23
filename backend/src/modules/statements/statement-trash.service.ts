@@ -21,6 +21,7 @@ import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { sendReceiptsBackToReview } from '../transactions/helpers/transaction-delete-links';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -143,6 +144,7 @@ export class StatementTrashService {
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
+      await sendReceiptsBackToReview(manager, workspaceId, rowIds);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });

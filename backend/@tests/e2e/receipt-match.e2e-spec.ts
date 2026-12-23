@@ -359,16 +359,44 @@ describe('Receipt ↔ transaction (e2e)', () => {
       vendor: 'Example Shop',
       transactionType: 'expense',
     });
-    await as(request(server()).post(`/receipts/${receiptId}/approve`))
-      .send({ transactionId: rowId })
-      .expect(201);
+    // As the receipt page does: the match is stored, then approving attaches to it.
+    const matches = await as(request(server()).get(`/receipts/${receiptId}/transaction-matches`)).expect(200);
+    expect(matches.body.suggestion?.transactionIds).toEqual([rowId]);
+    await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
 
     await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
 
     const [receipt] = await dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [receiptId]);
     expect(receipt).toEqual({ transaction_id: null, status: 'reviewed' });
-    // It can be attached again, so the page and Review offer it.
-    const matches = await as(request(server()).get(`/receipts/${receiptId}/transaction-matches`)).expect(200);
-    expect(Array.isArray(matches.body.data)).toBe(true);
+    // Review's Approve sends no row: it books a new expense, not the deleted row.
+    const again = await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+    expect(again.body.attached).toBe(false);
+    expect(again.body.transaction.id).not.toBe(rowId);
+  });
+
+  it('sends a receipt back to Review when its statement is deleted for good (#1800)', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '31')
+      .field('currency', 'KZT')
+      .field('merchant', 'EXAMPLE SHOP 31')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-08-05')
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const receiptId = await insertReceipt({
+      amount: 31,
+      currency: 'KZT',
+      date: '2026-08-05',
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    await as(request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({ transactionId: listed.body.data[0].id })
+      .expect(201);
+
+    await as(request(server()).delete(`/statements/${statement.body.id}?permanent=true`)).expect(204);
+
+    const [receipt] = await dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [receiptId]);
+    expect(receipt).toEqual({ transaction_id: null, status: 'reviewed' });
   });
 });

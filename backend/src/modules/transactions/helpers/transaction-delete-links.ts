@@ -266,7 +266,7 @@ function distinct(values: Array<string | null>): string[] {
 
 /**
  * Receipts approved onto rows about to be deleted go back to Review: unlinked,
- * as the foreign key would leave them, but no longer "Approved" with nothing
+ * as the foreign key would leave them, without the stored match to those rows, but no longer "Approved" with nothing
  * behind it, a receipt with no way to book or attach it again (#1800).
  * `leave` is a receipt going to the trash with the rows: its restore needs it as it was.
  */
@@ -284,6 +284,12 @@ export async function sendReceiptsBackToReview(
       status: ReceiptStatus.APPROVED,
       ...(leave ? { id: Not(leave) } : {}),
     },
-    { status: ReceiptStatus.REVIEWED, transactionId: null, createdTransaction: null },
+    {
+      status: ReceiptStatus.REVIEWED,
+      transactionId: null,
+      createdTransaction: null,
+      // Its stored match names the deleted row: approving from Review would aim at it.
+      metadata: () => `metadata - 'transactionMatch'`,
+    },
   );
 }
