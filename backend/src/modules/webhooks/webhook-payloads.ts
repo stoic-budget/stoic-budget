@@ -51,7 +51,10 @@ export const transactionCreated = (event: TransactionCreatedEvent): WebhookMessa
     currency: event.currency,
     transactionDate: isoDay(event.transactionDate),
     // A webhook is read by no one member, so a private row is somebody else's to it.
-    counterpartyName: event.isPrivate ? PRIVATE_PLACEHOLDER : event.counterpartyName,
+    counterpartyName:
+      event.isPrivate && event.counterpartyName != null
+        ? PRIVATE_PLACEHOLDER
+        : event.counterpartyName,
     transactionType: event.transactionType,
     source: event.source ?? null,
     statementId: event.statementId ?? null,
