@@ -475,6 +475,24 @@ describe('PayablesService', () => {
       expect(saved.paidAt).toBeNull();
     });
 
+    it('a new due date earns a new due-soon reminder; the same date sent again keeps it (#1870)', async () => {
+      const remindedAt = new Date('2026-03-17T08:00:00.000Z');
+      const reminded = { ...payableEntity, dueSoonNotifiedAt: remindedAt } as Payable;
+      const saveSpy = vi.spyOn(payableRepository, 'save');
+
+      vi.spyOn(payableRepository, 'findOne').mockResolvedValue({ ...reminded });
+      await service.update('payable-1', 'workspace-1', 'user-1', { dueDate: '2026-04-20' });
+      expect((saveSpy.mock.lastCall?.[0] as Payable).dueSoonNotifiedAt).toBeNull();
+
+      // The edit form sends the whole bill back: an unchanged day is no new reminder.
+      vi.spyOn(payableRepository, 'findOne').mockResolvedValue({ ...reminded });
+      await service.update('payable-1', 'workspace-1', 'user-1', {
+        dueDate: '2026-03-20',
+        comment: 'later edit',
+      });
+      expect((saveSpy.mock.lastCall?.[0] as Payable).dueSoonNotifiedAt).toEqual(remindedAt);
+    });
+
     it('rejects cross-workspace linked transaction and statement on update', async () => {
       vi.spyOn(payableRepository, 'findOne').mockResolvedValue(payableEntity);
       vi.spyOn(transactionRepository, 'findOne').mockResolvedValue(null);

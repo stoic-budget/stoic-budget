@@ -64,7 +64,7 @@ import {
 } from './payable-money';
 import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
-import { applyPayableFilters, parsePayableDate } from './payable-query.util';
+import { applyPayableFilters, dueDateEdit, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
@@ -1219,13 +1219,13 @@ export class PayablesService {
     const nextStatus = toEnum(PayableStatus, dto.status) ?? current.status;
     const willBePaid = nextStatus === PayableStatus.PAID;
 
-    const { tagIds: _tagIds, recurrence: _rule, ...columns } = dto;
+    const { tagIds: _tagIds, recurrence: _rule, dueDate: _dueDate, ...columns } = dto;
     const patch: Partial<Payable> = {
       ...withoutNulls(columns),
       direction: toEnum(PayableDirection, dto.direction) ?? undefined,
       status: toEnum(PayableStatus, dto.status) ?? undefined,
       source: toEnum(PayableSource, dto.source) ?? undefined,
-      dueDate: dto.dueDate !== undefined ? parsePayableDate(dto.dueDate) : undefined,
+      ...dueDateEdit(dto.dueDate, current.dueDate),
       linkedTransactionId:
         dto.linkedTransactionId === undefined ? undefined : dto.linkedTransactionId,
       comment: dto.comment === undefined ? undefined : dto.comment,
