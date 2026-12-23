@@ -6,6 +6,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { resolveUploadsDir } from '../../src/common/utils/uploads.util';
+import { RemoveDeletedAccountsFromWorkspaces1796254000000 } from '../../src/migrations/1796254000000-RemoveDeletedAccountsFromWorkspaces';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -20,6 +21,10 @@ describe('Deleting a workspace and an account (e2e)', () => {
   const stamp = Date.now();
   const email = `deleted-again-${stamp}@example.com`;
   const otherEmail = `deleted-other-${stamp}@example.com`;
+  const ownerEmail = `deleted-owner-${stamp}@example.com`;
+  const leftEmail = `deleted-left-${stamp}@example.com`;
+  const hostEmail = `deleted-host-${stamp}@example.com`;
+  const goneEmail = `deleted-gone-${stamp}@example.com`;
   let member: E2eAccount;
   let other: E2eAccount;
 
@@ -58,6 +63,10 @@ describe('Deleting a workspace and an account (e2e)', () => {
     if (dataSource) {
       await deleteUserByEmail(dataSource, email);
       await deleteUserByEmail(dataSource, otherEmail);
+      await deleteUserByEmail(dataSource, ownerEmail);
+      await deleteUserByEmail(dataSource, leftEmail);
+      await deleteUserByEmail(dataSource, hostEmail);
+      await deleteUserByEmail(dataSource, goneEmail);
     }
     await app.close();
   });
@@ -79,6 +88,59 @@ describe('Deleting a workspace and an account (e2e)', () => {
     await expect.poll(() => exists(own)).toBe(false);
     expect(await exists(shared)).toBe(true);
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("takes a deleted account out of the workspaces it was in; it can't be made owner (#1779, #1855)", async () => {
+    const owner = await registerAccount(app, ownerEmail, 'Member Three');
+    const left = await registerAccount(app, leftEmail, 'Member Four');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')`,
+      [owner.workspaceId, left.userId],
+    );
+    const members = async () =>
+      (await as(owner, request(server()).get(`/workspaces/${owner.workspaceId}`)).expect(200)).body
+        .members as Array<{ userId?: string; id?: string }>;
+    expect(await members()).toHaveLength(2);
+
+    await request(server())
+      .delete('/users/me')
+      .set('Authorization', `Bearer ${left.token}`)
+      .send({ currentPassword: 'Test123!@#' })
+      .expect(200);
+
+    expect(await members()).toHaveLength(1);
+    const handover = await as(
+      owner,
+      request(server()).patch(`/workspaces/${owner.workspaceId}/members/${left.userId}/role`),
+    )
+      .send({ role: 'owner' })
+      .expect(404);
+    expect(handover.body.error.code).toBe('MEMBER_NOT_FOUND');
+    const [workspace] = await dataSource.query('SELECT owner_id FROM workspaces WHERE id = $1', [
+      owner.workspaceId,
+    ]);
+    expect(workspace.owner_id).toBe(owner.userId);
+  });
+
+  it('removes the memberships deleted accounts kept from before, but not an owner row', async () => {
+    const host = await registerAccount(app, hostEmail, 'Member Five');
+    const gone = await registerAccount(app, goneEmail, 'Member Six');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [host.workspaceId, gone.userId],
+    );
+    // An account deleted before this release: soft-deleted, its rows left in place.
+    await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [gone.userId]);
+
+    const runner = dataSource.createQueryRunner();
+    await new RemoveDeletedAccountsFromWorkspaces1796254000000().up(runner);
+    await runner.release();
+
+    const rows = await dataSource.query(
+      'SELECT workspace_id, role FROM workspace_members WHERE user_id = $1 ORDER BY role',
+      [gone.userId],
+    );
+    expect(rows).toEqual([{ workspace_id: gone.workspaceId, role: 'owner' }]);
   });
 
   it('forgets a deleted account, so the same e-mail registers again', async () => {

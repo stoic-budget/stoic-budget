@@ -437,9 +437,10 @@ export class WorkspacesService {
 
       workspace.ownerId = member.userId;
 
-      await this.workspaceRepository.save(workspace);
-      await this.workspaceMemberRepository.save(currentOwnerMembership);
-      await this.workspaceMemberRepository.save(member);
+      // All three or none: a half-done handover left the workspace without its owner (#1855).
+      await this.workspaceRepository.manager.transaction(async tx => {
+        for (const row of [workspace, currentOwnerMembership, member]) await tx.save(row);
+      });
 
       await this.auditRoleChange(workspaceId, requestingUserId, member, previousRole);
 

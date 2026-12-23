@@ -9,6 +9,7 @@ import {
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
 } from '../../../entities/workspace-invitation.entity';
+import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { redactAuditAddress } from './redact-audit-address';
 
 /**
@@ -27,6 +28,9 @@ import { redactAuditAddress } from './redact-audit-address';
  * becomes the account's own placeholder. That runs first, in batches outside
  * the transaction, so a long trail holds no lock and a failure leaves the
  * account whole to try again (the redaction is safe to repeat).
+ * The person leaves every workspace they were in, as a removed member does
+ * (#1779): no blank row stays in Members, counted, or offered as the next owner
+ * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
  */
 export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
   const placeholder = `deleted:${randomUUID()}`;
@@ -41,6 +45,7 @@ export async function forgetDeletedAccount(manager: EntityManager, userId: strin
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
     await tx.delete(EmailChangeToken, { userId });
+    await tx.delete(WorkspaceMember, { userId });
     // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
     if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {

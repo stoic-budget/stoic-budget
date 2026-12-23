@@ -4,6 +4,7 @@ import {
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
 } from '@/entities/workspace-invitation.entity';
+import { WorkspaceMember } from '@/entities/workspace-member.entity';
 import { forgetDeletedAccount } from '@/modules/users/services/forget-deleted-account';
 
 /** A deleted account leaves no address behind in invitations or pending e-mail changes (#642). */
@@ -29,6 +30,12 @@ describe('forgetDeletedAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     order.length = 0;
+  });
+
+  it('takes the person out of every workspace they were in (#1779)', async () => {
+    await forgetDeletedAccount(manager as never, 'user-1');
+
+    expect(tx.delete).toHaveBeenCalledWith(WorkspaceMember, { userId: 'user-1' });
   });
 
   it('deletes the pending invitations sent to the address, whatever its case', async () => {
