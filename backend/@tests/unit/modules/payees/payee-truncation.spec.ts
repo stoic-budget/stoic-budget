@@ -1,6 +1,6 @@
 import { payeeKeyOf } from '@/common/utils/payee-key.util';
 import { PayeeEditsService } from '@/modules/payees/payee-edits.service';
-import { movePayeesInto, sameTruncatedName } from '@/modules/payees/payee-truncation';
+import { mergeTruncatedPayees, movePayeesInto, sameTruncatedName } from '@/modules/payees/payee-truncation';
 
 describe('sameTruncatedName', () => {
   it.each([
@@ -101,5 +101,44 @@ describe('splitAlias of a cut-off name', () => {
 
     expect(aliases.get(keyOf(CUT))).toBe('payee-new');
     expect(rows[0].payeeId).toBe('payee-new');
+  });
+});
+
+describe('mergeTruncatedPayees after a split', () => {
+  const WORKSPACE = 'workspace-1';
+  const FULL = { id: '11111111-1111-4111-8111-111111111111', name: 'MEMBER ONE KUMAR DAS' };
+  const CUT = { id: '22222222-2222-4222-8222-222222222222', name: 'MEMBER ONE KUM' };
+  const keyOf = (name: string) => payeeKeyOf({ counterpartyName: name }) as string;
+
+  const merge = async (splits: Array<{ payee_id: string; moved_to: string }>) => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM payees p')) {
+        return [FULL, CUT].map(payee => ({
+          ...payee,
+          mode: 'auto',
+          category_id: null,
+          counts_as_flow: false,
+          rows: 1,
+        }));
+      }
+      if (sql.includes('FROM payee_aliases WHERE workspace_id = $1')) {
+        return [FULL, CUT].map(({ id, name }) => ({ payee_id: id, payee_key: keyOf(name) }));
+      }
+      if (sql.includes('FROM audit_events')) return splits;
+      return [];
+    });
+    const merges = await mergeTruncatedPayees({ query } as never, WORKSPACE, [CUT.id]);
+    return { merges, query };
+  };
+
+  it('merges a cut-off name into its full name', async () => {
+    const { merges } = await merge([]);
+    expect(merges).toEqual([expect.objectContaining({ targetId: FULL.id })]);
+  });
+
+  it('does not merge back a name a person split off (#1901)', async () => {
+    const { merges, query } = await merge([{ payee_id: FULL.id, moved_to: CUT.id }]);
+    expect(merges).toEqual([]);
+    expect(query.mock.calls.some(([sql]) => sql.startsWith('UPDATE transactions'))).toBe(false);
   });
 });

@@ -138,6 +138,22 @@ export async function movePayeesInto(
   return named.map(row => row.logo_file);
 }
 
+const pairKey = (a: string, b: string): string => [a, b].sort().join(' ');
+
+/**
+ * Pairs of payees a person told apart with "This name is somebody else": the
+ * split's audit entry names the payee and the one its name moved to.
+ */
+async function splitPairs(manager: EntityManager, workspaceId: string): Promise<Set<string>> {
+  const rows: Array<{ payee_id: string; moved_to: string }> = await manager.query(
+    `SELECT entity_id AS payee_id, meta ->> 'movedTo' AS moved_to FROM audit_events
+      WHERE workspace_id = $1 AND entity_type = 'payee'
+        AND meta ->> 'splitAlias' IS NOT NULL AND meta ->> 'movedTo' IS NOT NULL`,
+    [workspaceId],
+  );
+  return new Set(rows.map(row => pairKey(String(row.payee_id), row.moved_to)));
+}
+
 type TruncatedMerge = {
   targetId: string;
   sources: Array<{ id: string; name: string }>;
@@ -156,8 +172,8 @@ type PayeeRow = {
 /**
  * Merges payees of a workspace that are one name cut short by a bank: each
  * group joins its fullest name (the one with the most rows on a tie). Payees
- * pinned to different categories, or set to be left alone, are not merged:
- * a person told them apart. Nor is a group with a payee that counts every
+ * pinned to different categories, set to be left alone, or split apart with
+ * "This name is somebody else" are not merged: a person told them apart. Nor is a group with a payee that counts every
  * transfer with its address: merging it would carry that rule silently. Answers the merges made, for the audit, with the
  * logo files of the payees that went.
  */
@@ -183,10 +199,13 @@ export async function mergeTruncatedPayees(
   for (const { payee_id, payee_key } of keyed as Array<{ payee_id: string; payee_key: string }>) {
     keysOf.set(payee_id, [...(keysOf.get(payee_id) ?? []), payee_key]);
   }
+  // A name a person split off is not merged back into the payee it left (#1901).
+  const apart = await splitPairs(manager, workspaceId);
   const twinsOf = (payee: PayeeRow): PayeeRow[] =>
     payees.filter(
       other =>
         other.id !== payee.id &&
+        !apart.has(pairKey(payee.id, other.id)) &&
         (keysOf.get(payee.id) ?? []).some(a =>
           (keysOf.get(other.id) ?? []).some(b => sameTruncatedName(a, b)),
         ),
