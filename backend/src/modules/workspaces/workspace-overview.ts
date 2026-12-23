@@ -5,6 +5,7 @@ import {
   type Workspace,
   type WorkspaceInvitation,
   WorkspaceInvitationStatus,
+  WorkspaceKind,
   type WorkspaceMember,
   WorkspaceRole,
 } from '../../entities';
@@ -12,7 +13,8 @@ import {
 /**
  * The workspace the caller has open (`X-Workspace-Id`). One they are not a member
  * of is refused, never swapped for their home workspace: the Members tab would
- * list and change the wrong people (#1778).
+ * list and change the wrong people (#1778). A past version opens only for its
+ * owner, as everywhere else (WorkspaceContextGuard).
  */
 export async function openWorkspaceOf(
   members: Repository<WorkspaceMember>,
@@ -26,7 +28,11 @@ export async function openWorkspaceOf(
   if (!membership?.workspace) {
     throw new ForbiddenException(appError('WORKSPACE_NOT_A_MEMBER'));
   }
-  return membership.workspace;
+  const { workspace } = membership;
+  if (workspace.kind === WorkspaceKind.VERSION && workspace.ownerId !== userId) {
+    throw new ForbiddenException(appError('VERSION_OWNER_ONLY'));
+  }
+  return workspace;
 }
 
 /** `GET /workspaces/me`: a workspace's members and, for those who may invite, its open invitations. */

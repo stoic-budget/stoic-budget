@@ -4,6 +4,7 @@ import {
   Workspace,
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
+  WorkspaceKind,
   WorkspaceMember,
   WorkspaceRole,
 } from '@/entities';
@@ -341,6 +342,25 @@ describe('WorkspacesService', () => {
       await expect(
         service.getWorkspaceOverview(mockUser as User, undefined, 'ws-other'),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('opens a past version only for its owner, as every other route does', async () => {
+      const version = {
+        ...mockWorkspace,
+        id: 'ws-version',
+        kind: WorkspaceKind.VERSION,
+        ownerId: 'someone-else',
+      } as Workspace;
+      vi.spyOn(workspaceMemberRepository, 'findOne').mockResolvedValue({
+        workspaceId: 'ws-version',
+        userId: '1',
+        role: WorkspaceRole.ADMIN,
+        workspace: version,
+      } as WorkspaceMember);
+
+      await expect(
+        service.getWorkspaceOverview(mockUser as User, undefined, 'ws-version'),
+      ).rejects.toMatchObject({ response: { code: 'VERSION_OWNER_ONLY' } });
     });
   });
 
