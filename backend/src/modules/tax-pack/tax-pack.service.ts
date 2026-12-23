@@ -22,6 +22,13 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
+import { transactionsHeader } from './tax-pack-header';
+import {
+  keepReadableReceipts,
+  keepReadableStatements,
+  type LeftOut,
+  uniqueEntryNames,
+} from './tax-pack-readable';
 import { readme } from './tax-pack-readme';
 import { addConverted, byTotal } from './tax-pack-totals';
 
@@ -116,7 +123,7 @@ export class TaxPackService {
       'relevant',
       viewerMemberId,
     );
-    const documents = await this.collectDocuments(workspaceId, rows);
+    const documents = await this.collectDocuments(workspaceId, rows, viewerMemberId, { count: 0 });
     const documentCount = countBy(documents.map(doc => doc.transactionId));
     const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
@@ -189,7 +196,8 @@ export class TaxPackService {
 
     const currency = await this.workspaceCurrency(workspaceId);
     const rows = await this.loadRows(workspaceId, from, to, scope, viewerMemberId);
-    const documents = await this.collectDocuments(workspaceId, rows);
+    const leftOut: LeftOut = { count: 0 };
+    const documents = await this.collectDocuments(workspaceId, rows, viewerMemberId, leftOut);
     const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
 
@@ -202,25 +210,7 @@ export class TaxPackService {
       }
     }
 
-    const header = [
-      'Date',
-      'Counterparty',
-      'Purpose',
-      'Category',
-      'Type',
-      'Amount',
-      'Currency',
-      `Amount (${currency})`,
-      'Exchange rate',
-      'Tax relevant',
-      'VAT rate',
-      'VAT amount',
-      'Net amount',
-      'Reverse charge',
-      'On a filed VAT return',
-      'Documents',
-    ];
-    const lines: Array<Array<string | number | null>> = [header];
+    const lines: Array<Array<string | number | null>> = [transactionsHeader(currency)];
     const summary = new Map<
       string,
       { category: string; type: string; count: number; total: number | null }
@@ -287,6 +277,7 @@ export class TaxPackService {
         currency,
         rows: rows.length,
         documents,
+        leftOut: leftOut.count,
         missing: [...missing.keys()],
       }),
       { name: 'README.txt' },
@@ -344,23 +335,15 @@ export class TaxPackService {
   private async collectDocuments(
     workspaceId: string,
     rows: Transaction[],
+    viewerMemberId: string | null,
+    leftOut: LeftOut,
   ): Promise<PackDocument[]> {
     if (rows.length === 0) {
       return [];
     }
     const ids = rows.map(row => row.id);
     const rowById = new Map(rows.map(row => [row.id, row]));
-    const names = new Set<string>();
-    const unique = (base: string): string => {
-      const ext = path.extname(base);
-      const stem = base.slice(0, base.length - ext.length);
-      let name = base;
-      for (let n = 2; names.has(name); n++) {
-        name = `${stem}_${n}${ext}`;
-      }
-      names.add(name);
-      return name;
-    };
+    const unique = uniqueEntryNames();
     const documentName = (row: Transaction, original: string): string =>
       unique(
         `documents/${sanitizeArchiveEntryName(
@@ -394,7 +377,13 @@ export class TaxPackService {
         where: { workspaceId, transactionId: In(chunk) },
         select: { id: true, transactionId: true, attachmentPaths: true },
       });
-      for (const receipt of receipts) {
+      for (const receipt of await keepReadableReceipts(
+        this.receiptRepository,
+        workspaceId,
+        receipts,
+        viewerMemberId,
+        leftOut,
+      )) {
         const row = rowById.get(receipt.transactionId as string) as Transaction;
         for (const stored of receipt.attachmentPaths ?? []) {
           const resolved = path.resolve(stored);
@@ -425,7 +414,14 @@ export class TaxPackService {
           totalTransactions: true,
         },
       });
-      for (const statement of statements) {
+      const readable = await keepReadableStatements(
+        this.statementRepository,
+        workspaceId,
+        statements,
+        viewerMemberId,
+        leftOut,
+      );
+      for (const statement of readable) {
         if (!DOCUMENT_FILE_TYPES.has(statement.fileType)) {
           continue;
         }

@@ -20,6 +20,9 @@ vi.mock('@/app/lib/api', () => ({
   apiBaseUrl: '/api/v1',
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+// Rows a paid edition adds to the Taxes card; none, as in the open-source build, unless a test sets some.
+const taxRows = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('@/app/extensions/slots', () => ({ useDashboardTaxRows: () => taxRows.current }));
 vi.mock('@/app/i18n', async () => {
   const { autoDictionary } = await import('./intlayer-mock');
   return { useIntlayer: () => autoDictionary(), useLocale: () => ({ locale: 'en' }) };
@@ -307,7 +310,6 @@ describe('TaxesCard', () => {
         missingRateCurrencies: [],
         missing: [],
       },
-      '/tax/settings/threshold': null,
       '/tax/deadlines': [
         {
           kind: 'vat_return',
@@ -357,24 +359,24 @@ describe('TaxesCard', () => {
         missingRateCurrencies: ['XTS'],
         missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
       },
-      '/tax/settings/threshold': {
-        threshold: 22000,
-        turnover: null,
-        currency: 'EUR',
-        percentUsed: null,
-        periodStart: '2026-01-01',
-        periodEnd: '2026-12-31',
-        window: 'calendar_year',
-        missingRateCurrencies: ['XTS'],
-        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
-      },
       '/tax/deadlines': [],
     });
     renderWithQuery(<TaxesCard />);
 
-    await screen.findByText('registrationThreshold');
-    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(1));
     expectRateLink('2026-03-04');
+  });
+
+  it('shows the rows an edition adds, even with nothing else to show', async () => {
+    taxRows.current = [<div key="extra">Edition row</div>];
+    serve({
+      '/tax/settings/reserve/amount': { currency: 'EUR', year: 2026, vat: null, incomeTax: null, total: 0 },
+      '/tax/deadlines': [],
+    });
+    renderWithQuery(<TaxesCard />);
+
+    expect(await screen.findByText('Edition row')).toBeInTheDocument();
+    taxRows.current = [];
   });
 
   it('draws nothing for a workspace with no tax setup', async () => {
@@ -386,12 +388,11 @@ describe('TaxesCard', () => {
         incomeTax: null,
         total: 0,
       },
-      '/tax/settings/threshold': null,
       '/tax/deadlines': [],
     });
     const { container } = renderWithQuery(<TaxesCard />);
 
-    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
   });
 });
