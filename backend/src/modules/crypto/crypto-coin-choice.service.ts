@@ -25,14 +25,22 @@ export class CryptoCoinChoiceService {
     userId: string,
     ticker: string,
     coingeckoId: string,
+    tickerDiffers?: boolean,
   ): Promise<CryptoCoinChoice> {
-    const { coin, before } = await this.coins.choose(workspaceId, ticker, coingeckoId);
+    const { coin, before, symbol } = await this.coins.choose(
+      workspaceId,
+      ticker,
+      coingeckoId,
+      tickerDiffers,
+    );
     if (before?.coingeckoId !== coin.coingeckoId) {
       const side = (chosen: { coingeckoId: string; name: string } | null) => ({
         cryptoCoin: chosen
           ? { ticker: coin.ticker, coingeckoId: chosen.coingeckoId, name: chosen.name }
           : null,
       });
+      // The coin's own symbol, and whether the person confirmed it differs from the ticker.
+      const after = { ...side(coin).cryptoCoin, symbol, symbolDiffers: symbol !== coin.ticker };
       await this.auditService.createEvent({
         workspaceId,
         actorType: ActorType.USER,
@@ -40,7 +48,7 @@ export class CryptoCoinChoiceService {
         entityType: EntityType.WORKSPACE,
         entityId: workspaceId,
         action: AuditAction.UPDATE,
-        diff: { before: side(before), after: side(coin) },
+        diff: { before: side(before), after: { cryptoCoin: after } },
       });
     }
     const booked = await this.importService.retryWorkspace(workspaceId);

@@ -133,14 +133,16 @@ export class CryptoCoinsService {
 
   /**
    * Makes `coingeckoId` the coin `ticker` means in the workspace. The coin must carry the
-   * ticker. A coin already chosen or saved may be replaced only while nothing in the
-   * workspace is booked at it; a built-in ticker never.
+   * ticker, unless `tickerDiffers` is exactly true (a renamed coin the person confirmed);
+   * that skips the symbol check and nothing else. A coin already chosen or saved may be
+   * replaced only while nothing in the workspace is booked at it; a built-in ticker never.
    */
   async choose(
     workspaceId: string,
     rawTicker: string,
     coingeckoId: string,
-  ): Promise<{ coin: WorkspaceCoin; before: WorkspaceCoin | null }> {
+    tickerDiffers = false,
+  ): Promise<{ coin: WorkspaceCoin; before: WorkspaceCoin | null; symbol: string }> {
     const ticker = rawTicker.toUpperCase();
     if (COINGECKO_IDS[ticker]) {
       throw new ConflictException(appError('CRYPTO_COIN_BUILT_IN'));
@@ -150,9 +152,12 @@ export class CryptoCoinsService {
       throw new ServiceUnavailableException(appError('CRYPTO_COIN_LOOKUP_UNAVAILABLE'));
     }
     if (coin === null) throw new BadRequestException(appError('CRYPTO_COIN_NOT_FOUND'));
-    if (coin.symbol !== ticker) {
-      throw new BadRequestException(appError('CRYPTO_COIN_TICKER_MISMATCH'));
+    if (coin.symbol !== ticker && tickerDiffers !== true) {
+      throw new BadRequestException(
+        appError('CRYPTO_COIN_TICKER_MISMATCH', { name: coin.name, symbol: coin.symbol }),
+      );
     }
+    const symbol = coin.symbol;
 
     return this.coinRepo.manager.transaction(async manager => {
       const repo = manager.getRepository(WorkspaceCoin);
@@ -160,7 +165,7 @@ export class CryptoCoinsService {
         where: { workspaceId, ticker },
         lock: { mode: 'pessimistic_write' },
       });
-      if (before?.coingeckoId === coin.id) return { coin: before, before };
+      if (before?.coingeckoId === coin.id) return { coin: before, before, symbol };
       if (before && (await tickerInUse(manager, workspaceId, ticker))) {
         throw new ConflictException(appError('CRYPTO_COIN_IN_USE'));
       }
@@ -170,7 +175,7 @@ export class CryptoCoinsService {
           ? Object.assign(before, { coingeckoId: coin.id, name: coin.name })
           : repo.create({ workspaceId, ticker, coingeckoId: coin.id, name: coin.name }),
       );
-      return { coin: saved, before: previous };
+      return { coin: saved, before: previous, symbol };
     });
   }
 

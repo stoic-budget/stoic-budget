@@ -49,6 +49,6 @@ export class CryptoCoinsController {
     @SchemaParams(CryptoCoinParams) { ticker }: CryptoCoinParams,
     @SchemaBody(CryptoCoinChoiceBody) body: CryptoCoinChoiceBody,
   ) {
-    return this.choice.choose(workspaceId, user.id, ticker, body.coingeckoId);
+    return this.choice.choose(workspaceId, user.id, ticker, body.coingeckoId, body.tickerDiffers);
   }
 }

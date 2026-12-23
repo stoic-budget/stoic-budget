@@ -64,6 +64,7 @@ const USD: Record<string, number> = {
   'gel-coin-one': 2.5,
   'zzq-coin-one': 3,
   'zzq-coin-two': 4,
+  'grm-renamed-coin': 1.5,
 };
 /** The invented top 250: one BNB, two coins calling themselves ZZQ, no TON. */
 const TOP = [
@@ -81,6 +82,8 @@ const COINS: Record<string, { symbol: string; name: string }> = {
   'zzq-coin-one': { symbol: 'zzq', name: 'Zzq One' },
   'zzq-coin-two': { symbol: 'zzq', name: 'Zzq Two' },
   'tokamak-network': { symbol: 'ton', name: 'Tokamak Network' },
+  // A coin the exchanges still call TON after the price source renamed it.
+  'grm-renamed-coin': { symbol: 'grm', name: 'Grm (prev. Ton Coin)' },
 };
 
 const BINANCE_HEADER = 'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark';
@@ -456,6 +459,69 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
         response: expect.objectContaining({ code: 'CRYPTO_COIN_TICKER_MISMATCH' }),
       });
       expect(await coinRepo.findBy({ workspaceId })).toEqual([]);
+    });
+
+    it('takes a renamed coin for a ticker only when the person confirms the symbols differ', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      await importer.importCsv(workspaceId, userId, binance([daysAgo(30), 'Deposit', 'TON', 40]));
+      const refused = {
+        status: 400,
+        response: expect.objectContaining({
+          code: 'CRYPTO_COIN_TICKER_MISMATCH',
+          params: { name: 'Grm (prev. Ton Coin)', symbol: 'GRM' },
+        }),
+      };
+
+      await expect(choice.choose(workspaceId, userId, 'TON', 'grm-renamed-coin')).rejects.toMatchObject(
+        refused,
+      );
+      await expect(
+        choice.choose(workspaceId, userId, 'TON', 'grm-renamed-coin', false),
+      ).rejects.toMatchObject(refused);
+      expect(await rowsOf(workspaceId, 'TON')).toEqual([]);
+
+      const chosen = await choice.choose(workspaceId, userId, 'TON', 'grm-renamed-coin', true);
+
+      expect(chosen).toMatchObject({ ticker: 'TON', coingeckoId: 'grm-renamed-coin', booked: 1 });
+      const [row] = await rowsOf(workspaceId, 'TON');
+      expect(Number(row.amount)).toBe(40 * USD['grm-renamed-coin']);
+      expect(audit.createEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          diff: {
+            before: { cryptoCoin: null },
+            after: {
+              cryptoCoin: {
+                ticker: 'TON',
+                coingeckoId: 'grm-renamed-coin',
+                name: 'Grm (prev. Ton Coin)',
+                symbol: 'GRM',
+                symbolDiffers: true,
+              },
+            },
+          },
+        }),
+      );
+    });
+
+    it('lets the confirmation past the symbol check and nothing else', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      const confirmed = (ticker: string, id: string) =>
+        choice.choose(workspaceId, userId, ticker, id, true);
+
+      await expect(confirmed('ETH', 'grm-renamed-coin')).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'CRYPTO_COIN_BUILT_IN' }),
+      });
+      await expect(confirmed('TON', 'no-such-coin')).rejects.toMatchObject({
+        status: 400,
+        response: expect.objectContaining({ code: 'CRYPTO_COIN_NOT_FOUND' }),
+      });
+      await choice.choose(workspaceId, userId, 'ZZQ', 'zzq-coin-one');
+      await importer.importCsv(workspaceId, userId, binance([daysAgo(30), 'Deposit', 'ZZQ', 5]));
+      await expect(confirmed('ZZQ', 'grm-renamed-coin')).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'CRYPTO_COIN_IN_USE' }),
+      });
     });
 
     it('can be swapped while only rows waiting for a coin use the ticker', async () => {

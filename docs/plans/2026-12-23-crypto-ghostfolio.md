@@ -54,6 +54,14 @@ Decided by the owner during PR 1:
   no exchange balance beyond the rows still waiting for a coin to be picked. Otherwise it answers
   409 `CRYPTO_COIN_IN_USE`. The 22 built-in tickers are never replaceable (409 `CRYPTO_COIN_BUILT_IN`). This is
   how a wrong coin is put right: delete the exchange account, pick the right coin, import again.
+- **A renamed coin can be picked for an exchange's old ticker, only when confirmed.** Found on the stand:
+  CoinGecko renamed Toncoin to "Gram (prev. Toncoin)", id `the-open-network`, symbol GRAM, while exchange
+  files still say TON; the only CoinGecko coin with symbol TON is Tokamak Network (rank 908). The PUT keeps
+  checking that the chosen coin carries the ticker and answers 400 `CRYPTO_COIN_TICKER_MISMATCH` with the
+  coin's real `name` and `symbol` in `params`. Only a literal `"tickerDiffers": true` in the body skips that
+  check, and nothing else: the id must still exist on CoinGecko, built-in tickers stay fixed, and the 409
+  for a ticker in use still applies. The audit record keeps the ticker, the coin id, the coin's CoinGecko
+  symbol and that the symbols differed. Search and the automatic pick stay symbol-exact.
 
 ## PR 1. Prices and an import that loses no rows (backend)
 
@@ -91,6 +99,9 @@ chosen id, writes an audit event, books the waiting rows and refreshes the portf
 
 - The "no price" notice on `crypto/page.tsx` gets a "Choose coin" button for each coin.
 - The dialog: icon, name, market-cap rank, current price; the last item is "Not in the list".
+- "Not in the list" opens a search by name, so a renamed coin can be found (Toncoin is GRAM on CoinGecko,
+  while exchange files say TON). Picking a coin whose symbol differs asks first, built from the 400's
+  `params`: "On CoinGecko this coin is GRAM, not TON. Use it anyway?"; yes sends `tickerDiffers: true`.
 - After an import, the result line names the coins to choose. The same after entering a manual holding.
 - `TokenIcon` and `GET /crypto/icon/:asset` take a coin id, or a disputed ticker would show another coin's logo.
 - Also #1714: a price below one cent is shown with significant digits. New coins will make that common.
