@@ -1,3 +1,4 @@
+import { PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
 import { WebhookEvent } from '../../entities/webhook-subscription.entity';
 import type {
   BudgetExceededEvent,
@@ -49,7 +50,8 @@ export const transactionCreated = (event: TransactionCreatedEvent): WebhookMessa
     amount: event.amount,
     currency: event.currency,
     transactionDate: isoDay(event.transactionDate),
-    counterpartyName: event.counterpartyName,
+    // A webhook is read by no one member, so a private row is somebody else's to it.
+    counterpartyName: event.isPrivate ? PRIVATE_PLACEHOLDER : event.counterpartyName,
     transactionType: event.transactionType,
     source: event.source ?? null,
     statementId: event.statementId ?? null,

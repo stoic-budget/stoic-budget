@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { WebhookEventName } from '../../../../src/contracts';
 import { WebhookEvent } from '../../../../src/entities/webhook-subscription.entity';
+import { transactionCreatedEvent } from '../../../../src/modules/notifications/events/notification-events';
 import { WebhookEventsListener } from '../../../../src/modules/webhooks/webhook-events.listener';
 import { MAX_IMPORTED_IDS } from '../../../../src/modules/webhooks/webhook-payloads';
 
@@ -100,6 +101,34 @@ describe('WebhookEventsListener', () => {
       source: 'manual_expense',
       categoryId: 'c-1',
     });
+  });
+
+  it('keeps the payee of a private row out of the body, its amount and day in (#1898)', async () => {
+    const payee = 'ACME Store - Wireless Buds';
+    const row = {
+      id: 'tx-1',
+      workspaceId: 'ws-1',
+      amount: 42.5,
+      debit: 42.5,
+      credit: null,
+      currency: 'EUR',
+      transactionDate: new Date('2026-06-21T00:00:00.000Z'),
+      counterpartyName: payee,
+      transactionType: 'expense',
+      statementId: 's-1',
+      categoryId: 'c-private',
+      isPrivate: true,
+    } as unknown as Parameters<typeof transactionCreatedEvent>[0];
+
+    await listener.onTransactionCreated(transactionCreatedEvent(row, 'sms'));
+    await listener.onTransactionCreated(
+      transactionCreatedEvent({ ...row, isPrivate: false }, 'sms'),
+    );
+
+    const [hidden, shared] = mockDispatcher.dispatch.mock.calls.map(([, , body]) => body);
+    expect(JSON.stringify(hidden)).not.toContain(payee);
+    expect(hidden).toMatchObject({ amount: 42.5, transactionDate: '2026-06-21' });
+    expect(shared).toMatchObject({ counterpartyName: payee });
   });
 
   it('tells how a receipt was approved, reading an older event as created', async () => {
