@@ -127,8 +127,12 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText(text)).toEqual({ amount, currency, merchant });
   });
 
-  it.each(['rent 1,2,3', 'rent 1,200,50', 'rent 1.200.5'])('refuses a figure no grouping reads: %j', (text) => {
+  it.each(['rent 1,2,3', 'rent 1,200,50', 'rent 1.200.5', 'wifi 192.168.100.200', 'rent 0,001,000'])('refuses a figure no grouping reads: %j', (text) => {
     expect(parseExpenseText(text)).toBeNull();
+  });
+
+  it('asks for the currency when a grouped figure stands beside another number', () => {
+    expect(parseExpenseText('rent 1,200.50 3')).toBe('expense_text_ambiguous');
   });
 
   it.each(['rent 1,500', 'rent 1.500'])('still refuses the ambiguous thousand %j', (text) => {
