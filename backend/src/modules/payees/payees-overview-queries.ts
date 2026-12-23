@@ -1,9 +1,11 @@
 import type { Repository } from 'typeorm';
 import { refundSql } from '../../common/utils/counted-transactions.util';
 import {
-  PRIVACY_VIEWER_PARAM,
-  readablePrivateSql,
-} from '../../common/utils/transaction-privacy.util';
+  joinPaidBack,
+  payeeColumnSql,
+  payeeReadableSql,
+} from '../../common/utils/repayment-payee.util';
+import { PRIVACY_VIEWER_PARAM } from '../../common/utils/transaction-privacy.util';
 import {
   DEFAULT_MONTH_START,
   type PayPeriodContext,
@@ -18,11 +20,14 @@ import { AMOUNT_SQL, countedFlows, monthsTo, NET_AMOUNT_SQL, onSide, TX_DAY } fr
 import type { PayeeDayRow } from './payee-totals';
 
 /**
- * Another member's private row: it counts, under the placeholder, naming no
- * payee. `IS NOT TRUE`, not `NOT`: with no viewer (or no owner) the test is
- * null, and every private row is then somebody else's.
+ * Another member's private row (or a repayment of one): it counts, under the
+ * placeholder, naming no payee. `IS NOT TRUE`, not `NOT`: with no viewer (or no
+ * owner) the test is null, and every private row is then somebody else's.
  */
-const HIDDEN_SQL = `${readablePrivateSql('transaction')} IS NOT TRUE`;
+const HIDDEN_SQL = `${payeeReadableSql('transaction')} IS NOT TRUE`;
+
+/** The payee a row counts under: a repayment, its expense's (`payeeColumnSql`). */
+const PAYEE_ID_SQL = payeeColumnSql('transaction', 'payee_id');
 
 /** The workspace's months the Payees page lists, and the one it shows (`range`, none for all time). */
 export interface PayeesPeriod {
@@ -53,7 +58,8 @@ export async function payeesPeriod(
 /**
  * The period's counted rows of one side, by payee, day and amount, as Reports
  * count them: another member's private rows too, but under no payee
- * (`hidden`), and no row of nothing (a payment of 0 is none).
+ * (`hidden`), and no row of nothing (a payment of 0 is none). Money paid back
+ * for an expense nets under the expense's payee, as under its category.
  */
 export function overviewRows(
   transactionRepository: Repository<Transaction>,
@@ -63,12 +69,9 @@ export function overviewRows(
   range: PeriodBounds | null,
   search: string,
 ) {
-  const query = countedFlows(transactionRepository, workspaceId)
+  const query = joinPaidBack(countedFlows(transactionRepository, workspaceId), 'transaction')
     .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
-    .select(
-      `CASE WHEN ${readablePrivateSql('transaction')} THEN transaction.payee_id END`,
-      'payeeId',
-    )
+    .select(`CASE WHEN ${payeeReadableSql('transaction')} THEN ${PAYEE_ID_SQL} END`, 'payeeId')
     .addSelect(HIDDEN_SQL, 'hidden')
     .addSelect('transaction.currency', 'currency')
     .addSelect(TX_DAY, 'day')
@@ -86,8 +89,8 @@ export function overviewRows(
   if (search) {
     // Only payees the viewer may read: a private row's payee is not one to find.
     query
-      .innerJoin(Payee, 'payee', 'payee.id = transaction.payeeId')
-      .andWhere(readablePrivateSql('transaction'))
+      .innerJoin(Payee, 'payee', `payee.id = ${PAYEE_ID_SQL}`)
+      .andWhere(payeeReadableSql('transaction'))
       .andWhere("payee.name ILIKE :pattern ESCAPE '\\'", {
         pattern: `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`,
       });
