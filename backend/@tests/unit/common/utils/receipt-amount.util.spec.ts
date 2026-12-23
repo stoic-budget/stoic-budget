@@ -36,6 +36,7 @@ describe('receipt amount utilities', () => {
     ['Sourdough Brioche\nTOTAL 7.40'],
     ['Okra 1.20 Total 1.20'],
     ['Leipzig Hbf\nSumme 12,40'],
+    ['Dollarama\nTotal 5.00'],
   ])('reads no currency from letters inside a word: %s', text => {
     expect(extractCurrency(text, amountParser, DEFAULT_RECEIPT_SYMBOL_TO_CURRENCY)).toBeUndefined();
   });
@@ -53,6 +54,13 @@ describe('receipt amount utilities', () => {
     ['Итого 990 руб.', 'RUB'],
     ['Итого 990 рублей', 'RUB'],
     ['Итого 20 евро', 'EUR'],
+    ['Celkem 1.200,- Kč', 'CZK'],
+    ['Celkem 120,-Kč', 'CZK'],
+    ['Celkem 1 200\u202fKč', 'CZK'],
+    ['Celkem 120  Kč', 'CZK'],
+    ['Kč: 120', 'CZK'],
+    ['Итого 990 рублях', 'RUB'],
+    ['Итого 50 долларов', 'USD'],
   ])('reads a currency written as a word next to the figure: %s', (text, currency) => {
     expect(extractCurrency(text, amountParser, DEFAULT_RECEIPT_SYMBOL_TO_CURRENCY)).toBe(currency);
   });

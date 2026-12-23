@@ -77,13 +77,13 @@ export function extractCurrency(
   if (/(?<!\p{L})(?:тенге|тг)(?!\p{L})/u.test(lowerText)) {
     return 'KZT';
   }
-  if (/(?<!\p{L})(?:dollars?|доллар)/u.test(lowerText)) {
+  if (/(?<!\p{L})(?:dollars?(?!\p{L})|доллар)/u.test(lowerText)) {
     return 'USD';
   }
   if (/(?<!\p{L})(?:euros?|евро)(?!\p{L})/u.test(lowerText)) {
     return 'EUR';
   }
-  if (/(?<!\p{L})(?:rubles?|руб(?:ль|лей|ля)?)(?!\p{L})/u.test(lowerText)) {
+  if (/(?<!\p{L})(?:rubles?(?!\p{L})|руб)/u.test(lowerText)) {
     return 'RUB';
   }
 
@@ -92,14 +92,19 @@ export function extractCurrency(
 
 /**
  * A sign ("$", "€") anywhere; a symbol made of letters ("Br", "kr", "Ft") only as a word
- * next to a figure, so "Bread", "Okra" or "Ft. Lauderdale" name no currency.
+ * next to a figure, so "Bread" or "Okra" name no currency here.
  */
 function hasSymbol(text: string, symbol: string): boolean {
   if (!/\p{L}/u.test(symbol)) {
     return text.includes(symbol);
   }
   const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\\d ?${escaped}(?!\\p{L})|(?<!\\p{L})${escaped} ?\\d`, 'u').test(text);
+  // Any space on the line between them, a ",-" for whole units ("1.200,- Kč"), a colon ("Kč: 120").
+  const gap = '[^\\S\\n]*';
+  return new RegExp(
+    `\\d(?:[.,]-)?${gap}${escaped}(?!\\p{L})|(?<!\\p{L})${escaped}:?${gap}\\d`,
+    'u',
+  ).test(text);
 }
 
 export function createCurrencyExtractor(
