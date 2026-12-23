@@ -1116,6 +1116,34 @@ describe('PayablesService', () => {
       vi.useRealTimers();
     });
 
+    it('reminds a partly paid bill of the rest before its day (#1863)', async () => {
+      // Only the status filter of the query is played here: rows outside it are not returned.
+      let statuses: string[] = [];
+      const queryBuilder = {
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn(function (this: unknown, _sql: string, params?: { statuses?: string[] }) {
+          if (params?.statuses) statuses = params.statuses;
+          return this;
+        }),
+        setParameter: vi.fn().mockReturnThis(),
+        getMany: vi.fn(async () => [partlyPaid].filter(row => statuses.includes(row.status))),
+      };
+      vi.spyOn(payableRepository, 'createQueryBuilder').mockReturnValue(queryBuilder as never);
+      vi.useFakeTimers().setSystemTime(new Date('2026-03-18T08:00:00.000Z'));
+      const partlyPaid = {
+        ...payableEntity,
+        vendor: 'ACME Store',
+        amount: '1000',
+        paidAmount: '400',
+        status: PayableStatus.PARTIALLY_PAID,
+        dueDate: new Date('2026-03-20T00:00:00.000Z'),
+        remindDaysBefore: 3,
+      };
+
+      expect(await service.findDueSoonPayables()).toEqual([partlyPaid]);
+      vi.useRealTimers();
+    });
+
     it('detects overdue payables from status and due date', () => {
       vi.useFakeTimers().setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
 
