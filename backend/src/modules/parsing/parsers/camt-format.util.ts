@@ -123,11 +123,23 @@ function batchPayments(total: { value: number; currency?: string }, details: str
   return Math.abs(sum - total.value) < 0.005 ? payments : null;
 }
 
+/**
+ * Whether the bank has not booked the entry: `PDNG` (the booking is not complete
+ * and may still be cancelled) or `INFO` (for information, nothing booked). Written
+ * `<Sts>PDNG</Sts>` before version 8 and `<Sts><Cd>PDNG</Cd></Sts>` from it on.
+ */
+function notBooked(entry: string): boolean {
+  const status = firstBlock(entry, 'Sts');
+  const code = xmlTag(status, 'Cd') ?? xmlTag(status, 'Sts') ?? '';
+  return /^(?:PDNG|INFO)$/i.test(code);
+}
+
 function entryRows(entry: string, statementCurrency: string): ParsedTransaction[] {
   const amount = amountOf(entry);
   const date = entryDate(entry);
   if (!(amount && date)) return [];
   const side: Side = (xmlTag(entry, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? 'DBIT' : 'CRDT';
+  const pending = notBooked(entry);
   const entryReference = realReference(xmlTag(entry, 'AcctSvcrRef'));
   const entryInfo = xmlTag(entry, 'AddtlNtryInf') ?? '';
   const details = xmlBlocks(entry, 'TxDtls');
@@ -153,6 +165,7 @@ function entryRows(entry: string, statementCurrency: string): ParsedTransaction[
       paymentPurpose: purpose || counterparty.name || '',
       ...(side === 'DBIT' ? { debit: value } : { credit: value }),
       currency: currency ?? statementCurrency,
+      ...(pending && { pending: true }),
     };
   };
 
