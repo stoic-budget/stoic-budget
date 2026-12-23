@@ -48,4 +48,31 @@ describe('StatementRowsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'File them all at once' }));
     expect(onPickRows.mock.calls[0][0].map((picked: Transaction) => picked.id)).toEqual(['a', 'b']);
   });
+
+  it("reads a row added to a statement with no rows in the statement's own currency (#1853)", () => {
+    render(
+      <StatementRowsSection
+        transactions={[]}
+        currency="KWD"
+        selectedRows={new Set()}
+        locale="en"
+        formatNumber={value => String(value ?? '')}
+        columns={{}}
+        labels={{}}
+        onSelectAll={vi.fn()}
+        onRowSelect={vi.fn()}
+        onCategoryClick={vi.fn()}
+        onDelete={vi.fn()}
+        onPickRows={vi.fn()}
+        fixRows={vi.fn(async () => undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add a missing row' }));
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label, { selector: 'input' }), { target: { value } });
+    type('Date', '2026-09-08');
+    type('Counterparty', 'ACME Cafe');
+    type('Amount', '5,000');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
 });
