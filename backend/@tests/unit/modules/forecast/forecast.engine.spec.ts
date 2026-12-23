@@ -322,6 +322,22 @@ describe('detectRecurringIncome', () => {
       transactionDate: date,
     }));
     expect(detectRecurringIncome(thirtieth, '2026-03-05')[0].nextDate).toBe('2026-03-30');
+
+    // Moved from the 25th to the month's end: an older 25th does not pull it back.
+    const moved = ['2026-01-25', '2026-02-25', '2026-03-25', '2026-04-30'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    expect(detectRecurringIncome(moved, '2026-05-02')[0].nextDate).toBe('2026-05-30');
+
+    // The latest payday not cut short wins over an older one.
+    const changed = ['2025-12-31', '2026-01-30', '2026-02-28'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    expect(detectRecurringIncome(changed, '2026-03-05')[0].nextDate).toBe('2026-03-30');
   });
 
   it('keeps a payer in another currency apart, in its own currency', () => {

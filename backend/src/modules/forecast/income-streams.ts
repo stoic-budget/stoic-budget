@@ -17,8 +17,9 @@ export function incomeStreams(rows: IncomeRow[]): Map<string, IncomeRow[]> {
 /**
  * The day of the month a monthly payer pays on, from its paydays (YYYY-MM-DD,
  * oldest first). A payday on the last day of a month shorter than 31 days may
- * have been cut short (a payer of the 31st pays on 30 April), so the latest
- * payday that was not says the day; with none, the last payday's day.
+ * have been cut short (a payer of the 31st pays on 30 April): it only says the
+ * day is at least that one, so the latest payday that was not cut short wins
+ * when its day is later (a payer who moved to the month's end stays there).
  */
 export function monthlyPayDay(dates: readonly string[]): number {
   const day = (date: string) => Number(date.slice(8, 10));
@@ -27,6 +28,8 @@ export function monthlyPayDay(dates: readonly string[]): number {
     const monthEnd = new Date(year, month, 0).getDate();
     return monthEnd < 31 && day(date) === monthEnd;
   };
+  const last = dates[dates.length - 1];
+  if (!cutShort(last)) return day(last);
   const free = [...dates].reverse().find(date => !cutShort(date));
-  return day(free ?? dates[dates.length - 1]);
+  return Math.max(day(last), free ? day(free) : 0);
 }
