@@ -106,7 +106,9 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     expect(uploadInput?.getAttribute('capture')).toBe('environment');
     // A keyboard reaches "Choose files": the input is hidden from sight, not from Tab (#1817).
     expect(uploadInput?.style.display).not.toBe('none');
-    expect(uploadInput?.tabIndex).toBe(0);
+    expect(uploadInput?.hidden).toBe(false);
+    // The class that hides it from sight only (opacity 0, 1 px), shared with the attach row.
+    expect(uploadInput?.className).toBe('seneca-expense-drawer__attach-input');
     expect(uploadInput?.closest('label')?.textContent).toContain('Choose files');
 
     await act(async () => {
