@@ -19,7 +19,7 @@ import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../../pay-period/pay-period.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
-import { openMonth, overviewMonths } from './overview-months';
+import { countByMonth, openMonth, overviewMonths } from './overview-months';
 
 /** Slice keys the page names itself: a row with no category, or with no wallet. */
 export const UNCATEGORIZED_SLICE = '__uncategorized__';
@@ -229,13 +229,17 @@ export class TransactionsOverviewService {
     filters: Filters,
     timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
-    // This month on the workspace's clock: the list ends there whichever month is open.
-    const open = openMonth(await this.payPeriods?.contextFor(workspaceId), filters);
-    const { months, ranges } = overviewMonths(todayInZone(timeZone).slice(0, 7), open);
+    // The list ends at this workspace month, on the workspace's clock, whichever month is open.
+    const context = await this.payPeriods?.contextFor(workspaceId);
+    const { months, ranges } = overviewMonths(
+      context,
+      todayInZone(timeZone),
+      openMonth(context, filters),
+    );
     const query = this.transactionRepository
       .createQueryBuilder('transaction')
       .leftJoin('transaction.statement', 'statement')
-      .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
+      .select(`to_char(transaction.transactionDate, 'YYYY-MM-DD')`, 'day')
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
@@ -251,9 +255,12 @@ export class TransactionsOverviewService {
         ),
       );
     applyOwnerFilter(query, 'transaction', filters.owner);
-    const rows = await query.groupBy('1').getRawMany<{ month: string; count: string }>();
-    const counts = new Map(rows.map(row => [row.month, Number(row.count)]));
-    return months.map(month => ({ month, count: counts.get(month) ?? 0 }));
+    // Per day, so each card counts its own workspace month's days.
+    const rows = await query.groupBy('1').getRawMany<{ day: string; count: string }>();
+    return countByMonth(
+      months,
+      rows.map(row => ({ day: row.day, count: Number(row.count) })),
+    );
   }
 
   private applyPeriod(

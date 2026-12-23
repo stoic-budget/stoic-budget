@@ -4,7 +4,7 @@ import { Schema } from 'effect';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { TransactionListPage, TransactionsOverview } from '../../src/contracts';
+import { periodOf, TransactionListPage, TransactionsOverview } from '../../src/contracts';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
@@ -214,6 +214,33 @@ describe('Transactions overview (e2e)', () => {
     } finally {
       await monthStart(1);
       await rows().update(ids.coffee, { transactionDate: new Date('2026-10-03T00:00:00.000Z') });
+    }
+  });
+
+  it('keeps this workspace month on top and counts each card by its own days', async () => {
+    const monthStart = (day: number) =>
+      as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ monthStart: { kind: 'day', day } })
+        .expect(200);
+    // Months start on the 16th: the month on top is the period today falls in.
+    const sixteenth = { monthStart: { kind: 'day' as const, day: 16 } };
+    const thisMonth = periodOf(sixteenth, new Date().toISOString().slice(0, 10));
+    await monthStart(16);
+    try {
+      const current = await as(owner, request(server()).get('/transactions/overview')).expect(200);
+      // October is 16 September – 15 October: the five October rows and the 20 September one.
+      const older = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2026-09-16&dateTo=2026-10-15'),
+      ).expect(200);
+      expect(older.body.months[0].month).toBe(thisMonth);
+      expect(older.body.months.slice(0, 12)).toEqual(current.body.months.slice(0, 12));
+      const count = (month: string) =>
+        older.body.months.find((row: { month: string }) => row.month === month)?.count;
+      expect(count('2026-10')).toBe(6);
+      expect(count('2026-09')).toBe(0);
+    } finally {
+      await monthStart(1);
     }
   });
 
