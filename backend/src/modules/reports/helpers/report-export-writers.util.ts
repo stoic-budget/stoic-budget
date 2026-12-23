@@ -84,6 +84,15 @@ export async function exportToExcel(
   xlsx.writeFile(workbook, filePath);
 }
 
+/** One CSV line: a cell holding a comma, quote or line break is quoted, so no column shifts. */
+function csvLine(cells: ReadonlyArray<string | number | null | undefined>): string {
+  const quoted = cells.map(cell => {
+    const text = String(cell ?? '');
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  });
+  return `${quoted.join(',')}\n`;
+}
+
 export async function exportToCSV(
   reportData: DailyReport | MonthlyReport | CustomReport,
   filePath: string,
@@ -109,10 +118,26 @@ export async function exportToCSV(
   } else {
     // Custom report
     const customData = reportData as CustomReport;
-    csvContent = `${L.group},${L.date},${L.counterparty},${L.amount},${L.category},${L.branch},${L.wallet}\n`;
+    csvContent = csvLine([
+      L.group,
+      L.date,
+      L.counterparty,
+      L.amount,
+      L.category,
+      L.branch,
+      L.wallet,
+    ]);
     customData.groups.forEach(group => {
       group.transactions.forEach(t => {
-        csvContent += `${group.label},${t.date},${t.counterparty},${t.amount ?? '—'},${t.category || ''},${t.branch || ''},${t.wallet || ''}\n`;
+        csvContent += csvLine([
+          group.label,
+          t.date,
+          t.counterparty,
+          t.amount ?? '—',
+          t.category || '',
+          t.branch || '',
+          t.wallet || '',
+        ]);
       });
     });
   }
