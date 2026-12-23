@@ -3,6 +3,7 @@ import { type DeepPartial, type EntityManager, In } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
+import { reattachReceipts } from './receipts-on-deleted-rows';
 import { type DeletedRowLinks, restoreLinks } from './transaction-delete-links';
 
 /** The links a delete event recorded; an event written before they were recorded has none. */
@@ -15,6 +16,7 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
     reimbursements: links?.reimbursements ?? [],
     mirrors: links?.mirrors ?? [],
     feeBooked: links?.feeBooked === true,
+    receipts: links?.receipts ?? [],
   };
 }
 
@@ -30,7 +32,8 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
  * A link to a row that is gone meanwhile is dropped from the restored row: the
  * foreign key would refuse it, and a duplicate flag without its master would
  * hide the charge for good. A mirror leg comes back only with the row it
- * mirrors: on its own it would be income or spending nobody had.
+ * mirrors: on its own it would be income or spending nobody had. A receipt the
+ * delete sent back to Review is approved onto the row again (`reattachReceipts`).
  */
 export async function restoreDeletedTransaction(
   manager: EntityManager,
@@ -99,6 +102,7 @@ export async function restoreDeletedTransaction(
     const saved = await repo.save(row);
     await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
+    await reattachReceipts(tx, workspaceId, links.receipts ?? []);
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.
       await tx.query(

@@ -1,11 +1,11 @@
-import { type EntityManager, In, IsNull, Not } from 'typeorm';
-import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
+import { type EntityManager, In, IsNull } from 'typeorm';
 import {
   Transaction,
   TransferPairKind,
   type TransferPairSource,
 } from '../../../entities/transaction.entity';
 import { deletePromotingCopies } from './promote-copies';
+import type { SentBackReceipt } from './receipts-on-deleted-rows';
 import { handOverSplitIdentity } from './split-fingerprint';
 import { bookTransferFee, dropTransferFees } from './transfer-fee';
 
@@ -35,6 +35,8 @@ export interface DeletedRowLinks {
   mirrors: Array<Record<string, unknown>>;
   /** A fee was booked beside its transfer, and went with the unpairing: undo books it again. */
   feeBooked?: boolean;
+  /** Receipts approved onto it that went back to Review: undo approves them onto it again. */
+  receipts?: SentBackReceipt[];
 }
 
 type Linked = Pick<
@@ -262,34 +264,4 @@ async function clearLoneSplitParts(
 
 function distinct(values: Array<string | null>): string[] {
   return [...new Set(values.filter((value): value is string => value !== null))];
-}
-
-/**
- * Receipts approved onto rows about to be deleted go back to Review: unlinked,
- * as the foreign key would leave them, without the stored match to those rows, but no longer "Approved" with nothing
- * behind it, a receipt with no way to book or attach it again (#1800).
- * `leave` is a receipt going to the trash with the rows: its restore needs it as it was.
- */
-export async function sendReceiptsBackToReview(
-  manager: EntityManager,
-  workspaceId: string,
-  ids: string[],
-  leave?: string,
-): Promise<void> {
-  if (ids.length === 0) return;
-  await manager.getRepository(Receipt).update(
-    {
-      workspaceId,
-      transactionId: In(ids),
-      status: ReceiptStatus.APPROVED,
-      ...(leave ? { id: Not(leave) } : {}),
-    },
-    {
-      status: ReceiptStatus.REVIEWED,
-      transactionId: null,
-      createdTransaction: null,
-      // Its stored match names the deleted row: approving from Review would aim at it.
-      metadata: () => `metadata - 'transactionMatch'`,
-    },
-  );
 }

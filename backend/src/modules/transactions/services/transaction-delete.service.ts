@@ -22,12 +22,12 @@ import { AuditService } from '../../audit/audit.service';
 import type { DataDeletedEvent } from '../../notifications/events/notification-events';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
+import { keepReceiptsOnSplit, sendReceiptsBackToReview } from '../helpers/receipts-on-deleted-rows';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
   linksOf,
   lockDeleteClosure,
-  sendReceiptsBackToReview,
 } from '../helpers/transaction-delete-links';
 import { foldMirrors, mirrorLegsOf } from '../helpers/transfer-mirrors';
 
@@ -55,7 +55,9 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  * charges and item images are deleted with it (CASCADE); payables, payable
  * payments and ledger entries lose the link (SET NULL), and the ledger sync
  * reverses the orphaned postings. A receipt approved onto a deleted row goes
- * back to Review, to be booked or attached again (#1800).
+ * back to Review, to be booked or attached again (#1800), unless the row was a
+ * split part and other parts stay: then it moves to one of them. Undo approves
+ * a receipt sent back onto the row again, while it still waits in Review.
  */
 @Injectable()
 export class TransactionDeleteService {
@@ -107,7 +109,7 @@ export class TransactionDeleteService {
     const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
-      ? await this.deleteRows(outer, unique, workspaceId, leaveReceiptId)
+      ? await this.deleteRows(outer, unique, workspaceId, { leaveReceiptId })
       : await this.transactionRepository.manager.transaction(manager =>
           this.deleteRows(manager, unique, workspaceId),
         );
@@ -202,7 +204,8 @@ export class TransactionDeleteService {
     manager: EntityManager,
     ids: string[],
     workspaceId: string,
-    leaveReceiptId?: string,
+    // An object, not a fourth string: an argument added beside it cannot be swapped unnoticed.
+    { leaveReceiptId }: { leaveReceiptId?: string } = {},
   ): Promise<RemovedRow[]> {
     const repo = manager.getRepository(Transaction);
 
@@ -232,7 +235,12 @@ export class TransactionDeleteService {
       },
     }));
 
-    await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
+    await keepReceiptsOnSplit(manager, workspaceId, ids, closure, leaveReceiptId);
+    const sent = await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
+    for (const { row, links } of removed) {
+      const receipts = sent.filter(receipt => receipt.transactionId === row.id);
+      if (receipts.length > 0) links.receipts = receipts;
+    }
     await deleteAndDetach(manager, workspaceId, targets);
     await recountStatementTotals(
       manager,

@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { sendReceiptsBackToReview } from '../transactions/helpers/receipts-on-deleted-rows';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   copiesElsewhere,
@@ -21,7 +22,6 @@ import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
-import { sendReceiptsBackToReview } from '../transactions/helpers/transaction-delete-links';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
