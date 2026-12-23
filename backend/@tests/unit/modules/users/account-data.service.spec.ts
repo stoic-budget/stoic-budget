@@ -16,6 +16,12 @@ const createRepoMock = () => {
     softDelete: vi.fn().mockResolvedValue({ affected: 1 }),
     delete: vi.fn().mockResolvedValue({ affected: 1 }),
   } as any;
+  // The live-member count: members joined to an account that is not deleted.
+  const qb = { innerJoin: vi.fn(), where: vi.fn(), getCount: vi.fn().mockResolvedValue(0) };
+  qb.innerJoin.mockReturnValue(qb);
+  qb.where.mockReturnValue(qb);
+  repo.createQueryBuilder = vi.fn(() => qb);
+  repo.qb = qb;
   // `forgetDeletedAccount` runs through the manager; its soft delete lands on the repository mock.
   const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
   repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
@@ -143,7 +149,8 @@ describe('AccountDataService', () => {
         { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
       ]);
       // One owner (the caller) among three members: hand it over.
-      memberRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
+      memberRepo.count.mockResolvedValue(1);
+      memberRepo.qb.getCount.mockResolvedValue(3);
 
       await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
         response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
@@ -160,6 +167,7 @@ describe('AccountDataService', () => {
         { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
       ]);
       memberRepo.count.mockResolvedValue(1);
+      memberRepo.qb.getCount.mockResolvedValue(1);
 
       await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toBeInstanceOf(
         ConflictException,
