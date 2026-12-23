@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
+import { NumberAmountField } from '@/app/components/ui/amount-text-field';
 import type { GoalCover, GoalFormData } from '../hooks/useGoals';
 import type { FollowableAccount } from '../lib/goal-account';
 import { GoalAccountField } from './GoalAccountField';
@@ -80,13 +81,11 @@ export function GoalFormDrawer({
         value={form.name}
         onChange={event => onChange({ ...form, name: event.target.value })}
       />
-      <TextField
+      <NumberAmountField
         label={labels.target}
-        type="number"
         fullWidth
-        value={form.targetAmount || ''}
-        onChange={event => onChange({ ...form, targetAmount: Number(event.target.value) })}
-        slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
+        value={form.targetAmount}
+        onChange={targetAmount => onChange({ ...form, targetAmount })}
       />
       <CustomDatePicker
         label={labels.date}

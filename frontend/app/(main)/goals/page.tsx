@@ -6,6 +6,7 @@ import { useState } from 'react';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { Plus } from '@/app/components/icons';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
+import { readFormAmount } from '@/app/components/ui/amount-text-field';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { FlagLineIcon } from '@/app/components/ui/empty-state-icons';
 import { LoadError } from '@/app/components/ui/load-error';
@@ -87,7 +88,12 @@ export default function GoalsPage() {
     if (!contributing) {
       return;
     }
-    const ok = await addContribution(contributing.id, Number(amount), note, contributionKey);
+    const ok = await addContribution(
+      contributing.id,
+      readFormAmount(amount, contributing.currency, true) ?? 0,
+      note,
+      contributionKey,
+    );
     if (ok) {
       setContributing(null);
     }
@@ -291,6 +297,7 @@ export default function GoalsPage() {
         open={contributing !== null}
         title={contributing?.name ?? ''}
         amount={amount}
+        currency={contributing?.currency}
         note={note}
         saving={saving}
         labels={{

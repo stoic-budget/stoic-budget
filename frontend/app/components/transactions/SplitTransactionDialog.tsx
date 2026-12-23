@@ -7,11 +7,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { DemoNotice } from '@/app/components/demo/DemoNotice';
 import { Trash2 } from '@/app/components/icons';
+import { AmountTextField } from '@/app/components/ui/amount-text-field';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { StatementCategorySource } from '@/app/lib/statement-categories';
@@ -35,8 +35,8 @@ interface PartRowProps {
   row: SplitPartRow;
   categories: CategoryOption[];
   canRemove: boolean;
-  /** One minor unit of the row's currency: 0.01, 0.001 for KWD, 1 for yen. */
-  step: number;
+  /** The row's currency, for how many decimals a part may have. */
+  currency: string;
   onChange: (index: number, field: keyof SplitPartRow, value: string) => void;
   onRemove: (index: number) => void;
 }
@@ -46,23 +46,20 @@ function PartRow({
   row,
   categories,
   canRemove,
-  step,
+  currency,
   onChange,
   onRemove,
 }: PartRowProps): React.ReactElement {
   const t = useIntlayer('transactionsDrawer');
   return (
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-      <TextField
+      <AmountTextField
         label={t.splitDialog.amount.value.replace('{n}', String(index + 1))}
-        type="number"
         value={row.amount}
-        onChange={e => onChange(index, 'amount', e.target.value)}
+        onChange={value => onChange(index, 'amount', value)}
+        currency={currency}
         size="small"
         sx={{ width: 160 }}
-        slotProps={{
-          htmlInput: { min: 0, step },
-        }}
       />
       <Box sx={{ flex: 1, minWidth: 0 }} data-testid={`split-category-${index}`}>
         <CategoryPickerField
@@ -129,7 +126,7 @@ export function SplitTransactionDialog(props: SplitTransactionDialogProps): Reac
             row={row}
             categories={categories}
             canRemove={split.rows.length > MIN_SPLIT_PARTS}
-            step={10 ** -split.digits}
+            currency={currency}
             onChange={split.updateRow}
             onRemove={split.removeRow}
           />
