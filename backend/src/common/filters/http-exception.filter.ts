@@ -150,9 +150,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
       403: 'Forbidden',
       404: 'Not found',
       422: 'Validation error',
-      429: 'Too many requests',
+      429: 'Too many attempts. Wait a minute and try again.',
       500: 'Internal server error',
     };
+    // The throttler's own text ("ThrottlerException: Too Many Requests") is a class name, not a message (#1784).
+    if (status === 429) {
+      return defaultByStatus[429];
+    }
 
     const extracted =
       typeof rawMessage === 'string'

@@ -1,4 +1,5 @@
 import { type ArgumentsHost, Logger } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { QueryFailedError } from 'typeorm';
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
 
@@ -24,6 +25,16 @@ function respond(exception: unknown): { status: number; body: { error: Record<st
 
 describe('HttpExceptionFilter', () => {
   beforeAll(() => Logger.overrideLogger(false));
+
+  it('answers the throttler in words, not with its class name (#1784)', () => {
+    const { status, body } = respond(new ThrottlerException());
+    expect(status).toBe(429);
+    expect(body.error).toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many attempts. Wait a minute and try again.',
+    });
+    expect(JSON.stringify(body)).not.toContain('ThrottlerException');
+  });
 
   it('answers a value Postgres refused with a 400, without the database message', () => {
     for (const [code, message] of [
