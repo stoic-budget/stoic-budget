@@ -107,6 +107,7 @@ function createNetWorthService(
     missingRates?: string[];
     assetsTotal?: number | null;
     crypto?: number;
+    assetLines?: Array<{ amount: number | null }>;
   }>,
 ) {
   const queue = [...answers];
@@ -120,6 +121,7 @@ function createNetWorthService(
         series,
         missingRates: answer.missingRates ?? [],
         assetsTotal: answer.assetsTotal ?? null,
+        assetLines: answer.assetLines ?? [],
         byAssetClass:
           answer.crypto === undefined ? [] : [{ key: 'crypto', amount: answer.crypto, percent: 0 }],
         allTimeHigh:
@@ -449,6 +451,20 @@ describe('WealthAnalyzer', () => {
         await createAnalyzer(repository, owning(4_900), holdings).analyze(CONTEXT, NOW),
       ).toEqual([]);
       expect(holdings.getHoldings).not.toHaveBeenCalled();
+    });
+
+    it('counts an overdrawn account as owing, not as owning less', async () => {
+      // 6 000 of BTC beside an account 4 000 overdrawn: assets add up to 2 000,
+      // yet BTC is everything owned, not three times it.
+      const netWorth = createNetWorthService([
+        { assetsTotal: 2_000, crypto: 6_000, assetLines: [{ amount: 6_000 }, { amount: -4_000 }] },
+      ]);
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 6_000 }]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      const [card] = await createAnalyzer(repository, netWorth, holdings).analyze(CONTEXT, NOW);
+
+      expect(card?.messageParams).toEqual({ coin: 'BTC', percent: 100 });
     });
 
     it('stays quiet while a coin has no price', async () => {

@@ -7,7 +7,8 @@ import { endOfMonth } from './month-bounds';
 import { COIN_CONCENTRATION_SHARE, concentratedCoin } from './wealth-signals';
 
 /**
- * One coin worth half or more of everything the household owns. It states the
+ * One coin worth half or more of everything the household owns: the assets
+ * net worth shows, with no line counted below zero. It states the
  * fact and nothing else: what to do with it is the person's call. Where it
  * fires, the risky-allocation card about the same money gives way to it (see
  * `chooseAdviceCards`).
@@ -21,7 +22,13 @@ export async function coinConcentrationAdvice(
   workspaceId: string,
   now: Date,
 ): Promise<InsightCandidate | null> {
-  const { assetsTotal } = netWorth;
+  // An overdrawn account is a debt, not less of what is owned: left in, it would
+  // shrink the total and lift one coin above everything there is.
+  const overdrawn = netWorth.assetLines.reduce(
+    (sum, line) => sum + Math.min(0, line.amount ?? 0),
+    0,
+  );
+  const assetsTotal = netWorth.assetsTotal === null ? null : netWorth.assetsTotal - overdrawn;
   const cryptoOnSheet = netWorth.byAssetClass.find(item => item.key === 'crypto')?.amount ?? 0;
   if (
     assetsTotal === null ||

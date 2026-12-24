@@ -189,7 +189,9 @@ export function findCategoryAnomalies(input: {
 export const COIN_CONCENTRATION_SHARE = 0.5;
 /**
  * Coins pegged to a currency: never "one coin" on their own, but money all the
- * same, so they stay in the total.
+ * same, so they stay in the total. A ticker list, not a price test: a coin
+ * trading near 1 is not pegged by that alone. Covers the pegged coins of
+ * CoinGecko's top 250, which exchange and manual holdings can be priced from.
  */
 export const STABLECOINS: ReadonlySet<string> = new Set([
   'USDT',
@@ -208,6 +210,21 @@ export const STABLECOINS: ReadonlySet<string> = new Set([
   'USDD',
   'EURC',
   'EURT',
+  'EURS',
+  'EURCV',
+  'RLUSD',
+  'USD1',
+  'USDG',
+  'USDTB',
+  'USD0',
+  'USDF',
+  'USDX',
+  'GHO',
+  'CRVUSD',
+  'FRXUSD',
+  'BFUSD',
+  'AUSD',
+  'DOLA',
 ]);
 
 export interface CoinValue {

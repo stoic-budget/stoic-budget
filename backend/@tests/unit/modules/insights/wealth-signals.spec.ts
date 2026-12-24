@@ -269,6 +269,8 @@ describe('concentratedCoin', () => {
 
   it('never names a stablecoin, which still counts in the total', () => {
     expect(concentratedCoin(sheet([{ asset: 'USDC', value: atShare(0.8) }]))).toBeNull();
+    // Pegged coins that only the top 250 prices count as money too.
+    expect(concentratedCoin(sheet([{ asset: 'RLUSD', value: atShare(0.8) }]))).toBeNull();
     // The USDC keeps the crypto line large, and BTC is judged against all of it.
     expect(
       concentratedCoin(
