@@ -373,6 +373,63 @@ describe('Accounts (e2e)', () => {
     ).expect(404);
   });
 
+  it('takes the cash back out while the withdrawal it mirrors is in the trash (#2029)', async () => {
+    const checking = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Everyday 3', currency }),
+    ).expect(201);
+    const cash = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Cash 2', type: 'cash', currency }),
+    ).expect(201);
+    const statementId = await seedStatement(owner, currency);
+    await as(
+      owner,
+      request(server())
+        .post(`/wallets/${checking.body.id}/statements`)
+        .send({ statementIds: [statementId] }),
+    ).expect(201);
+    const withdrawal = await dataSource
+      .getRepository(Transaction)
+      .findOneByOrFail({ statementId, transactionType: TransactionType.EXPENSE });
+    await as(
+      owner,
+      request(server())
+        .post(`/transactions/${withdrawal.id}/transfer-to-account`)
+        .send({ walletId: cash.body.id }),
+    ).expect(200);
+    const balances = async () => {
+      const accounts = await listAccounts(owner);
+      const of = (id: string) => accounts.find(account => account.id === id)?.balance;
+      return { checking: of(checking.body.id), cash: of(cash.body.id) };
+    };
+    expect(await balances()).toEqual({ checking: income - spending, cash: spending });
+
+    // The withdrawal's statement in the trash: the money never left, so it never reached the cash.
+    await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
+    expect(await balances()).toEqual({ checking: 0, cash: 0 });
+
+    await as(owner, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
+    expect(await balances()).toEqual({ checking: income - spending, cash: spending });
+
+    // With a second upload of the statement standing in for it, the withdrawal still happened.
+    const copyId = await seedStatement(owner, currency);
+    const rows = dataSource.getRepository(Transaction);
+    for (const copy of await rows.findBy({ statementId: copyId })) {
+      const original = await rows.findOneByOrFail({
+        statementId,
+        transactionType: copy.transactionType,
+      });
+      await rows.update(copy.id, {
+        isDuplicate: true,
+        duplicateOfId: original.id,
+        duplicateMatchType: 'exact',
+      });
+    }
+    await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
+    expect((await balances()).cash).toBe(spending);
+  });
+
   it('books a row in another currency at the rate of its day, and leaves one without a rate out', async () => {
     const travelOpening = 200;
     const day = '2026-10-16';

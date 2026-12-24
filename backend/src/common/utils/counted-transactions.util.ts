@@ -13,7 +13,8 @@ import { IsNull, Raw } from 'typeorm';
  * payment out (Review, a duplicate flag, its statement in the trash or still
  * being read). Written so that it costs every other row next to nothing (see
  * `whilePaymentCounts`). A fee booked beside a transfer (`transferFeeOfId`,
- * transactions/helpers/transfer-fee) goes with the leg that was sent the same way.
+ * transactions/helpers/transfer-fee) goes with the leg that was sent the same way,
+ * and a mirror leg "transfer to account" booked with the payment it mirrors.
  *
  * Transfers between the user's own accounts are NOT excluded here: a wallet
  * balance needs them, an income/expense figure does not, so each caller that
@@ -31,12 +32,13 @@ export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, 
     .andWhere(`${alias}.isPending = false`)
     .andWhere(
       `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
-    );
+    )
+    .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`));
 }
 
 /** For raw SQL over the `transactions` table, by column name: `AND ${countedSql('t')}`. */
 export function countedSql(alias: string): string {
-  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)})`;
+  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)} AND ${whileMirroredLegCounts(`${alias}.transfer_pair_id`)})`;
 }
 
 /** The row's own checks, without the one an interest row adds for its payment. */
@@ -57,6 +59,10 @@ export function countedWhere<W extends object>(where: W) {
     isPending: false,
     loanInterestOfId: Raw(column => whilePaymentCounts(column, rowCountedSql)),
     transferFeeOfId: Raw(column => whilePaymentCounts(column, rowCountedSql, 'transfer_fee_of_id')),
+    // A caller that already keeps transfers out has no mirror to check.
+    ...('transferPairId' in where
+      ? {}
+      : { transferPairId: Raw(column => whileMirroredLegCounts(column)) }),
   };
   return [
     { ...base, statementId: IsNull() },
@@ -119,6 +125,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
             BY_PROPERTY,
           )}`,
         )
+        .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`))
     : onlyCounted(query, alias);
   const read = counted.andWhere(
     `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whileLinkedCount(alias, readSql, BY_PROPERTY)}`,
@@ -201,6 +208,20 @@ function whilePaymentCounts(
   // estimate of every report query past `jit_above_cost`, and Postgres then
   // spent more time compiling the query than reading it.
   return `(${link} IS NULL OR ${link} NOT IN (SELECT interest_payment.id FROM transactions interest_link JOIN transactions interest_payment ON interest_payment.id = interest_link.${linkColumn} WHERE interest_link.${linkColumn} IS NOT NULL AND NOT (${paymentCheck('interest_payment')})))`;
+}
+
+/**
+ * True for every row but a mirror ("transfer to account" booked the other leg where that account
+ * had none, `transfer_pair_source = 'mirror'`), and for a mirror while the payment it mirrors
+ * still counts somewhere: not when its leg is set aside with no copy standing in for it, as its
+ * statement going to the trash leaves it (`setAsideRows`, `duplicate_of_id` null). The money
+ * never left, so it never arrived either. A leg flagged as a copy of a row that counts, or
+ * standing aside for a copy that counts in its place, still moved the money; confirming follows
+ * by a trigger. Listed once per query from those few rows (`IDX_transactions_duplicate`), as
+ * `whilePaymentCounts` does; the list holds the leg's pair id too, which is out already.
+ */
+function whileMirroredLegCounts(pair: string): string {
+  return `(${pair} IS NULL OR ${pair} NOT IN (SELECT set_aside_leg.transfer_pair_id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.duplicate_of_id IS NULL AND set_aside_leg.transfer_pair_id IS NOT NULL AND mirror_row.transfer_pair_source = 'mirror'))`;
 }
 
 /** Where a row's two links live: by property path for query builders, by column for raw SQL. */

@@ -574,6 +574,20 @@ describe('one rule for income and spending (real Postgres)', () => {
        SELECT $1, transaction_date, 'ACME Bank', 'Interest', 'EUR', 'expense', 40, 40, true, id FROM paid`,
       [busy, statements[0]],
     );
+    // Transfers between own accounts, one in ten mirrored by "transfer to account" (#2029).
+    await dataSource.query(
+      `WITH legs AS (
+         SELECT gen_random_uuid() AS pair, g FROM generate_series(1, 1000) g)
+       INSERT INTO transactions (workspace_id, statement_id, transaction_date, counterparty_name,
+                                 payment_purpose, currency, transaction_type, amount, debit, credit,
+                                 is_verified, transfer_pair_id, transfer_pair_source)
+       SELECT $1, CASE WHEN side = 'expense' THEN $2::uuid END, date '2025-01-01' + (g % 365),
+              'Member One', 'Savings', 'EUR', side::transaction_type_enum, 50,
+              CASE WHEN side = 'expense' THEN 50 END, CASE WHEN side = 'income' THEN 50 END, true, pair,
+              CASE WHEN side = 'income' AND g % 10 = 0 THEN 'mirror' ELSE 'manual' END
+         FROM legs CROSS JOIN (VALUES ('expense'), ('income')) sides(side)`,
+      [busy, statements[0]],
+    );
     // Fees booked beside transfers, linked as interest is (#1595).
     await dataSource.query(
       `WITH sent AS (
