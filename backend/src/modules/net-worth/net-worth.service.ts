@@ -48,7 +48,7 @@ import { denominate as toMetal } from './net-worth-denominated';
 import { netWorthGaps } from './net-worth-gaps';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
 import { EMPTY_WORKSPACE_DAYS, round2 } from './net-worth-math';
-import { adjustmentsIn, paidInBetween } from './net-worth-moves';
+import { adjustedIn, paidInBetween } from './net-worth-moves';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
 import { dailyPoints, firstChartDay } from './net-worth-series';
 import { groupBy, highestPoint } from './net-worth-summary';
@@ -198,7 +198,7 @@ export class NetWorthService {
 
     const attribution = buildAttribution({
       contributions: await paidInBetween(this.investmentFlowsService, workspaceId, windowFrom, to),
-      adjustments: await adjustmentsIn(this.transactionRepository, workspaceId, windowFrom, to),
+      adjustments: await adjustedIn(this.balanceService.cashSources, workspaceId, windowFrom, to),
       leaves,
       nativeAt,
       converter,

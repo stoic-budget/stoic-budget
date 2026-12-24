@@ -43,7 +43,7 @@ const KINDS = ['money', 'adjustment', 'revaluation', 'fx'] as const;
  */
 export function buildAttribution(input: {
   contributions: Map<string, Map<string, number>>;
-  /** Per line code and currency, what balance adjustments did to the line (`adjustmentsIn`). */
+  /** Per line code and currency, what balance adjustments did to the line (`adjustedIn`). */
   adjustments?: LineAdjustments;
   leaves: BalanceAccount[];
   nativeAt: (leaf: BalanceAccount, date: string) => Map<string, number>;
@@ -86,7 +86,10 @@ export function buildAttribution(input: {
     let contributed = 0;
     let corrected = 0;
 
-    for (const code of new Set([...opening.keys(), ...closing.keys(), ...paidIn.keys()])) {
+    // An adjustment's currency too, should the line not hold it (yet, or any more).
+    const adjustedCodes = adjustments.get(leaf.code)?.keys() ?? [];
+    const codes = [...opening.keys(), ...closing.keys(), ...paidIn.keys(), ...adjustedCodes];
+    for (const code of new Set(codes)) {
       const before = opening.get(code) ?? 0;
       const after = closing.get(code) ?? 0;
       const opened = rate(code, from);

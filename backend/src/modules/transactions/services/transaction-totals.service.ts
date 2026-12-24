@@ -7,6 +7,7 @@ import {
   flowsSql,
   incomeSideSql,
   netFlowAmountSql,
+  notAdjustmentSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { applyOwnerFilter } from '../../../common/utils/transaction-owner.util';
@@ -60,8 +61,9 @@ export class TransactionTotalsService {
         `COALESCE(SUM(${flowAmountSql('transaction')}) FILTER (WHERE ${counted} AND ${incomeSideSql('transaction')}), 0)`,
         'income',
       )
+      // A balance adjustment is paired with itself, yet it is no transfer.
       .addSelect(
-        'COUNT(*) FILTER (WHERE transaction.transfer_pair_id IS NOT NULL)::int',
+        `COUNT(*) FILTER (WHERE transaction.transfer_pair_id IS NOT NULL AND ${notAdjustmentSql('transaction', 'transfer_pair_kind')})::int`,
         'transfers',
       )
       .addSelect('COUNT(*) FILTER (WHERE transaction.is_verified = false)::int', 'unconfirmed')

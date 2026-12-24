@@ -102,41 +102,30 @@ function createService(options: {
     getRawOne: vi.fn(async () => ({ earliest: snapshots[0]?.snapshotDate ?? null })),
   };
 
-  // The adjustments query is the one that asks for adjustment rows.
-  let readsAdjustments = false;
   const transactionQueryBuilder: any = {
     getRawOne: vi.fn(async () => ({ earliest: null })),
     // The income walk groups by day and currency; the earliest-date lookup
     // takes a single row. Both run through the same builder.
-    getRawMany: vi.fn(async () => {
-      if (readsAdjustments) {
-        readsAdjustments = false;
-        return (options.adjustments ?? []).map(row => ({ ...row, amount: String(row.amount) }));
-      }
-      return Object.entries(options.income ?? {}).map(([date, row]) => ({
+    getRawMany: vi.fn(async () =>
+      Object.entries(options.income ?? {}).map(([date, row]) => ({
         date,
         currency: row.currency ?? 'KZT',
         credit: String(row.amount),
-      }));
-    }),
+      })),
+    ),
   };
   for (const method of [
     'select',
     'addSelect',
     'leftJoin',
-    'innerJoin',
     'where',
-    'setParameter',
+    'andWhere',
     'groupBy',
     'addGroupBy',
     'orderBy',
   ]) {
     transactionQueryBuilder[method] = vi.fn(() => transactionQueryBuilder);
   }
-  transactionQueryBuilder.andWhere = vi.fn((where: string) => {
-    readsAdjustments ||= where.includes('transferPairKind = :adjustment');
-    return transactionQueryBuilder;
-  });
 
   const balanceService = {
     seedDefaultAccounts: vi.fn(async () => undefined),
@@ -170,6 +159,21 @@ function createService(options: {
       cards: new Map(dates.map(date => [date, new Map()])),
     })),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
+    // The adjustments query reads the rows the way the cash and debt series do.
+    cashSources: {
+      transactions: {
+        query: vi.fn(async () =>
+          (options.adjustments ?? []).map(row => ({
+            debt: row.debt,
+            accountCurrency: row.currency,
+            currency: row.currency,
+            date: daysAgo(10),
+            net: String(row.amount),
+          })),
+        ),
+      },
+      exchangeRates: {},
+    },
   } as any;
 
   const exchangeRates = {
