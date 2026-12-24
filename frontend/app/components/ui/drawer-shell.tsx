@@ -87,8 +87,23 @@ function useHideOverlaysBelow(
   }, [isOpen, ownRoot]);
 }
 
-/** A link that opens in this tab, not a download or a new one. */
-const IN_APP_LINK = 'a[href]:not([target="_blank"]):not([download])';
+/**
+ * A plain click on a link to another page of this app, in this tab. A new tab
+ * or window (a modifier, the middle button, `target`), a download, `mailto:`
+ * or `tel:` leaves this page where it is.
+ */
+function opensPageHere(event: React.MouseEvent): boolean {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return false;
+  }
+  const link = (event.target as Element).closest('a[href]');
+  return (
+    link instanceof HTMLAnchorElement &&
+    !link.hasAttribute('download') &&
+    (link.target === '' || link.target === '_self') &&
+    link.origin === window.location.origin
+  );
+}
 
 /** The close handlers of the drawers on screen, so a shortcut can clear them before it navigates. */
 const openDrawerClosers = new Set<() => void>();
@@ -187,7 +202,7 @@ export function DrawerShell({
           role: 'dialog',
           // A link inside goes to another page: going back for the drawer could undo it.
           onClickCapture: (event: React.MouseEvent) => {
-            if ((event.target as Element).closest(IN_APP_LINK)) {
+            if (opensPageHere(event)) {
               leaveDrawerHistory();
             }
           },

@@ -104,8 +104,8 @@ describe('StatementTransactionsPanel', () => {
   // #1819: on a phone, Review's opened statement rows swipe like its other rows.
   describe('with a swipe from Review', () => {
     const swipeRight = (row: HTMLElement, distance: number): void => {
-      fireEvent.touchStart(row, { touches: [{ clientX: 20 }] });
-      fireEvent.touchMove(row, { touches: [{ clientX: 20 + distance }] });
+      fireEvent.touchStart(row, { touches: [{ clientX: 20, clientY: 300 }] });
+      fireEvent.touchMove(row, { touches: [{ clientX: 20 + distance, clientY: 302 }] });
       fireEvent.touchEnd(row);
     };
 

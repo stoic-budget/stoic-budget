@@ -38,6 +38,7 @@ import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
 import { ExpenseDirectionTabs } from './ExpenseDirectionTabs';
 import { controlClass } from './expense-control-class';
+import { useExpenseDirty } from './hooks/useExpenseDirty';
 import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
 import { type MoneyDirection, useMoneyDirection } from './hooks/useMoneyDirection';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
@@ -266,10 +267,7 @@ export default function CreateExpenseDrawer({
         isEnabled: created.isEnabled !== false,
       };
       setCreatedTaxRates(prev => [normalizedCreated, ...prev]);
-      setManualDraft(prev => ({
-        ...prev,
-        taxRateId: normalizedCreated.id,
-      }));
+      setManualDraft(prev => ({ ...prev, taxRateId: normalizedCreated.id }));
       setTaxRateDrawerOpen(false);
     })()
       .catch(async (createError: unknown) => {
@@ -285,7 +283,7 @@ export default function CreateExpenseDrawer({
       <DrawerShell
         isOpen={open}
         onClose={handleClose}
-        dirty={files.length > 0 || hasManualAmount || manualDraft.merchant.trim() !== ''}
+        dirty={useExpenseDirty({ open, files, manualDraft, manualDate, defaultCurrency })}
         position="right"
         width="lg"
         showCloseButton={false}

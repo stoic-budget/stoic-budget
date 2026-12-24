@@ -27,7 +27,21 @@ let listening = false;
 const markerOf = (state: unknown): unknown =>
   state && typeof state === 'object' ? (state as Record<string, unknown>)[MARKER] : undefined;
 
+const recordOf = (state: unknown): Record<string, unknown> =>
+  state && typeof state === 'object' ? { ...(state as Record<string, unknown>) } : {};
+
 function push(id: string): void {
+  // The router puts the page back where its entry says when the drawer's entry
+  // comes off; that is where the page was when the router last left it, so the
+  // entry learns where it is now (under the router's own keys).
+  window.history.replaceState(
+    {
+      ...recordOf(window.history.state),
+      __vinext_scrollX: window.scrollX,
+      __vinext_scrollY: window.scrollY,
+    },
+    '',
+  );
   pushed.push({ id, leaving: false });
   window.history.pushState({ [MARKER]: id }, '');
 }
@@ -38,8 +52,14 @@ function onPopState(event: PopStateEvent): void {
     return;
   }
   // Where Back (or a long-press several steps back) landed among our entries.
-  const landed = pushed.findIndex(entry => entry.id === markerOf(event.state));
+  const marker = markerOf(event.state);
+  const landed = pushed.findIndex(entry => entry.id === marker);
   pushed.length = landed + 1;
+  if (marker !== undefined && landed === -1) {
+    // Forward onto the entry of a drawer that is gone: from now on it is the page's.
+    const page = Object.entries(recordOf(event.state)).filter(([key]) => key !== MARKER);
+    window.history.replaceState(Object.fromEntries(page), '');
+  }
   const top = open.at(-1);
   if (top && !pushed.some(entry => entry.id === top.id)) {
     top.onBack();
@@ -68,7 +88,7 @@ function syncHistory(): void {
   window.history.go(-steps);
 }
 
-/** Called before a shortcut or palette jump closes every drawer and navigates. */
+/** Called before a shortcut, a palette jump or a link in a drawer navigates away. */
 export function leaveDrawerHistory(): void {
   for (const entry of pushed) {
     entry.leaving = true;
@@ -96,9 +116,9 @@ export function useBackClosesDrawer({
 }): DrawerBack {
   const id = useId();
   const [asking, setAsking] = useState(false);
-  const latest = useRef({ canClose, dirty, onClose });
+  const latest = useRef({ canClose, dirty, onClose, asking });
   useEffect(() => {
-    latest.current = { canClose, dirty, onClose };
+    latest.current = { canClose, dirty, onClose, asking };
   });
 
   useEffect(() => {
@@ -115,7 +135,8 @@ export function useBackClosesDrawer({
         }
         // Stays open: its entry goes back, so the next Back is caught again.
         push(id);
-        setAsking(now.canClose);
+        // Back on the question answers it as "Keep editing"; it never asks twice.
+        setAsking(now.canClose && !now.asking);
       },
     };
     // Stays for good: the pop that takes off the last drawer's entry comes after it closed.

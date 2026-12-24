@@ -178,4 +178,78 @@ describe('DrawerShell and the Back button', () => {
     expect(go).not.toHaveBeenCalled();
     go.mockRestore();
   });
+
+  // #1819 review: the router put the page back where it was when the user last left it.
+  it('tells the page entry where the page is, so closing does not scroll it elsewhere', async () => {
+    window.history.replaceState({ __vinext_scrollY: 112 }, '', PAGE);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(473);
+    render(<Page />);
+
+    await pressBack();
+
+    expect(screen.getByTestId('state')).toHaveTextContent('closed');
+    expect(window.history.state).toMatchObject({ __vinext_scrollY: 473 });
+    scrollY.mockRestore();
+  });
+
+  it('answers the question with "keep editing" on a second Back, instead of asking again', async () => {
+    window.history.replaceState(null, '', PAGE);
+    render(<Page dirty />);
+
+    await pressBack();
+    expect(screen.getByText('discardTitle')).toBeInTheDocument();
+    await pressBack();
+
+    await waitFor(() => expect(screen.queryByText('discardTitle')).toBeNull());
+    expect(screen.getByTestId('state')).toHaveTextContent('open');
+    expect(drawerEntry()).toBe(true);
+  });
+
+  it('leaves the drawer open when Back lands on its own entry (an address changed inside it)', async () => {
+    window.history.replaceState(null, '', PAGE);
+    render(<Page />);
+    act(() => window.history.pushState({ tab: 'limits' }, '', `${PAGE}?tab=limits`));
+
+    await pressBack();
+
+    expect(screen.getByTestId('state')).toHaveTextContent('open');
+    expect(drawerEntry()).toBe(true);
+  });
+
+  it('turns the entry of a closed drawer back into the page when Forward lands on it', async () => {
+    window.history.replaceState(null, '', PAGE);
+    render(<Page />);
+    await pressBack();
+    expect(screen.getByTestId('state')).toHaveTextContent('closed');
+
+    await act(async () => {
+      window.history.forward();
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+
+    expect(window.location.pathname).toBe(PAGE);
+    expect(drawerEntry()).toBe(false);
+  });
+
+  it.each([
+    ['a Ctrl-click', { ctrlKey: true }, '/goals', undefined],
+    ['a link to a new tab', {}, '/goals', '_blank'],
+    ['a mailto: link', {}, 'mailto:member-1@example.com', undefined],
+  ])('still takes its entry off after %s, which leaves the page where it is', async (_name, click, href, target) => {
+    window.history.replaceState(null, '', PAGE);
+    const go = vi.spyOn(window.history, 'go');
+    render(<Page />);
+    const link = document.createElement('a');
+    link.href = href;
+    if (target) link.target = target;
+    link.textContent = 'Elsewhere';
+    link.addEventListener('click', event => event.preventDefault());
+    screen.getByText('Budget form').appendChild(link);
+
+    fireEvent.click(link, click);
+    fireEvent.click(screen.getByRole('button', { name: 'closeDrawer' }));
+
+    await waitFor(() => expect(go).toHaveBeenCalledWith(-1));
+    go.mockRestore();
+  });
 });

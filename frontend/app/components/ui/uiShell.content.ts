@@ -122,7 +122,7 @@ const content = {
       fr: 'Supprimer',
       es: 'Eliminar',
       pt: 'Eliminar',
-      tr: 'Değişiklikleri at',
+      tr: 'Sil',
       uk: 'Видалити',
       zh: '删除',
       pl: 'Usuń',

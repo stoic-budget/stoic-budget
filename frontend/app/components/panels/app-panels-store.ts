@@ -48,6 +48,37 @@ export function openAppPanel(panel: AppPanelKey, item?: string): void {
   emit({ panel, item: item ?? null });
 }
 
+/** A panel to open once the app has arrived at `path`; see `openAppPanelAt`. */
+let pendingAt: { path: string; panel: AppPanelKey; item: string | null } | null = null;
+
+/**
+ * Opens a panel after a redirect lands on `path` (a stub route sending a deep
+ * link to the dashboard). Opened before, the panel's Back entry would sit
+ * under the redirect, which rewrites it and leaves Back undoing the redirect.
+ */
+export function openAppPanelAt(path: string, panel: AppPanelKey, item?: string): void {
+  pendingAt = { path, panel, item: item ?? null };
+}
+
+/**
+ * Called by the panels as the address changes: opens a panel waiting for this
+ * page, once the browser's address shows it too (it can trail by a frame).
+ */
+export function openPendingAppPanel(pathname: string | null, framesLeft = 60): void {
+  if (!(pendingAt && pathname === pendingAt.path)) {
+    return;
+  }
+  if (window.location.pathname !== pendingAt.path) {
+    if (framesLeft > 0) {
+      requestAnimationFrame(() => openPendingAppPanel(pathname, framesLeft - 1));
+    }
+    return;
+  }
+  const { panel, item } = pendingAt;
+  pendingAt = null;
+  openAppPanel(panel, item ?? undefined);
+}
+
 /** Opens one entry's settings on top of the list drawer. */
 export function openAppPanelItem(item: string): void {
   emit({ ...state, item });
