@@ -65,7 +65,8 @@
 .MuiToggleButton-root,
 .MuiChip-clickable,
 .seneca-bottom-bar__tab,
-.seneca-sidebar__brand-action {
+.seneca-sidebar__brand-action,
+.seneca-mobile-drawer__bell {
   transition-property: background-color, border-color, color, box-shadow, transform !important;
   transition-duration: 150ms, 150ms, 150ms, 150ms, var(--dur-spring-fast) !important;
   transition-timing-function: ease, ease, ease, ease, var(--ease-spring) !important;
@@ -82,7 +83,8 @@
         .MuiToggleButton-root,
         .MuiChip-clickable,
         .seneca-bottom-bar__tab,
-        .seneca-sidebar__brand-action
+        .seneca-sidebar__brand-action,
+        .seneca-mobile-drawer__bell
       ):active:not(:disabled, .Mui-disabled, .MuiAutocomplete-popupIndicator) {
       transform: scale(var(--press-scale)) !important;
       transition-duration: 80ms !important;
