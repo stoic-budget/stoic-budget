@@ -24,6 +24,10 @@ import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
 import type { ReceiptCategoryOption } from './receipt-types';
 
+/** Whether a failed request carries the server's own error (a code, a message). */
+const hasServerError = (error: unknown): boolean =>
+  Boolean((error as { response?: { data?: { error?: unknown } } } | null)?.response?.data?.error);
+
 interface Props {
   receipt: ReceiptRecord;
   /** The workspace's categories, for moving a line to another one before the split. */
@@ -136,8 +140,15 @@ export function ReceiptTransactionMatch({
         invalidateFinancialData();
         await onChanged();
       })
-      // The server says why an undo is refused (a filed tax return, parts counted differently).
-      .catch(error => toast.error(getApiErrorMessage(error, t.splitFailed.value)));
+      // The server's reason when it refused (a filed tax return, parts counted
+      // differently); our own text when no answer came, not "Network Error".
+      .catch(error =>
+        toast.error(
+          hasServerError(error)
+            ? getApiErrorMessage(error, t.splitFailed.value)
+            : t.splitFailed.value,
+        ),
+      );
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 

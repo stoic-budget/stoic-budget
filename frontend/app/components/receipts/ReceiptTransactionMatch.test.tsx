@@ -166,6 +166,23 @@ describe('ReceiptTransactionMatch split by items', () => {
     expect(onChanged).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Undo split' })).toBeTruthy();
   });
+  it('says the split could not be undone, in its own words, when no answer came', async () => {
+    api.post.mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK', message: 'Network Error' });
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to split'));
+    expect(toast.error).not.toHaveBeenCalledWith('Network Error');
+  });
 });
 
 describe('ReceiptTransactionMatch attach', () => {
