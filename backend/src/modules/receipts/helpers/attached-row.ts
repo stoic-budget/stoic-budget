@@ -91,7 +91,7 @@ export async function attachedRowSummary(
   const parts = row.splitGroupId
     ? await manager.getRepository(Transaction).find({
         where: { splitGroupId: row.splitGroupId, workspaceId },
-        select: { id: true, amount: true, debit: true, credit: true },
+        select: { id: true, amount: true, debit: true, credit: true, categoryId: true },
       })
     : [];
   return {
@@ -112,6 +112,9 @@ export async function attachedRowSummary(
             currency,
           )
         : null,
+    // Every part's category, for a receipt that covers the whole split charge.
+    splitCategoryIds:
+      parts.length > 1 ? [...new Set(parts.map(part => part.categoryId ?? null))] : null,
     paidInCharges: charges > 1 ? charges : null,
   };
 }

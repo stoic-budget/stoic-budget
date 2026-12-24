@@ -49,7 +49,6 @@ export function ReceiptAttachedNotice({
   const { locale } = useLocale();
   const { workspaceCurrency } = useCurrencyDisplay();
   const payeeName = usePayeeName();
-  const category = row.categoryId ? categories.find(option => option.id === row.categoryId) : null;
   const money = (value: number, currency: string) => formatMoney(value, currency, locale);
   const rowMoney = money(row.amount, row.currency);
   const muted = { fontSize: 13, color: 'var(--text-muted)' } as const;
@@ -74,6 +73,14 @@ export function ReceiptAttachedNotice({
       ? money(row.amountForeign, ownCurrency)
       : rowMoney;
   const ownDay = receipt?.date?.slice(0, 10) ?? '';
+  const categoryName = (id: string | null) => {
+    const category = id ? categories.find(option => option.id === id) : null;
+    return category ? getCategoryDisplayName(category, locale) : t.uncategorised.value;
+  };
+  // A receipt for the whole split charge is filed under every part's category.
+  const filedUnder = (coversSplit && row.splitCategoryIds ? row.splitCategoryIds : [row.categoryId])
+    .map(categoryName)
+    .join(', ');
 
   return (
     <Box data-testid="receipt-attached-notice" sx={{ mt: 0.5, display: 'grid', gap: 0.5 }}>
@@ -113,10 +120,7 @@ export function ReceiptAttachedNotice({
         </Typography>
       ) : null}
       <Typography style={muted}>
-        {t.attachedCategory.value.replace(
-          '{category}',
-          category ? getCategoryDisplayName(category, locale) : t.uncategorised.value,
-        )}{' '}
+        {t.attachedCategory.value.replace('{category}', filedUnder)}{' '}
         {row.statementId ? (
           <Link href={`/statements/${row.statementId}/edit`} style={{ color: 'var(--link)' }}>
             {t.attachedOpenStatement}

@@ -150,6 +150,7 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       counterpartyName: payee,
       categoryId: categoryIds[0],
       splitTotal: null,
+      splitCategoryIds: null,
       paidInCharges: null,
     });
   });
@@ -196,12 +197,20 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
 
   it("takes a save on a receipt stored without a currency: the form sends the workspace's", async () => {
     const { receiptId } = await attachedReceipt({ vendor: VENDOR, amount: CHARGE, date: DAY });
-    const before = (await stored(receiptId)).currency;
+    // Stored before receipts took the workspace's currency on save (#685): none at all.
+    await dataSource.query(
+      "UPDATE receipts SET parsed_data = parsed_data - 'currency' WHERE id = $1",
+      [receiptId],
+    );
 
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ categoryId: categoryIds[1] }))
       .expect(200);
-    expect((await stored(receiptId)).currency).toBe(before);
+    // Saving fills in the workspace's currency (#685): the one the form showed and sent.
+    expect((await stored(receiptId)).currency).toBe('EUR');
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ currency: 'USD' }))
+      .expect(409);
   });
 
   it('keeps an amount that differs from its row, and never takes the row’s', async () => {
@@ -274,6 +283,9 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
     expect([firstRow.amount, firstRow.splitTotal]).toEqual([10.1, 30.3]);
     expect([secondRow.amount, secondRow.splitTotal]).toEqual([20.2, 30.3]);
     expect(secondRow.categoryId).toBe(categoryIds[1]);
+    expect([...secondRow.splitCategoryIds].sort()).toEqual(
+      [categoryIds[0], categoryIds[1]].sort(),
+    );
 
     await as(request(server()).patch(`/receipts/${second}`))
       .send(formPayload({ amount: 30.3 }))

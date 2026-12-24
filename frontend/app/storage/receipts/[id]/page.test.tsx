@@ -712,6 +712,7 @@ describe('ReceiptDocumentPage', () => {
       counterpartyName: BANK_PAYEE,
       categoryId: 'cat-1' as string | null,
       splitTotal: null as number | null,
+      splitCategoryIds: null as Array<string | null> | null,
       paidInCharges: null as number | null,
     };
     const ownFigures = { vendor: VENDOR, amount: 18, currency: 'USD', date: ROW_DAY };
@@ -819,13 +820,18 @@ describe('ReceiptDocumentPage', () => {
     });
 
     it("shows the attached part of a split, and a receipt for the whole charge is not 'different'", async () => {
-      await open({ ...bankRow, amount: 10.1, splitTotal: 30.3 }, { ...ownFigures, amount: 30.3 });
+      await open(
+        { ...bankRow, amount: 10.1, splitTotal: 30.3, splitCategoryIds: ['cat-1', 'cat-2'] },
+        { ...ownFigures, amount: 30.3 },
+      );
 
       expect(notice()).toContain(formatMoney(10.1, 'USD', 'en'));
       expect(notice()).toContain(
         `That transaction is one part of a split charge of ${formatMoney(30.3, 'USD', 'en')}.`,
       );
       expect(differs()).toBeNull();
+      // The receipt covers every part, so it names every part's category.
+      expect(notice()).toContain('filed under Groceries, Gifts.');
     });
 
     it('says the receipt is attached to one of the charges that paid it', async () => {

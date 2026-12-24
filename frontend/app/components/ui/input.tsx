@@ -28,7 +28,14 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       startAdornment={startAdornment}
       endAdornment={endAdornment}
       inputProps={props as React.InputHTMLAttributes<HTMLInputElement>}
-      sx={{ width: '100%', ...FORM_CONTROL_SX }}
+      sx={{
+        width: '100%',
+        ...FORM_CONTROL_SX,
+        // A disabled field reads muted in both themes, not in MUI's own grey.
+        '&.Mui-disabled': { color: 'var(--text-muted)' },
+        '& input.Mui-disabled': { WebkitTextFillColor: 'var(--text-muted)' },
+        '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--border)' },
+      }}
     />
   ),
 );

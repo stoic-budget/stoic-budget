@@ -176,6 +176,8 @@ export const ReceiptRecord = Schema.Struct({
         counterpartyName: Schema.NullOr(Schema.String),
         categoryId: Schema.NullOr(Schema.String),
         splitTotal: Schema.NullOr(Schema.Number),
+        /** The categories of every part of that split, null for a row that is not split. */
+        splitCategoryIds: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
         /** One order paid in this many charges, the row being one of them (the match's `multi`). */
         paidInCharges: Schema.NullOr(Schema.Number),
       }),
