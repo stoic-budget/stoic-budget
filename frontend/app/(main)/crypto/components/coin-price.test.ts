@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { formatCoinPrice } from './coin-price';
 
 describe('formatCoinPrice', () => {
