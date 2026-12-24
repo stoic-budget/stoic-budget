@@ -16,6 +16,8 @@ import {
   priceEach,
 } from '@/modules/invoices/invoice-pricing';
 import { money, plainAmount, printingOf, unitMoney } from '@/modules/invoices/invoice-money-print';
+import { assertWholeUnitLines } from '@/modules/invoices/invoice-whole-units';
+import { InvoicesController } from '@/modules/invoices/invoices.controller';
 
 const RATES: Record<string, string> = { r0: '0', r8: '8', r10: '10', r19: '19' };
 const manager = {
@@ -214,5 +216,30 @@ describe('a credit note over a new yen invoice is priced in whole yen, as the in
     expect(totals(eachWhole)).toEqual({ net: 13, tax: 1, gross: 14 });
     expect(totals(eachCents)).toEqual({ net: 12.5, tax: 1.25, gross: 13.75 });
     expect(invoice.total).toBe(14);
+  });
+});
+
+describe('late fee quote in whole units', () => {
+  const quoteFor = (overdue: Array<{ currency: string; amount: number }>) => {
+    const settings = { get: async () => ({ lateFeePercent: 1.5 }) };
+    const ageing = { overdueByCurrency: async () => overdue };
+    const none = {} as never;
+    return new InvoicesController(none, none, settings as never, ageing as never, none, none, none).lateFee(
+      { clientId: 'client-1' },
+      'workspace-1',
+    );
+  };
+
+  it('quotes a yen fee the new invoice can carry, cents for other currencies (#1910)', async () => {
+    const overdueYen = 12_345; // 1.5% is 185.175 yen
+    const quote = await quoteFor([
+      { currency: 'JPY', amount: overdueYen },
+      { currency: 'EUR', amount: 123.45 },
+    ]);
+    const fee = (currency: string) => quote.amounts.find(row => row.currency === currency)?.fee as number;
+
+    expect(fee('JPY')).toBe(Math.round((overdueYen * 1.5) / 100));
+    expect(fee('EUR')).toBe(1.85);
+    expect(() => assertWholeUnitLines('JPY', PRICING_VERSION, [{ quantity: 1, unitPrice: fee('JPY') }])).not.toThrow();
   });
 });

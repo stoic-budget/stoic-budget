@@ -9,7 +9,6 @@ import { withoutNulls } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { buildContentDisposition } from '../../common/utils/http-file.util';
-import { roundToScale } from '../../common/utils/money.util';
 import { deletedResponse } from '../../common/utils/responses.util';
 import {
   AgeingReport,
@@ -32,6 +31,7 @@ import {
   XRechnungCheck,
 } from '../../contracts';
 import { InvoiceWritten } from '../../contracts/invoices/invoice-writes';
+import { pricingDecimalsOf, roundPriced } from '../../contracts/money/pricing';
 import { EntityType } from '../../entities/audit-event.entity';
 import type { User } from '../../entities/user.entity';
 import { Audit } from '../audit/decorators/audit.decorator';
@@ -40,6 +40,7 @@ import { CreditNotesService } from './credit-notes.service';
 import { InvoiceAgeingService } from './invoice-ageing.service';
 import { invoiceSummary } from './invoice-audit-snapshot';
 import { InvoiceDeliveryService } from './invoice-delivery.service';
+import { PRICING_VERSION } from './invoice-pricing';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 import { InvoicesScheduler } from './invoices.scheduler';
@@ -128,7 +129,11 @@ export class InvoicesController {
       amounts: overdue.map(row => ({
         currency: row.currency,
         overdue: row.amount,
-        fee: roundToScale((row.amount * lateFeePercent) / 100),
+        // A line on a new invoice: whole yen for a zero-decimal currency, or the invoice is refused.
+        fee: roundPriced(
+          (row.amount * lateFeePercent) / 100,
+          pricingDecimalsOf(row.currency, PRICING_VERSION),
+        ),
       })),
     };
   }
