@@ -29,6 +29,16 @@ describe('getApiErrorMessage', () => {
     );
   });
 
+  it('says a throttled request in words, not with the server class name (#1784)', () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+
+    const throttled = failure('TOO_MANY_REQUESTS', 'ThrottlerException: Too Many Requests');
+    expect(getApiErrorMessage(throttled)).toBe(ru(apiErrors, 'TOO_MANY_REQUESTS'));
+    expect(ru(apiErrors, 'TOO_MANY_REQUESTS')).toBe(
+      'Слишком много попыток. Подождите минуту и попробуйте снова',
+    );
+  });
+
   it("falls back to the backend's English text for a code no dictionary knows", () => {
     document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
 

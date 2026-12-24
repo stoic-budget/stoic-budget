@@ -52,6 +52,12 @@ function createService(options: {
   // A month-scoped list runs the month sum first and the all-time sum second,
   // so the stub answers in that order.
   const pending = options.monthlyTotals ? [options.monthlyTotals] : [];
+  // The all-time sums, moved by what a locked transaction saves or deletes, so the
+  // check after the write sees it as Postgres would.
+  const sums = new Map((options.totals ?? []).map(row => [row.goalId, Number(row.total)]));
+  const stored = () => [...sums].map(([goalId, total]) => ({ goalId, total: String(total) }));
+  const move = (goalId: string, amount: number) =>
+    sums.set(goalId, (sums.get(goalId) ?? 0) + amount);
 
   const queryBuilder: any = {
     select: vi.fn(() => queryBuilder),
@@ -59,7 +65,7 @@ function createService(options: {
     where: vi.fn(() => queryBuilder),
     andWhere: vi.fn(() => queryBuilder),
     groupBy: vi.fn(() => queryBuilder),
-    getRawMany: vi.fn(async () => pending.shift() ?? options.totals ?? []),
+    getRawMany: vi.fn(async () => pending.shift() ?? stored()),
   };
 
   const goalRepository = {
@@ -69,12 +75,23 @@ function createService(options: {
     findOne: vi.fn(async () => goals[0] ?? null),
     softRemove: vi.fn(async (data: Goal) => data),
   } as any;
-  // Withdrawals run in a transaction that locks the goal row and saves through it.
+  // Withdrawals and removed deposits run in a transaction that locks the goal row and writes through it.
   goalRepository.manager = {
     transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
       work({
-        getRepository: () => ({ findOne: vi.fn(async () => goals[0] ?? null) }),
-        save: (data: unknown) => contributionRepository.save(data),
+        getRepository: () => ({
+          findOne: vi.fn(async () => goals[0] ?? null),
+          createQueryBuilder: () => queryBuilder,
+        }),
+        save: (data: GoalContribution) => {
+          move(data.goalId, Number(data.amount));
+          return contributionRepository.save(data);
+        },
+        delete: (_entity: unknown, where: { id: string }) => {
+          const row = contributions.find(found => found.id === where.id);
+          if (row) move(row.goalId, -Number(row.amount));
+          return contributionRepository.delete(where);
+        },
       }),
     ),
   };
@@ -112,6 +129,9 @@ function createService(options: {
     find: vi.fn(async () => contributions),
     findOne: vi.fn(async () => contributions[0] ?? null),
     remove: vi.fn(async (data: GoalContribution) => data),
+    delete: vi.fn(async (where: { id: string }) => ({
+      affected: contributions.some(row => row.id === where.id) ? 1 : 0,
+    })),
     exists: vi.fn(async () => contributions.length > 0),
     createQueryBuilder: vi.fn(() => (options.ledger ? ledgerBuilder() : queryBuilder)),
   } as any;
@@ -325,7 +345,7 @@ describe('GoalsService', () => {
 
   // #1365: €350 saved, a withdrawal of €1,000 would leave the goal at -€650.
   it('refuses a withdrawal larger than what was saved', async () => {
-    const { service, contributionRepository } = createService({
+    const { service, auditService } = createService({
       goals: [goal()],
       totals: [{ goalId: 'goal-1', total: '350' }],
     });
@@ -333,7 +353,8 @@ describe('GoalsService', () => {
     await expect(
       service.addContribution('goal-1', WORKSPACE_ID, USER_ID, { amount: -1000 }),
     ).rejects.toThrow(ConflictException);
-    expect(contributionRepository.save).not.toHaveBeenCalled();
+    // The row is written inside the transaction the refusal rolls back (#1811); nothing is recorded.
+    expect(auditService.createEvent).not.toHaveBeenCalled();
   });
 
   it('takes out everything that was saved, down to zero', async () => {
@@ -577,12 +598,18 @@ describe('GoalsService', () => {
     });
 
     it('records a removed contribution as a change to its goal', async () => {
-      const { service, auditService } = createService({
+      const { service, auditService, contributionRepository } = createService({
         goals: [goal()],
         contributions: [contribution(300)],
+        totals: [{ goalId: 'goal-1', total: '300' }],
       });
 
       await service.removeContribution('goal-1', 'contribution-300', WORKSPACE_ID, USER_ID);
+
+      expect(contributionRepository.delete).toHaveBeenCalledWith({
+        id: 'contribution-300',
+        workspaceId: WORKSPACE_ID,
+      });
 
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -595,6 +622,20 @@ describe('GoalsService', () => {
           }),
         }),
       );
+    });
+
+    it('keeps a deposit that a withdrawal since took money out of (#1811)', async () => {
+      const deposit = contribution(300);
+      const { service, auditService } = createService({
+        goals: [goal()],
+        contributions: [deposit, contribution(-200, { id: 'contribution-out' })],
+        totals: [{ goalId: 'goal-1', total: '100' }],
+      });
+
+      await expect(
+        service.removeContribution('goal-1', deposit.id, WORKSPACE_ID, USER_ID),
+      ).rejects.toThrow(ConflictException);
+      expect(auditService.createEvent).not.toHaveBeenCalled();
     });
 
     it('does not fail the change when the audit write fails', async () => {

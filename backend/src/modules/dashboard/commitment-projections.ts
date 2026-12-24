@@ -14,12 +14,20 @@ import type { SubscriptionCharge } from '../../entities/subscription-charge.enti
 import { buildSchedule } from '../loans/engine/loan-plan';
 import { planInputOf } from '../loans/loan-plan-input';
 import { amountsByDate } from '../loans/loan-reminder-series';
-import { chargeAt, paidAheadDays, subscriptionStep } from '../subscriptions/charge-calendar.util';
+import {
+  occurrenceAt,
+  paidAheadDays,
+  subscriptionStep,
+} from '../subscriptions/charge-calendar.util';
 
-/** Every charge date of a subscription, from its next charge, that falls inside [today, horizonEnd]. */
+/**
+ * Every charge date of a subscription, from its next charge, that falls inside
+ * [today, horizonEnd], each on its billing day: a next charge clamped to 28 Feb
+ * of a plan billed on the 31st is followed by 31 Mar, not 28 Mar (#1835).
+ */
 export function projectSubscriptionCharges(
   nextCharge: Date | null,
-  frequency: SubscriptionFrequency,
+  schedule: { frequency: SubscriptionFrequency; billingDay?: number | null },
   today: Date,
   horizonEnd: Date,
   maxSteps: number,
@@ -32,11 +40,11 @@ export function projectSubscriptionCharges(
   // on the 28th. A date left in the past rolls forward to the next real one.
   const charges: Date[] = [];
   for (
-    let index = firstIndexFrom(nextCharge, frequency, today);
+    let index = firstIndexFrom(nextCharge, schedule.frequency, today);
     charges.length < maxSteps;
     index += 1
   ) {
-    const charge = chargeAt(nextCharge, frequency, index);
+    const charge = occurrenceAt(nextCharge, schedule, index);
     if (charge > horizonEnd) break;
     if (charge >= today) charges.push(charge);
   }
@@ -223,7 +231,7 @@ export async function subscriptionCommitments(input: {
     if (amount === 0) continue;
     const charges = projectSubscriptionCharges(
       input.nextChargeOf(subscription),
-      subscription.frequency,
+      subscription,
       window.today,
       window.horizonEnd,
       window.maxSteps,

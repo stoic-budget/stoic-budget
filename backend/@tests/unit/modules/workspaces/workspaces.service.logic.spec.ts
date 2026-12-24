@@ -30,6 +30,14 @@ function createRepoMock<T>() {
 describe('WorkspacesService', () => {
   const workspaceRepository = createRepoMock<Workspace>();
   const workspaceMemberRepository = createRepoMock<WorkspaceMember>();
+  // An ownership handover writes the workspace and both memberships in one transaction.
+  (workspaceRepository as Record<string, unknown>).manager = {
+    transaction: async (work: (tx: unknown) => Promise<unknown>) =>
+      work({
+        save: (row: Record<string, unknown>) =>
+          'ownerId' in row ? workspaceRepository.save(row) : workspaceMemberRepository.save(row),
+      }),
+  };
   const invitationRepository = createRepoMock<WorkspaceInvitation>();
   const userRepository = createRepoMock<User>();
   const integrationRepository = createRepoMock<Integration>();
@@ -237,6 +245,7 @@ describe('WorkspacesService', () => {
         id: 'm-target',
         workspaceId: 'w1',
         userId: 'u-target',
+        user: { id: 'u-target' },
         role: WorkspaceRole.VIEWER,
         permissions: null,
       } as WorkspaceMember;

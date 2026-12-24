@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { join } from 'node:path';
-import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { Global, type INestApplication, Module, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Schema } from 'effect';
 import { generateSync } from 'otplib';
@@ -13,6 +13,10 @@ import { encryptText } from '../../src/common/utils/encryption.util';
 import { BackupRun, BackupRunStatus, BackupRunTrigger } from '../../src/entities/backup-run.entity';
 import { Receipt, ReceiptSource, ReceiptStatus } from '../../src/entities/receipt.entity';
 import { PEPPOL_DOCTYPES } from '../../src/modules/e-invoices/peppol-ubl-writer';
+import {
+  TAX_DEADLINE_SOURCE,
+  type TaxDeadlineSource,
+} from '../../src/modules/tax-reminders/tax-deadline-source';
 import {
   Transaction,
   TransactionCategorySource,
@@ -52,6 +56,8 @@ import {
   CreatedWebhookEndpoint,
   CreditNoteList,
   CryptoAddressNamed,
+  CryptoCoinChoice,
+  CryptoCoinSearchResult,
   CryptoGains,
   CryptoHistory,
   CryptoNetworkList,
@@ -79,6 +85,7 @@ import {
   DuplicateGroups,
   EntityImportResult,
   BrokerStatementTable,
+  ExchangeImportResult,
   ExchangeRateCoverage,
   ExchangeRateQuote,
   ForecastResponse,
@@ -198,7 +205,6 @@ import {
   TaxReturnPreview,
   TaxReturnRecord,
   TaxRuleList,
-  TaxThresholdStatus,
   TelegramBotStatus,
   TelegramReportPage,
   TransactionAttachmentList,
@@ -227,16 +233,12 @@ import {
   WorkspaceOverview,
   WorkspaceSummary,
   WorkspaceTaxSettings,
-  DatevMapping,
-  DatevPreview,
-  DatevSettings,
   OfficialRatesCheck,
   TaxDeadlineList,
   TaxReassessment,
   TaxReserve,
   TaxReserveSettings,
   TaxYearReport,
-  UstvaResult,
   VatFilingSettings,
   VatStatusChange,
   AuditEventList,
@@ -288,6 +290,38 @@ import {
  * checked here against the real backend, with data in it, so a contract that
  * only matches empty answers does not pass.
  */
+
+/**
+ * The open-source build lists no deadlines; a paid edition plugs a source in.
+ * One return due in three weeks, so the deadline contract is read with data in it.
+ */
+const deadlineSource: TaxDeadlineSource = {
+  deadlinesFor: async (_workspace, _country, today) => {
+    const due = new Date(Date.parse(`${today}T00:00:00Z`) + 21 * 86_400_000).toISOString();
+    return [
+      {
+        kind: 'vat_return',
+        periodStart: `${today.slice(0, 4)}-01-01`,
+        periodEnd: `${today.slice(0, 4)}-03-31`,
+        dueDate: due.slice(0, 10),
+        daysLeft: 21,
+        done: false,
+        filedElsewhere: false,
+        returnName: 'Example VAT return',
+        basis: 'statute',
+        checkedAt: today,
+      },
+    ];
+  },
+};
+
+@Global()
+@Module({
+  providers: [{ provide: TAX_DEADLINE_SOURCE, useValue: deadlineSource }],
+  exports: [TAX_DEADLINE_SOURCE],
+})
+class TestDeadlineSourceModule {}
+
 describe('API contracts (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -309,7 +343,7 @@ describe('API contracts (e2e)', () => {
     // Read once when the backups module starts: where a local backup run writes.
     process.env.BACKUP_LOCAL_ROOT ??= mkdtempSync(join(tmpdir(), 'seneca-contracts-backups-'));
     const moduleFixture: TestingModule = await e2eTestingModule({
-      imports: [AppModule],
+      imports: [AppModule, TestDeadlineSourceModule],
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
@@ -836,6 +870,105 @@ describe('API contracts (e2e)', () => {
       matches(CryptoHistory, (await get('/crypto/history')).body);
       matches(CryptoGains, (await get('/crypto/gains?year=2026')).body);
       matches(CryptoNetworkList, (await get('/crypto/networks')).body);
+
+      // A coin outside the built-in list: CoinGecko answers from a stub, with two ZZQs.
+      const coin = (id: string, name: string) => ({ id, symbol: 'zzq', name });
+      const gecko = (url: URL): unknown => {
+        if (url.pathname.endsWith('/coins/markets')) {
+          return [
+            { ...coin('zzq-coin-one', 'Zzq One'), market_cap_rank: 120, current_price: 3 },
+            { ...coin('zzq-coin-two', 'Zzq Two'), market_cap_rank: 200, current_price: 4 },
+            // One QQZ: matched by the import itself, and named in its answer.
+            { id: 'qqz-coin', symbol: 'qqz', name: 'Qqz', market_cap_rank: 90, current_price: 2 },
+          ];
+        }
+        if (url.pathname.endsWith('/search')) {
+          // A name search finds a coin whatever its ticker: how a renamed coin is found.
+          return url.searchParams.get('query') === 'zzq renamed'
+            ? { coins: [{ id: 'zzq-renamed', symbol: 'zqr', name: 'Zzq Renamed' }] }
+            : { coins: [] };
+        }
+        if (url.pathname.endsWith('/simple/price')) return { 'qqz-coin': { usd: 2 } };
+        if (url.pathname.endsWith('/market_chart/range')) {
+          return { prices: [2, 1, 0].map(days => [Date.now() - days * 86_400_000, 4]) };
+        }
+        return coin('zzq-coin-two', 'Zzq Two');
+      };
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        if (url.hostname !== 'api.coingecko.com') return realFetch(input, init);
+        return new Response(JSON.stringify(gecko(url)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      try {
+        const search = await get('/crypto/coins/search?ticker=zzq');
+        matches(CryptoCoinSearchResult, search.body);
+        expect(search.body.candidates.map((c: { id: string }) => c.id)).toEqual([
+          'zzq-coin-one',
+          'zzq-coin-two',
+        ]);
+        const byName = await get('/crypto/coins/search?ticker=zzq&name=zzq%20renamed');
+        matches(CryptoCoinSearchResult, byName.body);
+        expect(byName.body.candidates).toMatchObject([{ id: 'zzq-renamed', symbol: 'ZQR' }]);
+        const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+        const imported = await request(app.getHttpServer())
+          .post('/crypto/import')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .attach(
+            'file',
+            Buffer.from(
+              [
+                'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+                `1,${yesterday} 09:00:00,Spot,Deposit,ZZQ,5,`,
+                `1,${yesterday} 10:00:00,Spot,Airdrop,ZZQ,1,`,
+                `1,${yesterday} 11:00:00,Spot,Deposit,QQZ,3,`,
+              ].join('\n'),
+            ),
+            { filename: 'binance.csv', contentType: 'text/csv' },
+          )
+          .expect(201);
+        matches(ExchangeImportResult, imported.body);
+        expect(imported.body).toMatchObject({
+          imported: 1,
+          unknownCoins: ['ZZQ'],
+          matchedCoins: [{ ticker: 'QQZ', coingeckoId: 'qqz-coin', name: 'Qqz' }],
+        });
+        // Before the choice: ZZQ asks, its airdrop leaves income unknown and named, QQZ has its id.
+        const waiting = (await get('/crypto/summary')).body;
+        matches(CryptoSummary, waiting);
+        expect(waiting.unpriced).toContainEqual({ asset: 'ZZQ', amount: '6', needsCoin: true });
+        expect(waiting).toMatchObject({
+          income: null,
+          flowsWaiting: { income: [{ asset: 'ZZQ', waitsFor: 'coin' }], expense: [] },
+          awaitingCoin: ['ZZQ'],
+        });
+        expect(
+          waiting.holdings.find((h: { asset: string }) => h.asset === 'QQZ')?.coinId,
+        ).toBe('qqz-coin');
+        const chosen = await request(app.getHttpServer())
+          .put('/crypto/coins/ZZQ')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .send({ coingeckoId: 'zzq-coin-two' })
+          .expect(200);
+        matches(CryptoCoinChoice, chosen.body);
+        expect(chosen.body).toEqual({
+          ticker: 'ZZQ',
+          coingeckoId: 'zzq-coin-two',
+          name: 'Zzq Two',
+          booked: 2,
+        });
+        // After the choice nothing waits for it any more.
+        const after = (await get('/crypto/summary')).body;
+        expect(after).not.toHaveProperty('awaitingCoin');
+        expect(after).not.toHaveProperty('flowsWaiting');
+      } finally {
+        fetchSpy.mockRestore();
+      }
     }, 120_000);
   });
 
@@ -2388,7 +2521,7 @@ describe('API contracts (e2e)', () => {
       }).expect(201);
     });
 
-    it('GET the jurisdictions, their rates, the workspace rates, settings and threshold', async () => {
+    it('GET the jurisdictions, their rates, the workspace rates and settings', async () => {
       const jurisdictions = await get('/tax/jurisdictions');
       matches(TaxJurisdictionList, jurisdictions.body);
       expect(jurisdictions.body.length).toBeGreaterThan(10);
@@ -2398,17 +2531,10 @@ describe('API contracts (e2e)', () => {
       expect(rates.body.length).toBeGreaterThan(0);
       matches(TaxRateList, (await get('/tax/settings/rates')).body);
       matches(WorkspaceTaxSettings, (await get('/tax/settings')).body);
-      // A VAT-registered business is past the threshold: null, an empty body.
-      expect((await get('/tax/settings/threshold')).text).toBe('');
-      await send('put', '/tax/settings/vat-status', { status: 'not_registered' }).expect(200);
-      const threshold = await get('/tax/settings/threshold');
-      expect(threshold.body).toEqual(expect.objectContaining({ currency: 'EUR' }));
-      matches(TaxThresholdStatus, threshold.body);
-      await send('put', '/tax/settings/vat-status', { status: 'registered' }).expect(200);
       matches(TaxRuleList, (await get('/tax/rules')).body);
     });
 
-    it('GET and PUT the VAT filing, the reserve, the deadlines, the year report, UStVA and DATEV', async () => {
+    it('GET and PUT the VAT filing, the reserve, the deadlines and the year report', async () => {
       const year = new Date().getFullYear();
       matches(VatFilingSettings, (await get('/tax/settings/vat-filing')).body);
       const filing = await send('put', '/tax/settings/vat-filing', {
@@ -2432,19 +2558,22 @@ describe('API contracts (e2e)', () => {
       matches(TaxReserve, amount.body);
       expect(amount.body.incomeTax).not.toBeNull();
 
+      // Listed by the test source above: the open-source build has none of its own.
       const deadlines = await get('/tax/deadlines');
       matches(TaxDeadlineList, deadlines.body);
-      const vatReturn = deadlines.body.find((row: { kind: string }) => row.kind === 'vat_return');
-      expect(vatReturn).toBeDefined();
+      expect(deadlines.body).toMatchObject([
+        { kind: 'vat_return', periodEnd: `${year}-03-31`, done: false },
+      ]);
       const filed = await send('put', '/tax/deadlines/filed-elsewhere', {
         kind: 'vat_return',
-        periodEnd: vatReturn.periodEnd,
+        periodEnd: `${year}-03-31`,
         filed: true,
       }).expect(200);
       matches(TaxDeadlineList, filed.body);
+      expect(filed.body).toMatchObject([{ done: true, filedElsewhere: true }]);
       await send('put', '/tax/deadlines/filed-elsewhere', {
         kind: 'vat_return',
-        periodEnd: vatReturn.periodEnd,
+        periodEnd: `${year}-03-31`,
         filed: false,
       }).expect(200);
 
@@ -2457,34 +2586,7 @@ describe('API contracts (e2e)', () => {
         200,
       );
       matches(VatStatusChange, status.body);
-      const ustva = await get(`/tax/returns/ustva?periodStart=${year}-01-01&periodEnd=${year}-03-31`);
-      matches(UstvaResult, ustva.body);
-      expect(ustva.body.unsupported).not.toBe('not_germany');
       matches(OfficialRatesCheck, (await get('/tax/settings/official-rates')).body);
-
-      matches(DatevSettings, (await get('/tax/datev/settings')).body);
-      const datev = await send('put', '/tax/datev/settings', {
-        chart: '03',
-        consultantNumber: 1001,
-        clientNumber: 1,
-        bankAccount: '1200',
-      }).expect(200);
-      matches(DatevSettings, datev.body);
-      // A row of its own: earlier tests pair the shared expense, which DATEV leaves out.
-      await request(app.getHttpServer())
-        .post('/statements/manual-expense')
-        .set('Authorization', `Bearer ${owner.token}`)
-        .set('x-workspace-id', owner.workspaceId)
-        .field('amount', '19.00')
-        .field('currency', 'EUR')
-        .field('merchant', 'DATEV Supplies')
-        .field('categoryId', categories.body[0].id)
-        .field('date', new Date().toISOString().slice(0, 10))
-        .expect(201);
-      const mapping = await get(`/tax/datev/mapping?year=${year}`);
-      matches(DatevMapping, mapping.body);
-      expect(mapping.body.categories.length).toBeGreaterThan(0);
-      matches(DatevPreview, (await get(`/tax/datev/preview?from=${year}-01-01&to=${year}-12-31`)).body);
     });
 
     it('GET /tax/returns/preview and /tax/returns/period', async () => {
@@ -2883,7 +2985,19 @@ describe('API contracts (e2e)', () => {
         currency: 'USD',
         dueDate: '2026-12-01',
       }).expect(201);
-      const transactionId = (await get('/transactions')).body.data[0].id;
+      // A row of its own: earlier tests pair the shared expense already.
+      const expenses = await get('/categories?type=expense');
+      const own = await request(app.getHttpServer())
+        .post('/statements/manual-expense')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .field('amount', '19.00')
+        .field('currency', 'EUR')
+        .field('merchant', 'Allocation Supplies')
+        .field('categoryId', expenses.body[0].id)
+        .field('date', new Date().toISOString().slice(0, 10))
+        .expect(201);
+      const transactionId = (await get(`/transactions?statementId=${own.body.id}`)).body.data[0].id;
       const allocated = await call('post', '/payables/allocate', {
         transactionId,
         allocations: [{ payableId: bill.body.id, amount: 30 }],

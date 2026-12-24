@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type EntityManager, IsNull, Raw } from 'typeorm';
+import { type EntityManager, IsNull, Not, Raw } from 'typeorm';
 import { AuthSession } from '../../../entities/auth-session.entity';
 import { EmailChangeToken } from '../../../entities/email-change-token.entity';
 import { PasskeyCredential } from '../../../entities/passkey-credential.entity';
@@ -9,6 +9,7 @@ import {
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
 } from '../../../entities/workspace-invitation.entity';
+import { WorkspaceMember, WorkspaceRole } from '../../../entities/workspace-member.entity';
 import { redactAuditAddress } from './redact-audit-address';
 
 /**
@@ -27,6 +28,11 @@ import { redactAuditAddress } from './redact-audit-address';
  * becomes the account's own placeholder. That runs first, in batches outside
  * the transaction, so a long trail holds no lock and a failure leaves the
  * account whole to try again (the redaction is safe to repeat).
+ * The person leaves every workspace they were in, as a removed member does
+ * (#1779): no blank row stays in Members, counted, or offered as the next owner
+ * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
+ * An owner row stays: an instance admin can delete an owner, and taking the row
+ * would leave that workspace with no owner row at all.
  */
 export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
   const placeholder = `deleted:${randomUUID()}`;
@@ -41,6 +47,7 @@ export async function forgetDeletedAccount(manager: EntityManager, userId: strin
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
     await tx.delete(EmailChangeToken, { userId });
+    await tx.delete(WorkspaceMember, { userId, role: Not(WorkspaceRole.OWNER) });
     // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
     if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {

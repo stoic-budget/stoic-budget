@@ -240,6 +240,116 @@ describe('Firefly III export', () => {
     expect(file.txns.find(txn => txn.opening)).toMatchObject({ account: 'Main account', amount: 1250 });
   });
 
+  it('reads a loan payment and a loan payout as transfers, not as spending (#1731)', () => {
+    const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
+    const loan = 'Home loan';
+    const rows = [
+      `1,30,300,,,,Withdrawal,EUR,-500.00,,,,,,Loan payment,2026-03-10T00:00:00+01:00,Main account,,Asset account,${loan},,Loan,false,Housing,,,,`,
+      `1,31,301,,,,Deposit,EUR,1000.00,,,,,,Loan payout,2026-03-11T00:00:00+01:00,${loan},,Loan,Main account,,Asset account,false,,,,,`,
+    ];
+    const types = new Map<string, WalletType>();
+    const parsed = parseAppFile(textFile('ff.csv', `${header}\n${rows.join('\n')}\n`), types);
+    expect(parsed.txns.map(({ account, amount, transferTo, category }) => ({
+      account,
+      amount,
+      transferTo,
+      category,
+    }))).toEqual([
+      { account: 'Main account', amount: -500, transferTo: loan, category: null },
+      { account: loan, amount: -1000, transferTo: 'Main account', category: null },
+    ]);
+    expect(types.get(loan)).toBe('loan');
+  });
+
+  // One export row: type, currency, amount, foreign currency and amount, description, source, destination.
+  const ffRow = (cols: {
+    group: number;
+    type: string;
+    currency: string;
+    amount: string;
+    foreign?: [string, string];
+    description: string;
+    from: [string, string];
+    to: [string, string];
+  }) =>
+    [
+      1,
+      cols.group,
+      cols.group * 10,
+      '',
+      '',
+      '',
+      cols.type,
+      cols.currency,
+      cols.amount,
+      cols.foreign?.[0] ?? '',
+      cols.foreign?.[1] ?? '',
+      '',
+      '',
+      '',
+      cols.description,
+      '2026-03-12T00:00:00+01:00',
+      cols.from[0],
+      '',
+      cols.from[1],
+      cols.to[0],
+      '',
+      cols.to[1],
+      'false',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ].join(',');
+  const ffParse = (rows: string[], types = new Map<string, WalletType>()) => {
+    const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
+    return parseAppFile(textFile('ff.csv', `${header}\n${rows.join('\n')}\n`), types);
+  };
+  const main: [string, string] = ['Main account', 'Asset account'];
+
+  it('reads a payment to a debt or a mortgage as a transfer too (#1731)', () => {
+    const types = new Map<string, WalletType>();
+    const parsed = ffParse(
+      [
+        ffRow({ group: 40, type: 'Withdrawal', currency: 'EUR', amount: '-80.00', description: 'Owed back', from: main, to: ['Friend One', 'Debt'] }),
+        ffRow({ group: 41, type: 'Withdrawal', currency: 'EUR', amount: '-900.00', description: 'House', from: main, to: ['Flat mortgage', 'Mortgage'] }),
+      ],
+      types,
+    );
+    expect(parsed.txns.map(txn => [txn.account, txn.amount, txn.transferTo, txn.arrived?.amount])).toEqual([
+      ['Main account', -80, 'Friend One', 80],
+      ['Main account', -900, 'Flat mortgage', 900],
+    ]);
+    expect([types.get('Friend One'), types.get('Flat mortgage')]).toEqual(['loan', 'loan']);
+  });
+
+  it("books a cross-currency loan payment in each account's own currency (#1731)", () => {
+    // A withdrawal is kept in its source's currency; the foreign amount is what the loan got.
+    const [payment] = ffParse([
+      ffRow({ group: 42, type: 'Withdrawal', currency: 'EUR', amount: '-500.00', foreign: ['USD', '-550.00'], description: 'Loan payment', from: main, to: ['Dollar loan', 'Loan'] }),
+    ]).txns;
+    expect(payment).toMatchObject({
+      account: 'Main account',
+      amount: -500,
+      currency: 'EUR',
+      transferTo: 'Dollar loan',
+      arrived: { amount: 550, currency: 'USD' },
+    });
+  });
+
+  it("books a cross-currency loan payout in each account's own currency, either way Firefly kept it (#1731)", () => {
+    const loan: [string, string] = ['Dollar loan', 'Loan'];
+    const salary = ffRow({ group: 43, type: 'Deposit', currency: 'EUR', amount: '3100.00', description: 'Salary', from: ['Employer One', 'Revenue account'], to: main });
+    const expected = { account: 'Dollar loan', amount: -1100, currency: 'USD', transferTo: 'Main account', arrived: { amount: 1000, currency: 'EUR' } };
+    // Firefly 6.2.13 and later: in the loan's currency, the foreign amount what Main got.
+    const current = ffParse([salary, ffRow({ group: 44, type: 'Deposit', currency: 'USD', amount: '1100.00', foreign: ['EUR', '1000.00'], description: 'Loan payout', from: loan, to: main })]);
+    expect(current.txns[1]).toMatchObject(expected);
+    // Earlier: in the destination's currency, the foreign amount what left the loan.
+    const earlier = ffParse([salary, ffRow({ group: 44, type: 'Deposit', currency: 'EUR', amount: '1000.00', foreign: ['USD', '1100.00'], description: 'Loan payout', from: loan, to: main })]);
+    expect(earlier.txns[1]).toMatchObject(expected);
+  });
+
   it('reports a row of a type it does not book', () => {
     const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
     const row =
