@@ -83,7 +83,9 @@ export class DocxParser extends BaseTabularParser {
         const transaction = this.parseRow(
           row,
           columnMapping,
-          index => this.expandDate(row[index], contextYear),
+          // Only the date column: "Taxi 12" in another one has the shape of "Apr 8".
+          index =>
+            index === columnMapping.date ? this.expandDate(row[index], contextYear) : row[index],
           'DOCX',
           detectedCurrency,
           unsignedDirection,

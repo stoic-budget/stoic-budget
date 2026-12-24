@@ -215,10 +215,11 @@ export function payeeKeyOf(input: PayeeKeyInput): string | null {
 
 /**
  * A row's words for telling it from another row, the same however a parser
- * split them (#1775): the name (the counterparty, or the purpose when the
- * counterparty names nobody, as `payeeKeyOf` reads it) and what is left of the
- * purpose. A row stored as "Unknown" + "ACME Store purchase" reads as
- * "ACME Store purchase" + "", as the same row read with a Description payee does.
+ * split them (#1775): the name (the counterparty, or the purpose when there is
+ * none or a parser placeholder) and what is left of the purpose. A row stored as
+ * "Unknown" + "ATM withdrawal" reads as "ATM withdrawal" + "", as the same row
+ * read with a Description payee does. Unlike `payeeKeyOf`, a payee without a key
+ * ("Direct Debit", an IBAN) stays the name: it still tells two rows apart.
  */
 export function comparableWords({ counterpartyName, paymentPurpose }: PayeeKeyInput): {
   name: string;
@@ -226,7 +227,9 @@ export function comparableWords({ counterpartyName, paymentPurpose }: PayeeKeyIn
 } {
   const name = counterpartyName ?? '';
   const purpose = paymentPurpose ?? '';
-  return keyOf(name) || !keyOf(purpose) ? { name, rest: purpose } : { name: purpose, rest: '' };
+  return !name.trim() || isPlaceholder(name)
+    ? { name: purpose, rest: '' }
+    : { name, rest: purpose };
 }
 
 /**

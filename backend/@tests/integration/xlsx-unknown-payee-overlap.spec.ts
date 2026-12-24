@@ -181,11 +181,17 @@ describe('an XLSX row stored as "Unknown", read again with its payee (real Postg
     await txRepo.query('DELETE FROM statements');
   });
 
-  it('flags the re-read row as a copy of the stored one', async () => {
+  it.each([
+    STORE,
+    // Descriptions that name nobody: the row still reads the same.
+    'ATM withdrawal',
+    'Monthly service fee',
+    'Transfer 48213',
+  ])('flags the re-read row "%s" as a copy of the stored one', async description => {
     const before = await statement('march.xlsx');
-    const [stored] = await txRepo.save([row(before.id, 'Unknown', STORE)]);
+    const [stored] = await txRepo.save([row(before.id, 'Unknown', description)]);
     const after = await statement('march-april.xlsx');
-    const reread = row(after.id, STORE, '');
+    const reread = row(after.id, description, '');
 
     expect(await upload(after, [reread])).toBe(1);
     expect(await txRepo.findOneByOrFail({ id: reread.id, workspaceId })).toMatchObject({
@@ -204,5 +210,31 @@ describe('an XLSX row stored as "Unknown", read again with its payee (real Postg
     expect(await txRepo.findOneByOrFail({ id: other.id, workspaceId })).toMatchObject({
       isDuplicate: false,
     });
+  });
+
+  // Payees without a key ("Direct Debit", an IBAN) are no placeholders: they are compared as names.
+  it.each([
+    ['Direct Debit', 'Direct Debit ACME', 'ACME subscription'],
+    ['Card payment', 'Card payment ACME', 'ACME Store'],
+  ])('flags "%s" and "%s" with one purpose as one payment', async (first, second, purpose) => {
+    const before = await statement('march.xlsx');
+    const [stored] = await txRepo.save([row(before.id, first, purpose)]);
+    const after = await statement('march-april.xlsx');
+    const again = row(after.id, second, purpose);
+
+    expect(await upload(after, [again])).toBe(1);
+    expect(await txRepo.findOneByOrFail({ id: again.id, workspaceId })).toMatchObject({
+      isDuplicate: true,
+      duplicateOfId: stored.id,
+    });
+  });
+
+  it('leaves payments to two IBANs with one purpose apart', async () => {
+    const before = await statement('march.xlsx');
+    await txRepo.save([row(before.id, 'DE00111122223333444455', 'Salary March')]);
+    const after = await statement('march-april.xlsx');
+    const other = row(after.id, 'FR7799887766554433228877665', 'Salary March');
+
+    expect(await upload(after, [other])).toBe(0);
   });
 });

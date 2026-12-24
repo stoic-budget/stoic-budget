@@ -91,9 +91,11 @@ describe('one table read the same as CSV, XLSX and DOCX (#1775)', () => {
     expect(parsed.transactions[0].counterpartyName).not.toBe(purpose);
   });
 
-  it('takes the payee from the description in a DOCX table too', async () => {
+  it('takes the payee from the description in a DOCX table too, as printed', async () => {
+    // "Taxi 12" has the shape of a day without a year ("Apr 8"), but is no date.
+    const table = [...rows, { date: '2026-03-12', description: 'Taxi 12', amount: -9 }];
     const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
-    const tableRows = [header, ...rows.map(row => [row.date, row.description, row.amount.toFixed(2)])];
+    const tableRows = [header, ...table.map(row => [row.date, row.description, row.amount.toFixed(2)])];
     const zip = new AdmZip();
     zip.addFile(
       'word/document.xml',
@@ -108,6 +110,6 @@ describe('one table read the same as CSV, XLSX and DOCX (#1775)', () => {
 
     const parsed = await new DocxParser().parse(docxPath);
 
-    expect(parsed.transactions.map(t => t.counterpartyName)).toEqual(rows.map(row => row.description));
+    expect(parsed.transactions.map(t => t.counterpartyName)).toEqual(table.map(row => row.description));
   });
 });

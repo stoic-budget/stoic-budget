@@ -141,10 +141,25 @@ describe('comparableWords', () => {
     });
   });
 
-  it('keeps a placeholder payee when the purpose names nobody either', () => {
-    expect(comparableWords({ counterpartyName: 'Unknown', paymentPurpose: '' })).toEqual({
-      name: 'Unknown',
-      rest: '',
-    });
-  });
+  // The old row and the re-read one must agree on descriptions that name nobody too.
+  it.each(['ATM withdrawal', 'Monthly service fee', 'Transfer 48213', ''])(
+    'reads a placeholder or missing payee with the purpose "%s" as that purpose',
+    description => {
+      const reread = comparableWords({ counterpartyName: description, paymentPurpose: '' });
+      for (const counterpartyName of ['Unknown', ' n/a ', ' ', null]) {
+        expect(comparableWords({ counterpartyName, paymentPurpose: description })).toEqual(reread);
+      }
+    },
+  );
+
+  it.each(['Direct Debit', 'Card payment', 'DE00111122223333444455'])(
+    'keeps the payee "%s", which has no key but is no placeholder',
+    name => {
+      const purpose = 'ACME Store order';
+      expect(comparableWords({ counterpartyName: name, paymentPurpose: purpose })).toEqual({
+        name,
+        rest: purpose,
+      });
+    },
+  );
 });
