@@ -10,7 +10,7 @@ import type {
 } from '@/app/lib/contracts';
 import { apiResponse } from '@/app/test/api-response';
 import { budgetItem, categoryItem, categoryRef } from '@/app/test/fixtures/contracts';
-import { renderWithQuery } from '@/app/test/query-wrapper';
+import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper';
 import '@/app/components/dashboard/test-setup';
 import CategoriesPage from './page';
 
@@ -63,6 +63,26 @@ function serve(
     return Promise.reject(new Error(`Unexpected GET ${url}`));
   });
 }
+
+const parentCategory = categoryItem({
+  id: 'cat-parent',
+  name: 'Hobbies Parent',
+  children: [
+    categoryRef({ id: 'cat-child-1', name: 'Hobbies Child', parentId: 'cat-parent' }),
+    categoryRef({ id: 'cat-child-2', name: 'Hobbies Other Child', parentId: 'cat-parent' }),
+  ],
+});
+const parentRefusal =
+  'Hobbies Parent has subcategories: Hobbies Child, Hobbies Other Child. Delete them or merge them into another category first.';
+
+const refusedWith = (status: number, data: unknown) =>
+  new AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+    status,
+    statusText: String(status),
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data,
+  });
 
 async function openMenu(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: `Actions: ${name}` }));
@@ -211,46 +231,63 @@ describe('CategoriesPage', () => {
 
   // #1727: a category with subcategories was offered for deletion, then refused with "Failed to delete category".
   it('says a category with subcategories cannot go before its subcategories, and offers no Delete', async () => {
-    const parent = categoryItem({
-      id: 'cat-parent',
-      name: 'Hobbies Parent',
-      children: [
-        categoryRef({ id: 'cat-child-1', name: 'Hobbies Child', parentId: 'cat-parent' }),
-        categoryRef({ id: 'cat-child-2', name: 'Hobbies Other Child', parentId: 'cat-parent' }),
-      ],
-    });
-    serve([parent]);
-    renderWithQuery(<CategoriesPage />);
+    serve([parentCategory]);
+    const client = createTestQueryClient();
+    renderWithQuery(<CategoriesPage />, { client });
 
-    await openMenu(parent.name);
+    await openMenu(parentCategory.name);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
 
-    expect(
-      await screen.findByText(
-        'Hobbies Parent has subcategories: Hobbies Child, Hobbies Other Child. Delete them or merge them into another category first.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(parentRefusal)).toBeInTheDocument();
     expect(screen.queryByText(/left without one/)).not.toBeInTheDocument();
+    // Only once what the delete takes along is known: Delete is off while that loads anyway.
+    const fetched = (url: string) => api.get.mock.calls.some(([called]) => called === url);
+    await waitFor(() => {
+      expect(fetched('/budgets') && fetched('/categorization-rules')).toBe(true);
+      expect(client.isFetching()).toBe(0);
+    });
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
+  it('shows Merge off for a category with subcategories, with the reason under it', async () => {
+    serve([parentCategory, customCategory]);
+    renderWithQuery(<CategoriesPage />);
+
+    await openMenu(parentCategory.name);
+    const merge = screen.getByRole('menuitem', { name: /Merge into/ });
+
+    expect(merge).toHaveAttribute('aria-disabled', 'true');
+    expect(merge).toHaveTextContent(parentRefusal);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    await openMenu(customCategory.name);
+    expect(screen.getByRole('menuitem', { name: 'Merge into…' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+  });
+
   // #1692: the only feedback for a refused delete was "Failed to delete category".
-  it('says why the server refused a delete', async () => {
-    serve([customCategory]);
-    api.delete.mockRejectedValue(
-      new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
-        status: 409,
-        statusText: 'Conflict',
-        headers: {},
-        config: { headers: new AxiosHeaders() },
-        data: {
-          error: {
-            code: 'CATEGORY_HAS_SUBCATEGORIES',
-            params: { name: customCategory.name, names: 'Seeds' },
-          },
+  it.each([
+    [
+      'the reason the server gives',
+      refusedWith(409, {
+        error: {
+          code: 'CATEGORY_HAS_SUBCATEGORIES',
+          params: { name: customCategory.name, names: 'Seeds' },
         },
       }),
-    );
+      'Garden Supplies has subcategories: Seeds. Delete them or merge them into another category first.',
+    ],
+    // Never the transport's text or an untranslated English server message.
+    ['the fallback for a lost connection', new AxiosError('Network Error', 'ERR_NETWORK'), 'Failed to delete category'],
+    [
+      'the fallback for a server fault',
+      refusedWith(500, { error: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' } }),
+      'Failed to delete category',
+    ],
+  ])('shows %s when a delete is refused', async (_case, error, shown) => {
+    serve([customCategory]);
+    api.delete.mockRejectedValue(error);
     renderWithQuery(<CategoriesPage />);
 
     await openMenu(customCategory.name);
@@ -258,11 +295,7 @@ describe('CategoriesPage', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Garden Supplies has subcategories: Seeds. Delete them or merge them into another category first.',
-      ),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(shown));
   });
 
   it('asks before disabling a category that is in use', async () => {

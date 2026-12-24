@@ -8,9 +8,8 @@ import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { useLocale } from '@/app/i18n';
-import { translateErrorCode } from '@/app/lib/api-error';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import type { Category } from './category-labels';
+import { type Category, subcategoryRefusal } from './category-labels';
 import { BusinessCategoriesNote } from './components/BusinessCategoriesNote';
 import { CategoryDisableMessage } from './components/CategoryDisableMessage';
 import { CategoryMergeDialog } from './components/CategoryMergeDialog';
@@ -46,16 +45,7 @@ export default function CategoriesPage() {
   const categories = categoriesQuery.data ?? [];
   const deleteImpact = useCategoryDeleteImpact(deleteTarget?.id ?? null);
   // A category with subcategories cannot go (#1727): said here, in the server's words, before Delete.
-  const subcategories = (deleteTarget?.children ?? [])
-    .map(child => getCategoryDisplayName(child, locale))
-    .sort((a, b) => a.localeCompare(b, locale));
-  const deleteBlocked =
-    deleteTarget && subcategories.length > 0
-      ? (translateErrorCode('CATEGORY_HAS_SUBCATEGORIES', {
-          name: getCategoryDisplayName(deleteTarget, locale),
-          names: subcategories.join(', '),
-        }) ?? subcategories.join(', '))
-      : undefined;
+  const deleteBlocked = subcategoryRefusal(deleteTarget, locale);
   const query = search.trim().toLowerCase();
   const visible = query
     ? categories.filter(category =>

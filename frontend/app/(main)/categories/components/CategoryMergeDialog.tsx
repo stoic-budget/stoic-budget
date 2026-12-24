@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { getApiErrorMessage } from '@/app/lib/api-error';
+import { getTranslatedApiError } from '@/app/lib/api-error';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import type { Category } from '../category-labels';
 import { useCategoryMergePreview, useMergeCategory } from '../hooks/useCategoryMerge';
@@ -52,7 +52,7 @@ export function CategoryMergeDialog({ source, categories, cancelText, onClose }:
         toast.success(t.done.value);
         close();
       })
-      .catch(error => toast.error(getApiErrorMessage(error, t.failed.value)));
+      .catch(error => toast.error(getTranslatedApiError(error, t.failed.value)));
   };
 
   return (
