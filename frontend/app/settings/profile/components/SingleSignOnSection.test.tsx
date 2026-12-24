@@ -81,6 +81,7 @@ describe('SingleSignOnSection', () => {
         <SingleSignOnSection
           openSection="single-sign-on"
           formatPreferences={{} as never}
+          timeZone="UTC"
           tx={path => (path.at(-1) === 'cancelButton' ? 'Cancel' : 'Current password')}
         />,
       );

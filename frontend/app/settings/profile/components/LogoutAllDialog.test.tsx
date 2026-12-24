@@ -26,6 +26,7 @@ const setup = (removing = vi.fn(async () => undefined)) => {
   renderWithQuery(
     <LogoutAllDialog
       passkeys={[laptop, key]}
+      zone={{ timeZone: 'UTC' }}
       tx={path => path.join('.')}
       onClose={vi.fn()}
       onLogoutAll={plain}
