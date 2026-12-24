@@ -42,6 +42,7 @@ import {
   localizeStatementCategoryName,
 } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { useReceiptIssueLabel } from '../hooks/useReceiptIssueLabel';
 import { useReviewDateFilter } from '../hooks/useReviewDateFilter';
 import type { UseReviewInboxResult } from '../hooks/useReviewInbox';
 import {
@@ -163,11 +164,7 @@ export function ReviewInboxView({ state }: Props) {
   const sourceLabels: Record<string, string> = Object.fromEntries(
     Object.entries(drawer.categorySource).map(([source, label]) => [source, label.value]),
   );
-  const issueLabels: Record<string, string> = {
-    missing_amount: t.issueMissingAmount.value,
-    missing_date: t.issueMissingDate.value,
-    potential_duplicate: t.issuePotentialDuplicate.value,
-  };
+  const issueLabel = useReceiptIssueLabel();
   const tabLabels: Record<ReviewInboxKind, string> = {
     transaction: t.tabTransactions.value,
     receipt: t.tabReceipts.value,
@@ -346,7 +343,7 @@ export function ReviewInboxView({ state }: Props) {
       title = item.vendor ?? '—';
       meta = [
         item.date ? formatDate(item.date, locale) : '—',
-        item.issues.map(issue => issueLabels[issue] ?? issue).join(', '),
+        item.issues.map(issueLabel).join(', '),
       ]
         .filter(Boolean)
         .join(' · ');

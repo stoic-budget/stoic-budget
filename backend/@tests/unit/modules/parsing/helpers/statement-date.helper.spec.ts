@@ -1,6 +1,7 @@
 import {
   detectNumericDateOrder,
   findFullDates,
+  openDateOrder,
   orderWithinPeriod,
   parseDateParts,
   resolveDate,
@@ -134,5 +135,17 @@ describe('a day written with its ordinal', () => {
 describe('a month, a day and a two-digit year', () => {
   it('reads "JUL 31/24"', () => {
     expect(parseDateParts('jul 31/24', 'dmy')).toMatchObject({ day: 31, month: 7, year: 2024 });
+  });
+});
+
+describe('openDateOrder', () => {
+  it('reads a dotted date day first whatever the document hints, and calls it settled', () => {
+    expect(openDateOrder('.', { monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.')).toEqual({ order: 'dmy', guessed: false });
+  });
+
+  it('follows the hint for a slash or a dash, and calls it a guess', () => {
+    expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
+    expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
   });
 });

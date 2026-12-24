@@ -147,6 +147,24 @@ export function detectNumericDateOrder(samples: string[]): NumericDateOrder | nu
   return dayFirst ? 'dmy' : 'mdy';
 }
 
+/**
+ * The order of a numeric date nothing in its document settles: both numbers
+ * could be the month ("05.10.2026", "07/08/2026") and no other date there has
+ * a day over 12. A dot is the day-first convention wherever it is printed, so
+ * it settles the order on its own, whatever the currency. A slash or a dash
+ * takes the document's hint (a US document reads month first, any other day
+ * first) and stays a guess, which the reader should be told about.
+ */
+export function openDateOrder(
+  separator: string,
+  hint: { monthFirst?: boolean } = {},
+): { order: NumericDateOrder; guessed: boolean } {
+  if (separator === '.') {
+    return { order: 'dmy', guessed: false };
+  }
+  return { order: hint.monthFirst ? 'mdy' : 'dmy', guessed: true };
+}
+
 /** Days a row's date may sit outside the printed period and still count as inside it. */
 const PERIOD_SLACK_DAYS = 3;
 

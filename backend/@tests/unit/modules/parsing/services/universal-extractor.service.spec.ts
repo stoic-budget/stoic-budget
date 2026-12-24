@@ -179,6 +179,27 @@ describe('UniversalExtractorService', () => {
       expect(result.fieldConfidence.date).toBe(0.5);
     });
 
+    it('says a dollar receipt date that reads both ways was guessed, naming the other reading', async () => {
+      const result = await service.extractFromText('Receipt\nStore ABC\nDate: 07/08/2026\nTotal: $10.00');
+
+      expect(result.validationIssues).toContain('date_order_guessed:2026-07-08:2026-08-07');
+    });
+
+    it.each([
+      ['05.10.2026', '2026-10-05'],
+      ['03.11.2026', '2026-11-03'],
+      ['12.11.2026', '2026-11-12'],
+      ['09.11.2026', '2026-11-09'],
+    ])('reads the dotted date %s on a dollar receipt day first, without a note', async (printed, iso) => {
+      const text = `ACME Store\nDate: ${printed}\nTOTAL 30.00 USD`;
+      const result = await service.extractFromText(text);
+
+      expect(result.currency).toBe('USD');
+      expect(result.date?.toISOString().slice(0, 10)).toBe(iso);
+      expect(result.fieldConfidence.date).toBe(0.8);
+      expect(result.validationIssues.filter(issue => issue.startsWith('date_order'))).toEqual([]);
+    });
+
     it('ignores a date with an implausible year', async () => {
       const text = 'Receipt\nStore ABC\n11.11.9301\nTotal: $10.00';
       const result = await service.extractFromText(text);

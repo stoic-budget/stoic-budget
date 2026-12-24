@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findDocumentDate } from '@/common/utils/document-date.util';
+import { dateReadingNotes, findDocumentDate } from '@/common/utils/document-date.util';
 
 const isoOf = (text: string, options = {}) =>
   findDocumentDate(text, options)?.date.toISOString().slice(0, 10);
@@ -127,8 +127,57 @@ describe('findDocumentDate', () => {
       expect(findDocumentDate('תאריך 08/07/2026')).toEqual({
         date: new Date('2026-07-08'),
         ambiguous: true,
+        other: new Date('2026-08-07'),
       });
       expect(isoOf('Date: 08/07/2026', { monthFirst: true })).toBe('2026-08-07');
+    });
+
+    it.each([
+      ['Date: 05.10.2026', '2026-10-05'],
+      ['Date: 09.11.2026', '2026-11-09'],
+      ['Date: 12.11.26', '2026-11-12'],
+    ])('reads a dotted date day first even on a US document: %s', (text, iso) => {
+      expect(findDocumentDate(text, { monthFirst: true })).toEqual({
+        date: new Date(iso),
+        ambiguous: false,
+      });
+    });
+
+    it('keeps the other reading of a guessed date', () => {
+      expect(findDocumentDate('Date: 07/08/2026', { monthFirst: true })).toEqual({
+        date: new Date('2026-07-08'),
+        ambiguous: true,
+        other: new Date('2026-08-07'),
+      });
+    });
+
+    it('lets another date on the page settle the order', () => {
+      const text = 'Date: 07/08/2026\nReturn by 08/31/2026';
+      expect(findDocumentDate(text)).toEqual({ date: new Date('2026-07-08'), ambiguous: false });
+      expect(isoOf('Date: 07/08/2026\nReturn by 31/08/2026', { monthFirst: true })).toBe(
+        '2026-08-07',
+      );
+    });
+
+    it('takes no order from a number that is no date', () => {
+      expect(findDocumentDate('Date: 05.10.2026\nTel 12-34-56', { monthFirst: true })).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: false,
+      });
+    });
+  });
+
+  describe('dateReadingNotes', () => {
+    it('names both readings of a guessed date', () => {
+      const found = findDocumentDate('Date: 07/08/2026', { monthFirst: true });
+      expect(dateReadingNotes(found)).toEqual(['date_order_guessed:2026-07-08:2026-08-07']);
+    });
+
+    it('says nothing about a settled date or none', () => {
+      expect(dateReadingNotes(findDocumentDate('Date: 05.10.2026', { monthFirst: true }))).toEqual(
+        [],
+      );
+      expect(dateReadingNotes(undefined)).toEqual([]);
     });
   });
 });

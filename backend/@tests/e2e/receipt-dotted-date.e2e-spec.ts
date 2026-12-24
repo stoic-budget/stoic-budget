@@ -1,0 +1,89 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+async function receiptPdf(lines: string[]): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([400, 400]);
+  lines.forEach((text, index) => {
+    page.drawText(text, { x: 40, y: 360 - index * 20, size: 11, font });
+  });
+  return Buffer.from(await doc.save());
+}
+
+/** A receipt's numeric date: a dot reads day first, a guess is said (#1796). */
+describe('Receipt date order (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  const email = `receipt-dotted-date-${Date.now()}@example.com`;
+  let owner: E2eAccount;
+
+  const upload = async (lines: string[]) => {
+    const res = await request(app.getHttpServer())
+      .post('/receipts/upload')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-workspace-id', owner.workspaceId)
+      .attach('files', await receiptPdf(lines), {
+        filename: 'receipt.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(201);
+    const [{ parsed_data }] = await dataSource.query(
+      'SELECT parsed_data FROM receipts WHERE id = $1 AND workspace_id = $2',
+      [res.body.receipts[0].id, owner.workspaceId],
+    );
+    return parsed_data as { date?: string; currency?: string; validationIssues?: string[] };
+  };
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get(DataSource);
+    owner = await registerAccount(app, email, 'Member One');
+  });
+
+  afterAll(async () => {
+    if (dataSource && owner) {
+      await dataSource.query('DELETE FROM receipts WHERE workspace_id = $1', [owner.workspaceId]);
+      await deleteUserByEmail(dataSource, email);
+    }
+    await app.close();
+  });
+
+  it('reads a dotted date on a dollar receipt day first, with nothing to flag', async () => {
+    const parsed = await upload([
+      'ACME Store',
+      'Date: 09.11.2026',
+      'Thank you for shopping with us',
+      'TOTAL 6.00 USD',
+    ]);
+
+    expect(parsed.currency).toBe('USD');
+    expect(parsed.date).toBe('2026-11-09');
+    expect(parsed.validationIssues ?? []).toEqual([]);
+  });
+
+  it('says a slash date that reads both ways was guessed, with both readings', async () => {
+    const parsed = await upload([
+      'Example Kiosk',
+      'Date: 07/08/2026',
+      'Thank you for shopping with us',
+      'TOTAL 6.00 USD',
+    ]);
+
+    expect(parsed.date).toBe('2026-07-08');
+    expect(parsed.validationIssues).toContain('date_order_guessed:2026-07-08:2026-08-07');
+  });
+});

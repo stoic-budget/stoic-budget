@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes';
 import { useState } from 'react';
 import { EInvoicePanel } from '@/app/components/receipts/EInvoicePanel';
 import { ReceiptLocationSection } from '@/app/components/receipts/location/ReceiptLocationSection';
+import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
@@ -235,6 +236,12 @@ export default function ReceiptDocumentPage() {
               categories={categories}
               onChange={handleFormChange}
               receiptId={receipt.id}
+            />
+
+            <ReceiptDateNote
+              issues={receipt.parsedData?.validationIssues}
+              date={formValue.date}
+              onUseDate={date => handleFormChange({ ...formValue, date })}
             />
 
             <ReceiptLinks receipt={receipt} />
