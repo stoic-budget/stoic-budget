@@ -17,7 +17,7 @@ const TRANSFERS_LIMIT = 100;
 export function useCoinCard(asset: string | null, open: boolean) {
   const workspaceId = useWorkspaceId();
   // Closed, the last coin's answer stays shown while the drawer slides away, and is not asked again.
-  const enabled = Boolean(workspaceId && asset && open);
+  const ready = Boolean(workspaceId && asset && open);
   const detail = useQuery({
     queryKey: ['crypto', 'coin', workspaceId, asset] as const,
     queryFn: ({ signal }) =>
@@ -26,7 +26,7 @@ export function useCoinCard(asset: string | null, open: boolean) {
         signal,
         contract: 'CryptoCoinDetail',
       }),
-    enabled,
+    enabled: ready,
     retry: false,
   });
   const transfers = useQuery({
@@ -41,12 +41,12 @@ export function useCoinCard(asset: string | null, open: boolean) {
         signal,
         contract: 'CryptoTransactionList',
       }),
-    enabled,
+    enabled: ready,
   });
   return {
     detail: detail.data ?? null,
     transfers: transfers.data ?? [],
-    isPending: enabled && (detail.isPending || transfers.isPending),
+    isPending: ready && (detail.isPending || transfers.isPending),
     failed: detail.isError,
     refetch: () => void detail.refetch(),
   };
