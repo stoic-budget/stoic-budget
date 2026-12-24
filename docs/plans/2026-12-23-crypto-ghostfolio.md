@@ -140,7 +140,11 @@ Rewards on chain are not detected; this is the earlier decision in
 - Fires when one coin is 50% or more of all assets (`assetsTotal`). Stablecoins do not count. If any price or
   rate is unknown, it stays silent.
 - Text: "BTC is 62% of everything you own". No call to sell.
-- In `chooseAdviceCards` drop `risky_allocation` when the new card fires: one fact, one card.
+- In `chooseAdviceCards` drop `risky_allocation` only when it states the same fact: when the medium and high risk
+  share without the crypto line is not above the risky card's own threshold (20%). If other assets alone are over
+  it, both cards show, and `retireStale` leaves that open risky card alone. While a closed coin card is snoozed, a
+  risky card that only the coins make fire stays away too, also when the share dips under 50% or a coin loses its
+  price; when the snooze ends, the normal rules apply.
 - Wire up: `InsightType`, texts in every language of `insight-translations.ts`, a link to `/crypto` in
   `insight-href.ts`.
 
@@ -167,7 +171,8 @@ history is not recalculated backwards, so on the day a price appears the chart j
   take the lari rate; a 429 refusal loses no row; a coin choice in one workspace is not visible in another.
 - PR 3: a day without a rate gives `null`; a coin without purchases opens without an average price.
 - PR 4: moving into Earn and back gives no income; re-importing an old file creates no duplicates.
-- PR 5: 49% is silent, 50% fires, USDC is silent, two cards never appear at once.
+- PR 5: 49% is silent, 50% fires, USDC is silent; the two cards never appear at once when crypto is the only risky
+  asset, and both appear when another asset alone is over the risky threshold.
 
 **Commands:** the `check` skill in the worktree, `npm run contracts:check`, `npm run i18n:check-locales`. Run the
 migrations up and down on a copy holding data.

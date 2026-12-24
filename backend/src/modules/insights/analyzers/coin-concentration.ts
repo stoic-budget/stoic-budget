@@ -1,5 +1,6 @@
 import { roundToDecimals } from '../../../common/utils/money.util';
 import type { NetWorthResponse } from '../../../contracts';
+import { RiskLevel } from '../../../entities/balance-account.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import type { CryptoHoldingsService } from '../../crypto/crypto-holdings.service';
 import type { InsightCandidate } from './analyzer.interface';
@@ -10,8 +11,8 @@ import { COIN_CONCENTRATION_SHARE, concentratedCoin } from './wealth-signals';
  * One coin worth half or more of everything the household owns: the assets
  * net worth shows, with no line counted below zero. It states the
  * fact and nothing else: what to do with it is the person's call. Where it
- * fires, the risky-allocation card about the same money gives way to it (see
- * `chooseAdviceCards`).
+ * fires, a risky-allocation card that is only about the coins gives way to it
+ * (see `chooseAdviceCards` and `riskyOutsideCrypto`).
  *
  * Prices are only asked for when the crypto line alone is half of the assets:
  * below that no single coin can be.
@@ -73,4 +74,27 @@ export async function coinConcentrationAdvice(
     },
     expiresAt: endOfMonth(now),
   };
+}
+
+/**
+ * The medium and high risk share of all assets once the crypto lines are left
+ * out, in the same percent as `riskyPercent`. At or under the risky card's
+ * threshold, that card says nothing the coin card does not: the coins are what
+ * make it fire. Unknown while the total is.
+ */
+export function riskyOutsideCrypto(
+  netWorth: Pick<NetWorthResponse, 'assetsTotal' | 'assetLines' | 'groups'>,
+): number | null {
+  const total = netWorth.assetsTotal;
+  if (total === null || !(total > 0)) {
+    return null;
+  }
+  const crypto = new Set(
+    netWorth.groups.find(group => group.key === 'crypto')?.lines.map(line => line.id) ?? [],
+  );
+  const risky = netWorth.assetLines
+    .filter(line => !crypto.has(line.id))
+    .filter(line => line.riskLevel === RiskLevel.MEDIUM || line.riskLevel === RiskLevel.HIGH)
+    .reduce((sum, line) => sum + (line.amount ?? 0), 0);
+  return roundToDecimals((risky / total) * 100, 2);
 }

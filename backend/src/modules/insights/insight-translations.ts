@@ -74,7 +74,7 @@ const ru: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} — {{percent}}% всего, чем вы владеете',
     message:
-      'Посчитано по всем кошелькам и биржевым счетам по сегодняшним ценам. Одна цена теперь двигает большую часть вашего имущества.',
+      'Посчитано по всем кошелькам и биржевым счетам. Одна цена теперь двигает большую часть вашего имущества.',
   },
   'trend.category_anomaly': {
     title: 'Необычные траты: "{{category}}"',
@@ -136,7 +136,7 @@ const en: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} is {{percent}}% of everything you own',
     message:
-      "Counted across every wallet and exchange account at today's prices. One price now moves most of what you own.",
+      'Counted across every wallet and exchange account. One price now moves most of what you own.',
   },
   'trend.category_anomaly': {
     title: 'Unusual spending on "{{category}}"',
@@ -197,7 +197,7 @@ const kk: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} — сіздің бар мүлкіңіздің {{percent}}%',
     message:
-      'Барлық әмиян мен биржа шоттары бойынша бүгінгі бағамен есептелді. Енді бір баға мүлкіңіздің басым бөлігін қозғайды.',
+      'Барлық әмиян мен биржа шоттары бойынша есептелді. Енді бір баға мүлкіңіздің басым бөлігін қозғайды.',
   },
   'trend.category_anomaly': {
     title: 'Әдеттен тыс шығын: "{{category}}"',
@@ -260,7 +260,7 @@ const de: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} macht {{percent}} % von allem aus, was Sie besitzen',
     message:
-      'Über alle Wallets und Börsenkonten zu heutigen Kursen gerechnet. Ein einziger Kurs bewegt jetzt den Großteil Ihres Vermögens.',
+      'Über alle Wallets und Börsenkonten gerechnet. Ein einziger Kurs bewegt jetzt den Großteil Ihres Vermögens.',
   },
   'trend.category_anomaly': {
     title: 'Ungewöhnliche Ausgaben für „{{category}}“',
@@ -322,7 +322,7 @@ const fr: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} représente {{percent}} % de tout ce que vous possédez',
     message:
-      "Calculé sur tous vos portefeuilles et comptes d'échange, aux prix du jour. Un seul cours fait désormais bouger l'essentiel de ce que vous possédez.",
+      "Calculé sur tous vos portefeuilles et comptes d'échange. Un seul cours fait désormais bouger l'essentiel de ce que vous possédez.",
   },
   'trend.category_anomaly': {
     title: 'Dépenses inhabituelles : « {{category}} »',
@@ -382,7 +382,7 @@ const es: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} es el {{percent}} % de todo lo que tienes',
     message:
-      'Sumado en todas tus billeteras y cuentas de exchange a los precios de hoy. Un solo precio mueve ahora la mayor parte de lo que tienes.',
+      'Sumado en todas tus billeteras y cuentas de exchange. Un solo precio mueve ahora la mayor parte de lo que tienes.',
   },
   'trend.category_anomaly': {
     title: 'Gasto inusual en "{{category}}"',
@@ -443,7 +443,7 @@ const pt: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} é {{percent}}% de tudo o que possui',
     message:
-      'Somado em todas as carteiras e contas de corretora, aos preços de hoje. Um único preço move agora a maior parte do que possui.',
+      'Somado em todas as carteiras e contas de corretora. Um único preço move agora a maior parte do que possui.',
   },
   'trend.category_anomaly': {
     title: 'Gasto invulgar em "{{category}}"',
@@ -503,7 +503,7 @@ const tr: TranslationMap = {
   'pattern.coin_concentration': {
     title: 'Sahip olduğunuz her şeyin %{{percent}} kadarı {{coin}}',
     message:
-      'Tüm cüzdanlar ve borsa hesapları üzerinden bugünkü fiyatlarla hesaplandı. Artık tek bir fiyat varlıklarınızın çoğunu hareket ettiriyor.',
+      'Tüm cüzdanlar ve borsa hesapları üzerinden hesaplandı. Artık tek bir fiyat varlıklarınızın çoğunu hareket ettiriyor.',
   },
   'trend.category_anomaly': {
     title: '"{{category}}" için olağan dışı harcama',
@@ -564,7 +564,7 @@ const uk: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} — {{percent}}% усього, чим ви володієте',
     message:
-      'Пораховано по всіх гаманцях і біржових рахунках за сьогоднішніми цінами. Одна ціна тепер рухає більшу частину вашого майна.',
+      'Пораховано по всіх гаманцях і біржових рахунках. Одна ціна тепер рухає більшу частину вашого майна.',
   },
   'trend.category_anomaly': {
     title: 'Незвичні витрати: "{{category}}"',
@@ -623,7 +623,7 @@ const zh: TranslationMap = {
   },
   'pattern.coin_concentration': {
     title: '{{coin}} 占您全部资产的 {{percent}}%',
-    message: '按今日价格合计所有钱包和交易所账户。现在一个价格就左右着您大部分的资产。',
+    message: '已合计所有钱包和交易所账户。现在一个价格就左右着您大部分的资产。',
   },
   'trend.category_anomaly': {
     title: '“{{category}}”的支出异常',
@@ -685,7 +685,7 @@ const pl: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} to {{percent}}% wszystkiego, co posiadasz',
     message:
-      'Policzone ze wszystkich portfeli i kont na giełdach po dzisiejszych cenach. Jedna cena porusza teraz większością tego, co masz.',
+      'Policzone ze wszystkich portfeli i kont na giełdach. Jedna cena porusza teraz większością tego, co masz.',
   },
   'trend.category_anomaly': {
     title: 'Nietypowe wydatki: „{{category}}”',
@@ -746,7 +746,7 @@ const it: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} è il {{percent}}% di tutto ciò che possiedi',
     message:
-      'Calcolato su tutti i wallet e i conti exchange ai prezzi di oggi. Un solo prezzo muove ora la maggior parte di ciò che possiedi.',
+      'Calcolato su tutti i wallet e i conti exchange. Un solo prezzo muove ora la maggior parte di ciò che possiedi.',
   },
   'trend.category_anomaly': {
     title: 'Spesa insolita per "{{category}}"',
@@ -808,7 +808,7 @@ const sk: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} tvorí {{percent}} % všetkého, čo vlastníte',
     message:
-      'Spočítané naprieč všetkými peňaženkami a účtami na burzách v dnešných cenách. Jedna cena teraz hýbe väčšinou vášho majetku.',
+      'Spočítané naprieč všetkými peňaženkami a účtami na burzách. Jedna cena teraz hýbe väčšinou vášho majetku.',
   },
   'trend.category_anomaly': {
     title: 'Nezvyčajné výdavky: „{{category}}“',
@@ -868,7 +868,7 @@ const ja: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} が保有資産全体の {{percent}}% です',
     message:
-      'すべてのウォレットと取引所口座を今日の価格で合計しました。いまは一つの価格が資産の大半を動かします。',
+      'すべてのウォレットと取引所口座を合計しました。いまは一つの価格が資産の大半を動かします。',
   },
   'trend.category_anomaly': {
     title: '「{{category}}」の支出がいつもと違います',
@@ -927,8 +927,7 @@ const ko: TranslationMap = {
   },
   'pattern.coin_concentration': {
     title: '{{coin}}이(가) 보유 자산 전체의 {{percent}}%입니다',
-    message:
-      '모든 지갑과 거래소 계정을 오늘 가격으로 합산했습니다. 이제 하나의 가격이 자산 대부분을 움직입니다.',
+    message: '모든 지갑과 거래소 계정을 합산했습니다. 이제 하나의 가격이 자산 대부분을 움직입니다.',
   },
   'trend.category_anomaly': {
     title: '"{{category}}" 지출이 평소와 다릅니다',
@@ -987,8 +986,7 @@ const hi: TranslationMap = {
   },
   'pattern.coin_concentration': {
     title: '{{coin}} आपकी कुल संपत्ति का {{percent}}% है',
-    message:
-      'सभी वॉलेट और एक्सचेंज खातों को आज की कीमतों पर जोड़ा गया। अब एक ही कीमत आपकी ज़्यादातर संपत्ति को हिलाती है।',
+    message: 'सभी वॉलेट और एक्सचेंज खातों को जोड़ा गया। अब एक ही कीमत आपकी ज़्यादातर संपत्ति को हिलाती है।',
   },
   'trend.category_anomaly': {
     title: '"{{category}}" पर असामान्य खर्च',
@@ -1050,7 +1048,7 @@ const nl: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} is {{percent}}% van alles wat u bezit',
     message:
-      'Opgeteld over alle wallets en beursrekeningen tegen de koersen van vandaag. Eén koers beweegt nu het grootste deel van wat u bezit.',
+      'Opgeteld over alle wallets en beursrekeningen. Eén koers beweegt nu het grootste deel van wat u bezit.',
   },
   'trend.category_anomaly': {
     title: 'Ongewone uitgaven aan "{{category}}"',
@@ -1111,7 +1109,7 @@ const sv: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} är {{percent}} % av allt du äger',
     message:
-      'Räknat över alla plånböcker och börskonton till dagens priser. Ett enda pris rör nu det mesta av det du äger.',
+      'Räknat över alla plånböcker och börskonton. Ett enda pris rör nu det mesta av det du äger.',
   },
   'trend.category_anomaly': {
     title: 'Ovanliga utgifter för "{{category}}"',
@@ -1172,7 +1170,7 @@ const vi: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} chiếm {{percent}}% tất cả những gì bạn sở hữu',
     message:
-      'Tính trên mọi ví và tài khoản sàn theo giá hôm nay. Giờ đây một mức giá chi phối phần lớn tài sản của bạn.',
+      'Tính trên mọi ví và tài khoản sàn. Giờ đây một mức giá chi phối phần lớn tài sản của bạn.',
   },
   'trend.category_anomaly': {
     title: 'Chi tiêu bất thường cho "{{category}}"',
@@ -1233,7 +1231,7 @@ const id: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} adalah {{percent}}% dari semua yang Anda miliki',
     message:
-      'Dihitung dari semua dompet dan akun bursa dengan harga hari ini. Kini satu harga menggerakkan sebagian besar milik Anda.',
+      'Dihitung dari semua dompet dan akun bursa. Kini satu harga menggerakkan sebagian besar milik Anda.',
   },
   'trend.category_anomaly': {
     title: 'Pengeluaran tak biasa untuk "{{category}}"',
@@ -1295,7 +1293,7 @@ const da: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} udgør {{percent}} % af alt, hvad du ejer',
     message:
-      'Talt sammen på tværs af alle wallets og børskonti til dagens priser. Én pris flytter nu det meste af det, du ejer.',
+      'Talt sammen på tværs af alle wallets og børskonti. Én pris flytter nu det meste af det, du ejer.',
   },
   'trend.category_anomaly': {
     title: 'Usædvanligt forbrug på "{{category}}"',
@@ -1357,7 +1355,7 @@ const nb: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} utgjør {{percent}} % av alt du eier',
     message:
-      'Regnet over alle lommebøker og børskontoer til dagens priser. Én pris beveger nå det meste av det du eier.',
+      'Regnet over alle lommebøker og børskontoer. Én pris beveger nå det meste av det du eier.',
   },
   'trend.category_anomaly': {
     title: 'Uvanlig forbruk på "{{category}}"',
@@ -1419,7 +1417,7 @@ const nn: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} utgjer {{percent}} % av alt du eig',
     message:
-      'Rekna over alle lommebøker og børskontoar til dagens prisar. Éin pris flyttar no det meste av det du eig.',
+      'Rekna over alle lommebøker og børskontoar. Éin pris flyttar no det meste av det du eig.',
   },
   'trend.category_anomaly': {
     title: 'Uvanleg forbruk på "{{category}}"',
@@ -1481,7 +1479,7 @@ const fi: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} on {{percent}} % kaikesta, mitä omistat',
     message:
-      'Laskettu kaikista lompakoista ja pörssitileistä tämän päivän hinnoin. Yksi hinta liikuttaa nyt suurinta osaa omaisuudestasi.',
+      'Laskettu kaikista lompakoista ja pörssitileistä. Yksi hinta liikuttaa nyt suurinta osaa omaisuudestasi.',
   },
   'trend.category_anomaly': {
     title: 'Poikkeuksellista kulutusta: "{{category}}"',
@@ -1542,7 +1540,7 @@ const is: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} er {{percent}}% af öllu sem þú átt',
     message:
-      'Reiknað yfir öll veski og kauphallarreikninga á verði dagsins. Eitt verð hreyfir nú mestan hluta þess sem þú átt.',
+      'Reiknað yfir öll veski og kauphallarreikninga. Eitt verð hreyfir nú mestan hluta þess sem þú átt.',
   },
   'trend.category_anomaly': {
     title: 'Óvenjuleg útgjöld í „{{category}}“',
@@ -1604,7 +1602,7 @@ const fo: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} er {{percent}} % av øllum, tú eigur',
     message:
-      'Roknað yvir allar pengapungar og børskontur til prísir í dag. Ein prísur flytur nú tað mesta av tí, tú eigur.',
+      'Roknað yvir allar pengapungar og børskontur. Ein prísur flytur nú tað mesta av tí, tú eigur.',
   },
   'trend.category_anomaly': {
     title: 'Óvanlig útreiðsla til „{{category}}“',
@@ -1665,7 +1663,7 @@ const cs: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} tvoří {{percent}} % všeho, co vlastníte',
     message:
-      'Sečteno napříč všemi peněženkami a účty na burzách v dnešních cenách. Jedna cena teď hýbe většinou vašeho majetku.',
+      'Sečteno napříč všemi peněženkami a účty na burzách. Jedna cena teď hýbe většinou vašeho majetku.',
   },
   'trend.category_anomaly': {
     title: 'Neobvyklé výdaje: „{{category}}“',
@@ -1728,7 +1726,7 @@ const bg: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} е {{percent}}% от всичко, което притежавате',
     message:
-      'Изчислено по всички портфейли и борсови сметки по днешните цени. Една цена вече движи по-голямата част от имуществото ви.',
+      'Изчислено по всички портфейли и борсови сметки. Една цена вече движи по-голямата част от имуществото ви.',
   },
   'trend.category_anomaly': {
     title: 'Необичайни разходи за „{{category}}“',
@@ -1789,7 +1787,7 @@ const hr: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} čini {{percent}} % svega što posjedujete',
     message:
-      'Zbrojeno preko svih novčanika i računa na burzama po današnjim cijenama. Jedna cijena sada pomiče većinu onoga što posjedujete.',
+      'Zbrojeno preko svih novčanika i računa na burzama. Jedna cijena sada pomiče većinu onoga što posjedujete.',
   },
   'trend.category_anomaly': {
     title: 'Neobična potrošnja: "{{category}}"',
@@ -1850,7 +1848,7 @@ const sr: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} чини {{percent}}% свега што поседујете',
     message:
-      'Сабрано преко свих новчаника и берзанских рачуна по данашњим ценама. Једна цена сада помера већину онога што поседујете.',
+      'Сабрано преко свих новчаника и берзанских рачуна. Једна цена сада помера већину онога што поседујете.',
   },
   'trend.category_anomaly': {
     title: 'Необична потрошња: „{{category}}“',
@@ -1911,7 +1909,7 @@ const sl: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} predstavlja {{percent}} % vsega, kar imate',
     message:
-      'Seštevek vseh denarnic in borznih računov po današnjih cenah. Ena cena zdaj premika večino vašega premoženja.',
+      'Seštevek vseh denarnic in borznih računov. Ena cena zdaj premika večino vašega premoženja.',
   },
   'trend.category_anomaly': {
     title: 'Nenavadna poraba: »{{category}}«',
@@ -1973,7 +1971,7 @@ const mk: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} е {{percent}}% од сè што поседувате',
     message:
-      'Пресметано низ сите паричници и берзански сметки по денешните цени. Една цена сега го движи најголемиот дел од вашиот имот.',
+      'Пресметано низ сите паричници и берзански сметки. Една цена сега го движи најголемиот дел од вашиот имот.',
   },
   'trend.category_anomaly': {
     title: 'Невообичаено трошење: „{{category}}“',
@@ -2034,7 +2032,7 @@ const be: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} — {{percent}}% усяго, чым вы валодаеце',
     message:
-      'Палічана па ўсіх кашальках і біржавых рахунках па сённяшніх цэнах. Адна цана цяпер рухае большую частку вашай маёмасці.',
+      'Палічана па ўсіх кашальках і біржавых рахунках. Адна цана цяпер рухае большую частку вашай маёмасці.',
   },
   'trend.category_anomaly': {
     title: 'Незвычайныя выдаткі: "{{category}}"',
@@ -2095,7 +2093,7 @@ const bs: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} čini {{percent}} % svega što posjedujete',
     message:
-      'Sabrano preko svih novčanika i računa na berzama po današnjim cijenama. Jedna cijena sada pomjera većinu onoga što posjedujete.',
+      'Sabrano preko svih novčanika i računa na berzama. Jedna cijena sada pomjera većinu onoga što posjedujete.',
   },
   'trend.category_anomaly': {
     title: 'Neobična potrošnja: "{{category}}"',
@@ -2157,7 +2155,7 @@ const hsb: TranslationMap = {
   'pattern.coin_concentration': {
     title: '{{coin}} je {{percent}} % wšeho, štož wobsedźiće',
     message:
-      'Zličene přez wšě móšnje a burzowe konta po dźensnišich płaćiznach. Jedna płaćizna nětko hiba wjetšinu wašeho wobsydstwa.',
+      'Zličene přez wšě móšnje a burzowe konta. Jedna płaćizna nětko hiba wjetšinu wašeho wobsydstwa.',
   },
   'trend.category_anomaly': {
     title: 'Njewšědne wudawki za "{{category}}"',
