@@ -27,6 +27,7 @@ import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { resolveLocale, text } from '../helpers/dashboard-helpers';
 import { earliestDay, ratesHref } from './MissingRatesBanner';
+import { SubscriptionPaidLine } from './subscription-paid-line';
 
 const PAID_TONE = 'var(--cat-tone-1)';
 const UNPAID_TONE = 'var(--cat-tone-4)';
@@ -245,7 +246,17 @@ export function SubscriptionsMonthWidget({
                       style={{ background: item.paid ? PAID_TONE : UNPAID_TONE }}
                       aria-hidden="true"
                     />
-                    {item.paid ? text(t.paid) : chargeLine(item.nextChargeDate)}
+                    {item.paid ? (
+                      <SubscriptionPaidLine
+                        item={item}
+                        paidLabel={text(t.paid)}
+                        plannedTemplate={t.planned.value}
+                        workspaceCurrency={data?.currency ?? null}
+                        locale={locale}
+                      />
+                    ) : (
+                      chargeLine(item.nextChargeDate)
+                    )}
                   </>
                 }
                 trailing={

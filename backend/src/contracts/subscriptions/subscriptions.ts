@@ -118,7 +118,7 @@ export const SubscriptionMonthStatus = Schema.Struct({
   paidCount: Schema.Number,
   unpaidAmount: Schema.NullOr(Schema.Number),
   unpaidCount: Schema.Number,
-  /** The paid and the still-to-pay parts in the currencies the subscriptions are in, unconverted. */
+  /** The paid part in the payments' own currencies and the still-to-pay part in the subscriptions', unconverted. */
   paidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   unpaidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   /**
@@ -133,11 +133,23 @@ export const SubscriptionMonthStatus = Schema.Struct({
       subscriptionId: Schema.String,
       vendorName: Schema.String,
       vendorDomain: Schema.NullOr(Schema.String),
-      /** This month's charges together, in the workspace currency; null with no rate. */
+      /** What it paid this month and the charges still to come, in the workspace currency; null with no rate. */
       amount: Schema.NullOr(Schema.Number),
       /** Every charge this month has fallen on or before today. */
       paid: Schema.Boolean,
       nextChargeDate: Schema.NullOr(DateOnly),
+      /** The payments recorded for it this month, in the currency each went out in; absent with none. */
+      payments: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
+      ),
+      /**
+       * What the subscription's price planned for those payments, in its own
+       * currency; only when the payments differ from it (a new price, a part
+       * payment, another currency, a second payment).
+       */
+      planned: Schema.optionalKey(
+        Schema.Struct({ currency: Schema.String, amount: Schema.Number }),
+      ),
     }),
   ),
 });

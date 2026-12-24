@@ -393,13 +393,13 @@ describe('SubscriptionsService', () => {
       const now = new Date();
       const past = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       const month = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}`;
-      const cancelled = { vendorName: 'ACME Radio', vendorDomain: null };
+      const cancelled = { vendorName: 'ACME Radio', vendorDomain: null, currency: 'USD' };
       // Active today but never charged that month: it is not in it.
       subscriptionRepository.find.mockResolvedValue([sub({ vendorName: 'Example Cloud' })]);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
       chargeRepository.find.mockResolvedValue([
-        { subscriptionId: 'sub-9', subscription: cancelled, amount: '7.50', currency: 'USD', chargeDate: `${month}-04` },
-        { subscriptionId: 'sub-9', subscription: cancelled, amount: '7.50', currency: 'USD', chargeDate: `${month}-18` },
+        { subscriptionId: 'sub-9', subscription: cancelled, amount: '7.50', currency: 'USD', chargeDate: `${month}-04`, expectedAmount: '7.50', expectedDate: `${month}-04` },
+        { subscriptionId: 'sub-9', subscription: cancelled, amount: '7.50', currency: 'USD', chargeDate: `${month}-18`, expectedAmount: '7.50', expectedDate: `${month}-18` },
       ]);
 
       const result = await service.getMonthStatus('workspace-1', month);
@@ -416,6 +416,8 @@ describe('SubscriptionsService', () => {
           amount: 15,
           paid: true,
           nextChargeDate: `${month}-18`,
+          // Paid as planned: nothing to say about the price.
+          payments: [{ currency: 'USD', amount: 15 }],
         },
       ]);
       expect(subscriptionRepository.find).not.toHaveBeenCalled();
@@ -473,11 +475,11 @@ describe('SubscriptionsService', () => {
       const now = new Date();
       const past = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       const month = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}`;
-      const plan = { vendorName: 'ACME Radio', vendorDomain: null };
+      const plan = { vendorName: 'ACME Radio', vendorDomain: null, currency: 'USD' };
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
       chargeRepository.find.mockResolvedValue([
-        { subscriptionId: 'sub-9', subscription: plan, amount: '7.50', currency: 'USD', chargeDate: `${month}-04` },
-        { subscriptionId: 'sub-8', subscription: plan, amount: '10', currency: 'xts', chargeDate: `${month}-18` },
+        { subscriptionId: 'sub-9', subscription: plan, amount: '7.50', currency: 'USD', chargeDate: `${month}-04`, expectedAmount: '7.50' },
+        { subscriptionId: 'sub-8', subscription: plan, amount: '10', currency: 'xts', chargeDate: `${month}-18`, expectedAmount: '10' },
       ]);
       exchangeRatesService.getRateOrNull.mockResolvedValue(null);
 
@@ -506,6 +508,141 @@ describe('SubscriptionsService', () => {
         expect.objectContaining({ subscriptionId: 'sub-2', vendorName: 'Example Cloud', vendorDomain: null, amount: 9, paid: false }),
         expect.objectContaining({ subscriptionId: 'sub-1', vendorName: 'ACME Music', vendorDomain: 'acmemusic.com', amount: 4, paid: true }),
       ]);
+    });
+  });
+
+  describe('getMonthStatus: paid is what the linked payments came to (#1788)', () => {
+    // Today on the workspace's (UTC) clock, as a local day the charge column holds.
+    const now = new Date();
+    const today = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const todayText = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-');
+    const PRICE = 20;
+    const ILS_TO_USD = 0.3;
+    const plan = { vendorName: 'Example Radio', vendorDomain: null, currency: 'USD' };
+    // Monthly, its charge due today: by the date alone it is paid at the price.
+    const radio = {
+      id: 'sub-1',
+      vendorName: 'Example Radio',
+      vendorDomain: null,
+      amount: PRICE,
+      currency: 'USD',
+      frequency: SubscriptionFrequency.MONTHLY,
+      nextChargeDate: today,
+    };
+    const charge = (over: Record<string, unknown> = {}) => ({
+      id: 'charge-1',
+      subscriptionId: 'sub-1',
+      subscription: plan,
+      amount: String(PRICE),
+      currency: 'USD',
+      chargeDate: todayText,
+      expectedAmount: String(PRICE),
+      expectedDate: todayText,
+      ...over,
+    });
+
+    beforeEach(() => {
+      subscriptionRepository.find.mockResolvedValue([radio]);
+      workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
+      exchangeRatesService.getRateOrNull.mockResolvedValue(ILS_TO_USD);
+    });
+
+    it('a payment in another currency is paid at what it came to, with the price as planned', async () => {
+      const PAID_ILS = 50;
+      chargeRepository.find.mockResolvedValue([charge({ amount: String(PAID_ILS), currency: 'ILS' })]);
+
+      const result = await service.getMonthStatus('workspace-1');
+
+      expect(result.paidAmount).toBe(PAID_ILS * ILS_TO_USD);
+      expect(result.paidCount).toBe(1);
+      expect(result.unpaidCount).toBe(0);
+      expect(result.paidByCurrency).toEqual([{ currency: 'ILS', amount: PAID_ILS }]);
+      expect(result.items).toEqual([
+        expect.objectContaining({
+          subscriptionId: 'sub-1',
+          amount: PAID_ILS * ILS_TO_USD,
+          paid: true,
+          payments: [{ currency: 'ILS', amount: PAID_ILS }],
+          planned: { currency: 'USD', amount: PRICE },
+        }),
+      ]);
+      // Only this workspace's payments are read.
+      expect(chargeRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'workspace-1' }) }),
+      );
+    });
+
+    it('a new price is paid at the new price, the old one planned', async () => {
+      const NEW_PRICE = 25;
+      chargeRepository.find.mockResolvedValue([charge({ amount: String(NEW_PRICE) })]);
+
+      const result = await service.getMonthStatus('workspace-1');
+
+      expect(result.paidAmount).toBe(NEW_PRICE);
+      expect(result.items[0]).toEqual(
+        expect.objectContaining({ amount: NEW_PRICE, paid: true, planned: { currency: 'USD', amount: PRICE } }),
+      );
+    });
+
+    it('a part payment is paid at what was paid, the price planned', async () => {
+      const PART = 10;
+      chargeRepository.find.mockResolvedValue([charge({ amount: String(PART) })]);
+
+      const result = await service.getMonthStatus('workspace-1');
+
+      expect(result.paidAmount).toBe(PART);
+      expect(result.unpaidAmount).toBe(0);
+      expect(result.items[0]).toEqual(
+        expect.objectContaining({ amount: PART, paid: true, planned: { currency: 'USD', amount: PRICE } }),
+      );
+    });
+
+    it('two payments of one charge both count, and the price was planned once', async () => {
+      chargeRepository.find.mockResolvedValue([charge(), charge({ id: 'charge-2' })]);
+
+      const result = await service.getMonthStatus('workspace-1');
+
+      expect(result.paidAmount).toBe(PRICE * 2);
+      expect(result.paidCount).toBe(2);
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toEqual(
+        expect.objectContaining({
+          amount: PRICE * 2,
+          payments: [{ currency: 'USD', amount: PRICE * 2 }],
+          planned: { currency: 'USD', amount: PRICE },
+        }),
+      );
+    });
+
+    it('a payment at the price says nothing about a plan', async () => {
+      chargeRepository.find.mockResolvedValue([charge()]);
+
+      const result = await service.getMonthStatus('workspace-1');
+
+      expect(result.paidAmount).toBe(PRICE);
+      expect(result.items[0].planned).toBeUndefined();
+      expect(result.items[0].payments).toEqual([{ currency: 'USD', amount: PRICE }]);
+    });
+
+    it('reads the same once the month is over', async () => {
+      const PAID_ILS = 50;
+      chargeRepository.find.mockResolvedValue([charge({ amount: String(PAID_ILS), currency: 'ILS' })]);
+      const running = await service.getMonthStatus('workspace-1');
+      const next = new Date(today.getFullYear(), today.getMonth() + 1, 15);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(next);
+      try {
+        const month = todayText.slice(0, 7);
+        const over = await service.getMonthStatus('workspace-1', month);
+        expect(over.paidAmount).toBe(running.paidAmount);
+        expect(over.items).toEqual(running.items.map(item => ({ ...item, nextChargeDate: todayText })));
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -1035,7 +1172,18 @@ describe('SubscriptionsService', () => {
         subscription({ amount: 9.99, currency: 'USD', nextChargeDate: tomorrow }),
       ]);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
-      chargeRepository.find.mockResolvedValue([{ subscriptionId: 'sub-1' }]);
+      const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+      chargeRepository.find.mockResolvedValue([
+        {
+          subscriptionId: 'sub-1',
+          subscription: { vendorName: 'ACME Music', vendorDomain: null, currency: 'USD' },
+          amount: '9.99',
+          currency: 'USD',
+          chargeDate: day,
+          expectedAmount: '9.99',
+          expectedDate: tomorrow,
+        },
+      ]);
 
       const result = await service.getMonthStatus('workspace-1');
 

@@ -14,6 +14,7 @@ import {
   periodRangeOfKey,
 } from '../pay-period/pay-period-dates';
 import { CurrencyTotals } from './currency-totals';
+import { toDay } from './subscription-charge-row';
 
 /**
  * A month here is the workspace's own (`settings.monthStart`): the calendar
@@ -88,21 +89,102 @@ export function monthInView(
   return { key: month, period, today: period.start };
 }
 
-/** How many payments each subscription of the workspace has recorded in a month. */
-export async function chargesInMonth(
+type Item = SubscriptionMonthStatus['items'][number];
+
+/** A month's recorded payments, per subscription and together. */
+export interface RecordedPayments {
+  /** One row per subscription that has a payment in the month. */
+  items: Map<string, Item>;
+  /** How many payments each subscription has in the month. */
+  counts: Map<string, number>;
+  /** In the workspace currency, each payment at its own day's rate. */
+  paidAmount: number;
+  paidByCurrency: CurrencyTotals;
+}
+
+/**
+ * The payments recorded in a month (the subscription's charges, each linked to
+ * the bank row Spent and Reports count, or typed in by hand), at the amount and
+ * in the currency each went out in, converted at its own day's rate. A row says
+ * what the subscription's price planned for the charges they settled when the
+ * payments differ from it: a new price, a part payment, another currency, a
+ * second payment of one charge.
+ */
+export async function recordedPayments(
   charges: Repository<SubscriptionCharge>,
+  { currency, convert, isMissing }: WorkspaceMoney,
   workspaceId: string,
   month: DateRange,
-): Promise<Map<string, number>> {
+): Promise<RecordedPayments> {
   const rows = await charges.find({
-    select: { subscriptionId: true },
     where: { workspaceId, chargeDate: monthDays(month) },
+    relations: { subscription: true },
+    order: { chargeDate: 'ASC' },
   });
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    counts.set(row.subscriptionId, (counts.get(row.subscriptionId) ?? 0) + 1);
+
+  const recorded: RecordedPayments = {
+    items: new Map(),
+    counts: new Map(),
+    paidAmount: 0,
+    paidByCurrency: new CurrencyTotals(),
+  };
+  const own = new Map<
+    string,
+    { payments: CurrencyTotals; planned: number; settled: Set<string> }
+  >();
+  for (const charge of rows) {
+    // A `date` column comes back as `YYYY-MM-DD`; read as a local day, not UTC midnight.
+    const dayText =
+      charge.chargeDate instanceof Date
+        ? localDay(charge.chargeDate)
+        : String(charge.chargeDate).slice(0, 10);
+    const day = new Date(`${dayText}T00:00:00`);
+    const amount = Number(charge.amount);
+    recorded.paidByCurrency.add(charge.currency, amount);
+    const converted =
+      currency && charge.currency.toUpperCase() !== currency
+        ? await convert(amount, charge.currency, day)
+        : amount;
+    recorded.paidAmount += converted;
+    const id = charge.subscriptionId;
+    recorded.counts.set(id, (recorded.counts.get(id) ?? 0) + 1);
+    const paid = own.get(id) ?? { payments: new CurrencyTotals(), planned: 0, settled: new Set() };
+    paid.payments.add(charge.currency, amount);
+    // Two payments of one charge were planned once: the second shows as more than planned.
+    const settles = toDay(charge.expectedDate) ?? `charge:${charge.id}`;
+    if (!paid.settled.has(settles)) paid.planned += Number(charge.expectedAmount);
+    paid.settled.add(settles);
+    own.set(id, paid);
+    const item = recorded.items.get(id);
+    recorded.items.set(id, {
+      subscriptionId: id,
+      vendorName: charge.subscription.vendorName,
+      vendorDomain: charge.subscription.vendorDomain ?? null,
+      amount:
+        isMissing(charge.currency) || item?.amount === null
+          ? null
+          : roundToScale((item?.amount ?? 0) + converted),
+      paid: true,
+      nextChargeDate: dayText,
+      ...paidAgainstPlan(paid.payments, paid.planned, charge.subscription.currency),
+    });
   }
-  return counts;
+  return recorded;
+}
+
+/** The payments in their own currencies, and the price they were expected at when it differs. */
+function paidAgainstPlan(
+  totals: CurrencyTotals,
+  expected: number,
+  subscriptionCurrency: string,
+): Pick<Item, 'payments' | 'planned'> {
+  const payments = totals.list();
+  const planned = { amount: roundToScale(expected), currency: subscriptionCurrency.toUpperCase() };
+  const asPlanned =
+    payments.length === 1 &&
+    payments[0].currency === planned.currency &&
+    payments[0].amount === planned.amount;
+  return asPlanned ? { payments } : { payments, planned };
 }
 
 /**
@@ -112,55 +194,27 @@ export async function chargesInMonth(
  */
 export async function pastMonthStatus(
   charges: Repository<SubscriptionCharge>,
-  { currency, convert, missing, isMissing, known }: WorkspaceMoney,
+  money: WorkspaceMoney,
   workspaceId: string,
   month: string,
   payPeriod?: PayPeriodContext | null,
 ): Promise<SubscriptionMonthStatus> {
-  const rows = await charges.find({
-    where: { workspaceId, chargeDate: monthDays(periodRangeOfKey(payPeriod, month)) },
-    relations: { subscription: true },
-    order: { chargeDate: 'ASC' },
-  });
-
-  const paidByCurrency = new CurrencyTotals();
-  const bySubscription = new Map<string, SubscriptionMonthStatus['items'][number]>();
-  let paidAmount = 0;
-  for (const charge of rows) {
-    // A `date` column comes back as `YYYY-MM-DD`; read as a local day, not UTC midnight.
-    const dayText =
-      charge.chargeDate instanceof Date
-        ? localDay(charge.chargeDate)
-        : String(charge.chargeDate).slice(0, 10);
-    const day = new Date(`${dayText}T00:00:00`);
-    const amount = Number(charge.amount);
-    paidByCurrency.add(charge.currency, amount);
-    const converted =
-      currency && charge.currency.toUpperCase() !== currency
-        ? await convert(amount, charge.currency, day)
-        : amount;
-    paidAmount += converted;
-    const item = bySubscription.get(charge.subscriptionId);
-    bySubscription.set(charge.subscriptionId, {
-      subscriptionId: charge.subscriptionId,
-      vendorName: charge.subscription.vendorName,
-      vendorDomain: charge.subscription.vendorDomain ?? null,
-      amount: isMissing(charge.currency) ? null : roundToScale((item?.amount ?? 0) + converted),
-      paid: true,
-      nextChargeDate: dayText,
-    });
-  }
-
+  const recorded = await recordedPayments(
+    charges,
+    money,
+    workspaceId,
+    periodRangeOfKey(payPeriod, month),
+  );
   return {
-    currency,
+    currency: money.currency,
     month,
-    paidAmount: known(roundToScale(paidAmount)),
-    paidCount: rows.length,
-    unpaidAmount: known(0),
+    paidAmount: money.known(roundToScale(recorded.paidAmount)),
+    paidCount: [...recorded.counts.values()].reduce((sum, count) => sum + count, 0),
+    unpaidAmount: money.known(0),
     unpaidCount: 0,
-    paidByCurrency: paidByCurrency.list(),
+    paidByCurrency: recorded.paidByCurrency.list(),
     unpaidByCurrency: [],
-    items: [...bySubscription.values()],
-    ...missing(),
+    items: [...recorded.items.values()],
+    ...money.missing(),
   };
 }
