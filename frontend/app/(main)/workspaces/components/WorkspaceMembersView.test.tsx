@@ -35,6 +35,7 @@ vi.mock('react-hot-toast', () => ({
   },
 }));
 
+import toast from 'react-hot-toast';
 import WorkspaceMembersView from './WorkspaceMembersView';
 
 const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -279,5 +280,146 @@ describe('WorkspaceMembersView', () => {
 
     expect(apiDelete).toHaveBeenCalled();
     expect(getQueryClient().getQueryState(key)?.isInvalidated).toBe(true);
+  });
+  describe('says whether the invitation e-mail went out (#1887)', () => {
+    const INVITEE = 'member-1@example.com';
+    const invitationRow = {
+      id: 'inv-1',
+      email: INVITEE,
+      role: 'member' as const,
+      permissions: null,
+      status: 'pending',
+      expiresAt: '2026-01-15T00:00:00.000Z',
+      createdAt: '2026-01-08T00:00:00.000Z',
+    };
+    /** The wire shape of POST /workspaces/:id/invitations (packages/contracts InvitationSent). */
+    const invitationSent = (mail: 'sent' | 'no-mail-server' | 'failed') => ({
+      data: {
+        invitation: { ...invitationRow, token: 'token-2' },
+        invitationLink: 'https://budget.example.co.il/invite/token-2',
+        mail,
+      },
+    });
+    const success = vi.mocked(toast.success);
+    const error = vi.mocked(toast.error);
+
+    const mount = async () => {
+      const container = document.createElement('div');
+      const root = mountRoot(container);
+      await act(async () => {
+        root.render(<WorkspaceMembersView />);
+      });
+      await act(async () => {
+        await flushPromises();
+      });
+      return container;
+    };
+    const button = (container: HTMLElement, label: string) =>
+      Array.from(container.querySelectorAll('button')).find(item => item.textContent === label);
+
+    const inviteSomeone = async (container: HTMLElement) => {
+      await act(async () => {
+        button(container, 'Invite member')?.click();
+      });
+      const input = container.querySelector<HTMLInputElement>('#invite-email');
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      await act(async () => {
+        setValue?.call(input, INVITEE);
+        input?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        container
+          .querySelector('form')
+          ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await flushPromises();
+      });
+    };
+
+    const withPendingInvitation = async () => {
+      const overview = (await apiGet.getMockImplementation()?.())?.data ?? {};
+      apiGet.mockResolvedValue({
+        data: { ...overview, invitations: [{ ...invitationRow, token: 'token-1', link: 'https://budget.example.co.il/invite/token-1' }] },
+      });
+    };
+
+    beforeEach(() => {
+      success.mockClear();
+      error.mockClear();
+    });
+
+    it('says "Invitation sent" when the e-mail went out', async () => {
+      apiPost.mockResolvedValue(invitationSent('sent'));
+      const container = await mount();
+
+      await inviteSomeone(container);
+
+      expect(apiPost).toHaveBeenCalledWith(
+        '/workspaces/ws-1/invitations',
+        expect.objectContaining({ email: INVITEE }),
+      );
+      expect(success).toHaveBeenCalledWith('Invitation sent');
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('with no mail set up, says nothing went out and points to "Copy link"', async () => {
+      apiPost.mockResolvedValue(invitationSent('no-mail-server'));
+      const container = await mount();
+
+      await inviteSomeone(container);
+
+      expect(success).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `This server cannot send e-mail, so no invitation went to ${INVITEE}. The invitation is saved: use "Copy link" on it under "Pending invitations" and send the link yourself.`,
+        expect.anything(),
+      );
+    });
+
+    it('when the mail server refused it, says it could not be sent', async () => {
+      apiPost.mockResolvedValue(invitationSent('failed'));
+      const container = await mount();
+
+      await inviteSomeone(container);
+
+      expect(success).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `The invitation e-mail to ${INVITEE} could not be sent. The invitation is saved: use "Copy link" on it under "Pending invitations" and send the link yourself, or try again in a few minutes.`,
+        expect.anything(),
+      );
+    });
+
+    it('a resend with no mail set up says the old link stopped working', async () => {
+      await withPendingInvitation();
+      apiPost.mockResolvedValue(invitationSent('no-mail-server'));
+      const container = await mount();
+
+      await act(async () => {
+        button(container, 'Resend')?.click();
+        await flushPromises();
+      });
+
+      expect(apiPost).toHaveBeenCalledWith(
+        '/workspaces/ws-1/invitations',
+        expect.objectContaining({ email: INVITEE }),
+      );
+      expect(success).not.toHaveBeenCalledWith('Invitation resent');
+      expect(error).toHaveBeenCalledWith(
+        `This server cannot send e-mail, so nothing went to ${INVITEE}. The invitation now has a new link and the old one no longer works: use "Copy link" on it under "Pending invitations" and send the new link yourself.`,
+        expect.anything(),
+      );
+    });
+
+    it('a resend that went out says "Invitation resent"', async () => {
+      await withPendingInvitation();
+      apiPost.mockResolvedValue(invitationSent('sent'));
+      const container = await mount();
+
+      await act(async () => {
+        button(container, 'Resend')?.click();
+        await flushPromises();
+      });
+
+      expect(success).toHaveBeenCalledWith('Invitation resent');
+      expect(error).not.toHaveBeenCalled();
+    });
   });
 });

@@ -77,7 +77,7 @@ describe('WorkspacesService — member management', () => {
       categoriesService as any,
       taxRatesService as any,
     );
-    (service as any).sendInvitationEmail = vi.fn(async () => undefined);
+    (service as any).sendInvitationEmail = vi.fn(async () => 'sent');
   });
 
   // ─────────────────────────────────────────────────────────────────────────

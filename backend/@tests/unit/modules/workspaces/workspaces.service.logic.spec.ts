@@ -61,7 +61,7 @@ describe('WorkspacesService', () => {
       categoriesService as any,
       taxRatesService as any,
     );
-    (service as any).sendInvitationEmail = vi.fn(async () => undefined);
+    (service as any).sendInvitationEmail = vi.fn(async () => 'sent');
   });
 
   describe('ensureUserWorkspace', () => {

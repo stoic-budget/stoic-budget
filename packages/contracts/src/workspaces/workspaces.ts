@@ -160,10 +160,16 @@ const invitationRowFields = { id, email, role, permissions, status, expiresAt, c
 export const WorkspaceInvitationList = Schema.Array(Schema.Struct(invitationRowFields));
 export type WorkspaceInvitationList = Wire<typeof WorkspaceInvitationList>;
 
-/** `POST /workspaces/:id/invitations`: the invitation sent (or renewed) and its link. */
+/**
+ * `POST /workspaces/:id/invitations`: the invitation created (or renewed) and its
+ * link. `mail` says what became of the e-mail to the invitee (#1887): `sent`,
+ * `no-mail-server` (no SMTP set up, nothing went out) or `failed` (the mail
+ * server refused it). The invitation stands either way; its link can be copied.
+ */
 export const InvitationSent = Schema.Struct({
   invitation: Schema.Struct({ ...invitationRowFields, token: Schema.String }),
   invitationLink: Schema.String,
+  mail: Schema.Literals(['sent', 'no-mail-server', 'failed']),
 });
 export type InvitationSent = Wire<typeof InvitationSent>;
 
