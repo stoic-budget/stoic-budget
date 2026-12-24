@@ -256,6 +256,28 @@ describe('scanned PDF receipt pages', () => {
     expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
   });
 
+  it.each([
+    ['no item lines', 'ACME Store\n18.11.2026\nTOTAL 40.00 USD'],
+    ['its price alone on the next line', 'ACME Store\n18.11.2026\nWireless Buds\n40.00\nTOTAL 40.00 USD'],
+  ])('stops before a second receipt from the same shop after a first with %s', async (_case, page1) => {
+    pages = { 1: page1, 2: 'ACME Store\n18.11.2026\nCoffee 4.50\nTOTAL 4.50 USD' };
+    const parsed = await readScan(2);
+
+    expect(parsed.totalAmount).toBe(40);
+    expect(parsed.validationIssues).toContain('scan_more_than_one_receipt');
+  });
+
+  it('reads on past the shop name again when page 2 adds tax to the running total of page 1', async () => {
+    pages = {
+      1: `${ACME_PAGE_1}\nTOTAL 50.00 USD`,
+      2: 'ACME Store\nGift wrap 5.00\nTax 5.50\nTOTAL 60.50 USD',
+    };
+    const parsed = await readScan(2);
+
+    expect(parsed.totalAmount).toBe(60.5);
+    expect(parsed.validationIssues).not.toContain('scan_more_than_one_receipt');
+  });
+
   it('reads on past the shop name again when page 2 finishes the running total of page 1', async () => {
     pages = { 1: `${ACME_PAGE_1}\nTOTAL 50.00 USD`, 2: `ACME Store\n${ACME_PAGE_2}` };
     const parsed = await readScan(2);

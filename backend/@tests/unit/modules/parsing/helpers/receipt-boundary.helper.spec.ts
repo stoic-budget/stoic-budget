@@ -42,6 +42,47 @@ describe('startsAnotherReceipt', () => {
     expect(startsAnotherReceipt(`${ACME}\nTOTAL 40.00 USD`, page)).toBe(true);
   });
 
+  describe('a page that repeats the shop name, after a page with a total', () => {
+    const SECOND = 'ACME Store\n18.11.2026\nCoffee 4.50\nTOTAL 4.50 USD';
+
+    it.each([
+      ['no item lines (a card slip)', 'ACME Store\n18.11.2026\nTOTAL 40.00 USD'],
+      ['the price alone on the next line', 'ACME Store\n18.11.2026\nWireless Buds\n40.00\nTOTAL 40.00 USD'],
+      ['the same item as the second', 'ACME Store\n18.11.2026\nCoffee 4.50\nCake 3.00\nTOTAL 7.50 USD'],
+    ])('is a receipt of its own when its items make its total, after one with %s', (_case, page1) => {
+      expect(startsAnotherReceipt(page1, SECOND)).toBe(true);
+    });
+
+    it.each([
+      ['tax on top', 'ACME Store\nCoffee 4.00\nTax 0.50\nTOTAL 4.50 USD'],
+      ['the same item bought twice', 'ACME Store\n18.11.2026\nCoffee 4.50\nTOTAL 4.50 USD'],
+    ])('is a receipt of its own with %s', (_case, page2) => {
+      expect(startsAnotherReceipt('ACME Store\n18.11.2026\nCoffee 4.50\nTOTAL 4.50 USD', page2)).toBe(true);
+    });
+
+    const RUNNING = 'ACME Store\n12 Main Street\n18.11.2026 14:32\nWireless Buds 40.00\nCharging Case 10.00\nTOTAL 50.00 USD';
+
+    it.each([
+      ['the rest of the items', 'ACME Store\nGift wrap 5.00\nTOTAL 55.00 USD'],
+      ['the address printed again', 'ACME Store\n12 Main Street\nGift wrap 5.00\nTOTAL 55.00 USD'],
+      ['tax on top', 'ACME Store\nGift wrap 5.00\nSales tax 5.50\nTOTAL 60.50 USD'],
+      ['a taxi, which is no tax', 'ACME Store\nTaxi voucher 5.00\nTOTAL 55.00 USD'],
+    ])('goes on with the receipt when its total is the earlier items plus %s', (_case, page2) => {
+      expect(startsAnotherReceipt(RUNNING, page2)).toBe(false);
+    });
+
+    it('reads whole prices when the total has no cents (yen)', () => {
+      const page1 = 'ACME Store\nWireless Buds 4000\nCharging Case 1000\nTOTAL ¥5000';
+      expect(startsAnotherReceipt(page1, 'ACME Store\nGift wrap 500\nTOTAL ¥5500')).toBe(false);
+      expect(startsAnotherReceipt(page1, 'ACME Store\nCoffee 450\nTOTAL ¥450')).toBe(true);
+    });
+
+    it('goes on with the receipt when the prices stand alone on their lines', () => {
+      const page1 = 'ACME Store\nWireless Buds\n40.00\nCharging Case\n10.00\nTOTAL 50.00 USD';
+      expect(startsAnotherReceipt(page1, 'ACME Store\nGift wrap\n5.00\nTOTAL 55.00 USD')).toBe(false);
+    });
+  });
+
   it('sees another receipt when a repeated shop name comes with figures that add up to neither', () => {
     expect(startsAnotherReceipt(`${ACME}\nTOTAL 40.00 USD`, 'ACME Store\nCoffee 4.50\nTOTAL 9.99 USD')).toBe(true);
   });

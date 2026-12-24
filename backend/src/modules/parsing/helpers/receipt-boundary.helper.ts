@@ -4,6 +4,7 @@ import {
   isTotalLine,
   NUMBER_PATTERN,
   plainFigure,
+  readTaxFigure,
   withoutDatesAndIds,
 } from '../../../common/utils/receipt-figures.util';
 import { purchaseLines } from './page-number-line.helper';
@@ -29,41 +30,93 @@ const totalLineIndexes = (lines: string[]) =>
 
 const statesTotal = (lines: string[]) => totalLineIndexes(lines).length > 0;
 
-const FIGURE = new RegExp(NUMBER_PATTERN, 'g');
-const NOT_AN_ITEM = /sub\s*-?\s*total|tax|vat|ндс|налог|подитог/iu;
+const sameLine = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
-/** The last figure printed on a line, without dates and numbers of things. */
-function lastFigure(line: string): number | undefined {
-  const figure = withoutDatesAndIds(line).match(FIGURE)?.at(-1);
+const FIGURE = new RegExp(NUMBER_PATTERN, 'g');
+const SUBTOTAL = /sub\s*-?\s*total|подитог|промежуточный\s*итог/iu;
+const TAX = /(?<!\p{L})(?:tax|vat|ндс|налог)(?!\p{L})/iu;
+const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g;
+
+const CENTS = /[.,]\d{1,2}$/;
+
+/**
+ * The last figure printed on a line, without dates, times and numbers of
+ * things; with `cents`, only one printed with them, as prices are when the
+ * total is, so a street or a quantity ("12 Main Street", "Qty 2") is no price.
+ */
+function lastFigureText(line: string, cents = false): string | undefined {
+  const figures = withoutDatesAndIds(line.replace(TIME, ' ')).match(FIGURE) ?? [];
+  return figures.filter(figure => !cents || CENTS.test(figure)).at(-1);
+}
+
+function lastFigure(line: string, cents = false): number | undefined {
+  const figure = lastFigureText(line, cents);
   return normalizeNumber(figure ? plainFigure(figure) : null) ?? undefined;
 }
 
-/** What item lines add up to: lines with a name and a figure, not totals, tax or a total's figure. */
-const itemSum = (lines: string[]) =>
-  lines
-    .filter(
-      (line, index) =>
-        /\p{L}/u.test(line) &&
-        !isTotalLine(line) &&
-        !NOT_AN_ITEM.test(line) &&
-        !(FIGURE_ONLY.test(line) && isTotalLine(lines[index - 1] ?? '')),
-    )
-    .reduce((sum, line) => sum + (lastFigure(line) ?? 0), 0);
+/**
+ * What the lines of a receipt add up to: the items, whether the price is
+ * printed after the name or alone on the next line, and the tax apart.
+ * Totals, subtotals and a total's figure on the next line are left out.
+ */
+function partsOf(lines: string[], cents: boolean): { items: number; tax: number } {
+  let items = 0;
+  let tax = 0;
+  for (const [index, line] of lines.entries()) {
+    if (
+      isTotalLine(line) ||
+      SUBTOTAL.test(line) ||
+      (FIGURE_ONLY.test(line) && isTotalLine(lines[index - 1] ?? ''))
+    ) {
+      continue;
+    }
+    if (TAX.test(line)) {
+      tax += readTaxFigure(line) ?? 0;
+    } else {
+      items += lastFigure(line, cents) ?? 0;
+    }
+  }
+  return { items, tax };
+}
+
+/** Whether items make a total, with the tax on top or without it (tax included in the prices). */
+const makes = (total: number, { items, tax }: { items: number; tax: number }) =>
+  [items, items + tax].some(sum => Math.abs(sum - total) < 0.005);
 
 /**
  * Whether a page that repeats the shop's name goes on with the pages before
  * it: the total it states is their items plus the ones above it (40 + 10 on
- * page 1, 5 on page 2, total 55). A page whose own items make its total, or
- * one that adds up to neither, is not taken for the same receipt.
+ * page 1, 5 on page 2, total 55), and not its own items alone. A page whose
+ * own items make its total is a receipt of its own, even when nothing on the
+ * earlier pages read as an item; one that adds up to neither is not taken for
+ * the same receipt either. A header printed on every page (the address) is
+ * not counted.
  */
 function addsUpWith(earlier: string[], lines: string[]): boolean {
   const at = totalLineIndexes(lines).at(-1);
   if (at === undefined) {
     return false;
   }
-  const total = lastFigure(lines[at]) ?? lastFigure(lines[at + 1] ?? '');
-  const items = itemSum(earlier) + itemSum(lines.slice(0, at));
-  return total !== undefined && Math.abs(items - total) < 0.005;
+  const totalText = lastFigureText(lines[at]) ?? lastFigureText(lines[at + 1] ?? '');
+  const total = normalizeNumber(totalText ? plainFigure(totalText) : null);
+  if (!(totalText && total)) {
+    return false;
+  }
+  const cents = CENTS.test(totalText);
+  const above = lines.slice(0, at);
+  const own = partsOf(
+    above.filter(line => !earlier.some(other => sameLine(other, line))),
+    cents,
+  );
+  // Unfiltered too: the same item bought on both receipts is no header.
+  if (makes(total, own) || makes(total, partsOf(above, cents))) {
+    return false;
+  }
+  const before = partsOf(
+    earlier.filter(line => !lines.some(other => sameLine(other, line))),
+    cents,
+  );
+  return makes(total, { items: before.items + own.items, tax: before.tax + own.tax });
 }
 
 /**
@@ -84,8 +137,6 @@ function possibleDays(text: string): number[] {
   }
   return days;
 }
-
-const sameLine = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
 /**
  * Whether a later page of a scan starts another receipt rather than going on
