@@ -10,7 +10,15 @@ import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
-import { Tag, Transaction, TransactionType, Workspace, WorkspaceKind } from '../../src/entities';
+import {
+  Tag,
+  Transaction,
+  TransactionType,
+  User,
+  Workspace,
+  WorkspaceKind,
+  WorkspaceMember,
+} from '../../src/entities';
 import { CopyTagsToOldSplitParts1796255000000 } from '../../src/migrations/1796255000000-CopyTagsToOldSplitParts';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -46,10 +54,33 @@ describe('CopyTagsToOldSplitParts migration (real Postgres)', () => {
   let dataSource: DataSource;
   let txRepo: Repository<Transaction>;
   let workspaceId: string;
+  /** Two members of the workspace, for rows and tags private to one of them. */
+  let memberOne: string;
+  let memberTwo: string;
   const migration = new CopyTagsToOldSplitParts1796255000000();
 
-  const tag = async (name: string, inWorkspace = workspaceId) =>
-    (await dataSource.getRepository(Tag).save({ name, workspaceId: inWorkspace })).id;
+  const tag = async (
+    name: string,
+    inWorkspace = workspaceId,
+    fields: Partial<Pick<Tag, 'ownerMemberId' | 'kind'>> = {},
+  ) => (await dataSource.getRepository(Tag).save({ name, workspaceId: inWorkspace, ...fields })).id;
+
+  /** Makes a row private to this member. */
+  const privateTo = (transactionId: string, memberId: string) =>
+    txRepo.update({ id: transactionId }, { isPrivate: true, ownerMemberId: memberId });
+
+  const member = async (name: string): Promise<string> => {
+    const user = await dataSource.getRepository(User).save(
+      dataSource.getRepository(User).create({
+        email: `${name}-${randomUUID()}@example.com`,
+        passwordHash: 'x',
+        name,
+        workspaceId,
+      }),
+    );
+    return (await dataSource.getRepository(WorkspaceMember).save({ workspaceId, userId: user.id }))
+      .id;
+  };
 
   /** A charge split into parts of these amounts, as rows: [part 0, part 1, …]. */
   const splitGroup = async (amounts: number[], inWorkspace = workspaceId): Promise<string[]> => {
@@ -123,6 +154,8 @@ describe('CopyTagsToOldSplitParts migration (real Postgres)', () => {
     workspaceId = (
       await dataSource.getRepository(Workspace).save({ name: 'Split tags WS', currency: 'EUR' })
     ).id;
+    memberOne = await member('Member One');
+    memberTwo = await member('Member Two');
   });
 
   afterAll(async () => {
@@ -184,6 +217,60 @@ describe('CopyTagsToOldSplitParts migration (real Postgres)', () => {
     expect(await tagsOf(first)).toEqual([trip]);
     expect(await tagsOf(second)).toEqual([work]);
     expect(await tagsOf(third)).toEqual([]);
+  });
+
+  it("copies a member's private tag between parts private to that member", async () => {
+    const mine = await tag('Mine', workspaceId, { ownerMemberId: memberOne });
+    const [first, second] = await splitGroup([80, 40]);
+    await privateTo(first, memberOne);
+    await privateTo(second, memberOne);
+    await link(first, [mine]);
+
+    await run('up');
+
+    expect(await tagsOf(second)).toEqual([mine]);
+  });
+
+  it('does not copy the tags of a private part 0 onto a part the household reads', async () => {
+    const trip = await tag('Trip');
+    const mine = await tag('Mine', workspaceId, { ownerMemberId: memberOne });
+    const [first, second, third] = await splitGroup([60, 40, 20]);
+    // Part 0 was made private after the split and tagged; part 1 is shared,
+    // part 2 private to another member.
+    await privateTo(first, memberOne);
+    await privateTo(third, memberTwo);
+    await link(first, [trip, mine]);
+
+    await run('up');
+
+    expect(await tagsOf(second)).toEqual([]);
+    expect(await tagsOf(third)).toEqual([]);
+  });
+
+  it("does not put a shared part 0's habit onto a part another member keeps private", async () => {
+    const habit = await tag('No takeaway', workspaceId, { kind: 'habit', ownerMemberId: memberOne });
+    const [first, second, third] = await splitGroup([60, 40, 20]);
+    await privateTo(third, memberTwo);
+    await link(first, [habit]);
+
+    await run('up');
+
+    // The shared part gets it; the row only Member Two reads does not.
+    expect(await tagsOf(second)).toEqual([habit]);
+    expect(await tagsOf(third)).toEqual([]);
+  });
+
+  it("never copies a tag of another workspace that part 0 carries", async () => {
+    const other = (
+      await dataSource.getRepository(Workspace).save({ name: 'Other WS', currency: 'EUR' })
+    ).id;
+    const foreign = await tag('Foreign', other);
+    const [first, second] = await splitGroup([80, 40]);
+    await link(first, [foreign]);
+
+    await run('up');
+
+    expect(await tagsOf(second)).toEqual([]);
   });
 
   it('leaves a past version of a workspace as it was', async () => {
