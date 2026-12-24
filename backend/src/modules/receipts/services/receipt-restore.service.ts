@@ -116,7 +116,9 @@ export class ReceiptRestoreService {
             deletedAt: null,
             restoringAt: null,
             trashedExpenseAuditIds: null,
-            ...(receipt.transactionId ? {} : { transactionId }),
+            // A row it was attached to, and kept in the trash, may have been given to
+            // another receipt meanwhile: then it comes back without it, as `freeLink` said.
+            transactionId,
           },
         );
         return scanBack;
