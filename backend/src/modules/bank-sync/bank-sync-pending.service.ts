@@ -243,6 +243,8 @@ export class BankSyncPendingService {
     // it is a duplicate of that row, as an import would have flagged it. A row
     // the bank sent under another id of this account is another payment (two
     // fares of one day): this one takes the next occurrence of the fingerprint.
+    // So is a row the previous feed sent under another id than this hold's
+    // (its statement's account is that feed's: the id it was pulled under).
     const holders = await manager.find(Transaction, {
       where: {
         workspaceId,
@@ -254,7 +256,13 @@ export class BankSyncPendingService {
     });
     const { fingerprint, duplicateOfId } = placeAmongRepeats(base, holders, {
       isSame: holder => holder.documentNumber === key,
-      isOther: holder => isOtherProviderRow(accountId, key, holder.documentNumber),
+      isOther: holder =>
+        isOtherProviderRow(accountId, key, holder.documentNumber) ||
+        isOtherProviderRow(
+          stored.statement?.accountNumber,
+          stored.documentNumber,
+          holder.documentNumber,
+        ),
     });
     const draft = { ...money, currency: stored.currency, isDuplicate: false } as Transaction;
     if (!duplicateOfId) await this.manualRows.flagRepeats([draft], workspaceId, manager);
