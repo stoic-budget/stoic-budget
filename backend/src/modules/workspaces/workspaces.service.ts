@@ -899,10 +899,7 @@ export class WorkspacesService {
         entityType: EntityType.WORKSPACE,
         entityId: workspace.id,
         action: AuditAction.LINK,
-        meta: {
-          memberId: currentUser.id,
-          role: invitation.role,
-        },
+        meta: { memberId: currentUser.id, role: invitation.role },
       });
 
       this.eventEmitter?.emit('member.joined', {
