@@ -39,9 +39,11 @@ export async function stillWaiting(
   for (const row of addedRate) coin.delete(row.ref);
   for (const row of addedCoin) rate.delete(row.ref);
   // The earlier reading of an added Simple Earn move waits no more: it is the same row.
-  for (const ref of [...addedRate, ...addedCoin].flatMap(earlierEarnRef)) {
-    rate.delete(ref);
-    coin.delete(ref);
+  for (const row of [...addedRate, ...addedCoin]) {
+    if (!row.entry || !isSimpleEarnMove(row.entry)) continue;
+    const earlier = otherReading(row);
+    rate.delete(earlier);
+    coin.delete(earlier);
   }
   if (rate.size + coin.size > 0) {
     const rows: Array<{ ref: string }> = await transactions.query(
@@ -59,28 +61,34 @@ export async function stillWaiting(
   };
 }
 
+/** The operations `binanceKind` reads as coins going into Simple Earn or out of it. */
+const SIMPLE_EARN_MOVE = /^simple earn .*(subscription|redemption)/i;
+
 /** A Binance Simple Earn subscription or redemption: a move since #1928, earnings before it. */
 export function isSimpleEarnMove(entry: ExchangeEntry): boolean {
-  return entry.kind === 'move' && /^simple earn /i.test(entry.description);
+  return entry.kind === 'move' && SIMPLE_EARN_MOVE.test(entry.description);
 }
 
 /**
- * The ref an import before #1928 kept a Simple Earn move under, as earnings (`…|value|…`):
- * the leg is part of the ref, so that row and the move would each be counted.
+ * The other ref of a Simple Earn subscription or redemption: `…|move|…` now, `…|value|…` in an
+ * import before #1928. The leg is part of the ref, so both would be counted. Any other row
+ * has the one ref it came with.
  */
-function earlierEarnRef(row: { ref: string; entry?: ExchangeEntry }): string[] {
-  return row.entry && isSimpleEarnMove(row.entry)
-    ? [row.ref.replace(/\|move\|(\w+)$/, '|value|$1')]
-    : [];
+function otherReading(row: { ref: string; entry?: ExchangeEntry }): string {
+  if (!row.entry || !SIMPLE_EARN_MOVE.test(row.entry.description)) return row.ref;
+  return row.ref.replace(
+    /\|(move|value)\|(\w+)$/,
+    (_, leg: string, side: string) => `|${leg === 'move' ? 'value' : 'move'}|${side}`,
+  );
 }
 
-/** Takes out the rows stored now, under their own ref or the one an import before #1928 used. */
+/** Takes out the rows stored now, under their own ref or their other reading's (#1928). */
 function dropStored(
   waiting: Map<string, { ref: string; entry?: ExchangeEntry }>,
   stored: Set<string>,
 ) {
   for (const [ref, row] of waiting) {
-    if ([ref, ...earlierEarnRef(row)].some(one => stored.has(one))) {
+    if (stored.has(ref) || stored.has(otherReading(row))) {
       waiting.delete(ref);
     }
   }
