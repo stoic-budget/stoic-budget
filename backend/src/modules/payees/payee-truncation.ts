@@ -195,17 +195,20 @@ export async function mergeTruncatedPayees(
   for (const { payee_id, payee_key } of keyed as Array<{ payee_id: string; payee_key: string }>) {
     keysOf.set(payee_id, [...(keysOf.get(payee_id) ?? []), payee_key]);
   }
-  // A name a person split off is not merged back into the payee it left (#1901).
-  const apart = await splitPairs(manager, workspaceId);
   const twinsOf = (payee: PayeeRow): PayeeRow[] =>
     payees.filter(
       other =>
         other.id !== payee.id &&
-        !apart.has(pairKey(payee.id, other.id)) &&
         (keysOf.get(payee.id) ?? []).some(a =>
           (keysOf.get(other.id) ?? []).some(b => sameTruncatedName(a, b)),
         ),
     );
+  // A name a person split off is merged nowhere (#1901): not back into the
+  // payee it left, nor into another twin that only looks like the one match
+  // once that payee is left out.
+  const apart = await splitPairs(manager, workspaceId);
+  const splitFromATwin = (payee: PayeeRow): boolean =>
+    twinsOf(payee).some(other => apart.has(pairKey(payee.id, other.id)));
 
   const merges: TruncatedMerge[] = [];
   const done = new Set<string>();
@@ -221,7 +224,7 @@ export async function mergeTruncatedPayees(
     // A payee whose rule counts its transfers joins or takes in an address
     // only when a person says so (`confirmMergeJoin`); nobody is asked here.
     const counting = group.some(entry => entry.counts_as_flow);
-    if (group.length < 2 || !tight || pinned.size > 1 || counting) {
+    if (group.length < 2 || !tight || pinned.size > 1 || counting || group.some(splitFromATwin)) {
       continue;
     }
     const [target, ...sources] = [...group].sort(

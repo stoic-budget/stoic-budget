@@ -112,10 +112,16 @@ describe('mergeTruncatedPayees after a split', () => {
   const CUT = { id: '22222222-2222-4222-8222-222222222222', name: 'MEMBER ONE KUM' };
   const keyOf = (name: string) => payeeKeyOf({ counterpartyName: name }) as string;
 
-  const merge = async (splits: Array<{ payee_id: string; moved_to: string }>) => {
+  // Another full name the cut-off name fits too, so the two full names are both its twins.
+  const OTHER = { id: '33333333-3333-4333-8333-333333333333', name: 'MEMBER ONE KUMARI' };
+
+  const merge = async (
+    splits: Array<{ payee_id: string; moved_to: string }>,
+    { payees = [FULL, CUT], asked = [CUT.id] } = {},
+  ) => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('FROM payees p')) {
-        return [FULL, CUT].map(payee => ({
+        return payees.map(payee => ({
           ...payee,
           mode: 'auto',
           category_id: null,
@@ -124,12 +130,12 @@ describe('mergeTruncatedPayees after a split', () => {
         }));
       }
       if (sql.includes('FROM payee_aliases WHERE workspace_id = $1')) {
-        return [FULL, CUT].map(({ id, name }) => ({ payee_id: id, payee_key: keyOf(name) }));
+        return payees.map(({ id, name }) => ({ payee_id: id, payee_key: keyOf(name) }));
       }
       if (sql.includes('FROM audit_events')) return splits;
       return [];
     });
-    const merges = await mergeTruncatedPayees({ query } as never, WORKSPACE, [CUT.id]);
+    const merges = await mergeTruncatedPayees({ query } as never, WORKSPACE, asked);
     return { merges, query };
   };
 
@@ -142,5 +148,19 @@ describe('mergeTruncatedPayees after a split', () => {
     const { merges, query } = await merge([{ payee_id: FULL.id, moved_to: CUT.id }]);
     expect(merges).toEqual([]);
     expect(query.mock.calls.some(([sql]) => sql.startsWith('UPDATE transactions'))).toBe(false);
+  });
+
+  it('leaves an ambiguous cut-off name alone while it fits two full names', async () => {
+    const { merges } = await merge([], { payees: [FULL, OTHER, CUT] });
+    expect(merges).toEqual([]);
+  });
+
+  it('does not merge a split-off name into another full name nobody chose (#1901)', async () => {
+    const split = [{ payee_id: FULL.id, moved_to: CUT.id }];
+    for (const asked of [[CUT.id], [OTHER.id], [OTHER.id, CUT.id]]) {
+      const { merges, query } = await merge(split, { payees: [FULL, OTHER, CUT], asked });
+      expect(merges).toEqual([]);
+      expect(query.mock.calls.some(([sql]) => sql.startsWith('UPDATE transactions'))).toBe(false);
+    }
   });
 });
