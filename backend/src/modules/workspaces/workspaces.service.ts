@@ -578,7 +578,7 @@ export class WorkspacesService {
     requestAppOrigin?: string,
   ) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, currentUser.id);
+    const inviter = await this.requireAdminMembership(workspaceId, currentUser.id);
 
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
@@ -595,6 +595,11 @@ export class WorkspacesService {
     if (role === WorkspaceRole.OWNER) {
       throw new BadRequestException(appError('INVITATION_INVALID'));
     }
+    // Only the owner makes admins, by promotion or by invitation alike: an admin
+    // an admin let in could be neither demoted nor removed by them.
+    if (role === WorkspaceRole.ADMIN && inviter.role !== WorkspaceRole.OWNER) {
+      throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
+    }
     const permissions: WorkspaceMemberPermissions | null =
       role === WorkspaceRole.MEMBER
         ? ((dto.permissions as WorkspaceMemberPermissions | undefined) ?? null)
@@ -602,10 +607,7 @@ export class WorkspacesService {
 
     const existingUser = await this.userRepository.findOne({
       where: { email },
-      select: {
-        id: true,
-        workspaceId: true,
-      },
+      select: { id: true, workspaceId: true },
     });
 
     if (existingUser) {

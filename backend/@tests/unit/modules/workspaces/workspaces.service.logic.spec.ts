@@ -178,6 +178,39 @@ describe('WorkspacesService', () => {
       expect(invitationRepository.save).not.toHaveBeenCalled();
     });
 
+    it('refuses an admin-role invitation from an admin: only the owner makes admins (#1931)', async () => {
+      const currentUser = { id: 'u-admin', email: 'member-1@example.com', name: 'Member One' } as User;
+      workspaceRepository.findOne = vi.fn(async () => ({ id: 'w1', name: 'W', ownerId: 'o' }));
+      workspaceMemberRepository.findOne = vi.fn(
+        async () => ({ id: 'm1', role: WorkspaceRole.ADMIN, permissions: null }) as any,
+      );
+
+      await expect(
+        service.inviteMember('w1', currentUser, {
+          email: 'member-2@example.com',
+          role: WorkspaceRole.ADMIN,
+        } as any),
+      ).rejects.toThrow(ForbiddenException);
+      expect(invitationRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('lets the owner invite an admin (#1931)', async () => {
+      const currentUser = { id: 'o', email: 'member-1@example.com', name: 'Member One' } as User;
+      workspaceRepository.findOne = vi.fn(async () => ({ id: 'w1', name: 'W', ownerId: 'o' }));
+      workspaceMemberRepository.findOne = vi.fn(async ({ where }: any) =>
+        where.userId === 'o' ? ({ id: 'm1', role: WorkspaceRole.OWNER } as any) : null,
+      );
+      invitationRepository.findOne = vi.fn(async () => null);
+      userRepository.findOne = vi.fn(async () => null);
+
+      const result = await service.inviteMember('w1', currentUser, {
+        email: 'member-2@example.com',
+        role: WorkspaceRole.ADMIN,
+      } as any);
+
+      expect(result.invitation.role).toBe(WorkspaceRole.ADMIN);
+    });
+
     it('refreshes an existing pending invitation and sends email', async () => {
       const currentUser = {
         id: 'u-owner',
