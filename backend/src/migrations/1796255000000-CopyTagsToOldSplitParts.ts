@@ -20,12 +20,17 @@ const NAME = 'CopyTagsToOldSplitParts1796255000000';
  * a later part alone), which reads as tagged by hand; a group whose part 0 is
  * gone; parts read by other people than part 0; past versions of a workspace.
  *
- * The same shape can come about in other ways, and is spread all the same:
- * - a tag put by hand on part 0 alone after an old split;
+ * The dates rule out two other ways to reach that shape. A tag created after a
+ * part was made was never on the row when it was split, so it is not copied
+ * onto that part. A split made by an app import (YNAB, Actual, Firefly) writes
+ * every part in one database transaction, so its parts share part 0's
+ * `created_at`; a real split's other parts are newer than part 0. Backups keep
+ * `created_at` on rows and tags, so a restored group reads the same.
+ *
+ * What the dates cannot tell from an old split, and is spread all the same:
+ * - a tag that already existed, put by hand on part 0 alone after the split;
  * - a split made after #1857 whose tags someone then took off every other part
- *   by hand: they come back;
- * - a split made by an app import (YNAB, Actual, Firefly write no tags) whose
- *   part 0 someone then tagged alone.
+ *   by hand: they come back.
  *
  * Each link written is logged in `transaction_data_fixes`; `down` takes exactly
  * those out again.
@@ -72,7 +77,10 @@ export class CopyTagsToOldSplitParts1796255000000 implements MigrationInterface 
            AND p.is_private = src.is_private
            AND (NOT src.is_private OR p.owner_member_id IS NOT DISTINCT FROM src.owner_member_id)
           JOIN transaction_tags tt ON tt.transaction_id = g.source_id
+          -- A tag made after the part, or a part as old as part 0 (an app
+          -- import writes every part at once), was never left behind by a split.
           JOIN tags tg ON tg.id = tt.tag_id AND tg.workspace_id = g.workspace_id
+           AND tg.created_at <= p.created_at AND p.created_at > src.created_at
         ON CONFLICT DO NOTHING
         RETURNING transaction_id, tag_id
       )

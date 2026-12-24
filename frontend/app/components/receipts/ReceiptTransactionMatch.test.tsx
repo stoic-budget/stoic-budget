@@ -183,6 +183,29 @@ describe('ReceiptTransactionMatch split by items', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to split'));
     expect(toast.error).not.toHaveBeenCalledWith('Network Error');
   });
+  it('says the split could not be undone, in its own words, when the server failed', async () => {
+    api.post.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { error: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' } },
+      },
+    });
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to split'));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ReceiptTransactionMatch attach', () => {

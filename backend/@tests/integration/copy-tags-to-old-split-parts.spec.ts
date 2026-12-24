@@ -194,6 +194,32 @@ describe('CopyTagsToOldSplitParts migration (real Postgres)', () => {
     expect(count).toBe(4);
   });
 
+  it('does not copy a tag created after the split: it was never on the row that was split', async () => {
+    const trip = await tag('Trip');
+    const [first, second] = await splitGroup([80, 40]);
+    const business = await tag('Business');
+    await link(first, [trip, business]);
+
+    await run('up');
+
+    expect(await tagsOf(second)).toEqual([trip]);
+  });
+
+  it("leaves an app import's split alone: its parts were written at once, not split from part 0", async () => {
+    const trip = await tag('Trip');
+    const [first, second] = await splitGroup([30, 12.25]);
+    // An import writes every part in one database transaction: one created_at.
+    await dataSource.query(
+      'UPDATE transactions SET created_at = (SELECT created_at FROM transactions WHERE id = $1) WHERE id = $2',
+      [first, second],
+    );
+    await link(first, [trip]);
+
+    await run('up');
+
+    expect(await tagsOf(second)).toEqual([]);
+  });
+
   it('leaves a group alone when only a later part has tags: tagged by hand, not by the old split', async () => {
     const trip = await tag('Trip');
     const [first, second] = await splitGroup([80, 40]);
