@@ -310,6 +310,23 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     expect(left).toHaveLength(2);
   });
 
+  it('records a put-back by the nightly purge as done by the system', async () => {
+    const dinner = await bookExpense('62', 'ACME Store', '2026-09-21');
+    const repayment = await linkedRepayment(dinner, 22, '2026-09-22');
+    const { statementId } = await reload(dinner);
+    await as(request(server()).delete(`/statements/${statementId}`)).expect(204);
+    await expireInTrash(statementId as string);
+
+    await scheduler.purgeExpiredTrash();
+    expect(await reload(repayment)).toMatchObject({ categoryId: otherIncome, reimbursementOfId: null });
+    const entries = await dataSource.query(
+      `SELECT actor_type, actor_id FROM audit_events
+        WHERE entity_id = $1 AND meta ->> 'categoryPutBackByDelete' = 'true'`,
+      [repayment],
+    );
+    expect(entries).toEqual([{ actor_type: 'system', actor_id: null }]);
+  });
+
   it('purges without a deadlock while a delete holds the repayment and then takes the copies lock', async () => {
     const dinner = await bookExpense('63', 'ACME Store', '2026-09-23');
     const repayment = await linkedRepayment(dinner, 23, '2026-09-24');

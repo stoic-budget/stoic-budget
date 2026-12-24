@@ -196,7 +196,8 @@ function record(
   return audit.createEvent(
     {
       workspaceId: repayment.workspaceId,
-      actorType: ActorType.USER,
+      // No person behind it (the nightly purge of the trash): the system did it.
+      actorType: actorId ? ActorType.USER : ActorType.SYSTEM,
       actorId,
       entityType: EntityType.TRANSACTION,
       entityId: repayment.id,
