@@ -17,6 +17,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
+import { keepingSavedAboveZero } from './goal-saved-floor';
 
 export interface LinkedTransaction {
   id: string;
@@ -84,8 +85,11 @@ export class GoalTransactionLinkService {
     goalItemId?: string | null,
   ): Promise<TransactionGoalLink> {
     const transaction = await this.loadTransaction(workspaceId, transactionId);
+    const current = await this.contributionRepository.findOne({
+      where: { workspaceId, transactionId },
+    });
     if (goalId === null) {
-      const removed = await this.contributionRepository.manager.transaction(async manager => {
+      const removed = await this.leavingGoal(current, async manager => {
         await this.linkItem(manager, transaction, null, null);
         return manager.getRepository(GoalContribution).delete({ workspaceId, transactionId });
       });
@@ -99,9 +103,6 @@ export class GoalTransactionLinkService {
     assertFound(goal, 'Goal');
     // A goal following an account takes no new movements, but the purchase of
     // one marked done; one already linked may still be recomputed.
-    const current = await this.contributionRepository.findOne({
-      where: { workspaceId, transactionId },
-    });
     const sign = transaction.transactionType === TransactionType.INCOME ? 1 : -1;
     const isPurchase = Boolean(goal.completedAt) && sign < 0;
     if (current?.goalId !== goal.id && !isPurchase) {
@@ -109,7 +110,8 @@ export class GoalTransactionLinkService {
     }
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
 
-    const itemId = await this.contributionRepository.manager.transaction(async manager => {
+    const moving = current?.goalId === goal.id ? null : current;
+    const itemId = await this.leavingGoal(moving, async manager => {
       // One statement, so two quick clicks cannot leave two rows for one transaction.
       await manager.query(
         `INSERT INTO goal_contributions
@@ -132,6 +134,21 @@ export class GoalTransactionLinkService {
     });
     await this.audit(workspaceId, userId, transactionId, goal, amount);
     return toLink(goal, amount, itemId);
+  }
+
+  /**
+   * A write that takes a linked row's contribution off its goal (unlink, or a link
+   * to another goal) leaves that goal at zero or above, as removing it would (#1811).
+   */
+  private leavingGoal<T>(
+    current: GoalContribution | null,
+    write: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const manager = this.contributionRepository.manager;
+    if (!current) return manager.transaction(write);
+    const goal = { id: current.goalId, workspaceId: current.workspaceId };
+    const refusal = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
+    return keepingSavedAboveZero(manager, this.progressService, goal, refusal, write);
   }
 
   /**

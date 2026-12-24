@@ -23,6 +23,7 @@ import type { DataDeletedEvent } from '../../notifications/events/notification-e
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
 import { keepReceiptsOnSplit, sendReceiptsBackToReview } from '../helpers/receipts-on-deleted-rows';
+import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
@@ -109,9 +110,9 @@ export class TransactionDeleteService {
     const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
-      ? await this.deleteRows(outer, unique, workspaceId, { leaveReceiptId })
+      ? await this.deleteRows(outer, unique, workspaceId, userId, { leaveReceiptId })
       : await this.transactionRepository.manager.transaction(manager =>
-          this.deleteRows(manager, unique, workspaceId),
+          this.deleteRows(manager, unique, workspaceId, userId),
         );
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
@@ -204,7 +205,8 @@ export class TransactionDeleteService {
     manager: EntityManager,
     ids: string[],
     workspaceId: string,
-    // An object, not a fourth string: an argument added beside it cannot be swapped unnoticed.
+    userId: string,
+    // An object, not another string beside `userId`: the two cannot be swapped unnoticed.
     { leaveReceiptId }: { leaveReceiptId?: string } = {},
   ): Promise<RemovedRow[]> {
     const repo = manager.getRepository(Transaction);
@@ -241,6 +243,8 @@ export class TransactionDeleteService {
       const receipts = sent.filter(receipt => receipt.transactionId === row.id);
       if (receipts.length > 0) links.receipts = receipts;
     }
+    // Before the delete: the foreign key clears the link the put-back looks for.
+    await putBackRepaymentsOf(manager, this.auditService, workspaceId, ids, userId);
     await deleteAndDetach(manager, workspaceId, targets);
     await recountStatementTotals(
       manager,

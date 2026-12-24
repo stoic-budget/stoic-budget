@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { COINGECKO_IDS } from '../../../crypto/crypto.constants';
 import type { CryptoImportService } from '../../../crypto/crypto-import.service';
 import type { CryptoPriceService } from '../../../crypto/crypto-price.service';
 import { addDays } from '../demo-dates';
@@ -38,7 +39,9 @@ export async function seedDemoCrypto(
   ids: { workspaceId: string; userId: string },
   anchor: string,
 ): Promise<void> {
-  const live = await deps.cryptoPrice.getCurrentUsdPrices(['BTC', 'ETH']).catch(() => ({}));
+  const live = await deps.cryptoPrice
+    .getCurrentUsdPrices(COINGECKO_IDS, ['BTC', 'ETH'])
+    .catch(() => ({}));
   const usd = (asset: string): number =>
     (live as Record<string, number>)[asset] ?? FALLBACK_USD[asset];
   const result = await deps.cryptoImport.importCsv(

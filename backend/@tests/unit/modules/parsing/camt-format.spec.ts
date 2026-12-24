@@ -24,6 +24,59 @@ const ACCOUNT = `<Acct><Id><IBAN>${IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct>`;
 const statement = (body: string) => document('BkToCstmrStmt', `<Stmt>${ACCOUNT}${body}</Stmt>`);
 
 describe('camt entries', () => {
+  describe('entry status (#1821)', () => {
+    const withStatus = (status: string, amount: string, ref: string) =>
+      entry(amount, 'DBIT', payment({ name: 'ACME Store', purpose: 'Buds' }), ref).replace(
+        '<BookgDt>',
+        `${status}<BookgDt>`,
+      );
+
+    it('marks pending entries pending, in both spellings of the status', () => {
+      const body =
+        withStatus('<Sts><Cd>BOOK</Cd></Sts>', '10.00', 'BOOKED') +
+        withStatus('<Sts><Cd>PDNG</Cd></Sts>', '25.00', 'PENDING') +
+        withStatus('<Sts>PDNG</Sts>', '5.00', 'PENDING-V2');
+      const rows = parseCamt053(statement(body)).transactions;
+
+      expect(rows.map(row => [row.documentNumber, row.pending === true])).toEqual([
+        ['BOOKED', false],
+        ['PENDING', true],
+        ['PENDING-V2', true],
+      ]);
+    });
+
+    it('imports no row for an information-only entry, in either spelling: nothing is booked, ever', () => {
+      const body =
+        withStatus('<Sts><Cd>BOOK</Cd></Sts>', '10.00', 'BOOKED') +
+        withStatus('<Sts>INFO</Sts>', '40.00', 'NOTICE') +
+        withStatus('<Sts><Cd>INFO</Cd></Sts>', '15.00', 'NOTICE-V2');
+      const rows = parseCamt053(statement(body)).transactions;
+
+      expect(rows.map(row => row.documentNumber)).toEqual(['BOOKED']);
+    });
+
+    it('takes an entry with no status as booked, whatever its payment details hold', () => {
+      const body = withStatus('', '10.00', 'PLAIN').replace('<TxDtls>', '<TxDtls><Sts>PDNG</Sts>');
+      const [row] = parseCamt053(statement(body)).transactions;
+      expect(row.pending).toBeUndefined();
+    });
+
+    it('marks every payment of a pending batch pending', () => {
+      const body = entry(
+        '30.00',
+        'DBIT',
+        payment({ amount: '10.00', name: 'Member One', purpose: 'A' }) +
+          payment({ amount: '20.00', name: 'Member Two', purpose: 'B' }),
+      ).replace('<BookgDt>', '<Sts><Cd>PDNG</Cd></Sts><BookgDt>');
+      const rows = parseCamt053(statement(body)).transactions;
+
+      expect(rows.map(row => [row.debit, row.pending])).toEqual([
+        [10, true],
+        [20, true],
+      ]);
+    });
+  });
+
   it('splits a batch entry into one row per payment', () => {
     const rent = { amount: '700.00', name: 'Member One', purpose: 'Rent', ref: 'E2E-RENT' };
     const club = { amount: '50.00', name: 'Member Two', purpose: 'Club fee', ref: 'E2E-CLUB' };

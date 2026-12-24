@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
+import { builtInCoins } from '../helpers/coins-stub';
 
 import * as entityIndex from '../../src/entities';
 import { CryptoWallet, Transaction, TransactionType, Workspace } from '../../src/entities';
@@ -78,6 +79,7 @@ describe('unpriced rows in the cost basis (real Postgres, #692)', () => {
       dataSource.getRepository(Workspace),
       { getCurrentUsdQuotes: vi.fn(async () => ({ ETH: { price: PRICE_NOW, asOf: null } })) } as never,
       { getRateOrNull: vi.fn(async () => 1) } as never,
+      builtInCoins() as never,
     );
   });
 
