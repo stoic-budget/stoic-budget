@@ -99,10 +99,14 @@ export function applyPartCategory(
 }
 
 /**
- * Gives the new parts the tags of the row they were split from, inside the split's
- * DB transaction: otherwise a tag's total, its report and the tag filter lose
- * every part but the first (#1852). Private tags go along too: a tag reads the
- * same on each part as on the whole. Returns the parts, for `split()` to hand on.
+ * Gives the new parts the tags set on the row they were split from, inside the
+ * split's DB transaction: otherwise a tag's total, its report and the tag filter
+ * lose every part but the first (#1852). Private tags go along too: a tag reads
+ * the same on each part as on the whole. Returns the parts, for `split()` to hand on.
+ *
+ * Tags of a receipt attached to the row itself (`receipt_tags`) are not copied (#1916):
+ * they follow the receipt, which stays on one part. A statement's tags already
+ * reach every part through `statement_id`.
  */
 export async function cloneTags(
   manager: EntityManager,
