@@ -146,6 +146,25 @@ describe('TaxDeadlinesService', () => {
       expect(await service.remindWorkspace('ws-1', '2026-10-25')).toBe(0);
     });
 
+    it("judges the due date by the workspace's own day, not the server's (#2021)", async () => {
+      // The 07:00 UTC sweep on 13 October is still 21:00 on the due day in Honolulu.
+      vi.useFakeTimers({ now: new Date('2026-10-13T07:00:00Z'), toFake: ['Date'] });
+      try {
+        workspace.settings = { timeZone: 'Pacific/Honolulu' };
+        workspaceRepo.manager = { getRepository: () => workspaceRepo };
+        const service = serviceWith(sourceOf(vatReturn));
+
+        const [q3] = await service.getUpcoming('ws-1');
+        expect(q3.daysLeft).toBe(0);
+        // The day-before reminder was already sent: nothing is due yet, and nothing says "missed".
+        settingsRepo.findOne.mockResolvedValue({ config: { sent: ['vat_return:2026-09-30:1'] } });
+        expect(await service.remindWorkspace('ws-1')).toBe(0);
+        expect(events.emit).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('reminds a month ahead about another kind of return', async () => {
       const service = serviceWith(sourceOf(incomeTaxReturn));
 
