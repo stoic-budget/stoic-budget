@@ -105,6 +105,10 @@ export class OwedToMeService {
     const cost = expense.splitGroupId
       ? await this.splitLeft(workspaceId, expense.splitGroupId, transactionId)
       : Number(expense.debit ?? 0);
+    // The split's other parts already hold all it cost: nothing is left to owe here.
+    if (expense.splitGroupId && cost <= 0 && Number(expense.debit ?? 0) > 0) {
+      throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_OVER_COST'));
+    }
     const asked = Math.min(roundToCurrency(amount, expense.currency), cost);
     // A free expense has nothing to be owed for.
     if (asked <= 0)

@@ -219,6 +219,15 @@ describe('Owed to me (e2e)', () => {
       .expect(200);
     expect(await owedOn(second.id)).toMatchObject({ amount: 45 });
     expect(await owedOn(dinner)).toMatchObject({ amount: 15 });
+    // Nothing left: the other parts hold the whole cost, which is what the answer says.
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${second.id}`))
+      .send({ person: 'Member Four', amount: 60 })
+      .expect(200);
+    const refused = await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 10 })
+      .expect(400);
+    expect(JSON.stringify(refused.body)).toContain('TRANSACTION_REIMBURSEMENT_OVER_COST');
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${second.id}`)).expect(200);
   });
