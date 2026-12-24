@@ -17,7 +17,7 @@ vi.mock('@/app/i18n', () => ({
     submit: 'Send link',
     sending: 'Sending',
     sent: 'Check your inbox',
-    noMailServer: 'This server cannot send e-mail',
+    noMailServer: 'This server has no e-mail of its own set up',
     backToLogin: 'Back to sign in',
     genericError: { value: 'Something went wrong' },
   }),
@@ -76,10 +76,10 @@ describe('ForgotPasswordPage', () => {
   });
 
   // #1782: no promise of a mail that a server without mail cannot send.
-  it('says the server cannot send e-mail when it has no mail set up', async () => {
+  it('says the server has no e-mail of its own when it has no mail set up', async () => {
     const notice = await submitWith(false);
 
-    expect(notice?.textContent).toBe('This server cannot send e-mail');
+    expect(notice?.textContent).toBe('This server has no e-mail of its own set up');
     expect(notice?.textContent).not.toContain('inbox');
     expect(notice?.querySelector('svg')).toBeNull();
   });

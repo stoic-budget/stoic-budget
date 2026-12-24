@@ -173,13 +173,17 @@ describe('PasswordResetService', () => {
         expect(inactive).toEqual(known);
       });
 
-      // The account's own workspace SMTP may still send the link, so the
-      // answer for every address must not claim that nothing went out.
-      it.runIf(!configured)('does not claim that no link went out', async () => {
+      // The account's own workspace SMTP may send the link, may refuse it, or
+      // may not be linked to the account at all, and the answer is the same
+      // for every address: it must claim neither that a link went out nor that
+      // none did, only the condition under which one can arrive.
+      it.runIf(!configured)('claims neither that a link went out nor that none did', async () => {
         userRepository.findOne.mockResolvedValueOnce(null);
         const { message } = await service.requestReset('nobody@example.com');
 
         expect(message).not.toMatch(/no reset link is on its way|cannot send/i);
+        expect(message).not.toMatch(/went out|was sent|is on its way/i);
+        expect(message).toMatch(/can only reach you if that address has an account/);
         expect(message).toMatch(/own SMTP server/);
       });
 

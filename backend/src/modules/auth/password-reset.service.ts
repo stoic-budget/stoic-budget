@@ -61,7 +61,7 @@ export class PasswordResetService {
       : {
           serverSendsMail: false,
           message:
-            'This server has no e-mail of its own set up. If you connected your own SMTP server to your workspace, the reset link went out through it; otherwise no link can be sent. Ask whoever runs this server to set up e-mail.',
+            'This server has no e-mail of its own set up. A reset link can only reach you if that address has an account and your own SMTP server is set up to send your account mail. Otherwise, ask whoever runs this server to set up e-mail.',
         };
     await this.sendResetLink(email);
     return answer;
