@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, In, Not, type Repository } from 'typeorm';
+import { Between, type EntityManager, In, Not, type Repository } from 'typeorm';
 import {
   generateTransactionFingerprint,
   occurrencesOf,
@@ -20,6 +20,9 @@ import { asComparable, asParsedTransaction } from './bank-sync-dedupe.service';
 import { isOtherProviderRow, providerRowKey } from './bank-sync-ofx.util';
 import { planPendingRows } from './bank-sync-pending';
 import type { BankSyncTransaction } from './bank-sync-provider.interface';
+
+/** How far apart a replayed booked row and the stored one it copies may be dated. */
+const REPLAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface PendingSettlement {
   /** Rows still to import: new booked rows and new pending ones. */
@@ -87,17 +90,23 @@ export class BankSyncPendingService {
         row.documentNumber?.startsWith(prefix) ||
         (account.walletId != null && row.walletId === account.walletId),
     );
+    const isSame = (row: BankSyncTransaction, candidate: object) =>
+      this.deduplication.applyTolerantRules(
+        asParsedTransaction(row, currency),
+        asComparable(candidate as Transaction),
+      ).isMatch;
+    const known = await this.storedBookedKeys(workspaceId, account.id, rows);
+    const previousHolds = stored.some(row => !row.documentNumber?.startsWith(prefix));
     const plan = planPendingRows({
       accountId: account.id,
       stored,
       rows,
-      known: await this.storedBookedKeys(workspaceId, account.id, rows),
+      known,
+      replays: previousHolds
+        ? await this.replays(workspaceId, account, rows, known, isSame)
+        : undefined,
       now,
-      isSame: (row, candidate) =>
-        this.deduplication.applyTolerantRules(
-          asParsedTransaction(row, currency),
-          asComparable(candidate as Transaction),
-        ).isMatch,
+      isSame,
     });
     if (plan.post.length + plan.refresh.length + plan.remove.length === 0) {
       return { incoming: plan.incoming, posted: [], removed: 0 };
@@ -135,6 +144,49 @@ export class BankSyncPendingService {
       );
     }
     return { incoming: plan.incoming, posted, removed: plan.remove.length };
+  }
+
+  /**
+   * Listed booked rows that copy a booked row the wallet holds under other ids:
+   * the new feed replays what the previous one booked. Each stored row stands
+   * for one listed row, the nearest in date, so a second purchase alike stays new.
+   */
+  private async replays(
+    workspaceId: string,
+    account: BankSyncAccountSetting,
+    rows: BankSyncTransaction[],
+    known: ReadonlySet<string>,
+    isSame: (row: BankSyncTransaction, stored: object) => boolean,
+  ): Promise<Set<string>> {
+    const prefix = providerRowKey(account.id, '');
+    const fresh = rows.filter(
+      row => !(row.pending || known.has(providerRowKey(account.id, row.id))),
+    );
+    const replays = new Set<string>();
+    if (fresh.length === 0) return replays;
+    const times = fresh.map(row => row.posted.getTime());
+    const booked = await this.transactionRepository.find({
+      where: {
+        workspaceId,
+        walletId: account.walletId ?? undefined,
+        isPending: false,
+        transactionDate: Between(
+          new Date(Math.min(...times) - REPLAY_WINDOW_MS),
+          new Date(Math.max(...times) + REPLAY_WINDOW_MS),
+        ),
+      },
+    });
+    const gap = (row: BankSyncTransaction, stored: Transaction) =>
+      Math.abs(row.posted.getTime() - new Date(stored.transactionDate).getTime());
+    for (const stored of booked.filter(
+      row => !row.isPending && !row.documentNumber?.startsWith(prefix),
+    )) {
+      const [nearest] = fresh
+        .filter(row => !replays.has(providerRowKey(account.id, row.id)) && isSame(row, stored))
+        .sort((a, b) => gap(a, stored) - gap(b, stored));
+      if (nearest) replays.add(providerRowKey(account.id, nearest.id));
+    }
+    return replays;
   }
 
   /** The provider keys of listed booked rows the workspace already holds as booked rows. */
