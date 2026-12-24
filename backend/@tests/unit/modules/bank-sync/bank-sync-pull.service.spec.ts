@@ -744,29 +744,32 @@ describe('BankSyncPullService pending rows', () => {
     expect(values).toMatchObject({ isPending: false, documentNumber: 'ACT-1:NEW-7', amount: 15 });
   });
 
-  it('imports the booked row when the old hold no longer resembles it, and no second hold (#1920)', async () => {
-    // The old hold is too far off to be this purchase's: the booked row still counts.
+  it('imports the booked row when the old hold is another purchase, and no second hold (#1920)', async () => {
+    // The old hold is 40, the booked row 15: another purchase, left as it is.
     const hold = pendingRow({
       documentNumber: 'ACT-OLD:AUTH-1',
       walletId: 'wallet-1',
-      debit: '15.00',
-      amount: '15.00',
+      debit: '40.00',
+      amount: '40.00',
     });
     const booking = harness({
       config: connectionConfig({ accounts: [accountConfig({ walletId: 'wallet-1' })] }),
       accounts: [remoteAccount({ transactions: [booked({ id: 'NEW-7' })] })],
-      pendingRows: [],
+      pendingRows: [hold],
       existingRows: [hold],
     });
     await booking.pull.sync(user, workspaceId, 'c1');
     expect(booking.imported()).toEqual(['ACT-1:NEW-7']);
+    expect(postWrite(booking)).toBeUndefined();
 
-    // Still pending on the new feed: the old hold already stands for it.
+    // A hold the previous feed left, which the new feed still lists as pending:
+    // dedupe lets the old hold stand for it rather than import a second one.
+    const same = pendingRow({ documentNumber: 'ACT-OLD:AUTH-1', walletId: 'wallet-1' });
     const holding = harness({
       config: connectionConfig({ accounts: [accountConfig({ walletId: 'wallet-1' })] }),
       accounts: [remoteAccount({ transactions: [booked({ id: 'NEW-7', pending: true })] })],
-      pendingRows: [],
-      existingRows: [hold],
+      pendingRows: [same],
+      existingRows: [same],
     });
     await holding.pull.sync(user, workspaceId, 'c1');
     expect(holding.imported()).toEqual([]);
