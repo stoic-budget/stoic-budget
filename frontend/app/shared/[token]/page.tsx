@@ -12,21 +12,12 @@ import {
   Typography,
 } from '@mui/material';
 import { useParams } from 'next/navigation';
-import { useEffect, useEffectEvent, useState } from 'react';
 import { Download as DownloadIcon, Lock as LockIcon } from '@/app/components/icons';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { getApiErrorMessage } from '@/app/lib/api-error';
-import type { SharedFileAccess } from '@/app/lib/contracts';
-import { checkContract } from '@/app/lib/query-fn-schema';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import TransactionsView from '../../components/TransactionsView';
-import api from '../../lib/api';
-import { blobOf } from '../../lib/blob-of';
-
-/** The link's password goes in a header, never the URL: query strings end up in logs. */
-const sharePasswordHeaders = (password?: string): Record<string, string> =>
-  password ? { 'x-share-password': password } : {};
+import { useSharedFile } from './use-shared-file';
 
 /**
  * Public page for accessing shared files
@@ -36,12 +27,16 @@ export default function SharedFilePage() {
   const token = params.token as string;
   const t = useIntlayer('sharedFilePage');
   const { locale } = useLocale();
-
-  const [access, setAccess] = useState<SharedFileAccess | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
-  const [needsPassword, setNeedsPassword] = useState(false);
+  const {
+    access,
+    loading,
+    error,
+    needsPassword,
+    password,
+    setPassword,
+    submitPassword: handlePasswordSubmit,
+    download: handleDownload,
+  } = useSharedFile(token);
 
   const getPermissionLabel = (permission: string): string => {
     switch (permission) {
@@ -54,68 +49,6 @@ export default function SharedFilePage() {
       default:
         return permission;
     }
-  };
-
-  const loadSharedFile = async (pwd?: string): Promise<void> => {
-    await (async () => {
-      setLoading(true);
-      setError(null);
-
-      const response = await api.get(`/storage/shared/${token}`, {
-        headers: sharePasswordHeaders(pwd),
-      });
-
-      setAccess(await checkContract('SharedFileAccess', response.data, '/storage/shared/:token'));
-      setNeedsPassword(false);
-    })()
-      .catch(async err => {
-        const status =
-          typeof err === 'object' && err !== null && 'response' in err
-            ? (err as { response?: { status?: number } }).response?.status
-            : undefined;
-
-        if (status === 401) {
-          setNeedsPassword(true);
-          setError(t.errors.passwordRequired.value);
-        } else {
-          setError(getApiErrorMessage(err, t.errors.loadFailed.value));
-        }
-      })
-      .finally(async () => {
-        setLoading(false);
-      });
-  };
-
-  const loadForToken = useEffectEvent(() => {
-    void loadSharedFile();
-  });
-  useEffect(() => {
-    loadForToken();
-  }, [token]);
-
-  const handlePasswordSubmit = (): void => {
-    void loadSharedFile(password);
-  };
-
-  const handleDownload = async (): Promise<void> => {
-    if (!access) return;
-
-    await (async () => {
-      const response = await api.get(`/storage/shared/${token}/download`, {
-        headers: sharePasswordHeaders(password),
-        responseType: 'blob',
-      });
-
-      const url = window.URL.createObjectURL(new Blob([blobOf(response)]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', access.statement.fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    })().catch(async error => {
-      console.error('Failed to download file:', error);
-    });
   };
 
   const formatDate = (dateString: string): string => {
@@ -201,6 +134,8 @@ export default function SharedFilePage() {
   }
 
   const { statement, transactions, permission, canDownload } = access;
+  // A view-only link never carries the rows, so it has no count to show either.
+  const rowsShared = permission !== 'view';
 
   return (
     <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
@@ -288,7 +223,14 @@ export default function SharedFilePage() {
             >
               {t.cards.transactions}
             </Typography>
-            <Typography variant="h6">{transactions.length}</Typography>
+            <Typography variant="h6">
+              {rowsShared ? transactions.length : t.cards.dash.value}
+            </Typography>
+            {!rowsShared && (
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                {t.cards.transactionsHidden}
+              </Typography>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -315,7 +257,9 @@ export default function SharedFilePage() {
           <TransactionsView transactions={transactions} />
         </Box>
       ) : (
-        <Alert severity="info">{t.errors.noTransactionsAccess}</Alert>
+        <Alert severity="info">
+          {rowsShared ? t.errors.noTransactions : t.errors.noTransactionsAccess}
+        </Alert>
       )}
     </Container>
   );

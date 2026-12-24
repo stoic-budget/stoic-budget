@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
@@ -37,6 +42,31 @@ export class StorageFoldersService {
   }
 
   /**
+   * The name a folder may take, trimmed: never empty, and never one another
+   * folder the caller sees already has (case aside).
+   */
+  private async folderName(
+    raw: string,
+    workspaceId: string,
+    userId: string,
+    selfId?: string,
+  ): Promise<string> {
+    const name = raw.trim();
+    if (!name) {
+      throw new BadRequestException(appError('STORAGE_FOLDER_NAME_EMPTY'));
+    }
+    const visible = await this.folderRepository.find({
+      where: this.folderScope(workspaceId, userId),
+      select: { id: true, name: true },
+    });
+    const key = name.toLocaleLowerCase();
+    if (visible.some(f => f.id !== selfId && f.name.trim().toLocaleLowerCase() === key)) {
+      throw new ConflictException(appError('STORAGE_FOLDER_NAME_TAKEN'));
+    }
+    return name;
+  }
+
+  /**
    * The workspace's tag to file a folder under. Only a shared one: a folder
    * and its tag are shown to whoever sees the folder, so a private tag (the
    * caller's own; another member's reads as missing) is refused.
@@ -54,10 +84,11 @@ export class StorageFoldersService {
   }
 
   async createFolder(dto: CreateFolderBody, userId: string, workspaceId: string) {
+    const name = await this.folderName(dto.name, workspaceId, userId);
     const tagId = dto.tagId === '' ? null : dto.tagId;
     const tag = tagId ? await this.sharedTag(tagId, workspaceId, userId) : null;
     const folder = this.folderRepository.create({
-      name: dto.name,
+      name,
       userId,
       workspaceId,
       tagId: tag?.id ?? null,
@@ -85,7 +116,7 @@ export class StorageFoldersService {
     }
 
     if (dto.name != null) {
-      folder.name = dto.name.trim();
+      folder.name = await this.folderName(dto.name, workspaceId, userId, folder.id);
     }
     if (dto.tagId !== undefined) {
       const tagId = dto.tagId === '' ? null : dto.tagId;

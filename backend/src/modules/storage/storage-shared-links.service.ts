@@ -24,6 +24,20 @@ import {
 import { readableStatementIds } from '../statements/document-visibility';
 import { StorageAccessService } from './storage-access.service';
 
+/**
+ * The moment a link stops opening, or null for never. A moment already past is
+ * refused: opening the link compares the same instant with now, so such a link
+ * would be born expired. A bare date is midnight UTC, as everywhere on this field.
+ */
+function endOfLink(expiresAt: string | null | undefined): Date | null {
+  if (!expiresAt) return null;
+  const end = new Date(expiresAt);
+  if (end.getTime() <= Date.now()) {
+    throw new BadRequestException(appError('STORAGE_SHARED_LINK_EXPIRY_PASSED'));
+  }
+  return end;
+}
+
 /** Links that share a file outside the app, and opening one. */
 @Injectable()
 export class StorageSharedLinksService {
@@ -72,7 +86,7 @@ export class StorageSharedLinksService {
       userId,
       token,
       permission: toEnum(SharePermissionLevel, dto.permission),
-      expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      expiresAt: endOfLink(dto.expiresAt),
       password: hashedPassword,
       allowAnonymous: dto.allowAnonymous ?? true,
       description: dto.description,
@@ -125,7 +139,7 @@ export class StorageSharedLinksService {
       link.permission = toEnum(SharePermissionLevel, dto.permission);
     }
     if (dto.expiresAt !== undefined) {
-      link.expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+      link.expiresAt = endOfLink(dto.expiresAt);
     }
     if (dto.password !== undefined) {
       link.password = dto.password ? await hashPassword(dto.password) : null;

@@ -29,6 +29,8 @@ export const DOCUMENTS_ERRORS = {
   TAG_PRIVATE_NOT_SHARED_HERE:
     'A private tag cannot be used here: everyone in the workspace sees it',
   STORAGE_FOLDER_NOT_FOUND: 'Folder not found',
+  STORAGE_FOLDER_NAME_EMPTY: 'Folder name cannot be empty',
+  STORAGE_FOLDER_NAME_TAKEN: 'A folder with this name already exists',
   STORAGE_FILE_NOT_IN_TRASH: 'File is not in trash',
   STORAGE_FILE_IN_TRASH: 'File is in trash',
   STORAGE_VIEW_NOT_FOUND: 'View not found',
@@ -38,6 +40,7 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_SHARED_LINK_NOT_FOUND: 'Shared link not found',
   STORAGE_SHARED_LINK_INACTIVE: 'Shared link is not active',
   STORAGE_SHARED_LINK_EXPIRED: 'Shared link has expired',
+  STORAGE_SHARED_LINK_EXPIRY_PASSED: 'The end time of a shared link must be in the future',
   STORAGE_SHARED_LINK_AUTH_REQUIRED: 'Shared link requires authenticated access',
   STORAGE_PASSWORD_REQUIRED: 'Password required',
   STORAGE_PASSWORD_INVALID: 'Invalid password',
