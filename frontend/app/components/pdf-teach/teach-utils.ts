@@ -268,7 +268,10 @@ type Teachable = {
   status: string;
   fileType: string;
   source?: string;
-  parsingDetails?: { validation?: { reasonCodes?: readonly string[] | null } | null } | null;
+  parsingDetails?: {
+    validation?: { reasonCodes?: readonly string[] | null } | null;
+    passwordRequired?: boolean | null;
+  } | null;
 };
 
 /** Codes a changed layout leaves behind (statement-validation.helper on the server). */
@@ -290,11 +293,14 @@ const heldFor = ({ status, parsingDetails }: Teachable, codes: readonly string[]
 
 /**
  * Whether the statement is one to teach rather than show a sum for: a PDF the
- * parser failed on, read nothing from, or read wrongly by its own checks.
+ * parser failed on, read nothing from, or read wrongly by its own checks. Not
+ * one locked with a password: there is no page to mark until it is unlocked.
  */
 export function canTeach(statement: Teachable): boolean {
   return (
-    isTaughtFile(statement) && (statement.status === 'error' || heldFor(statement, LAYOUT_REASONS))
+    isTaughtFile(statement) &&
+    !statement.parsingDetails?.passwordRequired &&
+    (statement.status === 'error' || heldFor(statement, LAYOUT_REASONS))
   );
 }
 

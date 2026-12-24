@@ -61,6 +61,21 @@ describe('StatementAmountCell', () => {
     expect(flagged.container.querySelector('.seneca-stmt-badge--review')).toBeNull();
   });
 
+  it('says a PDF is locked with a password and what to do, not "Error", and offers no Teach', () => {
+    const { container } = cell(
+      statement({
+        status: 'error',
+        errorMessage: 'This PDF is locked with a password',
+        parsingDetails: { passwordRequired: true },
+      }),
+    );
+    expect(screen.getByText('Locked with a password')).toBeTruthy();
+    expect(screen.getByText('Nothing read · upload a copy without the password')).toBeTruthy();
+    expect(screen.queryByText('Error')).toBeNull();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--error')).toBeTruthy();
+  });
 });
 
 describe('a file with no transactions', () => {
