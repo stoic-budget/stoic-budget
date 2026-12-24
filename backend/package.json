@@ -83,7 +83,7 @@
     "adm-zip": "^0.6.1",
     "archiver": "^8.0.0",
     "bcrypt": "^6.0.0",
-    "bullmq": "^6.7.16",
+    "bullmq": "^6.9.0",
     "cache-manager": "^7.2.8",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
