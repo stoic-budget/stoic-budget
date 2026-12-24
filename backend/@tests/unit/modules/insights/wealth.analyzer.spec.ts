@@ -443,6 +443,15 @@ describe('WealthAnalyzer', () => {
       expect(holdings.getHoldings).toHaveBeenCalledWith('workspace-1', 'EUR');
     });
 
+    it('shows a whole percent as it is, 58 and not 57', async () => {
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 5_800 }]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      const [card] = await createAnalyzer(repository, owning(5_800), holdings).analyze(CONTEXT, NOW);
+
+      expect(card?.messageParams).toEqual({ coin: 'BTC', percent: 58 });
+    });
+
     it('asks for no prices while crypto is under half of the assets', async () => {
       const holdings = createHoldingsService([{ asset: 'BTC', value: 4_900 }]);
       const repository = createTransactionRepository({ rows: [], firstDate: null });

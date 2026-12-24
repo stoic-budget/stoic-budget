@@ -57,8 +57,9 @@ export async function coinConcentrationAdvice(
     messageKey: 'pattern.coin_concentration',
     messageParams: {
       coin: coin.asset,
-      // Never rounded up to the line it has not reached.
-      percent: Math.floor(coin.share * 100),
+      // Never rounded up to the line it has not reached; the nudge keeps 0.58 at 58,
+      // which floating point holds as 57.999….
+      percent: Math.floor(coin.share * 100 + 1e-9),
     },
     // Another coin taking the lead is another fact, with a card of its own.
     deduplicationKey: `financial:coin_concentration:${workspaceId}:${coin.asset}`,
