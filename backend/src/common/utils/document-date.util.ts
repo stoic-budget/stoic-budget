@@ -107,8 +107,27 @@ type DateParts =
   | { year: number; month: number; day: number; leadingMonth?: boolean }
   | { year: number; first: number; second: number; separator: string };
 
-/** How the document's own dates settle the order, and what else hints at it. */
-type OrderClues = DocumentDateOptions & { settled: NumericDateOrder | null };
+/** How the document's own dates settle the order, by separator, and what else hints at it. */
+type OrderClues = DocumentDateOptions & { settledBy: Map<string, NumericDateOrder> };
+
+/**
+ * The order each separator's dates take in this document, where one of them
+ * has a day over 12 ("Return by 08/31/2026"). Only dates with a four-digit
+ * year count: "09.30.15" is a time, "12-34-56" a phone or a reference.
+ */
+function settledOrders(text: string): Map<string, NumericDateOrder> {
+  const orders = new Map<string, NumericDateOrder>();
+  for (const separator of ['.', '/', '-']) {
+    const dates = [...text.matchAll(NUMERIC_DATE)]
+      .filter(match => match[2] === separator && match[4].length === 4)
+      .map(([date]) => date);
+    const order = detectNumericDateOrder(dates);
+    if (order) {
+      orders.set(separator, order);
+    }
+  }
+  return orders;
+}
 
 // Checked against the text between the start of the line (or the previous date
 // on it) and the date. A due date, a service period or the moment a report was
@@ -155,9 +174,10 @@ function resolve(parts: DateParts, clues: OrderClues): DocumentDate | undefined 
     return date ? { date, ambiguous: false } : undefined;
   }
 
-  // Another date on the page with a day over 12 settles it; else the separator, else a guess.
-  const { order, guessed } = clues.settled
-    ? { order: clues.settled, guessed: false }
+  // Another such date on the page with a day over 12 settles it; else the separator, else a guess.
+  const settled = clues.settledBy.get(parts.separator);
+  const { order, guessed } = settled
+    ? { order: settled, guessed: false }
     : openDateOrder(parts.separator, clues);
   const [month, day] = order === 'mdy' ? [first, second] : [second, first];
   const date = utcDate(year, month, day);
@@ -232,13 +252,7 @@ export function findDocumentDate(
 ): DocumentDate | undefined {
   const lines = text.split('\n');
   let best: Candidate | undefined;
-  // Only what could be a date: "12-34-56" (a phone, a reference) settles nothing.
-  const numericDates = [...text.matchAll(NUMERIC_DATE)]
-    .filter(
-      ([, first, , second]) => Math.max(+first, +second) <= 31 && Math.min(+first, +second) <= 12,
-    )
-    .map(([date]) => date);
-  const clues = { ...options, settled: detectNumericDateOrder(numericDates) };
+  const clues = { ...options, settledBy: settledOrders(text) };
 
   for (const [index, line] of lines.entries()) {
     for (const candidate of candidatesOn(line, clues)) {
@@ -268,4 +282,10 @@ export function dateReadingNotes(found: DocumentDate | undefined): string[] {
   }
   const day = (date: Date) => date.toISOString().slice(0, 10);
   return [`date_order_guessed:${day(found.date)}:${day(found.other)}`];
+}
+
+/** A date note about a date the receipt no longer has: someone changed it from the one read. */
+export function isStaleDateReadingNote(issue: string, date: string | undefined): boolean {
+  const [code, read] = issue.split(':');
+  return code === 'date_order_guessed' && read !== date?.slice(0, 10);
 }

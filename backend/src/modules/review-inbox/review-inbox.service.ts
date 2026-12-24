@@ -24,6 +24,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
+import { receiptIssues } from './receipt-issues';
 import { resolveDuplicate } from './resolve-duplicate';
 import { documentOf, withDocument } from './review-document';
 import {
@@ -379,12 +380,4 @@ function localDay(date: string, end = false): Date {
   return end
     ? new Date(year, month - 1, day, 23, 59, 59, 999)
     : new Date(year, month - 1, day, 0, 0, 0, 0);
-}
-
-function receiptIssues(receipt: Receipt): string[] {
-  const issues = [...(receipt.parsedData?.validationIssues ?? [])];
-  if (typeof receipt.parsedData?.amount !== 'number') issues.push('missing_amount');
-  if (!receipt.parsedData?.date) issues.push('missing_date');
-  if (receipt.metadata?.potentialDuplicates?.length) issues.push('potential_duplicate');
-  return issues;
 }

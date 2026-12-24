@@ -159,6 +159,13 @@ describe('findDocumentDate', () => {
       );
     });
 
+    it.each([[{}], [{ monthFirst: true }]])('takes no order from a dotted time (%o)', options => {
+      expect(findDocumentDate('Dato: 05.10.2026\nkl. 09.30.15', options)).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: false,
+      });
+    });
+
     it('takes no order from a number that is no date', () => {
       expect(findDocumentDate('Date: 05.10.2026\nTel 12-34-56', { monthFirst: true })).toEqual({
         date: new Date('2026-10-05'),
