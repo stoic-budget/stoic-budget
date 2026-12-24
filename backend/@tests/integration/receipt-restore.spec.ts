@@ -501,6 +501,37 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     expect((await live(id))?.transactionId).toBe(bankRow.id);
   });
 
+  it('comes back unlinked when its bank row is deleted while it is being restored (#1957)', async () => {
+    const bankRow = await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        transactionDate: new Date(`${DAY}T00:00:00`),
+        counterpartyName: 'ACME Store',
+        paymentPurpose: 'ACME Store',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount: AMOUNT,
+        debit: AMOUNT,
+        credit: null,
+      }),
+    );
+    const id = await receipt();
+    await receipts.approve(id, workspaceId, userId, { attachTo: bankRow.id });
+    await receipts.delete(id, workspaceId, userId);
+    const freeLink = (restorer as any).freeLink.bind(restorer);
+    const spy = vi.spyOn(restorer as any, 'freeLink').mockImplementationOnce(async (...args: any[]) => {
+      const link = await freeLink(...args);
+      await txRepo.delete({ id: bankRow.id });
+      return link;
+    });
+
+    const result = await restorer.restore(id, workspaceId, userId);
+    spy.mockRestore();
+
+    expect(result.transactionId).toBeNull();
+    expect((await live(id))?.transactionId).toBeNull();
+  });
+
   describe('the receipt stays in the trash until the restore is done', () => {
     const claimAgo = (id: string, interval: string) =>
       dataSource.query(`UPDATE receipts SET restoring_at = now() - $2::interval WHERE id = $1`, [
