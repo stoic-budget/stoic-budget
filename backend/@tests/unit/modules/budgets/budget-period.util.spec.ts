@@ -115,6 +115,14 @@ describe('budget windows', () => {
 describe('previousPeriods', () => {
   const window = { startsOn: null, endsOn: null };
 
+  it('counts the week a budget was created in on its last day, in the afternoon (#1871)', () => {
+    // Created on Sunday 10 May 2026 at 15:00; the week of Monday 4 May is its first.
+    const weekly = { ...window, periodType: BudgetPeriodType.WEEKLY };
+    const periods = previousPeriods(weekly, new Date(2026, 4, 11), new Date(2026, 4, 10, 15), 4);
+
+    expect(periods.map(period => period.start)).toEqual([new Date(2026, 4, 4)]);
+  });
+
   it('stops at year 100 instead of wrapping to 1999 and walking forever', () => {
     // `new Date(99, 0, 1)` is 1999: the walk past year 100 used to jump forward.
     const annual = { ...window, periodType: BudgetPeriodType.ANNUAL };

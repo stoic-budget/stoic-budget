@@ -1,4 +1,21 @@
+import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import { amountScaleOf } from '@/app/lib/currency';
+import { readTypedMoney } from '@/app/lib/typed-money';
+
+/** "5,000" or "1.500": thousands, or a figure with three decimals ("1234.567" can only be decimals). */
+const LONE_GROUP = /^[1-9]\d{0,2}[.,]\d{3}$/;
+
+/**
+ * A hand-typed figure: read as every money field reads it, in the currency's
+ * decimals. With no currency three decimals are possible, so a lone group of
+ * three could be thousands or decimals and is refused rather than guessed (#1853).
+ */
+export function readRowFigure(text: string, currency?: string): number | null {
+  if (currency) {
+    return readTypedMoney(text, currency);
+  }
+  return LONE_GROUP.test(text.trim()) ? null : parseTypedAmount(text, 3);
+}
 
 /**
  * The amount of a hand-typed row, signed (below zero is money out) and cut to

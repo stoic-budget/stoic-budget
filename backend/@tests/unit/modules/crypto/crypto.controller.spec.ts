@@ -39,7 +39,7 @@ describe('CryptoController.getIcon', () => {
     const icons = { fetchIcon: vi.fn(async () => ({ status })) };
     const res = { setHeader: vi.fn(), send: vi.fn(), status: vi.fn().mockReturnThis(), end: vi.fn() };
     const controller = new CryptoController(undefined as never, undefined as never, icons as never);
-    return { res, call: () => controller.getIcon({ asset: 'BTC' } as never, res as never) };
+    return { res, call: () => controller.getIcon({ asset: 'BTC' } as never, {}, res as never) };
   };
 
   it('answers a rate-limited lookup with an empty picture, never a failed request', async () => {

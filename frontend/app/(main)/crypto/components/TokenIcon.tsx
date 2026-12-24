@@ -10,14 +10,18 @@ import { apiBaseUrl } from '@/app/lib/api';
  *
  * Nothing is bundled: the proxy fetches the mark from the price source and
  * caches it, so a coin we start pricing arrives with its logo and no file in
- * this repository ever goes stale. A ticker the source does not know answers
- * 404, and the monogram stays.
+ * this repository ever goes stale. The logo is the coin's, by `coinId`: one ticker
+ * can mean several coins (TON), so a ticker outside the built-in list without an id
+ * answers 404, and the monogram stays.
  */
 export function TokenIcon({
   asset,
+  coinId,
   size = 24,
 }: {
   asset: string;
+  /** The CoinGecko id the coin is priced as. */
+  coinId?: string;
   size?: number;
 }): React.JSX.Element {
   const ticker = asset.toUpperCase();
@@ -40,7 +44,9 @@ export function TokenIcon({
       }}
     >
       <LogoAvatar
-        src={`${apiBaseUrl}/crypto/icon/${encodeURIComponent(ticker)}`}
+        src={`${apiBaseUrl}/crypto/icon/${encodeURIComponent(ticker)}${
+          coinId ? `?id=${encodeURIComponent(coinId)}` : ''
+        }`}
         alt={ticker}
         size={mark}
         imgStyle={{

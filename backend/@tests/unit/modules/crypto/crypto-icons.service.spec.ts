@@ -59,24 +59,70 @@ describe('CryptoIconsService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
 
-  it('searches for a ticker we do not price, and takes only an exact match', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes('/search')) {
-        return json({
-          coins: [
-            { symbol: 'adax', large: 'https://coin-images.coingecko.com/wrong.png' },
-            { symbol: 'ada', large: 'https://coin-images.coingecko.com/ada.png' },
-          ],
-        });
-      }
-      return image();
-    });
+  it('never searches a ticker outside the built-in list: TON could be another coin', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/search')
+        ? json({ coins: [{ symbol: 'ton', large: 'https://coin-images.coingecko.com/other.png' }] })
+        : image(),
+    );
     const { service } = build(fetchMock as Mock);
 
-    const result = await service.fetchIcon('ADA');
+    expect((await service.fetchIcon('TON')).status).toBe('missing');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fetches the logo of the coin the page names by id, whatever the ticker says', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/coins/markets')
+        ? json([{ image: 'https://coin-images.coingecko.com/coins/9/large/renamed.png' }])
+        : image(),
+    );
+    const { service } = build(fetchMock as Mock);
+
+    const result = await service.fetchIcon('TON', 'renamed-coin-one');
 
     expect(result.status).toBe('ok');
-    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('https://coin-images.coingecko.com/ada.png');
+    expect(fetchMock.mock.calls[0][0]).toContain('ids=renamed-coin-one');
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(
+      'https://coin-images.coingecko.com/coins/9/large/renamed.png',
+    );
+  });
+
+  it('takes the logo address a coin list already carried, without an API call', async () => {
+    const fetchMock = vi.fn(async () => image());
+    const { service, store } = build(fetchMock as Mock);
+    store.set('crypto-coins:image:v1:renamed-coin-one', 'https://coin-images.coingecko.com/r.png');
+
+    expect((await service.fetchIcon('GRM', 'renamed-coin-one')).status).toBe('ok');
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      'https://coin-images.coingecko.com/r.png',
+    ]);
+  });
+
+  it('keeps one logo per coin: two tickers for one id share it, one ticker for two ids does not', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/coins/markets')
+        ? json([{ image: `https://coin-images.coingecko.com/${new URL(url).searchParams.get('ids')}.png` }])
+        : image(),
+    );
+    const { service, store } = build(fetchMock as Mock);
+
+    await service.fetchIcon('TON', 'coin-one');
+    await service.fetchIcon('TON', 'coin-two');
+    const keys = [...store.keys()].filter(key => key.startsWith('crypto-icon:'));
+    expect(keys).toHaveLength(2);
+    expect(keys.every(key => key.startsWith('crypto-icon:v2:'))).toBe(true);
+  });
+
+  it('takes a one-letter ticker with its coin id', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/coins/markets')
+        ? json([{ image: 'https://coin-images.coingecko.com/s.png' }])
+        : image(),
+    );
+    const { service } = build(fetchMock as Mock);
+
+    expect((await service.fetchIcon('S', 'single-letter-coin')).status).toBe('ok');
   });
 
   it('refuses to fetch an image from anywhere but the price source', async () => {
@@ -150,6 +196,7 @@ describe('CryptoIconsService', () => {
     const { service } = build(fetchMock as Mock);
 
     expect((await service.fetchIcon('../../etc/passwd')).status).toBe('invalid');
+    expect((await service.fetchIcon('BTC', '../coins/x')).status).toBe('invalid');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

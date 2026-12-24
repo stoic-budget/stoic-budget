@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm';
 import { type Transaction, TransactionCategorySource } from '../../../entities/transaction.entity';
 
 /**
@@ -95,4 +96,29 @@ export function applyPartCategory(
     row.categorySource = TransactionCategorySource.MANUAL;
     row.categoryReason = null;
   }
+}
+
+/**
+ * Gives the new parts the tags of the row they were split from, inside the split's
+ * DB transaction: otherwise a tag's total, its report and the tag filter lose
+ * every part but the first (#1852). Private tags go along too: a tag reads the
+ * same on each part as on the whole. Returns the parts, for `split()` to hand on.
+ */
+export async function cloneTags(
+  manager: EntityManager,
+  workspaceId: string,
+  sourceId: string,
+  parts: Transaction[],
+): Promise<Transaction[]> {
+  await manager.query(
+    `INSERT INTO transaction_tags (transaction_id, tag_id)
+     SELECT part.id, tt.tag_id
+       FROM transaction_tags tt
+       JOIN tags tg ON tg.id = tt.tag_id AND tg.workspace_id = $1
+       JOIN transactions part ON part.id = ANY($3::uuid[]) AND part.workspace_id = $1
+      WHERE tt.transaction_id = $2
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, sourceId, parts.filter(part => part.id !== sourceId).map(part => part.id)],
+  );
+  return parts;
 }

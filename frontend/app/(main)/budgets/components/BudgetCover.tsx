@@ -5,11 +5,13 @@ import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { AmountTextField, readFormAmount } from '@/app/components/ui/amount-text-field';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { formatMoney } from '@/app/lib/format-money';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
+import { moneyText } from '@/app/lib/typed-money';
 import { useBudgetCover } from '../hooks/useBudgetCover';
 import type { BudgetItem } from '../hooks/useBudgetsPage';
 
@@ -45,6 +47,7 @@ export function BudgetCover({ budget, peers, current }: BudgetCoverProps) {
   const [open, setOpen] = useState(false);
   const [fromId, setFromId] = useState('');
   const [amount, setAmount] = useState('');
+  const moved = readFormAmount(amount, budget.currency);
   const money = (value: number) =>
     formatMoney(value, budget.currency, locale, { fractionDigits: 0 });
   const nameOf = (id: string) => {
@@ -72,11 +75,15 @@ export function BudgetCover({ budget, peers, current }: BudgetCoverProps) {
   const choose = (id: string) => {
     const donor = donors.find(peer => peer.id === id);
     setFromId(id);
-    if (donor) setAmount(String(roundToScale(Math.min(over, roomOf(donor)), budget.currency)));
+    if (donor) {
+      setAmount(
+        moneyText(roundToScale(Math.min(over, roomOf(donor)), budget.currency), budget.currency),
+      );
+    }
   };
   const submit = () =>
     cover.mutate(
-      { id: budget.id, fromBudgetId: fromId, amount: Number(amount) },
+      { id: budget.id, fromBudgetId: fromId, amount: moved ?? 0 },
       { onSuccess: () => setOpen(false) },
     );
 
@@ -136,19 +143,18 @@ export function BudgetCover({ budget, peers, current }: BudgetCoverProps) {
               </option>
             ))}
           </TextField>
-          <TextField
+          <AmountTextField
             size="small"
-            type="number"
             label={t.amountLabel.value}
             value={amount}
-            onChange={event => setAmount(event.target.value)}
-            slotProps={{ htmlInput: { min: 0, step: 'any' } }}
+            onChange={setAmount}
+            currency={budget.currency}
             sx={{ width: 120 }}
           />
           <Button
             variant="contained"
             size="small"
-            disabled={busy || !fromId || !(Number(amount) > 0)}
+            disabled={busy || !fromId || !((moved ?? 0) > 0)}
             onClick={submit}
           >
             {t.confirm}

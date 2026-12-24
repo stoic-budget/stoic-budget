@@ -20,6 +20,8 @@ export enum InsightType {
   SPENDING_TREND_UP = 'trend.spending_up',
   SAVINGS_RATE_TREND = 'trend.savings_rate',
   RISKY_ALLOCATION = 'pattern.risky_allocation',
+  /** One coin is half or more of everything owned; stands in for the risky-allocation card. */
+  COIN_CONCENTRATION = 'pattern.coin_concentration',
   /** Everyday accounts holding far more than a reserve of spending. */
   IDLE_CASH = 'pattern.idle_cash',
   /** Net worth passed a round number for the first time. */
