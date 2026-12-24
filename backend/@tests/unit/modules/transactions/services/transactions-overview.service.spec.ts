@@ -1,7 +1,7 @@
 import { TransactionsOverviewService } from '@/modules/transactions/services/transactions-overview.service';
 
 const group = (currency: string, total: string) => ({
-  type: 'expense' as const,
+  type: 'expense' as 'expense' | 'income',
   transfer: false,
   categoryId: 'food',
   categoryName: 'Food',
@@ -10,7 +10,9 @@ const group = (currency: string, total: string) => ({
   party: 'ACME Store',
   currency,
   day: '2026-10-03',
+  spending: true,
   total,
+  net: total,
 });
 
 /** The service with its three reads answered from memory; EUR is the workspace, XTS has no rate. */
@@ -44,6 +46,27 @@ describe('TransactionsOverviewService.getOverview', () => {
     expect(overview.missing).toEqual([{ currency: 'XTS', firstDay: '2026-10-03' }]);
     // No rate, no slices: 40 alone would read as everything.
     expect(overview.categories.map(slice => slice.value)).toEqual([]);
+  });
+
+  it('draws spending only in the categories pie, never income beside it', async () => {
+    const salary = {
+      ...group('EUR', '1500'),
+      type: 'income' as const,
+      spending: false,
+      categoryId: 'other-income',
+      categoryName: 'Other income',
+    };
+    const overview = await serviceWith([salary, group('EUR', '15')]).getOverview(
+      'ws-1',
+      filters,
+      null,
+    );
+
+    expect(overview.categories).toEqual([{ key: 'food', name: 'Food', value: 15 }]);
+    // Left out of the pie, named beside it.
+    expect(overview.income).toBe(1500);
+    // Money still came in from somewhere: the movement pies keep it.
+    expect(overview.sources.reduce((sum, slice) => sum + slice.value, 0)).toBe(1515);
   });
 
   it('has nothing missing when every row converts', async () => {

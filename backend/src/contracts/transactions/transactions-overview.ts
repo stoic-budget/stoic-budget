@@ -24,7 +24,10 @@ export const TransactionsOverview = Schema.Struct({
   currency: Schema.String,
   /** Currencies with no rate on a row's day: those rows are left out of every slice. */
   missing: Schema.Array(MissingRate),
+  /** Spending by category, a refund taking its share off; income is not in it. */
   categories: Schema.Array(OverviewSlice),
+  /** The period's income, which the categories pie leaves out; null while a row has no rate. */
+  income: Schema.NullOr(Schema.Number),
   sources: Schema.Array(OverviewSlice),
   destinations: Schema.Array(OverviewSlice),
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),

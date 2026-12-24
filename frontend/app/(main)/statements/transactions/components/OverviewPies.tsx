@@ -28,12 +28,15 @@ function PieCard({
   slices,
   formatAmount,
   emptyLabel,
+  note,
 }: {
   loading: boolean;
   title: string;
   slices: DonutSlice[];
   formatAmount: (value: number) => string;
   emptyLabel: string;
+  /** What the pie leaves out, named under it. */
+  note?: string;
 }): React.JSX.Element {
   return (
     <section className="seneca-all-tx__card seneca-all-tx__pie" aria-label={title}>
@@ -61,6 +64,9 @@ function PieCard({
           </>
         )}
       </div>
+      {note && !loading ? (
+        <p className={`seneca-all-tx__pie-note ${PRIVATE_CLASS}`}>{note}</p>
+      ) : null}
     </section>
   );
 }
@@ -81,7 +87,7 @@ function toDonut(
   }));
 }
 
-/** Categories, source accounts and destination accounts of the period, side by side. */
+/** Spending by category, source accounts and destination accounts of the period, side by side. */
 export function OverviewPies({
   loading = false,
   overview,
@@ -119,16 +125,24 @@ export function OverviewPies({
     };
   }, [overview, unrated, categoryName, labels.uncategorized, labels.noAccount, labels.other]);
 
+  // The pie is spending only: the period's income is named under it, not left to be guessed.
+  const income = unrated ? null : (overview?.income ?? null);
+  const incomeNote =
+    income !== null && income > 0
+      ? t.incomeNotInPie.value.replace('{{amount}}', formatAmount(income))
+      : undefined;
+
   return (
     <>
       <MissingRatesBanner missing={overview?.missing} />
       <div className="seneca-all-tx__pies">
         <PieCard
           loading={loading}
-          title={t.categories.value}
+          title={t.spendingByCategory.value}
           slices={pies.categories}
           formatAmount={formatAmount}
           emptyLabel={unrated ? '—' : t.noData.value}
+          note={incomeNote}
         />
         <PieCard
           loading={loading}
