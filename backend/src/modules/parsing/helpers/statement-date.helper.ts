@@ -154,9 +154,10 @@ export function detectNumericDateOrder(samples: string[]): NumericDateOrder | nu
  * over 12), `monthFirst` a hint that the document is from the US.
  *
  * A dot is the day-first convention wherever it is printed, so it reads day
- * first. Only another dotted date on a US document turns it month first;
- * a US hint alone, or a dotted "1.13.2026" that may be a version number,
- * leaves it day first but as a guess the reader should be told about. A slash
+ * first, and nothing turns it month first unsaid. On a US document another
+ * dotted date with a day over 12 turns it month first; a US hint alone, or such
+ * a date elsewhere ("1.13.2026", maybe a version number), leaves it day first.
+ * Either way it is a guess the reader is told about. A slash
  * or a dash follows the other dates, else the hint (month first in the US,
  * day first anywhere else), and then it is a guess too.
  */
@@ -168,8 +169,9 @@ export function openDateOrder(
   }: { monthFirst?: boolean; settled?: NumericDateOrder | null } = {},
 ): { order: NumericDateOrder; guessed: boolean } {
   if (separator === '.') {
+    // Turned month first, it is still said: "v1.13.2026" may be a version number.
     if (settled === 'mdy' && monthFirst) {
-      return { order: 'mdy', guessed: false };
+      return { order: 'mdy', guessed: true };
     }
     return { order: 'dmy', guessed: settled !== 'dmy' && (settled === 'mdy' || monthFirst) };
   }

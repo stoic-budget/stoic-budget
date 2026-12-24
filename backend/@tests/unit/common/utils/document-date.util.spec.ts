@@ -155,10 +155,11 @@ describe('findDocumentDate', () => {
       });
     });
 
-    it('turns a dotted date month first only by another dotted date on a US document', () => {
+    it('turns a dotted date month first only by another dotted date on a US document, and says so', () => {
       expect(findDocumentDate('Date: 07.08.2026\nReturn by 12.25.2026', { monthFirst: true })).toEqual({
         date: new Date('2026-07-08'),
-        ambiguous: false,
+        ambiguous: true,
+        other: new Date('2026-08-07'),
       });
       expect(findDocumentDate('Date: 07.08.2026\nReturn by 25.12.2026', { monthFirst: true })).toEqual({
         date: new Date('2026-08-07'),
@@ -191,6 +192,29 @@ describe('findDocumentDate', () => {
       expect(isoOf('Date: 07/08/2026\nReturn by 31/08/2026', { monthFirst: true })).toBe(
         '2026-08-07',
       );
+    });
+
+    it('takes no order from a "date" that is no real day', () => {
+      expect(findDocumentDate('Date: 05/10/2026\nStore 12/34/5678\nTOTAL 6.00 EUR')).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: true,
+        other: new Date('2026-05-10'),
+      });
+      expect(findDocumentDate('Date: 05/10/2026\nRef 01/13/1901\nTOTAL 6.00 EUR')).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: true,
+        other: new Date('2026-05-10'),
+      });
+    });
+
+    it('never lets a version number turn a dotted US date unsaid', () => {
+      expect(
+        findDocumentDate('App v1.13.2026\nDate: 09.11.2026\nTOTAL 6.00 USD', { monthFirst: true }),
+      ).toEqual({
+        date: new Date('2026-09-11'),
+        ambiguous: true,
+        other: new Date('2026-11-09'),
+      });
     });
 
     it('takes no order from a dotted time', () => {

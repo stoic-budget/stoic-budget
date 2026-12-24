@@ -112,14 +112,27 @@ type OrderClues = DocumentDateOptions & { settledBy: Map<string, NumericDateOrde
 
 /**
  * The order each separator's dates take in this document, where one of them
- * has a day over 12 ("Return by 08/31/2026"). Only dates with a four-digit
- * year count: "09.30.15" is a time, "12-34-56" a phone or a reference.
+ * has a day over 12 ("Return by 08/31/2026"). Only a real calendar day in the
+ * order it implies, with a four-digit year from 1990 on, counts: "09.30.15" is
+ * a time, "12-34-56" a phone, "12/34/5678" no day at all.
  */
+const EARLIEST_EVIDENCE_YEAR = 1990;
+
+/** A date that settles an order: a real day, read the only way it can be. */
+function isRealEvidence([, first, , second, year]: RegExpMatchArray): boolean {
+  if (year.length !== 4 || Number(year) < EARLIEST_EVIDENCE_YEAR) {
+    return false;
+  }
+  const [a, b] = [Number(first), Number(second)];
+  const [month, day] = a > 12 ? [b, a] : [a, b];
+  return utcDate(Number(year), month, day) !== undefined;
+}
+
 function settledOrders(text: string): Map<string, NumericDateOrder> {
   const orders = new Map<string, NumericDateOrder>();
   for (const separator of ['.', '/', '-']) {
     const dates = [...text.matchAll(NUMERIC_DATE)]
-      .filter(match => match[2] === separator && match[4].length === 4)
+      .filter(match => match[2] === separator && isRealEvidence(match))
       .map(([date]) => date);
     const order = detectNumericDateOrder(dates);
     if (order) {

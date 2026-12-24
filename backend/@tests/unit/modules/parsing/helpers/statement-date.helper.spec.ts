@@ -139,10 +139,10 @@ describe('a month, a day and a two-digit year', () => {
 });
 
 describe('openDateOrder', () => {
-  it('reads a dot day first; only another dotted date on a US document turns it', () => {
+  it('reads a dot day first; only another dotted date on a US document turns it, and still as a guess', () => {
     expect(openDateOrder('.')).toEqual({ order: 'dmy', guessed: false });
     expect(openDateOrder('.', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
-    expect(openDateOrder('.', { settled: 'mdy', monthFirst: true })).toEqual({ order: 'mdy', guessed: false });
+    expect(openDateOrder('.', { settled: 'mdy', monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
   });
 
   it('keeps a dot day first but calls it a guess when a US hint or a dotted date disagrees', () => {

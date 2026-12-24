@@ -128,4 +128,25 @@ describe('Receipt date order (e2e)', () => {
       validationIssues: ['date_order_guessed:2026-08-07:2026-07-08'],
     });
   });
+
+  it.each([
+    ['markup', '<img src=x onerror=alert(1)>'],
+    ['an overlong value', `2026-08-07${'7'.repeat(5000)}`],
+    ['no real day', '2026-02-30'],
+  ])('refuses %s as a confirmed date', async (_case, value) => {
+    const parsed = await upload(['Example Kiosk', 'Date: 07/08/2026', 'TOTAL 6.00 GBP']);
+
+    await request(app.getHttpServer())
+      .patch(`/receipts/${parsed.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-workspace-id', owner.workspaceId)
+      .send({ parsedData: { dateOrderConfirmed: value } })
+      .expect(400);
+
+    const [{ parsed_data }] = await dataSource.query(
+      'SELECT parsed_data FROM receipts WHERE id = $1 AND workspace_id = $2',
+      [parsed.id, owner.workspaceId],
+    );
+    expect(parsed_data.dateOrderConfirmed).toBeUndefined();
+  });
 });
