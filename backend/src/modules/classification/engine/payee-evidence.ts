@@ -19,6 +19,10 @@ type WhereChain<T> = {
  * one purchase, not what the payee usually is. So is money paid back for an
  * expense: linking files it under that expense's category, which says nothing
  * of what the person paying it back usually is.
+ *
+ * A private row is left out as well: its category is the workspace's Private
+ * one, which says the owner hid the row, not what the payee is, and learning
+ * from it would file other members' rows of that payee under Private.
  */
 export function onlyPayeeEvidence<T extends WhereChain<T>>(query: T, alias: string): T {
   return query
@@ -28,6 +32,7 @@ export function onlyPayeeEvidence<T extends WhereChain<T>>(query: T, alias: stri
     .andWhere(`${alias}.isDuplicate = false`)
     .andWhere(`${alias}.splitGroupId IS NULL`)
     .andWhere(`${alias}.reimbursementOfId IS NULL`)
+    .andWhere(`${alias}.isPrivate = false`)
     .andWhere(
       `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL)`,
     )
