@@ -8,12 +8,13 @@ export function keptAnswers(
   details: Statement['parsingDetails'],
 ): Pick<
   NonNullable<Statement['parsingDetails']>,
-  'manualCategorySelectionRequired' | 'decimalMark'
+  'manualCategorySelectionRequired' | 'decimalMark' | 'uploadBranchId'
 > {
   return {
     ...(details?.manualCategorySelectionRequired === true && {
       manualCategorySelectionRequired: true,
     }),
     decimalMark: details?.decimalMark,
+    ...(details?.uploadBranchId && { uploadBranchId: details.uploadBranchId }),
   };
 }

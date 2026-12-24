@@ -59,6 +59,8 @@ describe('StatementsService', () => {
     remove: vi.fn(),
     delete: vi.fn(),
     count: vi.fn(),
+    // The branch an upload names is looked up through the same manager.
+    countBy: vi.fn(),
     createQueryBuilder: vi.fn(() => ({
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
@@ -384,6 +386,51 @@ describe('StatementsService', () => {
       await service.create(mockUser as User, mockUser.workspaceId as string, mockFile);
 
       expect(fs.promises.unlink).not.toHaveBeenCalled();
+    });
+
+    describe('the branch the upload named (#1967)', () => {
+      const branchId = '7a1e0c4e-0000-4000-8000-000000000001';
+
+      beforeEach(() => {
+        vi.spyOn(statementRepository, 'findOne').mockResolvedValue(null);
+        vi.spyOn(statementRepository, 'create').mockReturnValue(mockStatement as Statement);
+        vi.spyOn(statementRepository, 'save').mockResolvedValue(mockStatement as Statement);
+      });
+
+      it('keeps it on the statement for its rows', async () => {
+        (statementRepositoryMock.countBy as Mock).mockResolvedValue(1);
+
+        await service.create(
+          mockUser as User,
+          mockUser.workspaceId as string,
+          mockFile,
+          undefined,
+          branchId,
+        );
+
+        expect(statementRepositoryMock.countBy).toHaveBeenCalledWith(
+          expect.objectContaining({ workspaceId: mockUser.workspaceId }),
+        );
+        expect(statementRepository.create).toHaveBeenCalledWith(
+          expect.objectContaining({ parsingDetails: { uploadBranchId: branchId } }),
+        );
+      });
+
+      it("drops another workspace's branch", async () => {
+        (statementRepositoryMock.countBy as Mock).mockResolvedValue(0);
+
+        await service.create(
+          mockUser as User,
+          mockUser.workspaceId as string,
+          mockFile,
+          undefined,
+          branchId,
+        );
+
+        expect(statementRepository.create).toHaveBeenCalledWith(
+          expect.objectContaining({ parsingDetails: null }),
+        );
+      });
     });
   });
 
