@@ -60,9 +60,11 @@ describe('splitAlias of a cut-off name', () => {
   const keyOf = (name: string) => payeeKeyOf({ counterpartyName: name }) as string;
 
   it('moves the name to a payee of its own, not back to the payee it was split from (#1901)', async () => {
+    // Another payee's full name the cut-off name fits too: the split must not land there.
     const aliases = new Map([
       [keyOf(FULL), PAYEE],
       [keyOf(CUT), PAYEE],
+      [keyOf('MEMBER ONE KUMARI'), 'payee-other'],
     ]);
     const rows = [{ id: 'row-1', payeeKey: keyOf(CUT), payeeId: PAYEE }];
     const query = vi.fn(async (sql: string, params: string[] = []) => {

@@ -107,9 +107,9 @@ export class PayeeEditsService {
           ORDER BY transaction_date DESC LIMIT 1`,
         [workspaceId, payeeKey],
       );
-      // Not back to this payee as a cut-off of one of its other names.
+      // A payee of its own: not back to this one, nor to another full name it is a cut-off of.
       const newPayeeId = sample
-        ? await resolvePayeeId(manager, workspaceId, sample, { notPayeeId: payeeId })
+        ? await resolvePayeeId(manager, workspaceId, sample, { ownPayee: true })
         : null;
       if (!newPayeeId && isCryptoPayeeKey(payeeKey)) {
         // An address that is not this payee is nobody's until it is named again.
