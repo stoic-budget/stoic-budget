@@ -245,6 +245,34 @@ describe('InvoicesService', () => {
 
       expect(savedNextIssueDate()).toBe('2026-12-20');
     });
+
+    it('never moves the next issue date back onto a period a copy already billed (#1949)', async () => {
+      // December was issued: the next copy is January's.
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+
+      await service.update('invoice-1', 'workspace-1', { issueDate: '2026-11-02' } as any);
+
+      expect(savedNextIssueDate()).toBe('2027-01-02');
+    });
+
+    it('counts the next issue date again from a new interval, and clears it with none (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue({ ...recurringDraft(), nextIssueDate: '2026-12-01' });
+      await service.update('invoice-1', 'workspace-1', { recurrenceInterval: 'quarterly' } as any);
+      expect(savedNextIssueDate()).toBe('2027-02-01');
+
+      invoiceRepository.save.mockClear();
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+      await service.update('invoice-1', 'workspace-1', { recurrenceInterval: null } as any);
+      expect(savedNextIssueDate()).toBeNull();
+    });
+
+    it('takes the same day sent as a timestamp for no change (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+
+      await service.update('invoice-1', 'workspace-1', { issueDate: '2026-11-01T00:00:00Z' } as any);
+
+      expect(savedNextIssueDate()).toBe('2027-01-01');
+    });
   });
 
   describe('send', () => {
