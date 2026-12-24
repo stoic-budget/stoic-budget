@@ -64,6 +64,22 @@ describe('joinTwoRowHeader (#1772)', () => {
     ]);
   });
 
+  it('leaves a lower row alone when the upper row adds no column to it', () => {
+    // "Notes" fills the blank, but names nothing the lower row did not already.
+    expectUnchanged([
+      ['Transaction', '', 'Notes', 'Amount (EUR)', ''],
+      ['Date', 'Time', '', 'Debit', 'Credit'],
+    ]);
+  });
+
+  it('leaves a lower label alone under a heading of its own', () => {
+    // Each label names one column, but "Card transactions" sits under Description, unmerged.
+    expectUnchanged([
+      ['Date', 'Description', 'Amount', ''],
+      ['', 'Card transactions', 'Direct debit', 'Bank'],
+    ]);
+  });
+
   it('leaves a word under a blank top cell alone when nothing is merged', () => {
     expectUnchanged([
       ['', 'Description', 'Amount'],
