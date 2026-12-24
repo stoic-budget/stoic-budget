@@ -61,4 +61,13 @@ describe('chooseAdviceCards', () => {
     ]);
     expect(chooseAdviceCards([sameRising], [])).toEqual([sameRising]);
   });
+
+  it('shows one card for one coin holding half the assets, never the risky one beside it', () => {
+    const coin = candidate('pattern.coin_concentration', 62);
+    const risky = candidate('pattern.risky_allocation', 62);
+    expect(chooseAdviceCards([risky, coin], []).map(item => item.messageKey)).toEqual([
+      'pattern.coin_concentration',
+    ]);
+    expect(chooseAdviceCards([risky], [])).toEqual([risky]);
+  });
 });

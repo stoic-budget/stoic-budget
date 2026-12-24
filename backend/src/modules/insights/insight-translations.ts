@@ -17,6 +17,7 @@ type BaseMessageKey =
   | 'trend.savings_rate_up'
   | 'trend.savings_rate_down'
   | 'pattern.risky_allocation'
+  | 'pattern.coin_concentration'
   | 'trend.category_anomaly'
   | 'pattern.idle_cash'
   | 'pattern.net_worth_milestone';
@@ -69,6 +70,11 @@ const ru: TranslationMap = {
     title: 'Слишком многое зависит от фортуны',
     message:
       '{{percent}}% активов в среднем и высоком риске — больше порога в {{threshold}}%. Держите большую часть того, чем владеете, вне власти случая.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} — {{percent}}% всего, чем вы владеете',
+    message:
+      'Посчитано по всем кошелькам и биржевым счетам по сегодняшним ценам. Одна цена теперь двигает большую часть вашего имущества.',
   },
   'trend.category_anomaly': {
     title: 'Необычные траты: "{{category}}"',
@@ -127,6 +133,11 @@ const en: TranslationMap = {
     message:
       "{{percent}}% of assets sit in medium or high risk — above the {{threshold}}% limit. Keep most of what you own out of fortune's reach.",
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} is {{percent}}% of everything you own',
+    message:
+      "Counted across every wallet and exchange account at today's prices. One price now moves most of what you own.",
+  },
   'trend.category_anomaly': {
     title: 'Unusual spending on "{{category}}"',
     message:
@@ -182,6 +193,11 @@ const kk: TranslationMap = {
     title: 'Тым көп нәрсе сәттілікке байланысты',
     message:
       'Активтердің {{percent}}%-ы орташа және жоғары тәуекелде — {{threshold}}% шегінен жоғары. Иелігіңіздің басым бөлігін кездейсоқтықтың қолынан тыс ұстаңыз.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} — сіздің бар мүлкіңіздің {{percent}}%',
+    message:
+      'Барлық әмиян мен биржа шоттары бойынша бүгінгі бағамен есептелді. Енді бір баға мүлкіңіздің басым бөлігін қозғайды.',
   },
   'trend.category_anomaly': {
     title: 'Әдеттен тыс шығын: "{{category}}"',
@@ -241,6 +257,11 @@ const de: TranslationMap = {
     message:
       '{{percent}}% der Vermögenswerte liegen im mittleren oder hohen Risiko — über der Grenze von {{threshold}}%. Halten Sie das meiste, was Sie besitzen, außer Reichweite des Zufalls.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} macht {{percent}} % von allem aus, was Sie besitzen',
+    message:
+      'Über alle Wallets und Börsenkonten zu heutigen Kursen gerechnet. Ein einziger Kurs bewegt jetzt den Großteil Ihres Vermögens.',
+  },
   'trend.category_anomaly': {
     title: 'Ungewöhnliche Ausgaben für „{{category}}“',
     message:
@@ -298,6 +319,11 @@ const fr: TranslationMap = {
     message:
       "{{percent}}% des actifs sont en risque moyen ou élevé — au-delà du seuil de {{threshold}}%. Gardez l'essentiel de ce que vous possédez hors de portée du hasard.",
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} représente {{percent}} % de tout ce que vous possédez',
+    message:
+      "Calculé sur tous vos portefeuilles et comptes d'échange, aux prix du jour. Un seul cours fait désormais bouger l'essentiel de ce que vous possédez.",
+  },
   'trend.category_anomaly': {
     title: 'Dépenses inhabituelles : « {{category}} »',
     message:
@@ -352,6 +378,11 @@ const es: TranslationMap = {
     title: 'Demasiado depende de la fortuna',
     message:
       'El {{percent}}% de los activos está en riesgo medio o alto, por encima del límite del {{threshold}}%. Mantén la mayor parte de lo que posees fuera del alcance del azar.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} es el {{percent}} % de todo lo que tienes',
+    message:
+      'Sumado en todas tus billeteras y cuentas de exchange a los precios de hoy. Un solo precio mueve ahora la mayor parte de lo que tienes.',
   },
   'trend.category_anomaly': {
     title: 'Gasto inusual en "{{category}}"',
@@ -409,6 +440,11 @@ const pt: TranslationMap = {
     message:
       '{{percent}}% dos ativos estão em risco médio ou alto — acima do limite de {{threshold}}%. Mantenha a maior parte do que possui fora do alcance do acaso.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} é {{percent}}% de tudo o que possui',
+    message:
+      'Somado em todas as carteiras e contas de corretora, aos preços de hoje. Um único preço move agora a maior parte do que possui.',
+  },
   'trend.category_anomaly': {
     title: 'Gasto invulgar em "{{category}}"',
     message:
@@ -463,6 +499,11 @@ const tr: TranslationMap = {
     title: 'Çok şey talihe bağlı',
     message:
       'Varlıkların %{{percent}} kadarı orta veya yüksek riskte — %{{threshold}} sınırının üzerinde. Sahip olduklarınızın çoğunu tesadüfün erişiminden uzak tutun.',
+  },
+  'pattern.coin_concentration': {
+    title: "{{coin}}, sahip olduğunuz her şeyin %{{percent}}'i",
+    message:
+      'Tüm cüzdanlar ve borsa hesapları üzerinden bugünkü fiyatlarla hesaplandı. Artık tek bir fiyat varlıklarınızın çoğunu hareket ettiriyor.',
   },
   'trend.category_anomaly': {
     title: '"{{category}}" için olağan dışı harcama',
@@ -520,6 +561,11 @@ const uk: TranslationMap = {
     message:
       '{{percent}}% активів у середньому та високому ризику — більше за поріг {{threshold}}%. Тримайте більшу частину того, чим володієте, поза владою випадку.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} — {{percent}}% усього, чим ви володієте',
+    message:
+      'Пораховано по всіх гаманцях і біржових рахунках за сьогоднішніми цінами. Одна ціна тепер рухає більшу частину вашого майна.',
+  },
   'trend.category_anomaly': {
     title: 'Незвичні витрати: "{{category}}"',
     message:
@@ -574,6 +620,10 @@ const zh: TranslationMap = {
     title: '太多东西取决于运气',
     message:
       '{{percent}}% 的资产处于中高风险，超过 {{threshold}}% 的上限。让您拥有的大部分东西远离偶然的支配。',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} 占您全部资产的 {{percent}}%',
+    message: '按今日价格合计所有钱包和交易所账户。现在一个价格就左右着您大部分的资产。',
   },
   'trend.category_anomaly': {
     title: '“{{category}}”的支出异常',
@@ -632,6 +682,11 @@ const pl: TranslationMap = {
     message:
       '{{percent}}% aktywów jest w średnim lub wysokim ryzyku — powyżej progu {{threshold}}%. Trzymaj większość tego, co posiadasz, poza zasięgiem przypadku.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} to {{percent}}% wszystkiego, co posiadasz',
+    message:
+      'Policzone ze wszystkich portfeli i kont na giełdach po dzisiejszych cenach. Jedna cena porusza teraz większością tego, co masz.',
+  },
   'trend.category_anomaly': {
     title: 'Nietypowe wydatki: „{{category}}”',
     message:
@@ -687,6 +742,11 @@ const it: TranslationMap = {
     title: 'Troppo dipende dalla fortuna',
     message:
       'Il {{percent}}% degli asset è a rischio medio o alto, oltre la soglia del {{threshold}}%. Tieni la maggior parte di ciò che possiedi fuori dalla portata del caso.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} è il {{percent}}% di tutto ciò che possiedi',
+    message:
+      'Calcolato su tutti i wallet e i conti exchange ai prezzi di oggi. Un solo prezzo muove ora la maggior parte di ciò che possiedi.',
   },
   'trend.category_anomaly': {
     title: 'Spesa insolita per "{{category}}"',
@@ -745,6 +805,11 @@ const sk: TranslationMap = {
     message:
       '{{percent}}% aktív je v strednom alebo vysokom riziku — nad hranicou {{threshold}}%. Väčšinu toho, čo vlastníte, držte mimo dosahu náhody.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} tvorí {{percent}} % všetkého, čo vlastníte',
+    message:
+      'Spočítané naprieč všetkými peňaženkami a účtami na burzách v dnešných cenách. Jedna cena teraz hýbe väčšinou vášho majetku.',
+  },
   'trend.category_anomaly': {
     title: 'Nezvyčajné výdavky: „{{category}}“',
     message:
@@ -799,6 +864,11 @@ const ja: TranslationMap = {
     title: '運に左右されるものが多すぎます',
     message:
       '資産の {{percent}}% が中〜高リスクにあり、上限の {{threshold}}% を超えています。持っているものの大半を、偶然の手の届かない所に置きましょう。',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} が保有資産全体の {{percent}}% です',
+    message:
+      'すべてのウォレットと取引所口座を今日の価格で合計しました。いまは一つの価格が資産の大半を動かします。',
   },
   'trend.category_anomaly': {
     title: '「{{category}}」の支出がいつもと違います',
@@ -855,6 +925,11 @@ const ko: TranslationMap = {
     message:
       '자산의 {{percent}}%가 중간 또는 높은 위험에 있어 {{threshold}}% 한도를 넘습니다. 가진 것의 대부분을 우연의 손이 닿지 않는 곳에 두세요.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}}이(가) 보유 자산 전체의 {{percent}}%입니다',
+    message:
+      '모든 지갑과 거래소 계정을 오늘 가격으로 합산했습니다. 이제 하나의 가격이 자산 대부분을 움직입니다.',
+  },
   'trend.category_anomaly': {
     title: '"{{category}}" 지출이 평소와 다릅니다',
     message:
@@ -909,6 +984,11 @@ const hi: TranslationMap = {
     title: 'बहुत कुछ भाग्य पर निर्भर है',
     message:
       '{{percent}}% संपत्तियाँ मध्यम या उच्च जोखिम में हैं — {{threshold}}% सीमा से अधिक। अपनी अधिकांश चीज़ें संयोग की पहुँच से दूर रखें।',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} आपकी कुल संपत्ति का {{percent}}% है',
+    message:
+      'सभी वॉलेट और एक्सचेंज खातों को आज की कीमतों पर जोड़ा गया। अब एक ही कीमत आपकी ज़्यादातर संपत्ति को हिलाती है।',
   },
   'trend.category_anomaly': {
     title: '"{{category}}" पर असामान्य खर्च',
@@ -967,6 +1047,11 @@ const nl: TranslationMap = {
     message:
       '{{percent}}% van de activa zit in middel of hoog risico — boven de grens van {{threshold}}%. Houd het meeste van wat je bezit buiten bereik van het toeval.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} is {{percent}}% van alles wat u bezit',
+    message:
+      'Opgeteld over alle wallets en beursrekeningen tegen de koersen van vandaag. Eén koers beweegt nu het grootste deel van wat u bezit.',
+  },
   'trend.category_anomaly': {
     title: 'Ongewone uitgaven aan "{{category}}"',
     message:
@@ -1022,6 +1107,11 @@ const sv: TranslationMap = {
     title: 'För mycket hänger på turen',
     message:
       '{{percent}}% av tillgångarna ligger i medel eller hög risk — över gränsen på {{threshold}}%. Håll det mesta av det du äger utom räckhåll för slumpen.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} är {{percent}} % av allt du äger',
+    message:
+      'Räknat över alla plånböcker och börskonton till dagens priser. Ett enda pris rör nu det mesta av det du äger.',
   },
   'trend.category_anomaly': {
     title: 'Ovanliga utgifter för "{{category}}"',
@@ -1079,6 +1169,11 @@ const vi: TranslationMap = {
     message:
       '{{percent}}% tài sản ở mức rủi ro trung bình hoặc cao — vượt ngưỡng {{threshold}}%. Hãy giữ phần lớn những gì bạn sở hữu ngoài tầm với của may rủi.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} chiếm {{percent}}% tất cả những gì bạn sở hữu',
+    message:
+      'Tính trên mọi ví và tài khoản sàn theo giá hôm nay. Giờ đây một mức giá chi phối phần lớn tài sản của bạn.',
+  },
   'trend.category_anomaly': {
     title: 'Chi tiêu bất thường cho "{{category}}"',
     message:
@@ -1134,6 +1229,11 @@ const id: TranslationMap = {
     title: 'Terlalu banyak bergantung pada nasib',
     message:
       '{{percent}}% aset berada di risiko menengah atau tinggi — di atas batas {{threshold}}%. Jaga sebagian besar milik Anda di luar jangkauan kebetulan.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} adalah {{percent}}% dari semua yang Anda miliki',
+    message:
+      'Dihitung dari semua dompet dan akun bursa dengan harga hari ini. Kini satu harga menggerakkan sebagian besar milik Anda.',
   },
   'trend.category_anomaly': {
     title: 'Pengeluaran tak biasa untuk "{{category}}"',
@@ -1192,6 +1292,11 @@ const da: TranslationMap = {
     message:
       '{{percent}} % af aktiverne ligger i mellem eller høj risiko — over grænsen på {{threshold}} %. Hold det meste af det, du ejer, uden for heldets rækkevidde.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} udgør {{percent}} % af alt, hvad du ejer',
+    message:
+      'Talt sammen på tværs af alle wallets og børskonti til dagens priser. Én pris flytter nu det meste af det, du ejer.',
+  },
   'trend.category_anomaly': {
     title: 'Usædvanligt forbrug på "{{category}}"',
     message:
@@ -1248,6 +1353,11 @@ const nb: TranslationMap = {
     title: 'For mye avhenger av flaks',
     message:
       '{{percent}} % av eiendelene ligger i middels eller høy risiko — over grensen på {{threshold}} %. Hold det meste av det du eier utenfor flaksens rekkevidde.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} utgjør {{percent}} % av alt du eier',
+    message:
+      'Regnet over alle lommebøker og børskontoer til dagens priser. Én pris beveger nå det meste av det du eier.',
   },
   'trend.category_anomaly': {
     title: 'Uvanlig forbruk på "{{category}}"',
@@ -1306,6 +1416,11 @@ const nn: TranslationMap = {
     message:
       '{{percent}} % av eigedelane ligg i middels eller høg risiko — over grensa på {{threshold}} %. Hald det meste av det du eig utanfor rekkjevidda til flaksen.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} utgjer {{percent}} % av alt du eig',
+    message:
+      'Rekna over alle lommebøker og børskontoar til dagens prisar. Éin pris flyttar no det meste av det du eig.',
+  },
   'trend.category_anomaly': {
     title: 'Uvanleg forbruk på "{{category}}"',
     message:
@@ -1363,6 +1478,11 @@ const fi: TranslationMap = {
     message:
       '{{percent}} % varoista on keskisuuressa tai korkeassa riskissä — yli {{threshold}} %:n rajan. Pidä suurin osa omaisuudestasi onnen ulottumattomissa.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} on {{percent}} % kaikesta, mitä omistat',
+    message:
+      'Laskettu kaikista lompakoista ja pörssitileistä tämän päivän hinnoin. Yksi hinta liikuttaa nyt suurinta osaa omaisuudestasi.',
+  },
   'trend.category_anomaly': {
     title: 'Poikkeuksellista kulutusta: "{{category}}"',
     message:
@@ -1418,6 +1538,11 @@ const is: TranslationMap = {
     title: 'Of margt hangir á gæfunni',
     message:
       '{{percent}} % eigna liggja í miðlungs eða mikilli hættu — yfir markinu {{threshold}} %. Haltu mestu af því sem þú eigur utan seilingar gæfunnar.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} er {{percent}}% af öllu sem þú átt',
+    message:
+      'Reiknað yfir öll veski og kauphallarreikninga á verði dagsins. Eitt verð hreyfir nú mestan hluta þess sem þú átt.',
   },
   'trend.category_anomaly': {
     title: 'Óvenjuleg útgjöld í „{{category}}“',
@@ -1476,6 +1601,11 @@ const fo: TranslationMap = {
     message:
       '{{percent}} % av eignunum liggja í miðal ella høgum vanda — yvir markinum {{threshold}} %. Hav tað mesta av tí tú eigur uttan fyri rák happsins.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} er {{percent}} % av øllum, tú eigur',
+    message:
+      'Roknað yvir allar pengapungar og børskontur til prísir í dag. Ein prísur flytur nú tað mesta av tí, tú eigur.',
+  },
   'trend.category_anomaly': {
     title: 'Óvanlig útreiðsla til „{{category}}“',
     message:
@@ -1531,6 +1661,11 @@ const cs: TranslationMap = {
     title: 'Příliš mnoho závisí na náhodě',
     message:
       '{{percent}} % aktiv leží ve středním nebo vysokém riziku — nad limitem {{threshold}} %. Většinu toho, co máte, držte mimo dosah náhody.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} tvoří {{percent}} % všeho, co vlastníte',
+    message:
+      'Sečteno napříč všemi peněženkami a účty na burzách v dnešních cenách. Jedna cena teď hýbe většinou vašeho majetku.',
   },
   'trend.category_anomaly': {
     title: 'Neobvyklé výdaje: „{{category}}“',
@@ -1590,6 +1725,11 @@ const bg: TranslationMap = {
     message:
       '{{percent}} % от активите са в среден или висок риск — над лимита от {{threshold}} %. Дръжте по-голямата част от онова, което притежавате, извън обсега на случайността.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} е {{percent}}% от всичко, което притежавате',
+    message:
+      'Изчислено по всички портфейли и борсови сметки по днешните цени. Една цена вече движи по-голямата част от имуществото ви.',
+  },
   'trend.category_anomaly': {
     title: 'Необичайни разходи за „{{category}}“',
     message:
@@ -1645,6 +1785,11 @@ const hr: TranslationMap = {
     title: 'Previše ovisi o sreći',
     message:
       '{{percent}} % imovine je u srednjem ili visokom riziku — iznad ograničenja od {{threshold}} %. Većinu onoga što imate držite izvan dosega sreće.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} čini {{percent}} % svega što posjedujete',
+    message:
+      'Zbrojeno preko svih novčanika i računa na burzama po današnjim cijenama. Jedna cijena sada pomiče većinu onoga što posjedujete.',
   },
   'trend.category_anomaly': {
     title: 'Neobična potrošnja: "{{category}}"',
@@ -1702,6 +1847,11 @@ const sr: TranslationMap = {
     message:
       '{{percent}} % активе је у средњем или високом ризику — изнад ограничења од {{threshold}} %. Већину онога што имате држите изван домашаја среће.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} чини {{percent}}% свега што поседујете',
+    message:
+      'Сабрано преко свих новчаника и берзанских рачуна по данашњим ценама. Једна цена сада помера већину онога што поседујете.',
+  },
   'trend.category_anomaly': {
     title: 'Необична потрошња: „{{category}}“',
     message:
@@ -1757,6 +1907,11 @@ const sl: TranslationMap = {
     title: 'Preveč je odvisno od sreče',
     message:
       '{{percent}} % sredstev je v srednjem ali visokem tveganju — nad omejitvijo {{threshold}} %. Večino tega, kar imate, držite zunaj dosega sreče.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} predstavlja {{percent}} % vsega, kar imate',
+    message:
+      'Seštevek vseh denarnic in borznih računov po današnjih cenah. Ena cena zdaj premika večino vašega premoženja.',
   },
   'trend.category_anomaly': {
     title: 'Nenavadna poraba: »{{category}}«',
@@ -1815,6 +1970,11 @@ const mk: TranslationMap = {
     message:
       '{{percent}} % од активата е во среден или висок риск — над лимитот од {{threshold}} %. Повеќето од тоа што го имате држете го надвор од дофатот на среќата.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} е {{percent}}% од сè што поседувате',
+    message:
+      'Пресметано низ сите паричници и берзански сметки по денешните цени. Една цена сега го движи најголемиот дел од вашиот имот.',
+  },
   'trend.category_anomaly': {
     title: 'Невообичаено трошење: „{{category}}“',
     message:
@@ -1870,6 +2030,11 @@ const be: TranslationMap = {
     title: 'Залішне многае залежыць ад выпадку',
     message:
       '{{percent}} % актываў у сярэдняй або высокай рызыцы — вышэй за ліміт {{threshold}} %. Трымайце большую частку свайго па-за дасяжнасцю выпадку.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} — {{percent}}% усяго, чым вы валодаеце',
+    message:
+      'Палічана па ўсіх кашальках і біржавых рахунках па сённяшніх цэнах. Адна цана цяпер рухае большую частку вашай маёмасці.',
   },
   'trend.category_anomaly': {
     title: 'Незвычайныя выдаткі: "{{category}}"',
@@ -1927,6 +2092,11 @@ const bs: TranslationMap = {
     message:
       '{{percent}} % imovine je u srednjem ili visokom riziku — iznad ograničenja od {{threshold}} %. Većinu onoga što imate držite izvan dosega sreće.',
   },
+  'pattern.coin_concentration': {
+    title: '{{coin}} čini {{percent}} % svega što posjedujete',
+    message:
+      'Sabrano preko svih novčanika i računa na berzama po današnjim cijenama. Jedna cijena sada pomjera većinu onoga što posjedujete.',
+  },
   'trend.category_anomaly': {
     title: 'Neobična potrošnja: "{{category}}"',
     message:
@@ -1983,6 +2153,11 @@ const hsb: TranslationMap = {
     title: 'Přewjele wot zbožá wotwisuje',
     message:
       '{{percent}} % aktiwow leži w srjedźnym abo wysokim riziku — nad limitom {{threshold}} %. Dźeržće najwjetši dźěl toho, což maće, zwonka dosaha zbožá.',
+  },
+  'pattern.coin_concentration': {
+    title: '{{coin}} je {{percent}} % wšeho, štož wobsedźiće',
+    message:
+      'Zličene přez wšě móšnje a burzowe konta po dźensnišich płaćiznach. Jedna płaćizna nětko hiba wjetšinu wašeho wobsydstwa.',
   },
   'trend.category_anomaly': {
     title: 'Njewšědne wudawki za "{{category}}"',

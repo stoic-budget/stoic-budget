@@ -1,0 +1,68 @@
+import { roundToDecimals } from '../../../common/utils/money.util';
+import type { NetWorthResponse } from '../../../contracts';
+import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
+import type { CryptoHoldingsService } from '../../crypto/crypto-holdings.service';
+import type { InsightCandidate } from './analyzer.interface';
+import { endOfMonth } from './month-bounds';
+import { COIN_CONCENTRATION_SHARE, concentratedCoin } from './wealth-signals';
+
+/**
+ * One coin worth half or more of everything the household owns. It states the
+ * fact and nothing else: what to do with it is the person's call. Where it
+ * fires, the risky-allocation card about the same money gives way to it (see
+ * `chooseAdviceCards`).
+ *
+ * Prices are only asked for when the crypto line alone is half of the assets:
+ * below that no single coin can be.
+ */
+export async function coinConcentrationAdvice(
+  cryptoHoldingsService: CryptoHoldingsService,
+  netWorth: NetWorthResponse,
+  workspaceId: string,
+  now: Date,
+): Promise<InsightCandidate | null> {
+  const { assetsTotal } = netWorth;
+  const cryptoOnSheet = netWorth.byAssetClass.find(item => item.key === 'crypto')?.amount ?? 0;
+  if (
+    assetsTotal === null ||
+    !(assetsTotal > 0) ||
+    cryptoOnSheet / assetsTotal < COIN_CONCENTRATION_SHARE
+  ) {
+    return null;
+  }
+
+  const holdings = await cryptoHoldingsService.getHoldings(workspaceId, netWorth.currency);
+  const coin = concentratedCoin({
+    // Without a USD rate every value is null, so that case needs no line of its own.
+    coins: holdings.holdings,
+    unpricedCoins: holdings.unpriced.length,
+    cryptoOnSheet,
+    assetsTotal,
+  });
+  if (!coin) {
+    return null;
+  }
+
+  return {
+    type: InsightType.COIN_CONCENTRATION,
+    category: InsightCategory.PATTERN,
+    severity: InsightSeverity.WARN,
+    messageKey: 'pattern.coin_concentration',
+    messageParams: {
+      coin: coin.asset,
+      // Never rounded up to the line it has not reached.
+      percent: Math.floor(coin.share * 100),
+    },
+    // Another coin taking the lead is another fact, with a card of its own.
+    deduplicationKey: `financial:coin_concentration:${workspaceId}:${coin.asset}`,
+    data: {
+      // Level with the risky-allocation card it stands in for.
+      priority: 62,
+      asset: coin.asset,
+      share: roundToDecimals(coin.share, 4),
+      threshold: COIN_CONCENTRATION_SHARE,
+      assetsTotal,
+    },
+    expiresAt: endOfMonth(now),
+  };
+}
