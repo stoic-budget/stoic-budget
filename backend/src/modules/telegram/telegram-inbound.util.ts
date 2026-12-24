@@ -21,14 +21,15 @@ export interface ParsedExpenseText {
 /** A refusal names the bot reply to send; null is "no amount found". */
 export type ParsedExpenseLine = ParsedExpenseText | 'expense_text_ambiguous' | null;
 
-// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP.
+// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP. A comma or dot
+// groups only where no other reading is left: "1,200.50", "1.234,56", "12,345,678".
 const AMOUNT_PATTERN =
-  /(?<![\d.,])((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
+  /(?<![\d.,])([1-9]\d{0,2}(?:,\d{3})+\.\d{1,2}|[1-9]\d{0,2}(?:\.\d{3})+,\d{1,2}|[1-9]\d{0,2}(?:([.,])\d{3})(?:\2\d{3})+|(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
 const GROUP_SPACE_PATTERN = /[ \u00a0\u202f]/gu;
-// Digits that are never a price: 18:30, 24/7, 50 %, +7 701 123 45 67.
+// Digits that are never a price: 192.168.100.200, 18:30, 24/7, 50 %, +7 701 123 45 67.
 // A +phone holds at most 15 digits (E.164) and ends on a whole digit run.
 const NOT_AMOUNT_PATTERN =
-  /\d{1,2}:\d{2}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\+\d(?:[ \u00a0\u202f()-]?\d){5,14}(?!\d)/gu;
+  /\d{1,3}(?:\.\d{1,3}){3}(?![\d.])|\d{1,2}:\d{2}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\+\d(?:[ \u00a0\u202f()-]?\d){5,14}(?!\d)/gu;
 const LAST_GROUP_PATTERN = /[ \u00a0\u202f]\d+$/u;
 // A phone without its last group still has this many digits: that group is the price.
 const MIN_PHONE_DIGITS = 10;
@@ -81,12 +82,23 @@ const takeCurrency = (token: string | undefined): string | null => {
  */
 const ROUBLE_LETTER = /^р\.?$/iu;
 
+/** The figure as `Number` reads it: a mark that repeats or comes first groups, the last one before cents is decimal. */
+function ungroupFigure(figure: string): string {
+  const marks: string[] = figure.match(/[.,]/g) ?? [];
+  const [group = '', last = group] = [marks[0], marks[marks.length - 1]];
+  if (marks.length < 2) {
+    return figure.replace(',', '.');
+  }
+  const ungrouped = figure.split(group).join('');
+  return last === group ? ungrouped : ungrouped.replace(',', '.');
+}
+
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
   const end = start + match[0].length;
-  const digits = match[1].replace(GROUP_SPACE_PATTERN, '');
-  const amount = Number(digits.replace(',', '.'));
-  const integerDigits = digits.split(/[.,]/)[0].length;
+  const digits = ungroupFigure(match[1].replace(GROUP_SPACE_PATTERN, ''));
+  const amount = Number(digits);
+  const integerDigits = digits.split('.')[0].length;
   const before = text.slice(0, start).trim();
   const after = text.slice(end).trim();
   const base = { amount, integerDigits, weak: false };

@@ -224,10 +224,11 @@ function parseMt940Message(text: string): StatementBlock {
     // RD reverses a debit (money back), RC reverses a credit (money out).
     const isDebit = match[3] === 'D' || match[3] === 'RC';
     const info = fields[i + 1]?.tag === '86' ? fields[i + 1].value.replace(/\s+/g, ' ') : '';
-    // Structured :86: (German banks): ?20..?29 purpose, ?32/?33 counterparty name.
+    // Structured :86: (German banks): ?20..?29 purpose, going on in ?60..?63 once
+    // those are full; ?32/?33 counterparty name.
     const structured = info.includes('?');
     const purpose = structured
-      ? (info.match(/\?2\d([^?]*)/g) ?? [])
+      ? (info.match(/\?(?:2\d|6[0-3])([^?]*)/g) ?? [])
           .map(part => part.slice(3).trim())
           .join(' ')
           .trim()

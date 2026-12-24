@@ -23,6 +23,46 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it("books a Revolut row's fee as money out of its own (#1831)", async () => {
+    const header = 'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
+    const atm = 'Cash at ACME Bank';
+    const parsed = await parse('revolut-fees.csv', [
+      header,
+      'TOPUP,Current,2026-03-01 09:00:00,2026-03-01 09:00:05,Top-Up by *1234,500.00,0.00,EUR,COMPLETED,500.00',
+      `ATM,Current,2026-03-02 10:00:00,2026-03-02 10:00:03,${atm},-100.00,2.00,EUR,COMPLETED,398.00`,
+      'CARD_PAYMENT,Current,2026-03-03 12:00:00,2026-03-03 12:00:02,ACME Store,-20.00,0.00,EUR,COMPLETED,378.00',
+    ]);
+
+    expect(parsed.transactions.map(t => [t.counterpartyName, t.debit ?? -(t.credit ?? 0)])).toEqual([
+      ['Top-Up by *1234', -500],
+      [atm, 100],
+      ['Revolut', 2],
+      ['ACME Store', 20],
+    ]);
+    const fee = parsed.transactions[2];
+    expect(fee).toMatchObject({ paymentPurpose: `Fee: ${atm}`, currency: 'EUR' });
+    expect(day(fee.transactionDate)).toEqual(day(parsed.transactions[1].transactionDate));
+  });
+
+  it("keeps a Revolut file's currency and money back on a fee given back (#1831)", async () => {
+    const header = 'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
+    const card = (n: number) =>
+      `CARD_PAYMENT,Current,2026-03-0${n} 12:00:00,2026-03-0${n} 12:00:02,ACME Store,-5.00,0.00,EUR,COMPLETED,100.00`;
+    const atm = (n: number) =>
+      `ATM,Current,2026-03-0${n} 10:00:00,2026-03-0${n} 10:00:03,Cash at ACME Bank,-50.00,1.50,USD,COMPLETED,50.00`;
+    const mostlyEuro = await parse('revolut-currency.csv', [header, ...[1, 2, 3].map(card), ...[4, 5].map(atm)]);
+    expect(mostlyEuro.metadata.currency).toBe('EUR');
+
+    const refund = await parse('revolut-fee-back.csv', [
+      header,
+      'REFUND,Current,2026-03-06 10:00:00,2026-03-06 10:00:03,ACME Store,20.00,-2.00,EUR,COMPLETED,122.00',
+    ]);
+    expect(refund.transactions.map(t => [t.credit, t.debit])).toEqual([
+      [20, undefined],
+      [2, undefined],
+    ]);
+  });
+
   it('counts the data lines under the header, read or not (#1381)', async () => {
     const headerOnly = await parse('header-only.csv', ['Date,Payee,Amount', '', '']);
     expect(headerOnly.transactions).toHaveLength(0);

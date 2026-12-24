@@ -74,6 +74,33 @@ describe('IntelligentDeduplicationService', () => {
       expect(result.confidence).toBeLessThanOrEqual(1);
     });
 
+    it('counts one changed character as one edit (#1806)', () => {
+      const payee = 'Cafe 7';
+      const purpose = 'Card 4821';
+      const existing = makeTransaction({ counterpartyName: payee, paymentPurpose: purpose });
+      const repeat = makeTransaction({
+        counterpartyName: payee.replace('7', '1'),
+        paymentPurpose: purpose.replace('1', '2'),
+      });
+
+      const result = service.applyTolerantRules(repeat, existing);
+
+      const expected = ((payee.length - 1) / payee.length + (purpose.length - 1) / purpose.length) / 2;
+      expect(result.details.textSimilarity).toBeCloseTo(expected);
+      expect(result.isMatch).toBe(true);
+      expect(result.matchType).toBe('fuzzy_text');
+    });
+
+    it('never scores two texts below zero', () => {
+      const result = service.applyTolerantRules(
+        makeTransaction({ counterpartyName: 'abc', paymentPurpose: 'xyz' }),
+        makeTransaction({ counterpartyName: 'xyz', paymentPurpose: 'abc' }),
+      );
+
+      expect(result.details.textSimilarity).toBe(0);
+      expect(result.isMatch).toBe(false);
+    });
+
     it('uses ImportConfigService tolerances for matching', () => {
       mockImportConfigService.getDedupDateToleranceDays.mockReturnValue(0);
       mockImportConfigService.getDedupAmountTolerancePercent.mockReturnValue(0);
