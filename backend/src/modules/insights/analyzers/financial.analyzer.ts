@@ -19,7 +19,11 @@ import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-p
 import { localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { budgetWatch } from './budget-watch';
-import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
+import {
+  type CategoryMonthTotal,
+  foldCategoryMonths,
+  trailingAverages,
+} from './category-month-totals';
 import { riskyOutsideCrypto } from './coin-concentration';
 import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
@@ -168,7 +172,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     now: Date,
     payPeriod?: ResolvedPayPeriod,
   ): Promise<CategoryMonthTotal[]> {
-    const { start } = monthBounds(now, TRAILING_MONTHS, payPeriod);
+    const { start } = monthBounds(now, TRAILING_MONTHS + 1, payPeriod);
     const { end } = monthBounds(now, 0, payPeriod);
 
     const rows = await this.transactionRepository
@@ -202,7 +206,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>>();
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);
-    return foldCategoryMonths(rows, convert, now, payPeriod);
+    return foldCategoryMonths(rows, convert, now, payPeriod, TRAILING_MONTHS);
   }
 
   /**
@@ -216,24 +220,16 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     month: string,
     now: Date,
   ): Promise<InsightCandidate | null> {
-    const trailingByCategory = new Map<string, number>();
     // A category with an unknown month has no trend to compare with.
     const unknownCategories = new Set(totals.filter(i => i.unknown).map(i => i.categoryId));
-    for (const row of totals.filter(
-      item => item.monthIndex !== 0 && !unknownCategories.has(item.categoryId),
-    )) {
-      trailingByCategory.set(
-        row.categoryId,
-        (trailingByCategory.get(row.categoryId) ?? 0) + row.total,
-      );
-    }
+    const averages = trailingAverages(totals);
 
     const minIncrease = await this.risingCategoryMinIncrease(workspaceId);
     const rises = totals
       .filter(row => row.monthIndex === 0 && !unknownCategories.has(row.categoryId))
       .map(row => ({
         row,
-        average: (trailingByCategory.get(row.categoryId) ?? 0) / TRAILING_MONTHS,
+        average: averages.get(row.categoryId) ?? 0,
       }))
       .filter(item => item.average > 0)
       .map(item => ({
