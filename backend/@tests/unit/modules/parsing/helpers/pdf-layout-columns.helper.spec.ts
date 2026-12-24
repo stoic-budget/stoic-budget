@@ -1,6 +1,6 @@
 import type { PdfTextRow } from '@/common/utils/pdf-parser.util';
 import { readHeaderRow } from '@/modules/parsing/helpers/pdf-layout-header-row.helper';
-import { layOutRow } from '@/modules/parsing/helpers/pdf-layout-columns.helper';
+import { type LayoutColumn, layOutRow } from '@/modules/parsing/helpers/pdf-layout-columns.helper';
 import { readLayoutTransactions } from '@/modules/parsing/helpers/pdf-layout-table.helper';
 
 /** A word is [text, x]; width is 5pt per character, height 8pt. */
@@ -60,6 +60,7 @@ describe('pdf-layout-columns.helper', () => {
     const laidOut = layOutRow(
       entry(120, '03.03.2026', ['ACME', 'Store', 'purchase'], '-40.00', balance).items,
       columns,
+      true,
     );
     expect(laidOut.text.description).toEqual(['ACME', 'Store', 'purchase']);
     expect(laidOut.amounts).toEqual([
@@ -72,6 +73,7 @@ describe('pdf-layout-columns.helper', () => {
     const laidOut = layOutRow(
       entry(120, '03.03.2026', ['ACME', 'Store', '24'], '-8.00', '952.00').items,
       columns,
+      true,
     );
     expect(laidOut.text.description).toEqual(['ACME', 'Store', '24']);
     expect(laidOut.amounts.map(cell => cell.role)).toEqual(['amount', 'balance']);
@@ -81,6 +83,7 @@ describe('pdf-layout-columns.helper', () => {
     const laidOut = layOutRow(
       row(120, [['03.03.2026', 40], ['ACME', 110], ['Store', 135], ['960.00', 480]]).items,
       columns,
+      true,
     );
     expect(laidOut.amounts).toEqual([]);
     expect(laidOut.text.description).toEqual(['ACME', 'Store', '960.00']);
@@ -119,6 +122,111 @@ describe('pdf-layout-columns.helper', () => {
       ['ACME Store purchase', -40, 960],
       ['Example Cafe', -12.5, 947.5],
       ['ACME Store 24', -950, -2.5],
+    ]);
+  });
+
+  it('stops a figure past the last heading within twice the tolerance of its end', () => {
+    // Starts 15pt past "Balance" (435) but ends 65pt past it.
+    const laidOut = layOutRow(
+      row(120, [['03.03.2026', 40], ['ACME', 110], ['Store', 135], ['1234567.00', 450]]).items,
+      columns,
+      true,
+    );
+    expect(laidOut.amounts).toEqual([]);
+    expect(laidOut.text.description).toEqual(['ACME', 'Store', '1234567.00']);
+  });
+
+  describe('lines with no date of their own, under Date | Description | Amount', () => {
+    // "Amount" ends at 330, the last heading: nothing bounds a figure on its right.
+    const short = row(100, [
+      ['Date', 40],
+      ['Description', 110],
+      ['Amount', 300],
+    ]);
+    const charge = row(120, [['01.03.2026', 40], ['ACME', 110], ['Store', 135], flushRight('-40.00', 345)]);
+
+    it('makes no transaction of a reference number 5pt past "Amount"', () => {
+      const transactions = readLayoutTransactions([
+        short,
+        charge,
+        row(132, [['Ref', 110], ['no', 130], ['2026.12', 335]]),
+      ]);
+      // The reference line stays out of the description, as it does on main.
+      expect(transactions.map(t => [t.description, t.amount])).toEqual([['ACME Store', -40]]);
+    });
+
+    it('keeps the digits of a card number on a continuation line', () => {
+      const transactions = readLayoutTransactions([
+        short,
+        charge,
+        row(132, [['Card', 110], ['ending', 135], ['12345678', 335]]),
+      ]);
+      expect(transactions.map(t => [t.description, t.amount])).toEqual([
+        ['ACME Store Card ending 12345678', -40],
+      ]);
+    });
+  });
+
+  it('leaves a figure that would run into the next heading to the text', () => {
+    // "Amount" ends at 130, "Activity" starts at 160.
+    const activity = readHeaderRow(row(100, [['Date', 40], ['Amount', 100], ['Activity', 160]])) ?? [];
+    expect(activity.map(column => column.role)).toEqual(['date', 'amount', 'description']);
+    const fits = layOutRow(row(120, [['Aug', 40], ['30', 60], ['5.00', 135]]).items, activity, true);
+    expect(fits.amounts).toEqual([{ role: 'amount', value: 5 }]);
+    const crosses = layOutRow(
+      row(120, [['Aug', 40], ['30', 60], ['12,345.67', 135], ['ACME', 185]]).items,
+      activity,
+      true,
+    );
+    expect(crosses.amounts).toEqual([]);
+    expect(crosses.text.description).toEqual(['12,345.67', 'ACME']);
+  });
+
+  it('leaves a figure past an area drawn by hand to the text', () => {
+    const drawn: LayoutColumn[] = [
+      { role: 'date', x0: 33, x1: 89, marked: true },
+      { role: 'description', x0: 72, x1: 252, marked: true },
+      { role: 'debit', x0: 245, x1: 314, marked: true },
+    ];
+    const items = row(120, [['02.03.2026', 33], ['ACME', 110], ['Store', 135], ['960.00', 320]]).items;
+    const laidOut = layOutRow(items, drawn, true);
+    expect(laidOut.amounts).toEqual([]);
+    expect(laidOut.text.description).toEqual(['ACME', 'Store', '960.00']);
+    // The same edges read from headings take it.
+    const headed = drawn.map(({ marked: _marked, ...column }) => column);
+    expect(layOutRow(items, headed, true).amounts).toEqual([{ role: 'debit', value: 960 }]);
+  });
+
+  it('still leaves a narrow balance unread when a column no heading knows follows it (known limit)', () => {
+    // "Br" opens an "other" column right where "Balance" ends (436): no room past it.
+    const branch = row(100, [
+      ['Date', 40],
+      ['Description', 110],
+      ['Amount', 300],
+      ['Balance', 400],
+      ['Br', 490],
+    ]);
+    expect(readHeaderRow(branch)?.map(column => column.role)).toEqual([
+      'date',
+      'description',
+      'amount',
+      'balance',
+      'other',
+    ]);
+    const transactions = readLayoutTransactions([
+      branch,
+      row(120, [
+        ['02.03.2026', 40],
+        ['ACME', 110],
+        ['Store', 135],
+        ['purchase', 165],
+        flushRight('-40.00', AMOUNT_END),
+        flushRight('960.00', BALANCE_END),
+        ['01', 490],
+      ]),
+    ]);
+    expect(transactions.map(t => [t.description, t.amount, t.balance])).toEqual([
+      ['ACME Store purchase', -40, undefined],
     ]);
   });
 });

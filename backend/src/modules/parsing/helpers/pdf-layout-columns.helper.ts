@@ -83,7 +83,12 @@ function underMoneyHeading(word: PdfTextItem, columns: LayoutColumn[]): boolean 
   return under || (pastText && moneyColumnFor(word.x, word.x + word.width, columns) !== null);
 }
 
-function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): LayoutColumn | null {
+function moneyColumnFor(
+  x0: number,
+  x1: number,
+  columns: LayoutColumn[],
+  pastHeading = false,
+): LayoutColumn | null {
   const money = columns.filter(column => MONEY_ROLES.includes(column.role));
   const candidates = money
     .map(column => ({ column, distance: Math.abs(column.x1 - x1) }))
@@ -98,20 +103,31 @@ function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): Layout
   if (under.length > 0) {
     return under.length === 1 ? under[0] : null;
   }
-  // A heading set flush left over figures right-aligned well past it: "1,000.00" still
-  // reaches under "Balance", a narrower "960.00" starts just past its end (#1771). Such a
-  // figure is that heading's when it starts within the tolerance after it and ends
-  // before the next heading begins. An area a user drew already covers its figures:
-  // one past it is no part of it.
+  return pastHeading ? columnPastHeading(x0, x1, columns, money) : null;
+}
+
+/**
+ * A heading set flush left over figures right-aligned well past it: "1,000.00" still
+ * reaches under "Balance", a narrower "960.00" starts just past its end (#1771). On a
+ * transaction's own line, such a figure is that heading's when it starts within the
+ * tolerance after it and ends before the next heading begins, or, past the last one,
+ * within twice the tolerance of its end. An area a user drew already covers its
+ * figures: one past it is no part of it.
+ */
+function columnPastHeading(
+  x0: number,
+  x1: number,
+  columns: LayoutColumn[],
+  money: LayoutColumn[],
+): LayoutColumn | null {
   return (
     money.find(column => {
       if (column.marked) {
         return false;
       }
-      const next = Math.min(
-        ...columns.filter(other => other.x0 > column.x1).map(other => other.x0),
-      );
-      return x0 >= column.x1 && x0 - column.x1 <= MONEY_EDGE_TOLERANCE && x1 <= next;
+      const after = columns.filter(other => other.x0 > column.x1).map(other => other.x0);
+      const end = after.length > 0 ? Math.min(...after) : column.x1 + 2 * MONEY_EDGE_TOLERANCE;
+      return x0 >= column.x1 && x0 - column.x1 <= MONEY_EDGE_TOLERANCE && x1 <= end;
     }) ?? null
   );
 }
@@ -143,13 +159,19 @@ function textColumnFor(x: number, columns: LayoutColumn[]): ColumnRole {
  * Splits a row's words into columns. Neighbouring words that together read as
  * an amount ("10 750,00 $") are one money cell when their right edge sits
  * under a money heading; everything else goes to the text column it starts in.
+ * `dated`: the row opens with its own date, so a figure just past a money
+ * heading is that column's (#1771); an undated line ("Ref no 2026.12") keeps it.
  */
-export function layOutRow(items: PdfTextItem[], columns: LayoutColumn[]): LaidOutRow {
+export function layOutRow(
+  items: PdfTextItem[],
+  columns: LayoutColumn[],
+  dated = false,
+): LaidOutRow {
   const sorted = [...items].sort((a, b) => a.x - b.x);
   const result: LaidOutRow = { text: {}, amounts: [] };
 
   for (let index = 0; index < sorted.length; ) {
-    const cell = moneyCellAt(sorted, index, columns);
+    const cell = moneyCellAt(sorted, index, columns, dated);
     if (cell) {
       // A figure OCR misread ("3541" for "35.41") is no amount, and no text either.
       if (cell.amount) {
@@ -173,7 +195,12 @@ export function layOutRow(items: PdfTextItem[], columns: LayoutColumn[]): LaidOu
 }
 
 /** The amount whose words start at `start`, if it sits under a money heading. */
-function moneyCellAt(sorted: PdfTextItem[], start: number, columns: LayoutColumn[]) {
+function moneyCellAt(
+  sorted: PdfTextItem[],
+  start: number,
+  columns: LayoutColumn[],
+  dated: boolean,
+) {
   let end = start;
   while (
     end < sorted.length &&
@@ -190,7 +217,7 @@ function moneyCellAt(sorted: PdfTextItem[], start: number, columns: LayoutColumn
   }
   const text = run.map(item => item.text).join(' ');
   const last = run[run.length - 1];
-  const column = moneyColumnFor(run[0].x, last.x + last.width, columns);
+  const column = moneyColumnFor(run[0].x, last.x + last.width, columns, dated);
   const value = parseStatementAmount(text) ?? (column?.whole ? parseWholeAmount(text) : null);
   if (!column) {
     return null;

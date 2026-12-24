@@ -71,7 +71,7 @@ export function readTableRow(row: PdfTextRow, columns: LayoutColumn[]) {
   if (right) {
     return {
       date: { parts: right.parts, text: right.text },
-      laidOut: layOutRow(right.items, columns),
+      laidOut: layOutRow(right.items, columns, true),
     };
   }
   const found = leadingDate(items);
@@ -79,7 +79,7 @@ export function readTableRow(row: PdfTextRow, columns: LayoutColumn[]) {
   // "07 Sep") opens no row; it is left out of the text all the same.
   const date = found && startsLeftOfText(items[0], columns) ? found : null;
   const used = found ? found.used + valueDateAfter(items, found, columns) : 0;
-  const laidOut = layOutRow(items.slice(used), columns);
+  const laidOut = layOutRow(items.slice(used), columns, date !== null);
   return { date, laidOut: date ? withDateColumnText(laidOut, columns) : laidOut };
 }
 
