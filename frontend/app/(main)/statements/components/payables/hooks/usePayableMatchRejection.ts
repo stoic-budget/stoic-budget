@@ -15,10 +15,14 @@ export function usePayableMatchRejection(payableId: string) {
   const t = useIntlayer('payableRecurrence');
   const mutation = useMutation({
     mutationFn: (transactionId: string) => payablesApi.rejectMatch(payableId, transactionId),
+    // Reconcile offers bills' payments too, so it drops the refused row as well.
     onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.payablePaymentCandidates({ workspaceId, payableId }),
-      }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.payablePaymentCandidates({ workspaceId, payableId }),
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.reconciliation(workspaceId) }),
+      ]),
     onError: error => toast.error(getApiErrorMessage(error, t.failedToast.value)),
   });
   return { reject: mutation.mutate, rejecting: mutation.isPending };
