@@ -102,7 +102,19 @@ export class OwedToMeService {
     if (expense.transactionType !== TransactionType.EXPENSE) {
       throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
     }
-    const cost = Number(expense.debit ?? 0);
+    // A split costs all its parts, as the list reads it (OWED_SQL).
+    const cost = Number(
+      (expense.splitGroupId
+        ? (
+            await this.transactions
+              .createQueryBuilder('part')
+              .select('SUM(part.debit)', 'debit')
+              .where('part.workspaceId = :workspaceId', { workspaceId })
+              .andWhere('part.splitGroupId = :group', { group: expense.splitGroupId })
+              .getRawOne<{ debit: string | null }>()
+          )?.debit
+        : expense.debit) ?? 0,
+    );
     const asked = Math.min(roundToCurrency(amount, expense.currency), cost);
     // A free expense has nothing to be owed for.
     if (asked <= 0)

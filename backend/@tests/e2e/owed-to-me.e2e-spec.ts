@@ -189,6 +189,18 @@ describe('Owed to me (e2e)', () => {
     }
   });
 
+  it('holds a debt marked on an expense already split to all its parts (#1908)', async () => {
+    const dinner = await bookExpense('60', 'ACME Grill', daysAgo(7));
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send({ parts: [10, 50].map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 30 })
+      .expect(200);
+    expect(await owedOn(dinner)).toMatchObject({ amount: 30, open: 30 });
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
   it("never counts another workspace's row that shares the split's group id", async () => {
     const dinner = await bookExpense('60', 'Example Diner', daysAgo(7));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
