@@ -330,31 +330,31 @@ export class ReviewInboxService {
 
   /**
    * Confirms every row of one statement that has a real category or is a transfer;
-   * the rest stay in the inbox (see `statementRowsToApprove`).
+   * the rest, and a statement held as misread, stay (see `statementRowsToApprove`).
    */
   async approveStatement(
     workspaceId: string,
     userId: string,
     viewerMemberId: string | null,
     statementId: string,
-  ): Promise<{ approved: number; uncategorized: number }> {
+  ): Promise<{ approved: number; uncategorized: number; held: number }> {
     const statement = await this.statementRepository.findOne({
       where: { id: statementId, workspaceId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!statement) {
       throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
     }
-    const { ready, uncategorized } = await statementRowsToApprove(
+    const { ready, uncategorized, held } = await statementRowsToApprove(
       this.transactionRepository,
       workspaceId,
-      statementId,
+      statement,
     );
     const { approved } =
       ready.length > 0
         ? await this.approveTransactions(workspaceId, userId, viewerMemberId, ready)
         : { approved: 0 };
-    return { approved, uncategorized };
+    return { approved, uncategorized, held };
   }
 
   resolveDuplicate(

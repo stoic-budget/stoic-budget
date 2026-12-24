@@ -292,7 +292,7 @@ describe('Review inbox (e2e)', () => {
       request(server()).post(`/review-inbox/statements/${statement.id}/approve`),
     ).expect(200);
 
-    expect(res.body).toEqual({ approved: 1, uncategorized: 1 });
+    expect(res.body).toEqual({ approved: 1, uncategorized: 1, held: 0 });
     expect((await transactions().findOneByOrFail({ id: repayment })).isVerified).toBe(true);
     expect((await transactions().findOneByOrFail({ id: unfiled })).isVerified).toBe(false);
   });
@@ -459,7 +459,7 @@ describe('Review inbox (e2e)', () => {
       request(server()).post(`/review-inbox/statements/${statementId}/approve`),
     ).expect(200);
 
-    expect(res.body).toEqual({ approved: 2, uncategorized: 2 });
+    expect(res.body).toEqual({ approved: 2, uncategorized: 2, held: 0 });
     const verified = await dataSource.query(
       'SELECT id, is_verified FROM transactions WHERE id = ANY($1)',
       [[first, second, open, fallback]],
@@ -470,5 +470,51 @@ describe('Review inbox (e2e)', () => {
       [open]: false,
       [fallback]: false,
     });
+  });
+
+  it('leaves a statement held as misread out of reports, and says how many rows wait for it', async () => {
+    // A month no other case books into, in the workspace's own currency: the report shows the sum as is.
+    const [year, month] = [2025, 3];
+    const [{ currency }] = await dataSource.query('SELECT currency FROM workspaces WHERE id = $1', [
+      owner.workspaceId,
+    ]);
+    const amounts = { normal: 12, held: 864.5 };
+    const statementWith = async (status: string, amount: number) => {
+      const [statement] = await dataSource.query(
+        `INSERT INTO statements
+           (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status, currency)
+         VALUES ($1, $2, 'bank.xlsx', '/dev/null', 'xlsx', 1, md5(random()::text), 'other', $3, $4)
+         RETURNING id`,
+        [owner.userId, owner.workspaceId, status, currency],
+      );
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            statement_id, amount, debit, currency, is_verified, category_id, category_source)
+         VALUES ('2025-03-14', 'ACME Store', 'ACME Store', 'expense', $1, $2, $3, $3, $4, false, $5, 'rule')`,
+        [owner.workspaceId, statement.id, amount, currency, categoryIds[0]],
+      );
+      return statement.id as string;
+    };
+    const normal = await statementWith('completed', amounts.normal);
+    const held = await statementWith('needs_review', amounts.held);
+    const confirm = (statementId: string) =>
+      as(owner, request(server()).post(`/review-inbox/statements/${statementId}/approve`)).expect(
+        200,
+      );
+
+    expect((await confirm(normal)).body).toEqual({ approved: 1, uncategorized: 0, held: 0 });
+    expect((await confirm(held)).body).toEqual({ approved: 0, uncategorized: 0, held: 1 });
+
+    const report = await as(
+      owner,
+      request(server()).get(`/reports/monthly?year=${year}&month=${month}`),
+    ).expect(200);
+    expect(report.body.comparison.currentPeriod.expense).toBe(amounts.normal);
+    const [row] = await dataSource.query(
+      'SELECT is_verified FROM transactions WHERE statement_id = $1',
+      [held],
+    );
+    expect(row.is_verified).toBe(false);
   });
 });

@@ -15,6 +15,9 @@ vi.mock('@/app/i18n', () => ({
       confirmAllUncategorizedOne: { value: '{{count}} row still needs a category' },
       confirmAllUncategorizedFew: { value: '{{count}} rows still need a category' },
       confirmAllUncategorizedMany: { value: '{{count}} rows still need a category' },
+      confirmAllHeldOne: { value: '{{count}} row not confirmed: the statement may have been misread' },
+      confirmAllHeldFew: { value: '{{count}} rows not confirmed: the statement may have been misread' },
+      confirmAllHeldMany: { value: '{{count}} rows not confirmed: the statement may have been misread' },
     },
   }),
 }));
@@ -26,7 +29,7 @@ describe('useConfirmStatement', () => {
     [1, '1 row still needs a category'],
     [3, '3 rows still need a category'],
   ])('reports %i uncategorised rows in the right number', async (uncategorized, message) => {
-    api.post.mockResolvedValue({ data: { approved: 0, uncategorized } });
+    api.post.mockResolvedValue({ data: { approved: 0, uncategorized, held: 0 } });
     const { result } = renderHook(() =>
       useConfirmStatement('statement-1', async () => undefined, { done: '', failed: '' }),
     );
@@ -36,7 +39,7 @@ describe('useConfirmStatement', () => {
     expect(toast.error).toHaveBeenLastCalledWith(message);
   });
 
-  const confirm = async (data: { approved: number; uncategorized: number }) => {
+  const confirm = async (data: { approved: number; uncategorized: number; held: number }) => {
     api.post.mockResolvedValue({ data });
     const { result } = renderHook(() =>
       useConfirmStatement('statement-1', async () => undefined, {
@@ -48,19 +51,28 @@ describe('useConfirmStatement', () => {
   };
 
   it('says only that rows need a category when nothing was confirmed', async () => {
-    await confirm({ approved: 0, uncategorized: 4 });
+    await confirm({ approved: 0, uncategorized: 4, held: 0 });
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('confirms and also reports what is left', async () => {
-    await confirm({ approved: 3, uncategorized: 1 });
+    await confirm({ approved: 3, uncategorized: 1, held: 0 });
     expect(toast.success).toHaveBeenCalledWith('Confirmed 3 rows');
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('still says "Confirmed 0 rows" when there was nothing to confirm', async () => {
-    await confirm({ approved: 0, uncategorized: 0 });
+    await confirm({ approved: 0, uncategorized: 0, held: 0 });
     expect(toast.success).toHaveBeenCalledWith('Confirmed 0 rows');
+  });
+
+  it('names the rows a statement held as misread kept back, and claims no confirmation', async () => {
+    await confirm({ approved: 0, uncategorized: 0, held: 3 });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(
+      '3 rows not confirmed: the statement may have been misread',
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { StatementStatus } from '../../../../src/entities/statement.entity';
 import { statementRowsToApprove } from '../../../../src/modules/review-inbox/statement-rows-to-approve';
 
 const groceries = { id: 'cat-1', name: 'Groceries' };
@@ -14,13 +15,31 @@ describe('statementRowsToApprove', () => {
     ];
     const find = vi.fn(async () => rows);
 
-    const result = await statementRowsToApprove({ find } as any, 'ws-1', 'stmt-1');
+    const result = await statementRowsToApprove({ find } as any, 'ws-1', {
+      id: 'stmt-1',
+      status: StatementStatus.COMPLETED,
+    });
 
-    expect(result).toEqual({ ready: ['filed', 'repayment'], uncategorized: 2 });
+    expect(result).toEqual({ ready: ['filed', 'repayment'], uncategorized: 2, held: 0 });
     expect(find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ workspaceId: 'ws-1', statementId: 'stmt-1' }),
       }),
     );
+  });
+
+  it('confirms nothing of a statement held as possibly misread, and counts its rows as held', async () => {
+    const rows = [
+      { id: 'filed', categoryId: groceries.id, transferPairId: null, category: groceries },
+      { id: 'unfiled', categoryId: null, transferPairId: null, category: null },
+    ];
+    const find = vi.fn(async () => rows);
+
+    const result = await statementRowsToApprove({ find } as any, 'ws-1', {
+      id: 'stmt-1',
+      status: StatementStatus.NEEDS_REVIEW,
+    });
+
+    expect(result).toEqual({ ready: [], uncategorized: 0, held: 2 });
   });
 });

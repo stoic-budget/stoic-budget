@@ -91,9 +91,13 @@ export type QuoteVote = Wire<typeof QuoteVote>;
 export const ReviewApproved = Schema.Struct({ approved: Schema.Number });
 export type ReviewApproved = Wire<typeof ReviewApproved>;
 
-/** `POST /review-inbox/statements/:id/approve`: rows left without a category stay in review. */
+/**
+ * `POST /review-inbox/statements/:id/approve`: rows left without a category stay in review, and
+ * `held` counts the rows of a statement held as possibly misread, none of which is confirmed.
+ */
 export const StatementApproved = Schema.Struct({
   approved: Schema.Number,
   uncategorized: Schema.Number,
+  held: Schema.Number,
 });
 export type StatementApproved = Wire<typeof StatementApproved>;

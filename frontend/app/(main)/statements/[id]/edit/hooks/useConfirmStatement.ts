@@ -25,9 +25,20 @@ export function uncategorizedRows(
   });
 }
 
+/** "1 row not confirmed: the statement may have been misread…", in the reader's plural form. */
+function heldRows(locale: string, count: number, texts: Record<string, Text>): string {
+  return plural(locale, count, {
+    one: texts.confirmAllHeldOne.value,
+    few: texts.confirmAllHeldFew.value,
+    many: texts.confirmAllHeldMany.value,
+  });
+}
+
 /**
  * Confirms every categorised row of the statement in one go (Review would ask
- * row by row). Rows without a category stay unconfirmed and are reported.
+ * row by row). Rows without a category stay unconfirmed and are reported, and
+ * so is every row of a statement held as possibly misread: it stays out of the
+ * figures until its discrepancy is confirmed on its page.
  */
 export function useConfirmStatement(
   statementId: string,
@@ -42,17 +53,20 @@ export function useConfirmStatement(
     setConfirming(true);
     try {
       const response = await apiClient.post(`/review-inbox/statements/${statementId}/approve`);
-      const { approved, uncategorized } = await checkContract(
+      const { approved, uncategorized, held } = await checkContract(
         'StatementApproved',
         response.data,
         '/review-inbox/statements/:id/approve',
       );
       // "Confirmed 0 rows" beside "N rows still need a category" reads as success: say only the true one.
-      if (approved > 0 || uncategorized === 0) {
+      if (approved > 0 || (uncategorized === 0 && held === 0)) {
         toast.success(labels.done.replace('{count}', String(approved)));
       }
       if (uncategorized > 0) {
         toast.error(uncategorizedRows(locale, uncategorized, texts));
+      }
+      if (held > 0) {
+        toast.error(heldRows(locale, held, texts));
       }
       // Confirmed rows start counting in every figure.
       invalidateFinancialData();

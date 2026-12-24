@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { isUncategorizedName } from '../categories/uncategorized-category';
 
@@ -10,12 +11,19 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
  * since confirming it would book spending nowhere; one in a category since
  * switched off is ready, as it has one. The rule rowAwaitingCategorySql states for
  * every count. Pending rows wait for the bank.
+ *
+ * A statement held as possibly misread (`needs_review`) confirms nothing: its
+ * page promises the rows stay out of every figure until someone confirms the
+ * discrepancy there, and they stay out only while unconfirmed (`onlyCounted`).
+ * All its waiting rows are reported as `held`, and none as `uncategorized`,
+ * so the answer names the one thing to do first.
  */
 export async function statementRowsToApprove(
   transactions: Repository<Transaction>,
   workspaceId: string,
-  statementId: string,
-): Promise<{ ready: string[]; uncategorized: number }> {
+  statement: { id: string; status: StatementStatus },
+): Promise<{ ready: string[]; uncategorized: number; held: number }> {
+  const statementId = statement.id;
   const rows = await transactions.find({
     where: { workspaceId, statementId, isVerified: false, isDuplicate: false, isPending: false },
     relations: { category: true },
@@ -31,5 +39,8 @@ export async function statementRowsToApprove(
       row => row.transferPairId || (row.categoryId && !isUncategorizedName(row.category?.name)),
     )
     .map(row => row.id);
-  return { ready, uncategorized: rows.length - ready.length };
+  if (statement.status === StatementStatus.NEEDS_REVIEW) {
+    return { ready: [], uncategorized: 0, held: rows.length };
+  }
+  return { ready, uncategorized: rows.length - ready.length, held: 0 };
 }
