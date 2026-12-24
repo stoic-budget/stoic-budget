@@ -288,7 +288,7 @@ export class NetWorthService {
                 .reduce((sum, item) => sum + item.percent, 0),
             ),
       assetLines,
-      ...netWorthGaps(converter, windowFrom, computed.missing, holdings.missing),
+      ...netWorthGaps(converter, windowFrom, to, leaves, computed.missing, holdings.missing),
       excluded: [...excluded],
       accountsLeftOut: leftOut.length,
       attribution,

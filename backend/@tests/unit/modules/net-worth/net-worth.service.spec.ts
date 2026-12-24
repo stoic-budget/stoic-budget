@@ -59,6 +59,11 @@ function createService(options: {
   cash?: Record<string, number | ((date: string) => number)>;
   /** What cards and loans owe per currency, the same on every day. */
   debts?: Record<string, number>;
+  /** Rows left out of cash, or of the debts, for want of a rate: currency to its first such day. */
+  cashLeftOut?: Record<string, string>;
+  debtsLeftOut?: Record<string, string>;
+  /** Holdings without a rate: per account, the currency and the day it was added. */
+  unratedHoldings?: Record<string, { currency: string; added: string }>;
   /** Money that came in, by day. */
   income?: Record<string, { amount: number; currency?: string }>;
   /** What was paid into an account during the window, by currency. */
@@ -127,8 +132,9 @@ function createService(options: {
 
   const balanceService = {
     seedDefaultAccounts: vi.fn(async () => undefined),
-    getCashSeries: vi.fn(async (_workspaceId: string, dates: string[]) => {
+    getCashSeries: vi.fn(async (_workspaceId: string, dates: string[], _scope?: unknown, missing?: Map<string, string>) => {
       const cash = options.cash ?? {};
+      for (const [code, day] of Object.entries(options.cashLeftOut ?? {})) missing?.set(code, day);
       return new Map(
         dates.map(date => [
           date,
@@ -142,10 +148,13 @@ function createService(options: {
       );
     }),
     // `debts` are a loan's; the cards owe nothing.
-    getDebtSeries: vi.fn(async (_workspaceId: string, dates: string[]) => ({
-      total: new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
-      cards: new Map(dates.map(date => [date, new Map()])),
-    })),
+    getDebtSeries: vi.fn(async (_workspaceId: string, dates: string[], _scope?: unknown, missing?: Map<string, string>) => {
+      for (const [code, day] of Object.entries(options.debtsLeftOut ?? {})) missing?.set(code, day);
+      return {
+        total: new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
+        cards: new Map(dates.map(date => [date, new Map()])),
+      };
+    }),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
   } as any;
 
@@ -182,8 +191,13 @@ function createService(options: {
     ),
     valueByAssetClass: vi.fn(async () => ({
       totals: new Map(),
-      unratedFrom: new Map(),
-      missing: [],
+      unratedFrom: new Map(
+        Object.entries(options.unratedHoldings ?? {}).map(([id, holding]) => [id, holding.added]),
+      ),
+      missing: Object.values(options.unratedHoldings ?? {}).map(holding => ({
+        currency: holding.currency,
+        firstDay: holding.added,
+      })),
     })),
   } as any;
 
@@ -785,6 +799,72 @@ describe('NetWorthService', () => {
 
       expect(result.missing).toEqual([{ currency: 'CHF', firstDay: daysAgo(200) }]);
       expect(result.allTimeHighMissing).toEqual([]);
+    });
+
+    it('names nothing for a cash row without a rate while cash is taken off the page', async () => {
+      const { service } = createService({
+        snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 1000 }],
+        cash: { KZT: 500 },
+        cashLeftOut: { MNT: daysAgo(3) },
+      });
+
+      const shown = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+      const hidden = await service.getNetWorth(WORKSPACE_ID, { range: '30d', exclude: ['a-cash'] });
+
+      expect(shown.current).toBeNull();
+      expect(shown.missing).toEqual([{ currency: 'MNT', firstDay: daysAgo(3) }]);
+      expect(hidden.current).toBe(1000);
+      expect(hidden.change).toBe(0);
+      expect(hidden.missingRates).toEqual([]);
+      expect(hidden.missing).toEqual([]);
+      expect(hidden.allTimeHighMissing).toEqual([]);
+    });
+
+    it('dates a gap from the debts alone while cash is taken off the page', async () => {
+      const { service } = createService({
+        accounts: [
+          ...ACCOUNTS,
+          {
+            id: 'l-debts',
+            code: 'LIABILITY_ACCOUNT_DEBTS',
+            name: 'Кредитные карты и кредиты',
+            accountType: BalanceAccountType.LIABILITY,
+            parentId: 'l-borrowed',
+          },
+        ],
+        cashLeftOut: { MNT: daysAgo(20) },
+        debtsLeftOut: { MNT: daysAgo(3) },
+      });
+
+      const both = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+      const debtsOnly = await service.getNetWorth(WORKSPACE_ID, {
+        range: '30d',
+        exclude: ['a-cash'],
+      });
+
+      expect(both.missing).toEqual([{ currency: 'MNT', firstDay: daysAgo(20) }]);
+      expect(debtsOnly.current).toBeNull();
+      expect(debtsOnly.missing).toEqual([{ currency: 'MNT', firstDay: daysAgo(3) }]);
+    });
+
+    it('names nothing for a holding added after the window ended', async () => {
+      const added = daysAgo(5);
+      const { service } = createService({
+        snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 1000 }],
+        unratedHoldings: { 'a-fixed': { currency: 'MNT', added } },
+      });
+
+      const past = await service.getNetWorth(WORKSPACE_ID, { from: daysAgo(70), to: daysAgo(40) });
+      const untilAdded = await service.getNetWorth(WORKSPACE_ID, { from: daysAgo(70), to: added });
+
+      expect(past.current).toBe(1000);
+      expect(past.change).toBe(0);
+      expect(past.missingRates).toEqual([]);
+      expect(past.missing).toEqual([]);
+      expect(past.allTimeHighMissing).toEqual([]);
+      // The day it was added is the first day it leaves unknown.
+      expect(untilAdded.current).toBeNull();
+      expect(untilAdded.missing).toEqual([{ currency: 'MNT', firstDay: added }]);
     });
 
     it('values a day before the first quote at the first quote, not a later one', async () => {
