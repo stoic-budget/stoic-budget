@@ -11,7 +11,9 @@ import { CryptoSyncService } from './crypto-sync.service';
 
 /**
  * Books the movements that waited for a rate: when one is entered by hand, and hourly for imported
- * rows, since a provider's rate announces nothing (chain wallets are read again by their sync).
+ * rows, since a provider's rate announces nothing (chain wallets are read again by their sync). The
+ * hourly sweep also books imported rows that waited for their coin's price, or for a coin the top
+ * 250 has since matched.
  */
 @Injectable()
 export class CryptoAwaitingRateListener {
@@ -26,13 +28,13 @@ export class CryptoAwaitingRateListener {
 
   @Cron('35 * * * *')
   async sweep(): Promise<void> {
+    // A past version keeps what it was copied with.
+    const exchange = { kind: CryptoWalletKind.EXCHANGE, workspace: STANDARD_WORKSPACE };
     const waiting = await this.wallets.find({
-      where: {
-        kind: CryptoWalletKind.EXCHANGE,
-        awaitingRate: Not(IsNull()),
-        // A past version keeps what it was copied with.
-        workspace: STANDARD_WORKSPACE,
-      },
+      where: [
+        { ...exchange, awaitingRate: Not(IsNull()) },
+        { ...exchange, awaitingCoin: Not(IsNull()) },
+      ],
     });
     for (const wallet of waiting) {
       await this.importService.retryAwaiting(wallet).catch(error => this.warn(wallet.id, error));

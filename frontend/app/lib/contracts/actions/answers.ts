@@ -29,6 +29,8 @@ export const ExchangeImportResult = Schema.Struct({
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies without a rate that rows were left out for. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Tickers no coin is known for: their rows wait until the user picks the coin. */
+  unknownCoins: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ExchangeImportResult = Wire<typeof ExchangeImportResult>;
 

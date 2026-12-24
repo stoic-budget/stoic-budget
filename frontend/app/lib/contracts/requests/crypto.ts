@@ -117,3 +117,29 @@ export const CryptoGainsQuery = Schema.Struct({
   ),
 });
 export type CryptoGainsQuery = Wire<typeof CryptoGainsQuery>;
+
+/** `GET /crypto/coins/search?ticker=`. */
+export const CryptoCoinSearchQuery = Schema.Struct({ ticker: Ticker });
+export type CryptoCoinSearchQuery = Wire<typeof CryptoCoinSearchQuery>;
+
+/** `PUT /crypto/coins/:ticker`: a ticker outside the built-in list. */
+export const CryptoCoinParams = Schema.Struct({ ticker: Ticker });
+export type CryptoCoinParams = Wire<typeof CryptoCoinParams>;
+
+/**
+ * `PUT /crypto/coins/:ticker`. The coin must carry the ticker (400
+ * CRYPTO_COIN_TICKER_MISMATCH, with the coin's `name` and `symbol` in `params`), unless
+ * `tickerDiffers` is true: the person confirmed that a renamed coin (Toncoin, now GRAM on
+ * CoinGecko) is what the file calls TON. A built-in ticker is refused (409
+ * CRYPTO_COIN_BUILT_IN), and so is a new coin for a ticker something is already booked at
+ * (409 CRYPTO_COIN_IN_USE), with or without the flag.
+ */
+export const CryptoCoinChoiceBody = Schema.Struct({
+  coingeckoId: Schema.String.check(
+    Schema.isPattern(/^[a-z0-9_-]{1,100}$/, {
+      message: 'A CoinGecko id is lower-case letters, digits, dashes and underscores',
+    }),
+  ),
+  tickerDiffers: Schema.optionalKey(Schema.Boolean),
+});
+export type CryptoCoinChoiceBody = Wire<typeof CryptoCoinChoiceBody>;
