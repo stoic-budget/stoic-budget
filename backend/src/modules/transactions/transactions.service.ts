@@ -50,7 +50,7 @@ import {
 import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
 import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
-import { lockSplitGroup } from './helpers/split-group-lock';
+import { lockRowToSplit, lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, checkSplittable, memberIdOf, rowCurrency } from './helpers/split-guards';
 import { assertTaxEditable } from './helpers/tax-edit-guard';
 import { applyPartCategory, cloneForSplit, cloneTags } from './helpers/transaction-split-clone';
@@ -367,13 +367,7 @@ export class TransactionsService {
       // transaction, so a concurrent split — or an update() changing the amount or
       // the type — may have landed since. Everything below therefore derives from
       // `locked`, never from the stale `original`.
-      const locked = await repo.findOne({
-        where: { id, workspaceId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!locked) {
-        throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
-      }
+      const locked = await lockRowToSplit(manager, workspaceId, id);
 
       const { total, currency } = await checkSplittable(manager, locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
