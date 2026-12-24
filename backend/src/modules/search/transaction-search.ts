@@ -3,11 +3,11 @@ import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
-import { type PayPeriodContext, periodOf } from '../../contracts';
 import type { Receipt } from '../../entities/receipt.entity';
 import type { Statement } from '../../entities/statement.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { fileWithheld, withholdDescriptors } from '../statements/document-visibility';
+import { isGeneratedEntryFile } from '../statements/generated-entry-file';
 import { dateOnly } from '../statements/statement-date-only.util';
 import { type DocumentFile, documentFile, findScanReceipts } from './document-href';
 
@@ -26,8 +26,6 @@ export interface TransactionSearchDeps {
   transactionRepo: Repository<Transaction>;
   statementRepo: Repository<Statement>;
   receiptRepo: Repository<Receipt>;
-  /** The workspace's month rule, so a link names the month the transactions page puts the row in. */
-  payPeriod: () => Promise<PayPeriodContext | null | undefined>;
 }
 
 export interface TransactionHit {
@@ -51,31 +49,20 @@ function signedAmount(row: Transaction): number {
 }
 
 /**
- * A row typed in by hand without a file gets a generated one-line CSV as its
- * "document"; showing that file says nothing the row itself does not.
+ * Every found row opens the transactions list on its own day, narrowed to its
+ * name, with the row ringed (`useAttentionFocus`). The list pages by 50, so a
+ * month (or a busy payee's month) could push the row to page two; one day and
+ * one name leave it there only past 50 rows of that name on that day. A row of
+ * a statement, of a receipt or typed in by hand opens the same way: its
+ * document is one click away from the row's drawer.
  */
-function isGeneratedEntryFile(statement: Statement): boolean {
-  return (
-    statement.parsingDetails?.detectedBy === 'manual-expense' &&
-    /^manual-expense-\d+\.csv$/.test(statement.fileName)
-  );
-}
-
-/**
- * Every found row opens the transactions list on its month, narrowed to its
- * name so it is on the first page, with the row ringed (`useAttentionFocus`).
- * A row of a statement, of a receipt or typed in by hand opens the same way:
- * its document is one click away from the row's drawer.
- */
-function transactionHref(row: Transaction, month: string): string {
-  const params = new URLSearchParams({
-    month,
-    q: row.counterpartyName?.trim() || row.paymentPurpose?.trim() || '',
-    focus: `transaction:${row.id}`,
-  });
-  if (!params.get('q')) {
-    params.delete('q');
+function transactionHref(row: Transaction, day: string): string {
+  const params = new URLSearchParams({ day });
+  const name = row.counterpartyName?.trim() || row.paymentPurpose?.trim();
+  if (name) {
+    params.set('q', name);
   }
+  params.set('focus', `transaction:${row.id}`);
   return `/statements/transactions?${params.toString()}`;
 }
 
@@ -110,7 +97,6 @@ export async function searchTransactions(
   // A document with a row only another member can read shows no name here either.
   await withholdDescriptors(deps.statementRepo, workspaceId, statements, viewerMemberId);
   const receipts = await findScanReceipts(deps.receiptRepo, workspaceId, statements);
-  const payPeriod = await deps.payPeriod();
   return rows.map(row => {
     const date = dateOnly(row.transactionDate) ?? '';
     const purpose = row.paymentPurpose?.trim() || null;
@@ -123,7 +109,7 @@ export async function searchTransactions(
         purpose && purpose.toLowerCase() !== row.counterpartyName?.trim().toLowerCase()
           ? purpose
           : null,
-      href: transactionHref(row, payPeriod ? periodOf(payPeriod, date) : date.slice(0, 7)),
+      href: transactionHref(row, date),
       document:
         statement && !fileWithheld(statement) && !isGeneratedEntryFile(statement)
           ? documentFile(statement, receipts)

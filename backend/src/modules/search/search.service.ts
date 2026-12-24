@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { Category } from '../../entities/category.entity';
@@ -6,7 +6,6 @@ import { Payable, PayableDirection } from '../../entities/payable.entity';
 import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
-import { PayPeriodService } from '../pay-period/pay-period.service';
 import {
   fileWithheld,
   hiddenRowParams,
@@ -53,7 +52,6 @@ export class SearchService {
     private readonly categoryRepo: Repository<Category>,
     @InjectRepository(Receipt)
     private readonly receiptRepo: Repository<Receipt>,
-    @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
   async search(
@@ -88,7 +86,6 @@ export class SearchService {
       transactionRepo: this.transactionRepo,
       statementRepo: this.statementRepo,
       receiptRepo: this.receiptRepo,
-      payPeriod: async () => this.payPeriods?.contextFor(workspaceId),
     };
     const hits = await searchTransactions(
       deps,

@@ -20,7 +20,9 @@ const BUSY_MONTH_ROWS = 55;
 interface Hit {
   kind: string;
   id: string;
+  title: string;
   href: string;
+  document: unknown;
   transaction: { date: string; amount: number; currency: string; account: string | null } | null;
 }
 
@@ -42,6 +44,26 @@ describe('Search results (e2e)', () => {
   const search = async (account: E2eAccount, q: string): Promise<Hit[]> =>
     (await as(account, request(server()).get(`/search?q=${encodeURIComponent(q)}`)).expect(200))
       .body.results;
+
+  /**
+   * What the transactions page asks for when it opens `href`: the period it
+   * reads (`day`, else a calendar `month`), the link's filter, page one of 50.
+   */
+  const pageOneOf = async (account: E2eAccount, href: string) => {
+    const link = new URL(href, 'https://app.example.com');
+    const day = link.searchParams.get('day');
+    const month = link.searchParams.get('month');
+    const lastDay = (key: string) =>
+      new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0)).getUTCDate();
+    const [startDate, endDate] = day
+      ? [day, day]
+      : [`${month}-01`, `${month}-${lastDay(month ?? '2000-01')}`];
+    const q = link.searchParams.get('q')?.trim().slice(0, 200);
+    const page = await as(account, request(server()).get('/transactions'))
+      .query({ startDate, endDate, ...(q ? { q } : {}), page: 1, limit: 50 })
+      .expect(200);
+    return page.body.data.map((row: { id: string }) => row.id) as string[];
+  };
 
   const saveRow = (account: E2eAccount, overrides: Partial<Transaction>) =>
     dataSource.getRepository(Transaction).save({
@@ -118,11 +140,13 @@ describe('Search results (e2e)', () => {
       currency: 'USD',
       account: null,
     });
-    // Its own month, not this one: the October row is on October's list.
-    const link = new URL(byId.get(fromReceipt.id)?.href ?? '', 'https://app.example.com');
+    // Its own day, not this month: the October row is on the list it opens.
+    const href = byId.get(fromReceipt.id)?.href ?? '';
+    const link = new URL(href, 'https://app.example.com');
     expect(link.pathname).toBe('/statements/transactions');
-    expect(link.searchParams.get('month')).toBe('2026-10');
+    expect(link.searchParams.get('day')).toBe('2026-10-03');
     expect(link.searchParams.get('focus')).toBe(`transaction:${fromReceipt.id}`);
+    expect(await pageOneOf(owner, href)).toContain(fromReceipt.id);
   });
 
   it('opens a list whose first page holds the row when rows of other names fill the month', async () => {
@@ -147,25 +171,59 @@ describe('Search results (e2e)', () => {
     });
 
     const [hit] = (await search(owner, 'wireless')).filter(found => found.id === target.id);
-    const link = new URL(hit.href, 'https://app.example.com');
-    const month = link.searchParams.get('month');
-    expect(month).toBe('2026-09');
-    // What the page asks for: its month's bounds, the link's filter, page one of 50.
-    const page = await as(owner, request(server()).get('/transactions'))
-      .query({
-        startDate: `${month}-01`,
-        endDate: `${month}-30`,
-        q: link.searchParams.get('q'),
-        page: 1,
-        limit: 50,
-      })
-      .expect(200);
-    expect(page.body.data.map((row: { id: string }) => row.id)).toContain(target.id);
+    expect(await pageOneOf(owner, hit.href)).toContain(target.id);
+  });
 
-    const unfiltered = await as(owner, request(server()).get('/transactions'))
-      .query({ startDate: `${month}-01`, endDate: `${month}-30`, page: 1, limit: 50 })
-      .expect(200);
-    expect(unfiltered.body.data.map((row: { id: string }) => row.id)).not.toContain(target.id);
+  it('opens a list whose first page holds the row when its own payee fills the month', async () => {
+    // Coffee every day: 55 rows of one name in September, the target the oldest.
+    await dataSource.getRepository(Transaction).save(
+      Array.from({ length: BUSY_MONTH_ROWS }, (_, index) => ({
+        workspaceId: owner.workspaceId,
+        transactionDate: `2026-08-${String(5 + (index % 20)).padStart(2, '0')}` as unknown as Date,
+        counterpartyName: 'Example Coffee Bar',
+        paymentPurpose: 'flat white',
+        amount: 5,
+        debit: 5,
+        credit: null,
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        isVerified: true,
+      })) as Transaction[],
+    );
+    const target = await saveRow(owner, {
+      counterpartyName: 'Example Coffee Bar',
+      paymentPurpose: 'the first visit',
+      transactionDate: '2026-08-01' as unknown as Date,
+    });
+
+    const [hit] = (await search(owner, 'the first visit')).filter(found => found.id === target.id);
+    expect(await pageOneOf(owner, hit.href)).toContain(target.id);
+  });
+
+  it('offers no document for a row typed in by hand without a file, and keeps an uploaded one', async () => {
+    const categories = await as(owner, request(server()).get('/categories?type=expense')).expect(200);
+    const enter = (merchant: string, file?: Buffer) => {
+      const call = as(owner, request(server()).post('/statements/manual-expense'))
+        .field('amount', '7')
+        .field('currency', 'EUR')
+        .field('merchant', merchant)
+        .field('categoryId', categories.body[0].id)
+        .field('date', '2026-07-04');
+      return (file ? call.attach('files', file, { filename: 'cafe-receipt.pdf' }) : call).expect(201);
+    };
+    const typed = await enter('ACME Store - Typed In');
+    const withFile = await enter('ACME Store - With File', Buffer.from('%PDF-1.4\nACME receipt\n'));
+
+    const rowOf = async (statementId: string) =>
+      (await as(owner, request(server()).get(`/transactions?statementId=${statementId}`)).expect(200))
+        .body.data[0];
+    expect((await rowOf(typed.body.id)).generatedDocument).toBe(true);
+    expect((await rowOf(withFile.body.id)).generatedDocument).toBe(false);
+
+    const hits = await search(owner, 'ACME Store - ');
+    const byTitle = new Map(hits.map(hit => [hit.title, hit]));
+    expect(byTitle.get('ACME Store - Typed In')?.document).toBeNull();
+    expect(byTitle.get('ACME Store - With File')?.document).not.toBeNull();
   });
 
   it('never finds a row of another workspace', async () => {

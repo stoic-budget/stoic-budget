@@ -31,6 +31,7 @@ import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import {
   type Direction,
   directionOf,
+  documentHrefOf,
   type ListedRow,
   rowSides,
   signedAmount,
@@ -241,9 +242,9 @@ export function AllTransactionsTable({
                             {t.duplicate}
                           </DropdownMenuItem>
                         ) : null}
-                        {row.statementId ? (
+                        {documentHrefOf(row) ? (
                           <DropdownMenuItem
-                            onClick={() => router.push(`/statements/${row.statementId}/edit`)}
+                            onClick={() => router.push(documentHrefOf(row) as string)}
                           >
                             {t.openDocument}
                           </DropdownMenuItem>

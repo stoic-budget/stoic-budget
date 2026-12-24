@@ -3,7 +3,7 @@ import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
-import { monthBounds, type Period } from './all-transactions';
+import { type ListPeriod, periodRange } from './all-transactions';
 import { filtersToQuery, type TransactionFilters } from './transaction-filters';
 
 /**
@@ -12,7 +12,7 @@ import { filtersToQuery, type TransactionFilters } from './transaction-filters';
  * an edit anywhere refreshes it.
  */
 export function useTransactionTotals(options: {
-  period: Period;
+  period: ListPeriod;
   filters: TransactionFilters;
   ids?: readonly string[];
   enabled: boolean;
@@ -21,8 +21,7 @@ export function useTransactionTotals(options: {
   const { period, filters, ids } = options;
   // The workspace's month, as the list beside it is bounded.
   const payPeriod = usePayPeriods().context;
-  const bounds: { from?: string; to?: string } =
-    period.kind === 'month' ? monthBounds(period.month, payPeriod) : {};
+  const bounds = periodRange(period, payPeriod);
   const params = {
     startDate: bounds.from,
     endDate: bounds.to,

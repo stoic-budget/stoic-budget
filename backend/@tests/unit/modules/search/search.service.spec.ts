@@ -141,7 +141,7 @@ describe('SearchService', () => {
     expect(second.subtitle).toBe('Refund for a cold latte');
   });
 
-  it('opens every found row on the transactions list of its month, narrowed to it and ringed', async () => {
+  it('opens every found row on the transactions list of its own day, narrowed to it and ringed', async () => {
     const transactionRepo = createRepoMock([
       // Booked from a receipt: no statement, no account.
       { id: 't-1', statement: null, walletId: null, transactionDate: '2026-11-20', counterpartyName: 'ACME Store - Wireless Buds', paymentPurpose: '', currency: 'GBP' },
@@ -168,35 +168,14 @@ describe('SearchService', () => {
     const [receiptRow, statementRow] = result.results.map(hit => new URL(hit.href, 'https://app.example.com'));
     expect(receiptRow.pathname).toBe('/statements/transactions');
     expect(Object.fromEntries(receiptRow.searchParams)).toEqual({
-      month: '2026-11',
+      day: '2026-11-20',
       q: 'ACME Store - Wireless Buds',
       focus: 'transaction:t-1',
     });
     expect(statementRow.pathname).toBe('/statements/transactions');
-    expect(Object.fromEntries(statementRow.searchParams)).toEqual({ month: '2026-03', q: 'Lidl', focus: 'transaction:t-2' });
+    expect(Object.fromEntries(statementRow.searchParams)).toEqual({ day: '2026-03-02', q: 'Lidl', focus: 'transaction:t-2' });
     // The statement is still what holding Space previews.
     expect(result.results[1].document).toEqual({ source: 'statement', id: 's-9', fileName: 'march.pdf' });
-  });
-
-  it('names the workspace month the row falls in when months start on another day', async () => {
-    const transactionRepo = createRepoMock([
-      { id: 't-1', statement: null, transactionDate: '2026-11-28', counterpartyName: 'Example Cafe', paymentPurpose: '', currency: 'EUR' },
-    ]);
-    const payPeriods = { contextFor: vi.fn().mockResolvedValue({ monthStart: { kind: 'day', day: 25 } }) } as any;
-    const service = new SearchService(
-      transactionRepo,
-      createRepoMock(),
-      createRepoMock(),
-      createRepoMock(),
-      createRepoMock(),
-      payPeriods,
-    );
-
-    const [hit] = (await service.search('ws-1', 'cafe')).results;
-
-    expect(payPeriods.contextFor).toHaveBeenCalledWith('ws-1');
-    // From the 25th, a period is named after the month it ends in: 28 November is in "December".
-    expect(new URL(hit.href, 'https://app.example.com').searchParams.get('month')).toBe('2026-12');
   });
 
   it('previews no generated file for a row typed in by hand without one', async () => {
@@ -210,13 +189,23 @@ describe('SearchService', () => {
         paymentPurpose: '',
         currency: 'EUR',
       },
+      // Typed in by hand with a photo attached: that file is the document.
+      {
+        id: 't-2',
+        statementId: 's-2',
+        statement: { id: 's-2', fileName: 'cafe-receipt.jpg', status: 'completed', parsingDetails: { detectedBy: 'manual-expense' } },
+        transactionDate: '2026-11-01',
+        counterpartyName: 'Example Cafe',
+        paymentPurpose: '',
+        currency: 'EUR',
+      },
     ]);
-    // Its rows are the viewer's to read: only the file being generated keeps the preview away.
+    // Their rows are the viewer's to read: only the file being generated keeps the preview away.
     const statementRepo = {
       query: vi.fn().mockResolvedValue([{ hidden: false }]),
       createQueryBuilder: vi.fn(() => ({
         ...createQueryBuilderMock([]),
-        getRawMany: vi.fn().mockResolvedValue([{ id: 's-1' }]),
+        getRawMany: vi.fn().mockResolvedValue([{ id: 's-1' }, { id: 's-2' }]),
       })),
     } as any;
     const service = new SearchService(
@@ -227,10 +216,11 @@ describe('SearchService', () => {
       createRepoMock(),
     );
 
-    const [hit] = (await service.search('ws-1', 'cafe')).results;
+    const [generated, withPhoto] = (await service.search('ws-1', 'cafe')).results;
 
-    expect(hit.document).toBeNull();
-    expect(hit.href).not.toContain('/statements/s-1');
+    expect(generated.document).toBeNull();
+    expect(generated.href).not.toContain('/statements/s-1');
+    expect(withPhoto.document).toEqual({ source: 'statement', id: 's-2', fileName: 'cafe-receipt.jpg' });
   });
 
   it('returns the five latest uploads of the workspace, newest first', async () => {
