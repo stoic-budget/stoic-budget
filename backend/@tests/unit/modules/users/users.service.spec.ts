@@ -4,7 +4,7 @@ import { AuditService } from '@/modules/audit/audit.service';
 import { StandingAccessService } from '@/modules/auth/standing-access/standing-access.service';
 import { AuthSession } from '@/entities/auth-session.entity';
 import { UserIdentity } from '@/entities/user-identity.entity';
-import { WorkspaceMember } from '@/entities/workspace-member.entity';
+import { WorkspaceMember, WorkspaceRole } from '@/entities/workspace-member.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { EmailChangeService } from '@/modules/users/services/email-change.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -93,7 +93,10 @@ describe('UsersService', () => {
         },
         {
           provide: getRepositoryToken(WorkspaceMember),
-          useValue: { count: vi.fn(async () => 0) },
+          useValue: {
+            count: vi.fn(async () => 0),
+            findOne: vi.fn(async () => ({ role: WorkspaceRole.OWNER })),
+          },
         },
         {
           provide: getRepositoryToken(AuthSession),
@@ -629,6 +632,29 @@ describe('UsersService', () => {
         actorName: 'Member One',
         changedFields: ['currency'],
       });
+    });
+
+    it('lets only an owner or admin of the home workspace change it (#1947)', async () => {
+      // Signed up through an invitation: the inviter's workspace is the home one.
+      const acme = { id: 'acme-workspace', name: 'ACME Store', currency: 'EUR' } as Workspace;
+      const viewer = { ...mockUser, name: 'Member One', workspaceId: acme.id } as User;
+      vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(viewer);
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ ...acme });
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'save');
+      const userSaveSpy = vi.spyOn(repository, 'save').mockResolvedValue(viewer);
+      const members = testingModule.get(getRepositoryToken(WorkspaceMember));
+      vi.spyOn(members, 'findOne').mockResolvedValueOnce({ role: WorkspaceRole.VIEWER });
+
+      await expect(
+        service.completeOnboarding(viewer.id, { workspaceName: 'Renamed', workspaceCurrency: 'USD' }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(members.findOne).toHaveBeenCalledWith({
+        where: { workspaceId: acme.id, userId: viewer.id },
+      });
+      expect(workspaceSaveSpy).not.toHaveBeenCalled();
+      expect(userSaveSpy).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
     });
 
     it('ensures workspace when user has none', async () => {

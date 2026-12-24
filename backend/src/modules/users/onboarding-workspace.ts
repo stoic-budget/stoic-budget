@@ -1,5 +1,25 @@
+import { ForbiddenException } from '@nestjs/common';
+import type { Repository } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import type { CompleteOnboardingBody } from '../../contracts';
 import type { Workspace } from '../../entities/workspace.entity';
+import { type WorkspaceMember, WorkspaceRole } from '../../entities/workspace-member.entity';
+
+/**
+ * Onboarding may be sent again later, and someone who joined by invitation has
+ * the inviter's workspace as their home one: its answers change that workspace
+ * only for its owner or an admin, as the workspace settings require.
+ */
+export async function assertMayEditOnboardingWorkspace(
+  members: Repository<WorkspaceMember>,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  const membership = await members.findOne({ where: { workspaceId, userId } });
+  if (!(membership && [WorkspaceRole.OWNER, WorkspaceRole.ADMIN].includes(membership.role))) {
+    throw new ForbiddenException(appError('WORKSPACE_ADMIN_REQUIRED_TO_EDIT_SETTINGS'));
+  }
+}
 
 /**
  * Onboarding's workspace answers (name, currency, background) applied to
