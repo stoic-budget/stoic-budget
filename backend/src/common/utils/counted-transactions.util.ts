@@ -112,12 +112,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         .andWhere(`${alias}.isDuplicate = false`)
         .andWhere(`${alias}.isPending = false`)
         .andWhere(
-          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(
-            alias,
-            payment =>
-              `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
-            BY_PROPERTY,
-          )}`,
+          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${linkedPaymentMayCount(alias)}`,
         )
     : onlyCounted(query, alias);
   const read = counted.andWhere(
@@ -206,6 +201,20 @@ function whilePaymentCounts(
 /** Where a row's two links live: by property path for query builders, by column for raw SQL. */
 const BY_PROPERTY = { interest: 'loanInterestOfId', fee: 'transferFeeOfId' };
 const LINKS_BY_COLUMN = { interest: 'loan_interest_of_id', fee: 'transfer_fee_of_id' };
+
+/**
+ * For what still waits too (Review, data health), by property path: interest
+ * or a transfer fee only while its payment may yet count, that is it is no
+ * suspected duplicate and not on a statement in the trash.
+ */
+export function linkedPaymentMayCount(alias: string): string {
+  return whileLinkedCount(
+    alias,
+    payment =>
+      `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
+    BY_PROPERTY,
+  );
+}
 
 /** Loan interest counts while its payment does, a transfer fee while its sent leg does. */
 function whileLinkedCount(

@@ -1,5 +1,5 @@
 import type { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { linkedPaymentMayCount, onlyFlows } from '../../common/utils/counted-transactions.util';
 import { type Receipt, ReceiptSource, ReceiptStatus } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import {
@@ -20,14 +20,18 @@ export function unconfirmedRowsQuery(
   workspaceId: string,
 ): SelectQueryBuilder<Transaction> {
   // A pending row waits for the bank, not for a person: it is asked about once booked.
-  return transactions
-    .createQueryBuilder('t')
-    .leftJoin('t.statement', 's')
-    .where('t.workspaceId = :workspaceId', { workspaceId })
-    .andWhere('t.isDuplicate = false')
-    .andWhere('t.isVerified = false')
-    .andWhere('t.isPending = false')
-    .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)');
+  return (
+    transactions
+      .createQueryBuilder('t')
+      .leftJoin('t.statement', 's')
+      .where('t.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('t.isDuplicate = false')
+      .andWhere('t.isVerified = false')
+      .andWhere('t.isPending = false')
+      .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)')
+      // Interest or a transfer fee goes with its payment: to the trash, or to the duplicates.
+      .andWhere(linkedPaymentMayCount('t'))
+  );
 }
 
 /** Rows flagged as possible duplicates and not settled yet. */
