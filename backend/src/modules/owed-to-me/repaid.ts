@@ -12,6 +12,14 @@ type RepaymentRow = {
   day: string;
 };
 
+/**
+ * A linked repayment that counts nowhere pays nothing back, as it takes no
+ * spending off its expense either: a suspected duplicate, or a row on a
+ * statement in the trash (counted-transactions util).
+ */
+const countsSomewhere = (alias: string) =>
+  `${alias}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statement_id AND trashed.deleted_at IS NOT NULL)`;
+
 /** What was paid back on an expense, in the expense's currency. */
 export type Repaid = {
   amount: number;
@@ -42,7 +50,8 @@ export async function repaidByExpense(
             ABS(COALESCE(r.credit, r.amount, 0)) AS amount,
             r.currency, TO_CHAR(r.transaction_date, 'YYYY-MM-DD') AS day
        FROM transactions r
-      WHERE r.workspace_id = $1 AND (r.reimbursement_of_id = ANY($2::uuid[]) OR r.id = $3::uuid)`,
+      WHERE r.workspace_id = $1
+        AND (r.id = $3::uuid OR (r.reimbursement_of_id = ANY($2::uuid[]) AND ${countsSomewhere('r')}))`,
     [workspaceId, [...expenses.keys()], adding?.repaymentId ?? null, adding?.expenseId ?? null],
   );
   // A row with no currency of its own is in the workspace's, as every screen counts it.

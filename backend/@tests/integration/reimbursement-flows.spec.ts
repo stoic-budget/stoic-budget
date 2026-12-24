@@ -26,10 +26,14 @@ import {
 import * as entityIndex from '../../src/entities';
 import {
   AuditEvent,
+  BankName,
   Category,
   CategoryType,
   CryptoWallet,
+  FileType,
   OwedAmount,
+  Statement,
+  StatementStatus,
   Transaction,
   TransactionType,
   User,
@@ -529,6 +533,49 @@ describe('money paid back for an expense (real Postgres)', () => {
     await reimbursements.link(w.workspaceId, euros.id, dinner.id, w.userId);
     const dollars = await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId);
     expect(dollars.owed).toMatchObject({ amount: 30, open: 30 - 10 / USD_IN_EUR });
+  });
+
+  it('a repayment on a statement in the trash pays back nothing (#2022)', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', 40);
+    const statementId = (
+      await dataSource.getRepository(Statement).save(
+        dataSource.getRepository(Statement).create({
+          userId: w.userId,
+          workspaceId: w.workspaceId,
+          fileName: 'march.pdf',
+          filePath: `/tmp/${randomUUID()}.pdf`,
+          fileType: FileType.PDF,
+          fileSize: 1,
+          fileHash: randomUUID(),
+          bankName: BankName.OTHER,
+          status: StatementStatus.COMPLETED,
+          currency: 'EUR',
+        }),
+      )
+    ).id;
+    const back = 25;
+    const first = await repayment(w, back, { statementId });
+    await reimbursements.link(w.workspaceId, first.id, dinner.id, w.userId);
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 40 - back },
+    );
+
+    // The statement goes to the trash: its repayment counts nowhere, the debt is open again.
+    await dataSource.getRepository(Statement).update(statementId, { deletedAt: new Date() });
+    expect(await totals(w)).toMatchObject({ expense: 40 });
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 40 },
+    );
+    expect((await owedToMe.list(w.workspaceId, w.memberId)).people[0]).toMatchObject({ open: 40 });
+
+    // The same money uploaded again links: the row in the trash is not held against the cost.
+    const again = await repayment(w, back);
+    await reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId);
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 40 - back },
+    );
   });
 
   it('unlinking puts the totals and the category back', async () => {
