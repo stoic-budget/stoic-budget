@@ -55,6 +55,9 @@ vi.mock('@/app/components/AuthLanguageSwitcher', () => ({
   AuthLanguageSwitcher: () => <div data-testid="auth-language-switcher" />,
 }));
 
+// Signed out here: the redirect for a signed-in visitor has its own test.
+vi.mock('../hooks/useRedirectIfSignedIn', () => ({ useRedirectIfSignedIn: () => undefined }));
+
 vi.mock('next/navigation', () => ({
   useSearchParams: () => ({
     get: () => null,

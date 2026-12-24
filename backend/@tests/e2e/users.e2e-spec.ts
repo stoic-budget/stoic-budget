@@ -20,7 +20,7 @@ describe('Users (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   const stamp = Date.now();
-  const emails = {
+  const emails: Record<string, string> = {
     user: `users-user-${stamp}@example.com`,
     admin: `users-admin-${stamp}@example.com`,
     taken: `users-taken-${stamp}@example.com`,
@@ -81,5 +81,39 @@ describe('Users (e2e)', () => {
 
     const stored = await dataSource.getRepository(User).findOneByOrFail({ id: user.userId });
     expect(stored.email).toBe(emails.user);
+  });
+
+  // #1786: the role used to be set to undefined and Object.assign blanked it, so
+  // the answer drifted from its contract (500 outside production).
+  it('ignores a role in a non-admin self-update and answers the stored role', async () => {
+    const res = await as(user, request(server()).put(`/users/${user.userId}`))
+      .send({ role: 'admin', permissions: ['user.manage'], name: 'Member One' })
+      .expect(200);
+
+    expect(res.body.role).toBe(UserRole.USER);
+    const stored = await dataSource.getRepository(User).findOneByOrFail({ id: user.userId });
+    expect(stored.role).toBe(UserRole.USER);
+    expect(stored.permissions ?? []).not.toContain('user.manage');
+    expect(stored.name).toBe('Member One');
+  });
+
+  it('refuses a name of spaces only and keeps the stored one', async () => {
+    await as(user, request(server()).put(`/users/${user.userId}`)).send({ name: '   ' }).expect(400);
+    await as(user, request(server()).patch('/users/me/preferences')).send({ name: '   ' }).expect(400);
+
+    const stored = await dataSource.getRepository(User).findOneByOrFail({ id: user.userId });
+    expect(stored.name.trim()).not.toBe('');
+  });
+
+  it('refuses a sign-up whose name is spaces only', async () => {
+    const email = `users-blank-${stamp}@example.com`;
+    emails.blank = email;
+    const res = await request(server())
+      .post('/auth/register')
+      .send({ email, password: 'Test123!@#', name: '   ' })
+      .expect(400);
+
+    expect(JSON.stringify(res.body)).toContain('name');
+    expect(await dataSource.getRepository(User).countBy({ email })).toBe(0);
   });
 });

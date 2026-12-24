@@ -2,13 +2,13 @@
 
 import * as Schema from 'effect/Schema';
 import { PasskeyAssertion } from '../auth/passkeys';
-import { Email, optionalNullable } from '../common/requests';
+import { Email, optionalNullable, PersonName } from '../common/requests';
 import type { Wire } from '../common/wire';
 
 export const RegisterBody = Schema.Struct({
   email: Email,
   password: Schema.String.check(Schema.isMinLength(8)),
-  name: Schema.String,
+  name: PersonName,
   company: optionalNullable(Schema.String),
   invitationToken: optionalNullable(Schema.String),
 });

@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Email, NumericInput, optionalNullable } from '../common/requests';
+import { Email, NumericInput, optionalNullable, PersonName } from '../common/requests';
 import type { Wire } from '../common/wire';
 
 /** Everything a custom grant can name; mirrors the backend `Permission` enum. */
@@ -127,7 +127,7 @@ export type DeleteMyAccountBody = Wire<typeof DeleteMyAccountBody>;
 
 /** No `email`: an address changes only through `PATCH /users/me/email` and its confirmation link. */
 export const UpdateUserBody = Schema.Struct({
-  name: optionalNullable(Schema.String),
+  name: optionalNullable(PersonName),
   company: optionalNullable(Schema.String),
   role: optionalNullable(Schema.Literals(['admin', 'user', 'viewer'])),
   isActive: optionalNullable(Schema.Boolean),
@@ -168,7 +168,7 @@ export const ChangePasswordBody = Schema.Struct({
 export type ChangePasswordBody = Wire<typeof ChangePasswordBody>;
 
 export const UpdateMyPreferencesBody = Schema.Struct({
-  name: optionalNullable(Schema.String.check(Schema.isMaxLength(120))),
+  name: optionalNullable(PersonName),
   locale: optionalNullable(AppLocale),
   timeZone: optionalNullable(Schema.String.check(Schema.isMaxLength(64))),
   themePreference: optionalNullable(Schema.Literals(['light', 'dark', 'system'])),

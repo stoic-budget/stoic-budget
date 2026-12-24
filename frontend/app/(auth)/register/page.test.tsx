@@ -33,12 +33,16 @@ vi.mock('@/app/i18n', () => ({
     logIn: 'Log in',
     registerFailed: { value: 'Failed to sign up. Please try again.' },
     inviteLoadFailed: { value: 'Failed to load invitation.' },
+    nameRequired: Object.assign(['Enter your name'], { value: 'Enter your name' }),
   }),
 }));
 
 vi.mock('@/app/components/AuthLanguageSwitcher', () => ({
   AuthLanguageSwitcher: () => <div data-testid="auth-language-switcher" />,
 }));
+
+// Signed out here: the redirect for a signed-in visitor has its own test.
+vi.mock('../hooks/useRedirectIfSignedIn', () => ({ useRedirectIfSignedIn: () => undefined }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => ({
@@ -128,5 +132,37 @@ describe('RegisterPage validation', () => {
 
     expect(apiPost).not.toHaveBeenCalled();
     expect(container.textContent).toContain('At least 8 characters');
+  });
+
+  it('refuses a name of spaces only and says so under the name field (#1786)', async () => {
+    await act(async () => {
+      root.render(<RegisterPage />);
+      await Promise.resolve();
+    });
+    const field = (name: string) =>
+      container.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    const submitButton = Array.from(container.querySelectorAll('button')).find(button =>
+      button.textContent?.includes('Sign up'),
+    );
+    if (!(setValue && submitButton)) throw new Error('Register form controls were not rendered');
+
+    expect(field('name').maxLength).toBe(120);
+    await act(async () => {
+      for (const [name, value] of [
+        ['name', '   '],
+        ['email', 'member-1@example.com'],
+        ['password', 'long-enough-password'],
+      ]) {
+        setValue.call(field(name), value);
+        field(name).dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      submitButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(container.querySelector('#name-error')?.textContent).toBe('Enter your name');
+    expect(field('name').getAttribute('aria-invalid')).toBe('true');
   });
 });
