@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
+import { readingLocale } from '../../common/workspaces/reading-locale';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Insight } from '../../entities/insight.entity';
 import { ReportType, TelegramReport } from '../../entities/telegram-report.entity';
@@ -167,15 +168,18 @@ export class TelegramScheduler {
 
     for (const user of users) {
       try {
-        const workspaceId = await this.telegramService.resolveWorkspaceId(user);
-        if (!workspaceId) {
+        const linked = await this.telegramService.linkedMembership(user);
+        if (!linked) {
           continue;
         }
-        await this.insightsService.refresh(user.id, workspaceId);
+        const { workspaceId } = linked;
+        // Insights and the digest header in the language the user reads that workspace in (#1780).
+        const locale = readingLocale(linked.member.locale, user);
+        await this.insightsService.refresh(user.id, workspaceId, { locale });
         const urgent = await unsentUrgentInsights(this.insightRepository, user.id, workspaceId);
 
         if (urgent.length > 0) {
-          const sent = await this.telegramService.pushInsightDigest(user, urgent);
+          const sent = await this.telegramService.pushInsightDigest(user, urgent, locale);
           await markSentToTelegram(this.insightRepository, sent);
         }
       } catch (error) {
