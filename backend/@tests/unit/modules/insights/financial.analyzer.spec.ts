@@ -2,7 +2,9 @@ import { flowsSql } from '@/common/utils/counted-transactions.util';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import { InsightSeverity, InsightType } from '@/entities/insight.entity';
 import { FinancialAnalyzer } from '@/modules/insights/analyzers/financial.analyzer';
+import { monthBounds } from '@/modules/insights/analyzers/month-bounds';
 import { renderInsight } from '@/modules/insights/insight-translations';
+import { localMidnight } from '@/modules/pay-period/pay-period-dates';
 
 const CONTEXT = { userId: 'user-1', workspaceId: 'workspace-1' };
 
@@ -412,6 +414,26 @@ describe('FinancialAnalyzer', () => {
     const results = await analyzer.analyze(CONTEXT);
 
     expect(results.some(item => item.type === InsightType.SPENDING_TREND_UP)).toBe(false);
+  });
+
+  it('reads one month before the oldest trailing month, to tell whether the data begins in it (#2020)', async () => {
+    const today = '2026-12-22';
+    const transactions = createTransactionRepository({});
+    const analyzer = new FinancialAnalyzer(
+      transactions,
+      createBudgetRepository([]),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    await analyzer.analyze({ ...CONTEXT, today });
+
+    // Three trailing months plus the one before them: August for December.
+    const categoryQuery = transactions.builders.find((builder: any) => builder.innerJoin.mock.calls.length > 0);
+    expect(categoryQuery.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+      start: monthBounds(localMidnight(today), 4).start,
+    });
   });
 
   it('names the largest current-month category that no budget covers', async () => {

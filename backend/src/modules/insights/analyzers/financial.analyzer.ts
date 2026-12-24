@@ -164,8 +164,10 @@ export class FinancialAnalyzer implements InsightAnalyzer {
 
   /**
    * Expense totals per category for the current month (monthIndex 0) and the
-   * three months before it, in one pass — the rising-category and
-   * unbudgeted-category signals both read from this.
+   * TRAILING_MONTHS months before it, in one pass — the rising-category and
+   * unbudgeted-category signals both read from this. The query reaches one
+   * month further back, so the oldest trailing month can be judged by whether
+   * the month before it has data.
    */
   private async loadCategoryTotals(
     workspaceId: string,
