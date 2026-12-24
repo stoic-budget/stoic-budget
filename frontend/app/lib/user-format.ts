@@ -163,7 +163,10 @@ export const formatDateTime = (
   preferences: UserFormatPreferences = {},
   zone?: { timeZone: string | null | undefined },
 ): string => {
-  const date = toDate(value);
+  // With a zone the value is a moment, even at exactly midnight UTC, which
+  // `toDate` would take for a calendar day on the device clock.
+  const moment = zone && typeof value === 'string' && value ? new Date(value) : toDate(value);
+  const date = moment && !Number.isNaN(moment.getTime()) ? moment : null;
   if (!date) return '';
 
   const localeTag = resolveLocaleTag(preferences.locale);

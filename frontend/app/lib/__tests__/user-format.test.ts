@@ -73,6 +73,24 @@ describe('formatDateTime', () => {
     ).toMatch(/^2026-11-01, 5:30\sPM EST$/);
   });
 
+  it('reads a moment at exactly midnight UTC as that moment, not as a calendar day on the device', () => {
+    const device = process.env.TZ;
+    // Node rereads TZ when it changes: Los Angeles is eight hours behind UTC in November.
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      expect(
+        formatDateTime(
+          '2026-11-02T00:00:00.000Z',
+          { locale: 'en', dateFormat: 'dmy' },
+          { timeZone: 'Asia/Almaty' },
+        ),
+      ).toMatch(/^02\.11\.2026, 5:00\sAM GMT\+5$/);
+    } finally {
+      if (device === undefined) delete process.env.TZ;
+      else process.env.TZ = device;
+    }
+  });
+
   it('names the device zone on "Auto" and for a zone this runtime does not know', () => {
     const moment = '2026-11-01T10:00:00.000Z';
     const deviceZone = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })

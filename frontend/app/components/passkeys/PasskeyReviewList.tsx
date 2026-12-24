@@ -15,7 +15,7 @@ type Props = {
   remove: boolean;
   onRemoveChange: (remove: boolean) => void;
   disabled?: boolean;
-  /** The signed-in profile's zone, read and named as on the Security tab; absent where nobody is signed in. */
+  /** The zone the dates are read on and named by: the profile's, or the device's (`null`) where nobody is signed in. */
   zone?: { timeZone: string | null | undefined };
 };
 

@@ -21,12 +21,12 @@ const key: Passkey = {
   deviceType: 'singleDevice',
 };
 
-const setup = (removing = vi.fn(async () => undefined)) => {
+const setup = (removing = vi.fn(async () => undefined), timeZone = 'UTC') => {
   const plain = vi.fn(async () => undefined);
   renderWithQuery(
     <LogoutAllDialog
       passkeys={[laptop, key]}
-      zone={{ timeZone: 'UTC' }}
+      zone={{ timeZone }}
       tx={path => path.join('.')}
       onClose={vi.fn()}
       onLogoutAll={plain}
@@ -38,6 +38,12 @@ const setup = (removing = vi.fn(async () => undefined)) => {
 };
 
 describe('LogoutAllDialog', () => {
+  it('reads the passkeys\' dates on the profile zone and names it', () => {
+    setup(undefined, 'Asia/Almaty');
+    // 09:00 UTC is 14:00 in Almaty (UTC+5).
+    expect(screen.getByTestId('passkey-review').textContent).toMatch(/2:00\sPM GMT\+5/);
+  });
+
   it('lists the passkeys and logs out as before when nothing is chosen', async () => {
     const { plain, removing, confirm } = setup();
 
