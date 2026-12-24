@@ -19,6 +19,8 @@ vi.mock('@/app/i18n', async () => {
         ahead: value('Ahead of plan by {{amount}}'),
         behind: value('Behind plan by {{amount}}'),
         originalPlan: value('Original plan: paid off {{date}}, interest in total {{amount}}'),
+        noDateLeft: value('No payment date is left in the plan; {{amount}} is still owed'),
+        tooLargeToPlan: value('Too large to work out a payoff date'),
         standingHint: value('Every payment counts as debt repaid'),
         unconvertedNote: value('Not in the real balance, no exchange rate: {{list}}'),
       }),
@@ -135,6 +137,27 @@ describe('LoanTermsCard', () => {
     expect(screen.queryByText('regularPayment')).toBeNull();
     expect(screen.getByText('owedToday').nextSibling).toHaveTextContent('$0');
     expect(screen.getByText(/^Original plan: paid off Jan 10, 2027/)).toBeInTheDocument();
+  });
+
+  it('says why there is no payoff date when money is still owed past the last payment date', () => {
+    card(schedule({ actual: { balance: 500, plannedBalance: 0, difference: 500 }, projection: null }));
+    expect(
+      screen.getByText('No payment date is left in the plan; $500 is still owed'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('payoffDate')).toBeNull();
+  });
+
+  it('says a balance too large to plan has no payoff date, rather than looking paid off', () => {
+    const row = { period: 2, date: '2026-03-10', annualRate: 6, payment: 103.3, interest: 5, principal: 98.3, extra: 0, balance: 1000, actualBalance: null };
+    card(
+      schedule({
+        actual: { balance: 2e12, plannedBalance: 1100, difference: 2e12 - 1100 },
+        projection: null,
+        plan: { ...summary, rows: [row] },
+      }),
+    );
+    expect(screen.getByText('Too large to work out a payoff date')).toBeInTheDocument();
+    expect(screen.queryByText('payoffDate')).toBeNull();
   });
 
   it('keeps the hint about interest looking like being ahead off a loan behind plan', () => {

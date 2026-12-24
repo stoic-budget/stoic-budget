@@ -3,6 +3,8 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { Payable } from '../../src/entities/payable.entity';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -30,6 +32,7 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
   const email = `loan-forecast-${Date.now()}@example.com`;
   let owner: E2eAccount;
   let loanId: string;
+  let currency: string;
   const loanName = 'ACME Bank - Car loan';
 
   const start = new Date();
@@ -45,22 +48,31 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
     annualRate: 6,
   };
 
-  const call = (method: 'get' | 'post' | 'put', url: string, status: number, body?: object) => {
+  const call = (method: 'get' | 'post' | 'put' | 'delete', url: string, status: number, body?: object) => {
     const req = request(app.getHttpServer())
       [method](url)
       .set('Authorization', `Bearer ${owner.token}`)
       .set('x-workspace-id', owner.workspaceId);
     return (body ? req.send(body) : req).expect(status);
   };
-  /** The loan's payments in the 90-day forecast, as a person reads them. */
-  const loanPayments = async () => {
+  /** A loan's payments in the 90-day forecast, as a person reads them. */
+  const loanPayments = async (name = loanName) => {
     const events: Event[] = (await call('get', '/forecast?days=90', 200)).body.events;
     return events
-      .filter(event => event.label === loanName)
+      .filter(event => event.label === name)
       .map(({ date, label, amount, kind }) => ({ date, label, amount, kind }));
   };
-  const saveTerms = (remindDaysBefore: number | null) =>
-    call('put', `/wallets/${loanId}/loan-terms`, 200, { ...terms, remindDaysBefore });
+  const saveTerms = (remindDaysBefore: number | null, id = loanId) =>
+    call('put', `/wallets/${id}/loan-terms`, 200, { ...terms, remindDaysBefore });
+  const newLoan = async (name: string) =>
+    (
+      await call('post', '/wallets', 201, {
+        name,
+        type: 'loan',
+        currency,
+        initialBalance: -terms.principal,
+      })
+    ).body.id as string;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
@@ -71,7 +83,7 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get<DataSource>(DataSource);
     owner = await registerAccount(app, email, 'Member One');
-    const [{ currency }] = await dataSource.query('SELECT currency FROM workspaces WHERE id = $1', [
+    [{ currency }] = await dataSource.query('SELECT currency FROM workspaces WHERE id = $1', [
       owner.workspaceId,
     ]);
     loanId = (
@@ -116,5 +128,66 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
 
     await saveTerms(null);
     expect(await loanPayments()).toEqual(off);
+  });
+
+  it('asks for nothing once the loan is paid off, as the card says', async () => {
+    const name = 'ACME Bank - Paid off loan';
+    const id = await newLoan(name);
+    await saveTerms(null, id);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const rows = dataSource.getRepository(Transaction);
+    await rows.save(
+      rows.create({
+        workspaceId: owner.workspaceId,
+        walletId: id,
+        transactionDate: new Date(day(yesterday)),
+        transactionType: TransactionType.INCOME,
+        amount: terms.principal,
+        credit: terms.principal,
+        debit: null,
+        currency,
+        counterpartyName: 'ACME Bank - Payoff',
+        paymentPurpose: 'Payoff',
+        isVerified: true,
+      }),
+    );
+    const card = (await call('get', `/wallets/${id}/loan-schedule`, 200)).body;
+    expect(card.actual.balance).toBe(0);
+    expect(card.projection).toBeNull();
+
+    expect(await loanPayments(name)).toEqual([]);
+  });
+
+  it('leaves out an archived loan account', async () => {
+    const name = 'ACME Bank - Archived loan';
+    const id = await newLoan(name);
+    await saveTerms(null, id);
+    expect(await loanPayments(name)).not.toEqual([]);
+
+    await call('put', `/wallets/${id}`, 200, { isActive: false });
+
+    expect(await loanPayments(name)).toEqual([]);
+  });
+
+  it('keeps a payment deleted while reminders were on out once they are off', async () => {
+    const name = 'ACME Bank - Loan with a deleted bill';
+    const id = await newLoan(name);
+    await saveTerms(3, id);
+    const [first] = await dataSource.getRepository(Payable).find({
+      where: { workspaceId: owner.workspaceId, loanWalletId: id },
+      order: { occurrenceDate: 'ASC' },
+    });
+    await call('delete', `/payables/${first.id}`, 200);
+    const on = await loanPayments(name);
+    expect(on.map(event => event.date)).not.toContain(first.occurrenceDate);
+
+    await saveTerms(null, id);
+
+    expect(await loanPayments(name)).toEqual(on);
+    const kept = await dataSource
+      .getRepository(Payable)
+      .findOne({ where: { id: first.id }, withDeleted: true });
+    expect(kept?.deletedAt).not.toBeNull();
   });
 });

@@ -1,8 +1,11 @@
 import { type EntityManager, In, MoreThanOrEqual } from 'typeorm';
 import { localDay } from '../../common/recurrence/date-only';
 import { Payable } from '../../entities/payable.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
-import { reminderRule } from '../loans/loan-reminder-series';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { type RealBalance, realBalances, realProjection } from '../loans/loan-real-balance';
+import { amountsByDate, reminderRule } from '../loans/loan-reminder-series';
 import {
   type LoanSchedule,
   loanSchedules,
@@ -24,13 +27,19 @@ export type SpendableShare = (bill: Payable, occurrenceDate: unknown, amount: nu
  * is no interest to tell, so it takes nothing. Every other bill, a loan
  * account's or a card the starting money leaves out, takes its whole amount.
  * A loan with terms and no bill series (its reminders are off) is owed all
- * the same: its schedule is projected as the series would be (#1812).
+ * the same: its schedule is projected as the series would be, up to what the
+ * account really owes (#1812). An archived loan account is left out.
  * One read of the terms serves the open bills and the series.
  */
 export async function loanBills(
   manager: EntityManager,
   workspaceId: string,
-  bills: { open: readonly Payable[]; newest: readonly Payable[]; today: Date },
+  bills: {
+    open: readonly Payable[];
+    newest: readonly Payable[];
+    today: Date;
+    rates: ExchangeRatesService;
+  },
   inOpening?: ReadonlySet<string> | null,
 ): Promise<{ series: SeriesToProject[]; shareOf: SpendableShare }> {
   const schedules = await loanSchedules(manager, workspaceId, null);
@@ -47,13 +56,17 @@ export async function loanBills(
     };
   }
   const billed = new Set(bills.newest.flatMap(bill => bill.loanWalletId ?? []));
-  const unbilled = [...schedules.keys()].filter(walletId => !billed.has(walletId));
-  const [accounts, taken] = await Promise.all([
+  const unbilled = [...schedules.entries()]
+    .filter(([walletId, loan]) => !billed.has(walletId) && loan.wallet?.isActive)
+    .map(([walletId]) => walletId);
+  const unbilledWallets = unbilled.map(walletId => schedules.get(walletId)?.wallet as Wallet);
+  const [accounts, taken, real] = await Promise.all([
     manager.getRepository(Wallet).find({
       where: { workspaceId, id: In(loanIds) },
       select: { id: true, type: true, isActive: true },
     }),
     takenDays(manager, workspaceId, unbilled, localDay(bills.today)),
+    realBalances(manager.getRepository(Transaction), bills.rates, workspaceId, unbilledWallets),
   ]);
   const counted = new Set(
     accounts
@@ -71,7 +84,8 @@ export async function loanBills(
   };
   const scheduled = unbilled.flatMap(walletId => {
     const loan = schedules.get(walletId) as LoanSchedule;
-    return scheduleSeries(workspaceId, walletId, loan, taken.get(walletId), bills.today);
+    const days = { taken: taken.get(walletId), today: bills.today };
+    return scheduleSeries(workspaceId, walletId, loan, days, real.get(walletId));
   });
   return {
     series: [...bills.newest.map(newest => withSchedule(newest, schedules)), ...scheduled],
@@ -113,30 +127,59 @@ async function takenDays(
 /**
  * A loan with no bills as the series its reminders would make: the same rule
  * (`reminderRule`), named after the account, asking on each date what the
- * schedule asks. A day with a bill already asks for nothing here. It starts
- * after yesterday, so it makes no bill it missed.
+ * schedule asks. With a real balance it follows what is really owed, as the
+ * loan card does: the plan's payment on each date until the debt is paid,
+ * the last one what is left of it, interest included, and nothing once it is
+ * paid. A day with a bill already asks for nothing here. It starts after
+ * yesterday, so it makes no bill it missed.
  */
 function scheduleSeries(
   workspaceId: string,
   walletId: string,
   loan: LoanSchedule,
-  taken: ReadonlySet<string> | undefined,
-  today: Date,
+  days: { taken: ReadonlySet<string> | undefined; today: Date },
+  real: RealBalance | undefined,
 ): SeriesToProject[] {
-  if (loan.rows.length === 0 || !loan.account) return [];
+  const wallet = loan.wallet;
+  const left = owedSchedule(loan, localDay(days.today), real);
+  if (!wallet || left.rows.length === 0) return [];
+  const { today } = days;
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const newest = {
     id: walletId,
     workspaceId,
-    vendor: loan.account.name,
-    currency: loan.account.currency,
+    vendor: wallet.name,
+    currency: wallet.currency,
     amount: '0',
     baseAmount: null,
     occurrenceDate: localDay(yesterday),
     catchUpOnce: false,
-    recurrence: reminderRule(loan.rows, loan.paymentDay),
+    recurrence: reminderRule(left.rows, loan.paymentDay),
     loanWalletId: walletId,
   } as unknown as Payable;
-  const schedule = new Map([...loan.amounts].filter(([date]) => !taken?.has(date)));
+  const schedule = new Map([...left.amounts].filter(([date]) => !days.taken?.has(date)));
   return [{ newest, schedule }];
+}
+
+/**
+ * The payment dates still to come and what each asks: the plan's, with no
+ * real balance to go by; with one, the dates of what is left to pay
+ * (`realProjection`, as the card), the plan's amount on each but the last.
+ */
+function owedSchedule(
+  loan: LoanSchedule,
+  today: string,
+  real: RealBalance | undefined,
+): Pick<LoanSchedule, 'rows' | 'amounts'> {
+  if (!real?.hasActual) return loan;
+  const projection = realProjection(loan.input, today, real);
+  if (!projection) return { rows: [], amounts: new Map() };
+  const currency = loan.wallet?.currency;
+  const last = projection.rows.at(-1);
+  const amounts = amountsByDate(projection.rows, currency);
+  for (const row of projection.rows) {
+    const planned = loan.amounts.get(row.date);
+    if (row !== last && planned !== undefined) amounts.set(row.date, planned);
+  }
+  return { rows: projection.rows, amounts };
 }

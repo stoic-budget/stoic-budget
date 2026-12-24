@@ -73,6 +73,13 @@ export function LoanTermsCard({
           interestLabel: t.totalInterest,
         }
       : null;
+  // Still owed with nothing projected: past the last payment date, or past what a loan can be.
+  const noPayoff =
+    actual && !projection && actual.balance >= 0.005
+      ? nextRow
+        ? t.tooLargeToPlan.value
+        : t.noDateLeft.value.replace('{{amount}}', money(actual.balance))
+      : null;
   const unconverted = schedule?.unconvertedCurrencies ?? [];
   const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
 
@@ -118,6 +125,7 @@ export function LoanTermsCard({
         {left && <Stat label={left.interestLabel} value={money(left.interest)} />}
         {actual && <Stat label={t.owedToday} value={money(actual.balance)} />}
       </div>
+      {noPayoff && <span style={mutedStyle}>{noPayoff}</span>}
       {actual && plan?.payoffDate && (
         // The figures above follow the real balance: the plan's own stay in view, named as such.
         <span style={mutedStyle}>

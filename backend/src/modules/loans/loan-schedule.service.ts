@@ -3,17 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
-import {
-  LOAN_AMOUNT_LIMIT,
-  type LoanSchedule,
-  type LoanWhatIf,
-  type LoanWhatIfBody,
-} from '../../contracts';
+import type { LoanSchedule, LoanWhatIf, LoanWhatIfBody } from '../../contracts';
 import { Transaction } from '../../entities/transaction.entity';
 import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { walletLedgers } from '../wallets/wallet-ledger';
-import { buildSchedule, projectSchedule, whatIf } from './engine/loan-plan';
+import { buildSchedule, whatIf } from './engine/loan-plan';
+import { type RealBalance, realBalances, realProjection } from './loan-real-balance';
 import { LoanTermsService } from './loan-terms.service';
 
 /** The schedule of a debt account, held against what the account really owes. */
@@ -29,34 +24,22 @@ export class LoanScheduleService {
     const today = asOf ?? (await todayFor(this.exchangeRates, workspaceId));
     const { wallet, input } = await this.loanTerms.planOf(walletId, workspaceId);
     const plan = buildSchedule(input);
-    const ledger = (
-      await walletLedgers(this.transactions, this.exchangeRates, workspaceId, [wallet])
-    ).get(wallet.id);
-
-    // A debt account keeps its balance below zero: what is owed is its opposite.
-    const opening = Number(wallet.initialBalance) || 0;
-    const days = ledger?.days ?? [];
-    // A row with no rate leaves the owed amount unknown: no actual line, not a smaller debt.
-    const hasActual = !ledger?.unconverted.length && (opening !== 0 || days.length > 0);
-    const owedOn = (date: string) =>
-      roundToScale(
-        -(opening + days.filter(day => day.date <= date).reduce((s, day) => s + day.net, 0)),
-        wallet.currency,
-      );
+    const real = (
+      await realBalances(this.transactions, this.exchangeRates, workspaceId, [wallet])
+    ).get(wallet.id) as RealBalance;
+    const { hasActual, owedOn } = real;
 
     const owedToday = owedOn(today);
     const lastPast = [...plan.rows].reverse().find(row => row.date <= today);
     const plannedToday = lastPast ? lastPast.balance : input.principal;
-    // A real balance past what a loan can be is no plan to project (and no longer exact in cents).
-    const projection =
-      hasActual && owedToday < LOAN_AMOUNT_LIMIT ? projectSchedule(input, today, owedToday) : null;
+    const projection = realProjection(input, today, real);
 
     return {
       currency: wallet.currency,
       startDate: input.startDate,
       principal: input.principal,
       today,
-      unconvertedCurrencies: ledger?.unconverted ?? [],
+      unconvertedCurrencies: real.unconverted,
       plan: {
         ...plan,
         rows: plan.rows.map(row => ({

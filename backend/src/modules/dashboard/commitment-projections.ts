@@ -11,7 +11,8 @@ import { LoanTerms } from '../../entities/loan-terms.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
-import { buildSchedule, type ScheduleRow } from '../loans/engine/loan-plan';
+import type { Wallet } from '../../entities/wallet.entity';
+import { buildSchedule, type LoanPlanInput, type ScheduleRow } from '../loans/engine/loan-plan';
 import { planInputOf } from '../loans/loan-plan-input';
 import { amountsByDate } from '../loans/loan-reminder-series';
 import {
@@ -111,8 +112,10 @@ export interface LoanSchedule {
   interest: Map<string, number>;
   rows: ScheduleRow[];
   paymentDay: number;
-  /** The loan account's name and currency; null when it is not loaded. */
-  account: { name: string; currency: string } | null;
+  /** The terms as the engine takes them, to work out what is left from the real balance. */
+  input: LoanPlanInput;
+  /** The loan account; null when it is not loaded. */
+  wallet: Wallet | null;
 }
 
 /**
@@ -130,11 +133,9 @@ export async function loanSchedules(
   return new Map(
     terms.map(loan => {
       const currency = loan.wallet?.currency;
-      const rows = buildSchedule(planInputOf(loan, currency)).rows;
+      const input = planInputOf(loan, currency);
+      const rows = buildSchedule(input).rows;
       const interest = new Map(rows.map(row => [row.date, row.interest]));
-      const account = loan.wallet
-        ? { name: loan.wallet.name, currency: loan.wallet.currency }
-        : null;
       return [
         loan.walletId,
         {
@@ -142,7 +143,8 @@ export async function loanSchedules(
           interest,
           rows,
           paymentDay: loan.paymentDay,
-          account,
+          input,
+          wallet: loan.wallet ?? null,
         },
       ];
     }),

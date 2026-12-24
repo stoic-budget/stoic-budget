@@ -13,7 +13,7 @@ import {
 } from '../../../../src/modules/categories/uncategorized-category';
 import { CashFlowEntriesService } from '../../../../src/modules/dashboard/cash-flow-entries.service';
 import { DashboardService } from '../../../../src/modules/dashboard/dashboard.service';
-import { buildSchedule } from '../../../../src/modules/loans/engine/loan-plan';
+import { buildSchedule, projectSchedule } from '../../../../src/modules/loans/engine/loan-plan';
 import { planInputOf } from '../../../../src/modules/loans/loan-plan-input';
 
 const createRepoMock = () =>
@@ -1765,11 +1765,14 @@ describe('DashboardService', () => {
         ...extra,
       });
       type Account = { id: string; type: string; isActive: boolean };
+      /** A loan account with no opening balance and no rows: no real balance, the plan stands. */
+      const loanWallet = (name: string) => ({ name, currency: 'KZT', isActive: true, initialBalance: '0' });
       const card: Account = { id: 'w-card', type: 'credit_card', isActive: true };
       const loanAccount: Account = { id: 'w-loan', type: 'loan', isActive: true };
       let termsFind: Mock;
       let walletFind: Mock;
       let billsFind: Mock;
+      let ledgerRows: Array<{ walletId: string; currency: string; date: string; net: string; count: string }> = [];
 
       /**
        * Open bills, the series' newest bills, the accounts and the terms there
@@ -1792,7 +1795,11 @@ describe('DashboardService', () => {
         billsFind = vi.fn(async () => taken);
         const finds = new Map<unknown, Mock>([[LoanTerms, termsFind], [Payable, billsFind]]);
         payableRepo.manager = {
-          getRepository: (entity: unknown) => ({ find: finds.get(entity) ?? walletFind }),
+          getRepository: (entity: unknown) => ({
+            find: finds.get(entity) ?? walletFind,
+            // The loan accounts' rows, by day.
+            createQueryBuilder: () => createQueryBuilderMock(ledgerRows),
+          }),
         };
       };
       const of = (items: Array<{ sourceId: string }>, id: string) =>
@@ -1803,6 +1810,7 @@ describe('DashboardService', () => {
       });
       afterEach(() => {
         vi.useRealTimers();
+        ledgerRows = [];
       });
 
       it('takes only the interest of a card instalment: its debt is in the opening balance already', async () => {
@@ -1852,7 +1860,7 @@ describe('DashboardService', () => {
       it('takes only the interest of a card bill kept after its reminders stopped', async () => {
         // Part paid, so it stayed when the series ended: the schedule carries the dates after it.
         const kept = bill('Kept', 'w-card', { paidAmount: '30.00', recurrence: null });
-        prime([kept], [], [card], [{ ...terms('w-card'), wallet: { name: 'ACME Card', currency: 'KZT' } }]);
+        prime([kept], [], [card], [{ ...terms('w-card'), wallet: loanWallet('ACME Card') }]);
 
         const result = await service.getCommitments('ws-1', 40);
 
@@ -1882,7 +1890,7 @@ describe('DashboardService', () => {
       });
 
       it('projects the schedule of a loan whose reminders are off, named after its account (#1812)', async () => {
-        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: { name: 'ACME Car Loan', currency: 'KZT' } }]);
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: loanWallet('ACME Car Loan') }]);
 
         const result = await service.getCommitments('ws-1', 40);
 
@@ -1897,7 +1905,7 @@ describe('DashboardService', () => {
       });
 
       it('counts each payment once whether the reminders are on or off', async () => {
-        const account = { name: 'ACME Car Loan', currency: 'KZT' };
+        const account = loanWallet('ACME Car Loan');
         const loanBill = bill('Loan', 'w-loan', { vendor: 'ACME Car Loan' });
         prime([loanBill], [loanBill], [loanAccount], [{ ...terms('w-loan'), wallet: account }]);
         const on = await service.getCommitments('ws-1', 40);
@@ -1913,15 +1921,74 @@ describe('DashboardService', () => {
 
       it('leaves out a payment day that already has a bill of the loan, paid early or not', async () => {
         const paidEarly = bill('Paid', 'w-loan', { status: 'paid', recurrence: null });
-        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: { name: 'ACME Car Loan', currency: 'KZT' } }], [paidEarly]);
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: loanWallet('ACME Car Loan') }], [paidEarly]);
 
         const result = await service.getCommitments('ws-1', 40);
 
         expect(result.items.map((item: { date: string }) => item.date)).toEqual([schedule[1].date]);
       });
 
+      describe('with a real balance, as the loan card reads it', () => {
+        const owing = (initialBalance: string, extra: Record<string, unknown> = {}) => ({
+          ...terms('w-loan'),
+          wallet: { ...loanWallet('ACME Car Loan'), id: 'w-loan', initialBalance, ...extra },
+        });
+        const seen = (items: Array<{ date: string; amount: number }>) =>
+          items.map(({ date, amount }) => ({ date, amount }));
+        /** What the card says is left to pay when `owed` is owed on the clock's day. */
+        const left = (owed: number) => {
+          const projection = projectSchedule(planInputOf(terms('w-loan') as never), '2026-01-15', owed);
+          return projection?.rows ?? [];
+        };
+
+        it('asks for nothing once the loan is paid off', async () => {
+          ledgerRows = [{ walletId: 'w-loan', currency: 'KZT', date: '2026-01-10', net: '1200', count: '1' }];
+          prime([], [], [loanAccount], [owing('-1200')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(result.items).toEqual([]);
+        });
+
+        it('stops on the payoff date the card shows when the loan is ahead of plan', async () => {
+          const rows = left(150);
+          expect(rows.length).toBeLessThan(schedule.length);
+          prime([], [], [loanAccount], [owing('-150')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          const last = rows[rows.length - 1];
+          expect(seen(result.items)).toEqual(
+            rows.map(row => ({
+              date: row.date,
+              // The plan's payment on each date but the last, which takes what is left.
+              amount: row === last ? last.payment + last.extra : schedule.find(p => p.date === row.date)?.payment,
+            })),
+          );
+        });
+
+        it('asks once, for what is left with its interest, when less than a payment is owed', async () => {
+          const [only, ...none] = left(50);
+          expect(none).toEqual([]);
+          prime([], [], [loanAccount], [owing('-50')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual([{ date: only.date, amount: only.payment + only.extra }]);
+          expect(only.payment).toBeGreaterThan(50);
+        });
+
+        it('leaves out an archived loan account', async () => {
+          prime([], [], [{ ...loanAccount, isActive: false }], [owing('-1200', { isActive: false })]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(result.items).toEqual([]);
+        });
+      });
+
       it('takes only the interest of a card instalment plan with no reminders', async () => {
-        prime([], [], [card], [{ ...terms('w-card'), wallet: { name: 'ACME Card', currency: 'KZT' } }]);
+        prime([], [], [card], [{ ...terms('w-card'), wallet: loanWallet('ACME Card') }]);
 
         const result = await service.getCommitments('ws-1', 40);
 
