@@ -5,23 +5,24 @@ import incomeStopped from './ForecastIncomeStopped.content';
 
 type Forms = { translation: Record<string, string> };
 
-const say = (locale: string, count: number, one: Forms, few: Forms, many: Forms) =>
+const say = (locale: string, count: number, one: Forms, few: Forms, many: Forms, two?: Forms) =>
   plural(locale, count, {
     one: one.translation[locale],
+    two: two?.translation[locale],
     few: few.translation[locale],
     many: many.translation[locale],
   });
 
-const { everydayNoteOne, everydayNoteFew, everydayNoteMany } = page.content;
+const { everydayNoteOne, everydayNoteTwo, everydayNoteFew, everydayNoteMany } = page.content;
 const { caveatShortHistoryOne, caveatShortHistoryFew, caveatShortHistoryMany } = page.content;
-const { noteOne, noteFew, noteMany } = incomeStopped.content;
+const { noteOne, noteTwo, noteFew, noteMany } = incomeStopped.content;
 
 const everyday = (locale: string, count: number) =>
-  say(locale, count, everydayNoteOne, everydayNoteFew, everydayNoteMany);
+  say(locale, count, everydayNoteOne, everydayNoteFew, everydayNoteMany, everydayNoteTwo);
 const shortHistory = (locale: string, count: number) =>
   say(locale, count, caveatShortHistoryOne, caveatShortHistoryFew, caveatShortHistoryMany);
 const lastMonths = (locale: string, count: number) =>
-  say(locale, count, noteOne, noteFew, noteMany);
+  say(locale, count, noteOne, noteFew, noteMany, noteTwo);
 
 describe('the months the forecast averages over (#1815)', () => {
   it('never says "the last 1 months" in English', () => {
@@ -57,8 +58,44 @@ describe('the months the forecast averages over (#1815)', () => {
     ]);
   });
 
+  // 2 is a dual in Slovenian and Upper Sorbian, apart from 3 and 4; the history has 1 to 3 months.
+  it('takes the Slovenian form of 1, 2 and 3 months', () => {
+    expect([1, 2, 3].map(count => everyday('sl', count))).toEqual([
+      'Plus ≈{{amount}} na mesec za vsakdanje stroške glede na zadnji mesec',
+      'Plus ≈{{amount}} na mesec za vsakdanje stroške glede na zadnja 2 meseca',
+      'Plus ≈{{amount}} na mesec za vsakdanje stroške glede na zadnje 3 mesece',
+    ]);
+    expect([1, 2, 3].map(count => lastMonths('sl', count).match(/\(.*?\)/)?.[0])).toEqual([
+      '(zadnji mesec)',
+      '(zadnja 2 mes.)',
+      '(zadnje 3 mes.)',
+    ]);
+  });
+
+  it('takes the Upper Sorbian form of 1, 2 and 3 months', () => {
+    expect([1, 2, 3].map(count => everyday('hsb', count))).toEqual([
+      'Plus ≈{{amount}} wob měsac za wšědne wudawki po zańdźenym měsacu',
+      'Plus ≈{{amount}} wob měsac za wšědne wudawki po zańdźenymaj 2 měsacomaj',
+      'Plus ≈{{amount}} wob měsac za wšědne wudawki po zańdźenych 3 měsacach',
+    ]);
+    expect([1, 2, 3].map(count => lastMonths('hsb', count).match(/\(.*?\)/)?.[0])).toEqual([
+      '(posledni měsac)',
+      '(poslednjej 2 měs.)',
+      '(poslednje 3 měs.)',
+    ]);
+  });
+
   it('keeps the amount in every form of every language', () => {
-    for (const forms of [everydayNoteOne, everydayNoteFew, everydayNoteMany, noteOne, noteFew, noteMany]) {
+    for (const forms of [
+      everydayNoteOne,
+      everydayNoteTwo,
+      everydayNoteFew,
+      everydayNoteMany,
+      noteOne,
+      noteTwo,
+      noteFew,
+      noteMany,
+    ]) {
       for (const [locale, text] of Object.entries(forms.translation)) {
         expect({ locale, text }).toEqual({ locale, text: expect.stringContaining('{{amount}}') });
       }

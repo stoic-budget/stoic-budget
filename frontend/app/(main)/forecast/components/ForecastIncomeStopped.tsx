@@ -26,6 +26,7 @@ export function ForecastIncomeStopped({ data }: { data: KnownForecast }) {
       value={incomeStoppedText(result, locale)}
       note={plural(locale, data.monthsObserved, {
         one: t.noteOne.value,
+        two: t.noteTwo.value,
         few: t.noteFew.value,
         many: t.noteMany.value,
       }).replace('{{amount}}', amount)}

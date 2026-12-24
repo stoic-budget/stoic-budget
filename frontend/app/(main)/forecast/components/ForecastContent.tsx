@@ -236,6 +236,7 @@ export function ForecastContent() {
                     {fillTemplateNodes(
                       plural(locale, data.monthsObserved, {
                         one: t.everydayNoteOne.value,
+                        two: t.everydayNoteTwo.value,
                         few: t.everydayNoteFew.value,
                         many: t.everydayNoteMany.value,
                       }),
