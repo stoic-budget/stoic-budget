@@ -25,7 +25,10 @@ vi.mock('@/app/i18n', async () => {
     useIntlayer: (key: string) =>
       autoDictionary({
         paid: { value: 'Paid' },
-        planned: { value: 'planned {{amount}}' },
+        price: { value: 'price {{amount}}' },
+        paidPart: { value: 'paid {{amount}}' },
+        withoutPayment: { value: 'without a payment: {{amount}}' },
+        toCome: { value: 'to come: {{amount}}' },
         // Which sentence the card picks depends on the month (#787).
         missingRates: {
           value: key === 'categoryPage' ? 'Not counted: {{currencies}}' : 'At face value: {{currencies}}',
@@ -153,7 +156,15 @@ describe('SubscriptionsMonthWidget', () => {
     expect(screen.getByText('E')).toBeInTheDocument();
   });
 
-  it('shows what was paid in its own currency and the price as planned when they differ (#1788)', async () => {
+  const charges = (over = {}) => ({
+    price: { currency: 'EUR', amount: PAID },
+    settled: 1,
+    withoutPayment: 0,
+    toCome: 0,
+    ...over,
+  });
+
+  it('shows what was paid in its own currency beside the price when they differ (#1788)', async () => {
     const PAID_ILS = 50;
     const IN_USD = 15;
     const PRICE = 20;
@@ -167,7 +178,7 @@ describe('SubscriptionsMonthWidget', () => {
             vendorName: 'Example Radio',
             amount: IN_USD,
             payments: [{ currency: 'ILS', amount: PAID_ILS }],
-            planned: { currency: 'USD', amount: PRICE },
+            charges: charges({ price: { currency: 'USD', amount: PRICE } }),
           }),
         ],
       }),
@@ -175,20 +186,49 @@ describe('SubscriptionsMonthWidget', () => {
     renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);
 
     const row = await screen.findByRole('link', { name: /Example Radio/ });
-    expect(row).toHaveTextContent(`Paid ₪${PAID_ILS}.00 · planned $${PRICE}.00`);
+    expect(row).toHaveTextContent(`Paid ₪${PAID_ILS}.00 · price $${PRICE}.00`);
     // The row's amount stays in the workspace currency.
     expect(row).toHaveTextContent(money(IN_USD));
   });
 
-  it('names only the planned price when the payment was in the workspace currency', async () => {
+  it('names only the price when the payment was in the workspace currency', async () => {
     const NEW_PRICE = 25;
     apiGet.mockResolvedValue({
       data: status({
+        items: [item({ amount: NEW_PRICE, payments: [{ currency: 'EUR', amount: NEW_PRICE }], charges: charges() })],
+      }),
+    });
+    renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);
+
+    const row = await screen.findByRole('link', { name: /ACME Music/ });
+    expect(row).toHaveTextContent(`Paid · price €${PAID}.00`);
+    expect(row).toHaveTextContent(money(NEW_PRICE));
+  });
+
+  it('says just Paid when the payment was the price', async () => {
+    apiGet.mockResolvedValue({
+      data: status({ items: [item({ payments: [{ currency: 'EUR', amount: PAID }], charges: charges() })] }),
+    });
+    renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);
+
+    const row = await screen.findByRole('link', { name: /ACME Music/ });
+    expect(row).not.toHaveTextContent('price');
+    expect(row).not.toHaveTextContent('·');
+  });
+
+  it('says what the amount is made of when a payment sits beside charges without one', async () => {
+    // $5 a week: one charge paid $6, four counted at the price with no payment: $26.
+    const WEEKLY = 5;
+    const PAID_USD = 6;
+    const TOTAL = PAID_USD + 4 * WEEKLY;
+    apiGet.mockResolvedValue({
+      data: status({
+        currency: 'USD',
         items: [
           item({
-            amount: NEW_PRICE,
-            payments: [{ currency: 'EUR', amount: NEW_PRICE }],
-            planned: { currency: 'EUR', amount: PAID },
+            amount: TOTAL,
+            payments: [{ currency: 'USD', amount: PAID_USD }],
+            charges: { price: { currency: 'USD', amount: WEEKLY }, settled: 1, withoutPayment: 4, toCome: 0 },
           }),
         ],
       }),
@@ -196,19 +236,31 @@ describe('SubscriptionsMonthWidget', () => {
     renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);
 
     const row = await screen.findByRole('link', { name: /ACME Music/ });
-    expect(row).toHaveTextContent(`Paid · planned €${PAID}.00`);
-    expect(row).toHaveTextContent(money(NEW_PRICE));
+    expect(row).toHaveTextContent(`Paid $${PAID_USD}.00 · without a payment: 4 × $${WEEKLY}.00`);
+    expect(row).toHaveTextContent(money(TOTAL));
   });
 
-  it('says just Paid when the payment was the price', async () => {
+  it('names the paid part and what is still to come on a row not paid yet', async () => {
+    const WEEKLY = 5;
+    const PAID_USD = 6;
     apiGet.mockResolvedValue({
-      data: status({ items: [item({ payments: [{ currency: 'EUR', amount: PAID }] })] }),
+      data: status({
+        currency: 'USD',
+        items: [
+          item({
+            paid: false,
+            nextChargeDate: '2026-10-28',
+            amount: PAID_USD + 3 * WEEKLY,
+            payments: [{ currency: 'USD', amount: PAID_USD }],
+            charges: { price: { currency: 'USD', amount: WEEKLY }, settled: 1, withoutPayment: 0, toCome: 3 },
+          }),
+        ],
+      }),
     });
     renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);
 
     const row = await screen.findByRole('link', { name: /ACME Music/ });
-    expect(row).not.toHaveTextContent('planned');
-    expect(row).not.toHaveTextContent('·');
+    expect(row).toHaveTextContent(`Oct 28 · paid $${PAID_USD}.00 · to come: 3 × $${WEEKLY}.00`);
   });
 
   it('links each row to its subscription, ringed on the Subscriptions page', async () => {

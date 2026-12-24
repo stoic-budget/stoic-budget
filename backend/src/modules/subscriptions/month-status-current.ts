@@ -6,7 +6,8 @@ import type { SubscriptionCharge } from '../../entities/subscription-charge.enti
 import type { DateRange } from '../pay-period/pay-period-dates';
 import * as calendar from './charge-calendar.util';
 import { CurrencyTotals } from './currency-totals';
-import { recordedPayments, type WorkspaceMoney } from './month-status-history';
+import type { WorkspaceMoney } from './month-status-history';
+import { recordedPayments } from './recorded-payments';
 import { toDay } from './subscription-charge-row';
 
 type Item = SubscriptionMonthStatus['items'][number];
@@ -32,7 +33,19 @@ export async function currentMonthStatus(
   };
   const paidByCurrency = recorded.paidByCurrency;
   const unpaidByCurrency = new CurrencyTotals();
-  const items = new Map(recorded.items);
+  // The month under way also says what each row's amount is made of (see `charges`).
+  const items = new Map(
+    [...recorded.items].map(([id, item]) => {
+      const own = recorded.own.get(id);
+      const charges = own && {
+        price: own.price,
+        settled: own.settled.size,
+        withoutPayment: 0,
+        toCome: 0,
+      };
+      return [id, charges ? { ...item, charges } : item];
+    }),
+  );
 
   for (const sub of active) {
     const byDate = calendar.splitMonthCharges(
@@ -75,6 +88,12 @@ export async function currentMonthStatus(
           : roundToScale((paidPart?.amount ?? 0) + amount * (unpaid + assumed)),
       paid: unpaid === 0,
       nextChargeDate: toDay(sub.nextChargeDate),
+      charges: {
+        price: { amount: roundToScale(price), currency: sub.currency.toUpperCase() },
+        settled: recorded.own.get(sub.id)?.settled.size ?? 0,
+        withoutPayment: assumed,
+        toCome: unpaid,
+      },
     });
   }
 

@@ -1,0 +1,129 @@
+import type { Repository } from 'typeorm';
+import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
+import type { SubscriptionMonthStatus } from '../../contracts';
+import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
+import { type DateRange, dayKey } from '../pay-period/pay-period-dates';
+import { CurrencyTotals } from './currency-totals';
+import type { WorkspaceMoney } from './month-status-history';
+
+type Item = SubscriptionMonthStatus['items'][number];
+
+/** One subscription's payments of the month, the charges they settled and its price today. */
+export interface SubscriptionPayments {
+  payments: CurrencyTotals;
+  /** The charges the payments settled: two payments of one charge settle it once. */
+  settled: Set<string>;
+  price: { amount: number; currency: string };
+}
+
+/** A month's recorded payments, per subscription and together. */
+export interface RecordedPayments {
+  /** One row per subscription that has a payment in the month. */
+  items: Map<string, Item>;
+  /** How many payments each subscription has in the month. */
+  counts: Map<string, number>;
+  own: Map<string, SubscriptionPayments>;
+  /** In the workspace currency, each payment at its own day's rate. */
+  paidAmount: number;
+  paidByCurrency: CurrencyTotals;
+}
+
+type PaymentRow = {
+  id: string;
+  subscriptionId: string;
+  expectedDate: string | null;
+  vendorName: string;
+  vendorDomain: string | null;
+  price: string;
+  priceCurrency: string;
+  amount: string;
+  currency: string;
+  day: string;
+};
+
+/**
+ * A payment linked to a bank row is that row as Spent and Reports count it:
+ * its amount, currency and day as they are now, and only while it counts as
+ * spending (`flowsSql`: confirmed, no suspected duplicate, its statement not in
+ * the trash, not left out of budgets; not a transfer). A payment typed in by
+ * hand has no row and counts as recorded.
+ */
+const PAYMENTS_SQL = `
+  SELECT c.id,
+         c.subscription_id AS "subscriptionId",
+         c.expected_date::text AS "expectedDate",
+         s.vendor_name AS "vendorName",
+         s.vendor_domain AS "vendorDomain",
+         s.amount AS price,
+         s.currency AS "priceCurrency",
+         CASE WHEN t.id IS NULL THEN c.amount ELSE ${flowAmountSql('t')} END AS amount,
+         COALESCE(t.currency, c.currency) AS currency,
+         COALESCE(t.transaction_date, c.charge_date)::text AS day
+    FROM subscription_charges c
+    JOIN subscriptions s ON s.id = c.subscription_id AND s.workspace_id = c.workspace_id
+    LEFT JOIN transactions t ON t.id = c.transaction_id AND t.workspace_id = c.workspace_id
+   WHERE c.workspace_id = $1
+     AND (c.transaction_id IS NULL
+          OR (t.id IS NOT NULL AND t.transfer_pair_id IS NULL AND ${flowsSql('t')}))
+     AND COALESCE(t.transaction_date, c.charge_date) BETWEEN $2 AND $3
+   ORDER BY day ASC, c.id ASC`;
+
+/**
+ * The payments recorded in a month, each at what it went out at, in its own
+ * currency, converted at its own day's rate; per subscription and together.
+ */
+export async function recordedPayments(
+  charges: Repository<SubscriptionCharge>,
+  { currency, convert, isMissing }: WorkspaceMoney,
+  workspaceId: string,
+  month: DateRange,
+): Promise<RecordedPayments> {
+  const rows: PaymentRow[] = await charges.query(PAYMENTS_SQL, [
+    workspaceId,
+    dayKey(month.start),
+    dayKey(month.end),
+  ]);
+
+  const recorded: RecordedPayments = {
+    items: new Map(),
+    counts: new Map(),
+    own: new Map(),
+    paidAmount: 0,
+    paidByCurrency: new CurrencyTotals(),
+  };
+  for (const row of rows) {
+    const dayText = String(row.day).slice(0, 10);
+    const amount = Number(row.amount);
+    recorded.paidByCurrency.add(row.currency, amount);
+    const converted =
+      currency && row.currency.toUpperCase() !== currency
+        ? await convert(amount, row.currency, new Date(`${dayText}T00:00:00`))
+        : amount;
+    recorded.paidAmount += converted;
+    const id = row.subscriptionId;
+    recorded.counts.set(id, (recorded.counts.get(id) ?? 0) + 1);
+    const own = recorded.own.get(id) ?? {
+      payments: new CurrencyTotals(),
+      settled: new Set<string>(),
+      price: { amount: Number(row.price), currency: row.priceCurrency.toUpperCase() },
+    };
+    own.payments.add(row.currency, amount);
+    own.settled.add(row.expectedDate ?? `charge:${row.id}`);
+    recorded.own.set(id, own);
+    const item = recorded.items.get(id);
+    recorded.items.set(id, {
+      subscriptionId: id,
+      vendorName: row.vendorName,
+      vendorDomain: row.vendorDomain ?? null,
+      amount:
+        isMissing(row.currency) || item?.amount === null
+          ? null
+          : roundToScale((item?.amount ?? 0) + converted),
+      paid: true,
+      nextChargeDate: dayText,
+      payments: own.payments.list(),
+    });
+  }
+  return recorded;
+}

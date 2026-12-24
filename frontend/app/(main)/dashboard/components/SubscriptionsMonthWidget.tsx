@@ -27,7 +27,7 @@ import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { resolveLocale, text } from '../helpers/dashboard-helpers';
 import { earliestDay, ratesHref } from './MissingRatesBanner';
-import { SubscriptionPaidLine } from './subscription-paid-line';
+import { type RowLineTemplates, SubscriptionRowLine } from './subscription-row-line';
 
 const PAID_TONE = 'var(--cat-tone-1)';
 const UNPAID_TONE = 'var(--cat-tone-4)';
@@ -183,6 +183,12 @@ export function SubscriptionsMonthWidget({
   // "Nov 21 · in 3 days"
   const chargeLine = (value: string | null): string =>
     [chargeDay(value) || text(t.unpaid), soon(value)].filter(Boolean).join(' · ');
+  const rowTemplates: RowLineTemplates = {
+    price: t.price.value,
+    paidPart: t.paidPart.value,
+    withoutPayment: t.withoutPayment.value,
+    toCome: t.toCome.value,
+  };
   const flags = summary.data
     ? [
         summary.data.priceChangeCount > 0 && {
@@ -246,17 +252,13 @@ export function SubscriptionsMonthWidget({
                       style={{ background: item.paid ? PAID_TONE : UNPAID_TONE }}
                       aria-hidden="true"
                     />
-                    {item.paid ? (
-                      <SubscriptionPaidLine
-                        item={item}
-                        paidLabel={text(t.paid)}
-                        plannedTemplate={t.planned.value}
-                        workspaceCurrency={data?.currency ?? null}
-                        locale={locale}
-                      />
-                    ) : (
-                      chargeLine(item.nextChargeDate)
-                    )}
+                    <SubscriptionRowLine
+                      item={item}
+                      lead={item.paid ? text(t.paid) : chargeLine(item.nextChargeDate)}
+                      templates={rowTemplates}
+                      workspaceCurrency={data?.currency ?? null}
+                      locale={locale}
+                    />
                   </>
                 }
                 trailing={

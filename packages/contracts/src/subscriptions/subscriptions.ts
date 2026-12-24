@@ -136,17 +136,28 @@ export const SubscriptionMonthStatus = Schema.Struct({
       /** Every charge this month has fallen on or before today. */
       paid: Schema.Boolean,
       nextChargeDate: Schema.NullOr(DateOnly),
-      /** The payments recorded for it this month, in the currency each went out in; absent with none. */
+      /**
+       * Its payments this month, in the currency each went out in: a payment
+       * linked to a bank row is that row as Spent counts it, and only while it
+       * counts. Absent with none.
+       */
       payments: Schema.optionalKey(
         Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
       ),
       /**
-       * What the subscription's price planned for those payments, in its own
-       * currency; only when the payments differ from it (a new price, a part
-       * payment, another currency, a second payment).
+       * The month under way only: what `amount` is made of. `price` is one
+       * charge at the subscription's price today, in its currency; `settled`
+       * the charges the payments settled; `withoutPayment` charge dates gone by
+       * with no payment, counted as paid at the price; `toCome` charges still
+       * to come at the price.
        */
-      planned: Schema.optionalKey(
-        Schema.Struct({ currency: Schema.String, amount: Schema.Number }),
+      charges: Schema.optionalKey(
+        Schema.Struct({
+          price: Schema.Struct({ currency: Schema.String, amount: Schema.Number }),
+          settled: Schema.Number,
+          withoutPayment: Schema.Number,
+          toCome: Schema.Number,
+        }),
       ),
     }),
   ),
