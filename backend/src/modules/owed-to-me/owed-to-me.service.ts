@@ -102,19 +102,9 @@ export class OwedToMeService {
     if (expense.transactionType !== TransactionType.EXPENSE) {
       throw new BadRequestException(appError('TRANSACTION_REIMBURSEMENT_NOT_EXPENSE'));
     }
-    // A split costs all its parts, as the list reads it (OWED_SQL).
-    const cost = Number(
-      (expense.splitGroupId
-        ? (
-            await this.transactions
-              .createQueryBuilder('part')
-              .select('SUM(part.debit)', 'debit')
-              .where('part.workspaceId = :workspaceId', { workspaceId })
-              .andWhere('part.splitGroupId = :group', { group: expense.splitGroupId })
-              .getRawOne<{ debit: string | null }>()
-          )?.debit
-        : expense.debit) ?? 0,
-    );
+    const cost = expense.splitGroupId
+      ? await this.splitLeft(workspaceId, expense.splitGroupId, transactionId)
+      : Number(expense.debit ?? 0);
     const asked = Math.min(roundToCurrency(amount, expense.currency), cost);
     // A free expense has nothing to be owed for.
     if (asked <= 0)
@@ -129,6 +119,27 @@ export class OwedToMeService {
       },
       ['transactionId'],
     );
+  }
+
+  /**
+   * What a split leaves to be owed on one of its parts: all its parts cost (as
+   * the list reads it, OWED_SQL), less what its other parts are already owed.
+   */
+  private async splitLeft(workspaceId: string, group: string, transactionId: string) {
+    const row = await this.transactions
+      .createQueryBuilder('part')
+      .select('COALESCE(SUM(part.debit), 0)', 'cost')
+      .addSelect(
+        `COALESCE((SELECT SUM(o.amount) FROM owed_amounts o JOIN transactions p ON p.id = o.transaction_id
+           WHERE o.workspace_id = :workspaceId AND p.workspace_id = :workspaceId
+             AND p.split_group_id = :group AND o.transaction_id <> :transactionId), 0)`,
+        'held',
+      )
+      .where('part.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('part.splitGroupId = :group', { group })
+      .setParameter('transactionId', transactionId)
+      .getRawOne<{ cost: string; held: string }>();
+    return Number(row?.cost ?? 0) - Number(row?.held ?? 0);
   }
 
   async clear(workspaceId: string, transactionId: string): Promise<void> {
