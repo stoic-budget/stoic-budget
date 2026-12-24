@@ -171,7 +171,8 @@ export class AccountDataService {
 
   /**
    * Refuses to strand a workspace. Losing its last owner would leave the workspace
-   * and everything in it unmanageable, so the user has to hand it over first.
+   * and everything in it unmanageable, so the user has to hand it over first, or
+   * delete it when nobody else is in it.
    */
   private async assertNotSoleOwner(userId: string): Promise<void> {
     const ownedWorkspaces = await this.memberRepository.find({
@@ -185,8 +186,15 @@ export class AccountDataService {
       });
 
       if (ownerCount <= 1) {
+        // Alone in it, there is nobody to transfer ownership to: say so (#1783).
+        // A row can outlive its account (a half-done handover), with no one behind it.
+        const memberCount = await this.memberRepository
+          .createQueryBuilder('member')
+          .innerJoin('member.user', 'user', 'user.deletedAt IS NULL')
+          .where('member.workspaceId = :workspaceId', { workspaceId: membership.workspaceId })
+          .getCount();
         throw new ConflictException(
-          appError('USER_DELETE_ONLY_OWNER', {
+          appError(memberCount <= 1 ? 'USER_DELETE_ONLY_MEMBER' : 'USER_DELETE_ONLY_OWNER', {
             workspace: membership.workspace?.name ?? membership.workspaceId,
           }),
         );
