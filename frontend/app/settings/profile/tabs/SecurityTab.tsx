@@ -203,6 +203,7 @@ export function SecurityTab({ section, user, setUser }: SettingsTabProps): React
           handleLogoutSession={handleLogoutSession}
           handleLogoutAll={confirmLogoutAll}
           formatPreferences={formatPreferences}
+          timeZone={user?.timeZone}
         />
       </SettingsAccordion>
       {logoutAllOpen ? (

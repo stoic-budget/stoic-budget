@@ -43,6 +43,8 @@ type Props = {
   handleLogoutSession: (session: UserSession) => Promise<void>;
   handleLogoutAll: () => Promise<void>;
   formatPreferences: UserFormatPreferences;
+  /** The profile's zone; empty is "Auto", the device's. Times are read on it and name it. */
+  timeZone: string | null | undefined;
 };
 
 export function SessionsSection({
@@ -57,7 +59,9 @@ export function SessionsSection({
   handleLogoutSession,
   handleLogoutAll,
   formatPreferences,
+  timeZone,
 }: Props) {
+  const zone = { timeZone };
   const [showAll, setShowAll] = useState(false);
   const shown = sessionsShown(sessions, showAll);
   return (
@@ -82,7 +86,7 @@ export function SessionsSection({
         <Typography component="span" sx={{ fontWeight: 500, color: 'text.primary', fontSize: 14 }}>
           {t.sessionsCard.lastLoginLabel.value}:
         </Typography>{' '}
-        {userLastLogin ? formatDateTime(userLastLogin, formatPreferences) : '—'}
+        {userLastLogin ? formatDateTime(userLastLogin, formatPreferences, zone) : '—'}
       </Box>
 
       <Stack spacing={1.5}>
@@ -170,7 +174,7 @@ export function SessionsSection({
                           }}
                         >
                           {tx(['sessionsCard', 'lastActiveLabel'])}:{' '}
-                          {formatDateTime(session.lastUsedAt, formatPreferences)}
+                          {formatDateTime(session.lastUsedAt, formatPreferences, zone)}
                         </Typography>
                       </Stack>
                     </Box>

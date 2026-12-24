@@ -142,18 +142,56 @@ export const formatDateWithOptions = (
   return `${datePart}, ${timePart}`;
 };
 
+/** The zone a time is shown in: the one chosen, or the device's (`undefined`) on "Auto" or one this runtime does not know. */
+const knownTimeZone = (timeZone: string | null | undefined): string | undefined => {
+  if (!timeZone?.trim()) return undefined;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return timeZone;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A moment as date and time. Given `zone`, it is read on that zone's clock, the
+ * day included (22:30 UTC is already the next day in Almaty), and the zone is
+ * named after the time, the device's own when none is chosen.
+ */
 export const formatDateTime = (
   value: Date | string | number | null | undefined,
   preferences: UserFormatPreferences = {},
+  zone?: { timeZone: string | null | undefined },
 ): string => {
   const date = toDate(value);
   if (!date) return '';
 
-  const time = new Intl.DateTimeFormat(resolveLocaleTag(preferences.locale), {
-    timeStyle: 'short',
-  }).format(date);
+  const localeTag = resolveLocaleTag(preferences.locale);
+  const timeZone = zone ? knownTimeZone(zone.timeZone) : undefined;
+  const time = new Intl.DateTimeFormat(localeTag, { timeStyle: 'short', timeZone }).format(date);
+  if (!zone) {
+    return `${formatDate(date, preferences)}, ${time}`;
+  }
 
-  return `${formatDate(date, preferences)}, ${time}`;
+  const part = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) =>
+    parts.find(item => item.type === type)?.value ?? '';
+  const dayParts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(date);
+  const day = new Date(
+    Number(part(dayParts, 'year')),
+    Number(part(dayParts, 'month')) - 1,
+    Number(part(dayParts, 'day')),
+  );
+  const zoneName = part(
+    new Intl.DateTimeFormat(localeTag, { timeZone, timeZoneName: 'short' }).formatToParts(date),
+    'timeZoneName',
+  );
+
+  return `${formatDate(day, preferences)}, ${time}${zoneName ? ` ${zoneName}` : ''}`;
 };
 
 const PICKER_TOKEN: Record<'day' | 'month' | 'year', string> = {

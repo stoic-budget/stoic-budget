@@ -61,6 +61,29 @@ describe('formatDateTime', () => {
   it('stays empty for missing input', () => {
     expect(formatDateTime(null)).toBe('');
   });
+
+  it('reads a moment on the chosen zone\'s clock, day included, and names the zone', () => {
+    // 22:30 UTC on 1 November is 03:30 on 2 November in Almaty (UTC+5).
+    const moment = '2026-11-01T22:30:00.000Z';
+    expect(
+      formatDateTime(moment, { locale: 'en', dateFormat: 'dmy' }, { timeZone: 'Asia/Almaty' }),
+    ).toMatch(/^02\.11\.2026, 3:30\sAM GMT\+5$/);
+    expect(
+      formatDateTime(moment, { locale: 'en', dateFormat: 'ymd' }, { timeZone: 'America/New_York' }),
+    ).toMatch(/^2026-11-01, 5:30\sPM EST$/);
+  });
+
+  it('names the device zone on "Auto" and for a zone this runtime does not know', () => {
+    const moment = '2026-11-01T10:00:00.000Z';
+    const deviceZone = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
+      .formatToParts(new Date(moment))
+      .find(part => part.type === 'timeZoneName')?.value;
+    for (const timeZone of [null, '', 'Mars/Olympus_Mons']) {
+      expect(formatDateTime(moment, { locale: 'en' }, { timeZone })).toMatch(
+        new RegExp(` ${deviceZone?.replace('+', '\\+')}$`),
+      );
+    }
+  });
 });
 
 describe('formatDateWithOptions', () => {
