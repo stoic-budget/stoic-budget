@@ -266,9 +266,9 @@ export class EntityImportService {
       // Under the holdings' locks, so a sale entered meanwhile either waits
       // for the undo or is counted in this check.
       await this.tradesService?.assertRemovable(workspaceId, tradeIds, manager);
-      const { removed: count, holdings } = await removeImportBatch(manager, batch, userId);
+      const undone = await removeImportBatch(manager, batch, userId, this.auditService);
       await manager.getRepository(ImportBatch).update(batch.id, { undoneAt: new Date() });
-      return { removed: count, holdings };
+      return undone;
     });
     await this.audit(
       userId,

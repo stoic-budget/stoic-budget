@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { putBackRepaymentsOf } from '../transactions/helpers/repayments-on-delete';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   copiesElsewhere,
@@ -21,6 +22,7 @@ import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { lockDeleteClosure } from '../transactions/helpers/transaction-delete-links';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -143,6 +145,11 @@ export class StatementTrashService {
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
+      // Repayments elsewhere linked to its rows go back to their own category (#1849), locked
+      // as a delete locks them: a link at the same moment waits, then finds the rows gone.
+      const actorId = options.system ? null : userId;
+      await lockDeleteClosure(manager, workspaceId, rowIds);
+      await putBackRepaymentsOf(manager, this.auditService, workspaceId, rowIds, actorId);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });

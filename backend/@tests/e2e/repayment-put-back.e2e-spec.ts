@@ -1,0 +1,233 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import {
+  Transaction,
+  TransactionCategorySource,
+  TransactionType,
+} from '../../src/entities/transaction.entity';
+import { AuditService } from '../../src/modules/audit/audit.service';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+/**
+ * A repayment linked to an expense takes the expense's category. Whichever way
+ * the expense goes (undo of a delete that took both, links older than the audit
+ * retention, a document purged from the trash, an import undone), the repayment
+ * left without it goes back to the category the link replaced (#1849).
+ */
+describe('Repayment put back when its expense goes (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  let auditService: AuditService;
+  const stamp = Date.now();
+  const email = `repay-back-owner-${stamp}@example.com`;
+  let owner: E2eAccount;
+  let dining: string;
+  let otherIncome: string;
+
+  const as = (req: request.Test) =>
+    req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
+  const server = () => app.getHttpServer();
+  const reload = (id: string) => dataSource.getRepository(Transaction).findOneByOrFail({ id });
+
+  async function bookExpense(amount: string, merchant: string, date: string): Promise<string> {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', amount)
+      .field('currency', 'KZT')
+      .field('merchant', merchant)
+      .field('categoryId', dining)
+      .field('date', date)
+      .expect(201);
+    const listed = await as(
+      request(server()).get(`/transactions?statementId=${statement.body.id}`),
+    ).expect(200);
+    return listed.body.data[0].id as string;
+  }
+
+  /** An incoming payment under Other income, linked to `expense`: it takes Dining. */
+  async function linkedRepayment(expense: string, amount: number, date: string): Promise<string> {
+    const id = await bookExpense(String(amount), 'Member One', date);
+    await dataSource.getRepository(Transaction).update(id, {
+      transactionType: TransactionType.INCOME,
+      credit: amount,
+      debit: null,
+      categoryId: otherIncome,
+      categorySource: TransactionCategorySource.MANUAL,
+    });
+    await as(request(server()).post(`/transactions/${id}/link-reimbursement`))
+      .send({ expenseId: expense })
+      .expect(200);
+    expect(await reload(id)).toMatchObject({ categoryId: dining, reimbursementOfId: expense });
+    return id;
+  }
+
+  async function deleteEventOf(id: string): Promise<string> {
+    const [event] = await dataSource.query(
+      `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'delete'`,
+      [id],
+    );
+    return event.id;
+  }
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get(DataSource);
+    auditService = moduleFixture.get(AuditService);
+    owner = await registerAccount(app, email, 'Member One');
+    dining = (await as(request(server()).get('/categories?type=expense')).expect(200)).body[0].id;
+    otherIncome = (await as(request(server()).get('/categories?type=income')).expect(200)).body[0]
+      .id;
+  });
+
+  afterAll(async () => {
+    if (dataSource) {
+      await deleteUserByEmail(dataSource, email);
+    }
+    await app.close();
+  });
+
+  it('puts a repayment back when only its delete is undone, and files it again with the expense', async () => {
+    const dinner = await bookExpense('100', 'ACME Store', '2026-09-01');
+    const repayment = await linkedRepayment(dinner, 40, '2026-09-02');
+    await as(request(server()).post('/transactions/bulk-delete'))
+      .send({ ids: [dinner, repayment] })
+      .expect(200);
+
+    const alone = await auditService.rollback(
+      await deleteEventOf(repayment),
+      owner.userId,
+      owner.workspaceId,
+    );
+    expect(alone.success).toBe(true);
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+    });
+    // Comes back with the expense's undo, never on its own.
+    const putBacks = await dataSource.query(
+      `SELECT is_undoable, actor_id FROM audit_events
+        WHERE entity_id = $1 AND meta ->> 'categoryPutBackByDelete' = 'true'`,
+      [repayment],
+    );
+    expect(putBacks).toEqual([{ is_undoable: false, actor_id: owner.userId }]);
+
+    const both = await auditService.rollback(
+      await deleteEventOf(dinner),
+      owner.userId,
+      owner.workspaceId,
+    );
+    expect(both.success).toBe(true);
+    expect(await reload(repayment)).toMatchObject({ categoryId: dining, reimbursementOfId: dinner });
+  });
+
+  it('keeps the entry of a link older than the audit retention, so deleting the expense still puts it back', async () => {
+    const dinner = await bookExpense('90', 'ACME Store', '2026-09-03');
+    const kept = await linkedRepayment(dinner, 30, '2026-09-04');
+    const unlinked = await linkedRepayment(dinner, 20, '2026-09-05');
+    await as(request(server()).post(`/transactions/${unlinked}/unlink-reimbursement`)).expect(200);
+    await dataSource.query(
+      `UPDATE audit_events SET created_at = now() - interval '400 days'
+        WHERE entity_id = ANY($1::uuid[])`,
+      [[kept, unlinked]],
+    );
+
+    await auditService.cleanupOldAuditEvents();
+    const left = await dataSource.query(
+      `SELECT entity_id, meta ->> 'categorySetByReimbursement' AS link FROM audit_events
+        WHERE entity_id = ANY($1::uuid[])`,
+      [[kept, unlinked]],
+    );
+    // The link that stands keeps its entry; an answered one expires like the rest.
+    expect(left).toEqual([{ entity_id: kept, link: 'true' }]);
+
+    await as(request(server()).delete(`/transactions/${dinner}`)).expect(204);
+    expect(await reload(kept)).toMatchObject({ categoryId: otherIncome, reimbursementOfId: null });
+  });
+
+  it('puts a repayment back when the document of its expense is purged from the trash', async () => {
+    const dinner = await bookExpense('80', 'ACME Store', '2026-09-06');
+    const repayment = await linkedRepayment(dinner, 30, '2026-09-07');
+    const { statementId } = await reload(dinner);
+
+    await as(request(server()).delete(`/statements/${statementId}`)).expect(204);
+    await as(request(server()).delete(`/statements/${statementId}?permanent=true`)).expect(204);
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+    });
+    const [entry] = await dataSource.query(
+      `SELECT actor_id FROM audit_events
+        WHERE entity_id = $1 AND meta ->> 'categoryPutBackByDelete' = 'true'`,
+      [repayment],
+    );
+    expect(entry).toEqual({ actor_id: owner.userId });
+  });
+
+  it('puts back a whole repayment, unpaired, when the document of its expense is purged', async () => {
+    const dinner = await bookExpense('70', 'ACME Store', '2026-09-12');
+    const repayment = await linkedRepayment(dinner, 70, '2026-09-13');
+    expect((await reload(repayment)).transferPairId).not.toBeNull();
+    const { statementId } = await reload(dinner);
+
+    await as(request(server()).delete(`/statements/${statementId}`)).expect(204);
+    await as(request(server()).delete(`/statements/${statementId}?permanent=true`)).expect(204);
+    // Unpaired (the database releases the other leg), it counts as the income it is.
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+      transferPairId: null,
+      transferPairKind: null,
+    });
+  });
+
+  it('refuses to purge the document while a repayment of its expense is on a filed tax return', async () => {
+    const dinner = await bookExpense('60', 'ACME Store', '2026-09-08');
+    const repayment = await linkedRepayment(dinner, 60, '2026-09-09');
+    await dataSource
+      .getRepository(Transaction)
+      .update(repayment, { taxLocked: true, taxAmount: 0 });
+    const { statementId } = await reload(dinner);
+
+    const refused = await as(
+      request(server()).delete(`/statements/${statementId}?permanent=true`),
+    ).expect(409);
+    expect(refused.body.error.code).toBe('TAX_LOCKED');
+    expect(await reload(dinner)).toBeTruthy();
+    expect(await reload(repayment)).toMatchObject({ categoryId: dining, reimbursementOfId: dinner });
+  });
+
+  it('puts a repayment back when the import of its expense is undone', async () => {
+    const imported = await as(request(server()).post('/entity-imports'))
+      .send({
+        target: 'transactions',
+        mapping: { date: 0, merchant: 1, amount: 2 },
+        headers: ['When', 'Who', 'Sum'],
+        rows: [['2026-09-10', 'ACME Store - Wireless Buds', '-50']],
+        fileName: 'export.csv',
+        options: { currency: 'KZT', categorize: false },
+      })
+      .expect(201);
+    const [expense] = await dataSource.query(
+      'SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2',
+      [owner.workspaceId, imported.body.createdIds[0]],
+    );
+    await dataSource.getRepository(Transaction).update(expense.id, { categoryId: dining });
+    const repayment = await linkedRepayment(expense.id, 50, '2026-09-11');
+
+    await as(request(server()).delete(`/entity-imports/${imported.body.batchId}`)).expect(200);
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+    });
+  });
+});

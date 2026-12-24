@@ -4,7 +4,7 @@ import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
 import type { AuditWriter } from '../services/reimbursement-category';
-import { refileRepaymentsOf } from './repayments-on-delete';
+import { putBackRestoredAlone, refileRepaymentsOf } from './repayments-on-delete';
 import { type DeletedRowLinks, restoreLinks } from './transaction-delete-links';
 
 /** The links a delete event recorded; an event written before they were recorded has none. */
@@ -76,7 +76,10 @@ export async function restoreDeletedTransaction(
       row.duplicateConfidence = null;
       row.duplicateMatchType = null;
     }
-    if (row.reimbursementOfId && !present.has(row.reimbursementOfId)) {
+    // A repayment back without its expense (deleted with it, still gone) loses the link.
+    const expenseGone =
+      row.reimbursementOfId && !present.has(row.reimbursementOfId) ? row.reimbursementOfId : null;
+    if (expenseGone) {
       row.reimbursementOfId = null;
     }
 
@@ -106,6 +109,9 @@ export async function restoreDeletedTransaction(
     // The delete put its repayments back under their own category; linked again, they follow it.
     if (audit && links.reimbursements.length > 0) {
       await refileRepaymentsOf(tx, audit, saved, actorId);
+    }
+    if (audit && expenseGone) {
+      await putBackRestoredAlone(tx, audit, saved, expenseGone, actorId);
     }
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.

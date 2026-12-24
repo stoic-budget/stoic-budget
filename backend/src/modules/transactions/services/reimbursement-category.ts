@@ -16,6 +16,18 @@ const PUT_BACK_BY_DELETE = 'categoryPutBackByDelete';
 
 type CategoryState = Pick<Transaction, 'categoryId' | 'categorySource'>;
 
+/**
+ * SQL, for an audit event row `alias`: the entry a link wrote about the category
+ * of a repayment still linked to that expense. Unlink and a delete of the expense
+ * read it to put the category back, so it outlives the audit retention (#1849).
+ */
+export function linkEntryInUseSql(alias: string): string {
+  return `(${alias}.meta ->> '${SET_BY_LINK}' = 'true' AND EXISTS (
+    SELECT 1 FROM transactions linked
+     WHERE linked.workspace_id = ${alias}.workspace_id AND linked.id = ${alias}.entity_id
+       AND linked.reimbursement_of_id::text = ${alias}.meta ->> 'reimbursementOf'))`;
+}
+
 /** What writes the history entries: the audit service, or what undo hands in for it. */
 export type AuditWriter = Pick<AuditService, 'createEvent'>;
 
