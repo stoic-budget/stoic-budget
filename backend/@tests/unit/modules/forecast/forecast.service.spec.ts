@@ -422,3 +422,70 @@ describe('ForecastService goals marked done', () => {
     expect([...sources]).toEqual(['Saving']);
   });
 });
+
+describe('ForecastService paydays twice a month', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps a payer of the 1st and the 15th on those days instead of every 14 days (#2031)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    const salary = 2000;
+    const paydays = ['07', '08', '09', '10', '11', '12'].flatMap(month =>
+      ['01', '15'].map(day => ({
+        counterpartyName: 'ACME Payroll',
+        amount: String(salary),
+        currency: 'EUR',
+        transactionDate: `2026-${month}-${day}`,
+      })),
+    );
+    const service = new ForecastService(
+      {
+        createQueryBuilder: vi.fn(() => {
+          const query = recordingQuery([]);
+          query.getRawMany = vi.fn(async () =>
+            query.select.mock.calls.some((call: unknown[]) =>
+              String(call[0]).includes('"counterpartyName"'),
+            )
+              ? paydays
+              : [],
+          );
+          return query;
+        }),
+        query: vi.fn(async () => [{ count: 1 }]),
+      } as any,
+      {} as any,
+      {} as any,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as any,
+      {
+        getCommitments: vi.fn(async () => ({ items: [], openingBalance: 0, unscheduledCommitted: 0 })),
+      } as any,
+      {} as any,
+      { getRateOrNull: vi.fn(async () => 1) } as any,
+    );
+    vi.spyOn(service, 'receivableEvents').mockResolvedValue([]);
+    vi.spyOn(service, 'invoiceEvents').mockResolvedValue([]);
+    vi.spyOn(service as any, 'goalEvents').mockResolvedValue([]);
+    vi.spyOn(service as any, 'monthlyHistory').mockResolvedValue({
+      monthlyIncome: 0,
+      monthlyExpense: 0,
+      monthsObserved: 3,
+      incomeByParty: [],
+      expenseByParty: [],
+    });
+
+    const result = await service.getForecast('ws-1', { days: 90 });
+
+    const income = result.events.filter(event => event.kind === 'income').map(event => event.date);
+    expect(income).toEqual([
+      '2027-01-01',
+      '2027-01-15',
+      '2027-02-01',
+      '2027-02-15',
+      '2027-03-01',
+      '2027-03-15',
+    ]);
+    expect(result.safeToSpend.nextIncomeDate).toBe('2027-01-01');
+    // A year holds 24 paydays of a twice-a-month payer, not 26.
+    expect(result.runwayChange).toBe(24 * salary);
+  });
+});
