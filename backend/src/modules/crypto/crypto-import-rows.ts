@@ -167,6 +167,22 @@ async function insertRow(
 ): Promise<string | null> {
   const amount = Math.abs(entry.amount);
   const isIncome = entry.amount > 0;
+  const cryptoTxHash = reference(exchange, entry.reference);
+  // A move this file booked as earnings before (Simple Earn, #1928) is a repeat:
+  // the leg is part of the unique key, so the index alone would store it twice.
+  const bookedAsValue =
+    entry.kind === 'move' &&
+    (await transactions.exists({
+      where: {
+        workspaceId: wallet.workspaceId,
+        cryptoWalletId: wallet.id,
+        cryptoTxHash,
+        cryptoAsset: entry.asset,
+        transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
+        cryptoLeg: 'value',
+      },
+    }));
+  if (bookedAsValue) return null;
   // A trade and a move are not income and not spending; a one-leg transfer is
   // exactly how the rest of Seneca already says that about a row.
   const neutral = entry.kind === 'trade' || entry.kind === 'move';
@@ -180,7 +196,7 @@ async function insertRow(
       cryptoWalletId: wallet.id,
       cryptoAsset: entry.asset,
       cryptoAmount: String(amount),
-      cryptoTxHash: reference(exchange, entry.reference),
+      cryptoTxHash,
       cryptoLeg: legOf(entry),
       transactionDate: new Date(`${entry.date}T00:00:00.000Z`),
       counterpartyName: exchange,

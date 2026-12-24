@@ -371,6 +371,27 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
     expect(row.cryptoTxHash).toBe(before);
   });
 
+  it('books no Simple Earn row twice that an earlier import stored as earnings (#1928)', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    const file = binance(
+      [daysAgo(40), 'Buy', 'ETH', 1],
+      [daysAgo(30), 'Simple Earn Locked Subscription', 'ETH', -0.4],
+    );
+    await importer.importCsv(workspaceId, userId, file);
+    // How the import stored the subscription before it was read as a move.
+    await txRepo.update(
+      { workspaceId, paymentPurpose: 'Simple Earn Locked Subscription' },
+      { cryptoLeg: 'value', transferPairId: null, transferPairSource: null, transferPairKind: null },
+    );
+
+    await expect(importer.importCsv(workspaceId, userId, file)).resolves.toMatchObject({
+      imported: 0,
+      skipped: 2,
+    });
+    expect(await txRepo.countBy({ workspaceId })).toBe(2);
+    expect(await held(workspaceId, 'ETH')).toBe('0.6');
+  });
+
   // A guard, not a reproduced bug: on main no listed coin's ticker was a currency code.
   it('prices a coin called GEL as the coin, and leaves the lari rate alone', async () => {
     const { workspaceId, userId } = await newWorkspace();
