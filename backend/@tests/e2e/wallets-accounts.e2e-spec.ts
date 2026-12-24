@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { countedSql, countedWhere } from '../../src/common/utils/counted-transactions.util';
 import {
   BankName,
   FileType,
@@ -408,6 +409,17 @@ describe('Accounts (e2e)', () => {
     // The withdrawal's statement in the trash: the money never left, so it never reached the cash.
     await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
     expect(await balances()).toEqual({ checking: 0, cash: 0 });
+    // The raw-SQL and find-options forms of the rule leave the mirror out too.
+    const [{ count }] = await dataSource.query(
+      `SELECT count(*)::int AS count FROM transactions t WHERE t.wallet_id = $1 AND ${countedSql('t')}`,
+      [cash.body.id],
+    );
+    expect(count).toBe(0);
+    expect(
+      await dataSource
+        .getRepository(Transaction)
+        .count({ where: countedWhere({ walletId: cash.body.id }) }),
+    ).toBe(0);
 
     await as(owner, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
     expect(await balances()).toEqual({ checking: income - spending, cash: spending });
