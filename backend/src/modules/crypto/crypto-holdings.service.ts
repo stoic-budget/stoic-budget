@@ -31,7 +31,7 @@ import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
 
 /** A chain wallet's balances count only for built-in coins, matched by contract by the sync. */
-function countedBalances(wallet: Pick<CryptoWallet, 'kind' | 'balances'>) {
+export function countedBalances(wallet: Pick<CryptoWallet, 'kind' | 'balances'>) {
   const balances = wallet.balances ?? [];
   return wallet.kind === CryptoWalletKind.ONCHAIN
     ? balances.filter(balance => COINGECKO_IDS[balance.asset.toUpperCase()])

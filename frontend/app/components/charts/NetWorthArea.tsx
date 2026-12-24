@@ -39,8 +39,12 @@ export interface NetWorthAreaProps {
    * Left out on small charts, where the line alone is enough.
    */
   formatTick?: (value: number) => string;
-  /** Points worth naming on the line (the lowest balance, the biggest drop): a dot and a short label. */
-  markers?: Array<{ date: string; label?: string }>;
+  /**
+   * Points worth naming on the line (the lowest balance, the biggest drop): a dot and a short
+   * label. `color` paints the dot (the line's own by default); `hollow` draws a ring instead,
+   * so two kinds of point differ by shape as well as colour.
+   */
+  markers?: Array<{ date: string; label?: string; color?: string; hollow?: boolean }>;
   /** A dashed level across the chart, e.g. the lowest balance it reaches. */
   floor?: number;
   /** More tooltip lines for a day, e.g. what was paid on it. */
@@ -182,21 +186,24 @@ export function NetWorthArea({
         {floor !== undefined && (
           <ReferenceLine
             y={floor}
+            // A level outside the line's range (an average price far from today's) still shows.
+            ifOverflow="extendDomain"
             stroke={colorAt(floor)}
             strokeOpacity={0.5}
             strokeDasharray="4 4"
           />
         )}
-        {markers.map(marker => {
+        {markers.map((marker, index) => {
           const value = valueOn.get(marker.date);
+          const dot = marker.color ?? colorAt(value ?? 0);
           return value === undefined || value === null ? null : (
             <ReferenceDot
-              key={marker.date}
+              key={`${marker.date}-${index}`}
               x={marker.date}
               y={value}
               r={3.5}
-              fill={colorAt(value)}
-              stroke="var(--card-bg)"
+              fill={marker.hollow ? 'var(--card-bg)' : dot}
+              stroke={marker.hollow ? dot : 'var(--card-bg)'}
               strokeWidth={1.5}
               label={
                 marker.label

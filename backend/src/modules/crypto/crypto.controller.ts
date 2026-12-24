@@ -28,6 +28,8 @@ import {
   ConnectCryptoWalletBody,
   CryptoAddressNameBody,
   CryptoAddressNamed,
+  CryptoCoinDetail,
+  CryptoCoinDetailParams,
   CryptoGains,
   CryptoGainsByOwner,
   CryptoGainsQuery,
@@ -54,6 +56,7 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CryptoService } from './crypto.service';
 import { CryptoAddressNamesService } from './crypto-address-names.service';
+import { CryptoCoinDetailService } from './crypto-coin-detail.service';
 import { CryptoIconsService } from './crypto-icons.service';
 import { CryptoImportService } from './crypto-import.service';
 
@@ -64,6 +67,7 @@ export class CryptoController {
     private readonly importService: CryptoImportService,
     private readonly iconsService: CryptoIconsService,
     private readonly addressNames: CryptoAddressNamesService,
+    private readonly coinDetail: CryptoCoinDetailService,
   ) {}
 
   /**
@@ -133,11 +137,10 @@ export class CryptoController {
     @SchemaQuery(CryptoTransactionsQuery) query: CryptoTransactionsQuery,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.cryptoService.getRecentTransactions(
-      workspaceId,
-      Math.min(query.limit ?? 20, 100),
-      selfMemberId,
-    );
+    const limit = Math.min(query.limit ?? 20, 100);
+    return query.asset
+      ? this.coinDetail.transactions(workspaceId, query.asset, limit, selfMemberId)
+      : this.cryptoService.getRecentTransactions(workspaceId, limit, selfMemberId);
   }
 
   /** Names the transfer's counterparty address: every transfer with that whole address follows. */
@@ -195,6 +198,21 @@ export class CryptoController {
     @SchemaQuery(CryptoGainsQuery) query: CryptoGainsQuery,
   ) {
     return this.cryptoService.getGainsByOwner(workspaceId, yearRange(query.year));
+  }
+
+  /**
+   * One coin's card: the holdings row's figures, where it is held, a year of prices with the
+   * purchases and sales on them. The only read that asks CoinGecko for a price history.
+   */
+  @Get('holdings/:asset')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @WorkspaceAuth(Permission.WALLET_VIEW)
+  @SchemaResponse(CryptoCoinDetail)
+  getCoin(
+    @WorkspaceId() workspaceId: string,
+    @SchemaParams(CryptoCoinDetailParams) { asset }: CryptoCoinDetailParams,
+  ) {
+    return this.coinDetail.detail(workspaceId, asset);
   }
 
   @Post('holdings')

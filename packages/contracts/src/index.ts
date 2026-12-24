@@ -12,6 +12,7 @@ export * from './classification/rule-packs';
 export * from './common/recurrence';
 export * from './common/requests';
 export * from './common/wire';
+export * from './crypto/coin-detail';
 export * from './crypto/coins';
 export * from './crypto/crypto';
 export * from './custom-tables/custom-table-actions';

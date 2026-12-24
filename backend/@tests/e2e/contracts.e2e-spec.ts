@@ -57,6 +57,7 @@ import {
   CreditNoteList,
   CryptoAddressNamed,
   CryptoCoinChoice,
+  CryptoCoinDetail,
   CryptoCoinSearchResult,
   CryptoGains,
   CryptoHistory,
@@ -966,6 +967,17 @@ describe('API contracts (e2e)', () => {
         const after = (await get('/crypto/summary')).body;
         expect(after).not.toHaveProperty('awaitingCoin');
         expect(after).not.toHaveProperty('flowsWaiting');
+        // Its card: the chosen coin by its CoinGecko name, where it is held, a year of prices.
+        const card = (await get('/crypto/holdings/zzq')).body;
+        matches(CryptoCoinDetail, card);
+        expect(card).toMatchObject({ asset: 'ZZQ', coinId: 'zzq-coin-two', name: 'Zzq Two' });
+        expect(card.places.length).toBeGreaterThan(0);
+        expect(card.history.points.some((point: { price: number | null }) => point.price !== null)).toBe(true);
+        const ofCoin = (await get('/crypto/transactions?asset=zzq')).body;
+        matches(CryptoTransactionList, ofCoin);
+        expect(ofCoin.length).toBeGreaterThan(0);
+        expect(ofCoin.every((item: { asset: string }) => item.asset === 'ZZQ')).toBe(true);
+        matches(CryptoCoinDetail, (await get('/crypto/holdings/BTC')).body);
       } finally {
         fetchSpy.mockRestore();
       }

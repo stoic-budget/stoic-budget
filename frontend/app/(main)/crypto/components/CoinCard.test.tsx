@@ -1,0 +1,196 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cryptoHolding } from '@/app/test/fixtures/contracts';
+import type { CryptoCoinDetail } from '../hooks/useCoinCard';
+import { CoinCardSummary } from './CoinCardSummary';
+import { CoinPriceChart, tradeMarks } from './CoinPriceChart';
+
+const canEdit = vi.hoisted(() => ({ value: true }));
+vi.mock('@/app/hooks/useWorkspacePermission', () => ({
+  useWorkspacePermission: (permission: string) => permission === 'wallet.edit' && canEdit.value,
+}));
+
+const money = (value: number): string => `€${value}`;
+const DAY = '2026-06-01';
+
+function detail(overrides: Partial<CryptoCoinDetail> = {}): CryptoCoinDetail {
+  return {
+    asset: 'ZZQ',
+    coinId: 'zzq-coin-one',
+    name: 'Zzq One',
+    currency: 'EUR',
+    amount: '3',
+    holding: cryptoHolding({ asset: 'ZZQ', amount: '3', value: 30 }),
+    needsCoin: false,
+    places: [],
+    history: { status: 'ready', points: [] },
+    trades: [],
+    ...overrides,
+  };
+}
+
+const ready = (prices: Array<number | null>): CryptoCoinDetail['history'] => ({
+  status: 'ready',
+  points: prices.map((price, index) => ({ date: `2026-06-0${index + 1}`, price })),
+});
+
+describe('the coin card', () => {
+  beforeEach(() => {
+    canEdit.value = true;
+  });
+
+  it('shows a coin without purchases with no average price and no gain', () => {
+    const received = cryptoHolding({
+      asset: 'ZZQ',
+      amount: '3',
+      value: 30,
+      avgCost: null,
+      cost: null,
+      unrealized: null,
+      unrealizedPercent: null,
+    });
+    render(
+      <>
+        <CoinCardSummary
+          detail={detail({ holding: received })}
+          locale="en"
+          money={money}
+          formatPrice={money}
+          onChooseCoin={vi.fn()}
+        />
+        <CoinPriceChart
+          asset="ZZQ"
+          history={ready([10, 11, 12])}
+          trades={[{ date: DAY, direction: 'in', amount: 3 }]}
+          avgCost={null}
+          hasOlderTrades={false}
+          rateMissing={false}
+          locale="en"
+          formatPrice={money}
+          formatTick={money}
+        />
+      </>,
+    );
+
+    expect(screen.getByText('€30')).toBeInTheDocument();
+    expect(screen.getByText('No purchase on record')).toBeInTheDocument();
+    expect(screen.queryByText(/^\+/)).toBeNull();
+    expect(screen.queryByTestId('coin-average-line')).toBeNull();
+  });
+
+  it('names the average price under the chart when there is one', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={ready([10, 11, 12])}
+        trades={[]}
+        avgCost={8}
+        hasOlderTrades
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-average-line')).toHaveTextContent('€8');
+    expect(screen.getByText(/older than a year are only in the list/)).toBeInTheDocument();
+  });
+
+  it('says plainly that the history is not there when CoinGecko refused it, with no empty chart', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={{ status: 'unavailable', points: [] }}
+        trades={[]}
+        avgCost={8}
+        hasOlderTrades={false}
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-no-history')).toHaveTextContent(/not available yet/);
+    expect(screen.queryByTestId('coin-price-chart')).toBeNull();
+  });
+
+  it('blames no one when CoinGecko answered and only the rates are missing', () => {
+    const { container } = render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={ready([null, null, 12])}
+        trades={[]}
+        avgCost={8}
+        hasOlderTrades={false}
+        rateMissing
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.queryByTestId('coin-no-history')).toBeNull();
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('tells a coin to choose from one waiting for its price, and offers the picker', () => {
+    const onChooseCoin = vi.fn();
+    const { rerender } = render(
+      <CoinCardSummary
+        detail={detail({ holding: null, needsCoin: true, coinId: null, name: null })}
+        locale="en"
+        money={money}
+        formatPrice={money}
+        onChooseCoin={onChooseCoin}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-no-price')).toHaveTextContent(/not chosen yet/);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose coin' }));
+    expect(onChooseCoin).toHaveBeenCalled();
+
+    rerender(
+      <CoinCardSummary
+        detail={detail({ holding: null })}
+        locale="en"
+        money={money}
+        formatPrice={money}
+        onChooseCoin={onChooseCoin}
+      />,
+    );
+    expect(screen.getByTestId('coin-no-price')).toHaveTextContent(/No price yet/);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says the card is incomplete while imported rows wait, and why', () => {
+    render(
+      <CoinCardSummary
+        detail={detail({ waiting: { coin: 0, price: 2, rate: 1 } })}
+        locale="en"
+        money={money}
+        formatPrice={money}
+        onChooseCoin={vi.fn()}
+      />,
+    );
+
+    const note = screen.getByTestId('coin-incomplete');
+    expect(note).toHaveTextContent('waiting for a price: 2');
+    expect(note).toHaveTextContent('waiting for an exchange rate: 1');
+    expect(note).not.toHaveTextContent('coin to be chosen');
+  });
+
+  it('puts one mark per day and kind on the line', () => {
+    expect(
+      tradeMarks([
+        { date: DAY, direction: 'in', amount: 1 },
+        { date: DAY, direction: 'in', amount: 2 },
+        { date: DAY, direction: 'out', amount: 0.5 },
+      ]),
+    ).toEqual([
+      { date: DAY, direction: 'in', amount: 3 },
+      { date: DAY, direction: 'out', amount: 0.5 },
+    ]);
+  });
+});
