@@ -91,8 +91,10 @@ describe('a header in two rows (#1772)', () => {
     expect(twoRows.transactions.filter(t => t.debit)).toHaveLength(3);
     expect(twoRows.transactions.filter(t => t.credit)).toHaveLength(2);
     expect(twoRows.dataLines).toBe(5);
-    // The upper row now sits above the header, so its "(EUR)" is seen.
+    // The upper row now sits above the header, so its "(EUR)" is seen. A CSV
+    // reads no currency from its header row itself, as before (#675).
     expect(twoRows.metadata.currency).toBe('EUR');
+    expect(oneRow.metadata.currency).toBe('');
   });
 
   it('finds the date under a parent merged over Date | Time', async () => {
@@ -127,5 +129,123 @@ describe('a header in two rows (#1772)', () => {
     expect(money(parsed.transactions)).toHaveLength(5);
     expect(parsed.transactions.filter(t => t.credit)).toHaveLength(2);
     expect(parsed.dataLines).toBe(5);
+  });
+
+  /** Both formats of one sheet: what each parser makes of it. */
+  const both = async (name: string, rows: unknown[][]) => [
+    await new CsvParser().parse(csvFile(`${name}.csv`, rows)),
+    await new ExcelParser().parse(workbook(`${name}.xlsx`, rows)),
+  ];
+
+  it.each([
+    {
+      name: 'wrapped-data',
+      rows: [
+        ['Date', 'Type', 'Description', 'Details', 'Amount'],
+        ['02.03.2026', 'Card payment', 'Example Cafe', 'Lunch', -13.5],
+        ['03.03.2026', 'Direct debit', 'ACME Telecom', '', -41],
+        ['', '', 'Mobile data plan', 'Invoice March', ''],
+        ['04.03.2026', 'Credit transfer', 'Member One', 'Rent share', 400],
+      ],
+      lines: 4,
+      booked: [
+        { day: 2, debit: 13.5, credit: null },
+        { day: 3, debit: 41, credit: null },
+        { day: 4, debit: null, credit: 400 },
+      ],
+    },
+    {
+      name: 'wrapped-mandate',
+      rows: [
+        ['Date', 'Type', 'Description', 'Reference', 'Amount'],
+        ['03.03.2026', 'Direct debit', 'ACME Insurance', '', -41],
+        ['', '', 'SEPA mandate ACME', 'Policy renewal', ''],
+        ['04.03.2026', 'Card payment', 'Example Cafe', 'Lunch', -13.5],
+      ],
+      lines: 3,
+      booked: [
+        { day: 3, debit: 41, credit: null },
+        { day: 4, debit: 13.5, credit: null },
+      ],
+    },
+    {
+      name: 'wrapped-deposit',
+      rows: [
+        ['Date', 'Type', 'Description', 'Note', 'Amount'],
+        ['03.03.2026', 'Cash deposit', 'Branch ACME', '', 250],
+        ['', '', 'Address update', 'Counter service', ''],
+        ['04.03.2026', 'Card payment', 'Example Cafe', 'Lunch', -13.5],
+      ],
+      lines: 3,
+      booked: [
+        { day: 3, debit: null, credit: 250 },
+        { day: 4, debit: 13.5, credit: null },
+      ],
+    },
+  ])('books a transaction once when its description wraps onto a line of words ($name)', async ({
+    name,
+    rows,
+    lines,
+    booked,
+  }) => {
+    for (const parsed of await both(name, rows)) {
+      expect(money(parsed.transactions)).toEqual(booked);
+      expect(parsed.dataLines).toBe(lines);
+    }
+  });
+
+  const SIGNED: unknown[][] = [
+    ['02.03.2026', 'ACME Store purchase', -41],
+    ['03.03.2026', 'Salary', 2100],
+    ['04.03.2026', 'Example Cafe', -13.5],
+  ];
+
+  it.each([
+    {
+      name: 'textrow-trailing-blank',
+      rows: [
+        ['Date', 'Description', 'Amount', ''],
+        ['', 'Card transactions', 'Direct debit account', 'Bank'],
+        ...SIGNED.map(row => [...row, '']),
+      ],
+    },
+    {
+      name: 'textrow-keywords-blankcol',
+      rows: [
+        ['Date', 'Details', '', 'Amount'],
+        ['', 'Bank account transfer details', 'Deposit', ''],
+        ...SIGNED.map(([date, text, amount]) => [date, text, 'Card', amount]),
+      ],
+    },
+  ])('reads a line of words under a one-row header as before ($name)', async ({ name, rows }) => {
+    for (const parsed of await both(name, rows)) {
+      // The signed Amount column still decides: the salary is money in.
+      expect(money(parsed.transactions)).toEqual([
+        { day: 2, debit: 41, credit: null },
+        { day: 3, debit: null, credit: 2100 },
+        { day: 4, debit: 13.5, credit: null },
+      ]);
+      expect(parsed.dataLines).toBe(4);
+      expect(parsed.checks).toEqual([{ code: 'amount_sides', passed: true }]);
+    }
+  });
+
+  it('keeps the Description column when the date and the sides sit in the lower row', async () => {
+    const rows = ROWS.map(([date, text, debit, credit]) => [date, '09:15', text, debit, credit]);
+    const [csvTwo, xlsxTwo] = await both('date-sides-two', [
+      ['Transaction', '', 'Description', 'Amount (EUR)', ''],
+      ['Date', 'Time', '', 'Debit', 'Credit'],
+      ...rows,
+    ]);
+    const [csvOne, xlsxOne] = await both('date-sides-one', [
+      ['Date', 'Time', 'Description', 'Debit (EUR)', 'Credit (EUR)'],
+      ...rows,
+    ]);
+    const named = (transactions: ParsedTransaction[]) =>
+      transactions.map(t => [t.debit ?? null, t.credit ?? null, t.counterpartyName, t.paymentPurpose]);
+
+    expect(named(csvTwo.transactions)).toEqual(named(csvOne.transactions));
+    expect(csvTwo.transactions[0].counterpartyName).toBe('ACME Store purchase');
+    expect(xlsxTwo.transactions).toEqual(xlsxOne.transactions);
   });
 });
