@@ -71,4 +71,41 @@ describe('the coin card drawer', () => {
     expect(refetchTransfers).toHaveBeenCalledTimes(1);
     expect(refetch).not.toHaveBeenCalled();
   });
+
+  it('says only the newest are shown when the list came back full, and nothing when it did not', () => {
+    hook({ transfersCutAt: 100 });
+    const { unmount } = render(<CoinCardDrawer onChooseCoin={vi.fn()} />);
+    expect(screen.getByTestId('coin-transfers-cut')).toHaveTextContent(
+      'Showing the newest 100 transactions.',
+    );
+    unmount();
+
+    hook({ transfersCutAt: null });
+    render(<CoinCardDrawer onChooseCoin={vi.fn()} />);
+    expect(screen.queryByTestId('coin-transfers-cut')).toBeNull();
+  });
+
+  it('names both causes when a rate is missing and CoinGecko did not answer', () => {
+    hook({
+      detail: {
+        ...detail,
+        history: {
+          status: 'unavailable',
+          points: [
+            { date: '2026-06-01', price: null },
+            { date: '2026-06-02', price: null },
+            { date: '2026-06-03', price: 12 },
+            { date: '2026-06-04', price: 13 },
+          ],
+        },
+        missingRates: ['USD'],
+        missing: [{ currency: 'USD', firstDay: '2026-06-01' }],
+      },
+    });
+
+    render(<CoinCardDrawer onChooseCoin={vi.fn()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/USD/);
+    expect(screen.getByTestId('coin-days-missing')).toHaveTextContent(/CoinGecko did not answer/);
+  });
 });

@@ -22,6 +22,7 @@ vi.mock('@/app/components/charts/lazy-charts', async importOriginal => ({
 
 const money = (value: number): string => `€${value}`;
 const DAY = '2026-06-01';
+const REFUSED = 'Some days are not loaded yet: CoinGecko did not answer this time. Open the card again later.';
 
 function detail(overrides: Partial<CryptoCoinDetail> = {}): CryptoCoinDetail {
   return {
@@ -89,6 +90,31 @@ describe('the coin card', () => {
     expect(screen.queryByTestId('coin-average-line')).toBeNull();
   });
 
+  it.each([
+    ['part of the balance has no purchase', { avgCost: 8, cost: null, unrealized: null }, true],
+    ['no purchase at all: the average says so', { avgCost: null, cost: null, unrealized: null }, false],
+    ['every coin has a purchase', { avgCost: 8, cost: 24, unrealized: 6 }, false],
+  ])('says why there is no profit when %s', (_case, basis, shown) => {
+    render(
+      <CoinCardSummary
+        detail={detail({
+          holding: cryptoHolding({ asset: 'ZZQ', amount: '3', value: 30, ...basis }),
+        })}
+        locale="en"
+        money={money}
+        formatPrice={money}
+        onChooseCoin={vi.fn()}
+      />,
+    );
+
+    const line = screen.queryByTestId('coin-profit-unknown');
+    if (shown) {
+      expect(line).toHaveTextContent('Profit is unknown: some of these coins have no purchase on record.');
+    } else {
+      expect(line).toBeNull();
+    }
+  });
+
   it('names the average price under the chart when there is one', () => {
     render(
       <CoinPriceChart
@@ -105,7 +131,7 @@ describe('the coin card', () => {
     );
 
     expect(screen.getByTestId('coin-average-line')).toHaveTextContent('€8');
-    expect(screen.getByText(/older than a year are only in the list/)).toBeInTheDocument();
+    expect(screen.getByText(/older than a year are not on the chart/)).toBeInTheDocument();
   });
 
   it('says plainly that the history is not there when CoinGecko refused it, with no empty chart', () => {
@@ -248,17 +274,22 @@ describe('the coin card', () => {
 
     expect(screen.getByTestId('coin-price-chart')).toBeInTheDocument();
     expect(screen.queryByTestId('coin-no-history')).toBeNull();
-    expect(screen.getByTestId('coin-latest-missing')).toHaveTextContent(/latest days/);
+    expect(screen.getByTestId('coin-days-missing')).toHaveTextContent(REFUSED);
     // The purchase fell on the missing day: no mark, so the legend does not name one.
     expect(drawn.markers).toEqual([]);
     expect(screen.queryByText('Bought or received')).toBeNull();
   });
 
-  it('does not blame the latest days when only an older one is missing', () => {
+  // Every 'unavailable' means CoinGecko was asked for a missing day and did not answer:
+  // whichever days are missing, the card says so.
+  it.each([
+    ['only the last days are stored, as on a first open', [null, null, 12, 13]],
+    ['an older day is missing', [10, null, 12, 13]],
+  ])('says CoinGecko did not answer when %s', (_case, prices) => {
     render(
       <CoinPriceChart
         asset="ZZQ"
-        history={{ status: 'unavailable', points: ready([10, null, 12, 13]).points }}
+        history={{ status: 'unavailable', points: ready(prices).points }}
         trades={[]}
         avgCost={null}
         hasOlderTrades={false}
@@ -270,6 +301,42 @@ describe('the coin card', () => {
     );
 
     expect(screen.getByTestId('coin-price-chart')).toBeInTheDocument();
-    expect(screen.queryByTestId('coin-latest-missing')).toBeNull();
+    expect(screen.getByTestId('coin-days-missing')).toHaveTextContent(REFUSED);
+  });
+
+  it('still names the refusal when a rate is missing too: two causes, two notes', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={{ status: 'unavailable', points: ready([10, 11, null, null]).points }}
+        trades={[]}
+        avgCost={null}
+        hasOlderTrades={false}
+        rateMissing
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-days-missing')).toHaveTextContent(REFUSED);
+  });
+
+  it('says nothing about CoinGecko when it answered', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={ready([10, null, 12, 13])}
+        trades={[]}
+        avgCost={null}
+        hasOlderTrades={false}
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.queryByTestId('coin-days-missing')).toBeNull();
   });
 });

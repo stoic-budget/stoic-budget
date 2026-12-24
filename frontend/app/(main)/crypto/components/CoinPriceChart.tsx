@@ -156,21 +156,20 @@ export function CoinPriceChart({
           </span>
         )}
       </Box>
-      {/* With a missing rate, the card's rate notice explains the gap instead. */}
-      {history.status === 'unavailable' &&
-        history.points.at(-2)?.price === null &&
-        !rateMissing && (
-          <Typography
-            variant="body2"
-            sx={{ fontSize: 13, color: 'var(--text-muted)' }}
-            data-testid="coin-latest-missing"
-          >
-            {t.latestMissing}
-          </Typography>
-        )}
+      {/* 'unavailable' is only ever CoinGecko not answering for a missing day. A missing rate is
+          a separate cause the card's rate notice names: both show when both apply. */}
+      {history.status === 'unavailable' && (
+        <Typography
+          variant="body2"
+          sx={{ fontSize: 13, color: 'var(--text-muted)' }}
+          data-testid="coin-days-missing"
+        >
+          {t.daysMissing}
+        </Typography>
+      )}
       {hasOlderTrades && (
         <Typography variant="body2" sx={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          {t.olderInList}
+          {t.olderOffChart}
         </Typography>
       )}
     </Box>

@@ -93,6 +93,16 @@ export function CoinCardSummary({
           </>
         )}
       </Box>
+      {/* An average from the known purchases, but they cover only part of the balance. */}
+      {holding && holding.cost === null && holding.avgCost !== null && (
+        <Typography
+          variant="body2"
+          sx={{ fontSize: 13, color: 'var(--text-muted)' }}
+          data-testid="coin-profit-unknown"
+        >
+          {t.profitUnknown}
+        </Typography>
+      )}
       {!holding && (
         <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start' }} data-testid="coin-no-price">
           <Typography variant="body2">{detail.needsCoin ? t.needsCoin : t.noPriceYet}</Typography>

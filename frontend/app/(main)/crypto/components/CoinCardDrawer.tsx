@@ -154,13 +154,24 @@ export function CoinCardDrawer({
                 </Button>
               </Box>
             ) : (
-              <CryptoTransactionsTable
-                embedded
-                transactions={data.transfers}
-                labels={labels.transactions}
-                locale={locale}
-                onOpen={id => setTransfer({ id, open: true })}
-              />
+              <>
+                <CryptoTransactionsTable
+                  embedded
+                  transactions={data.transfers}
+                  labels={labels.transactions}
+                  locale={locale}
+                  onOpen={id => setTransfer({ id, open: true })}
+                />
+                {data.transfersCutAt !== null && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 1, fontSize: 13, color: 'var(--text-muted)' }}
+                    data-testid="coin-transfers-cut"
+                  >
+                    {t.newestShown.value.replace('{{count}}', String(data.transfersCutAt))}
+                  </Typography>
+                )}
+              </>
             )}
           </Box>
         </Box>

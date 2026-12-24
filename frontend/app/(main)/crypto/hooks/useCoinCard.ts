@@ -51,6 +51,8 @@ export function useCoinCard(asset: string | null, open: boolean) {
     // The list loads and fails on its own: an empty list is never a failed one.
     transfersPending: ready && transfers.isPending,
     transfersFailed: transfers.isError,
+    // A full answer may have more behind it: the card says only the newest are shown.
+    transfersCutAt: transfers.data?.length === TRANSFERS_LIMIT ? TRANSFERS_LIMIT : null,
     refetch: () => void detail.refetch(),
     refetchTransfers: () => void transfers.refetch(),
   };
