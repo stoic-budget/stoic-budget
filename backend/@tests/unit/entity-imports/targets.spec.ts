@@ -604,6 +604,17 @@ describe('a month-first date column once one date settles the order (#1922)', ()
     expect([saved.issueDate, saved.dueDate]).toEqual(['2026-02-03', '2026-01-15']);
   });
 
+  it('reads an invoice due date month first when the issue date settles the order', async () => {
+    const invoices = repoMock();
+    const ctx = buildContext(
+      { client: 0, amount: 1, issueDate: 2, dueDate: 3 },
+      { Invoice: invoices, Client: repoMock(), InvoiceLineItem: repoMock() },
+    );
+    await new InvoicesTarget().run([['Member One', '500', SETTLES, AMBIGUOUS]], ctx, false);
+    const saved = invoices.save.mock.calls[0][0];
+    expect([saved.issueDate, saved.dueDate]).toEqual(['2026-01-15', '2026-02-03']);
+  });
+
   it('reads a metal lot acquisition date month first', async () => {
     const holdings = repoMock();
     const accounts = { ...repoMock(), findOne: vi.fn().mockResolvedValue({ id: 'metals-1' }) };
