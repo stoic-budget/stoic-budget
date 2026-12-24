@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { Category, Statement, Tag, Transaction } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
@@ -174,9 +174,9 @@ export class StorageFileActionsService {
     // leaves none trashed. Files already in the trash stay as they are.
     const toTrash = statements.filter(item => !item.deletedAt);
     if (toTrash.length) {
-      await assertRowsRemovable(this.transactionRepository, {
-        statementId: In(toTrash.map(st => st.id)),
-      });
+      const rows = { statementId: In(toTrash.map(st => st.id)) };
+      await assertRowsRemovable(this.transactionRepository, rows);
+      await assertRepaymentsUnlocked(this.transactionRepository, rows);
     }
     for (const st of toTrash) {
       await this.statementsService.remove(st.id, userId, st.workspaceId);

@@ -6,7 +6,7 @@ import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -52,10 +52,10 @@ export class StatementTrashService {
     await ensureCanModifyStatement(this.workspaceMemberRepository, statement, userId, workspaceId);
     // A trashed statement's rows drop out of every total, including the
     // filed return they were reported on.
-    await assertRowsRemovable(this.transactionRepository, {
-      statementId: statement.id,
-      workspaceId,
-    });
+    const rows = { statementId: statement.id, workspaceId };
+    await assertRowsRemovable(this.transactionRepository, rows);
+    // Nor while a repayment of its rows is: the purge would have to move it (#1849).
+    await assertRepaymentsUnlocked(this.transactionRepository, rows);
 
     // Mark as deleted (soft delete); its copies elsewhere count meanwhile.
     const beforeState = { ...statement };

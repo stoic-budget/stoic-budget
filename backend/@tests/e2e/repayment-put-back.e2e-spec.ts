@@ -266,4 +266,47 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     await as(request(server()).post(`/transactions/${repayment}/unlink-reimbursement`)).expect(200);
     expect((await reload(repayment)).categoryId).toBe(dining);
   });
+
+  it('refuses to trash the document while a repayment of its expense is on a filed tax return', async () => {
+    const dinner = await bookExpense('61', 'ACME Store', '2026-09-16');
+    const repayment = await linkedRepayment(dinner, 21, '2026-09-17');
+    await lockOnReturn(repayment);
+    const { statementId } = await reload(dinner);
+
+    const refused = await as(request(server()).delete(`/statements/${statementId}`)).expect(409);
+    expect(refused.body.error.code).toBe('TAX_LOCKED');
+    const [statement] = await dataSource.query('SELECT deleted_at FROM statements WHERE id = $1', [
+      statementId,
+    ]);
+    expect(statement.deleted_at).toBeNull();
+    const bulk = await as(request(server()).post('/storage/files/bulk/delete')).send({
+      statementIds: [statementId],
+    });
+    expect(bulk.status).toBe(409);
+    expect(bulk.body.error.code).toBe('TAX_LOCKED');
+  });
+
+  it('empties none of the trash when a repayment of one document is on a filed tax return', async () => {
+    const plain = await bookExpense('11', 'ACME Store', '2026-09-18');
+    const dinner = await bookExpense('60', 'ACME Store', '2026-09-19');
+    const repayment = await linkedRepayment(dinner, 20, '2026-09-20');
+    const ids = [(await reload(plain)).statementId, (await reload(dinner)).statementId] as string[];
+    for (const id of ids) {
+      await as(request(server()).delete(`/statements/${id}`)).expect(204);
+    }
+    // The return was filed while the document sat in the trash.
+    await lockOnReturn(repayment);
+
+    for (const order of [ids, [...ids].reverse()]) {
+      const res = await as(request(server()).post('/storage/files/bulk/trash/delete')).send({
+        statementIds: order,
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('TAX_LOCKED');
+    }
+    const left = await dataSource.query('SELECT id FROM statements WHERE id = ANY($1::uuid[])', [
+      ids,
+    ]);
+    expect(left).toHaveLength(2);
+  });
 });
