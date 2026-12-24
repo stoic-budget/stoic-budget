@@ -424,6 +424,20 @@ describe('QIF sections that are not transactions', () => {
   });
 });
 
+describe('QIF dates', () => {
+  const days = (...dates: string[]) =>
+    parseQif(qif('!Type:Bank', ...dates.flatMap(date => [`D${date}`, 'T-10.00', 'PACME Store', '^'])))
+      .transactions.map(row => row.transactionDate.toISOString().slice(0, 10));
+
+  it('reads dates written with dots day-first, even when every day is 12 or less (#1939)', () => {
+    expect(days('01.02.2026', '05.02.2026')).toEqual(['2026-02-01', '2026-02-05']);
+  });
+
+  it('still reads slashed dates that read both ways month-first, as Quicken in the US writes them', () => {
+    expect(days('01/02/2026', "1/ 5'26")).toEqual(['2026-01-02', '2026-01-05']);
+  });
+});
+
 describe('QIF amounts', () => {
   const amounts = (...values: string[]) =>
     parseQif(
