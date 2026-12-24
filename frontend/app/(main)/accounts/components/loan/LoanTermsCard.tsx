@@ -52,10 +52,32 @@ export function LoanTermsCard({
   const nextRow = plan?.rows.find(row => row.date > (schedule?.today ?? ''));
   const rate = nextRow?.annualRate ?? Number(terms.annualRate);
   const actual = schedule?.actual;
+  const projection = schedule?.projection ?? null;
+  // What is left is worked out from the real balance (extra payments in it); the plan
+  // stands for it only while there is no real balance. Paid off, nothing is left to show.
+  const left = projection
+    ? {
+        payment: projection.regularPayment,
+        payoffDate: projection.payoffDate,
+        interest: projection.totalInterest,
+        interestLabel: t.interestLeft,
+      }
+    : plan && !actual
+      ? {
+          // The payment due next: after a rate change it is no longer the first one.
+          // The first payment of a broken first period carries its odd days: the
+          // regular one is quoted until it is paid.
+          payment: nextRow && nextRow.period > 1 ? nextRow.payment : plan.regularPayment,
+          payoffDate: plan.payoffDate,
+          interest: plan.totalInterest,
+          interestLabel: t.totalInterest,
+        }
+      : null;
   const unconverted = schedule?.unconvertedCurrencies ?? [];
   const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
 
   let standing: string | null = null;
+  const isAhead = !!actual && actual.difference <= -0.005;
   if (actual) {
     const gap = Math.abs(actual.difference);
     standing =
@@ -89,26 +111,27 @@ export function LoanTermsCard({
         ].join(' · ')}
       </span>
       <div style={statGrid}>
-        {plan && (
-          // The payment due next: after a rate change it is no longer the first one.
-          // The first payment of a broken first period carries its odd days: the
-          // regular one is quoted until it is paid.
-          <Stat
-            label={t.regularPayment}
-            value={money(nextRow && nextRow.period > 1 ? nextRow.payment : plan.regularPayment)}
-          />
+        {left && <Stat label={t.regularPayment} value={money(left.payment)} />}
+        {left?.payoffDate && (
+          <Stat label={t.payoffDate} value={formatDay(left.payoffDate, locale)} />
         )}
-        {plan?.payoffDate && (
-          <Stat label={t.payoffDate} value={formatDay(plan.payoffDate, locale)} />
-        )}
-        {plan && <Stat label={t.totalInterest} value={money(plan.totalInterest)} />}
+        {left && <Stat label={left.interestLabel} value={money(left.interest)} />}
         {actual && <Stat label={t.owedToday} value={money(actual.balance)} />}
       </div>
+      {actual && plan?.payoffDate && (
+        // The figures above follow the real balance: the plan's own stay in view, named as such.
+        <span style={mutedStyle}>
+          {t.originalPlan.value
+            .replace('{{date}}', formatDay(plan.payoffDate, locale))
+            .replace('{{amount}}', money(plan.totalInterest))}
+        </span>
+      )}
       {standing && (
         <div style={{ display: 'grid', gap: 2 }}>
           <span style={mutedStyle}>{standing}</span>
-          {/* A payment counts whole as repaid debt: the interest inside it is not split off yet. */}
-          <span style={mutedStyle}>{t.standingHint}</span>
+          {/* A payment counts whole as repaid debt: the interest inside it is not split off
+              yet, which makes the loan look ahead; it says nothing of being behind. */}
+          {isAhead && <span style={mutedStyle}>{t.standingHint}</span>}
         </div>
       )}
       {unconverted.length > 0 && (

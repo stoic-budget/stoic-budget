@@ -2,7 +2,7 @@ import { noteLeftOutRate, noteMissingRate } from '../../../../src/common/utils/c
 import type { Mock } from 'vitest';
 import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { LoanTerms } from '../../../../src/entities/loan-terms.entity';
-import { PayableStatus } from '../../../../src/entities/payable.entity';
+import { Payable, PayableStatus } from '../../../../src/entities/payable.entity';
 import { ReceiptSource, ReceiptStatus } from '../../../../src/entities/receipt.entity';
 import { BankName, StatementStatus } from '../../../../src/entities/statement.entity';
 import { TransactionType } from '../../../../src/entities/transaction.entity';
@@ -88,6 +88,8 @@ describe('DashboardService', () => {
   const payableRepo = createRepoMock();
   // Raw queries: the newest bill of each repeating series (none unless a test says so).
   payableRepo.query = vi.fn(async () => []);
+  // Loan terms, accounts and bills read through the manager: none unless a test says so.
+  const noLoans = () => ({ getRepository: () => ({ find: vi.fn(async () => []) }) });
   const walletRepo = createRepoMock();
   const receiptRepo = createRepoMock();
   const memberRepo = createRepoMock();
@@ -110,6 +112,7 @@ describe('DashboardService', () => {
     exchangeRatesService.getRateOrNull.mockResolvedValue(1);
     mockHeld([]);
     budgetsService.withinLimitSpending.mockResolvedValue([]);
+    payableRepo.manager = noLoans();
     service = new DashboardService(
       transactionRepo,
       statementRepo,
@@ -1766,9 +1769,19 @@ describe('DashboardService', () => {
       const loanAccount: Account = { id: 'w-loan', type: 'loan', isActive: true };
       let termsFind: Mock;
       let walletFind: Mock;
+      let billsFind: Mock;
 
-      /** Open bills, the series' newest bills, the accounts and the terms there are. */
-      const prime = (open: unknown[], newest: unknown[], accounts: Account[], loans: unknown[]) => {
+      /**
+       * Open bills, the series' newest bills, the accounts and the terms there
+       * are, and every bill of the loans from today on (`taken`).
+       */
+      const prime = (
+        open: unknown[],
+        newest: unknown[],
+        accounts: Account[],
+        loans: unknown[],
+        taken: unknown[] = open,
+      ) => {
         primeBalance('1800');
         payableRepo.find.mockResolvedValue(open);
         payableRepo.query.mockResolvedValueOnce(newest.map(row => ({ id: (row as { id: string }).id })));
@@ -1776,8 +1789,10 @@ describe('DashboardService', () => {
         subscriptionRepo.find.mockResolvedValue([]);
         termsFind = vi.fn(async () => loans);
         walletFind = vi.fn(async () => accounts);
+        billsFind = vi.fn(async () => taken);
+        const finds = new Map<unknown, Mock>([[LoanTerms, termsFind], [Payable, billsFind]]);
         payableRepo.manager = {
-          getRepository: (entity: unknown) => ({ find: entity === LoanTerms ? termsFind : walletFind }),
+          getRepository: (entity: unknown) => ({ find: finds.get(entity) ?? walletFind }),
         };
       };
       const of = (items: Array<{ sourceId: string }>, id: string) =>
@@ -1788,7 +1803,6 @@ describe('DashboardService', () => {
       });
       afterEach(() => {
         vi.useRealTimers();
-        delete payableRepo.manager;
       });
 
       it('takes only the interest of a card instalment: its debt is in the opening balance already', async () => {
@@ -1836,14 +1850,15 @@ describe('DashboardService', () => {
       });
 
       it('takes only the interest of a card bill kept after its reminders stopped', async () => {
-        // Part paid, so it stayed when the series ended: no series is left to project.
+        // Part paid, so it stayed when the series ended: the schedule carries the dates after it.
         const kept = bill('Kept', 'w-card', { paidAmount: '30.00', recurrence: null });
-        prime([kept], [], [card], [terms('w-card')]);
+        prime([kept], [], [card], [{ ...terms('w-card'), wallet: { name: 'ACME Card', currency: 'KZT' } }]);
 
         const result = await service.getCommitments('ws-1', 40);
 
         expect(result.items).toEqual([
           expect.objectContaining({ sourceId: 'Kept', amount: schedule[0].interest }),
+          expect.objectContaining({ sourceId: 'w-card', date: schedule[1].date, amount: schedule[1].interest }),
         ]);
       });
 
@@ -1863,7 +1878,57 @@ describe('DashboardService', () => {
 
         const result = await service.getCommitments('ws-1', 40);
 
-        expect(result.items).toEqual([]);
+        expect(of(result.items, 'Moved')).toEqual([]);
+      });
+
+      it('projects the schedule of a loan whose reminders are off, named after its account (#1812)', async () => {
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: { name: 'ACME Car Loan', currency: 'KZT' } }]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([
+          expect.objectContaining({ date: schedule[0].date, amount: schedule[0].payment, label: 'ACME Car Loan', source: 'payable', sourceId: 'w-loan' }),
+          expect.objectContaining({ date: schedule[1].date, amount: schedule[1].payment, label: 'ACME Car Loan', sourceId: 'w-loan' }),
+        ]);
+        // The bills already made of the loan are read in the workspace.
+        expect(billsFind).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1', loanWalletId: In(['w-loan']) }) }),
+        );
+      });
+
+      it('counts each payment once whether the reminders are on or off', async () => {
+        const account = { name: 'ACME Car Loan', currency: 'KZT' };
+        const loanBill = bill('Loan', 'w-loan', { vendor: 'ACME Car Loan' });
+        prime([loanBill], [loanBill], [loanAccount], [{ ...terms('w-loan'), wallet: account }]);
+        const on = await service.getCommitments('ws-1', 40);
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: account }]);
+        const off = await service.getCommitments('ws-1', 40);
+
+        const seen = (items: Array<{ date: string; amount: number; label: string }>) =>
+          items.map(({ date, amount, label }) => ({ date, amount, label }));
+        expect(seen(on.items)).toHaveLength(2);
+        expect(seen(off.items)).toEqual(seen(on.items));
+        expect(off.totalCommitted).toBe(on.totalCommitted);
+      });
+
+      it('leaves out a payment day that already has a bill of the loan, paid early or not', async () => {
+        const paidEarly = bill('Paid', 'w-loan', { status: 'paid', recurrence: null });
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: { name: 'ACME Car Loan', currency: 'KZT' } }], [paidEarly]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items.map((item: { date: string }) => item.date)).toEqual([schedule[1].date]);
+      });
+
+      it('takes only the interest of a card instalment plan with no reminders', async () => {
+        prime([], [], [card], [{ ...terms('w-card'), wallet: { name: 'ACME Card', currency: 'KZT' } }]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items.map((item: { amount: number }) => item.amount)).toEqual([
+          schedule[0].interest,
+          schedule[1].interest,
+        ]);
       });
 
       it('leaves out the coming bills of an interest-free card', async () => {

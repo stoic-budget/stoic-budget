@@ -17,6 +17,8 @@ vi.mock('@/app/i18n', async () => {
     useIntlayer: () =>
       autoDictionary({
         ahead: value('Ahead of plan by {{amount}}'),
+        behind: value('Behind plan by {{amount}}'),
+        originalPlan: value('Original plan: paid off {{date}}, interest in total {{amount}}'),
         standingHint: value('Every payment counts as debt repaid'),
         unconvertedNote: value('Not in the real balance, no exchange rate: {{list}}'),
       }),
@@ -88,14 +90,55 @@ describe('LoanTermsCard', () => {
       balance: 1200 - period * 100,
       actualBalance: null,
     });
+    // No real balance yet: the plan is all there is to quote.
     card(
       schedule({
         today: '2026-01-20',
+        actual: null,
         plan: { ...summary, rows: [row(1, '2026-03-10', 131.4), row(2, '2026-04-10', 103.3)] },
       }),
     );
     expect(screen.getByText('$103.3')).toBeInTheDocument();
     expect(screen.queryByText('$131.4')).toBeNull();
+  });
+
+  it('tells the payoff and the interest left from the real balance, the plan named as such (#1812)', () => {
+    // Extra payments brought the debt down: the loan ends earlier, with less interest.
+    card(
+      schedule({
+        actual: { balance: 600, plannedBalance: 1100, difference: -500 },
+        projection: {
+          periods: 6,
+          payoffDate: '2026-08-10',
+          totalInterest: 9.5,
+          totalPaid: 609.5,
+          regularPayment: 103.3,
+          from: '2026-02-10',
+          startBalance: 600,
+          rows: [],
+        },
+      }),
+    );
+    expect(screen.getByText('payoffDate').nextSibling).toHaveTextContent('Aug 10, 2026');
+    expect(screen.getByText('interestLeft').nextSibling).toHaveTextContent('$9.5');
+    expect(screen.queryByText('totalInterest')).toBeNull();
+    expect(
+      screen.getByText('Original plan: paid off Jan 10, 2027, interest in total $40'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no payoff still to come once nothing is owed', () => {
+    card(schedule({ actual: { balance: 0, plannedBalance: 1100, difference: -1100 }, projection: null }));
+    expect(screen.queryByText('payoffDate')).toBeNull();
+    expect(screen.queryByText('regularPayment')).toBeNull();
+    expect(screen.getByText('owedToday').nextSibling).toHaveTextContent('$0');
+    expect(screen.getByText(/^Original plan: paid off Jan 10, 2027/)).toBeInTheDocument();
+  });
+
+  it('keeps the hint about interest looking like being ahead off a loan behind plan', () => {
+    card(schedule({ actual: { balance: 1150, plannedBalance: 1100, difference: 50 } }));
+    expect(screen.getByText('Behind plan by $50')).toBeInTheDocument();
+    expect(screen.queryByText('Every payment counts as debt repaid')).toBeNull();
   });
 
   it('names the currencies left out of the real balance', () => {
