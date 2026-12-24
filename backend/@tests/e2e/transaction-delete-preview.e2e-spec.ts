@@ -228,18 +228,36 @@ describe('Transaction delete preview (e2e)', () => {
     expect(await reload(mirrorId)).toBeNull();
   });
 
-  it('says a full repayment stays as a refund once its expense is deleted', async () => {
+  it('says a full repayment goes back to its own category, as income, once its expense is deleted', async () => {
     const expenseId = await book(checkingId, 'ACME Store - Concert Tickets', 300, 'out');
+    // Booked as income; linking files it under the expense's category, the delete puts it back (#1808).
     const repaymentId = await book(savingsId, 'Member Two paid back', 300, 'in');
+    await as(owner, request(server()).post(`/transactions/${repaymentId}/link-reimbursement`))
+      .send({ expenseId })
+      .expect(200);
+    expect(await reload(repaymentId)).toMatchObject({ categoryId: spendingCategoryId });
+
+    const { body } = await preview(expenseId).expect(200);
+
+    expect(body.released).toEqual([
+      expect.objectContaining({ id: repaymentId, side: 'in', countsAs: 'income', inReview: false }),
+    ]);
+    await remove(expenseId);
+    expect(await reload(repaymentId)).toMatchObject({ categoryId: incomeCategoryId });
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: false });
+  });
+
+  it('says a full repayment filed under a spending category stays a refund', async () => {
+    const expenseId = await book(checkingId, 'ACME Store - Desk', 150, 'out');
+    // Already under a spending category: linking leaves it, so the delete has nothing to put back.
+    const repaymentId = await book(savingsId, 'ACME Store - Desk returned', 150, 'in', spendingCategoryId);
     await as(owner, request(server()).post(`/transactions/${repaymentId}/link-reimbursement`))
       .send({ expenseId })
       .expect(200);
 
     const { body } = await preview(expenseId).expect(200);
 
-    expect(body.released).toEqual([
-      expect.objectContaining({ id: repaymentId, side: 'in', countsAs: 'refund', inReview: false }),
-    ]);
+    expect(body.released).toEqual([expect.objectContaining({ id: repaymentId, countsAs: 'refund' })]);
     await remove(expenseId);
     expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: true });
   });

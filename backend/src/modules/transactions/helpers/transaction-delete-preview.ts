@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, In, Not } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import {
   flowAmountSql,
@@ -8,6 +8,8 @@ import {
 } from '../../../common/utils/counted-transactions.util';
 import { touchesHiddenRows } from '../../../common/utils/private-row-writes.util';
 import type { TransactionDeletePreview } from '../../../contracts';
+import { Transaction } from '../../../entities/transaction.entity';
+import { categoryPutBackOnUnlink } from '../services/reimbursement-category';
 import { withLoanPaymentLegs } from './loan-payment-legs';
 import { mirrorLegsOf } from './transfer-mirrors';
 
@@ -92,8 +94,9 @@ const NOTHING = { released: [], deletedWith: [], feesDeleted: [], repaymentsCoun
  * each other leg of its pair goes with it or is released, the fee booked
  * beside the pair goes, and partial repayments of a released leg, left out
  * while it was a transfer leg, count from then on. A released leg is counted
- * as it will be: no pair, and no link to a row the delete takes (the database
- * clears it). Another member's private row (the row or its other leg) is not
+ * as it will be: no pair, no link to a row the delete takes (the database
+ * clears it), and a repayment of a deleted expense under the category the
+ * delete puts it back to (#1808). Another member's private row (the row or its other leg) is not
  * this person's to delete, as the delete refuses it: only that is said.
  * No merchant: the question needs only the money and the account.
  */
@@ -113,12 +116,15 @@ export async function deletePreview(
   }
 
   const gone = await rowsDeletedTogether(manager, workspaceId, [id]);
+  const putBack = await categoriesPutBack(manager, workspaceId, gone);
   const legs: LegRow[] = await manager.query(
     `${legSql('l')}
        FROM (SELECT ${rowAs('leg', {
          transfer_pair_id: 'NULL::uuid',
          reimbursement_of_id:
            'CASE WHEN leg.reimbursement_of_id = ANY($3::uuid[]) THEN NULL ELSE leg.reimbursement_of_id END',
+         category_id:
+           'CASE WHEN leg.id = ANY($4::uuid[]) THEN ($5::uuid[])[array_position($4::uuid[], leg.id)] ELSE leg.category_id END',
        })}
                FROM transactions t
                JOIN transactions leg
@@ -127,7 +133,7 @@ export async function deletePreview(
               WHERE t.workspace_id = $1 AND t.id = $2) l
        ${accountJoins('l')}
       ORDER BY l.id`,
-    [workspaceId, id, gone],
+    [workspaceId, id, gone, putBack.ids, putBack.categories],
   );
   if (legs.length === 0) return { writable: true, ...NOTHING };
 
@@ -148,6 +154,31 @@ export async function deletePreview(
     feesDeleted: fees.map(row => leg(row, false)),
     repaymentsCounting: repayments.map(row => leg(row, true)),
   };
+}
+
+/**
+ * The repayments of the rows the delete takes, as `putBackRepaymentsOf` finds
+ * them, with the category the delete puts each back to; one it leaves is not listed.
+ */
+async function categoriesPutBack(
+  manager: EntityManager,
+  workspaceId: string,
+  gone: string[],
+): Promise<{ ids: string[]; categories: Array<string | null> }> {
+  const repayments = await manager.getRepository(Transaction).find({
+    where: { workspaceId, reimbursementOfId: In(gone), id: Not(In(gone)) },
+    order: { id: 'ASC' },
+  });
+  const ids: string[] = [];
+  const categories: Array<string | null> = [];
+  for (const repayment of repayments) {
+    const back = await categoryPutBackOnUnlink(manager, repayment);
+    if (back) {
+      ids.push(repayment.id);
+      categories.push(back.categoryId);
+    }
+  }
+  return { ids, categories };
 }
 
 /** The fee booked beside the row's transfer: the delete drops it with the pair. */
