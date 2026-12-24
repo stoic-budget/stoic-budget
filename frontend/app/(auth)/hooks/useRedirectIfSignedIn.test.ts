@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 
 const mocks = vi.hoisted(() => ({
@@ -24,6 +24,12 @@ describe('useRedirectIfSignedIn (#1786)', () => {
     mocks.replace.mockReset();
     mocks.auth = { user: null, loading: false };
     mocks.params = new URLSearchParams();
+    // The readable marker the server sets with the session cookies.
+    document.cookie = 'csrf_token=csrf-1; path=/';
+  });
+
+  afterEach(() => {
+    document.cookie = 'csrf_token=; Max-Age=0; path=/';
   });
 
   it('leaves a signed-out visitor on the form', () => {
@@ -59,6 +65,22 @@ describe('useRedirectIfSignedIn (#1786)', () => {
   it('lets a single sign-on return finish its own sign-in', () => {
     mocks.auth = { user: ONBOARDED, loading: false };
     mocks.params = new URLSearchParams('oidc=complete');
+    renderHook(() => useRedirectIfSignedIn(none));
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows the form right after a sign-out, while the user is still held in memory', () => {
+    mocks.auth = { user: ONBOARDED, loading: false };
+    document.cookie = 'csrf_token=; Max-Age=0; path=/';
+    renderHook(() => useRedirectIfSignedIn(none));
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('leaves the deleted-account note on /login?account=deleted in view', () => {
+    // logout('account-deleted') forgets the session (cookie gone) before the full load.
+    mocks.auth = { user: ONBOARDED, loading: false };
+    mocks.params = new URLSearchParams('account=deleted');
+    document.cookie = 'csrf_token=; Max-Age=0; path=/';
     renderHook(() => useRedirectIfSignedIn(none));
     expect(mocks.replace).not.toHaveBeenCalled();
   });

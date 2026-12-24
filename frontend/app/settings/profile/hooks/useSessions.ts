@@ -2,9 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '@/app/hooks/useAuth';
 import apiClient from '@/app/lib/api';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
-import { forgetStoredUser } from '@/app/lib/theme-preference';
 import { getApiErrorMessage, type UserSession } from '@/app/settings/profile/profileHelpers';
 
 export type UseSessionsMessages = {
@@ -39,6 +39,8 @@ export function useSessions(
   messages: UseSessionsMessages,
 ): UseSessionsReturn {
   const router = useRouter();
+  // Clears the user held in memory too, or /login would send them back in.
+  const { forgetSession } = useAuth();
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
@@ -66,9 +68,9 @@ export function useSessions(
 
   const leaveAfterLogoutAll = useCallback(() => {
     // Cookies are cleared by the server on logout-all.
-    forgetStoredUser();
+    forgetSession();
     router.push('/login');
-  }, [router]);
+  }, [router, forgetSession]);
 
   const logoutAllConfirmed = useCallback(async () => {
     await (async () => {
@@ -113,7 +115,7 @@ export function useSessions(
         await apiClient.post(`/auth/sessions/${session.id}/logout`);
 
         if (session.isCurrent) {
-          forgetStoredUser();
+          forgetSession();
           router.push('/login');
           return;
         }
@@ -128,7 +130,7 @@ export function useSessions(
           setLogoutSessionLoadingId(null);
         });
     },
-    [messages, router],
+    [messages, router, forgetSession],
   );
 
   return {

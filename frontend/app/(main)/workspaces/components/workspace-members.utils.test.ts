@@ -101,8 +101,8 @@ describe('roleChangeTexts (#1786)', () => {
     expect(done).toBe('Member One is now the owner. You are an admin.');
   });
 
-  it('falls back to the e-mail when the member has no name', () => {
-    const { done } = roleChangeTexts({ ...member, name: '' }, 'owner', texts);
+  it.each(['', '   '])('falls back to the e-mail when the name is %j', name => {
+    const { done } = roleChangeTexts({ ...member, name }, 'owner', texts);
     expect(done).toBe('member-1@example.com is now the owner. You are an admin.');
   });
 

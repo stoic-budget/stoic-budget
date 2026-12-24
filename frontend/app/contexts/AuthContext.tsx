@@ -74,6 +74,12 @@ export interface AuthContextValue {
   loading: boolean;
   /** Signs out and opens the sign-in page; after a deleted account, the page says so. */
   logout: (reason?: 'account-deleted') => Promise<void>;
+  /**
+   * Forgets the session here once the server has ended it (logout everywhere,
+   * this session, "log in with another account"): the next page sees no one
+   * signed in instead of the user still held in memory.
+   */
+  forgetSession: () => void;
   setUser: React.Dispatch<React.SetStateAction<User | null>>;
 }
 
@@ -208,6 +214,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       });
   }, [router, pathname, attempt]);
 
+  const forgetSession = useCallback(() => {
+    loadedSessionRef.current = false;
+    clearStoredSession();
+    setUser(null);
+  }, []);
+
   const logout = useCallback(
     async (reason?: 'account-deleted') => {
       // A deleted account's sessions are already revoked: asking the server would
@@ -218,9 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
           console.error('Logout error:', error);
         });
       }
-      loadedSessionRef.current = false;
-      clearStoredSession();
-      setUser(null);
+      forgetSession();
       if (reason === 'account-deleted') {
         // A full load, ahead of any request of the dead session sending it to bare /login.
         window.location.assign('/login?account=deleted');
@@ -228,12 +238,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       }
       router.push('/login');
     },
-    [router],
+    [router, forgetSession],
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, logout, setUser }),
-    [user, loading, logout],
+    () => ({ user, loading, logout, forgetSession, setUser }),
+    [user, loading, logout, forgetSession],
   );
 
   return (
