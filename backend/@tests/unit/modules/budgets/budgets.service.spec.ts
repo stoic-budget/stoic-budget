@@ -1,4 +1,4 @@
-import { countsInBudgetSql } from '@/modules/budgets/spending-rows';
+import { flowsSql } from '@/common/utils/counted-transactions.util';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { BudgetPeriodType, BudgetRolloverMode } from '@/entities/budget.entity';
@@ -725,8 +725,11 @@ describe('BudgetsService', () => {
       expect(builder.andWhere).toHaveBeenCalledWith('t.category_id IN (:...categoryIds)', {
         categoryIds: ['food', 'groceries', 'restaurants'],
       });
-      // Only what the user confirmed counts against a budget.
-      expect(builder.andWhere).toHaveBeenCalledWith(countsInBudgetSql('t'));
+      // Only what the user confirmed counts against a budget, and never a leg of a transfer.
+      expect(builder.andWhere).toHaveBeenCalledWith(expect.stringContaining(flowsSql('t')));
+      expect(builder.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('t.transfer_pair_id IS NULL AND'),
+      );
     });
 
     it('carries the leftover of earlier periods into the current one', async () => {
@@ -760,7 +763,10 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
         start: new Date(2026, 1, 1),
       });
-      expect(history.andWhere).toHaveBeenCalledWith(countsInBudgetSql('t'));
+      expect(history.andWhere).toHaveBeenCalledWith(expect.stringContaining(flowsSql('t')));
+      expect(history.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('t.transfer_pair_id IS NULL AND'),
+      );
     });
 
     it('carries the period the budget was created in when that was its last day (#1871)', async () => {

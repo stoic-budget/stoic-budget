@@ -114,6 +114,14 @@ export type TransactionListItem = Wire<typeof TransactionListItem>;
 export const TransactionList = Schema.Array(TransactionListItem);
 export type TransactionList = Wire<typeof TransactionList>;
 
+/** Where a listed row stands with the budgets of its category (see `budget` below). */
+const ListedRowBudget = Schema.Union([
+  /** Counted by the budgets on its nearest budgeted category that cover its day. */
+  Schema.Struct({ state: Schema.Literal('counted'), budgets: Schema.Array(Named) }),
+  Schema.Struct({ state: Schema.Literals(['out', 'later']) }),
+]);
+export type ListedRowBudget = Wire<typeof ListedRowBudget>;
+
 /**
  * A row of `GET /transactions`, with the expense it pays back: its day and
  * merchant, or `hidden` with neither when it is another member's private row.
@@ -144,11 +152,13 @@ const ListedTransaction = Schema.Struct({
   /** The other leg's wallet of a transfer, with `running_balance=1`. */
   transferPairWallet: Schema.optional(Schema.NullOr(Named)),
   /**
-   * A budget of the row's category counts it, as its spent figure does: false
-   * on a transfer leg, a row left out of budgets, one not confirmed yet. The
-   * server always sends it; optional so rows built by hand need not.
+   * The budgets this row is in, by the rule their spent figures follow; null
+   * when no budget covers its category on its day. `out`: it counts in none as
+   * it stands (left out, a transfer or adjustment leg, income that is no refund).
+   * `later`: it will count once it is confirmed, booked by the bank or read.
+   * Sent by `GET /transactions` and the MCP list; optional so rows built by hand need not.
    */
-  countsInBudget: Schema.optional(Schema.Boolean),
+  budget: Schema.optional(Schema.NullOr(ListedRowBudget)),
   /** Who was paid; null on another member's private row. Groups a statement's rows by payee. */
   payee: Schema.optional(Schema.NullOr(PayeeRef)),
   /** Which step set the category; tells a suggestion from a decision. */

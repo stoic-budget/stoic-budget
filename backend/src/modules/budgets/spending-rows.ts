@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import {
   flowAmountSql,
   flowsSql,
+  lastingFlowSql,
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -23,11 +24,20 @@ export interface SpendingRow {
  * Which rows a budget of their category counts, by column name, whatever the
  * day: spending or a refund (`spendingSideSql`), not a suspected duplicate, not
  * a leg of a pair (a transfer between own accounts, an adjustment, a repayment
- * of the whole expense) and income or spending at all (`flowsSql`). The All
- * transactions list names a row's budget by the same rule.
+ * of the whole expense) and income or spending at all (`flowsSql`). Every
+ * budget figure and the All transactions Budget column go by it.
  */
 export function countsInBudgetSql(alias: string): string {
   return `(${spendingSideSql(alias)} AND ${alias}.is_duplicate = false AND ${alias}.transfer_pair_id IS NULL AND ${flowsSql(alias)})`;
+}
+
+/**
+ * The part of `countsInBudgetSql` no waiting clears (`lastingFlowSql`): a row
+ * that fails it is out of budgets for good, as it stands; one that passes it
+ * but not `countsInBudgetSql` will count once it is confirmed, booked or read.
+ */
+export function lastingInBudgetSql(alias: string): string {
+  return `(${spendingSideSql(alias)} AND ${alias}.transfer_pair_id IS NULL AND ${lastingFlowSql(alias)})`;
 }
 
 /**

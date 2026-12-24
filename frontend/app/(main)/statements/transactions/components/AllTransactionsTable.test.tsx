@@ -22,22 +22,25 @@ vi.mock('@/app/(main)/statements/[id]/edit/StatementCategoryDrawer', () => ({
 }));
 
 const budgetName = 'Food budget';
+const counted: ListedRow['budget'] = {
+  state: 'counted',
+  budgets: [{ id: 'budget-food', name: budgetName }],
+};
 /** A confirmed row in the budgeted category; the server counts it unless it is left out. */
 const listed = (id: string, overrides: Partial<ListedRow> = {}): ListedRow => ({
   ...transactionItem({ id, categoryId: 'cat-food', isVerified: true }),
   reimbursementOf: null,
-  countsInBudget: true,
+  budget: counted,
   ...overrides,
 });
 const row = (id: string, excludedFromBudgets: boolean): ListedRow =>
-  listed(id, { excludedFromBudgets, countsInBudget: !excludedFromBudgets });
+  listed(id, { excludedFromBudgets, budget: excludedFromBudgets ? { state: 'out' } : counted });
 
 function renderTable(onSetExcluded = vi.fn(), rows = [row('tx-counted', false), row('tx-left-out', true)]) {
   renderWithQuery(
     <AllTransactionsTable
       rows={rows}
       categories={[]}
-      budgetByCategory={new Map([['cat-food', budgetName]])}
       selected={new Set(['tx-counted', 'tx-left-out'])}
       onToggle={vi.fn()}
       onToggleAll={vi.fn()}
@@ -84,7 +87,6 @@ describe('AllTransactionsTable pending rows', () => {
       <AllTransactionsTable
         rows={[pendingRow('tx-booked', false), pendingRow('tx-pending', true)]}
         categories={[]}
-        budgetByCategory={new Map()}
         selected={new Set()}
         onToggle={vi.fn()}
         onToggleAll={vi.fn()}
@@ -112,7 +114,6 @@ describe('AllTransactionsTable rows waiting for review', () => {
           transactionItem({ id: 'tx-confirmed', isVerified: true }) as ListedRow,
         ]}
         categories={[]}
-        budgetByCategory={new Map()}
         selected={new Set()}
         onToggle={vi.fn()}
         onToggleAll={vi.fn()}
@@ -129,9 +130,12 @@ describe('AllTransactionsTable rows waiting for review', () => {
 
 describe('AllTransactionsTable budget column', () => {
   const budgetCell = (description: string) =>
-    screen.getByRole('button', { name: description }).closest('tr')?.querySelector('[data-label="Budget"]');
+    screen
+      .getByRole('button', { name: description })
+      .closest('tr')
+      ?.querySelector('[data-label="Budget"]');
 
-  it('names the budget only for the rows it counts', () => {
+  it('shows each state the server sends for a row', () => {
     renderTable(vi.fn(), [
       listed('tx-expense', { paymentPurpose: 'ACME Store - Weekly shop' }),
       // An own-account transfer leg someone booked to the budgeted category: the budget leaves it out.
@@ -139,44 +143,36 @@ describe('AllTransactionsTable budget column', () => {
         paymentPurpose: 'To savings',
         transferPairId: 'pair-1',
         transferPairKind: 'transfer',
-        countsInBudget: false,
+        budget: { state: 'out' },
       }),
-      listed('tx-adjustment', {
-        paymentPurpose: 'Balance correction',
-        transferPairId: 'pair-2',
-        transferPairKind: 'adjustment',
-        countsInBudget: false,
-      }),
-      listed('tx-salary', {
-        paymentPurpose: 'Monthly salary',
-        transactionType: 'income',
-        countsInBudget: false,
+      // A fee whose sent leg the bank still holds: it counts once the leg is booked.
+      listed('tx-fee', { paymentPurpose: 'Transfer fee', budget: { state: 'later' } }),
+      // No budget covers the category on that day (another category, or outside its window).
+      listed('tx-none', { paymentPurpose: 'ACME Movers - Truck', budget: null }),
+      // An older server or a hand-built row: no field reads as no budget, never as "Not in budgets".
+      listed('tx-missing', { paymentPurpose: 'Hand-built row', budget: undefined }),
+      // Left out of budgets by hand says so even where no budget covers its category.
+      listed('tx-gift', { paymentPurpose: 'ACME Gifts - Present', excludedFromBudgets: true, budget: null }),
+      listed('tx-both', {
+        paymentPurpose: 'ACME Store - Bread',
+        budget: {
+          state: 'counted',
+          budgets: [
+            { id: 'budget-weekly', name: 'Groceries weekly' },
+            { id: 'budget-monthly', name: 'Groceries monthly' },
+          ],
+        },
       }),
     ]);
 
     expect(budgetCell('ACME Store - Weekly shop')).toHaveTextContent(budgetName);
-    expect(budgetCell('To savings')).toHaveTextContent('Not in budgets');
-    expect(budgetCell('Balance correction')).toHaveTextContent('Not in budgets');
-    expect(budgetCell('Monthly salary')).toHaveTextContent('Not in budgets');
-    expect(screen.getAllByText(budgetName)).toHaveLength(1);
-  });
-
-  it('says nothing for a row that may count later, its badge tells why', () => {
-    renderTable(vi.fn(), [
-      listed('tx-waiting', {
-        paymentPurpose: 'ACME Store - Waiting',
-        isVerified: false,
-        countsInBudget: false,
-      }),
-      listed('tx-held', {
-        paymentPurpose: 'ACME Store - Held',
-        isPending: true,
-        countsInBudget: false,
-      }),
-    ]);
-
-    expect(budgetCell('ACME Store - Waiting')).toHaveTextContent(/^$/);
-    expect(budgetCell('ACME Store - Held')).toHaveTextContent(/^$/);
-    expect(screen.queryByText(budgetName)).not.toBeInTheDocument();
+    expect(budgetCell('To savings')).toHaveTextContent(/^Not in budgets$/);
+    expect(budgetCell('Transfer fee')).toHaveTextContent(/^Not in budgets yet$/);
+    expect(budgetCell('ACME Movers - Truck')).toHaveTextContent(/^$/);
+    expect(budgetCell('Hand-built row')).toHaveTextContent(/^$/);
+    expect(budgetCell('ACME Gifts - Present')).toHaveTextContent(/^Not in budgets$/);
+    expect(budgetCell('ACME Store - Bread')).toHaveTextContent(
+      /^Groceries weekly, Groceries monthly$/,
+    );
   });
 });

@@ -40,9 +40,9 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { withBudgetCounted } from './helpers/budget-counted-rows';
 import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
+import { ListedRowBudgetsService } from './services/listed-row-budgets.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { listFiltersFromQuery } from './transaction-list-filters';
@@ -55,6 +55,7 @@ export class TransactionsController {
     private readonly deduplicationService: CrossStatementDeduplicationService,
     private readonly overviewService: TransactionsOverviewService,
     private readonly totalsService: TransactionTotalsService,
+    private readonly rowBudgets: ListedRowBudgetsService,
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
   ) {}
@@ -78,7 +79,7 @@ export class TransactionsController {
       query.running_balance === '1'
         ? await this.overviewService.withLedger(workspaceId, result.data)
         : result.data;
-    const data = await withBudgetCounted(this.transactionRepository, workspaceId, listed);
+    const data = await this.rowBudgets.withBudgets(workspaceId, listed);
 
     // Include 'items' field for backward compatibility
     return { ...result, data, items: data };
