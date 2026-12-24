@@ -314,7 +314,7 @@ describe('Storage categories and tags', () => {
     });
     await one.service.updateFileCategory('st-1', ME, 'cat-1');
     expect(one.deps.transactionsService.update).toHaveBeenCalledWith(
-      'tx-1', WS, ME, { categoryId: 'cat-1' }, null, ME_MEMBER.id,
+      'tx-1', WS, ME, { categoryId: 'cat-1' }, null, ME_MEMBER.id, one.deps.transactionRepository,
     );
 
     const two = world({
@@ -323,6 +323,26 @@ describe('Storage categories and tags', () => {
     });
     await two.service.updateFileCategory('st-1', ME, 'cat-1');
     expect(two.deps.transactionsService.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps my private one-row entry in Private and remembers the pick for when it is shown again', async () => {
+    const category = { id: 'cat-1', workspaceId: WS, name: 'Bills' };
+    const mine = {
+      id: 'tx-1', workspaceId: WS, statementId: 'st-1', categoryId: 'cat-private',
+      isPrivate: true, ownerMemberId: ME_MEMBER.id, privateCategoryId: null,
+    };
+    const { service, deps } = world({
+      categoryRepository: { findOne: vi.fn(async () => category) },
+      transactionRepository: memoryRepo([mine]),
+    });
+
+    await service.updateFileCategory('st-1', ME, 'cat-1');
+
+    expect(deps.transactionsService.update).not.toHaveBeenCalled();
+    expect(deps.transactionRepository.rows[0]).toMatchObject({
+      categoryId: 'cat-private',
+      privateCategoryId: 'cat-1',
+    });
   });
 
   it('refuses an unknown category', async () => {

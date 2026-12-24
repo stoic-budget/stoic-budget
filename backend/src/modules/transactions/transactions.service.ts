@@ -81,8 +81,7 @@ export class TransactionsService {
 
   /** Bumps the version the cached reports are keyed by; they are keyed by workspace. */
   private async invalidateReports(workspaceId: string): Promise<void> {
-    const key = `reports:version:${workspaceId}`;
-    await this.cacheManager.set(key, Date.now().toString(), 0);
+    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
   }
 
   /** Checked in the workspace being edited, not the one the user registered with. */
@@ -177,9 +176,11 @@ export class TransactionsService {
     userId: string,
     updateDto: UpdateTransactionBody,
     batchId?: string | null,
-    viewerMemberId: string | null = null,
+    viewer: string | null = null,
+    /** A caller's repository inside its DB transaction, to save as one step of a larger write. */
+    rows?: Repository<Transaction>,
   ): Promise<Transaction> {
-    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewerMemberId);
+    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewer, rows);
     if (result.posted) emitPosted(this.eventEmitter, workspaceId, [result.saved.id]);
     return result.saved;
   }
@@ -192,6 +193,7 @@ export class TransactionsService {
     updateDto: UpdateTransactionBody,
     batchId?: string | null,
     viewerMemberId: string | null = null,
+    rows = this.transactionRepository,
   ): Promise<{ saved: Transaction; posted: boolean }> {
     await this.ensureCanEditStatements(userId, workspaceId);
     const transaction = await this.findOne(id, workspaceId);
@@ -236,7 +238,7 @@ export class TransactionsService {
       updateDto.amount = nativeAmount;
     }
 
-    await applyEdit(this.transactionRepository, transaction, updateDto);
+    await applyEdit(rows, transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -256,7 +258,7 @@ export class TransactionsService {
 
     markChoicesByHand(transaction, updateDto, { previousCategoryId, movedForPrivacy, before });
 
-    const saved = await saveEdit(this.transactionRepository, transaction, before);
+    const saved = await saveEdit(rows, transaction, before);
     await this.invalidateReports(workspaceId);
 
     // Audit: capture transaction update with before/after snapshot.

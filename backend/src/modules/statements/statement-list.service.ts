@@ -111,7 +111,7 @@ export class StatementListService {
       dataRaw.map(statement => statement.id),
       viewerMemberId,
     );
-    await this.showOneRowCategories(workspaceId, dataRaw);
+    await this.showOneRowCategories(workspaceId, dataRaw, viewerMemberId);
     const data = await Promise.all(
       dataRaw.map(async st => {
         const availability = await this.fileStorageService.getFileAvailability(st);
@@ -137,11 +137,16 @@ export class StatementListService {
   }
 
   /** A statement of one row shows that row's category, not the one stored on it when it was made. */
-  private async showOneRowCategories(workspaceId: string, statements: Statement[]): Promise<void> {
+  private async showOneRowCategories(
+    workspaceId: string,
+    statements: Statement[],
+    viewerMemberId: string | null,
+  ): Promise<void> {
     const rowCategoryIds = await loadOneRowCategoryIds(
       this.transactionRepository,
       workspaceId,
       statements.map(statement => statement.id),
+      viewerMemberId,
     );
     const ids = [...new Set([...rowCategoryIds.values()].filter((id): id is string => !!id))];
     const found = ids.length

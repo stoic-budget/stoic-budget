@@ -1,10 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
+import { lockStatements } from '../statements/helpers/statement-totals';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
@@ -66,11 +69,13 @@ export class StorageFileActionsService {
       }
     }
 
-    await this.putOnOnlyRow(statement, userId, category ? category.id : null);
-    statement.categoryId = category ? category.id : null;
-    statement.category = category;
-
-    const saved = await this.statementRepository.save(statement);
+    // One DB transaction: a row changed and its statement left as it was cannot stay behind.
+    const saved = await this.statementRepository.manager.transaction(async manager => {
+      await this.putOnOnlyRow(manager, statement, userId, category ? category.id : null);
+      statement.categoryId = category ? category.id : null;
+      statement.category = category;
+      return manager.getRepository(Statement).save(statement);
+    });
 
     // Only what changed: the whole row would hand out the server path and the file hash.
     return { id: saved.id, categoryId: saved.categoryId, category };
@@ -80,26 +85,47 @@ export class StorageFileActionsService {
    * A statement of one row is one purchase, and the list shows that row's
    * category: the one picked goes onto the row, through the same edit as from
    * the row itself (its checks, history and reports). A statement of several
-   * rows keeps them as they are.
+   * rows keeps them as they are. The owner's private row stays in `Private`
+   * for everyone; the pick is what it shows again once it is no longer hidden.
    */
-  private async putOnOnlyRow(statement: Statement, userId: string, categoryId: string | null) {
+  private async putOnOnlyRow(
+    manager: EntityManager,
+    statement: Statement,
+    userId: string,
+    categoryId: string | null,
+  ) {
     if (!statement.workspaceId) return;
     const workspaceId = statement.workspaceId;
-    const rows = await this.transactionRepository.find({
-      where: { workspaceId, statementId: statement.id },
-      select: { id: true, categoryId: true },
-      take: 2,
-    });
-    if (rows.length !== 1 || rows[0].categoryId === categoryId) return;
+    const where = { workspaceId, statementId: statement.id };
+    // The row, then the statement: the order every writer of a statement's rows
+    // locks them in. Under the statement's lock no row can join it (a split
+    // would need it too), so the count holds until the edit is saved.
+    const rows = await manager
+      .getRepository(Transaction)
+      .find({ where, order: { id: 'ASC' }, take: 2, lock: { mode: 'pessimistic_write' } });
+    await lockStatements(manager, workspaceId, [statement.id]);
+    if (rows.length !== 1 || (await manager.count(Transaction, { where })) !== 1) return;
+    const [row] = rows;
     const memberId = await memberIdOf(this.memberRepository, workspaceId, userId);
-    await this.transactionsService.update(
-      rows[0].id,
-      workspaceId,
-      userId,
-      { categoryId },
-      null,
-      memberId,
-    );
+    if (row.isPrivate && canReadPrivate(row, memberId)) {
+      await ensureCanEdit(
+        this.memberRepository,
+        workspaceId,
+        userId,
+        'canEditStatements',
+        'STATEMENTS_EDIT_FORBIDDEN',
+      );
+      await manager.update(
+        Transaction,
+        { id: row.id, workspaceId },
+        { privateCategoryId: categoryId },
+      );
+      return;
+    }
+    if (row.categoryId === categoryId) return;
+    const edit = { categoryId };
+    const tx = manager.getRepository(Transaction);
+    await this.transactionsService.update(row.id, workspaceId, userId, edit, null, memberId, tx);
   }
 
   async updateFileTags(statementId: string, userId: string, tagIds: string[]) {

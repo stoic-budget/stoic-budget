@@ -1,4 +1,5 @@
 import { FindOperator } from 'typeorm';
+import { Transaction } from '@/entities/transaction.entity';
 import { WorkspaceMember } from '@/entities/workspace-member.entity';
 import { StorageAccessService } from '@/modules/storage/storage-access.service';
 import { StorageFileActionsService } from '@/modules/storage/storage-file-actions.service';
@@ -167,6 +168,18 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
     transactionsService: { update: vi.fn(async () => undefined) },
     metricsService: undefined,
     ...overrides,
+  };
+  // A file's category and its only row are written in one DB transaction on the
+  // statement repository's manager: its rows are the transaction repository.
+  deps.statementRepository.manager = {
+    ...deps.statementRepository.manager,
+    getRepository: vi.fn((entity: unknown) =>
+      entity === Transaction ? deps.transactionRepository : deps.statementRepository,
+    ),
+    count: vi.fn(async (_entity: unknown, options: any) => deps.transactionRepository.count(options)),
+    update: vi.fn(async (_entity: unknown, where: Row, patch: Row) =>
+      deps.transactionRepository.update(where, patch),
+    ),
   };
   // Tag lookups go through the tag repository's manager (tags/visible-tags.ts):
   // the viewer is a workspace member, everything else is the tag repository.

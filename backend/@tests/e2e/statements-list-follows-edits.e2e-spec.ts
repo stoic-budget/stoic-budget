@@ -22,6 +22,9 @@ type ListedStatement = {
  */
 describe('The Statements list follows edits of its rows (e2e)', () => {
   const email = `list-follows-edits-${Date.now()}@example.com`;
+  const otherEmail = `list-follows-edits-other-${Date.now()}@example.com`;
+  let otherToken: string;
+  let otherUserId: string;
   let app: INestApplication;
   let dataSource: DataSource;
   let token: string;
@@ -32,11 +35,14 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
     gadgets: '',
   };
 
-  const call = (method: 'get' | 'post' | 'put' | 'patch', url: string) =>
+  const callAs = (bearer: () => string) => (method: 'get' | 'post' | 'put' | 'patch', url: string) =>
     request(app.getHttpServer())
       [method](url)
-      .set('Authorization', `Bearer ${token}`)
+      .set('Authorization', `Bearer ${bearer()}`)
       .set('x-workspace-id', workspaceId);
+  const call = callAs(() => token);
+  /** Member Two of the same workspace, who may read it. */
+  const other = callAs(() => otherToken);
 
   async function manualEntry(merchant: string, amount: string, categoryId: string) {
     const created = await call('post', '/statements/manual-expense')
@@ -58,8 +64,8 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
     return rows.map(row => row.id);
   }
 
-  async function listed(statementId: string): Promise<ListedStatement> {
-    const list = (await call('get', '/statements').expect(200)).body.data as ListedStatement[];
+  async function listed(statementId: string, as = call): Promise<ListedStatement> {
+    const list = (await as('get', '/statements').expect(200)).body.data as ListedStatement[];
     const found = list.find(row => row.id === statementId);
     if (!found) throw new Error(`statement ${statementId} is not on the list`);
     return found;
@@ -78,6 +84,13 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
     token = owner.token;
     workspaceId = owner.workspaceId;
     await call('patch', `/workspaces/${workspaceId}`).send({ currency: 'USD' }).expect(200);
+    const second = await registerAccount(app, otherEmail, 'Member Two');
+    otherToken = second.token;
+    otherUserId = second.userId;
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'viewer')`,
+      [workspaceId, otherUserId],
+    );
     for (const [key, name] of [
       ['office', 'Office example'],
       ['shopping', 'Shopping example'],
@@ -90,6 +103,11 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
   });
 
   afterAll(async () => {
+    await dataSource.query('DELETE FROM workspace_members WHERE user_id = $1 AND workspace_id = $2', [
+      otherUserId,
+      workspaceId,
+    ]);
+    await deleteUserByEmail(dataSource, otherEmail);
     await deleteUserByEmail(dataSource, email);
     await app.close();
   });
@@ -207,18 +225,46 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
     expect(rows.map(row => row.category_id)).toEqual([categories.office, categories.office]);
   });
 
-  it('no longer shows the category a manual entry had before it was made private', async () => {
-    const { statementId, rowId } = await manualEntry('ACME Clinic', '30.00', categories.office);
+  /** A manual entry of Member One's, hidden from the other members. */
+  async function privateEntry(merchant: string) {
+    const entry = await manualEntry(merchant, '30.00', categories.office);
     // The row is its owner's: only an owner may hide one.
     await dataSource.query(
       `UPDATE transactions SET owner_member_id =
-         (SELECT id FROM workspace_members WHERE workspace_id = $1 LIMIT 1)
+         (SELECT id FROM workspace_members WHERE workspace_id = $1 AND role <> 'viewer' LIMIT 1)
        WHERE id = $2`,
-      [workspaceId, rowId],
+      [workspaceId, entry.rowId],
     );
+    await call('put', `/transactions/${entry.rowId}`).send({ isPrivate: true }).expect(200);
+    return entry;
+  }
 
-    await call('put', `/transactions/${rowId}`).send({ isPrivate: true }).expect(200);
+  it('no longer shows the category a manual entry had before it was made private', async () => {
+    const { statementId } = await privateEntry('ACME Clinic');
 
     expect((await listed(statementId)).category?.name).toBe('Private');
+    expect((await listed(statementId, other)).category?.name).toBe('Private');
+  });
+
+  it("shows another member's private entry as Private, whatever its owner filed it under", async () => {
+    const { statementId, rowId } = await privateEntry('ACME Pharmacy');
+    // Its owner files the hidden row under a real category from the row itself.
+    await call('put', `/transactions/${rowId}`).send({ categoryId: categories.shopping }).expect(200);
+
+    expect((await listed(statementId, other)).category?.name).toBe('Private');
+  });
+
+  it('keeps a private entry Private when its owner picks a category on the list, and files it there once shown', async () => {
+    const { statementId, rowId } = await privateEntry('ACME Optician');
+
+    await call('patch', `/storage/files/${statementId}/category`)
+      .send({ categoryId: categories.gadgets })
+      .expect(200);
+
+    expect((await listed(statementId, other)).category?.name).toBe('Private');
+    await call('put', `/transactions/${rowId}`).send({ isPrivate: false }).expect(200);
+    const row = (await call('get', `/transactions/${rowId}`).expect(200)).body;
+    expect(row.categoryId).toBe(categories.gadgets);
+    expect((await listed(statementId, other)).category?.name).toBe('Gadgets example');
   });
 });
