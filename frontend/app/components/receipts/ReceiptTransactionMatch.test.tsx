@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptRecord, ReceiptSplitSuggestion } from '@/app/lib/api';
 import { ReceiptTransactionMatch } from './ReceiptTransactionMatch';
@@ -137,6 +138,33 @@ describe('ReceiptTransactionMatch split by items', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/transactions/t1/unsplit'));
     expect(onChanged).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Split by line items' })).toBeTruthy();
+  });
+  it("shows the server's reason when the undo is refused, and keeps the split", async () => {
+    const reason = 'Cannot unsplit a transaction whose parts are part of a filed tax return';
+    api.post.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { error: { code: 'TRANSACTION_UNSPLIT_TAX_LOCKED', message: reason } },
+      },
+    });
+    const onChanged = vi.fn(async () => undefined);
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, transactionSplit: true }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={onChanged}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+    expect(toast.error).not.toHaveBeenCalledWith('Failed to split');
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Undo split' })).toBeTruthy();
   });
 });
 

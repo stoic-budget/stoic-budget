@@ -15,6 +15,7 @@ import apiClient, {
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
@@ -135,7 +136,8 @@ export function ReceiptTransactionMatch({
         invalidateFinancialData();
         await onChanged();
       })
-      .catch(() => toast.error(t.splitFailed.value));
+      // The server says why an undo is refused (a filed tax return, parts counted differently).
+      .catch(error => toast.error(getApiErrorMessage(error, t.splitFailed.value)));
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 
