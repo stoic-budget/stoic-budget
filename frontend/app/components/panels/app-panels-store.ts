@@ -49,15 +49,27 @@ export function openAppPanel(panel: AppPanelKey, item?: string): void {
 }
 
 /** A panel to open once the app has arrived at `path`; see `openAppPanelAt`. */
-let pendingAt: { path: string; panel: AppPanelKey; item: string | null } | null = null;
+let pendingAt: {
+  from: string;
+  path: string;
+  panel: AppPanelKey;
+  item: string | null;
+  until: number;
+} | null = null;
+
+/** How long a redirect may take before its panel is dropped, in ms. */
+const PENDING_FOR_MS = 10_000;
 
 /**
  * Opens a panel after a redirect lands on `path` (a stub route sending a deep
  * link to the dashboard). Opened before, the panel's Back entry would sit
  * under the redirect, which rewrites it and leaves Back undoing the redirect.
+ * The panel is dropped if the person goes anywhere else first, or the
+ * redirect never lands, so it never turns up on a later, unrelated visit.
  */
 export function openAppPanelAt(path: string, panel: AppPanelKey, item?: string): void {
-  pendingAt = { path, panel, item: item ?? null };
+  const from = window.location.pathname;
+  pendingAt = { from, path, panel, item: item ?? null, until: Date.now() + PENDING_FOR_MS };
 }
 
 /**
@@ -65,12 +77,24 @@ export function openAppPanelAt(path: string, panel: AppPanelKey, item?: string):
  * page, once the browser's address shows it too (it can trail by a frame).
  */
 export function openPendingAppPanel(pathname: string | null, framesLeft = 60): void {
-  if (!(pendingAt && pathname === pendingAt.path)) {
+  if (!pendingAt) {
+    return;
+  }
+  if (Date.now() > pendingAt.until) {
+    pendingAt = null;
+    return;
+  }
+  if (pathname !== pendingAt.path) {
+    if (pathname !== pendingAt.from) {
+      pendingAt = null;
+    }
     return;
   }
   if (window.location.pathname !== pendingAt.path) {
     if (framesLeft > 0) {
       requestAnimationFrame(() => openPendingAppPanel(pathname, framesLeft - 1));
+    } else {
+      pendingAt = null;
     }
     return;
   }
