@@ -148,10 +148,11 @@ describe('CategoriesService', () => {
       const usage = await service.getWorkspaceCategoryUsageCounts('ws-1');
 
       expect(usage).toEqual({
-        'cat-1': { transactions: 3, statements: 2, total: 5, lastUsedAt: '2026-10-21' },
+        // "N uses" counts transactions: a manual entry's statement is not a second use (#1726).
+        'cat-1': { transactions: 3, statements: 2, total: 3, lastUsedAt: '2026-10-21' },
         'cat-2': { transactions: 1, statements: 0, total: 1, lastUsedAt: null },
         // A category used only on statements has no transaction date to report.
-        'cat-3': { transactions: 0, statements: 4, total: 4, lastUsedAt: null },
+        'cat-3': { transactions: 0, statements: 4, total: 0, lastUsedAt: null },
       });
       // Formatted in SQL, so the day never shifts with the server's time zone.
       expect(transactionQb.addSelect).toHaveBeenCalledWith(
@@ -161,6 +162,10 @@ describe('CategoriesService', () => {
       expect(transactionQb.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
         workspaceId: 'ws-1',
       });
+      // A suspected copy of a charge is not a second use of its category (#1726).
+      expect(transactionQb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('transaction.isDuplicate = false'),
+      );
     });
   });
 

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowAmountOf } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { joinPaidBack, payeeRowOf } from '../../common/utils/repayment-payee.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TopCategoriesQuery } from '../../contracts';
@@ -36,7 +37,14 @@ export class TopCategoriesReport {
     const to = query.dateTo ? new Date(query.dateTo) : now;
     const from = query.dateFrom ? new Date(query.dateFrom) : parseDay(addDays(formatDay(to), -30));
 
-    const qb = countedTransactions(this.transactionRepository, workspaceId)
+    // A repayment's expense: the repayment counts under its counterparty (`payeeRowOf`).
+    const qb = joinPaidBack(
+      countedTransactions(this.transactionRepository, workspaceId),
+      'transaction',
+      {
+        select: true,
+      },
+    )
       .leftJoinAndSelect('transaction.category', 'category')
       .leftJoinAndSelect('transaction.statement', 'statement')
       .andWhere('transaction.transactionDate >= :from', { from })
@@ -163,8 +171,8 @@ export class TopCategoriesReport {
       if (leftOut) bankCurrent.unrated = true;
       bankMap.set(bankName, bankCurrent);
 
-      const counterpartyName =
-        (transaction.counterpartyName || 'Без названия').trim() || 'Без названия';
+      const counterparty = payeeRowOf(transaction, selfMemberId).counterpartyName;
+      const counterpartyName = (counterparty || 'Без названия').trim() || 'Без названия';
       const counterpartyCurrent = counterpartyMap.get(counterpartyName) || {
         name: counterpartyName,
         amount: 0,

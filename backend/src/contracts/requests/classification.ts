@@ -154,6 +154,8 @@ export const TestCategorizationRuleBody = Schema.Struct({
   ruleId: Schema.optional(Schema.String.check(Schema.isUUID())),
   /** The account the draft sets: the answer counts the matches it would move there. */
   walletId: Schema.optional(Schema.String.check(Schema.isUUID())),
+  /** The category the draft sets: the answer counts the matches applying would refile. */
+  categoryId: Schema.optional(Schema.String.check(Schema.isUUID())),
 });
 export type TestCategorizationRuleBody = Wire<typeof TestCategorizationRuleBody>;
 

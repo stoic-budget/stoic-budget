@@ -6,6 +6,7 @@ import { type BankName, FileType } from '../../../entities/statement.entity';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
+import { tabularAmount } from '../helpers/tabular-amount.helper';
 import {
   amountSidesCheck,
   descriptionAsPayee,
@@ -68,6 +69,8 @@ export class CsvParser extends BaseTabularParser {
       invertSign: preset?.amountSign === 'inverted',
     };
     const transactions: ParsedTransaction[] = [];
+    // The file's own rows: the fee rows booked beside them say nothing of its currency or sides.
+    const own: ParsedTransaction[] = [];
     for (const row of dataRows) {
       const transaction = this.parseRow(
         row,
@@ -79,7 +82,11 @@ export class CsvParser extends BaseTabularParser {
         reading,
       );
       if (transaction) {
-        transactions.push(transaction);
+        own.push(transaction);
+        transactions.push(
+          transaction,
+          ...this.feeRow(transaction, row, columnMapping, reading, preset?.name),
+        );
       }
     }
 
@@ -94,7 +101,7 @@ export class CsvParser extends BaseTabularParser {
     const amountIndex = columnMapping.amount;
     const sides = amountSidesCheck(
       columnMapping,
-      transactions,
+      own,
       amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
       preset?.amountSign === 'inverted' ? 'debit' : undefined,
     );
@@ -113,7 +120,7 @@ export class CsvParser extends BaseTabularParser {
         dateFrom,
         dateTo,
         currency:
-          (columnMapping.currency !== undefined ? mostCommonCurrency(transactions) : null) ??
+          (columnMapping.currency !== undefined ? mostCommonCurrency(own) : null) ??
           preset?.currency ??
           detectedCurrency,
         institution: preset?.name,
@@ -129,6 +136,40 @@ export class CsvParser extends BaseTabularParser {
         .length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
+  }
+
+  /**
+   * The fee a preset's Fee column prints beside a row (Revolut: "Amount -100.00,
+   * Fee 2.00"), as money out of its own on the row's day, paid to the bank whose
+   * export it is, as the PDF reader books it (#1831). None when the file has no
+   * such column or the fee is nothing.
+   */
+  private feeRow(
+    transaction: ParsedTransaction,
+    row: string[],
+    columnMapping: Record<string, number>,
+    reading: { decimalMark?: DecimalMark },
+    bank?: string,
+  ): ParsedTransaction[] {
+    const feeIndex = columnMapping.fee;
+    const fee =
+      feeIndex === undefined
+        ? null
+        : tabularAmount(row[feeIndex], transaction.currency, reading.decimalMark);
+    // A row whose date is lost is counted once, not once more for its fee.
+    if (!fee || Number.isNaN(transaction.transactionDate.getTime())) {
+      return [];
+    }
+    return [
+      {
+        transactionDate: transaction.transactionDate,
+        counterpartyName: bank || transaction.counterpartyName,
+        paymentPurpose: `Fee: ${transaction.counterpartyName}`,
+        // A fee printed below zero is one given back.
+        ...(fee > 0 ? { debit: fee } : { credit: -fee }),
+        currency: transaction.currency,
+      },
+    ];
   }
 
   private readRows(text: string): Promise<string[][]> {

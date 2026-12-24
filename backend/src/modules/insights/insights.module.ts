@@ -12,6 +12,7 @@ import {
 } from '../../entities';
 import { StoicLedgerService } from '../budgets/stoic/stoic-ledger.service';
 import { ClassificationModule } from '../classification/classification.module';
+import { CryptoModule } from '../crypto/crypto.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { GoalsModule } from '../goals/goals.module';
 import { NetWorthModule } from '../net-worth/net-worth.module';
@@ -48,6 +49,7 @@ import { StoicBehaviorService } from './stoic/stoic-behavior.service';
     GoalsModule,
     ClassificationModule,
     PayPeriodModule,
+    CryptoModule,
   ],
   controllers: [InsightsController],
   providers: [

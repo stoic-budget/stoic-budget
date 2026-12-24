@@ -242,6 +242,7 @@ export class CategorizationRulesController {
       transactionIds: dto.transactionIds,
       ruleId: dto.ruleId,
       walletId: dto.walletId,
+      categoryId: dto.categoryId,
     });
   }
 

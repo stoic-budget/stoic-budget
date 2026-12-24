@@ -5,6 +5,8 @@ import { buildReportsService } from './helpers/build-reports-service';
 const createQueryBuilderMock = (transactions: any[]) => {
   const queryBuilder = {
     leftJoinAndSelect: vi.fn().mockReturnThis(),
+    leftJoin: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     andWhere: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
@@ -81,6 +83,55 @@ describe('ReportsService top categories report', () => {
     expect(queryBuilder.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
       workspaceId: 'ws-1',
     });
+  });
+});
+
+describe('top categories report with a repayment linked to an expense (#1813)', () => {
+  it('nets the repayment against the expense’s counterparty, so the shares add up to 100%', async () => {
+    const store = 'ACME Store';
+    const expense = {
+      id: 'tx-expense',
+      amount: '100',
+      debit: '100',
+      currency: 'EUR',
+      transactionType: TransactionType.EXPENSE,
+      counterpartyName: store,
+      isPrivate: false,
+      ownerMemberId: null,
+      transactionDate: new Date('2026-03-10T00:00:00Z'),
+      category: { id: 'cat-1', name: 'Shopping', type: 'expense' },
+      statement: { bankName: 'Example Bank' },
+    };
+    const repayment = {
+      id: 'tx-repayment',
+      amount: '60',
+      credit: '60',
+      currency: 'EUR',
+      transactionType: TransactionType.INCOME,
+      counterpartyName: 'Member One',
+      isPrivate: false,
+      ownerMemberId: null,
+      reimbursementOfId: expense.id,
+      reimbursementOf: expense,
+      transactionDate: new Date('2026-03-12T00:00:00Z'),
+      category: { id: 'cat-1', name: 'Shopping', type: 'expense' },
+      statement: null,
+    };
+    const service = buildReportsService({
+      transactionRepository: {
+        createQueryBuilder: vi.fn().mockReturnValue(createQueryBuilderMock([expense, repayment])),
+      },
+    });
+
+    const result = await service.getTopCategoriesReport('ws-1', {
+      limit: 10,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-03-31',
+    } as any);
+
+    expect(result.counterparties.map(row => [row.name, row.amount, row.percentage])).toEqual([
+      [store, 40, 100],
+    ]);
   });
 });
 

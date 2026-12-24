@@ -19,12 +19,11 @@ import type { PayeeRecord } from '@/app/lib/contracts';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { offerAction } from './offer-action-toast';
 import { PayeeDrawer } from './PayeeDrawer';
+import { type SupplyType, SupplyTypeSelect } from './SupplyTypeSelect';
 import type { Payee, PayeeMode, PayeeRef } from './types';
 import { useAskingMerge } from './useAskToJoin';
 import { usePayee, useRecheckPayeeVat, useUpdatePayee } from './usePayees';
 import { usePickTransactionPayee } from './usePickTransactionPayee';
-
-type SupplyType = '' | 'goods' | 'services';
 
 function fill(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
@@ -391,20 +390,9 @@ export function TransactionPayeeSection({
                   htmlInput: { maxLength: 32 },
                 }}
               />
-              <Select
-                size="small"
+              <SupplyTypeSelect
                 value={vatEditing.supplyType}
-                displayEmpty
-                aria-label={t.supplyTypeLabel.value}
-                onChange={value =>
-                  setVatEditing({ ...vatEditing, supplyType: value as SupplyType })
-                }
-                options={[
-                  { value: '', label: t.supplyTypeUnset.value },
-                  { value: 'goods', label: t.supplyGoods.value },
-                  { value: 'services', label: t.supplyServices.value },
-                ]}
-                sx={{ flexBasis: '100%' }}
+                onChange={supplyType => setVatEditing({ ...vatEditing, supplyType })}
               />
               <Typography variant="caption" sx={{ color: 'var(--text-muted)', flexBasis: '100%' }}>
                 {t.vatHint.value}

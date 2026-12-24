@@ -13,19 +13,14 @@ import {
   TaxReturnPreview,
   TaxReturnRecord,
   TaxReturnRecordList,
-  UstvaResult,
 } from '../../contracts';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TaxReturnsService } from './tax-returns.service';
-import { UstvaService } from './ustva/ustva.service';
 
 @Controller('tax/returns')
 export class TaxReturnsController {
-  constructor(
-    private readonly taxReturnsService: TaxReturnsService,
-    private readonly ustvaService: UstvaService,
-  ) {}
+  constructor(private readonly taxReturnsService: TaxReturnsService) {}
 
   @Get()
   @WorkspaceAuth(Permission.CATEGORY_VIEW)
@@ -54,20 +49,6 @@ export class TaxReturnsController {
     @SchemaQuery(TaxReturnPeriodQuery) { periodStart, periodEnd }: TaxReturnPeriodQuery,
   ) {
     return this.taxReturnsService.preview(workspaceId, periodStart, periodEnd);
-  }
-
-  /**
-   * The period on the lines of Germany's Umsatzsteuer-Voranmeldung (USt 1 A),
-   * Kennzahl by Kennzahl, for entering in Mein ELSTER.
-   */
-  @Get('ustva')
-  @WorkspaceAuth(Permission.CATEGORY_VIEW)
-  @SchemaResponse(UstvaResult)
-  async ustva(
-    @WorkspaceId() workspaceId: string,
-    @SchemaQuery(TaxReturnPeriodQuery) { periodStart, periodEnd }: TaxReturnPeriodQuery,
-  ) {
-    return this.ustvaService.build(workspaceId, periodStart, periodEnd);
   }
 
   // Filing locks transactions and records a submission, so it sits behind

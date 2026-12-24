@@ -297,6 +297,49 @@ describe('detectRecurringIncome', () => {
     expect(paydays.map(item => item.date)).toEqual(['2026-10-25', '2026-11-25', '2026-12-25']);
   });
 
+  it('keeps a payer of the last day on the last day after a short month (#1872)', () => {
+    // Paid on the last day of each month: April's 30th is not a payday of the 30th.
+    const payer = 'ACME GmbH';
+    const rows = ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    const [salary] = detectRecurringIncome(rows, '2026-05-10');
+    expect(salary.nextDate).toBe('2026-05-31');
+    const paydays = projectIncome(salary, 'income:0', '2026-05-10', '2026-08-31');
+    expect(paydays.map(item => item.date)).toEqual([
+      '2026-05-31',
+      '2026-06-30',
+      '2026-07-31',
+      '2026-08-31',
+    ]);
+
+    // Paid on the 30th: February's 28th does not move March to the 28th.
+    const thirtieth = ['2025-12-30', '2026-01-30', '2026-02-28'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    expect(detectRecurringIncome(thirtieth, '2026-03-05')[0].nextDate).toBe('2026-03-30');
+
+    // Moved from the 25th to the month's end: an older 25th does not pull it back.
+    const moved = ['2026-01-25', '2026-02-25', '2026-03-25', '2026-04-30'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    expect(detectRecurringIncome(moved, '2026-05-02')[0].nextDate).toBe('2026-05-30');
+
+    // The latest payday not cut short wins over an older one.
+    const changed = ['2025-12-31', '2026-01-30', '2026-02-28'].map(date => ({
+      counterpartyName: payer,
+      amount: 3000,
+      transactionDate: date,
+    }));
+    expect(detectRecurringIncome(changed, '2026-03-05')[0].nextDate).toBe('2026-03-30');
+  });
+
   it('keeps a payer in another currency apart, in its own currency', () => {
     const paydays = ['2026-06-25', '2026-07-25', '2026-08-25', '2026-09-25'];
     const rows = [

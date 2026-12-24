@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
+import { NumberAmountField } from '@/app/components/ui/amount-text-field';
 import type { GoalCover, GoalFormData } from '../hooks/useGoals';
 import type { FollowableAccount } from '../lib/goal-account';
 import { GoalAccountField } from './GoalAccountField';
@@ -17,6 +18,8 @@ interface GoalFormDrawerProps {
   open: boolean;
   title: string;
   form: GoalFormData;
+  /** The goal's currency, or the workspace's for a new one: how many decimals the target has. */
+  currency?: string;
   saving: boolean;
   /** The cover the goal already has, shown until the picker changes it. */
   currentCover: GoalCover | null;
@@ -41,6 +44,7 @@ export function GoalFormDrawer({
   open,
   title,
   form,
+  currency,
   saving,
   currentCover,
   accounts,
@@ -80,13 +84,12 @@ export function GoalFormDrawer({
         value={form.name}
         onChange={event => onChange({ ...form, name: event.target.value })}
       />
-      <TextField
+      <NumberAmountField
         label={labels.target}
-        type="number"
         fullWidth
-        value={form.targetAmount || ''}
-        onChange={event => onChange({ ...form, targetAmount: Number(event.target.value) })}
-        slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
+        value={form.targetAmount}
+        onChange={targetAmount => onChange({ ...form, targetAmount })}
+        currency={currency}
       />
       <CustomDatePicker
         label={labels.date}

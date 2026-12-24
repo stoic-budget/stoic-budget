@@ -79,6 +79,13 @@ describe('findDocumentDate', () => {
       ['Date: 21/06/2026', '2026-06-21'],
       ['Datum 21.06.26 14:33', '2026-06-21'],
       ['Date: 6/21/2026', '2026-06-21'],
+      // Day, month name and year joined by one mark (#1823).
+      ['Invoice Date: 21-Jun-2026', '2026-06-21'],
+      ['Date: 21-JUN-2026 10:15', '2026-06-21'],
+      ['Date 21/Jun/2026', '2026-06-21'],
+      ['Date: 21-Jun-26', '2026-06-21'],
+      ['Date: 3-Mar-2026', '2026-03-03'],
+      ['Fecha: 21-jun-2026', '2026-06-21'],
     ])('reads "%s"', (text, iso) => {
       expect(isoOf(text)).toBe(iso);
     });
@@ -98,6 +105,11 @@ describe('findDocumentDate', () => {
       ['Date: 11.11.9301'],
       ['Ref 111.11.93011'],
       ['Phone 053-5000369'],
+      ['Date: 31-Feb-2026'],
+      ['Ref 21-Jun/2026'],
+      ['Order 21-Jun-20261'],
+      ['Order PO-12-MAR-24'],
+      ['Qty 2/May/25.00'],
     ])('ignores what is not a real date: %s', text => {
       expect(findDocumentDate(text)).toBeUndefined();
     });
