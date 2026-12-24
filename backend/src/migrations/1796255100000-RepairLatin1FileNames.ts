@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Marks the history entries this migration wrote, so `down` finds exactly them. */
-const BACKFILL = 'RepairLatin1FileNames1796255000000';
+const BACKFILL = 'RepairLatin1FileNames1796255100000';
 
 /** The senders of receipts whose file came through an upload form. */
 const UPLOAD_SENDERS = ['manual-upload', 'camera-scan'];
@@ -15,9 +15,15 @@ const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
  * valid UTF-8 qualifies: "Café.pdf" itself is not ("é" followed by "." is not
  * UTF-8), nor is anything with a character past U+00FF (Cyrillic, emoji).
  *
- * Some names stored right also pass that test ("RELEVÉ\u00a0MARS.pdf" reads as
- * "RELEVɠMARS.pdf"), so the reading must also look like a real name: see
- * `plausibleName`.
+ * A C1 control character (U+0080–009F) settles it: garbling produces one for
+ * many letters outside Latin-1 ("ț", "Қ", "Ə", a combining accent, "–", every
+ * emoji), and a name stored right practically never holds one. Without one,
+ * some names stored right also pass ("RELEVÉ\u00a0MARS.pdf" reads as
+ * "RELEVɠMARS.pdf", "Café®\u00a0menu.pdf" as "Caf鮠menu.pdf"), so the reading
+ * must also look like a real name: see `plausibleName`. That still misses a
+ * garbled name whose letters give no C1 byte and fall outside its blocks
+ * ("Thư.pdf", "күн.pdf", "中.pdf"), and still mends a few right ones that read
+ * as a letter inside them ("Ä° invoice.pdf" -> "İ invoice.pdf").
  */
 function repairedLatin1Name(name: string | null | undefined): string | null {
   if (!name) return null;
@@ -25,24 +31,26 @@ function repairedLatin1Name(name: string | null | undefined): string | null {
   if (!/[\u0080-ÿ]/.test(name) || /[^\u0000-ÿ]/.test(name)) return null;
   try {
     const decoded = strictUtf8.decode(Buffer.from(name, 'latin1'));
-    return decoded !== name && plausibleName(decoded) ? decoded : null;
+    if (decoded === name) return null;
+    if (/[\u0080-\u009f]/.test(name)) return decoded;
+    return plausibleName(decoded) ? decoded : null;
   } catch {
     return null;
   }
 }
 
 /**
- * The letters a garbled name decodes to: a two-byte sequence is kept only when
- * it lands in a block people write names in (Latin-1 Supplement and Latin
- * Extended-A, Greek, basic Cyrillic, Hebrew letters, Arabic); a three- or
- * four-byte one (CJK, "–", "№", emoji) always is. IPA, Latin Extended-B,
- * spacing modifiers, combining marks and extended Cyrillic are what a name
- * stored right turns into ("É" + no-break space -> "ɠ"), so they refuse.
+ * For a name without a C1 character: each character a two-byte sequence
+ * produces must land in a block people write names in (Latin-1 Supplement and
+ * Latin Extended-A, Greek, basic Cyrillic, Hebrew letters, Arabic), and a
+ * three- or four-byte one refuses. IPA, Latin Extended-B, spacing modifiers,
+ * combining marks, extended Cyrillic and CJK are what a name stored right turns
+ * into ("É" + no-break space -> "ɠ", "é®" + no-break space -> "鮠").
  */
 function plausibleName(decoded: string): boolean {
   for (const char of decoded) {
     const code = char.codePointAt(0) ?? 0;
-    if (code < 0x80 || code >= 0x800) continue;
+    if (code < 0x80) continue;
     const named =
       (code >= 0xa0 && code <= 0x17f) ||
       (code >= 0x370 && code <= 0x3ff) ||
@@ -64,7 +72,7 @@ function plausibleName(decoded: string): boolean {
  * written to the history (`audit_events`, `meta.backfill`), and `down` puts back
  * the old text where the value is still what this wrote.
  */
-export class RepairLatin1FileNames1796255000000 implements MigrationInterface {
+export class RepairLatin1FileNames1796255100000 implements MigrationInterface {
   name = BACKFILL;
 
   public async up(queryRunner: QueryRunner): Promise<void> {

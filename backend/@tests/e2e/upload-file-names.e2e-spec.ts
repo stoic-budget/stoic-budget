@@ -5,7 +5,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { RepairLatin1FileNames1796255000000 } from '../../src/migrations/1796255000000-RepairLatin1FileNames';
+import { RepairLatin1FileNames1796255100000 } from '../../src/migrations/1796255100000-RepairLatin1FileNames';
 import { StatementParsingProcessor } from '../../src/modules/parsing/queue/statement-parsing.processor';
 import {
   deleteUserByEmail,
@@ -165,7 +165,7 @@ describe('Upload file names outside ASCII (e2e)', () => {
   });
 
   describe('the repair of names stored before the fix', () => {
-    const migration = new RepairLatin1FileNames1796255000000();
+    const migration = new RepairLatin1FileNames1796255100000();
     const run = async (step: 'up' | 'down') => {
       const runner = dataSource.createQueryRunner();
       try {
@@ -191,13 +191,44 @@ describe('Upload file names outside ASCII (e2e)', () => {
         garbled.id,
         asLatin1(meant),
       ]);
+      // Garbled in languages whose letters land past Latin Extended-A, or in
+      // decomposed form: a C1 character in the stored name gives them away.
+      const meantNames = [
+        'Түбіртек Қазақстан.png',
+        'Chitanță.pdf',
+        'Factură și bon.pdf',
+        'Hóa đơn tiền điện.pdf',
+        'Qəbz Bakı.pdf',
+        'Café.pdf'.normalize('NFD'),
+        'März.pdf'.normalize('NFD'),
+        'Paragon Łódź.pdf',
+        'קבלה.pdf',
+        '領収書.pdf',
+      ];
+      const mended: string[] = [];
+      for (const name of meantNames) {
+        const statement = await uploadStatement(`meant-${mended.length}.pdf`);
+        await dataSource.query('UPDATE statements SET file_name = $2 WHERE id = $1', [
+          statement.id,
+          asLatin1(name),
+        ]);
+        mended.push(statement.id);
+      }
       // Right as they are: a name with "é" alone, and one past latin1 altogether.
       const plain = await uploadStatement('Résumé ACME.pdf');
       const cyrillic = await uploadStatement('Счёт ACME.pdf');
-      // Stored right, and their bytes are valid UTF-8 too: what they read as is
-      // no name ("ɠ", "ɮ", "ѷ"), so they stay. "Ä°" reads as "İ" and is mended:
-      // the one false reading the rule still lets through.
-      const stayNames = ['RELEVÉ\u00a0MARS.pdf', 'ROSÉ® label.pdf', 'Ñ·.pdf'];
+      // Stored right, and their bytes are valid UTF-8 too, but hold no C1
+      // character: what they read as is no name ("ɠ", "ɮ", "ѷ", "鮠", "頣"), so
+      // they stay. "Ä°" reads as "İ" and is mended: a false reading the rule
+      // still lets through, like "Å°" -> "Ű" and "Ð°" -> "а".
+      const stayNames = [
+        'RELEVÉ\u00a0MARS.pdf',
+        'ROSÉ® label.pdf',
+        'Ñ·.pdf',
+        'Café®\u00a0menu.pdf',
+        'Acmé®\u00a02026.pdf',
+        'Payé\u00a0£20.pdf',
+      ];
       const stay: string[] = [];
       for (const name of [...stayNames, 'Ä° invoice.pdf']) {
         const statement = await uploadStatement(`stored-${stay.length}.pdf`);
@@ -223,6 +254,9 @@ describe('Upload file names outside ASCII (e2e)', () => {
       await run('up');
 
       expect(await fileName(garbled.id)).toBe(meant);
+      for (const [index, id] of mended.entries()) {
+        expect(await fileName(id)).toBe(meantNames[index]);
+      }
       expect(await fileName(plain.id)).toBe('Résumé ACME.pdf');
       expect(await fileName(cyrillic.id)).toBe('Счёт ACME.pdf');
       for (const [index, id] of stay.entries()) {
@@ -244,7 +278,8 @@ describe('Upload file names outside ASCII (e2e)', () => {
           WHERE workspace_id = $1 AND meta ->> 'backfill' = $2`,
         [account.workspaceId, migration.name],
       );
-      expect(count).toBe(4);
+      // The Café statement, the "İ" one, two receipts, and every name above.
+      expect(count).toBe(4 + meantNames.length);
 
       // Renamed by its owner after the repair: down leaves the new name alone.
       await dataSource.query('UPDATE statements SET file_name = $2 WHERE id = $1', [
@@ -272,6 +307,9 @@ describe('Upload file names outside ASCII (e2e)', () => {
       expect(left).toBe(0);
       expect(await otherAudit()).toBe(othersBefore);
       expect(await fileName(garbled.id)).toBe(asLatin1(meant));
+      for (const [index, id] of mended.entries()) {
+        expect(await fileName(id)).toBe(asLatin1(meantNames[index]));
+      }
       expect(await fileName(plain.id)).toBe('Résumé ACME.pdf');
       expect(await receiptRow(named.id)).toEqual({
         subject: asLatin1(receiptName),
