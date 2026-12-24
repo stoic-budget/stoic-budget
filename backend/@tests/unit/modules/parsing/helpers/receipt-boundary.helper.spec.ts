@@ -29,15 +29,29 @@ describe('startsAnotherReceipt', () => {
   });
 
   it.each([
-    ['the shop name printed again', 'acme store\nGift wrap 5.00\nTOTAL 55.00 USD'],
+    ['the shop name printed again', 'acme store\nGift wrap 5.00\nTOTAL 45.00 USD'],
     ['a return-by date', 'Gift wrap 5.00\nTOTAL 55.00 USD\nReturn by 18.12.2026'],
   ])('takes a page with %s for the same receipt', (_case, page) => {
-    expect(startsAnotherReceipt(`${ACME}\nTOTAL 50.00 USD`, page)).toBe(false);
+    expect(startsAnotherReceipt(`${ACME}\nTOTAL 40.00 USD`, page)).toBe(false);
   });
 
-  it('does not take a column header for a total', () => {
-    const page1 = `ACME Store\nDescription Qty Total\nWireless Buds 1 40.00`;
-    expect(startsAnotherReceipt(page1, 'Wrapping\nGift wrap 5.00\nTOTAL 55.00 USD')).toBe(false);
+  it.each([
+    ['the same date', 'ACME Store\n18.11.2026\nCoffee 4.50\nTOTAL 4.50 USD'],
+    ['no date', 'ACME Store\nCoffee 4.50\nTOTAL 4.50 USD'],
+  ])('sees a second receipt from the same shop, with %s, by its items making its own total', (_case, page) => {
+    expect(startsAnotherReceipt(`${ACME}\nTOTAL 40.00 USD`, page)).toBe(true);
+  });
+
+  it('sees another receipt when a repeated shop name comes with figures that add up to neither', () => {
+    expect(startsAnotherReceipt(`${ACME}\nTOTAL 40.00 USD`, 'ACME Store\nCoffee 4.50\nTOTAL 9.99 USD')).toBe(true);
+  });
+
+  it.each([
+    ['Description Qty Total', 'Wireless Buds 1 40.00'],
+    ['Qty Description Total', '1 Wireless Buds 40.00'],
+  ])('does not take the column header "%s" for a total', (header, item) => {
+    const page1 = `ACME Store\n${header}\n${item}`;
+    expect(startsAnotherReceipt(page1, 'Accessories\nGift wrap 5.00\nTOTAL 55.00 USD')).toBe(false);
   });
 
   it('counts a total whose figure is on the next line', () => {

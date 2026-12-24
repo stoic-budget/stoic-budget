@@ -242,6 +242,29 @@ describe('scanned PDF receipt pages', () => {
   });
 
   it.each([
+    ['the same date', '18.11.2026\n'],
+    ['no date', ''],
+  ])('stops before a second receipt from the same shop with %s', async (_case, date) => {
+    pages = {
+      1: 'ACME Store\n18.11.2026\nWireless Buds 40.00\nTOTAL 40.00 USD',
+      2: `ACME Store\n${date}Coffee 4.50\nTOTAL 4.50 USD`,
+    };
+    const parsed = await readScan(2);
+
+    expect(parsed.totalAmount).toBe(40);
+    expect(amounts(parsed.lineItems)).toEqual([40]);
+    expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
+  });
+
+  it('reads on past the shop name again when page 2 finishes the running total of page 1', async () => {
+    pages = { 1: `${ACME_PAGE_1}\nTOTAL 50.00 USD`, 2: `ACME Store\n${ACME_PAGE_2}` };
+    const parsed = await readScan(2);
+
+    expect(parsed.totalAmount).toBe(55);
+    expect(parsed.validationIssues).not.toContain('scan_more_than_one_receipt');
+  });
+
+  it.each([
     ['the shop name again on page 2', { 2: `ACME Store\n${ACME_PAGE_2}` }],
     ['a return-by date on page 2', { 2: `${ACME_PAGE_2}\nReturn by 18.12.2026` }],
     [
