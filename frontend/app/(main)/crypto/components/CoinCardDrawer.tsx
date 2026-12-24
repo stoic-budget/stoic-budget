@@ -59,7 +59,9 @@ export function CoinCardDrawer({
   const open = useOpenCoinCard();
   // The coin stays on the card while it slides away.
   const [shown, setShown] = useState<string | null>(open);
-  if (open && open !== shown) { setShown(open); }
+  if (open && open !== shown) {
+    setShown(open);
+  }
   const { locale } = useLocale();
   const t = useIntlayer('cryptoCoinCard');
   const page = useIntlayer('cryptoPage');

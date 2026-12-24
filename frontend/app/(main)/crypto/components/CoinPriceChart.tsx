@@ -77,7 +77,9 @@ export function CoinPriceChart({
 }): React.JSX.Element | null {
   const t = useIntlayer('cryptoCoinCard');
   const priced = history.points.filter(point => point.price !== null);
-  if (history.status === 'ready' && priced.length < 2 && rateMissing) { return null; }
+  if (history.status === 'ready' && priced.length < 2 && rateMissing) {
+    return null;
+  }
   const title = <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{t.priceYear}</Typography>;
   if (history.status !== 'ready' || priced.length < 2) {
     return (

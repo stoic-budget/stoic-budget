@@ -195,7 +195,9 @@ function withChartRateGap(
   notes: Pick<CryptoCoinDetail, 'missingRates' | 'missing'>,
   gap: string | null,
 ): Pick<CryptoCoinDetail, 'missingRates' | 'missing'> {
-  if (gap === null) { return notes; }
+  if (gap === null) {
+    return notes;
+  }
   return {
     missingRates: [...new Set([...(notes.missingRates ?? []), 'USD'])].sort(),
     missing: earliestMissing(notes.missing ?? [], [gapOf('USD', gap)]),

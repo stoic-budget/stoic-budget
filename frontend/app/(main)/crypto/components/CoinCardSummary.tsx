@@ -159,7 +159,9 @@ export function CoinPlaces({
 }): React.JSX.Element | null {
   const t = useIntlayer('cryptoCoinCard');
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
-  if (places.length === 0) { return null; }
+  if (places.length === 0) {
+    return null;
+  }
   return (
     <Box>
       <Typography sx={{ fontSize: 15, fontWeight: 500, mb: 0.5 }}>{t.whereHeld}</Typography>

@@ -66,7 +66,9 @@ export async function coinPriceHistory(
   const from = addDays(today, -WINDOW_DAYS);
   let stored = await storedPrices(deps.priceRepo, query.coinId, from, today);
   const loaded = await ensureLoaded(deps, query, stored, from, now);
-  if (loaded === 'fetched') { stored = await storedPrices(deps.priceRepo, query.coinId, from, today); }
+  if (loaded === 'fetched') {
+    stored = await storedPrices(deps.priceRepo, query.coinId, from, today);
+  }
 
   const days = Array.from({ length: WINDOW_DAYS + 1 }, (_, index) => addDays(from, index));
   const convert = await loadDayRangeConverter(
@@ -77,9 +79,13 @@ export async function coinPriceHistory(
   );
   let rateGap: string | null = null;
   const points = days.map(date => {
-    if (date === today && query.todayPrice !== null) { return { date, price: query.todayPrice }; }
+    if (date === today && query.todayPrice !== null) {
+      return { date, price: query.todayPrice };
+    }
     const usd = stored.get(date);
-    if (usd === undefined) { return { date, price: null }; }
+    if (usd === undefined) {
+      return { date, price: null };
+    }
     const price = convert(usd, 'USD', date);
     if (!wasLeftOut(convert, { amount: usd, currency: 'USD' }, price)) {
       return { date, price: roundPrice(price) };
@@ -122,8 +128,12 @@ async function ensureLoaded(
       break;
     }
   }
-  if (gap === null || (await read(deps.cache, loadedKey(query.coinId, today)))) { return 'complete'; }
-  if (await read(deps.cache, refusedKey(query.coinId))) { return 'unavailable'; }
+  if (gap === null || (await read(deps.cache, loadedKey(query.coinId, today)))) {
+    return 'complete';
+  }
+  if (await read(deps.cache, refusedKey(query.coinId))) {
+    return 'unavailable';
+  }
 
   const loading = deps.prices
     .primeHistoricalPrices({ [query.asset]: query.coinId }, [query.asset], parseDay(gap), now)
@@ -133,7 +143,9 @@ async function ensureLoaded(
         return 'fetched' as const;
       },
       async (error: unknown) => {
-        if (!(error instanceof PriceUnavailableError)) { throw error; }
+        if (!(error instanceof PriceUnavailableError)) {
+          throw error;
+        }
         deps.warn(`Coin card: no price history for ${query.coinId} now: ${error.message}`);
         await write(deps.cache, refusedKey(query.coinId), REFUSED_TTL_MS);
         return 'unavailable' as const;
