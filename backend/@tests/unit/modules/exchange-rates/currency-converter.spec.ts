@@ -78,18 +78,38 @@ describe('CurrencyConverter.loadRange', () => {
     expect(flows.convert(1, 'EUR', '2026-03-01')).toBe(0);
   });
 
-  it('names a currency read at a carried quote, so the page can say so', async () => {
+  it('names no currency read at a carried quote: the amount was counted (#1790)', async () => {
     const exchangeRates = ratesWithCurves({ EUR: [{ date: '2026-03-02', rate: 500 }] });
 
     const flows = await CurrencyConverter.loadRange(exchangeRates, 'KZT', ['EUR'], DATES, 'ws-1');
     const balances = flows.withFirstQuoteCarriedBack();
 
-    balances.convert(1, 'EUR', '2026-03-04');
+    expect(balances.convert(1, 'EUR', '2026-03-01')).toBe(500);
     expect(balances.missing).toEqual([]);
-    balances.convert(1, 'EUR', '2026-03-01');
-    expect(balances.missing).toEqual(['EUR']);
-    // One list for the page, whichever side read it.
-    expect(flows.missing).toEqual(['EUR']);
+    expect(balances.missingFrom).toEqual([]);
+    // A flow that day has no rate: one list for the page, whichever side left it out.
+    expect(flows.convert(1, 'EUR', '2026-03-01')).toBe(0);
+    expect(balances.missingFrom).toEqual([{ currency: 'EUR', firstDay: '2026-03-01' }]);
+  });
+
+  it('names only the currencies left out on or after a day', async () => {
+    const exchangeRates = ratesWithCurves({ EUR: [{ date: '2026-03-03', rate: 500 }] });
+
+    const converter = await CurrencyConverter.loadRange(
+      exchangeRates,
+      'KZT',
+      ['EUR', 'GBP'],
+      DATES,
+      'ws-1',
+    );
+    converter.convert(1, 'EUR', '2026-03-01');
+    converter.convert(1, 'GBP', '2026-03-01');
+    converter.convert(1, 'GBP', '2026-03-04');
+
+    expect(converter.missingSince('2026-03-03')).toEqual([
+      { currency: 'GBP', firstDay: '2026-03-01' },
+    ]);
+    expect(converter.missingFrom.map(gap => gap.currency)).toEqual(['EUR', 'GBP']);
   });
 
   it('carries nothing back for a currency that has no quote at all', async () => {

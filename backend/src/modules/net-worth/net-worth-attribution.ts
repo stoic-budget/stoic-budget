@@ -51,7 +51,10 @@ export function buildAttribution(input: {
   const { contributions, leaves, nativeAt, converter, from, to, change, valueAt, locale } = input;
   let splitUnknown = change === null;
 
-  const rate = (code: string, date: string): number => converter.convert(1, code, date);
+  // A rate looked up for its own sake names no gap: a line that held 0 of a currency lost nothing.
+  // An amount without one is named where it is converted (the line's value, `paid` below).
+  const rate = (code: string, date: string): number =>
+    converter.hasRate(code, date) ? converter.convert(1, code, date) : 0;
   const byAccount: NetWorthAttributionRow[] = [];
   let money = 0;
   let revaluation = 0;
@@ -92,7 +95,7 @@ export function buildAttribution(input: {
       const paid = paidIn.get(code) ?? 0;
       // What was paid in without a rate is part of the split, not of the line's value.
       splitUnknown ||= paid !== 0 && !(opened > 0 || closed > 0);
-      contributed += paid * (opened > 0 ? opened : closed);
+      contributed += converter.convert(paid, code, opened > 0 ? from : to);
     }
 
     // Cash and card or loan debts move with the user's own rows: all of it is money moved.

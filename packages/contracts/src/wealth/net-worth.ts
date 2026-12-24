@@ -170,9 +170,13 @@ export const NetWorthResponse = Schema.Struct({
   /** Share of assets sitting in medium or high risk. */
   riskyPercent: Schema.NullOr(Schema.Number),
   assetLines: Schema.Array(NetWorthAssetLine),
-  /** Currencies left out of the figures because no rate to `currency` was found. */
+  /**
+   * Currencies an amount from `from` on was left out for, because no rate to `currency` was found.
+   * An amount read at a nearby day's rate (a balance before its currency's first quote) is counted
+   * and not named.
+   */
   missingRates: Schema.Array(Schema.String),
-  /** Those that blank a figure, each with the first day a rate is missing from. */
+  /** Each of those, with the first day a rate is missing from. */
   missing: Schema.Array(MissingRate),
   /** The account ids left out, echoed back so the page can show what is hidden. */
   excluded: Schema.Array(Schema.String),
