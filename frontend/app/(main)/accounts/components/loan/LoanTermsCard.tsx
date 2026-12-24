@@ -53,21 +53,21 @@ export function LoanTermsCard({
   const rate = nextRow?.annualRate ?? Number(terms.annualRate);
   const actual = schedule?.actual;
   const projection = schedule?.projection ?? null;
-  // What is left is worked out from the real balance (extra payments in it); the plan
-  // stands for it only while there is no real balance. Paid off, nothing is left to show.
+  // The payment due next, as the terms ask it (and the bills and the forecast take it):
+  // after a rate change it is no longer the first one, and the first payment of a broken
+  // first period carries its odd days, so the regular one is quoted until it is paid.
+  const payment = nextRow && nextRow.period > 1 ? nextRow.payment : plan?.regularPayment;
+  // When it ends and the interest left are worked out from the real balance (extra
+  // payments in it); the plan stands for them only while there is no real balance.
+  // Paid off, nothing is left to show.
   const left = projection
     ? {
-        payment: projection.regularPayment,
         payoffDate: projection.payoffDate,
         interest: projection.totalInterest,
         interestLabel: t.interestLeft,
       }
     : plan && !actual
       ? {
-          // The payment due next: after a rate change it is no longer the first one.
-          // The first payment of a broken first period carries its odd days: the
-          // regular one is quoted until it is paid.
-          payment: nextRow && nextRow.period > 1 ? nextRow.payment : plan.regularPayment,
           payoffDate: plan.payoffDate,
           interest: plan.totalInterest,
           interestLabel: t.totalInterest,
@@ -111,7 +111,7 @@ export function LoanTermsCard({
         ].join(' · ')}
       </span>
       <div style={statGrid}>
-        {left && <Stat label={t.regularPayment} value={money(left.payment)} />}
+        {left && payment !== undefined && <Stat label={t.regularPayment} value={money(payment)} />}
         {left?.payoffDate && (
           <Stat label={t.payoffDate} value={formatDay(left.payoffDate, locale)} />
         )}

@@ -112,13 +112,15 @@ describe('LoanTermsCard', () => {
           payoffDate: '2026-08-10',
           totalInterest: 9.5,
           totalPaid: 609.5,
-          regularPayment: 103.3,
+          // Behind or paying less, the projection's payment differs: the card quotes the terms'.
+          regularPayment: 90,
           from: '2026-02-10',
           startBalance: 600,
           rows: [],
         },
       }),
     );
+    expect(screen.getByText('regularPayment').nextSibling).toHaveTextContent('$103.3');
     expect(screen.getByText('payoffDate').nextSibling).toHaveTextContent('Aug 10, 2026');
     expect(screen.getByText('interestLeft').nextSibling).toHaveTextContent('$9.5');
     expect(screen.queryByText('totalInterest')).toBeNull();
