@@ -22,7 +22,7 @@ describe('property form', () => {
     const form = toForm(
       line({
         attributes: { area: 72.5, areaUnit: 'ft2', address: '1 Example Street' },
-        debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 1 },
+        debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 1, missing: [] },
       }),
     );
     expect(form).toMatchObject({

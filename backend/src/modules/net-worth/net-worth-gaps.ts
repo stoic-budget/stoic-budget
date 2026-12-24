@@ -8,8 +8,8 @@ import { earliestMissing } from '../exchange-rates/missing-days';
  *
  * - `missingRates` / `missing`: currencies an amount from `from` on was left out of the headline
  *   figures for (current, change, the chart), with the day to rate each from.
- * - `allTimeHighMissing`: gaps before the window, read only for the all-time high, which a gap
- *   leaves unknown.
+ * - `allTimeHighMissing`: gaps only before the window, read only for the all-time high, which a
+ *   gap leaves unknown. One also in the window is named in `missing` alone.
  * - `firstQuoteCarried`: currencies valued in the window at a first quote stored later.
  */
 export function netWorthGaps(
@@ -26,8 +26,9 @@ export function netWorthGaps(
   return {
     missingRates: [...new Set(missing.map(gap => gap.currency))].sort(),
     missing,
+    // A currency the headline already names is said once, there.
     allTimeHighMissing: earliestMissing(converter.missingFrom, ...parts).filter(
-      gap => gap.firstDay < from,
+      gap => gap.firstDay < from && !missing.some(named => named.currency === gap.currency),
     ),
     firstQuoteCarried: converter.carriedSince(from),
   };

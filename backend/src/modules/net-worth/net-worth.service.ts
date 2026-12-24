@@ -35,12 +35,12 @@ import {
   presetWindowStart,
   shiftDays,
 } from '../balance/snapshot-series';
-import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentFlowsService } from '../investments/investment-flows.service';
 import { InvestmentsService } from '../investments/investments.service';
-import { computedCurrencyCodes, loadComputedLines } from './computed-lines';
+import { loadComputedLines } from './computed-lines';
 import type { NetWorthRange } from './dto/net-worth-query.dto';
 import { buildAssetClasses } from './net-worth-asset-classes';
 import { buildAttribution, buildSavings } from './net-worth-attribution';
@@ -51,7 +51,7 @@ import { EMPTY_WORKSPACE_DAYS, round2 } from './net-worth-math';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
 import { dailyPoints, firstChartDay } from './net-worth-series';
 import { groupBy, highestPoint } from './net-worth-summary';
-import { valueReaders } from './net-worth-values';
+import { currenciesToRate, valueReaders } from './net-worth-values';
 
 export type {
   NetWorthAssetLine,
@@ -153,16 +153,19 @@ export class NetWorthService {
     // allocation — or the page would contradict itself.
     const excluded = new Set(query.exclude ?? []);
     const leaves = findLeaves(accounts).filter(leaf => !excluded.has(leaf.id));
+    const [contributions, walletDebts] = await Promise.all([
+      this.investmentFlowsService
+        ? this.investmentFlowsService.contributionsBetween(workspaceId, windowFrom, to)
+        : new Map<string, Map<string, number>>(),
+      this.propertyService.linkedWalletDebts(workspaceId, linkedWalletIds(accounts, leaves), to),
+    ]);
 
     // Each day is converted at the rate of that day, read off one curve per
     // currency — a lookup per day would be thousands of round trips. A
     // balance takes a currency's first quote on the days before it, or an
     // account that sat still would read as appearing the day a rate was first
     // stored; income keeps `flows`, where such a day has no rate.
-    const currencies = [
-      ...snapshots.map(snapshot => normalizeCurrencyCode(snapshot.currency || currency)),
-      ...computedCurrencyCodes(computed.lines),
-    ];
+    const currencies = currenciesToRate(currency, snapshots, computed, contributions, walletDebts);
     const flows = await CurrencyConverter.loadRange(
       this.exchangeRatesService,
       currency,
@@ -196,9 +199,7 @@ export class NetWorthService {
     const change = current === null || previous === null ? null : round2(current - previous);
 
     const attribution = buildAttribution({
-      contributions: this.investmentFlowsService
-        ? await this.investmentFlowsService.contributionsBetween(workspaceId, windowFrom, to)
-        : new Map<string, Map<string, number>>(),
+      contributions,
       leaves,
       nativeAt,
       converter,
@@ -310,11 +311,7 @@ export class NetWorthService {
         leaves,
         valueAt,
         valuation,
-        walletDebts: await this.propertyService.linkedWalletDebts(
-          workspaceId,
-          linkedWalletIds(accounts, leaves),
-          to,
-        ),
+        walletDebts,
         converter,
         to,
         locale,

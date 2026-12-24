@@ -775,6 +775,18 @@ describe('NetWorthService', () => {
       expect(result.allTimeHighMissing).toEqual([]);
     });
 
+    it('names a currency missing before and inside the window once, under the total', async () => {
+      const { service } = createService({
+        // Ten francs held all along; CHF was never quoted.
+        snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 10, currency: 'CHF' }],
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      expect(result.missing).toEqual([{ currency: 'CHF', firstDay: daysAgo(200) }]);
+      expect(result.allTimeHighMissing).toEqual([]);
+    });
+
     it('values a day before the first quote at the first quote, not a later one', async () => {
       const { service } = createService({
         cash: { EUR: 10 },
@@ -862,6 +874,24 @@ describe('NetWorthService', () => {
       expect(result.change).toBe(50);
       expect(byKind.money ?? 0).toBe(0);
       expect(byKind.revaluation).toBe(50);
+    });
+
+    it('loads the rate of money paid in a currency no line holds (#1790)', async () => {
+      // Ten dollars paid into the line at 450; no counted line holds dollars.
+      const { service } = createService({
+        snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 1000 }],
+        contributions: { 'a-fixed': { USD: 10 } },
+        rates: { USD: 450 },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      expect(result.attribution.missing).toEqual([]);
+      const byKind = Object.fromEntries(
+        result.attribution.byKind.map(row => [row.kind, row.amount]),
+      );
+      // The line did not move: 4,500 paid in, and the same taken off as revaluation.
+      expect(byKind.revaluation).toBe(-4500);
     });
 
     it('names the currency of a contribution that has no rate beside the split', async () => {
@@ -1101,7 +1131,13 @@ describe('NetWorthService', () => {
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
       const property = result.properties.find(line => line.accountId === 'a-home');
-      expect(property?.debt).toEqual({ kind: 'liability', id: 'l-mortgage', name: 'Mortgage', amount: mortgage });
+      expect(property?.debt).toEqual({
+        kind: 'liability',
+        id: 'l-mortgage',
+        name: 'Mortgage',
+        amount: mortgage,
+        missing: [],
+      });
       expect(property?.equity).toBe(flat - mortgage);
       expect(property?.ltv).toBe(0.6667);
       // The flat is an asset and the mortgage a debt, once each: equity is a view.
@@ -1126,6 +1162,45 @@ describe('NetWorthService', () => {
       expect(property).toMatchObject({ equity: flat - owed, ltv: 0.5 });
       expect(property?.debt).toMatchObject({ kind: 'wallet', id: 'w-loan', amount: owed });
       expect(result.current).toBe(flat - owed);
+    });
+
+    it('loads the rate of a loan in a currency nothing counted holds (#1790)', async () => {
+      // A mortgage of $1,000 at 450 to the workspace currency; no counted line holds dollars.
+      const owed = { USD: 1000 };
+      const { service, exchangeRates } = createService({
+        accounts: home({ debtWalletId: 'w-loan' }),
+        snapshots: [valued],
+        walletDebts: { 'w-loan': { name: 'ACME Bank mortgage', owed } },
+        rates: { USD: 450 },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      const property = result.properties.find(line => line.accountId === 'a-home');
+      expect(exchangeRates.getRateCurve).toHaveBeenCalledWith(
+        'USD',
+        'KZT',
+        expect.any(String),
+        today(),
+        WORKSPACE_ID,
+      );
+      expect(property?.debt).toMatchObject({ amount: owed.USD * 450, missing: [] });
+      expect(property?.equity).toBe(flat - owed.USD * 450);
+    });
+
+    it('names a loan without any rate beside its property, not under the total', async () => {
+      const { service } = createService({
+        accounts: home({ debtWalletId: 'w-loan' }),
+        snapshots: [valued],
+        walletDebts: { 'w-loan': { name: 'ACME Bank mortgage', owed: { CHF: 1000 } } },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      const property = result.properties.find(line => line.accountId === 'a-home');
+      expect(property?.equity).toBeNull();
+      expect(property?.debt?.missing).toEqual([{ currency: 'CHF', firstDay: today() }]);
+      expect(result.missingRates).toEqual([]);
     });
 
     it('owes nothing on a closed loan account', async () => {
