@@ -287,7 +287,7 @@ export default function WorkspaceMembersView() {
     setInviteLoading(true);
 
     await (async () => {
-      await invitationWrites.invite('invite', {
+      await invitationWrites.invite({
         email: inviteEmail,
         role: inviteRole,
         permissions: inviteRole === 'member' ? invitePermissions : undefined,
@@ -404,7 +404,7 @@ export default function WorkspaceMembersView() {
     setResendingInvitationId(invite.id);
 
     await (async () => {
-      await invitationWrites.invite('resend', {
+      await invitationWrites.invite({
         email: invite.email,
         // Ownership moves only by transfer; an owner-role invitation from before
         // that rule goes out again as admin.

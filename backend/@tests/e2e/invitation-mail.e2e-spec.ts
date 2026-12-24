@@ -104,7 +104,7 @@ describe('Invitation mail that cannot be sent is said, not promised (e2e)', () =
 
   it('when the mail server refuses it, says failed and keeps the invitation', async () => {
     withServerMail();
-    // Rejects every attempt: the send is retried once.
+    // Rejects every call: attemptWithRetry retries only timeouts, so one refusal is final.
     transport.sendMail.mockRejectedValue(new Error('550 mailbox unavailable'));
     const email = invitee('refused');
 
@@ -119,18 +119,20 @@ describe('Invitation mail that cannot be sent is said, not promised (e2e)', () =
     withServerMail();
     const email = invitee('sent');
 
-    await expect(invite(email)).resolves.toMatchObject({ mail: 'sent' });
+    await expect(invite(email)).resolves.toMatchObject({ mail: 'sent', renewed: false });
     expect(transport.sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: email }));
   });
 
-  it('a resend with no mail set up says so, with the renewed link', async () => {
+  // Resend and the Invite form send the same request: the same address twice.
+  it('inviting a pending address again with no mail set up says so, and that it was renewed', async () => {
     withoutServerMail();
     const email = invitee('resend');
     const first = await invite(email);
 
     const again = await invite(email);
 
-    expect(again.mail).toBe('no-mail-server');
+    expect(first.renewed).toBe(false);
+    expect(again).toMatchObject({ mail: 'no-mail-server', renewed: true });
     expect(again.invitation.id).toBe(first.invitation.id);
     expect(again.invitation.token).not.toBe(first.invitation.token);
     // The page tells the owner a link copied before stops working: it does.
@@ -142,5 +144,18 @@ describe('Invitation mail that cannot be sent is said, not promised (e2e)', () =
       .expect(200);
     const row = (await pending()).find(item => item.email === email);
     expect(row?.token).toBe(again.invitation.token);
+  });
+
+  it('inviting a pending address again with mail set up sends it and says it was renewed', async () => {
+    withServerMail();
+    const email = invitee('resend-sent');
+    await invite(email);
+    transport.sendMail.mockClear();
+
+    const again = await invite(email);
+
+    expect(again).toMatchObject({ mail: 'sent', renewed: true });
+    expect(transport.sendMail).toHaveBeenCalledTimes(1);
+    expect(transport.sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: email }));
   });
 });

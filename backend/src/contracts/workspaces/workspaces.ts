@@ -167,11 +167,14 @@ export type WorkspaceInvitationList = Wire<typeof WorkspaceInvitationList>;
  * link. `mail` says what became of the e-mail to the invitee (#1887): `sent`,
  * `no-mail-server` (no SMTP set up, nothing went out) or `failed` (the mail
  * server refused it). The invitation stands either way; its link can be copied.
+ * `renewed`: the address already had a pending invitation, which now has a new
+ * link, so a link copied before no longer works.
  */
 export const InvitationSent = Schema.Struct({
   invitation: Schema.Struct({ ...invitationRowFields, token: Schema.String }),
   invitationLink: Schema.String,
   mail: Schema.Literals(['sent', 'no-mail-server', 'failed']),
+  renewed: Schema.Boolean,
 });
 export type InvitationSent = Wire<typeof InvitationSent>;
 

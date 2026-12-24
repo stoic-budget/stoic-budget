@@ -293,13 +293,16 @@ describe('WorkspaceMembersView', () => {
       createdAt: '2026-01-08T00:00:00.000Z',
     };
     /** The wire shape of POST /workspaces/:id/invitations (packages/contracts InvitationSent). */
-    const invitationSent = (mail: 'sent' | 'no-mail-server' | 'failed') => ({
+    const invitationSent = (mail: 'sent' | 'no-mail-server' | 'failed', renewed = false) => ({
       data: {
         invitation: { ...invitationRow, token: 'token-2' },
         invitationLink: 'https://budget.example.co.il/invite/token-2',
         mail,
+        renewed,
       },
     });
+    const RENEWED_NO_MAIL = `This server cannot send e-mail, so nothing went to ${INVITEE}. The invitation now has a new link and the old one no longer works: use "Copy link" on it under "Pending invitations" and send the new link yourself.`;
+    const RENEWED_SENT = 'Invitation sent again with a new link. A link copied before no longer works.';
     const success = vi.mocked(toast.success);
     const error = vi.mocked(toast.error);
 
@@ -389,7 +392,7 @@ describe('WorkspaceMembersView', () => {
 
     it('a resend with no mail set up says the old link stopped working', async () => {
       await withPendingInvitation();
-      apiPost.mockResolvedValue(invitationSent('no-mail-server'));
+      apiPost.mockResolvedValue(invitationSent('no-mail-server', true));
       const container = await mount();
 
       await act(async () => {
@@ -401,16 +404,13 @@ describe('WorkspaceMembersView', () => {
         '/workspaces/ws-1/invitations',
         expect.objectContaining({ email: INVITEE }),
       );
-      expect(success).not.toHaveBeenCalledWith('Invitation resent');
-      expect(error).toHaveBeenCalledWith(
-        `This server cannot send e-mail, so nothing went to ${INVITEE}. The invitation now has a new link and the old one no longer works: use "Copy link" on it under "Pending invitations" and send the new link yourself.`,
-        expect.anything(),
-      );
+      expect(success).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(RENEWED_NO_MAIL, expect.anything());
     });
 
-    it('a resend that went out says "Invitation resent"', async () => {
+    it('a resend that went out says the link is new and the old one stopped working', async () => {
       await withPendingInvitation();
-      apiPost.mockResolvedValue(invitationSent('sent'));
+      apiPost.mockResolvedValue(invitationSent('sent', true));
       const container = await mount();
 
       await act(async () => {
@@ -418,8 +418,30 @@ describe('WorkspaceMembersView', () => {
         await flushPromises();
       });
 
-      expect(success).toHaveBeenCalledWith('Invitation resent');
+      expect(success).toHaveBeenCalledWith(RENEWED_SENT, expect.anything());
       expect(error).not.toHaveBeenCalled();
+    });
+
+    // The form sends the same request as Resend: an address with a pending
+    // invitation gets a new link either way, and the text follows the answer.
+    it('the form re-inviting a pending address says the old link stopped working', async () => {
+      apiPost.mockResolvedValue(invitationSent('sent', true));
+      const container = await mount();
+
+      await inviteSomeone(container);
+
+      expect(success).toHaveBeenCalledWith(RENEWED_SENT, expect.anything());
+      expect(success).not.toHaveBeenCalledWith('Invitation sent');
+    });
+
+    it('the form re-inviting a pending address with no mail set up says so too', async () => {
+      apiPost.mockResolvedValue(invitationSent('no-mail-server', true));
+      const container = await mount();
+
+      await inviteSomeone(container);
+
+      expect(success).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(RENEWED_NO_MAIL, expect.anything());
     });
   });
 });

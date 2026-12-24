@@ -649,7 +649,7 @@ export class WorkspacesService {
         role,
       } satisfies MemberInvitedEvent);
 
-      return { invitation: updated, invitationLink, mail };
+      return { invitation: updated, invitationLink, mail, renewed: true };
     }
 
     const invitation = this.invitationRepository.create({
@@ -688,7 +688,7 @@ export class WorkspacesService {
       role,
     } satisfies MemberInvitedEvent);
 
-    return { invitation: savedInvitation, invitationLink, mail };
+    return { invitation: savedInvitation, invitationLink, mail, renewed: false };
   }
 
   async inviteMemberLegacy(currentUser: User, dto: InviteMemberBody, requestAppOrigin?: string) {
