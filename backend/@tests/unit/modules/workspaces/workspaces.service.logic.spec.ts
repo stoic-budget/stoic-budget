@@ -512,6 +512,39 @@ describe('WorkspacesService', () => {
       expect(workspaceMemberRepository.save).not.toHaveBeenCalled();
     });
 
+    it('refuses an admin invitation an admin sent before only the owner could (#1931)', async () => {
+      const currentUser = { id: 'u2', email: 'invited@example.com' } as User;
+      invitationRepository.findOne = vi.fn(async () => ({
+        ...acceptedBefore(WorkspaceRole.ADMIN, WorkspaceInvitationStatus.PENDING),
+        invitedById: 'u-admin',
+      }));
+      workspaceRepository.findOne = vi.fn(async () => ({ id: 'w1', ownerId: 'u-owner' }) as any);
+      workspaceMemberRepository.findOne = vi.fn(async () => null);
+      workspaceMemberRepository.save = vi.fn(async (m: any) => m);
+
+      await expect(service.acceptInvitation(currentUser, 't1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(workspaceMemberRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('makes an admin out of the owner’s admin invitation (#1931)', async () => {
+      const currentUser = { id: 'u2', email: 'invited@example.com' } as User;
+      invitationRepository.findOne = vi.fn(async () =>
+        acceptedBefore(WorkspaceRole.ADMIN, WorkspaceInvitationStatus.PENDING),
+      );
+      workspaceRepository.findOne = vi.fn(async () => ({ id: 'w1', ownerId: 'u-owner' }) as any);
+      workspaceMemberRepository.findOne = vi.fn(async () => null);
+      workspaceMemberRepository.save = vi.fn(async (m: any) => m);
+      invitationRepository.save = vi.fn(async (inv: any) => inv);
+
+      await service.acceptInvitation(currentUser, 't1');
+
+      expect(workspaceMemberRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'u2', role: WorkspaceRole.ADMIN }),
+      );
+    });
+
     it('never makes an owner out of an invitation', async () => {
       const currentUser = { id: 'u2', email: 'invited@example.com' } as User;
       invitationRepository.findOne = vi.fn(async () =>

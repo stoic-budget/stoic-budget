@@ -825,9 +825,7 @@ export class WorkspacesService {
       throw new BadRequestException(appError('INVITATION_TOKEN_INVALID'));
     }
 
-    const invitation = await this.invitationRepository.findOne({
-      where: { token: trimmedToken },
-    });
+    const invitation = await this.invitationRepository.findOne({ where: { token: trimmedToken } });
 
     if (!invitation) {
       throw new NotFoundException(appError('INVITATION_NOT_FOUND_OR_USED'));
@@ -855,8 +853,14 @@ export class WorkspacesService {
     });
 
     // Accepting twice is harmless while the membership lasts. Once the member
-    // is removed, the link they accepted must not bring them back.
-    if (!existingMembership && invitation.status !== WorkspaceInvitationStatus.PENDING) {
+    // is removed, the link they accepted must not bring them back. An admin
+    // invitation an admin sent before only the owner could send one is void.
+    const adminFromAdmin =
+      invitation.role === WorkspaceRole.ADMIN && invitation.invitedById !== workspace.ownerId;
+    if (
+      !existingMembership &&
+      (invitation.status !== WorkspaceInvitationStatus.PENDING || adminFromAdmin)
+    ) {
       throw new BadRequestException(appError('INVITATION_UNAVAILABLE'));
     }
 
