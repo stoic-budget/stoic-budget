@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { NotFoundException } from '@nestjs/common';
+import { bookableTransactions } from '../../../src/modules/entity-imports/apps/app-import-adopt';
 import { freshTransactions } from '../../../src/modules/entity-imports/apps/app-import-dedupe';
 import { type AppTxn, appTxn } from '../../../src/modules/entity-imports/apps/app-model';
 import { parseAppFile } from '../../../src/modules/entity-imports/apps/app-parse';
@@ -325,5 +326,71 @@ describe('dedupe', () => {
     );
     expect(second.duplicates).toBe(2);
     expect(second.fresh.some(txn => txn.splitKey === part?.splitKey)).toBe(false);
+  });
+});
+
+describe('Firefly loan rows read before #1731', () => {
+  const header = readFileSync(path.join(FIXTURES, 'firefly-export.csv'), 'utf8').split('\n')[0];
+  // The same export, with the loan as Firefly types it and as an expense or revenue account,
+  // which the parser reads the way it read a loan before #1731: an ordinary row of Main.
+  const exportOf = (loanType: string, payoutType: string) =>
+    parseAppFile(
+      {
+        fileName: 'ff.csv',
+        buffer: new TextEncoder().encode(
+          [
+            header,
+            `1,30,300,,,,Withdrawal,EUR,-500.00,,,,,,Loan payment,2026-03-10T00:00:00+01:00,Main account,,Asset account,Home loan,,${loanType},false,Housing,,,,`,
+            `1,31,310,,,,Deposit,EUR,1000.00,,,,,,Loan payout,2026-03-11T00:00:00+01:00,Home loan,,${payoutType},Main account,,Asset account,false,,,,,`,
+          ].join('\n'),
+        ),
+      },
+      new Map(),
+    ).txns;
+  const wallets = [{ id: 'w-main', name: 'Main account', currency: 'EUR', ownerMemberId: null }];
+  const before = plan(exportOf('Expense account', 'Revenue account'), wallets);
+  const after = plan(exportOf('Loan', 'Loan'), wallets);
+
+  it("gives each loan row's Main leg the identity its ordinary row had", () => {
+    expect(before.txns.map(txn => [txn.accountKey, txn.amount, txn.pairKey])).toEqual([
+      ['main account', -500, null],
+      ['main account', 1000, null],
+    ]);
+    const mainLegs = after.txns.filter(txn => txn.accountKey === 'main account');
+    expect(mainLegs.map(txn => [txn.amount, Boolean(txn.pairKey), txn.former])).toEqual([
+      [-500, true, before.txns[0].identity],
+      [1000, true, before.txns[1].identity],
+    ]);
+    expect(after.txns.filter(txn => txn.accountKey === 'home loan').every(txn => txn.former === null)).toBe(true);
+  });
+
+  it('takes the ordinary row over as the leg on a re-import instead of adding a pair next to it', async () => {
+    const old = await freshTransactions(
+      { getRepository: () => ({ find: async () => [] }) } as never,
+      WORKSPACE_ID,
+      before.txns,
+      before.accounts,
+      before.ref,
+    );
+    const held = old.fresh.map((txn, index) => ({ id: `old-${index}`, fingerprint: txn.fingerprint }));
+    const manager = (transferPairId: string | null) =>
+      ({
+        getRepository: () => ({
+          find: vi.fn(async ({ where }: { where: unknown }) =>
+            // The rows' own fingerprints are new; only the earlier rows' are held.
+            Array.isArray(where) ? [] : held.map(row => ({ ...row, transferPairId })),
+          ),
+        }),
+      }) as never;
+    const booked = await bookableTransactions(manager(null), WORKSPACE_ID, after.txns, after.accounts, after.ref);
+    expect(booked.fresh.map(txn => [txn.accountKey, txn.amount, txn.adoptId])).toEqual([
+      ['main account', -500, 'old-0'],
+      ['home loan', 500, null],
+      ['home loan', -1000, null],
+      ['main account', 1000, 'old-1'],
+    ]);
+    // An earlier row that is a transfer already was booked: the pair is skipped.
+    const paired = await bookableTransactions(manager('pair-1'), WORKSPACE_ID, after.txns, after.accounts, after.ref);
+    expect(paired).toMatchObject({ fresh: [], duplicates: 4 });
   });
 });

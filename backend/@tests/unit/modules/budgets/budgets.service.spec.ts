@@ -763,6 +763,34 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(flowsSql('t'));
     });
 
+    it('carries the period the budget was created in when that was its last day (#1871)', async () => {
+      // Created on 28 February in the afternoon: February was its first period, as on the day it was made.
+      const createdAt = new Date(2026, 1, 28, 15, 0);
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, createdAt }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue([
+          { date: '2026-02-28', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
+        ]),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('50'))
+        .mockReturnValueOnce(history);
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      // Feb 100 − 30 = 70, Mar 170 − 0 = 170, Apr 270 − 120 = 150 carried → 250 available.
+      expect(budget.carriedAmount).toBe(150);
+      expect(budget.availableAmount).toBe(250);
+      expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+        start: new Date(2026, 1, 1),
+      });
+    });
+
     it.each([
       // Overspent by 300 in the first week, then on the limit: the dent stays until covered.
       { first: '400', rest: '100', carried: -300, available: -200 },

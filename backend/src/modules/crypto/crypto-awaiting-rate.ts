@@ -3,6 +3,7 @@ import type { MissingRate } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { type AwaitingCoinRow, stillWaiting } from './crypto-awaiting-coin';
 import type { ExchangeEntry } from './crypto-exchange-csv';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 
@@ -44,26 +45,10 @@ export function awaitingTransfer(transfer: ChainTransfer): AwaitingRow {
   };
 }
 
-/** What still waits after a sync or an import: the earlier and the new, less those now stored. */
-export async function stillAwaiting(
-  transactions: Repository<Transaction>,
-  wallet: CryptoWallet,
-  added: AwaitingRow[],
-): Promise<AwaitingRow[] | null> {
-  const byRef = new Map([...(wallet.awaitingRate ?? []), ...added].map(row => [row.ref, row]));
-  if (byRef.size === 0) return null;
-  const stored: Array<{ ref: string }> = await transactions.query(
-    `SELECT concat_ws('|', crypto_tx_hash, crypto_asset, crypto_leg, transaction_type) AS ref
-       FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id = $2`,
-    [wallet.workspaceId, wallet.id],
-  );
-  for (const { ref } of stored) byRef.delete(ref);
-  return byRef.size > 0 ? [...byRef.values()] : null;
-}
-
 /**
  * Merges `added` into what the wallet waits with and writes it, with the wallet row locked: a sync,
- * an import and a retry can overlap, and each read its wallet before its own slow lookups.
+ * an import and a retry can overlap, and each read its wallet before its own slow lookups. An
+ * import also hands the rows that wait for their coin (`addedCoin`); both lists are kept in step.
  */
 export async function writeAwaiting(
   wallets: Repository<CryptoWallet>,
@@ -72,7 +57,9 @@ export async function writeAwaiting(
   also?: (
     transactions: Repository<Transaction>,
     waiting: AwaitingRow[],
+    waitingCoin: AwaitingCoinRow[],
   ) => Promise<Partial<Pick<CryptoWallet, 'balances' | 'lastSyncedAt' | 'lastSyncError'>>>,
+  addedCoin: AwaitingCoinRow[] = [],
 ): Promise<void> {
   await wallets.manager.transaction(async manager => {
     const wallet = await manager.findOne(CryptoWallet, {
@@ -81,10 +68,16 @@ export async function writeAwaiting(
     });
     if (!wallet) return;
     const transactions = manager.getRepository(Transaction);
-    const awaitingRate = await stillAwaiting(transactions, wallet, added);
+    const { awaitingRate, awaitingCoin } = await stillWaiting(
+      transactions,
+      wallet,
+      added,
+      addedCoin,
+    );
     await manager.update(CryptoWallet, id, {
       awaitingRate,
-      ...(await also?.(transactions, awaitingRate ?? [])),
+      awaitingCoin,
+      ...(await also?.(transactions, awaitingRate ?? [], awaitingCoin ?? [])),
     });
   });
 }
@@ -181,7 +174,10 @@ interface Basis {
 }
 
 /** A coin with a movement still waiting has no cost basis to state. */
-export function withoutAwaitingBasis<T extends Basis>(holdings: T[], rows: AwaitingRow[]): T[] {
+export function withoutAwaitingBasis<T extends Basis>(
+  holdings: T[],
+  rows: Array<Pick<AwaitingRow, 'asset'>>,
+): T[] {
   const assets = new Set(rows.map(row => row.asset));
   return holdings.map(holding =>
     assets.has(holding.asset)
