@@ -156,9 +156,11 @@ export const ReceiptRecord = Schema.Struct({
   /** The transaction it documents is split by its items (single-receipt reads only). */
   transactionSplit: Schema.optional(Schema.Boolean),
   /**
-   * The transaction it was attached to without booking it (a bank row): that
-   * row holds the date, amount, currency and type, so the page shows the row's,
-   * locked (single-receipt reads only). A split row's amount is its whole charge.
+   * The transaction it was attached to without booking it (a bank row): its
+   * figures are the ones that count, so the page names them beside the
+   * receipt's own, which stay locked (single-receipt reads only). For a split
+   * row, `amount` is the part it is attached to and `splitTotal` the whole
+   * charge; `amountForeign` is what the row moved in another currency.
    */
   attachedRow: Schema.optional(
     Schema.NullOr(
@@ -167,10 +169,15 @@ export const ReceiptRecord = Schema.Struct({
         statementId: Schema.NullOr(Schema.String),
         transactionDate: DateOnly,
         amount: Schema.Number,
-        currency: Schema.NullOr(Schema.String),
+        currency: Schema.String,
+        amountForeign: Schema.NullOr(Schema.Number),
+        amountForeignCurrency: Schema.NullOr(Schema.String),
         transactionType: Schema.Literals(['income', 'expense']),
         counterpartyName: Schema.NullOr(Schema.String),
         categoryId: Schema.NullOr(Schema.String),
+        splitTotal: Schema.NullOr(Schema.Number),
+        /** One order paid in this many charges, the row being one of them (the match's `multi`). */
+        paidInCharges: Schema.NullOr(Schema.Number),
       }),
     ),
   ),

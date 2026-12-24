@@ -12,11 +12,13 @@ import {
 } from './helpers/e2e-app';
 
 /**
- * A receipt attached to a bank row (#1804): the row holds the date, amount,
- * currency and type. The receipt page reads that row and shows those fields
- * locked; an edit that would change one is refused, so the receipt can no
- * longer say $18 while the row it documents counts $15. A category still
- * moves to the row, and a receipt that booked its own row still edits it.
+ * A receipt attached to a row it did not book (#1804): the row holds the
+ * figures that count, and the receipt keeps its own date, amount, currency and
+ * type as read from the paper, locked. The receipt page names the row's
+ * figures beside them. An edit that would change the receipt's figures is
+ * refused, and no save ever writes the row's figures into the receipt: one
+ * order paid as two charges, a split row, a foreign-currency row all keep
+ * what the paper says. A category is the row's, where a pick is copied.
  */
 describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   let app: INestApplication;
@@ -38,15 +40,17 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   let rows = 0;
 
   /** A bank row: an imported card charge, on a statement of its own (each its own terminal). */
-  async function bankRow(): Promise<{ rowId: string; payee: string }> {
-    rows += 1;
-    const payee = `${BANK_PAYEE}-${rows}`;
+  async function bankRow(
+    amount = CHARGE,
+    date = DAY,
+    payee = `${BANK_PAYEE}-${++rows}`,
+  ): Promise<{ rowId: string; payee: string }> {
     const statement = await as(request(server()).post('/statements/manual-expense'))
-      .field('amount', String(CHARGE))
+      .field('amount', String(amount))
       .field('currency', 'EUR')
       .field('merchant', payee)
       .field('categoryId', categoryIds[0])
-      .field('date', DAY)
+      .field('date', date)
       .expect(201);
     const listed = await as(
       request(server()).get(`/transactions?statementId=${statement.body.id}`),
@@ -55,16 +59,21 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   }
 
   /** Raw insert, so a receipt with no currency stays without one. */
-  async function insertReceipt(parsed: Record<string, unknown>): Promise<string> {
+  async function insertReceipt(parsed: Record<string, unknown>, source = 'scan'): Promise<string> {
     const [row] = await dataSource.query(
       `INSERT INTO receipts
          (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
-       VALUES ($1, $2, 'scan', 'florist.jpg', 'scan', now(), $3::jsonb, 'draft')
+       VALUES ($1, $2, $4, 'florist.jpg', 'scan', now(), $3::jsonb, 'draft')
        RETURNING id`,
-      [owner.userId, owner.workspaceId, JSON.stringify(parsed)],
+      [owner.userId, owner.workspaceId, JSON.stringify(parsed), source],
     );
     return row.id;
   }
+
+  const attach = (receiptId: string, rowId: string) =>
+    as(request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({ transactionId: rowId })
+      .expect(201);
 
   /** What the receipt page sends on every save: every field, as the form holds it. */
   const formPayload = (overrides: Record<string, unknown> = {}) => ({
@@ -80,14 +89,30 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
     },
   });
 
+  /** The page's form with the row's figures in it, as the first version of this fix sent. */
+  const rowFigures = (row: Record<string, unknown>, overrides: Record<string, unknown> = {}) =>
+    formPayload({
+      amount: row.amount,
+      currency: row.currency,
+      date: row.transactionDate,
+      transactionType: row.transactionType,
+      ...overrides,
+    });
+
+  const stored = async (receiptId: string) =>
+    (await dataSource.query('SELECT parsed_data FROM receipts WHERE id = $1', [receiptId]))[0]
+      .parsed_data;
+  const read = async (receiptId: string) =>
+    (await as(request(server()).get(`/receipts/${receiptId}`)).expect(200)).body;
+
   async function attachedReceipt(parsed: Record<string, unknown>) {
     const { rowId, payee } = await bankRow();
     const receiptId = await insertReceipt(parsed);
-    await as(request(server()).post(`/receipts/${receiptId}/approve`))
-      .send({ transactionId: rowId })
-      .expect(201);
+    await attach(receiptId, rowId);
     return { rowId, receiptId, payee };
   }
+
+  const ownFigures = { vendor: VENDOR, amount: CHARGE, currency: 'EUR', date: DAY };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
@@ -111,33 +136,26 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   });
 
   it("names the bank row's figures on the receipt it is attached to", async () => {
-    const { rowId, receiptId, payee } = await attachedReceipt({
-      vendor: VENDOR,
-      amount: CHARGE,
-      currency: 'EUR',
-      date: DAY,
-    });
+    const { rowId, receiptId, payee } = await attachedReceipt(ownFigures);
 
-    const read = await as(request(server()).get(`/receipts/${receiptId}`)).expect(200);
-    expect(read.body.attachedRow).toEqual({
+    expect((await read(receiptId)).attachedRow).toEqual({
       id: rowId,
       statementId: expect.any(String),
       transactionDate: DAY,
       amount: CHARGE,
       currency: 'EUR',
+      amountForeign: null,
+      amountForeignCurrency: null,
       transactionType: 'expense',
       counterpartyName: payee,
       categoryId: categoryIds[0],
+      splitTotal: null,
+      paidInCharges: null,
     });
   });
 
-  it('refuses an amount, date, currency or type that would part from the bank row', async () => {
-    const { rowId, receiptId } = await attachedReceipt({
-      vendor: VENDOR,
-      amount: CHARGE,
-      currency: 'EUR',
-      date: DAY,
-    });
+  it('refuses a change to its own amount, date, currency or type, and stores nothing', async () => {
+    const { rowId, receiptId } = await attachedReceipt(ownFigures);
 
     for (const change of [
       { amount: CHARGE + 3 },
@@ -151,31 +169,29 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       expect(refused.body.error.code).toBe('RECEIPT_ATTACHED_FIGURES_LOCKED');
     }
 
-    const [stored] = await dataSource.query('SELECT parsed_data FROM receipts WHERE id = $1', [
-      receiptId,
-    ]);
-    expect(stored.parsed_data).toMatchObject({ amount: CHARGE, date: DAY, currency: 'EUR' });
+    expect(await stored(receiptId)).toMatchObject({ amount: CHARGE, date: DAY, currency: 'EUR' });
     const row = await transactions().findOneByOrFail({ id: rowId });
     expect(Number(row.amount)).toBe(CHARGE);
     expect(String(row.transactionDate).slice(0, 10)).toBe(DAY);
   });
 
-  it('takes the whole form unchanged with a new category, and moves that category to the row', async () => {
-    const { rowId, receiptId } = await attachedReceipt({
-      vendor: VENDOR,
-      amount: CHARGE,
-      currency: 'EUR',
+  it('takes its own figures as they are written differently, and stores them unchanged', async () => {
+    const { receiptId } = await attachedReceipt({
+      ...ownFigures,
       // As stored by a parse: a full timestamp, where the form sends the day.
       date: `${DAY}T00:00:00.000Z`,
     });
 
     await as(request(server()).patch(`/receipts/${receiptId}`))
-      .send(formPayload({ categoryId: categoryIds[1], vendor: 'Example Florist Ltd' }))
+      .send(formPayload({ amount: CHARGE + 0.004, currency: 'eur', vendor: 'Example Florist Ltd' }))
       .expect(200);
 
-    const row = await transactions().findOneByOrFail({ id: rowId });
-    expect(row.categoryId).toBe(categoryIds[1]);
-    expect(Number(row.amount)).toBe(CHARGE);
+    expect(await stored(receiptId)).toMatchObject({
+      vendor: 'Example Florist Ltd',
+      amount: CHARGE,
+      currency: 'EUR',
+      date: `${DAY}T00:00:00.000Z`,
+    });
   });
 
   it("takes a save on a receipt stored without a currency: the form sends the workspace's", async () => {
@@ -184,39 +200,183 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ categoryId: categoryIds[1] }))
       .expect(200);
+    expect((await stored(receiptId)).currency).toBeUndefined();
   });
 
-  it('brings a receipt that had parted from its row back to the row on its next save', async () => {
-    // Saved as 18 before the fix, while the row counts 15: the form shows the row's 15.
-    const { rowId, receiptId } = await attachedReceipt({
-      vendor: VENDOR,
-      amount: CHARGE + 3,
-      currency: 'EUR',
-      date: DAY,
-    });
+  it('keeps an amount that differs from its row, and never takes the row’s', async () => {
+    // Saved as 18 while the row counts 15: the page says both, the receipt stays 18.
+    const { receiptId } = await attachedReceipt({ ...ownFigures, amount: CHARGE + 3 });
+    const row = (await read(receiptId)).attachedRow;
 
     await as(request(server()).patch(`/receipts/${receiptId}`))
-      .send(formPayload({ amount: CHARGE + 2 }))
+      .send(rowFigures(row))
       .expect(409);
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ amount: CHARGE + 3, categoryId: categoryIds[1] }))
+      .expect(200);
+    expect((await stored(receiptId)).amount).toBe(CHARGE + 3);
+  });
+
+  it('one order paid as two charges: attached to one, the receipt keeps its total (P9)', async () => {
+    for (const [amount, date] of [
+      [60, '2026-07-10'],
+      [40, '2026-07-12'],
+    ] as const) {
+      await bankRow(amount, date, 'ACME MARKETPLACE');
+    }
+    const receiptId = await insertReceipt(
+      {
+        vendor: 'ACME Marketplace',
+        amount: 100,
+        currency: 'EUR',
+        date: '2026-07-10',
+        transactionType: 'expense',
+      },
+      'imap',
+    );
+    const matches = await as(
+      request(server()).get(`/receipts/${receiptId}/transaction-matches`),
+    ).expect(200);
+    expect(matches.body.suggestion.kind).toBe('multi');
+    const charge = matches.body.data.find((row: { amount: number }) => Number(row.amount) === 60);
+    await attach(receiptId, charge.id);
+
+    const row = (await read(receiptId)).attachedRow;
+    expect([row.amount, row.paidInCharges]).toEqual([60, 2]);
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(rowFigures(row, { vendor: 'ACME Marketplace', categoryId: categoryIds[1] }))
+      .expect(409);
+    expect((await stored(receiptId)).amount).toBe(100);
+  });
+
+  it('two receipts on two parts of a split: each names its own part, never the whole (P1, P2)', async () => {
+    const { rowId } = await bankRow(30.3);
+    await as(request(server()).post(`/transactions/${rowId}/split`))
+      .send({
+        parts: [
+          { amount: 10.1, categoryId: categoryIds[0] },
+          { amount: 20.2, categoryId: categoryIds[1] },
+        ],
+      })
+      .expect(200);
+    const parts = await transactions().find({
+      where: { splitGroupId: (await transactions().findOneByOrFail({ id: rowId })).splitGroupId! },
+      order: { splitIndex: 'ASC' },
+    });
+    const first = await insertReceipt({ ...ownFigures, amount: 10.1 });
+    const second = await insertReceipt({ ...ownFigures, amount: 20.2 });
+    await attach(first, parts[0].id);
+    await attach(second, parts[1].id);
+
+    const firstRow = (await read(first)).attachedRow;
+    const secondRow = (await read(second)).attachedRow;
+    expect([firstRow.amount, firstRow.splitTotal]).toEqual([10.1, 30.3]);
+    expect([secondRow.amount, secondRow.splitTotal]).toEqual([20.2, 30.3]);
+    expect(secondRow.categoryId).toBe(categoryIds[1]);
+
+    await as(request(server()).patch(`/receipts/${second}`))
+      .send(formPayload({ amount: 30.3 }))
+      .expect(409);
+    await as(request(server()).patch(`/receipts/${second}`))
+      .send(formPayload({ amount: 20.2, categoryId: categoryIds[2] }))
+      .expect(200);
+    expect([(await stored(first)).amount, (await stored(second)).amount]).toEqual([10.1, 20.2]);
+  });
+
+  it('a foreign-currency receipt keeps its currency and amount on a home-currency row (P6)', async () => {
+    const { rowId } = await bankRow();
+    await transactions().update(
+      { id: rowId },
+      { amountForeign: 18, amountForeignCurrency: 'USD' },
+    );
+    const receiptId = await insertReceipt({ ...ownFigures, amount: 18, currency: 'USD' });
+    await attach(receiptId, rowId);
+
+    const row = (await read(receiptId)).attachedRow;
+    expect(row).toMatchObject({ amount: CHARGE, currency: 'EUR', amountForeign: 18 });
+    expect(row.amountForeignCurrency).toBe('USD');
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(rowFigures(row))
+      .expect(409);
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ amount: 18, currency: 'USD', vendor: 'ACME US Store' }))
+      .expect(200);
+    expect(await stored(receiptId)).toMatchObject({ amount: 18, currency: 'USD' });
+  });
+
+  it('names the money of a row that keeps it only in its debit (P7)', async () => {
+    const { rowId } = await bankRow();
+    await dataSource.query('UPDATE transactions SET amount = NULL, debit = $2 WHERE id = $1', [
+      rowId,
+      CHARGE,
+    ]);
+    const receiptId = await insertReceipt(ownFigures);
+    await attach(receiptId, rowId);
+
+    expect((await read(receiptId)).attachedRow.amount).toBe(CHARGE);
+  });
+
+  it("weighs a category pick against the row's, where it is copied (P8)", async () => {
+    const { rowId, receiptId } = await attachedReceipt({
+      ...ownFigures,
+      categoryId: categoryIds[1],
+    });
+    await as(request(server()).put(`/transactions/${rowId}`))
+      .send({ categoryId: categoryIds[2] })
+      .expect(200);
+
+    // The form shows the row's category: sending it back changes nothing.
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ categoryId: categoryIds[2] }))
+      .expect(200);
+    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[2]);
+
+    // Picking the receipt's old category again is a pick: the row takes it.
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ categoryId: categoryIds[1] }))
       .expect(200);
+    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[1]);
+  });
 
-    const [stored] = await dataSource.query('SELECT parsed_data FROM receipts WHERE id = $1', [
-      receiptId,
-    ]);
-    expect(stored.parsed_data.amount).toBe(CHARGE);
-    expect(Number((await transactions().findOneByOrFail({ id: rowId })).amount)).toBe(CHARGE);
+  it("a receipt without a category takes the row's quietly when the form sends it back", async () => {
+    const { rowId, receiptId } = await attachedReceipt(ownFigures);
+
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ categoryId: categoryIds[0] }))
+      .expect(200);
+    expect(await stored(receiptId)).toMatchObject({ categoryId: categoryIds[0] });
+    expect((await stored(receiptId)).categorySource).toBeUndefined();
+    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[0]);
+  });
+
+  it('locks a receipt attached to a row with no statement or account, and leaves the row alone (P3)', async () => {
+    // A payable's cash payment or a goal purchase: a row that existed, booked by hand.
+    const [row] = await dataSource.query(
+      `INSERT INTO transactions
+         (workspace_id, transaction_date, counterparty_name, payment_purpose, transaction_type,
+          amount, debit, currency, is_verified)
+       VALUES ($1, $2, 'ACME Bill Co', 'ACME Bill Co', 'expense', $3, $3, 'EUR', true)
+       RETURNING id`,
+      [owner.workspaceId, DAY, CHARGE],
+    );
+    const receiptId = await insertReceipt(ownFigures);
+    await attach(receiptId, row.id);
+
+    expect((await read(receiptId)).attachedRow).toMatchObject({ id: row.id, amount: CHARGE });
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ amount: 99, date: '2026-09-20' }))
+      .expect(409);
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ vendor: 'ACME Bill Company' }))
+      .expect(200);
+    const after = await transactions().findOneByOrFail({ id: row.id });
+    expect(Number(after.amount)).toBe(CHARGE);
+    expect(String(after.transactionDate).slice(0, 10)).toBe(DAY);
+    expect(after.counterpartyName).toBe('ACME Bill Co');
   });
 
   it('keeps a row the receipt booked its own after an account is picked for it', async () => {
-    const receiptId = await insertReceipt({
-      vendor: VENDOR,
-      amount: CHARGE,
-      currency: 'EUR',
-      date: DAY,
-      transactionType: 'expense',
-    });
+    const receiptId = await insertReceipt({ ...ownFigures, transactionType: 'expense' });
     const approved = await as(request(server()).post(`/receipts/${receiptId}/approve`))
       .send({ transactionId: null })
       .expect(201);
@@ -228,8 +388,7 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       .send({ walletId: wallet.body.id })
       .expect(200);
 
-    const read = await as(request(server()).get(`/receipts/${receiptId}`)).expect(200);
-    expect(read.body.attachedRow).toBeNull();
+    expect((await read(receiptId)).attachedRow).toBeNull();
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ amount: CHARGE + 3 }))
       .expect(200);
@@ -237,20 +396,12 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   });
 
   it('still edits the row a receipt booked itself', async () => {
-    const receiptId = await insertReceipt({
-      vendor: VENDOR,
-      amount: CHARGE,
-      currency: 'EUR',
-      date: DAY,
-      transactionType: 'expense',
-    });
+    const receiptId = await insertReceipt({ ...ownFigures, transactionType: 'expense' });
     const approved = await as(request(server()).post(`/receipts/${receiptId}/approve`))
       .send({ transactionId: null })
       .expect(201);
 
-    const read = await as(request(server()).get(`/receipts/${receiptId}`)).expect(200);
-    expect(read.body.attachedRow).toBeNull();
-
+    expect((await read(receiptId)).attachedRow).toBeNull();
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ amount: CHARGE + 3 }))
       .expect(200);

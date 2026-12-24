@@ -39,8 +39,8 @@ export function buildReceiptDisplayTitle(receipt: ReceiptRecord, titleTemplate: 
 
 /**
  * `ownCurrency` is the workspace's: a receipt with no currency of its own is in it.
- * A receipt attached to a bank row shows that row's date, amount, currency and
- * type: they are the ones counted, and the form keeps them locked (#1804).
+ * A receipt attached to a transaction keeps its own figures (locked), and its
+ * category field shows the transaction's, where a pick is copied (#1804).
  */
 export function buildInitialForm(
   receipt: ReceiptRecord | null,
@@ -49,15 +49,13 @@ export function buildInitialForm(
   const row = receipt?.attachedRow;
   return {
     vendor: receipt?.parsedData?.vendor ?? '',
-    amount: row ? row.amount : (receipt?.parsedData?.amount ?? ''),
-    currency: (row ? row.currency : receipt?.parsedData?.currency) || ownCurrency,
-    date: row ? row.transactionDate : (receipt?.parsedData?.date?.split('T')[0] ?? ''),
+    amount: receipt?.parsedData?.amount ?? '',
+    currency: receipt?.parsedData?.currency || ownCurrency,
+    date: receipt?.parsedData?.date?.split('T')[0] ?? '',
     tax: receipt?.parsedData?.tax ?? '',
     paymentMethod: receipt?.parsedData?.paymentMethod ?? '',
-    transactionType: row
-      ? row.transactionType
-      : (receipt?.parsedData?.transactionType ?? 'expense'),
-    categoryId: receipt?.parsedData?.categoryId ?? '',
+    transactionType: receipt?.parsedData?.transactionType ?? 'expense',
+    categoryId: (row ? row.categoryId : receipt?.parsedData?.categoryId) ?? '',
     lineItems: buildLineItems(receipt),
   };
 }

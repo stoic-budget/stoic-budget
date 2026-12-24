@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import { useTheme } from 'next-themes';
 import { tokens } from '@/lib/theme-tokens';
 
-/** A form field with its label permanently above it. */
+/** A form field with its label permanently above it; a disabled control in it reads muted. */
 export function Field({
   htmlFor,
   label,
@@ -19,7 +19,15 @@ export function Field({
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   return (
-    <Box>
+    <Box
+      sx={{
+        // A locked field (an attached receipt's figures) in the muted text of both themes.
+        '& .Mui-disabled, & .Mui-disabled input': {
+          color: 'var(--text-muted)',
+          WebkitTextFillColor: 'var(--text-muted)',
+        },
+      }}
+    >
       <Box
         component="label"
         htmlFor={htmlFor}

@@ -2,16 +2,21 @@ import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { currencyOrOwn } from '../../../common/utils/currency.util';
+import { roundToCurrency } from '../../../common/utils/money.util';
 import type { Receipt } from '../../../entities/receipt.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { rowCurrency } from '../../transactions/helpers/split-guards';
 import type { ReceiptWithCategory } from './attach-receipt-categories';
 
 /**
  * Whether the receipt booked this row itself rather than being attached to an
- * existing one: the row approval created, the row on its own scan's statement,
- * or a row with no statement, wallet or crypto wallet (a bank row always has a
- * statement), for receipts approved before the app kept `createdTransaction`.
+ * existing one. `createdTransaction` says so for receipts approved since the
+ * app kept it: true is the row approval created; false is a row that existed
+ * (a bank row, a payable's cash payment, a goal purchase), except the row on
+ * the receipt's own scan statement, which confirming the scan also marks false.
+ * For older receipts (null) a row with no statement, wallet or crypto wallet
+ * counts as the receipt's own.
  */
 export async function isBookedByReceipt(
   manager: EntityManager,
@@ -32,6 +37,9 @@ export async function isBookedByReceipt(
       select: { id: true, parsingDetails: true },
     });
     return statement?.parsingDetails?.detectedBy === 'receipt-scan';
+  }
+  if (receipt.createdTransaction === false && target.id === receipt.transactionId) {
+    return false;
   }
   return !(target.walletId || target.cryptoWalletId);
 }
@@ -57,28 +65,67 @@ export async function attachedRowOf(
   return row;
 }
 
-/** The attached row as the receipt page names it; a split row by its whole charge. */
+/** Where a row's money lives, as `unsplit` reads it: amount, else debit, else credit. */
+const moneyOf = (row: Pick<Transaction, 'amount' | 'debit' | 'credit'>) =>
+  Math.abs(Number(row.amount ?? row.debit ?? row.credit ?? 0));
+
+/**
+ * The attached row as the receipt page names it: the row itself, so two
+ * receipts on two parts of a split never claim the same money; for a split
+ * part the whole charge it is part of, summed in the currency's minor units;
+ * and when the receipt's match found one order paid in several charges, how
+ * many, so the page says it is attached to one of them.
+ */
 export async function attachedRowSummary(
   manager: EntityManager,
   row: Transaction,
   workspaceId: string,
+  receipt?: Pick<Receipt, 'metadata'>,
 ) {
+  const match = receipt?.metadata?.transactionMatch;
+  const charges =
+    match?.kind === 'multi' && match.transactionIds.includes(row.id)
+      ? match.transactionIds.length
+      : 0;
+  const currency = await rowCurrency(manager, row);
   const parts = row.splitGroupId
     ? await manager.getRepository(Transaction).find({
         where: { splitGroupId: row.splitGroupId, workspaceId },
-        select: { id: true, amount: true },
+        select: { id: true, amount: true, debit: true, credit: true },
       })
-    : [row];
+    : [];
   return {
     id: row.id,
     statementId: row.statementId,
     transactionDate: day(row.transactionDate),
-    amount: parts.reduce((sum, part) => sum + Math.abs(Number(part.amount ?? 0)), 0),
-    currency: row.currency || null,
+    amount: roundToCurrency(moneyOf(row), currency),
+    currency,
+    amountForeign: row.amountForeign == null ? null : Math.abs(Number(row.amountForeign)),
+    amountForeignCurrency: row.amountForeignCurrency || null,
     transactionType: row.transactionType === TransactionType.INCOME ? 'income' : 'expense',
     counterpartyName: row.counterpartyName || null,
     categoryId: row.categoryId ?? null,
+    splitTotal:
+      parts.length > 1
+        ? roundToCurrency(
+            parts.reduce((sum, part) => sum + moneyOf(part), 0),
+            currency,
+          )
+        : null,
+    paidInCharges: charges > 1 ? charges : null,
   };
+}
+
+type AttachedRowSummary = Awaited<ReturnType<typeof attachedRowSummary>>;
+
+/** The attached row's summary for the receipt page, or null when the receipt booked its row. */
+export async function attachedRowRead(
+  manager: EntityManager,
+  receipt: Receipt,
+  workspaceId: string,
+): Promise<AttachedRowSummary | null> {
+  const row = await attachedRowOf(manager, receipt, workspaceId);
+  return row && attachedRowSummary(manager, row, workspaceId, receipt);
 }
 
 /** A single receipt as its page reads it. */
@@ -92,41 +139,69 @@ const day = (value: unknown): string =>
 
 const blank = (value: unknown) => value === null || value === undefined || value === '';
 
-const sameAmount = (a: unknown, b: unknown) =>
-  blank(a) || blank(b)
-    ? blank(a) && blank(b)
-    : Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
-
-type AttachedRowSummary = Awaited<ReturnType<typeof attachedRowSummary>>;
+const LOCKED = ['amount', 'currency', 'date', 'transactionType'] as const;
 
 /**
- * An attached receipt's date, amount, currency and type are the row's to hold
- * (#1804): the form shows the row's, locked, and an edit that would change one
- * is refused rather than saved on the receipt alone. The form sends every
- * field, so a value equal to the receipt's stored one or to the row's is no
- * change (a save then brings a receipt that had parted from its row back to
- * it): a currency left empty is the workspace's, a type left empty an expense.
+ * An attached receipt keeps its own date, amount, currency and type, as read
+ * from the paper, and they are locked (#1804): the row it documents holds the
+ * figures that count, and the page names them. The form sends every field, so
+ * a value equal to the stored one, read in the currency's minor units, upper
+ * case, by day, empty type as an expense, is no change and is left out, so the
+ * stored value stays exactly as it was. Any other value is refused.
  */
-export function assertAttachedFiguresKept(
+function withoutLockedFigures(
   edits: Record<string, unknown>,
   stored: Receipt['parsedData'] | null | undefined,
-  row: AttachedRowSummary,
   workspaceCurrency: string,
-): void {
-  const currency = (value: unknown) => currencyOrOwn(value as string, workspaceCurrency);
-  const type = (value: unknown) => value || 'expense';
-  const kept = (edit: unknown, values: unknown[], same: (a: unknown, b: unknown) => boolean) =>
-    edit === undefined || values.some(value => same(edit, value));
-  const ok =
-    kept(edits.amount, [stored?.amount, row.amount], sameAmount) &&
-    kept(edits.date, [stored?.date, row.transactionDate], (a, b) => day(a) === day(b)) &&
-    kept(edits.currency, [stored?.currency, row.currency], (a, b) => currency(a) === currency(b)) &&
-    kept(
-      edits.transactionType,
-      [stored?.transactionType, row.transactionType],
-      (a, b) => type(a) === type(b),
-    );
-  if (!ok) {
-    throw new ConflictException(appError('RECEIPT_ATTACHED_FIGURES_LOCKED'));
+): Record<string, unknown> {
+  const own = currencyOrOwn(stored?.currency, workspaceCurrency);
+  const same: Record<(typeof LOCKED)[number], (edit: unknown, kept: unknown) => boolean> = {
+    amount: (edit, kept) =>
+      blank(edit) || blank(kept)
+        ? blank(edit) && blank(kept)
+        : roundToCurrency(Number(edit), own) === roundToCurrency(Number(kept), own),
+    currency: (edit, kept) =>
+      currencyOrOwn(edit as string, workspaceCurrency) ===
+      currencyOrOwn(kept as string, workspaceCurrency),
+    date: (edit, kept) => day(edit) === day(kept),
+    transactionType: (edit, kept) => (edit || 'expense') === (kept || 'expense'),
+  };
+  for (const field of LOCKED) {
+    if (edits[field] !== undefined && !same[field](edits[field], stored?.[field])) {
+      throw new ConflictException(appError('RECEIPT_ATTACHED_FIGURES_LOCKED'));
+    }
   }
+  return Object.fromEntries(
+    Object.entries(edits).filter(([field]) => !(LOCKED as readonly string[]).includes(field)),
+  );
+}
+
+/**
+ * A receipt's edits when it is attached to a row it did not book, or null when
+ * it is not: its figures stay as stored (`withoutLockedFigures`), and its
+ * category is weighed against the row's, where a pick is copied. The row's own
+ * category is no pick, so the form showing it changes nothing on the row; a
+ * receipt with no category of its own takes it quietly, unmarked.
+ */
+export async function attachedReceiptEdits(
+  manager: EntityManager,
+  receipt: Receipt,
+  edits: Record<string, unknown> | undefined,
+  workspaceId: string,
+  workspaceCurrency: () => Promise<string>,
+): Promise<Record<string, unknown> | null> {
+  const row = edits && (await attachedRowOf(manager, receipt, workspaceId));
+  if (!(edits && row)) {
+    return null;
+  }
+  const kept = withoutLockedFigures(edits, receipt.parsedData, await workspaceCurrency());
+  const picked = (edits.categoryId as string | null | undefined) || null;
+  if (edits.categoryId === undefined || picked !== (row.categoryId ?? null)) {
+    return kept;
+  }
+  if (picked && !receipt.parsedData?.categoryId) {
+    receipt.parsedData = { ...(receipt.parsedData ?? {}), categoryId: picked };
+  }
+  const { categoryId: _rowsOwn, ...rest } = kept;
+  return rest;
 }

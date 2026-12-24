@@ -225,7 +225,11 @@ export default function ReceiptDocumentPage() {
                   {t.parsedFields}
                 </Typography>
                 {receipt.attachedRow ? (
-                  <ReceiptAttachedNotice row={receipt.attachedRow} categories={categories} />
+                  <ReceiptAttachedNotice
+                    row={receipt.attachedRow}
+                    receipt={receipt.parsedData}
+                    categories={categories}
+                  />
                 ) : (
                   <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>
                     {t.parsedFieldsHint}

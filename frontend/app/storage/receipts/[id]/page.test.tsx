@@ -699,17 +699,26 @@ describe('ReceiptDocumentPage', () => {
     const VENDOR = 'Example Florist';
     const BANK_PAYEE = 'EXAMPLE FLORIST 0042';
     const STATEMENT_ID = '22222222-2222-4222-8222-222222222222';
+    const ROW_DAY = '2026-09-14';
     const bankRow = {
       id: '33333333-3333-4333-8333-333333333333',
       statementId: STATEMENT_ID,
-      transactionDate: '2026-09-14',
+      transactionDate: ROW_DAY,
       amount: 15,
       currency: 'USD',
+      amountForeign: null as number | null,
+      amountForeignCurrency: null as string | null,
       transactionType: 'expense' as const,
       counterpartyName: BANK_PAYEE,
-      categoryId: 'cat-1',
+      categoryId: 'cat-1' as string | null,
+      splitTotal: null as number | null,
+      paidInCharges: null as number | null,
     };
-    const open = async (attachedRow: typeof bankRow | null) => {
+    const ownFigures = { vendor: VENDOR, amount: 18, currency: 'USD', date: ROW_DAY };
+    const open = async (
+      attachedRow: typeof bankRow | null,
+      parsedData: Record<string, unknown> = ownFigures,
+    ) => {
       apiMocks.mockApiGet.mockImplementation((url: string) => {
         if (url === '/receipts/receipt-1') {
           return Promise.resolve({
@@ -718,14 +727,18 @@ describe('ReceiptDocumentPage', () => {
               subject: 'florist.jpg',
               status: 'approved',
               transactionId: bankRow.id,
-              // Already parted from the row before the fix: the row's $15 stands.
-              parsedData: { vendor: VENDOR, amount: 18, currency: 'USD', date: '2026-09-14' },
+              parsedData,
               attachedRow,
             },
           });
         }
         if (url === '/categories') {
-          return Promise.resolve({ data: [{ id: 'cat-1', name: 'Groceries', isEnabled: true }] });
+          return Promise.resolve({
+            data: [
+              { id: 'cat-1', name: 'Groceries', isEnabled: true },
+              { id: 'cat-2', name: 'Gifts', isEnabled: true },
+            ],
+          });
         }
         return Promise.resolve({ data: [] });
       });
@@ -743,23 +756,29 @@ describe('ReceiptDocumentPage', () => {
     };
     const field = (label: string) =>
       container.querySelector<HTMLInputElement | HTMLButtonElement>(`[aria-label="${label}"]`);
+    const notice = () =>
+      container.querySelector('[data-testid="receipt-attached-notice"]')?.textContent ?? '';
+    const differs = () => container.querySelector('[data-testid="receipt-attached-amount-differs"]');
 
-    it("locks the bank row's figures and says which amount counts", async () => {
+    it("keeps the receipt's own figures locked and names the transaction's", async () => {
       await open(bankRow);
 
-      const notice = container.querySelector('[data-testid="receipt-attached-notice"]');
-      expect(notice?.textContent).toContain(BANK_PAYEE);
-      expect(notice?.textContent).toContain(formatMoney(15, 'USD', 'en'));
-      expect(notice?.textContent).toContain(formatStoredDate('2026-09-14'));
-      expect(notice?.textContent).toContain('Groceries');
-      expect(notice?.querySelector('a')?.getAttribute('href')).toBe(
-        `/statements/${STATEMENT_ID}/edit`,
-      );
+      expect(notice()).toContain(BANK_PAYEE);
+      expect(notice()).toContain(formatMoney(15, 'USD', 'en'));
+      expect(notice()).toContain(formatStoredDate(ROW_DAY));
+      expect(notice()).toContain('Groceries');
+      expect(
+        container
+          .querySelector('[data-testid="receipt-attached-notice"] a')
+          ?.getAttribute('href'),
+      ).toBe(`/statements/${STATEMENT_ID}/edit`);
       expect(container.textContent).not.toContain('before approval');
 
-      // The row's figure in the field, not the receipt's 18: one amount on the screen.
-      expect((field('Amount') as HTMLInputElement | null)?.value).toBe('15');
-      expect(field('Amount')?.disabled).toBe(true);
+      // The receipt's own 18 in the field, locked: nothing on the page writes the row's 15 into it.
+      const amount = field('Amount') as HTMLInputElement | null;
+      expect(amount?.value).toBe('18');
+      expect(amount?.disabled).toBe(true);
+      expect(amount?.closest('.MuiInputBase-root')?.classList.contains('Mui-disabled')).toBe(true);
       expect(field('Currency')?.disabled).toBe(true);
       expect(container.querySelector('[data-testid="receipt-date-picker"] input')).toHaveProperty(
         'disabled',
@@ -768,6 +787,65 @@ describe('ReceiptDocumentPage', () => {
       // What stays the receipt's own, and the category that moves to the row, stay editable.
       expect(field('Vendor')?.disabled).toBe(false);
       expect(field('Category')?.disabled).toBe(false);
+    });
+
+    it('says plainly when the receipt and the transaction disagree on the amount', async () => {
+      await open(bankRow);
+
+      expect(differs()?.textContent).toBe(
+        `The receipt says ${formatMoney(18, 'USD', 'en')}; the transaction it is attached to is ${formatMoney(15, 'USD', 'en')}. The transaction's amount is what counts.`,
+      );
+    });
+
+    it('says nothing more when they agree', async () => {
+      await open(bankRow, { ...ownFigures, amount: 15 });
+      expect(differs()).toBeNull();
+    });
+
+    it('compares a foreign-currency transaction by what it moved in the receipt’s currency', async () => {
+      await open(
+        { ...bankRow, currency: 'EUR', amount: 14, amountForeign: 15, amountForeignCurrency: 'USD' },
+        { ...ownFigures, amount: 15 },
+      );
+      expect(differs()).toBeNull();
+    });
+
+    it('names the date the receipt carries when the transaction posted on another day', async () => {
+      await open(bankRow, { ...ownFigures, amount: 15, date: '2026-09-12' });
+
+      expect(notice()).toContain(
+        `The receipt is dated ${formatStoredDate('2026-09-12')}; the transaction is dated ${formatStoredDate(ROW_DAY)}.`,
+      );
+    });
+
+    it("shows the attached part of a split, and a receipt for the whole charge is not 'different'", async () => {
+      await open({ ...bankRow, amount: 10.1, splitTotal: 30.3 }, { ...ownFigures, amount: 30.3 });
+
+      expect(notice()).toContain(formatMoney(10.1, 'USD', 'en'));
+      expect(notice()).toContain(
+        `That transaction is one part of a split charge of ${formatMoney(30.3, 'USD', 'en')}.`,
+      );
+      expect(differs()).toBeNull();
+    });
+
+    it('says the receipt is attached to one of the charges that paid it', async () => {
+      await open({ ...bankRow, amount: 60, paidInCharges: 2 }, { ...ownFigures, amount: 100 });
+
+      expect(notice()).toContain(
+        `This receipt's ${formatMoney(100, 'USD', 'en')} was paid in 2 charges; it is attached to the one of ${formatMoney(60, 'USD', 'en')}.`,
+      );
+      expect(differs()).toBeNull();
+      expect((field('Amount') as HTMLInputElement | null)?.value).toBe('100');
+    });
+
+    it("shows the transaction's category in the Category field, not the receipt's", async () => {
+      await open(bankRow, { ...ownFigures, categoryId: 'cat-2' });
+      expect(field('Category')?.textContent).toContain('Groceries');
+    });
+
+    it("shows the transaction's category on a receipt that has none", async () => {
+      await open(bankRow, ownFigures);
+      expect(field('Category')?.textContent).toContain('Groceries');
     });
 
     it('keeps every field editable on a receipt that booked its own row', async () => {

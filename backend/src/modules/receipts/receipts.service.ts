@@ -50,9 +50,8 @@ import {
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
 import {
-  assertAttachedFiguresKept,
-  attachedRowOf,
-  attachedRowSummary,
+  attachedReceiptEdits,
+  attachedRowRead,
   isBookedByReceipt,
   type ReceiptReadView,
 } from './helpers/attached-row';
@@ -230,12 +229,10 @@ export class ReceiptsService {
           select: { id: true, splitGroupId: true },
         })
       : null;
-    // A row it was attached to holds the date and money: the page says so (#1804).
-    const manager = this.transactionRepository.manager;
-    const attached = await attachedRowOf(manager, receipt, workspaceId);
     return Object.assign(withCategory, {
       transactionSplit: Boolean(transaction?.splitGroupId),
-      attachedRow: attached && (await attachedRowSummary(manager, attached, workspaceId)),
+      // A row it was attached to holds the figures that count: the page names them (#1804).
+      attachedRow: await attachedRowRead(this.transactionRepository.manager, receipt, workspaceId),
     });
   }
 
@@ -266,21 +263,22 @@ export class ReceiptsService {
       workspaceId,
     );
     const before = this.changedFields(receipt, dto);
-    // A row the receipt was attached to holds its date and money (#1804).
-    const manager = this.transactionRepository.manager;
-    const attached = dto.parsedData && (await attachedRowOf(manager, receipt, workspaceId));
-    if (dto.parsedData && attached) {
-      const row = await attachedRowSummary(manager, attached, workspaceId);
-      const own = await this.workspaceCurrency.resolve(workspaceId);
-      assertAttachedFiguresKept(dto.parsedData, receipt.parsedData, row, own);
-    }
+    // A receipt attached to a row it did not book keeps its own figures, locked (#1804).
+    const scoped = await attachedReceiptEdits(
+      this.transactionRepository.manager,
+      receipt,
+      dto.parsedData,
+      workspaceId,
+      () => this.workspaceCurrency.resolve(workspaceId),
+    );
 
     if (dto.status) {
       receipt.status = dto.status;
     }
 
     // The form sends every field: a category equal to the stored one is no choice (#688).
-    const parsedEdits = dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData);
+    const parsedEdits =
+      scoped ?? (dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData));
     if (parsedEdits) {
       // Where a category came from is the server's to say, never the client's.
       const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
