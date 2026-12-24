@@ -51,6 +51,7 @@ describe('ReceiptsService', () => {
     save: Mock;
     update: Mock;
     findOne: Mock;
+    find: Mock;
   };
   let statementRepository: {
     findOne: Mock;
@@ -98,6 +99,8 @@ describe('ReceiptsService', () => {
       save: vi.fn().mockImplementation(async payload => ({ id: 'tx-1', ...payload })),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
       findOne: vi.fn().mockResolvedValue(null),
+      // assertRepaymentsUnlocked: no rows, so no repayment of them to check.
+      find: vi.fn().mockResolvedValue([]),
     };
     // approveOnce runs inside a DB transaction; the fake manager hands back the same mocks.
     // Categories are looked up through it too; every one the tests name is the workspace's.
