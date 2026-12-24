@@ -838,7 +838,7 @@ describe('ReceiptDocumentPage', () => {
       await open({ ...bankRow, amount: 60, paidInCharges: 2 }, { ...ownFigures, amount: 100 });
 
       expect(notice()).toContain(
-        `This receipt's ${formatMoney(100, 'USD', 'en')} was paid in 2 charges; it is attached to the one of ${formatMoney(60, 'USD', 'en')}.`,
+        `This receipt's ${formatMoney(100, 'USD', 'en')} looks like it was paid in 2 charges; it is attached to the one of ${formatMoney(60, 'USD', 'en')}.`,
       );
       expect(differs()).toBeNull();
       expect((field('Amount') as HTMLInputElement | null)?.value).toBe('100');
