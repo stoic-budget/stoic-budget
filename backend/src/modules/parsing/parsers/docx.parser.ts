@@ -4,6 +4,7 @@ import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-
 import AdmZip = require('adm-zip');
 
 import { type BankName, FileType } from '../../../entities/statement.entity';
+import { settleColumns } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -54,6 +55,15 @@ export class DocxParser extends BaseTabularParser {
       if (/daily\s+(account\s+|ending\s+)?balance/i.test(precedingText)) {
         continue;
       }
+      // Read as a CSV or XLSX with the same header is: side column, Description as payee (#1775).
+      const rows = table.slice(headerRow.index + 1);
+      const columnMapping = settleColumns(
+        table[headerRow.index].map(cell => cell.toLowerCase().trim()),
+        rows,
+        headerRow.mapping,
+        cells => this.mapColumns(cells),
+        cell => Boolean(this.normalizeCellDate(this.expandDate(cell, contextYear))),
+      );
       // Section caption ("Electronic Withdrawals", "Deposits and Additions")
       // tells us which way unsigned single-column amounts point. The caption
       // may sit before the table, above the header row, or in a "Total …"
@@ -69,10 +79,10 @@ export class DocxParser extends BaseTabularParser {
       const unsignedDirection = /withdrawal|charges|payment|money out|debit/i.test(sectionText)
         ? ('debit' as const)
         : ('credit' as const);
-      for (const row of table.slice(headerRow.index + 1)) {
+      for (const row of rows) {
         const transaction = this.parseRow(
           row,
-          headerRow.mapping,
+          columnMapping,
           index => this.expandDate(row[index], contextYear),
           'DOCX',
           detectedCurrency,

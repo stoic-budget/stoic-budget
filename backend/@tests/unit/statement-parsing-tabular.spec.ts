@@ -398,7 +398,8 @@ describe('DocxParser', () => {
       expect(deposit.credit).toBe(125);
       expect(deposit.transactionDate.getFullYear()).toBe(2016);
       expect(withdrawal.debit).toBe(249.96);
-      expect(withdrawal.paymentPurpose).toBe('Qwest Telephone');
+      // A lone Description names who was paid, as in a CSV with the same header (#1775).
+      expect(withdrawal.counterpartyName).toBe('Qwest Telephone');
     } finally {
       fs.unlinkSync(filePath);
     }

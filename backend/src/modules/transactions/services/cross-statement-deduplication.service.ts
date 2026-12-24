@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, type FindOptionsWhere, In, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { comparableWords } from '../../../common/utils/payee-key.util';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -328,20 +329,16 @@ export class CrossStatementDeduplicationService {
       }
     }
 
-    // Counterparty similarity (Levenshtein-based fuzzy match)
-    scores.counterparty = stringSimilarity(
-      t1.counterpartyName.toLowerCase(),
-      t2.counterpartyName.toLowerCase(),
-    );
+    // Who and what for, compared as words: a placeholder payee ("Unknown") with the
+    // name in the purpose reads as that name (#1775).
+    const words1 = comparableWords(t1);
+    const words2 = comparableWords(t2);
+    scores.counterparty = stringSimilarity(words1.name.toLowerCase(), words2.name.toLowerCase());
     if (scores.counterparty > 0.8) {
       matchedFields.push('counterparty');
     }
 
-    // Purpose similarity
-    scores.purpose = stringSimilarity(
-      t1.paymentPurpose.toLowerCase(),
-      t2.paymentPurpose.toLowerCase(),
-    );
+    scores.purpose = stringSimilarity(words1.rest.toLowerCase(), words2.rest.toLowerCase());
     if (scores.purpose > 0.7) {
       matchedFields.push('purpose');
     }

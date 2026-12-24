@@ -1,13 +1,15 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import AdmZip from 'adm-zip';
 import * as xlsx from 'xlsx';
 import type { ParsedTransaction } from '@/modules/parsing/interfaces/parsed-statement.interface';
 import { CsvParser } from '@/modules/parsing/parsers/csv.parser';
+import { DocxParser } from '@/modules/parsing/parsers/docx.parser';
 import { ExcelParser } from '@/modules/parsing/parsers/excel.parser';
 
 // The same table saved as CSV and as XLSX reads the same (#1775).
-describe('a "Date | Description | Amount" table as CSV and as XLSX', () => {
+describe('one table read the same as CSV, XLSX and DOCX (#1775)', () => {
   const header = ['Date', 'Description', 'Amount'];
   const rows = [
     { date: '2026-03-02', serial: 46083, description: 'ACME Store purchase', amount: -40 },
@@ -57,5 +59,55 @@ describe('a "Date | Description | Amount" table as CSV and as XLSX', () => {
       { payee: rows[2].description, day: [2026, 3, 10], debit: null, credit: 2000 },
     ]);
     expect(fromXlsx).toEqual(fromCsv);
+  });
+  const xlsxOf = (name: string, table: unknown[][]) => {
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet(table), 'Statement');
+    const filePath = path.join(dir, name);
+    xlsx.writeFile(workbook, filePath);
+    return new ExcelParser().parse(filePath);
+  };
+
+  it('takes the Description over a Details column of direction words in an XLSX (#1575)', async () => {
+    const payee = 'ACME Store';
+    const parsed = await xlsxOf('details-first.xlsx', [
+      ['Details', 'Date', 'Description', 'Amount'],
+      ['DEBIT', '2026-03-02', payee, -12.5],
+    ]);
+
+    expect(parsed.transactions[0]).toEqual(
+      expect.objectContaining({ counterpartyName: payee, paymentPurpose: '', debit: 12.5 }),
+    );
+  });
+
+  it.each(['Purpose', 'Назначение платежа'])('keeps an XLSX %s column the purpose', async header => {
+    const purpose = 'Invoice 12 for Example Cafe';
+    const parsed = await xlsxOf(`purpose-${header.length}.xlsx`, [
+      ['Date', header, 'Amount'],
+      ['2026-03-02', purpose, -12.5],
+    ]);
+
+    expect(parsed.transactions[0].paymentPurpose).toBe(purpose);
+    expect(parsed.transactions[0].counterpartyName).not.toBe(purpose);
+  });
+
+  it('takes the payee from the description in a DOCX table too', async () => {
+    const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const tableRows = [header, ...rows.map(row => [row.date, row.description, row.amount.toFixed(2)])];
+    const zip = new AdmZip();
+    zip.addFile(
+      'word/document.xml',
+      Buffer.from(
+        `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>${tableRows
+          .map(cells => `<w:tr>${cells.map(cell).join('')}</w:tr>`)
+          .join('')}</w:tbl></w:body></w:document>`,
+      ),
+    );
+    const docxPath = path.join(dir, 'statement.docx');
+    zip.writeZip(docxPath);
+
+    const parsed = await new DocxParser().parse(docxPath);
+
+    expect(parsed.transactions.map(t => t.counterpartyName)).toEqual(rows.map(row => row.description));
   });
 });

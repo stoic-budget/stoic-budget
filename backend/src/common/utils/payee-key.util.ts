@@ -214,6 +214,22 @@ export function payeeKeyOf(input: PayeeKeyInput): string | null {
 }
 
 /**
+ * A row's words for telling it from another row, the same however a parser
+ * split them (#1775): the name (the counterparty, or the purpose when the
+ * counterparty names nobody, as `payeeKeyOf` reads it) and what is left of the
+ * purpose. A row stored as "Unknown" + "ACME Store purchase" reads as
+ * "ACME Store purchase" + "", as the same row read with a Description payee does.
+ */
+export function comparableWords({ counterpartyName, paymentPurpose }: PayeeKeyInput): {
+  name: string;
+  rest: string;
+} {
+  const name = counterpartyName ?? '';
+  const purpose = paymentPurpose ?? '';
+  return keyOf(name) || !keyOf(purpose) ? { name, rest: purpose } : { name: purpose, rest: '' };
+}
+
+/**
  * The descriptor a new payee is named after: whichever of the two strings the
  * key came from, trimmed. The user renames it from there.
  */

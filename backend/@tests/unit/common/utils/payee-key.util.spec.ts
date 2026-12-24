@@ -1,4 +1,4 @@
-import { payeeKeyOf } from '@/common/utils/payee-key.util';
+import { comparableWords, payeeKeyOf } from '@/common/utils/payee-key.util';
 
 /**
  * The payee key is the only thing the history layer keys on, so its single
@@ -123,5 +123,28 @@ describe('payeeKeyOf', () => {
     const keys = new Set(variants.map(name => payeeKeyOf({ counterpartyName: name })));
 
     expect(keys.size).toBe(1);
+  });
+});
+
+describe('comparableWords', () => {
+  it('reads a placeholder payee with the name in the purpose as that name (#1775)', () => {
+    const description = 'ACME Store purchase';
+    expect(comparableWords({ counterpartyName: 'Unknown', paymentPurpose: description })).toEqual(
+      comparableWords({ counterpartyName: description, paymentPurpose: '' }),
+    );
+  });
+
+  it('keeps a named payee and its purpose as they are', () => {
+    expect(comparableWords({ counterpartyName: 'ACME Store', paymentPurpose: 'Card payment' })).toEqual({
+      name: 'ACME Store',
+      rest: 'Card payment',
+    });
+  });
+
+  it('keeps a placeholder payee when the purpose names nobody either', () => {
+    expect(comparableWords({ counterpartyName: 'Unknown', paymentPurpose: '' })).toEqual({
+      name: 'Unknown',
+      rest: '',
+    });
   });
 });
