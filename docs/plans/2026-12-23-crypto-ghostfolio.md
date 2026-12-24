@@ -43,7 +43,8 @@ opening the list would create, and the GEL test stays as a guard.
 - **Tokens in wallets are still matched by contract address only.** A coin choice applies to exchange files
   and manual holdings; the spam protection is not weakened.
 
-Decided by the coordinating agent during PR 1, waiting for the owner's confirmation:
+Decided during PR 1. The owner confirmed the third one (`tickerDiffers`) on 2026-12-23. The first two were the
+coordinating agent's decisions, listed to the owner before the owner merged PR 1:
 
 - **A unique top-250 match is saved to `workspace_coins`**, so rows booked at one coin never silently become
   another coin or lose their price when the top 250 changes. It is saved only on writes (an import, a retry, a
@@ -105,6 +106,22 @@ chosen id, writes an audit event, books the waiting rows and refreshes the portf
 - After an import, the result line names the coins to choose. The same after entering a manual holding.
 - `TokenIcon` and `GET /crypto/icon/:asset` take a coin id, or a disputed ticker would show another coin's logo.
 - Also #1714: a price below one cent is shown with significant digits. New coins will make that common.
+
+Added by the coordinating agent for PR 2 (items 1–3 come from the automated review on #1838):
+
+1. After an import, the result also names the coins the app recognised by itself from the top 250 in that
+   import, not only the ones to choose: a wrong automatic match is otherwise silent, and once rows are booked
+   the only way back is to delete the exchange account and import again. A field next to `unknownCoins` in
+   `ExchangeImportResult`.
+2. TON is never matched automatically, even if one TON coin enters the top 250: always ask. A small constant
+   list of renamed tickers holds TON; another ticker is added only once its rename is verified on CoinGecko.
+3. When CoinGecko refuses the top 250 and nothing is cached, `topCoins()` asks again on every call, page reads
+   included. The refusal is remembered for a few minutes.
+4. The page summary's income and expense ignore rows waiting for a coin or its price (left for here by PR 1):
+   show that the figure is incomplete and name the coin, instead of a number that looks complete.
+5. Single-letter tickers (S, U, A) are refused by the `Ticker` contract (2–20 characters), so "Choose coin"
+   would fail for them: reproduce it, then allow them where the picker needs it, checking the other routes
+   that share the contract.
 
 ## PR 3. The coin card
 

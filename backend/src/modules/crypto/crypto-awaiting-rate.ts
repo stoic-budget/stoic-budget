@@ -3,7 +3,7 @@ import type { MissingRate } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
-import { type AwaitingCoinRow, stillWaiting } from './crypto-awaiting-coin';
+import { type AwaitingCoinRow, flowsWaiting, stillWaiting } from './crypto-awaiting-coin';
 import type { ExchangeEntry } from './crypto-exchange-csv';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 
@@ -82,15 +82,24 @@ export async function writeAwaiting(
   });
 }
 
+/** What the workspace's wallets wait with: rows for a rate, and imported rows for a coin or its price. */
+export interface Awaiting {
+  rate: AwaitingRow[];
+  coin: AwaitingCoinRow[];
+}
+
 export async function awaitingRows(
   wallets: Repository<CryptoWallet>,
   workspaceId: string,
-): Promise<AwaitingRow[]> {
+): Promise<Awaiting> {
   const found = await wallets.find({
     where: { workspaceId },
-    select: { id: true, awaitingRate: true },
+    select: { id: true, awaitingRate: true, awaitingCoin: true },
   });
-  return found.flatMap(wallet => wallet.awaitingRate ?? []);
+  return {
+    rate: found.flatMap(wallet => wallet.awaitingRate ?? []),
+    coin: found.flatMap(wallet => wallet.awaitingCoin ?? []),
+  };
 }
 
 /** Per currency the earliest day waited for, beside what was already missing. */
@@ -113,26 +122,37 @@ interface Flows {
   missing?: MissingRate[];
 }
 
-/** The window's income and expense, null on a side with a movement still waiting. */
+/**
+ * The window's income and expense, null on a side with a movement still waiting: for a rate
+ * (named in `missingRates`), or an imported row for its coin or its price (named in
+ * `flowsWaiting`, so the page can say which coin the figure lacks).
+ */
 export function withAwaitingFlows<T extends Flows>(
   summary: T,
-  rows: AwaitingRow[],
+  awaiting: Awaiting,
   window: { since: string; until: string | null },
-): T {
-  const waiting = rows.filter(
-    row => row.side && row.day >= window.since && (!window.until || row.day < window.until),
-  );
-  if (waiting.length === 0) return summary;
-  const has = (side: AwaitingRow['side']) => waiting.some(row => row.side === side);
+): T & { flowsWaiting?: ReturnType<typeof flowsWaiting> } {
+  const inWindow = (row: Pick<AwaitingRow, 'side' | 'day'>) =>
+    row.side && row.day >= window.since && (!window.until || row.day < window.until);
+  const waiting = awaiting.rate.filter(inWindow);
+  const coins = flowsWaiting(awaiting.coin.filter(inWindow));
+  if (waiting.length === 0 && !coins) return summary;
+  const has = (side: 'income' | 'expense') =>
+    waiting.some(row => row.side === side) || (coins?.[side].length ?? 0) > 0;
   const missing = gaps(waiting, summary.missing);
   return {
     ...summary,
     income: has('income') ? null : summary.income,
     expense: has('expense') ? null : summary.expense,
-    missingRates: [
-      ...new Set([...(summary.missingRates ?? []), ...missing.map(gap => gap.currency)]),
-    ].sort(),
-    missing,
+    ...(waiting.length > 0
+      ? {
+          missingRates: [
+            ...new Set([...(summary.missingRates ?? []), ...missing.map(gap => gap.currency)]),
+          ].sort(),
+          missing,
+        }
+      : {}),
+    ...(coins ? { flowsWaiting: coins } : {}),
   };
 }
 

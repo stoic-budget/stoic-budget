@@ -12,7 +12,7 @@ import type {
   CryptoSyncResult,
   CryptoTransaction,
   CryptoWallet,
-  MissingRate,
+  ExchangeImportResult,
   SupportedChainId,
 } from '@/app/lib/contracts';
 import { unwrapEnvelope } from '@/app/lib/query-fn';
@@ -36,14 +36,7 @@ export type {
   CryptoWalletKind,
 } from '@/app/lib/contracts';
 
-export interface ExchangeImportResult {
-  exchange: string;
-  imported: number;
-  skipped: number;
-  walletId: string;
-  missingRates?: readonly string[];
-  missing?: MissingRate[];
-}
+export type { ExchangeImportResult } from '@/app/lib/contracts';
 
 export interface ManualHoldingInput {
   asset: string;

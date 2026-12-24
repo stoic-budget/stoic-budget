@@ -37,6 +37,39 @@ function holding(overrides: Partial<CryptoHolding> = {}): CryptoHolding {
 const money = (value: number): string => `€${value}`;
 
 describe('HoldingsTable', () => {
+  it('gives a sub-cent price its significant digits, not $0.00 (#1714)', () => {
+    render(
+      <HoldingsTable
+        holdings={[holding({ asset: 'SHIB', price: 0.0000032, avgCost: 0.0000021 })]}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={() => undefined}
+      />,
+    );
+
+    expect(screen.getByText('$0.0000032')).toBeInTheDocument();
+    expect(screen.getByText('$0.0000021')).toBeInTheDocument();
+  });
+
+  it('asks for the logo by the coin id, never by a ticker alone', () => {
+    const { container } = render(
+      <HoldingsTable
+        holdings={[holding({ asset: 'TON', coinId: 'renamed-coin-one' })]}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector('img')?.getAttribute('src')).toMatch(
+      /\/crypto\/icon\/TON\?id=renamed-coin-one$/,
+    );
+  });
+
   it('shows what a coin cost on average and what it has gained', () => {
     render(
       <HoldingsTable holdings={[holding()]} labels={labels} locale="en" currency="USD" money={money} onAddHolding={() => undefined} />,

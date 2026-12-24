@@ -145,7 +145,7 @@ export function CryptoPortfolioCard({
           <tr key={holding.asset}>
             <td>
               <span className="seneca-dashboard__holdings-asset">
-                <TokenIcon asset={holding.asset} size={22} />
+                <TokenIcon asset={holding.asset} coinId={holding.coinId} size={22} />
                 {holding.asset}
               </span>
             </td>

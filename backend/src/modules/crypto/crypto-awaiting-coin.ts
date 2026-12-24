@@ -61,3 +61,28 @@ export function awaitingCoinRows(
 ): AwaitingCoinRow[] {
   return wallets.flatMap(wallet => wallet.awaitingCoin ?? []);
 }
+
+/**
+ * Per side, the coins whose rows wait for the person's coin choice or for a price, each once.
+ * Undefined when no row with a side waits.
+ */
+export function flowsWaiting(rows: AwaitingCoinRow[]):
+  | {
+      income: Array<{ asset: string; waitsFor: 'coin' | 'price' }>;
+      expense: Array<{ asset: string; waitsFor: 'coin' | 'price' }>;
+    }
+  | undefined {
+  const sides = { income: new Map<string, 'coin' | 'price'>(), expense: new Map() };
+  for (const row of rows) {
+    if (!row.side) continue;
+    // A coin with any row waiting for the choice waits for the choice, whatever its other rows.
+    const waitsFor = row.coinId ? 'price' : 'coin';
+    if (sides[row.side].get(row.asset) !== 'coin') sides[row.side].set(row.asset, waitsFor);
+  }
+  if (sides.income.size + sides.expense.size === 0) return undefined;
+  const list = (side: Map<string, 'coin' | 'price'>) =>
+    [...side.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([asset, waitsFor]) => ({ asset, waitsFor }));
+  return { income: list(sides.income), expense: list(sides.expense) };
+}

@@ -377,7 +377,7 @@ export class CryptoService {
         workspaceId,
       ),
     };
-    return withAwaitingFlows(withoutAwaitingTotals(summary, awaiting), awaiting, window);
+    return withAwaitingFlows(withoutAwaitingTotals(summary, awaiting.rate), awaiting, window);
   }
 
   /**

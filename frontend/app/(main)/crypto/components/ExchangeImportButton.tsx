@@ -31,6 +31,7 @@ export function ExchangeImportButton({
   const [result, setResult] = useState<ExchangeImportResult | null>(null);
   const [failed, setFailed] = useState(false);
   const header = useIntlayer('dashboardHeader');
+  const picker = useIntlayer('cryptoCoinPicker');
 
   const pick = async (event: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = event.target.files?.[0];
@@ -67,6 +68,22 @@ export function ExchangeImportButton({
                 result.missingRates.join(', '),
               )}{' '}
               <SetRateLink gaps={result.missing} />
+            </>
+          )}
+          {/* Named, so a wrong automatic match is seen before more rows are booked at it. */}
+          {result?.matchedCoins && (
+            <>
+              {' · '}
+              {picker.importMatched.value.replace(
+                '{{coins}}',
+                result.matchedCoins.map(coin => `${coin.name} (${coin.ticker})`).join(', '),
+              )}
+            </>
+          )}
+          {result?.unknownCoins && (
+            <>
+              {' · '}
+              {picker.importChoose.value.replace('{{tickers}}', result.unknownCoins.join(', '))}
             </>
           )}
         </Typography>

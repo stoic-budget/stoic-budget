@@ -32,6 +32,26 @@ describe('ExchangeImportButton', () => {
     expect(screen.getByText(/12/)).toBeInTheDocument();
   });
 
+  it('names the coins it recognised by itself and the ones to choose', async () => {
+    const onImport = vi.fn().mockResolvedValue({
+      exchange: 'Binance',
+      imported: 2,
+      skipped: 1,
+      walletId: 'w-1',
+      matchedCoins: [
+        { ticker: 'BNB', coingeckoId: 'bnb-coin-one', name: 'Bnb One' },
+        { ticker: 'XRP', coingeckoId: 'xrp-coin-one', name: 'Xrp One' },
+      ],
+      unknownCoins: ['TON'],
+    });
+
+    render(<ExchangeImportButton importing={false} labels={labels} onImport={onImport} />);
+    pick(csv());
+
+    await waitFor(() => expect(screen.getByText(/Bnb One \(BNB\), Xrp One \(XRP\)/)).toBeInTheDocument());
+    expect(screen.getByText(/Choose the coin for TON/)).toBeInTheDocument();
+  });
+
   it('says the file was not understood rather than failing silently', async () => {
     render(
       <ExchangeImportButton

@@ -16,16 +16,18 @@ import { appError } from '../../common/errors/app-error';
 import type { CryptoCoinCandidate, CryptoCoinSearchResult } from '../../contracts';
 import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import { COINGECKO_IDS } from './crypto.constants';
-import { CoinGeckoCoins, type GeckoCoin } from './crypto-coin-gecko';
+import { CoinGeckoCoins, type GeckoCoin, type Lookup } from './crypto-coin-gecko';
 import { tickerInUse } from './crypto-coin-in-use';
+import { CoinLists } from './crypto-coin-lists';
 import { CryptoPriceService } from './crypto-price.service';
 
-/** The top 250 changes slowly; one request a day keeps the free tier for prices. */
-const TOP_TTL_MS = 24 * 60 * 60 * 1000;
-/** The last list that came, for a day CoinGecko does not answer. */
-const LAST_TOP_TTL_MS = 30 * TOP_TTL_MS;
-const TOP_KEY = 'crypto-coins:top250:v1';
-const LAST_TOP_KEY = 'crypto-coins:top250:last:v1';
+/**
+ * Tickers exchanges still use for a coin CoinGecko renamed, while another coin took the old
+ * ticker there: never matched from the top 250, always asked. The exchanges' TON is Toncoin,
+ * which CoinGecko lists as GRAM (id `the-open-network`); its only TON is Tokamak Network.
+ * Add a ticker only once the rename is checked on CoinGecko.
+ */
+export const RENAMED_TICKERS: ReadonlySet<string> = new Set(['TON']);
 
 export interface CoinResolution {
   /** Ticker → CoinGecko id, for every ticker a coin is known for. */
@@ -34,6 +36,8 @@ export interface CoinResolution {
   unknown: string[];
   /** Not known now: the top 250 could not be read. Asked again later, not the user. */
   pending: string[];
+  /** Matched by this call from the one coin in the top 250 with the ticker. */
+  matched: Array<{ ticker: string; coingeckoId: string; name: string }>;
 }
 
 /**
@@ -43,26 +47,29 @@ export interface CoinResolution {
  * 3. the CoinGecko top 250, only when exactly one coin there has the ticker.
  *
  * Anything else is asked, never guessed: CoinGecko's search answers TON with only
- * Tokamak Network, which is not the coin a TON holder owns. A match from the top 250
- * is saved to the workspace on a write, so rows booked at one coin never become
+ * Tokamak Network, which is not the coin a TON holder owns, and a ticker in
+ * `RENAMED_TICKERS` is asked even when the top 250 has one coin for it. A match from the
+ * top 250 is saved to the workspace on a write, so rows booked at one coin never become
  * another when the top 250 changes.
  */
 @Injectable()
 export class CryptoCoinsService {
   private readonly logger = new Logger(CryptoCoinsService.name);
   private readonly gecko: CoinGeckoCoins;
+  private readonly lists: CoinLists;
 
   constructor(
     @InjectRepository(WorkspaceCoin)
     private readonly coinRepo: Repository<WorkspaceCoin>,
     @Inject(CACHE_MANAGER)
-    private readonly cacheManager: Cache,
+    cacheManager: Cache,
     private readonly priceService: CryptoPriceService,
     effects: EffectRuntime,
   ) {
     this.gecko = new CoinGeckoCoins(effects, new UnreachableHosts(), message =>
       this.logger.warn(message),
     );
+    this.lists = new CoinLists(this.gecko, cacheManager);
   }
 
   /**
@@ -80,34 +87,54 @@ export class CryptoCoinsService {
       if (COINGECKO_IDS[ticker]) ids[ticker] = COINGECKO_IDS[ticker];
     }
     let rest = wanted.filter(ticker => !ids[ticker]);
-    if (rest.length === 0) return { ids, unknown: [], pending: [] };
+    if (rest.length === 0) return { ids, unknown: [], pending: [], matched: [] };
 
     for (const coin of await this.coinRepo.find({ where: { workspaceId, ticker: In(rest) } })) {
       ids[coin.ticker] = coin.coingeckoId;
     }
     rest = rest.filter(ticker => !ids[ticker]);
-    if (rest.length === 0) return { ids, unknown: [], pending: [] };
+    if (rest.length === 0) return { ids, unknown: [], pending: [], matched: [] };
 
-    const top = await this.topCoins();
-    if (top === 'unavailable') return { ids, unknown: [], pending: rest };
-    const unknown: string[] = [];
+    // A renamed ticker is asked whatever the top 250 says, and needs no list to be asked.
+    const unknown = rest.filter(ticker => RENAMED_TICKERS.has(ticker));
+    rest = rest.filter(ticker => !RENAMED_TICKERS.has(ticker));
+    if (rest.length === 0) return { ids, unknown, pending: [], matched: [] };
+    const top = await this.lists.top();
+    if (top === 'unavailable') return { ids, unknown, pending: rest, matched: [] };
+    const matched: CoinResolution['matched'] = [];
     for (const ticker of rest) {
       const matches = top.filter(coin => coin.symbol === ticker);
       if (matches.length !== 1) {
         unknown.push(ticker);
         continue;
       }
-      ids[ticker] = save ? await this.saveMatch(workspaceId, matches[0]) : matches[0].id;
+      if (!save) {
+        ids[ticker] = matches[0].id;
+        continue;
+      }
+      const stored = await this.saveMatch(workspaceId, matches[0]);
+      ids[ticker] = stored.coingeckoId;
+      matched.push({ ticker, coingeckoId: stored.coingeckoId, name: stored.name });
     }
-    return { ids, unknown, pending: [] };
+    return { ids, unknown, pending: [], matched };
   }
 
-  /** The coins a ticker may mean, for the user to pick from: the top 250 first, then the search. */
-  async search(workspaceId: string, rawTicker: string): Promise<CryptoCoinSearchResult> {
+  /**
+   * The coins a ticker may mean, for the user to pick from: the top 250 first, then the
+   * search. With `name`, the coins whose name matches it, whatever their ticker: how a
+   * renamed coin is found.
+   */
+  async search(
+    workspaceId: string,
+    rawTicker: string,
+    name?: string,
+  ): Promise<CryptoCoinSearchResult> {
     const ticker = rawTicker.toUpperCase();
     const chosen = await this.coinRepo.findOne({ where: { workspaceId, ticker } });
-    const [top, found] = await Promise.all([this.topCoins(), this.gecko.search(ticker)]);
-    if (top === 'unavailable' && (found === 'unavailable' || found === null)) {
+    const [top, found]: [GeckoCoin[] | 'unavailable', Lookup<GeckoCoin[]>] = name
+      ? ['unavailable', await this.lists.searchName(name)]
+      : await Promise.all([this.lists.top(), this.lists.searchTicker(ticker)]);
+    if (top === 'unavailable' && (found === 'unavailable' || (found === null && !name))) {
       throw new ServiceUnavailableException(appError('CRYPTO_COIN_LOOKUP_UNAVAILABLE'));
     }
     const byId = new Map<string, GeckoCoin>();
@@ -120,7 +147,10 @@ export class CryptoCoinsService {
     const unpriced = [...byId.values()].filter(coin => coin.usdPrice === null).map(c => c.id);
     const quotes = await this.priceService.currentUsdQuotesById(unpriced);
     const candidates: CryptoCoinCandidate[] = [...byId.values()]
-      .map(coin => ({ ...coin, usdPrice: coin.usdPrice ?? quotes[coin.id]?.price ?? null }))
+      .map(({ image: _image, ...coin }) => ({
+        ...coin,
+        usdPrice: coin.usdPrice ?? quotes[coin.id]?.price ?? null,
+      }))
       .sort((a, b) => (a.marketCapRank ?? Infinity) - (b.marketCapRank ?? Infinity))
       .slice(0, 20);
     return {
@@ -180,7 +210,10 @@ export class CryptoCoinsService {
   }
 
   /** Stores the top 250's match; a coin another write saved first wins. */
-  private async saveMatch(workspaceId: string, coin: GeckoCoin): Promise<string> {
+  private async saveMatch(
+    workspaceId: string,
+    coin: GeckoCoin,
+  ): Promise<{ coingeckoId: string; name: string }> {
     await this.coinRepo
       .createQueryBuilder()
       .insert()
@@ -189,35 +222,6 @@ export class CryptoCoinsService {
       .orIgnore()
       .execute();
     const stored = await this.coinRepo.findOne({ where: { workspaceId, ticker: coin.symbol } });
-    return stored?.coingeckoId ?? coin.id;
-  }
-
-  /** The top 250, a day old at most; the last list that came when CoinGecko does not answer. */
-  private async topCoins(): Promise<GeckoCoin[] | 'unavailable'> {
-    const cached = await this.cached(TOP_KEY);
-    if (cached) return cached;
-    const fresh = await this.gecko.top();
-    if (fresh && fresh !== 'unavailable' && fresh.length > 0) {
-      await this.store(TOP_KEY, fresh, TOP_TTL_MS);
-      await this.store(LAST_TOP_KEY, fresh, LAST_TOP_TTL_MS);
-      return fresh;
-    }
-    return (await this.cached(LAST_TOP_KEY)) ?? 'unavailable';
-  }
-
-  private async cached(key: string): Promise<GeckoCoin[] | null> {
-    try {
-      return (await this.cacheManager.get<GeckoCoin[]>(key)) ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  private async store(key: string, coins: GeckoCoin[], ttlMs: number): Promise<void> {
-    try {
-      await this.cacheManager.set(key, coins, ttlMs);
-    } catch {
-      // A cache outage costs one more request to CoinGecko, nothing else.
-    }
+    return stored ?? { coingeckoId: coin.id, name: coin.name };
   }
 }

@@ -33,6 +33,8 @@ export interface ExchangeImportResult {
   missingRates?: string[];
   /** Tickers no coin is known for: the user picks which coin each one is. */
   unknownCoins?: string[];
+  /** Coins this import matched by itself from the top 250, named so a wrong match is seen. */
+  matchedCoins?: Array<{ ticker: string; coingeckoId: string; name: string }>;
 }
 
 /**
@@ -116,6 +118,9 @@ export class CryptoImportService {
       walletId: wallet.id,
       ...(noRate.size > 0 ? { missingRates: [...noRate].sort() } : {}),
       ...(coins.unknown.length > 0 ? { unknownCoins: [...coins.unknown].sort() } : {}),
+      ...(coins.matched.length > 0
+        ? { matchedCoins: [...coins.matched].sort((a, b) => a.ticker.localeCompare(b.ticker)) }
+        : {}),
     };
   }
 
