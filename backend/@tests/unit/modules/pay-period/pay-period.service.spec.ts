@@ -109,6 +109,9 @@ describe('PayPeriodService', () => {
     const answer = await service.describe(WORKSPACE_ID, new Date(2026, 4, 5));
     expect(answer.salary?.dayOfMonth).toBe(1);
     expect(answer.current).toEqual({ month: '2026-05', from: '2026-05-01', to: '2026-05-31' });
+    // A month whose salary came early starts on the day it came.
+    const january = await service.describe(WORKSPACE_ID, new Date(2026, 0, 5));
+    expect(january.current).toEqual({ month: '2026-01', from: '2025-12-31', to: '2026-01-29' });
   });
 
   it('falls back to the 1st when no salary is found', async () => {
