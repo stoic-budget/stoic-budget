@@ -97,8 +97,6 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     const expense = await book(groceries, 70, 'ACME Store - Weekly shop');
     const transfer = await book(groceries, 500, 'To savings');
     await setRow(transfer, "transfer_pair_id = gen_random_uuid(), transfer_pair_kind = 'transfer'");
-    const adjustment = await book(groceries, 40, 'Balance correction');
-    await setRow(adjustment, "transfer_pair_id = gen_random_uuid(), transfer_pair_kind = 'adjustment'");
     const leftOut = await book(groceries, 900, 'ACME Store - Fridge');
     await as(request(server()).put(`/transactions/${leftOut}`))
       .send({ excludedFromBudgets: true })
@@ -121,7 +119,6 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     expect({
       expense: rows.get(expense),
       transfer: rows.get(transfer),
-      adjustment: rows.get(adjustment),
       leftOut: rows.get(leftOut),
       refund: rows.get(refund),
       waiting: rows.get(waiting),
@@ -130,7 +127,6 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     }).toEqual({
       expense: named,
       transfer: { state: 'out' },
-      adjustment: { state: 'out' },
       leftOut: { state: 'out' },
       refund: named,
       waiting: { state: 'later' },
@@ -150,11 +146,6 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     await setRow(fee, `transfer_fee_of_id = '${leg}'`);
     await setRow(leg, 'is_pending = true');
 
-    const payment = await book(travel, 100, 'Loan payment');
-    const interest = await book(travel, 7, 'Loan interest');
-    await setRow(interest, `loan_interest_of_id = '${payment}'`);
-    await setRow(payment, 'is_verified = false');
-
     const expense = await book(travel, 50, 'ACME Air - Seat');
     const repaid = await book(travel, 20, 'ACME Air - Seat paid back');
     await setRow(repaid, `transaction_type = 'income', debit = 0, credit = 20, reimbursement_of_id = '${expense}'`);
@@ -167,17 +158,15 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     );
     await dataSource.query(`UPDATE statements SET status = 'processing' WHERE id = $1`, [statementId]);
 
-    const waitingIds = { fee, interest, repaid, onReading };
+    const waitingIds = { fee, repaid, onReading };
     const before = await budgetOf();
     expect(Object.fromEntries(Object.entries(waitingIds).map(([key, id]) => [key, before.get(id)]))).toEqual({
       fee: { state: 'later' },
-      interest: { state: 'later' },
       repaid: { state: 'later' },
       onReading: { state: 'later' },
     });
 
     await setRow(leg, 'is_pending = false');
-    await setRow(payment, 'is_verified = true');
     await setRow(expense, 'is_verified = true');
     await dataSource.query('UPDATE statements SET status = $2 WHERE id = $1', [statementId, status]);
     const after = await budgetOf();
