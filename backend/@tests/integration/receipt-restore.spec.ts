@@ -477,6 +477,30 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     expect(await receiptRepo.countBy({ transactionId: bankRow.id })).toBe(1);
   });
 
+  it('comes back attached to its bank row when nobody took it meanwhile (#1957)', async () => {
+    const bankRow = await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        transactionDate: new Date(`${DAY}T00:00:00`),
+        counterpartyName: 'ACME Store',
+        paymentPurpose: 'ACME Store',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount: AMOUNT,
+        debit: AMOUNT,
+        credit: null,
+      }),
+    );
+    const id = await receipt();
+    await receipts.approve(id, workspaceId, userId, { attachTo: bankRow.id });
+    await receipts.delete(id, workspaceId, userId);
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.transactionId).toBe(bankRow.id);
+    expect((await live(id))?.transactionId).toBe(bankRow.id);
+  });
+
   describe('the receipt stays in the trash until the restore is done', () => {
     const claimAgo = (id: string, interval: string) =>
       dataSource.query(`UPDATE receipts SET restoring_at = now() - $2::interval WHERE id = $1`, [
