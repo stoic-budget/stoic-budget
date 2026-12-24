@@ -81,9 +81,17 @@ describe('AddCryptoAnyCoin migration (real Postgres, with rows)', () => {
          FROM exchange_rates ORDER BY base_currency, rate_date`,
     );
 
+  // Another migration shares this one's timestamp and may run after it, so undo
+  // until this one is undone, not just the last (#1917).
+  const undoAddCryptoAnyCoin = async () => {
+    for (let step = 0; step < 5 && (await tableExists('crypto_prices')); step++) {
+      await dataSource.undoLastMigration();
+    }
+  };
+
   it('copies the built-in coin prices, keeps every rate, and goes down and up again', async () => {
     // The state before the migration, with rows in it.
-    await dataSource.undoLastMigration();
+    await undoAddCryptoAnyCoin();
     expect(await tableExists('crypto_prices')).toBe(false);
 
     const workspaceId = randomUUID();
@@ -134,7 +142,7 @@ describe('AddCryptoAnyCoin migration (real Postgres, with rows)', () => {
       ),
     ).rejects.toThrow(/UQ_workspace_coins_workspace_ticker/);
 
-    await dataSource.undoLastMigration();
+    await undoAddCryptoAnyCoin();
 
     expect(await tableExists('crypto_prices')).toBe(false);
     expect(await tableExists('workspace_coins')).toBe(false);
