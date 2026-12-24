@@ -122,8 +122,10 @@ export class BankSyncDedupeService {
     });
     // A stored row the provider still lists under its own id is a different
     // purchase, however alike: the same fare twice in three days is two fares.
+    // A pending row is no booked copy either: counted nowhere, it would hide the
+    // booked row (a hold a previous feed of the wallet left behind).
     const stored = existing
-      .filter(row => !(row.documentNumber && answered.has(row.documentNumber)))
+      .filter(row => !(row.isPending || (row.documentNumber && answered.has(row.documentNumber))))
       .map(row => ({ id: row.id, parsed: asComparable(row) }));
     if (stored.length === 0) return rows;
 

@@ -723,4 +723,21 @@ describe('BankSyncPullService pending rows', () => {
     expect(postWrite(h)).toBeUndefined();
     expect(h.imported()).toEqual(['ACT-1:AUTH-1']);
   });
+
+  it('imports the booked row when the wallet still shows the hold its previous feed left (#1920)', async () => {
+    // The wallet was switched from feed ACT-OLD to ACT-1 while ACT-OLD held this
+    // purchase as pending; the new feed reports it booked, under its own id.
+    const hold = pendingRow({ documentNumber: 'ACT-OLD:AUTH-1', walletId: 'wallet-1' });
+    const h = harness({
+      config: connectionConfig({ accounts: [accountConfig({ walletId: 'wallet-1' })] }),
+      accounts: [remoteAccount({ transactions: [booked({ id: 'NEW-7' })] })],
+      pendingRows: [hold],
+      existingRows: [hold],
+    });
+
+    const result = await h.pull.sync(user, workspaceId, 'c1');
+
+    expect(h.imported()).toEqual(['ACT-1:NEW-7']);
+    expect(result.accounts[0]).toMatchObject({ imported: 1, skipped: 0 });
+  });
 });
