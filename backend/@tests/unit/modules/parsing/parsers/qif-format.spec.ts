@@ -436,6 +436,14 @@ describe('QIF dates', () => {
   it('still reads slashed dates that read both ways month-first, as Quicken in the US writes them', () => {
     expect(days('01/02/2026', "1/ 5'26")).toEqual(['2026-01-02', '2026-01-05']);
   });
+
+  it('reads dotted dates month-first when only that order fits every date (#1939)', () => {
+    expect(days('02.13.2026', '02.01.2026')).toEqual(['2026-02-13', '2026-02-01']);
+  });
+
+  it('keeps month-first for a file that mixes dotted and slashed dates (#1939)', () => {
+    expect(days('01.02.2026', '01/03/2026')).toEqual(['2026-01-02', '2026-01-03']);
+  });
 });
 
 describe('QIF amounts', () => {
