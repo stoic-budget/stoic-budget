@@ -107,6 +107,7 @@ describe('Upload file names outside ASCII (e2e)', () => {
     );
   });
 
+  // Passed before the fix too (normalizeFilename already read Cyrillic back): a guard, not the proof.
   it('keeps a Cyrillic statement name as written', async () => {
     const name = 'Квитанция ACME.pdf';
     const statement = await uploadStatement(name);
@@ -126,6 +127,41 @@ describe('Upload file names outside ASCII (e2e)', () => {
     expect(file.headers['content-disposition']).toContain(
       `filename*=UTF-8''${encodeURIComponent(name)}`,
     );
+  });
+
+  it('drops bidirectional overrides from statement and receipt names', async () => {
+    const statement = await uploadStatement('x\u202Egpj.exe.pdf');
+    expect(statement.fileName).toBe('xgpj.exe.pdf');
+    const [row] = await dataSource.query('SELECT file_name FROM statements WHERE id = $1', [
+      statement.id,
+    ]);
+    expect(row.file_name).toBe('xgpj.exe.pdf');
+
+    const receipt = await uploadReceipt('y\u202Egnp.exe.png');
+    expect(receipt.subject).toBe('ygnp.exe.png');
+    expect(receipt.metadata.attachments[0].filename).toBe('ygnp.exe.png');
+  });
+
+  it('keeps a line break out of a statement name', async () => {
+    // Sent by hand: multer decodes "%0d%0a" in a plain filename into a real CR LF.
+    const boundary = 'ExampleBoundary';
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="files"; ` +
+          'filename="a%0d%0aSet-Cookie: x=1.pdf"\r\nContent-Type: application/pdf\r\n\r\n',
+      ),
+      pdf(),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await as(request(server()).post('/statements/upload'))
+      .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .send(body)
+      .expect(201);
+
+    const [row] = await dataSource.query('SELECT file_name FROM statements WHERE id = $1', [
+      res.body.data[0].id,
+    ]);
+    expect(row.file_name).toBe('a__Set-Cookie: x=1.pdf');
   });
 
   describe('the repair of names stored before the fix', () => {
@@ -158,6 +194,20 @@ describe('Upload file names outside ASCII (e2e)', () => {
       // Right as they are: a name with "é" alone, and one past latin1 altogether.
       const plain = await uploadStatement('Résumé ACME.pdf');
       const cyrillic = await uploadStatement('Счёт ACME.pdf');
+      // Stored right, and their bytes are valid UTF-8 too: what they read as is
+      // no name ("ɠ", "ɮ", "ѷ"), so they stay. "Ä°" reads as "İ" and is mended:
+      // the one false reading the rule still lets through.
+      const stayNames = ['RELEVÉ\u00a0MARS.pdf', 'ROSÉ® label.pdf', 'Ñ·.pdf'];
+      const stay: string[] = [];
+      for (const name of [...stayNames, 'Ä° invoice.pdf']) {
+        const statement = await uploadStatement(`stored-${stay.length}.pdf`);
+        await dataSource.query('UPDATE statements SET file_name = $2 WHERE id = $1', [
+          statement.id,
+          name,
+        ]);
+        stay.push(statement.id);
+      }
+      const dotted = stay.pop() as string;
 
       const named = await uploadReceipt('named.png');
       const renamed = await uploadReceipt('renamed.png');
@@ -175,6 +225,10 @@ describe('Upload file names outside ASCII (e2e)', () => {
       expect(await fileName(garbled.id)).toBe(meant);
       expect(await fileName(plain.id)).toBe('Résumé ACME.pdf');
       expect(await fileName(cyrillic.id)).toBe('Счёт ACME.pdf');
+      for (const [index, id] of stay.entries()) {
+        expect(await fileName(id)).toBe(stayNames[index]);
+      }
+      expect(await fileName(dotted)).toBe('İ invoice.pdf');
       expect(await receiptRow(named.id)).toEqual({ subject: receiptName, file_name: receiptName });
       expect(await receiptRow(renamed.id)).toEqual({
         subject: 'Lunch with Member One',
@@ -190,10 +244,33 @@ describe('Upload file names outside ASCII (e2e)', () => {
           WHERE workspace_id = $1 AND meta ->> 'backfill' = $2`,
         [account.workspaceId, migration.name],
       );
-      expect(count).toBe(3);
+      expect(count).toBe(4);
+
+      // Renamed by its owner after the repair: down leaves the new name alone.
+      await dataSource.query('UPDATE statements SET file_name = $2 WHERE id = $1', [
+        dotted,
+        'Invoice ACME.pdf',
+      ]);
+      const otherAudit = async () =>
+        (
+          await dataSource.query(
+            `SELECT count(*)::int AS count FROM audit_events
+              WHERE workspace_id = $1 AND meta ->> 'backfill' IS DISTINCT FROM $2`,
+            [account.workspaceId, migration.name],
+          )
+        )[0].count;
+      const othersBefore = await otherAudit();
 
       await run('down');
 
+      expect(await fileName(dotted)).toBe('Invoice ACME.pdf');
+      const [{ left }] = await dataSource.query(
+        `SELECT count(*)::int AS left FROM audit_events
+          WHERE workspace_id = $1 AND meta ->> 'backfill' = $2`,
+        [account.workspaceId, migration.name],
+      );
+      expect(left).toBe(0);
+      expect(await otherAudit()).toBe(othersBefore);
       expect(await fileName(garbled.id)).toBe(asLatin1(meant));
       expect(await fileName(plain.id)).toBe('Résumé ACME.pdf');
       expect(await receiptRow(named.id)).toEqual({

@@ -57,14 +57,10 @@ export function newStoredFileName(id: string, mimeType: string): string {
   return `${id}${extension[mimeType] ?? '.bin'}`;
 }
 
-// Bidirectional overrides make "gpj.exe" read as "exe.jpg"; they have no place in a file name.
-const BIDI_CONTROLS = /[‎‏‪-‮⁦-⁩]/g;
-
 /** The name people see: its last segment, no control characters, at most 255 characters. */
 export function displayFileName(originalName: string | undefined): string {
-  const cleaned = sanitizeArchiveEntryName(originalName ?? '')
-    .replace(BIDI_CONTROLS, '')
-    .trim();
+  // Control characters and bidirectional overrides go here too (normalizeFilename).
+  const cleaned = sanitizeArchiveEntryName(originalName ?? '');
   return (cleaned || 'file').slice(0, 255);
 }
 

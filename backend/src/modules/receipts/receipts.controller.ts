@@ -27,6 +27,7 @@ import { appError } from '../../common/errors/app-error';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
 import { assertReceiptFileSupported, validateFile } from '../../common/utils/file-validator.util';
+import { normalizeFilename } from '../../common/utils/filename.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ApplyReceiptSplitBody,
@@ -95,7 +96,7 @@ export class ReceiptsController {
         this.receiptsService.createFromUpload({
           userId: user.id,
           workspaceId,
-          files: [file],
+          files: [{ ...file, originalname: normalizeFilename(file.originalname) }],
           language: dto.language ?? undefined,
           captureLocation: toCaptureLocation(withoutNulls(dto)),
         }),
@@ -126,7 +127,7 @@ export class ReceiptsController {
     return this.receiptsService.createFromScan({
       userId: user.id,
       workspaceId,
-      file,
+      file: { ...file, originalname: normalizeFilename(file.originalname) },
       language: dto.language ?? undefined,
       captureLocation: toCaptureLocation(withoutNulls(dto)),
     });

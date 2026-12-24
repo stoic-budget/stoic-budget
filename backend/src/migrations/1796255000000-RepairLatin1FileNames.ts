@@ -14,6 +14,10 @@ const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
  * wholly of latin1 characters, with at least one outside ASCII, whose bytes are
  * valid UTF-8 qualifies: "Café.pdf" itself is not ("é" followed by "." is not
  * UTF-8), nor is anything with a character past U+00FF (Cyrillic, emoji).
+ *
+ * Some names stored right also pass that test ("RELEVÉ\u00a0MARS.pdf" reads as
+ * "RELEVɠMARS.pdf"), so the reading must also look like a real name: see
+ * `plausibleName`.
  */
 function repairedLatin1Name(name: string | null | undefined): string | null {
   if (!name) return null;
@@ -21,10 +25,33 @@ function repairedLatin1Name(name: string | null | undefined): string | null {
   if (!/[\u0080-ÿ]/.test(name) || /[^\u0000-ÿ]/.test(name)) return null;
   try {
     const decoded = strictUtf8.decode(Buffer.from(name, 'latin1'));
-    return decoded !== name ? decoded : null;
+    return decoded !== name && plausibleName(decoded) ? decoded : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The letters a garbled name decodes to: a two-byte sequence is kept only when
+ * it lands in a block people write names in (Latin-1 Supplement and Latin
+ * Extended-A, Greek, basic Cyrillic, Hebrew letters, Arabic); a three- or
+ * four-byte one (CJK, "–", "№", emoji) always is. IPA, Latin Extended-B,
+ * spacing modifiers, combining marks and extended Cyrillic are what a name
+ * stored right turns into ("É" + no-break space -> "ɠ"), so they refuse.
+ */
+function plausibleName(decoded: string): boolean {
+  for (const char of decoded) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x80 || code >= 0x800) continue;
+    const named =
+      (code >= 0xa0 && code <= 0x17f) ||
+      (code >= 0x370 && code <= 0x3ff) ||
+      (code >= 0x400 && code <= 0x45f) ||
+      (code >= 0x5d0 && code <= 0x5ea) ||
+      (code >= 0x600 && code <= 0x6ff);
+    if (!named) return false;
+  }
+  return true;
 }
 
 /**
