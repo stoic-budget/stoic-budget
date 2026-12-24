@@ -67,6 +67,7 @@ export function NetWorthFigures({
   };
   const kinds: Record<NetWorthChangeKind, string> = {
     money: t.changeMoney.value,
+    adjustment: t.changeAdjustment.value,
     revaluation: t.changeRevaluation.value,
     fx: t.changeFx.value,
   };

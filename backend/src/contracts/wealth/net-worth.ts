@@ -72,7 +72,8 @@ export const NetWorthAttributionRow = Schema.Struct({
 });
 export type NetWorthAttributionRow = Wire<typeof NetWorthAttributionRow>;
 
-export const NetWorthChangeKind = Schema.Literals(['money', 'revaluation', 'fx']);
+/** `adjustment`: balance adjustments, a balance made to match the bank's, no money moved. */
+export const NetWorthChangeKind = Schema.Literals(['money', 'adjustment', 'revaluation', 'fx']);
 export type NetWorthChangeKind = Wire<typeof NetWorthChangeKind>;
 
 /**
