@@ -10,8 +10,9 @@ export interface OcrImageOptions {
 /**
  * The image as OCR must read it: turned upright first. A phone stores a portrait photo
  * landscape and writes how to turn it in the EXIF `Orientation` tag (all eight values, the
- * mirrored ones too). The preview honours the tag; tesseract reads the stored pixels, so a
- * photo it gets as stored is read sideways and every field comes out garbled.
+ * mirrored ones too). The preview honours the tag. Tesseract honours only a big-endian tag, and
+ * the old clean-up stripped the tag without turning the picture, so a photo was read sideways
+ * and every field came out garbled.
  *
  * One sharp pipeline, so the picture is decoded once; the output carries no EXIF, so nothing
  * downstream turns it a second time. If sharp cannot read the file, the original goes on.
