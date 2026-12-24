@@ -688,9 +688,10 @@ describe('NetWorthService', () => {
       expect(result.change).toBe(0);
       expect(result.changePercent).toBe(0);
       expect(result.attribution.byKind).toEqual([]);
-      // Counted at the first quote, so nothing was left out to name.
+      // Counted at the first quote, so nothing was left out to name; the carrying is said.
       expect(result.missingRates).toEqual([]);
       expect(result.missing).toEqual([]);
+      expect(result.firstQuoteCarried).toEqual([{ currency: 'EUR', firstQuote: daysAgo(30) }]);
     });
 
     it('reports no change for foreign cash that sat still before its first rate', async () => {
@@ -709,6 +710,7 @@ describe('NetWorthService', () => {
       expect(result.savings.kept).toBe(0);
       expect(result.missingRates).toEqual([]);
       expect(result.missing).toEqual([]);
+      expect(result.firstQuoteCarried).toEqual([{ currency: 'EUR', firstQuote: daysAgo(3) }]);
     });
 
     it('names nothing for a row before the first rate that is counted at it (#1790)', async () => {
@@ -726,6 +728,11 @@ describe('NetWorthService', () => {
         expect(result.current).toBe(1000 + expense.amount * 130);
         expect(result.missingRates).toEqual([]);
         expect(result.missing).toEqual([]);
+        expect(result.allTimeHighMissing).toEqual([]);
+        // Said only where the window shows days before the first quote.
+        expect(result.firstQuoteCarried).toEqual(
+          range === '30d' ? [] : [{ currency: 'ILS', firstQuote: daysAgo(60) }],
+        );
       }
     });
 
@@ -745,8 +752,27 @@ describe('NetWorthService', () => {
       expect(result.change).toBe(0);
       expect(result.missingRates).toEqual([]);
       expect(result.missing).toEqual([]);
-      // The high is taken over days it could not value, so it is not shown.
+      // The high is taken over days it could not value: unknown, and the reason is given.
       expect(result.allTimeHigh).toBeNull();
+      expect(result.allTimeHighMissing).toEqual([{ currency: 'EUR', firstDay: daysAgo(200) }]);
+    });
+
+    it('names a currency from the day it is held without a rate, not from the window start', async () => {
+      const { service } = createService({
+        // No euros at the start of the window, ten five days ago; EUR was never quoted.
+        snapshots: [
+          { accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 0, currency: 'EUR' },
+          { accountId: 'a-fixed', snapshotDate: daysAgo(5), amount: 10, currency: 'EUR' },
+        ],
+        cash: { KZT: 500 },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      expect(result.current).toBeNull();
+      expect(result.missing).toEqual([{ currency: 'EUR', firstDay: daysAgo(5) }]);
+      expect(result.attribution.missing).toEqual([]);
+      expect(result.allTimeHighMissing).toEqual([]);
     });
 
     it('values a day before the first quote at the first quote, not a later one', async () => {
@@ -776,9 +802,11 @@ describe('NetWorthService', () => {
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
       expect(result.savings.income).toBeNull();
-      expect(result.missingRates).toEqual(['EUR']);
-      // The day the income came in, not a day before it read at the carried quote.
-      expect(result.missing).toEqual([{ currency: 'EUR', firstDay: daysAgo(20) }]);
+      // Named beside the savings line, from the day the income came in; the total counted EUR.
+      expect(result.savings.missing).toEqual([{ currency: 'EUR', firstDay: daysAgo(20) }]);
+      expect(result.current).toBe(20000 * 500);
+      expect(result.missingRates).toEqual([]);
+      expect(result.missing).toEqual([]);
     });
 
     it('gives no savings rate when income it could not convert came in', async () => {
@@ -836,7 +864,7 @@ describe('NetWorthService', () => {
       expect(byKind.revaluation).toBe(50);
     });
 
-    it('still names the currency of a contribution that has no rate', async () => {
+    it('names the currency of a contribution that has no rate beside the split', async () => {
       // A hundred francs paid into the line; CHF was never quoted.
       const { service } = createService({
         snapshots: [{ accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 1000 }],
@@ -845,8 +873,12 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
+      // The total counted everything; only the split is unknown, and says why beside it.
       expect(result.current).toBe(1000);
-      expect(result.missingRates).toEqual(['CHF']);
+      expect(result.missingRates).toEqual([]);
+      expect(result.attribution.byKind.every(row => row.amount === null)).toBe(true);
+      // From the window's start: a rate set there reaches every later day.
+      expect(result.attribution.missing).toEqual([{ currency: 'CHF', firstDay: result.from }]);
     });
 
     it('names the line that moved, largest first', async () => {
@@ -930,7 +962,7 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
-      expect(result.savings).toEqual({ income: 0, kept: 0, rate: null });
+      expect(result.savings).toEqual({ income: 0, kept: 0, rate: null, missing: [] });
     });
 
     it('counts a month of overspending as a negative rate, not as nothing', async () => {

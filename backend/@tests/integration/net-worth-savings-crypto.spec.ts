@@ -194,6 +194,7 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
       income: SALARY,
       kept: SALARY - SPENT,
       rate: 20,
+      missing: [],
     });
   });
 
@@ -223,6 +224,7 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
       income: COIN_SOLD,
       kept: COIN_SOLD,
       rate: 100,
+      missing: [],
     });
   });
 });

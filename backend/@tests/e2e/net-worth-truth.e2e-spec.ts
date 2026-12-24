@@ -275,7 +275,12 @@ describe('Net worth truth (e2e)', () => {
     expect(sum(res.body.attribution.byAccount)).toBe(res.body.change);
     expect(sum(res.body.attribution.byKind)).toBe(res.body.change);
     // Nothing was booked as income in this workspace, so there is no rate.
-    expect(res.body.savings).toEqual({ income: 0, kept: expect.any(Number), rate: null });
+    expect(res.body.savings).toEqual({
+      income: 0,
+      kept: expect.any(Number),
+      rate: null,
+      missing: [],
+    });
   });
 
   it('repeating the delete of a day that holds nothing is not an error', async () => {

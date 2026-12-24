@@ -8,6 +8,7 @@ import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import type { NetWorthChangeKind, NetWorthData } from '../hooks/useNetWorth';
 import { WholeMoney } from './net-worth-ui';
+import { RateGapNote } from './RateGapNote';
 
 /** A label over a figure, no frame: the row sits at the foot of the headline card. */
 function Figure({
@@ -113,6 +114,14 @@ export function NetWorthFigures({
           note={row.kind === 'money' ? savings : undefined}
         />
       ))}
+      {/* A side figure left unknown for want of a rate says so beside the figures, not under
+          the total, which counted everything it shows. */}
+      {((data.savings?.missing.length ?? 0) > 0 || data.attribution.missing.length > 0) && (
+        <Box sx={{ gridColumn: '1 / -1' }}>
+          <RateGapNote template={t.savingsUnknown.value} gaps={data.savings?.missing ?? []} />
+          <RateGapNote template={t.changeSplitUnknown.value} gaps={data.attribution.missing} />
+        </Box>
+      )}
     </Box>
   );
 }

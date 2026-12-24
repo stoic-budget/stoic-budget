@@ -18,6 +18,7 @@ import { LeftOutAccountsNote } from './LeftOutAccountsNote';
 import { NetWorthChart } from './NetWorthChart';
 import { NoRateNote } from './NoRateNote';
 import { cardSx, WholeMoney } from './net-worth-ui';
+import { RateGapNote } from './RateGapNote';
 import { UnpricedHoldingsNote } from './UnpricedHoldingsNote';
 
 interface NetWorthHeadlineProps {
@@ -145,6 +146,11 @@ export function NetWorthHeadline({
           )}
         </Typography>
       )}
+      {/* The high is taken over the whole history: a day before the window without a rate
+          leaves it unknown, and says so rather than vanishing. */}
+      {display.allTimeHigh && !inMetal && !data.allTimeHigh && (
+        <RateGapNote template={t.allTimeHighUnknown.value} gaps={data.allTimeHighMissing} />
+      )}
       {milestone && (
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
           {fillTemplateNodes(t.milestoneRemaining.value, {
@@ -183,6 +189,26 @@ export function NetWorthHeadline({
               net: t.title.value,
             }}
           />
+          {/* Days before a currency's first stored rate are valued at it: counted, but at a
+              rate of a later day, which the chart says next to itself. */}
+          {data.firstQuoteCarried.map(carried => (
+            <Typography
+              key={carried.currency}
+              variant="body2"
+              sx={{ color: 'text.secondary', mt: 0.5 }}
+            >
+              {t.firstRateCarried.value
+                .replace('{{currency}}', carried.currency)
+                .replace(
+                  '{{date}}',
+                  formatStoredDateWithOptions(
+                    `${carried.firstQuote}T00:00:00`,
+                    { day: 'numeric', month: 'long', year: 'numeric' },
+                    locale,
+                  ),
+                )}
+            </Typography>
+          ))}
           {footer && <Box sx={{ mt: 1.5, overflowX: 'auto' }}>{footer}</Box>}
           {figures && (
             <Box sx={{ mt: 3, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>
