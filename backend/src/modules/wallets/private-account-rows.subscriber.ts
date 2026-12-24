@@ -29,10 +29,10 @@ export async function bornHidden(manager: EntityManager, row: Transaction): Prom
   }
   // A restore writes rows as its backup holds them (backups' markRestoring):
   // none is new, and a row its owner left visible stays visible.
-  const [restore] = await manager.query(
+  const rows = await manager.query(
     `SELECT current_setting('app.restoring', true) = 'on' AS "restoring"`,
   );
-  return restore?.restoring !== true;
+  return rows[0]?.restoring !== true;
 }
 
 /**
