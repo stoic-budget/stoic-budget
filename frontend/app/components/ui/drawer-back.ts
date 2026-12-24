@@ -7,12 +7,14 @@ import { useEffect, useId, useRef, useState } from 'react';
  * leaving the page. Each open drawer adds a history entry at the same address;
  * Back takes it off and the drawer closes. A drawer closed any other way (its
  * X, Escape, Save) takes its entry off itself, so Back afterwards leaves the
- * page as before. With unsaved edits, Back asks first.
+ * page as before. With unsaved edits, Back asks first. An address the page
+ * replaced while a drawer was open (a filter reset) stays when it closes.
  */
 
 const MARKER = 'senecaDrawer';
 
-type Pushed = { id: string; leaving: boolean };
+/** `href`: the entry's address, which the page may replace while it is on top. */
+type Pushed = { id: string; leaving: boolean; href: string };
 type OpenDrawer = { id: string; onBack: () => void };
 
 /** This app's drawer entries on top of the history, oldest first. */
@@ -21,6 +23,10 @@ const pushed: Pushed[] = [];
 const open: OpenDrawer[] = [];
 /** Pops this file caused with `history.go`, so they close nothing. */
 let ownPops = 0;
+/** The address the page had before `history.go` took it back to an older one. */
+let carry: string | null = null;
+/** The address of the entry under the first drawer's. */
+let pageHref = '';
 let syncQueued = false;
 let listening = false;
 
@@ -29,6 +35,39 @@ const markerOf = (state: unknown): unknown =>
 
 const recordOf = (state: unknown): Record<string, unknown> =>
   state && typeof state === 'object' ? { ...(state as Record<string, unknown>) } : {};
+
+const pathOf = (href: string): string => new URL(href, window.location.href).pathname;
+
+/**
+ * Back (or our own `history.go`) landed on an entry that still has the address
+ * the page had before it replaced it while a drawer was open. That entry takes
+ * the newer address, so the reset filter does not come back. Written as a
+ * plain `replaceState` (no router keys of its own), which the router follows.
+ */
+function carryAddress(href: string): void {
+  if (href === window.location.href || pathOf(href) !== window.location.pathname) {
+    return;
+  }
+  const { [MARKER]: marker, __vinext_scrollX, __vinext_scrollY } = recordOf(window.history.state);
+  const kept = Object.entries({ [MARKER]: marker, __vinext_scrollX, __vinext_scrollY });
+  window.history.replaceState(
+    Object.fromEntries(kept.filter(([, value]) => value !== undefined)),
+    '',
+    href,
+  );
+}
+
+/** Keeps the top entry's address when the page replaces it (`router.replace`). */
+function watchReplaces(): void {
+  const replace = window.history.replaceState;
+  window.history.replaceState = function replaceState(...args) {
+    replace.apply(window.history, args);
+    const top = pushed.at(-1);
+    if (top && markerOf(window.history.state) === top.id) {
+      top.href = window.location.href;
+    }
+  };
+}
 
 function push(id: string): void {
   // The router puts the page back where its entry says when the drawer's entry
@@ -42,19 +81,32 @@ function push(id: string): void {
     },
     '',
   );
-  pushed.push({ id, leaving: false });
+  if (pushed.length === 0) {
+    pageHref = window.location.href;
+  }
+  pushed.push({ id, leaving: false, href: window.location.href });
   window.history.pushState({ [MARKER]: id }, '');
 }
 
 function onPopState(event: PopStateEvent): void {
   if (ownPops > 0) {
     ownPops -= 1;
+    if (ownPops === 0 && carry !== null) {
+      carryAddress(carry);
+      carry = null;
+    }
     return;
   }
   // Where Back (or a long-press several steps back) landed among our entries.
   const marker = markerOf(event.state);
   const landed = pushed.findIndex(entry => entry.id === marker);
+  const left = pushed.at(-1);
   pushed.length = landed + 1;
+  // Back onto an entry under the drawer's that still has the address it had then.
+  const under = landed === -1 ? pageHref : pushed[landed].href;
+  if (left && left !== pushed.at(-1) && window.location.href === under) {
+    carryAddress(left.href);
+  }
   if (marker !== undefined && landed === -1) {
     // Forward onto the entry of a drawer that is gone: from now on it is the page's.
     const page = Object.entries(recordOf(event.state)).filter(([key]) => key !== MARKER);
@@ -84,6 +136,13 @@ function syncHistory(): void {
   if (steps === 0 || leaving || markerOf(window.history.state) === undefined) {
     return;
   }
+  // The page replaced its address while the drawer was open: the entry under
+  // it takes the new one. On another page by now, the drawer led there.
+  const here = window.location.href;
+  if (pathOf(here) !== pathOf(pushed.at(-1)?.href ?? pageHref)) {
+    return;
+  }
+  carry = here;
   ownPops += 1;
   window.history.go(-steps);
 }
@@ -143,6 +202,7 @@ export function useBackClosesDrawer({
     if (!listening) {
       listening = true;
       window.addEventListener('popstate', onPopState);
+      watchReplaces();
     }
     open.push(drawer);
     // A re-run of this effect for the same drawer keeps its entry.

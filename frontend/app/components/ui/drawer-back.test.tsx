@@ -216,6 +216,77 @@ describe('DrawerShell and the Back button', () => {
     expect(drawerEntry()).toBe(true);
   });
 
+  // #1979 review: "Reset filters" replaced the address while the drawer was open,
+  // and closing the drawer brought the filter back.
+  describe('an address the page replaced while the drawer was open', () => {
+    const FILTERED = `${PAGE}?missingCategory=true`;
+    /** `router.replace` keeps the entry's state (and so its drawer marker). */
+    const routerReplace = (href: string) =>
+      act(() => window.history.replaceState({ ...window.history.state }, '', href));
+    const address = () => `${window.location.pathname}${window.location.search}`;
+
+    it('stays when the drawer is closed with its arrow', async () => {
+      window.history.replaceState(null, '', FILTERED);
+      render(<Page />);
+      routerReplace(PAGE);
+
+      fireEvent.click(screen.getByRole('button', { name: 'closeDrawer' }));
+      await waitFor(() => expect(drawerEntry()).toBe(false));
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+
+      expect(screen.getByTestId('state')).toHaveTextContent('closed');
+      expect(address()).toBe(PAGE);
+    });
+
+    it('stays when the drawer is closed with Back', async () => {
+      window.history.replaceState(null, '', FILTERED);
+      render(<Page />);
+      routerReplace(PAGE);
+
+      await pressBack();
+
+      expect(screen.getByTestId('state')).toHaveTextContent('closed');
+      expect(drawerEntry()).toBe(false);
+      expect(address()).toBe(PAGE);
+    });
+
+    it('stays when Back asks about unsaved edits, and after they are discarded', async () => {
+      window.history.replaceState(null, '', FILTERED);
+      render(<Page dirty />);
+      routerReplace(PAGE);
+
+      await pressBack();
+      expect(screen.getByText('discardTitle')).toBeInTheDocument();
+      expect(drawerEntry()).toBe(true);
+      expect(address()).toBe(PAGE);
+
+      fireEvent.click(screen.getByRole('button', { name: 'discardConfirm' }));
+      await waitFor(() => expect(drawerEntry()).toBe(false));
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+      expect(address()).toBe(PAGE);
+    });
+
+    it('does not go back when the replace took the page to another path', async () => {
+      window.history.replaceState(null, '', FILTERED);
+      const go = vi.spyOn(window.history, 'go');
+      render(<Page />);
+      routerReplace('/goals');
+
+      fireEvent.click(screen.getByRole('button', { name: 'closeDrawer' }));
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+
+      expect(go).not.toHaveBeenCalled();
+      expect(address()).toBe('/goals');
+      go.mockRestore();
+    });
+  });
+
   it('turns the entry of a closed drawer back into the page when Forward lands on it', async () => {
     window.history.replaceState(null, '', PAGE);
     render(<Page />);
