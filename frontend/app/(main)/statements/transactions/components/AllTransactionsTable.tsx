@@ -157,6 +157,7 @@ export function AllTransactionsTable({
               return (
                 <tr
                   key={row.id}
+                  data-attention={`transaction:${row.id}`}
                   className={clsx(
                     selected.has(row.id) && 'is-selected',
                     row.isPending && 'is-pending-row',

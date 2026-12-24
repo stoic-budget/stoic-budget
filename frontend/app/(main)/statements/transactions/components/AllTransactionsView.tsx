@@ -18,6 +18,7 @@ import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
+import { useAttentionFocus } from '@/app/hooks/useAttentionFocus';
 import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -72,6 +73,8 @@ export function AllTransactionsView(): React.JSX.Element {
   const summarize = useFilterSummary();
   const router = useRouter();
   const pathname = usePathname();
+  // A search hit lands here with `?focus=transaction:<id>`: its row is ringed.
+  useAttentionFocus();
   const searchParams = useSearchParams();
   const workspaceId = useWorkspaceId();
   const { currentWorkspace } = useWorkspace();
