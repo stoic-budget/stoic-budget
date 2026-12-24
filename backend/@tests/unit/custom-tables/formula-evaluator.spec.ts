@@ -167,6 +167,14 @@ describe('evaluateFormula v2 grammar', () => {
     expect(evaluateFormula('DAY("29.02.2028")', odd)).toBe(29);
   });
 
+  it('reads a one-digit day or month and a time after it day first, and refuses other dotted dates (#1899)', () => {
+    const cells = { short: '5.3.2026', timed: '05.03.2026 10:00', twoDigitYear: '05.03.26' };
+    expect(evaluateFormula('MONTH([short])', cells)).toBe(3);
+    expect(evaluateFormula('DAY([short])', cells)).toBe(5);
+    expect(evaluateFormula('MONTH([timed])', cells)).toBe(3);
+    expect(evaluateFormula('MONTH([twoDigitYear])', cells)).toBeNull();
+  });
+
   it('accepts a semicolon as an argument separator and lowercase function names', () => {
     expect(evaluateFormula('round([amount]; 1)', row)).toBe(1250.5);
   });
