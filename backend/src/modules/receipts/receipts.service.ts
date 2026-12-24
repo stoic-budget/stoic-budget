@@ -49,6 +49,13 @@ import {
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
+import {
+  assertAttachedFiguresKept,
+  attachedRowOf,
+  attachedRowSummary,
+  isBookedByReceipt,
+  type ReceiptReadView,
+} from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
@@ -208,7 +215,7 @@ export class ReceiptsService {
     id: string,
     workspaceId: string,
     viewerMemberId: string | null,
-  ): Promise<(ReceiptWithCategory & { transactionSplit: boolean }) | null> {
+  ): Promise<ReceiptReadView | null> {
     const receipt = await this.receiptRepository.findOne({
       where: await readableReceiptFind(this.receiptRepository, workspaceId, viewerMemberId, id),
     });
@@ -223,7 +230,13 @@ export class ReceiptsService {
           select: { id: true, splitGroupId: true },
         })
       : null;
-    return Object.assign(withCategory, { transactionSplit: Boolean(transaction?.splitGroupId) });
+    // A row it was attached to holds the date and money: the page says so (#1804).
+    const manager = this.transactionRepository.manager;
+    const attached = await attachedRowOf(manager, receipt, workspaceId);
+    return Object.assign(withCategory, {
+      transactionSplit: Boolean(transaction?.splitGroupId),
+      attachedRow: attached && (await attachedRowSummary(manager, attached, workspaceId)),
+    });
   }
 
   private withCategories(receipts: Receipt[], workspaceId: string): Promise<ReceiptWithCategory[]> {
@@ -253,6 +266,14 @@ export class ReceiptsService {
       workspaceId,
     );
     const before = this.changedFields(receipt, dto);
+    // A row the receipt was attached to holds its date and money (#1804).
+    const manager = this.transactionRepository.manager;
+    const attached = dto.parsedData && (await attachedRowOf(manager, receipt, workspaceId));
+    if (dto.parsedData && attached) {
+      const row = await attachedRowSummary(manager, attached, workspaceId);
+      const own = await this.workspaceCurrency.resolve(workspaceId);
+      assertAttachedFiguresKept(dto.parsedData, receipt.parsedData, row, own);
+    }
 
     if (dto.status) {
       receipt.status = dto.status;
@@ -425,7 +446,7 @@ export class ReceiptsService {
       return;
     }
 
-    if (await this.isBookedByReceipt(receipt, target, workspaceId)) {
+    if (await isBookedByReceipt(this.statementRepository.manager, receipt, target, workspaceId)) {
       const touched = Object.keys(edits).some(key => SYNCED_RECEIPT_FIELDS.has(key));
       if (!touched) {
         return;
@@ -461,32 +482,6 @@ export class ReceiptsService {
     }
     // update() skips the tax subscriber; the new amount or category may carry another rate.
     await this.taxAssignmentService?.reassess(workspaceId, { ids: [target.id] });
-  }
-
-  /**
-   * Whether the receipt booked this row itself rather than being attached to an
-   * existing one: the row on its own scan's statement, or a row approval created
-   * (no statement, wallet or crypto wallet; a bank row always has a statement).
-   */
-  private async isBookedByReceipt(
-    receipt: Receipt,
-    target: Transaction,
-    workspaceId: string,
-  ): Promise<boolean> {
-    if (target.statementId) {
-      if (target.statementId !== receipt.statementId) {
-        return false;
-      }
-      const statement = await this.statementRepository.findOne({
-        where: { id: target.statementId, workspaceId },
-        select: {
-          id: true,
-          parsingDetails: true,
-        },
-      });
-      return statement?.parsingDetails?.detectedBy === 'receipt-scan';
-    }
-    return !(target.walletId || target.cryptoWalletId);
   }
 
   async approve(

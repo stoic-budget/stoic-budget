@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 
 export const ReceiptTransactionMatch = Schema.Struct({
   transactionIds: Schema.Array(Schema.String),
@@ -155,6 +155,25 @@ export const ReceiptRecord = Schema.Struct({
   ),
   /** The transaction it documents is split by its items (single-receipt reads only). */
   transactionSplit: Schema.optional(Schema.Boolean),
+  /**
+   * The transaction it was attached to without booking it (a bank row): that
+   * row holds the date, amount, currency and type, so the page shows the row's,
+   * locked (single-receipt reads only). A split row's amount is its whole charge.
+   */
+  attachedRow: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        id: Schema.String,
+        statementId: Schema.NullOr(Schema.String),
+        transactionDate: DateOnly,
+        amount: Schema.Number,
+        currency: Schema.NullOr(Schema.String),
+        transactionType: Schema.Literals(['income', 'expense']),
+        counterpartyName: Schema.NullOr(Schema.String),
+        categoryId: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
   createdAt: Timestamp,
 });
 export type ReceiptRecord = Wire<typeof ReceiptRecord>;
@@ -164,7 +183,7 @@ export type ReceiptRecord = Wire<typeof ReceiptRecord>;
  * an upload): the stored row, without the category looked up for display.
  */
 export const ReceiptRecordUpdate = ReceiptRecord.mapFields(
-  Struct.omit(['category', 'transactionSplit']),
+  Struct.omit(['category', 'transactionSplit', 'attachedRow']),
 );
 export type ReceiptRecordUpdate = Wire<typeof ReceiptRecordUpdate>;
 

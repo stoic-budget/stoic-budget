@@ -22,6 +22,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       inputRef={ref}
       type={type}
       error={error}
+      disabled={props.disabled}
       className={className}
       style={style}
       startAdornment={startAdornment}

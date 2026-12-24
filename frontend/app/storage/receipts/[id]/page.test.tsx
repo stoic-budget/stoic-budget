@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReceiptDocumentPage from './page';
+import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -692,6 +693,90 @@ describe('ReceiptDocumentPage', () => {
     const buttons = Array.from(container.querySelectorAll('button')).map(b => b.textContent);
     expect(buttons.some(text => text?.includes('Approve receipt'))).toBe(false);
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Approved');
+  });
+
+  describe('a receipt attached to a bank row (#1804)', () => {
+    const VENDOR = 'Example Florist';
+    const BANK_PAYEE = 'EXAMPLE FLORIST 0042';
+    const STATEMENT_ID = '22222222-2222-4222-8222-222222222222';
+    const bankRow = {
+      id: '33333333-3333-4333-8333-333333333333',
+      statementId: STATEMENT_ID,
+      transactionDate: '2026-09-14',
+      amount: 15,
+      currency: 'USD',
+      transactionType: 'expense' as const,
+      counterpartyName: BANK_PAYEE,
+      categoryId: 'cat-1',
+    };
+    const open = async (attachedRow: typeof bankRow | null) => {
+      apiMocks.mockApiGet.mockImplementation((url: string) => {
+        if (url === '/receipts/receipt-1') {
+          return Promise.resolve({
+            data: {
+              id: 'receipt-1',
+              subject: 'florist.jpg',
+              status: 'approved',
+              transactionId: bankRow.id,
+              // Already parted from the row before the fix: the row's $15 stands.
+              parsedData: { vendor: VENDOR, amount: 18, currency: 'USD', date: '2026-09-14' },
+              attachedRow,
+            },
+          });
+        }
+        if (url === '/categories') {
+          return Promise.resolve({ data: [{ id: 'cat-1', name: 'Groceries', isEnabled: true }] });
+        }
+        return Promise.resolve({ data: [] });
+      });
+      await act(async () => {
+        root.render(
+          <TestProviders>
+            <ReceiptDocumentPage />
+          </TestProviders>,
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+    const field = (label: string) =>
+      container.querySelector<HTMLInputElement | HTMLButtonElement>(`[aria-label="${label}"]`);
+
+    it("locks the bank row's figures and says which amount counts", async () => {
+      await open(bankRow);
+
+      const notice = container.querySelector('[data-testid="receipt-attached-notice"]');
+      expect(notice?.textContent).toContain(BANK_PAYEE);
+      expect(notice?.textContent).toContain(formatMoney(15, 'USD', 'en'));
+      expect(notice?.textContent).toContain(formatStoredDate('2026-09-14'));
+      expect(notice?.textContent).toContain('Groceries');
+      expect(notice?.querySelector('a')?.getAttribute('href')).toBe(
+        `/statements/${STATEMENT_ID}/edit`,
+      );
+      expect(container.textContent).not.toContain('before approval');
+
+      // The row's figure in the field, not the receipt's 18: one amount on the screen.
+      expect((field('Amount') as HTMLInputElement | null)?.value).toBe('15');
+      expect(field('Amount')?.disabled).toBe(true);
+      expect(field('Currency')?.disabled).toBe(true);
+      expect(container.querySelector('[data-testid="receipt-date-picker"] input')).toHaveProperty(
+        'disabled',
+        true,
+      );
+      // What stays the receipt's own, and the category that moves to the row, stay editable.
+      expect(field('Vendor')?.disabled).toBe(false);
+      expect(field('Category')?.disabled).toBe(false);
+    });
+
+    it('keeps every field editable on a receipt that booked its own row', async () => {
+      await open(null);
+
+      expect(container.querySelector('[data-testid="receipt-attached-notice"]')).toBeNull();
+      expect(field('Amount')?.disabled).toBe(false);
+      expect(field('Currency')?.disabled).toBe(false);
+    });
   });
 
   it('asks for the date instead of approving a receipt without one', async () => {
