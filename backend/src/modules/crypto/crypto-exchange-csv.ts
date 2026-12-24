@@ -239,6 +239,11 @@ function binanceKind(operation: string): ExchangeEntryKind {
   if (value.includes('fee')) {
     return 'fee';
   }
+  // "Simple Earn Flexible Subscription": the user's own coins going into Earn and
+  // back, not something Binance paid.
+  if (/subscription|redemption/.test(value)) {
+    return 'move';
+  }
   if (/interest|reward|earn|distribution|airdrop|dividend/.test(value)) {
     return 'earn';
   }
