@@ -60,21 +60,9 @@ export function newStoredFileName(id: string, mimeType: string): string {
 // Bidirectional overrides make "gpj.exe" read as "exe.jpg"; they have no place in a file name.
 const BIDI_CONTROLS = /[‎‏‪-‮⁦-⁩]/g;
 
-/**
- * Multer reads a multipart file name as latin1, so a UTF-8 "März.pdf" arrives
- * as "MÃ¤rz.pdf". Read back as UTF-8 when the bytes make valid UTF-8; a name
- * that does not (or was never multipart) stays as it is.
- */
-function utf8FromLatin1(name: string): string {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the latin1 range is the point
-  if (!/[\u0080-\u00ff]/.test(name) || /[^\u0000-\u00ff]/.test(name)) return name;
-  const decoded = Buffer.from(name, 'latin1').toString('utf8');
-  return decoded.includes('\uFFFD') ? name : decoded;
-}
-
 /** The name people see: its last segment, no control characters, at most 255 characters. */
 export function displayFileName(originalName: string | undefined): string {
-  const cleaned = sanitizeArchiveEntryName(utf8FromLatin1(originalName ?? ''))
+  const cleaned = sanitizeArchiveEntryName(originalName ?? '')
     .replace(BIDI_CONTROLS, '')
     .trim();
   return (cleaned || 'file').slice(0, 255);
