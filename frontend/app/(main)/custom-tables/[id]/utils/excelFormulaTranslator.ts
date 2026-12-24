@@ -7,8 +7,7 @@
  */
 
 export type ExcelTranslation =
-  | { kind: 'row' | 'summary'; expression: string }
-  | { kind: 'unsupported'; reason: string };
+  { kind: 'row' | 'summary'; expression: string } | { kind: 'unsupported'; reason: string };
 
 export type TotalsAggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
 

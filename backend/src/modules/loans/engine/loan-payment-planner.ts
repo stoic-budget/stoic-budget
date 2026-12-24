@@ -26,8 +26,7 @@ export interface PaymentSuggestion {
 export type PaymentBlock = 'other_currency' | 'before_start';
 
 export type PaymentPlan =
-  | { suggestion: PaymentSuggestion; blocked: null }
-  | { suggestion: null; blocked: PaymentBlock };
+  { suggestion: PaymentSuggestion; blocked: null } | { suggestion: null; blocked: PaymentBlock };
 
 const daysApart = (left: string, right: string) =>
   Math.abs(Date.parse(`${left}T00:00:00Z`) - Date.parse(`${right}T00:00:00Z`)) / DAY_MS;

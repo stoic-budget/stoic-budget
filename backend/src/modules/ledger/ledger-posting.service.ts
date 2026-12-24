@@ -45,10 +45,7 @@ import { statementAccountId } from './ledger-statement-account';
 import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
-  | 'LEDGER_DISABLED'
-  | 'FX_RATE_MISSING'
-  | 'TRANSACTION_CHANGED'
-  | 'NOT_REVERSIBLE';
+  'LEDGER_DISABLED' | 'FX_RATE_MISSING' | 'TRANSACTION_CHANGED' | 'NOT_REVERSIBLE';
 
 /** How far back a rate may be borrowed when none was quoted on the entry's own day. */
 export const LEDGER_MAX_RATE_AGE_DAYS = 7;

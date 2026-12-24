@@ -7,13 +7,7 @@ import { INVESTMENT_ENUM_ALIASES, INVESTMENT_FIELDS, INVESTMENT_HINTS } from './
  * «Сумма, ₸» matches `сумма` and "Due date" matches `duedate`.
  */
 export type ImportTargetKind =
-  | 'transactions'
-  | 'payables'
-  | 'subscriptions'
-  | 'invoices'
-  | 'budgets'
-  | 'metals'
-  | 'trades';
+  'transactions' | 'payables' | 'subscriptions' | 'invoices' | 'budgets' | 'metals' | 'trades';
 
 export const IMPORT_TARGET_KINDS: ImportTargetKind[] = [
   'transactions',
@@ -26,13 +20,7 @@ export const IMPORT_TARGET_KINDS: ImportTargetKind[] = [
 ];
 
 export type TargetFieldType =
-  | 'text'
-  | 'number'
-  | 'date'
-  | 'boolean'
-  | 'enum'
-  | 'category'
-  | 'client';
+  'text' | 'number' | 'date' | 'boolean' | 'enum' | 'category' | 'client';
 
 export interface TargetField {
   key: string;

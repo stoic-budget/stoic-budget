@@ -7,9 +7,7 @@ import {
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
 
 type CashAccountMatch =
-  | { statementAccountKey: string }
-  | { walletId: string }
-  | { cryptoWalletId: string };
+  { statementAccountKey: string } | { walletId: string } | { cryptoWalletId: string };
 
 /** The row of a cash account: owed under Liabilities (a card, a loan), held anywhere else. */
 const kindUnder = (parentCode: string | null) =>

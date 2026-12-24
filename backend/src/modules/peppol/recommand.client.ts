@@ -129,10 +129,7 @@ export function failureText(failure: unknown): string | null {
 }
 
 type Failure =
-  | RecommandRefused
-  | HttpClientError.HttpClientError
-  | Schema.SchemaError
-  | Cause.TimeoutError;
+  RecommandRefused | HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError;
 
 /** Into the error the user sees; every case says what to do, none leaks the request. */
 function toDomainError(error: Failure): DomainError {

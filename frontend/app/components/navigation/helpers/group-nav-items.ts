@@ -2,8 +2,7 @@ import type { NavGroup, NavGroupId } from './nav-groups';
 import type { NavItem } from './navigation-config';
 
 export type NavEntry =
-  | { kind: 'item'; item: NavItem }
-  | { kind: 'group'; group: NavGroup; items: NavItem[] };
+  { kind: 'item'; item: NavItem } | { kind: 'group'; group: NavGroup; items: NavItem[] };
 
 /**
  * The sidebar's rows: ungrouped items where they are, each group where its first

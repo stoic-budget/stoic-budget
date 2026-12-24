@@ -27,17 +27,10 @@ export enum ImportSessionMode {
 }
 
 export type ImportConflictMatchType =
-  | 'exact'
-  | 'fuzzy_date'
-  | 'fuzzy_amount'
-  | 'fuzzy_text'
-  | 'combined';
+  'exact' | 'fuzzy_date' | 'fuzzy_amount' | 'fuzzy_text' | 'combined';
 
 export type ImportConflictRecommendedAction =
-  | 'keep_existing'
-  | 'replace'
-  | 'merge'
-  | 'manual_review';
+  'keep_existing' | 'replace' | 'merge' | 'manual_review';
 
 export type ImportConflictResolution = 'skip' | 'force_import' | 'mark_duplicate';
 

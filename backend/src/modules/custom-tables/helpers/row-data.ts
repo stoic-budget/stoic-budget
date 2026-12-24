@@ -25,13 +25,7 @@ export type RowStylesRecord = Record<string, JsonObject>;
 export type RowDataRecord = Record<string, RowDataValue>;
 
 export type RowDataValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | JsonObject
-  | RowDataValue[];
+  string | number | boolean | null | undefined | JsonObject | RowDataValue[];
 
 export type CustomTableWithViewSettings = CustomTable & { viewSettings?: JsonObject };
 export type ColumnDefinitionConfig = JsonObject | null;
