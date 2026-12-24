@@ -9,6 +9,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import type { DecimalMark } from '../entity-imports/apps/app-amounts';
+import { isReadingNote } from '../parsing/helpers/scan-reading-notes.helper';
 import {
   currencyMismatch,
   withCurrencyWarning,
@@ -198,8 +199,9 @@ export class StatementRowsService {
         ...details,
         checks,
         validation,
+        // What a scan's reading left out is no row's doing, so it stays.
         warnings: withCurrencyWarning(
-          validation.warnings,
+          [...validation.warnings, ...(details.warnings ?? []).filter(isReadingNote)],
           await this.currencyMismatchOf(statement),
         ),
       },

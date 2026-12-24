@@ -21,6 +21,7 @@ import {
   readTaxFigure,
   TOTAL_KEYWORD_REGEX,
 } from '../../../common/utils/receipt-figures.util';
+import { purchaseLines } from '../helpers/page-number-line.helper';
 import type {
   DocumentType,
   LineItem,
@@ -122,10 +123,7 @@ export class UniversalExtractorService {
     documentType: DocumentType,
     context: ExtractorContext,
   ): Promise<ParsedDocument> {
-    const lines = text
-      .split('\n')
-      .map(line => line.replace(/\u00a0/g, ' ').trim())
-      .filter(Boolean);
+    const lines = purchaseLines(text);
 
     const amount = await this.extractAmountWithCurrency(lines, text);
     const statedCurrency = amount?.currency || this.extractCurrency(text);

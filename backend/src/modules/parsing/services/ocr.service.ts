@@ -1,8 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
-import { createOcrWorker } from '../../../common/utils/ocr-worker.util';
+import type { Worker } from 'tesseract.js';
+import { createOcrWorker, OcrWorkerPool } from '../../../common/utils/ocr-worker.util';
 import { rasterizePdfPage } from '../../../common/utils/pdf-rasterize.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
+import { startsAnotherReceipt } from '../helpers/receipt-boundary.helper';
+import {
+  MORE_THAN_ONE_RECEIPT_NOTE,
+  pagesNotReadNote,
+  pageUnreadableNote,
+} from '../helpers/scan-reading-notes.helper';
 import type { ParsedDocument } from '../interfaces/parsed-document.interface';
 
 export interface OcrResult {
@@ -10,10 +17,12 @@ export interface OcrResult {
   confidence: number;
   language?: string;
   preprocessed: boolean;
-  /** A scanned PDF's pages that were read, and how many it has. */
-  pagesRead?: number;
-  pageCount?: number;
+  /** What reading a scanned PDF left out, as reading-note codes. */
+  notes?: string[];
 }
+
+/** The worker for a language set; without one, each reading makes and ends its own. */
+type WorkerFor = (languages: string) => Promise<Worker>;
 
 export interface OcrOptions {
   languages?: string[];
@@ -153,7 +162,11 @@ export class OcrService {
     }
   }
 
-  async extractTextFromImage(imageBuffer: Buffer, options: OcrOptions = {}): Promise<OcrResult> {
+  async extractTextFromImage(
+    imageBuffer: Buffer,
+    options: OcrOptions = {},
+    workerFor?: WorkerFor,
+  ): Promise<OcrResult> {
     const { preprocess = true } = options;
 
     let processedBuffer = imageBuffer;
@@ -165,12 +178,12 @@ export class OcrService {
       !options.languages || options.languages.length === 0 || options.languages.includes('auto');
 
     if (shouldAutoDetect) {
-      const initialResult = await this.runOcr(processedBuffer, ['eng']);
+      const initialResult = await this.runOcr(processedBuffer, ['eng'], workerFor);
       const detectedScript = this.detectScriptFromText(initialResult.text);
       const detectedLanguages = this.getLanguagesForScript(detectedScript);
 
       if (detectedScript !== 'Latin') {
-        const detectedResult = await this.runOcr(processedBuffer, detectedLanguages);
+        const detectedResult = await this.runOcr(processedBuffer, detectedLanguages, workerFor);
         return {
           ...detectedResult,
           language: detectedLanguages.join('+'),
@@ -186,7 +199,7 @@ export class OcrService {
     }
 
     const languages = this.resolveLanguages(options.languages);
-    const result = await this.runOcr(processedBuffer, languages);
+    const result = await this.runOcr(processedBuffer, languages, workerFor);
 
     return {
       ...result,
@@ -198,10 +211,11 @@ export class OcrService {
   private async runOcr(
     imageBuffer: Buffer,
     languages: string[],
+    workerFor?: WorkerFor,
   ): Promise<Pick<OcrResult, 'text' | 'confidence'>> {
     const langString = languages.join('+');
 
-    const worker = await createOcrWorker(langString);
+    const worker = await (workerFor ?? createOcrWorker)(langString);
 
     try {
       const { data } = await worker.recognize(imageBuffer);
@@ -217,7 +231,9 @@ export class OcrService {
         confidence,
       };
     } finally {
-      await worker.terminate();
+      if (!workerFor) {
+        await worker.terminate();
+      }
     }
   }
 
@@ -250,9 +266,11 @@ export class OcrService {
 
   /**
    * The first pages of a scan, rendered and read one at a time so that only
-   * one page image is held at once. The language found on page 1 is used for
-   * the rest instead of being detected again on each. A page that cannot be
-   * read after the first ends the reading there, keeping the pages before it.
+   * one page image is held at once, with one worker per language kept for the
+   * whole file. The language found on page 1 is used for the rest instead of
+   * being detected again on each. Reading stops at a page that cannot be read
+   * (keeping the pages before it) and before a page that starts another
+   * receipt, and the note says which happened.
    */
   private async readPdfPages(
     pdfBuffer: Buffer,
@@ -260,26 +278,36 @@ export class OcrService {
     options: OcrOptions,
   ): Promise<OcrResult> {
     const pagesToRead = Math.min(Math.max(pageCount, 1), OcrService.MAX_SCANNED_PDF_PAGES);
+    let note = pageCount > pagesToRead ? pagesNotReadNote(pagesToRead, pageCount) : undefined;
+    const workers = new OcrWorkerPool();
     const pages: OcrResult[] = [];
     let pageOptions = options;
-    for (let page = 1; page <= pagesToRead; page += 1) {
-      let result: OcrResult;
-      try {
-        result = await this.extractTextFromImage(
-          await rasterizePdfPage(pdfBuffer, page),
-          pageOptions,
-        );
-      } catch (error) {
-        if (page === 1) {
-          throw error;
+    try {
+      for (let page = 1; page <= pagesToRead; page += 1) {
+        let result: OcrResult;
+        try {
+          const image = await rasterizePdfPage(pdfBuffer, page);
+          result = await this.extractTextFromImage(image, pageOptions, workers.workerFor);
+        } catch (error) {
+          if (page === 1) {
+            throw error;
+          }
+          this.logger.warn(`OCR stopped at page ${page} of a scanned PDF`, error);
+          note = pageUnreadableNote(page);
+          break;
         }
-        this.logger.warn(`OCR stopped at page ${page} of a scanned PDF`, error);
-        break;
+        if (page > 1 && startsAnotherReceipt(pages[0].text, result.text)) {
+          note = MORE_THAN_ONE_RECEIPT_NOTE;
+          break;
+        }
+        pages.push(result);
+        if (page === 1 && result.text && result.language) {
+          pageOptions = { ...options, languages: result.language.split('+') };
+          await workers.keepOnly(result.language);
+        }
       }
-      pages.push(result);
-      if (page === 1 && result.text && result.language) {
-        pageOptions = { ...options, languages: result.language.split('+') };
-      }
+    } finally {
+      await workers.close();
     }
 
     // A blank back page is not read badly: it has nothing to read.
@@ -289,8 +317,7 @@ export class OcrService {
       confidence: withText.reduce((sum, page) => sum + page.confidence, 0) / (withText.length || 1),
       language: pages[0].language,
       preprocessed: pages[0].preprocessed,
-      pagesRead: pages.length,
-      pageCount: Math.max(pageCount, pagesToRead),
+      notes: note ? [note] : [],
     };
   }
 
@@ -307,24 +334,15 @@ export class OcrService {
 }
 
 /**
- * A document read from OCR's text: as sure as OCR was of the text, and naming
- * the pages of a scan that were left unread.
+ * A document read from OCR's text: as sure as OCR was of the text, and noting
+ * what the reading of a scan left out.
  */
 export function withOcrReading(parsed: ParsedDocument, ocr: OcrResult): ParsedDocument {
-  const { pagesRead, pageCount } = ocr;
-  const unread =
-    pagesRead && pageCount && pageCount > pagesRead
-      ? [
-          pagesRead === 1
-            ? `Only page 1 of ${pageCount} was read`
-            : `Only the first ${pagesRead} of ${pageCount} pages were read`,
-        ]
-      : [];
   return {
     ...parsed,
     extractionMethod: 'ocr_regex',
     confidence: Math.round(parsed.confidence * ocr.confidence * 100) / 100,
     language: ocr.language,
-    validationIssues: [...parsed.validationIssues, ...unread],
+    validationIssues: [...parsed.validationIssues, ...(ocr.notes ?? [])],
   };
 }

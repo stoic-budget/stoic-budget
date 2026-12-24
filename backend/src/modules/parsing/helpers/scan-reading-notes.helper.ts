@@ -1,0 +1,17 @@
+/**
+ * What a reading of a scanned PDF left out, kept with the receipt's
+ * validation issues as a code the app turns into words in the reader's
+ * language: `scan_pages_not_read:<read>:<total>`,
+ * `scan_page_unreadable:<page>` and `scan_more_than_one_receipt`.
+ */
+export const pagesNotReadNote = (read: number, total: number) =>
+  `scan_pages_not_read:${read}:${total}`;
+
+export const pageUnreadableNote = (page: number) => `scan_page_unreadable:${page}`;
+
+export const MORE_THAN_ONE_RECEIPT_NOTE = 'scan_more_than_one_receipt';
+
+const READING_NOTE = /^scan_(?:pages_not_read:\d+:\d+|page_unreadable:\d+|more_than_one_receipt)$/;
+
+/** Whether an issue is one of these notes, which outlive a re-check of the rows. */
+export const isReadingNote = (issue: string): boolean => READING_NOTE.test(issue);

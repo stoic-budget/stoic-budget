@@ -56,3 +56,42 @@ export async function createOcrWorker(languages: string): Promise<Worker> {
     }).then(resolve, reject);
   });
 }
+
+/**
+ * The OCR workers one document is read with: one per language set, made on
+ * first use and kept for the next page, so the language data is loaded once
+ * per file rather than once per page. `close` ends them all.
+ */
+export class OcrWorkerPool {
+  private readonly workers = new Map<string, Promise<Worker>>();
+
+  readonly workerFor = (languages: string): Promise<Worker> => {
+    let worker = this.workers.get(languages);
+    if (!worker) {
+      worker = createOcrWorker(languages);
+      this.workers.set(languages, worker);
+    }
+    return worker;
+  };
+
+  /** Ends every worker but the one for `languages`: the rest of the file needs no other. */
+  keepOnly(languages: string): Promise<void> {
+    return this.end([...this.workers.keys()].filter(key => key !== languages));
+  }
+
+  close(): Promise<void> {
+    return this.end([...this.workers.keys()]);
+  }
+
+  private async end(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      const worker = this.workers.get(key);
+      this.workers.delete(key);
+      try {
+        await (await worker)?.terminate();
+      } catch {
+        // A worker that never started has nothing to end.
+      }
+    }
+  }
+}
