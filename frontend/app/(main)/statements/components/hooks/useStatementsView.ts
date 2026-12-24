@@ -58,7 +58,6 @@ export function useStatementsView({
   const [dateSortDirection, setDateSortDirection] = useState<'desc' | 'asc'>('desc');
   const { statementUpload, expenseDrawerOpen, setExpenseDrawerOpen, expenseDrawerMode } =
     useExpenseDrawerRequests({
-      router,
       searchParams,
     });
 

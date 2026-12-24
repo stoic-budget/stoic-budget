@@ -5,10 +5,12 @@ import IconButton from '@mui/material/IconButton';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import * as React from 'react';
+import ConfirmModal from '@/app/components/ConfirmModal';
 import { DemoNotice } from '@/app/components/demo/DemoNotice';
 import { X } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
+import { leaveDrawerHistory, useBackClosesDrawer } from './drawer-back';
 
 export type DrawerPosition = 'left' | 'right';
 export type DrawerWidth = 'sm' | 'md' | 'lg' | 'xl';
@@ -44,6 +46,8 @@ export interface DrawerShellProps {
   footer?: React.ReactNode;
   /** On a demo server, say above the content that nothing here is saved. Off for drawers that only show or pick. */
   demoNotice?: boolean;
+  /** Unsaved edits inside: Back asks before it closes the drawer and drops them. */
+  dirty?: boolean;
 }
 
 /** Set on an overlay while a sidebar opened after it sits on top; styled in `_drawer-stack.scss`. */
@@ -83,6 +87,9 @@ function useHideOverlaysBelow(
   }, [isOpen, ownRoot]);
 }
 
+/** A link that opens in this tab, not a download or a new one. */
+const IN_APP_LINK = 'a[href]:not([target="_blank"]):not([download])';
+
 /** The close handlers of the drawers on screen, so a shortcut can clear them before it navigates. */
 const openDrawerClosers = new Set<() => void>();
 
@@ -92,6 +99,8 @@ const openDrawerClosers = new Set<() => void>();
  * page being navigated to, would otherwise stay on top of where the user went.
  */
 export function closeAllDrawers(): void {
+  // The page is about to move on: the drawers' history entries stay where they are.
+  leaveDrawerHistory();
   for (const close of [...openDrawerClosers]) {
     close();
   }
@@ -146,6 +155,7 @@ export function DrawerShell({
   zIndex,
   footer,
   demoNotice = true,
+  dirty = false,
 }: DrawerShellProps) {
   const t = useIntlayer('uiShell');
   const handleClose = (_event: object, reason: 'backdropClick' | 'escapeKeyDown'): void => {
@@ -162,6 +172,7 @@ export function DrawerShell({
   const rootRef = React.useRef<HTMLDivElement>(null);
   useHideOverlaysBelow(isOpen, rootRef);
   useRegisterOpenDrawer(isOpen, closeOnEscape, onClose);
+  const back = useBackClosesDrawer({ isOpen, canClose: closeOnEscape, dirty, onClose });
 
   return (
     <Drawer
@@ -174,6 +185,12 @@ export function DrawerShell({
       slotProps={{
         paper: {
           role: 'dialog',
+          // A link inside goes to another page: going back for the drawer could undo it.
+          onClickCapture: (event: React.MouseEvent) => {
+            if ((event.target as Element).closest(IN_APP_LINK)) {
+              leaveDrawerHistory();
+            }
+          },
           'aria-labelledby': title ? 'drawer-title' : undefined,
           sx: [
             {
@@ -240,6 +257,19 @@ export function DrawerShell({
       </div>
       {footer && (
         <div style={{ padding: '12px 24px', borderTop: '1px solid var(--border)' }}>{footer}</div>
+      )}
+      {back.asking && (
+        <ConfirmModal
+          isOpen
+          onClose={back.keepEditing}
+          onConfirm={back.discard}
+          title={t.discardTitle.value}
+          message={t.discardMessage.value}
+          confirmText={t.discardConfirm.value}
+          cancelText={t.discardKeep.value}
+          isDestructive
+          zIndex={zIndex === undefined ? undefined : zIndex + 1}
+        />
       )}
     </Drawer>
   );

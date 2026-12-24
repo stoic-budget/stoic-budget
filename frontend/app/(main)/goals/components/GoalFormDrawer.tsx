@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { NumberAmountField } from '@/app/components/ui/amount-text-field';
+import { useDirtySince } from '@/app/hooks/useDirtySince';
 import type { GoalCover, GoalFormData } from '../hooks/useGoals';
 import type { FollowableAccount } from '../lib/goal-account';
 import { GoalAccountField } from './GoalAccountField';
@@ -55,6 +56,7 @@ export function GoalFormDrawer({
 }: GoalFormDrawerProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const canSave = form.name.trim() !== '' && form.targetAmount > 0;
+  const dirty = useDirtySince(open, form);
 
   // An untouched form (`cover === undefined`) shows what the goal already has;
   // once the picker has been used, the preview follows the pending choice. A
@@ -76,6 +78,7 @@ export function GoalFormDrawer({
       labels={labels}
       onClose={onClose}
       onSave={onSave}
+      dirty={dirty}
     >
       <TextField
         label={labels.name}

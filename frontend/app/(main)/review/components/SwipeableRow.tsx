@@ -23,6 +23,9 @@ export function SwipeableRow({
   return (
     <Box
       data-testid="swipe-row"
+      // Vertical scrolling stays the browser's; a sideways swipe is the row's,
+      // so it no longer also fires the browser's swipe-back.
+      style={{ touchAction: 'pan-y' }}
       onTouchStart={event => {
         if (disabled) return;
         startX.current = event.touches[0]?.clientX ?? null;

@@ -1,4 +1,3 @@
-import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import type { ReadonlyURLSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { clearManualPrefill, DUPLICATE_PARAM } from '@/app/lib/manual-expense-prefill';
@@ -17,10 +16,8 @@ import {
  * `duplicate=1`, and dropped when the drawer closes.
  */
 export function useExpenseDrawerRequests({
-  router,
   searchParams,
 }: {
-  router: AppRouterInstance;
   searchParams: ReadonlyURLSearchParams;
 }) {
   const [expenseDrawerOpen, setExpenseDrawerOpen] = useState(false);
@@ -58,8 +55,14 @@ export function useExpenseDrawerRequests({
     nextParams.delete(DUPLICATE_PARAM);
     nextParams.delete(STATEMENT_UPLOAD_PARAM);
     const nextQuery = nextParams.toString();
-    router.replace(nextQuery ? `/statements/submit?${nextQuery}` : '/statements/submit');
-  }, [searchParams, router]);
+    // At once, not by `router.replace` (which waits for the server's page): the
+    // drawer's own history entry, pushed as it opens, must not be replaced by it.
+    window.history.replaceState(
+      null,
+      '',
+      nextQuery ? `/statements/submit?${nextQuery}` : '/statements/submit',
+    );
+  }, [searchParams]);
 
   // Closing (or leaving the page with it open) drops the duplicated draft.
   useEffect(() => {

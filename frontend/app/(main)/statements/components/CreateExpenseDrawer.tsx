@@ -277,9 +277,7 @@ export default function CreateExpenseDrawer({
           createError instanceof Error ? createError.message : t.taxRateSaveFailed.value;
         setTaxRateError(message);
       })
-      .finally(async () => {
-        setTaxRateSaving(false);
-      });
+      .finally(() => setTaxRateSaving(false));
   };
 
   return (
@@ -287,6 +285,7 @@ export default function CreateExpenseDrawer({
       <DrawerShell
         isOpen={open}
         onClose={handleClose}
+        dirty={files.length > 0 || hasManualAmount || manualDraft.merchant.trim() !== ''}
         position="right"
         width="lg"
         showCloseButton={false}
