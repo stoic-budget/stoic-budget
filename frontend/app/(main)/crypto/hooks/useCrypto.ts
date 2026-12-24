@@ -34,9 +34,8 @@ export type {
   CryptoWallet,
   CryptoWalletBalance,
   CryptoWalletKind,
+  ExchangeImportResult,
 } from '@/app/lib/contracts';
-
-export type { ExchangeImportResult } from '@/app/lib/contracts';
 
 export interface ManualHoldingInput {
   asset: string;

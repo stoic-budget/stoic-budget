@@ -270,7 +270,9 @@ export default function CryptoPage(): React.JSX.Element {
               }}
               onSave={saveHolding}
               onRemove={removeHolding}
-              needsCoin={summary?.unpriced.flatMap(item => (item.needsCoin ? item.asset : [])) ?? []}
+              needsCoin={
+                summary?.unpriced.flatMap(item => (item.needsCoin ? item.asset : [])) ?? []
+              }
               onChooseCoin={setChoosing}
             />
 
