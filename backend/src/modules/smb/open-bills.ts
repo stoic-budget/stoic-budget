@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
 import type { PayablesService } from '../payables/payables.service';
+import { refusalKey } from './reconciliation.util';
 
 /** Bills the reconciliation still matches bank rows against, a partly paid one too. */
 export const OPEN_STATUSES = [
@@ -34,4 +35,16 @@ export async function settleWithRow(
   return payablesService.markAsPaid(payableId, workspaceId, userId, {
     linkedTransactionId: transactionId,
   });
+}
+
+/** The bank rows refused as a bill's payment ("not this payment"), as `refusalKey`s. */
+export async function refusedPairs(
+  payables: Repository<Payable>,
+  workspaceId: string,
+): Promise<Set<string>> {
+  const rows: Array<{ payable_id: string; transaction_id: string }> = await payables.query(
+    'SELECT payable_id, transaction_id FROM payable_match_rejections WHERE workspace_id = $1',
+    [workspaceId],
+  );
+  return new Set(rows.map(row => refusalKey(row.payable_id, row.transaction_id)));
 }

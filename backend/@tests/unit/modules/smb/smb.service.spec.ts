@@ -128,7 +128,10 @@ describe('SmbService ageing without a rate', () => {
       status: 'to_pay',
     });
     const service = new SmbService(
-      { find: vi.fn(async () => [bill('p1', 'EUR'), bill('p2', 'ZZQ')]) } as never,
+      {
+        find: vi.fn(async () => [bill('p1', 'EUR'), bill('p2', 'ZZQ')]),
+        query: vi.fn(async () => []),
+      } as never,
       { createQueryBuilder: () => queryBuilder() } as never,
       {} as never,
       {} as never,
@@ -145,5 +148,62 @@ describe('SmbService ageing without a rate', () => {
     expect(ageing.ageing[0].total).toBeNull();
     expect(ageing.missingRates).toEqual(['ZZQ']);
     expect(reconciliation.missingRates).toEqual(['ZZQ']);
+  });
+});
+
+describe('SmbService reconciliation after "not this payment"', () => {
+  it('never proposes a bank row the person refused for that bill (#2032)', async () => {
+    const billId = 'bill-1';
+    const vendor = 'ACME Store';
+    const row = (id: string, date: string, counterpartyName: string) => ({
+      id,
+      type: 'expense',
+      currency: 'EUR',
+      debit: '120.00',
+      credit: null,
+      date,
+      counterpartyName,
+      paymentPurpose: null,
+    });
+    const qb = queryBuilder();
+    // The refused row would win: the vendor's name and the due day itself.
+    qb.getRawMany = vi.fn(async () => [
+      row('t-refused', '2026-12-10', vendor),
+      row('t-other', '2026-12-20', 'Card payment'),
+    ]);
+    const query = vi.fn(async () => [{ payable_id: billId, transaction_id: 't-refused' }]);
+    const service = new SmbService(
+      {
+        find: vi.fn(async () => [
+          {
+            id: billId,
+            direction: 'payable',
+            vendor,
+            amount: '120.00',
+            paidAmount: '0',
+            currency: 'EUR',
+            dueDate: '2026-12-10',
+            createdAt: new Date('2026-12-01T00:00:00Z'),
+            status: 'to_pay',
+          },
+        ]),
+        query,
+      } as never,
+      { createQueryBuilder: () => qb } as never,
+      {} as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const reconciliation = await service.getReconciliation('ws-1');
+
+    expect(reconciliation.matches).toEqual([
+      expect.objectContaining({ itemId: billId, transactionId: 't-other' }),
+    ]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('workspace_id'), ['ws-1']);
   });
 });

@@ -25,7 +25,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { MailerService } from '../mailer/mailer.service';
 import { PayablesService } from '../payables/payables.service';
-import { OPEN_STATUSES, settleWithRow } from './open-bills';
+import { OPEN_STATUSES, refusedPairs, settleWithRow } from './open-bills';
 import {
   type AgeingRow,
   ageing,
@@ -97,7 +97,11 @@ export class SmbService {
     const currency = await this.workspaceCurrency(workspaceId);
     const items = await this.openItems(workspaceId, currency);
     const rows = await this.bankRows(workspaceId, viewerMemberId);
-    const matches = matchOpenItems(items, rows);
+    const matches = matchOpenItems(
+      items,
+      rows,
+      await refusedPairs(this.payableRepository, workspaceId),
+    );
     const matchedItems = new Set(matches.map(match => match.itemId));
     const matchedRows = new Set(matches.map(match => match.transactionId));
     const itemsById = new Map(items.map(item => [item.id, item]));
