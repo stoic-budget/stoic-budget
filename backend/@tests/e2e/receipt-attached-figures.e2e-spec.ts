@@ -277,7 +277,11 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       ...ownFigures,
       categoryId: categoryIds[0],
     });
-    await dataSource.query('UPDATE transactions SET tax_locked = true WHERE id = $1', [rowId]);
+    // Filed on a tax return: assessed, then locked.
+    await dataSource.query(
+      'UPDATE transactions SET tax_amount = 0, tax_locked = true WHERE id = $1',
+      [rowId],
+    );
     expect((await read(receiptId)).attachedRow.taxLocked).toBe(true);
 
     await as(request(server()).patch(`/receipts/${receiptId}`))
