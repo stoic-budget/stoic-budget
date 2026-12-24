@@ -506,6 +506,14 @@ describe('ClassificationService', () => {
         expect(result.branchId).toBe(named.id);
       });
 
+      it('wins over a payee that names another branch', async () => {
+        const namesOther = { ...row, counterpartyName: 'Head Office supplies' } as Transaction;
+
+        const result = await service.classifyTransaction(namesOther, '1', undefined, named.id);
+
+        expect(result.branchId).toBe(named.id);
+      });
+
       it('gives way to a rule that names a branch', async () => {
         vi.spyOn(categorizationRuleRepository, 'find').mockResolvedValue([
           {

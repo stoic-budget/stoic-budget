@@ -880,6 +880,15 @@ describe('StatementsService', () => {
       it('leaves nothing when no mark was ever chosen', async () => {
         expect(await reprocessed({ warnings: ['x'] })).toBeNull();
       });
+
+      it('keeps the branch the upload named (#1967)', async () => {
+        const kept = await reprocessed({ uploadBranchId: 'branch-north', warnings: ['x'] });
+        expect(kept).toEqual({ uploadBranchId: 'branch-north' });
+        expect(await reprocessed({ uploadBranchId: 'branch-north' }, ',')).toEqual({
+          decimalMark: ',',
+          uploadBranchId: 'branch-north',
+        });
+      });
     });
 
     describe('the window between clearing the rows and saving (#1139)', () => {
