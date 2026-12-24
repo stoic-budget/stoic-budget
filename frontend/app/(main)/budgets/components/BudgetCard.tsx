@@ -144,7 +144,7 @@ export function BudgetCard({
             )}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
+        <Box className="seneca-budget-card__actions" sx={{ display: 'flex', gap: 0.5 }}>
           <IconButton size="small" aria-label={t.editBudget.value} onClick={() => onEdit(budget)}>
             <Pencil size={16} />
           </IconButton>

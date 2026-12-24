@@ -128,7 +128,8 @@ export function ReviewDocumentGroup({
               testId={`review-thumbnail-${document.id}`}
             />
           </div>
-          <div style={columnStyle('merchant')}>
+          {/* Clipped sideways only: the rows toggle's touch area reaches above and below. */}
+          <div style={{ ...columnStyle('merchant'), overflow: 'clip visible' }}>
             <Box
               sx={{
                 display: 'flex',
