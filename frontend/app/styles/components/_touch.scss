@@ -42,8 +42,15 @@
     }
   }
 
+  // "Mark all as read" and Close share the header and may touch where the label is
+  // long: Mark all grows only up and down, Close only up, down and into the
+  // header's right padding, so neither takes a tap meant for the other.
+  .seneca-notification-panel__mark-all::after {
+    inset: -13px 0;
+  }
+
   .seneca-notification-panel-drawer .MuiIconButton-root::after {
-    inset: -7px;
+    inset: -7px -14px -7px 0;
   }
 }
 

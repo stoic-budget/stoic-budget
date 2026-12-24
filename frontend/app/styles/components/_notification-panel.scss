@@ -19,6 +19,8 @@
     justify-content: space-between;
     gap: 12px;
     width: 100%;
+    // Keeps a long, wrapped "Mark all as read" clear of the close button.
+    padding-right: 16px;
   }
 
   &__mark-all {

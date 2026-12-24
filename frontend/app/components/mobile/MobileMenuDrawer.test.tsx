@@ -132,6 +132,18 @@ describe('MobileMenuDrawer', () => {
     expect(bell).toHaveTextContent('99+');
   });
 
+  it.each([
+    [99, '99'],
+    [100, '99+'],
+  ])('shows %i unread as "%s" on the badge', (count, shown) => {
+    unread.count = count;
+    render(<Harness />);
+    act(() => openDrawer());
+
+    const bell = screen.getByRole('button', { name: `Notifications, ${count} unread` });
+    expect(bell.textContent).toBe(shown);
+  });
+
   it('shows no number while nothing is unread', () => {
     render(<Harness />);
     act(() => openDrawer());
