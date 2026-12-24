@@ -10,6 +10,16 @@ vi.mock('@/app/hooks/useWorkspacePermission', () => ({
   useWorkspacePermission: (permission: string) => permission === 'wallet.edit' && canEdit.value,
 }));
 
+/** What the chart is handed: the markers are how a buy and a sale differ besides colour. */
+const drawn = vi.hoisted(() => ({ markers: [] as Array<{ date: string; hollow?: boolean }> }));
+vi.mock('@/app/components/charts/lazy-charts', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  LazyNetWorthArea: (props: { markers?: Array<{ date: string; hollow?: boolean }> }) => {
+    drawn.markers = props.markers ?? [];
+    return <svg data-testid="drawn-chart" />;
+  },
+}));
+
 const money = (value: number): string => `€${value}`;
 const DAY = '2026-06-01';
 
@@ -192,5 +202,50 @@ describe('the coin card', () => {
       { date: DAY, direction: 'in', amount: 3 },
       { date: DAY, direction: 'out', amount: 0.5 },
     ]);
+  });
+
+  it('draws a sale as a ring and a purchase as a dot, and names both', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={ready([10, 11, 12])}
+        trades={[
+          { date: '2026-06-01', direction: 'in', amount: 2 },
+          { date: '2026-06-02', direction: 'out', amount: 1 },
+        ]}
+        avgCost={null}
+        hasOlderTrades={false}
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(drawn.markers.map(marker => [marker.date, Boolean(marker.hollow)])).toEqual([
+      ['2026-06-01', false],
+      ['2026-06-02', true],
+    ]);
+    expect(screen.getByText('Bought or received')).toBeInTheDocument();
+    expect(screen.getByText('Sold or spent')).toBeInTheDocument();
+  });
+
+  it('still draws the stored year when the last days could not be fetched now', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={{ status: 'unavailable', points: ready([10, 11, null]).points }}
+        trades={[]}
+        avgCost={null}
+        hasOlderTrades={false}
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-price-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('coin-no-history')).toBeNull();
   });
 });

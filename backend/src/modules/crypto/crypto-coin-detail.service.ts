@@ -84,10 +84,11 @@ export class CryptoCoinDetailService {
     }
 
     const coinId = resolution.ids[asset] ?? null;
-    const [name, { history, rateGap }] = coinId
-      ? await Promise.all([
-          this.coins.name(workspaceId, asset, coinId),
-          coinPriceHistory(
+    // A coin without today's price draws no chart: its year is not asked for.
+    const [name, { history, rateGap }] = await Promise.all([
+      coinId ? this.coins.name(workspaceId, asset, coinId) : null,
+      coinId && holding
+        ? coinPriceHistory(
             {
               prices: this.prices,
               priceRepo: this.priceRepo,
@@ -95,10 +96,10 @@ export class CryptoCoinDetailService {
               exchangeRates: this.exchangeRates,
               warn: message => this.logger.warn(message),
             },
-            { workspaceId, asset, coinId, currency, todayPrice: holding?.price ?? null },
-          ),
-        ])
-      : [null, { history: { status: 'none' as const, points: [] }, rateGap: null }];
+            { workspaceId, asset, coinId, currency, todayPrice: holding.price },
+          )
+        : { history: { status: 'none' as const, points: [] }, rateGap: null },
+    ]);
 
     const waiting = { coin: 0, price: 0, rate: waitingRate.length };
     // A row with no coin only because CoinGecko did not answer waits for a retry: "price".

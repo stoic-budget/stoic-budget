@@ -77,11 +77,12 @@ export function CoinPriceChart({
 }): React.JSX.Element | null {
   const t = useIntlayer('cryptoCoinCard');
   const priced = history.points.filter(point => point.price !== null);
-  if (history.status === 'ready' && priced.length < 2 && rateMissing) {
+  // A year already stored is drawn even when its last days could not be fetched now.
+  if (priced.length < 2 && history.status === 'ready' && rateMissing) {
     return null;
   }
   const title = <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{t.priceYear}</Typography>;
-  if (history.status !== 'ready' || priced.length < 2) {
+  if (priced.length < 2) {
     return (
       <Box sx={{ display: 'grid', gap: 1, minWidth: 0 }}>
         {title}

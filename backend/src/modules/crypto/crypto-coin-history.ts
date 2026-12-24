@@ -6,11 +6,7 @@ import type { CryptoPrice } from '../../entities/crypto-price.entity';
 import { loadDayRangeConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { roundPrice } from './crypto-holding-gain';
-import {
-  type CryptoPriceService,
-  FREE_HISTORY_DAYS,
-  PriceUnavailableError,
-} from './crypto-price.service';
+import { type CryptoPriceService, FREE_HISTORY_DAYS } from './crypto-price.service';
 
 /** The chart's year: today and the days before it the free tier still serves. */
 const WINDOW_DAYS = FREE_HISTORY_DAYS;
@@ -135,22 +131,7 @@ async function ensureLoaded(
     return 'unavailable';
   }
 
-  const loading = deps.prices
-    .primeHistoricalPrices({ [query.asset]: query.coinId }, [query.asset], parseDay(gap), now)
-    .then(
-      async () => {
-        await write(deps.cache, loadedKey(query.coinId, today), LOADED_TTL_MS);
-        return 'fetched' as const;
-      },
-      async (error: unknown) => {
-        if (!(error instanceof PriceUnavailableError)) {
-          throw error;
-        }
-        deps.warn(`Coin card: no price history for ${query.coinId} now: ${error.message}`);
-        await write(deps.cache, refusedKey(query.coinId), REFUSED_TTL_MS);
-        return 'unavailable' as const;
-      },
-    );
+  const loading = inFlight.get(query.coinId) ?? load(deps, query, gap, now);
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<'unavailable'>(resolve => {
     timer = setTimeout(() => resolve('unavailable'), HISTORY_WAIT_MS);
@@ -160,6 +141,42 @@ async function ensureLoaded(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * The coin's history request still running in this process: a second card opened meanwhile, or
+ * the same card reopened after the wait ran out, waits for it instead of spending another call.
+ */
+const inFlight = new Map<string, Promise<'fetched' | 'unavailable'>>();
+
+/**
+ * One request from `gap` to now. Any failure (a refusal, a page that is not JSON, a store
+ * error) leaves the card without history for a few minutes: the card itself still opens.
+ */
+function load(
+  deps: CoinHistoryDeps,
+  query: { asset: string; coinId: string },
+  gap: string,
+  now: Date,
+): Promise<'fetched' | 'unavailable'> {
+  const today = formatDay(now);
+  const loading = deps.prices
+    .primeHistoricalPrices({ [query.asset]: query.coinId }, [query.asset], parseDay(gap), now)
+    .then(
+      async () => {
+        await write(deps.cache, loadedKey(query.coinId, today), LOADED_TTL_MS);
+        return 'fetched' as const;
+      },
+      async (error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        deps.warn(`Coin card: no price history for ${query.coinId} now: ${reason}`);
+        await write(deps.cache, refusedKey(query.coinId), REFUSED_TTL_MS);
+        return 'unavailable' as const;
+      },
+    )
+    .finally(() => inFlight.delete(query.coinId));
+  inFlight.set(query.coinId, loading);
+  return loading;
 }
 
 async function read(cache: Cache, key: string): Promise<boolean> {

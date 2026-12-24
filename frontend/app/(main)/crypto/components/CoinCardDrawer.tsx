@@ -95,7 +95,7 @@ export function CoinCardDrawer({
         ) : undefined
       }
     >
-      {data.isPending && (
+      {data.isPending && !detail && (
         <Box sx={{ display: 'grid', gap: 1.5 }} data-testid="coin-card-loading">
           <Skeleton variant="rounded" height={56} />
           <Skeleton variant="rounded" height={200} />
@@ -146,13 +146,21 @@ export function CoinCardDrawer({
             <Typography sx={{ fontSize: 15, fontWeight: 500, mb: 0.5 }}>
               {labels.transactions.title}
             </Typography>
-            <CryptoTransactionsTable
-              embedded
-              transactions={data.transfers}
-              labels={labels.transactions}
-              locale={locale}
-              onOpen={id => setTransfer({ id, open: true })}
-            />
+            {data.transfersPending ? (
+              <Skeleton variant="rounded" height={80} />
+            ) : data.transfersFailed ? (
+              <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>
+                {t.transactionsFailed}
+              </Typography>
+            ) : (
+              <CryptoTransactionsTable
+                embedded
+                transactions={data.transfers}
+                labels={labels.transactions}
+                locale={locale}
+                onOpen={id => setTransfer({ id, open: true })}
+              />
+            )}
           </Box>
         </Box>
       )}

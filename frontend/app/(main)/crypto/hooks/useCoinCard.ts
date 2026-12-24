@@ -46,8 +46,11 @@ export function useCoinCard(asset: string | null, open: boolean) {
   return {
     detail: detail.data ?? null,
     transfers: transfers.data ?? [],
-    isPending: ready && (detail.isPending || transfers.isPending),
+    isPending: ready && detail.isPending,
     failed: detail.isError,
+    // The list loads and fails on its own: an empty list is never a failed one.
+    transfersPending: ready && transfers.isPending,
+    transfersFailed: transfers.isError,
     refetch: () => void detail.refetch(),
   };
 }

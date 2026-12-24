@@ -303,10 +303,13 @@ describe('the coin card (real Postgres)', () => {
     await coins.save({ workspaceId: a, ticker: 'QQX', coingeckoId: 'qqx-alpha', name: 'Qqx Alpha' });
     await coins.save({ workspaceId: b, ticker: 'QQX', coingeckoId: 'qqx-beta', name: 'Qqx Beta' });
     const walletA = await wallet(a, CryptoWalletKind.EXCHANGE, [{ asset: 'QQX', amount: '7' }], 'A');
-    await wallet(b, CryptoWalletKind.EXCHANGE, [{ asset: 'QQX', amount: '9' }], 'B');
+    const walletB = await wallet(b, CryptoWalletKind.EXCHANGE, [{ asset: 'QQX', amount: '9' }], 'B');
     await row(a, walletA.id, 'QQX', 'in', '7', 70, daysAgo(3));
+    await row(b, walletB.id, 'QQX', 'in', '9', 9000, daysAgo(20));
     await storePrices('qqx-alpha', 10);
     await storePrices('qqx-beta', 1000);
+    // Today's quote stub goes by ticker; the chart's past days read each coin's own stored prices.
+    quotes.QQX = 10;
     // Only A holds this one.
     await wallet(a, CryptoWalletKind.MANUAL, [{ asset: 'QQY', amount: '1' }], 'A manual');
 
@@ -317,7 +320,17 @@ describe('the coin card (real Postgres)', () => {
     expect(card.places.map(place => place.walletId)).toEqual([walletA.id]);
     const last = card.history.points.find(point => point.date === daysAgo(1));
     expect(last?.price).toBe(10 * USD_EUR);
-    expect(await detail.transactions(b, 'QQX', 100, null)).toEqual([]);
+    expect(card.trades).toEqual([{ date: daysAgo(3), direction: 'in', amount: 7 }]);
+    // B opens the same ticker: its own coin, place, price and trade, none of A's.
+    const cardB = await detail.detail(b, 'QQX');
+    expect(cardB).toMatchObject({ coinId: 'qqx-beta', name: 'Qqx Beta', amount: '9' });
+    expect(cardB.places.map(place => place.walletId)).toEqual([walletB.id]);
+    expect(cardB.trades).toEqual([{ date: daysAgo(20), direction: 'in', amount: 9 }]);
+    expect(cardB.history.points.find(point => point.date === daysAgo(1))?.price).toBe(
+      1000 * USD_EUR,
+    );
+    const listB = await detail.transactions(b, 'QQX', 100, null);
+    expect(listB.map(item => item.walletId)).toEqual([walletB.id]);
     await expect(detail.detail(b, 'QQY')).rejects.toMatchObject({ status: 404 });
   });
 
@@ -337,6 +350,58 @@ describe('the coin card (real Postgres)', () => {
     expect(card.places).toHaveLength(1);
     await detail.detail(workspaceId, 'PEPE');
     expect(prime).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the stored year when CoinGecko fails on the last days, with a gap for each day it lacks', async () => {
+    const workspaceId = await workspace('USD');
+    await dataSource
+      .getRepository(WorkspaceCoin)
+      .save({ workspaceId, ticker: 'QZH', coingeckoId: 'qzh-coin', name: 'Qzh' });
+    await wallet(workspaceId, CryptoWalletKind.EXCHANGE, [{ asset: 'QZH', amount: '2' }], 'X');
+    await storePrices('qzh-coin', 4);
+    await priceRepo.delete({ coingeckoId: 'qzh-coin', priceDate: daysAgo(1) });
+    await priceRepo.delete({ coingeckoId: 'qzh-coin', priceDate: daysAgo(30) });
+    quotes.QZH = 4;
+    // Not a refusal: a page that is not a price list. The card opens all the same.
+    prime.mockRejectedValue(new SyntaxError('Unexpected token < in JSON'));
+
+    const card = await service().detail(workspaceId, 'QZH');
+
+    expect(card.history.status).toBe('unavailable');
+    const missing = card.history.points.filter(point => point.price === null);
+    expect(missing.map(point => point.date).sort()).toEqual([daysAgo(30), daysAgo(1)].sort());
+    expect(card.history.points.some(point => point.price === 0)).toBe(false);
+  });
+
+  it('asks CoinGecko for a young coin once a day, even when its first days stay missing', async () => {
+    const workspaceId = await workspace('USD');
+    await dataSource
+      .getRepository(WorkspaceCoin)
+      .save({ workspaceId, ticker: 'QZN', coingeckoId: 'qzn-coin', name: 'Qzn' });
+    await wallet(workspaceId, CryptoWalletKind.EXCHANGE, [{ asset: 'QZN', amount: '1' }], 'X');
+    // Listed ten days ago: CoinGecko has nothing before, so the gap stays after the fetch.
+    await storePrices('qzn-coin', 2, 10);
+    quotes.QZN = 2;
+
+    const detail = service();
+    await detail.detail(workspaceId, 'QZN');
+    await detail.detail(workspaceId, 'QZN');
+
+    expect(prime).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing for the year of a known coin without a price today', async () => {
+    const workspaceId = await workspace();
+    await dataSource
+      .getRepository(WorkspaceCoin)
+      .save({ workspaceId, ticker: 'QZP', coingeckoId: 'qzp-coin', name: 'Qzp' });
+    await wallet(workspaceId, CryptoWalletKind.EXCHANGE, [{ asset: 'QZP', amount: '3' }], 'X');
+
+    const card = await service().detail(workspaceId, 'QZP');
+
+    expect(card).toMatchObject({ coinId: 'qzp-coin', name: 'Qzp', holding: null, amount: '3' });
+    expect(card.history).toEqual({ status: 'none', points: [] });
+    expect(prime).not.toHaveBeenCalled();
   });
 
   it('opens a coin no coin is known for, says it waits for the choice, and asks CoinGecko nothing', async () => {
