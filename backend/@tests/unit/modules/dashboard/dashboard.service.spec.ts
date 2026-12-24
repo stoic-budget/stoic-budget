@@ -1051,9 +1051,6 @@ describe('DashboardService', () => {
       statementStatus: StatementStatus.COMPLETED,
       parsingDetails: {},
     });
-    transactionRepo.createQueryBuilder.mockReturnValue(
-      createQueryBuilderMock([row('shared', false), row('hidden', true)]),
-    );
     budgetsService.withinLimitSpending.mockResolvedValue([]);
 
     const entriesService = new CashFlowEntriesService(
@@ -1063,9 +1060,13 @@ describe('DashboardService', () => {
       service,
       budgetsService as any,
     );
+    const qb = createQueryBuilderMock([row('shared', false), row('hidden', true)]);
+    transactionRepo.createQueryBuilder.mockReturnValue(qb);
     const { entries } = await entriesService.getCashFlowEntries('ws-1', '2026-10', 'member-1');
 
     expect(entries.map(entry => entry.href)).toEqual(['/statements/st-shared/edit', null]);
+    expect(qb.addSelect).toHaveBeenCalledWith(readablePrivateSql('t'), 'readable');
+    expect(qb.setParameter).toHaveBeenCalledWith(PRIVACY_VIEWER_PARAM, 'member-1');
   });
 
   it('getCashFlow leaves weekly buckets without a budgeted share', async () => {

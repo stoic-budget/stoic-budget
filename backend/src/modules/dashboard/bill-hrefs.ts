@@ -95,7 +95,9 @@ export async function recentRowHrefs(
   ]);
   return index => {
     const document = documents[index];
-    if (!rows[index].readable) return null;
+    if (!rows[index].readable) {
+      return null;
+    }
     return document ? documentHref(document, scanReceipts) : billHref(rows[index].id);
   };
 }
