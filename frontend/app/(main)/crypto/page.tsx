@@ -13,12 +13,14 @@ import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/Snapshot
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { ActivityCard } from './components/ActivityCard';
+import { ChooseCoinDialog } from './components/ChooseCoinDialog';
 import { ConnectedWalletsCard } from './components/ConnectedWalletsCard';
 import { ConnectWalletDrawer } from './components/ConnectWalletDrawer';
 import { ExchangeImportButton } from './components/ExchangeImportButton';
 import { HoldingsTable } from './components/HoldingsTable';
 import { ManualHoldingsDialog } from './components/ManualHoldingsCard';
 import { PortfolioSummary } from './components/PortfolioSummary';
+import { UnpricedNotice } from './components/UnpricedNotice';
 import { useActivityLabels } from './hooks/useActivityLabels';
 import { useCrypto } from './hooks/useCrypto';
 
@@ -60,6 +62,8 @@ export default function CryptoPage(): React.JSX.Element {
     { id: 'connect', label: t.connect.value, icon: Plus, run: () => setDrawerOpen(true) },
   ]);
   const [holdingsOpen, setHoldingsOpen] = useState(false);
+  /** The ticker whose coin is being chosen. */
+  const [choosing, setChoosing] = useState<string | null>(null);
 
   const currency = summary?.currency ?? 'USD';
   const money = (value: number): string => formatMoney(value, currency, locale);
@@ -266,15 +270,17 @@ export default function CryptoPage(): React.JSX.Element {
               }}
               onSave={saveHolding}
               onRemove={removeHolding}
+              needsCoin={
+                summary?.unpriced.flatMap(item => (item.needsCoin ? item.asset : [])) ?? []
+              }
+              onChooseCoin={setChoosing}
             />
 
-            {summary && summary.unpriced.length > 0 && (
-              <Alert severity="info" variant="outlined">
-                <strong>{t.unpriced}</strong>{' '}
-                {summary.unpriced.map(item => `${item.amount} ${item.asset}`).join(', ')} —{' '}
-                {t.unpricedHint}
-              </Alert>
-            )}
+            <UnpricedNotice
+              unpriced={summary?.unpriced ?? []}
+              awaitingCoin={summary?.awaitingCoin}
+              onChoose={setChoosing}
+            />
 
             {/* Transactions and realized gains in one block with tabs: two long
               tables one after the other made the page endless. */}
@@ -317,6 +323,7 @@ export default function CryptoPage(): React.JSX.Element {
         networks={networks}
         onSubmit={connectWallet}
       />
+      {choosing && <ChooseCoinDialog ticker={choosing} onClose={() => setChoosing(null)} />}
     </Box>
   );
 }

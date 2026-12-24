@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import {
@@ -12,19 +12,18 @@ import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transa
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
 import { loadWorkspaceTimeZone, todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import type { TransactionsOverview } from '../../../contracts';
-import { formatDay, parseDay } from '../../../contracts/money/day';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { PayPeriodService } from '../../pay-period/pay-period.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
+import { countByMonth, openMonth, overviewMonths } from './overview-months';
 
 /** Slice keys the page names itself: a row with no category, or with no wallet. */
 export const UNCATEGORIZED_SLICE = '__uncategorized__';
 export const NO_ACCOUNT_SLICE = '__no_account__';
-
-const MONTHS_LISTED = 12;
 
 /** The other leg's wallet of a transfer; a self-paired investment row has none. */
 const PAIR_WALLET_SQL = `(SELECT pair.wallet_id FROM transactions pair
@@ -72,6 +71,7 @@ export class TransactionsOverviewService {
     private readonly exchangeRatesService: ExchangeRatesService,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
+    @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
   async getOverview(
@@ -223,33 +223,44 @@ export class TransactionsOverviewService {
     return query.groupBy('1, 2, 3, 4, 5, 6, 7, 8, 9').getRawMany<FlowGroup>();
   }
 
-  /** Rows per month, counted the way the list counts them, for the twelve months to the period's end. */
+  /** Rows per month, counted the way the list counts them, for the months beside the list. */
   private async monthCounts(
     workspaceId: string,
     filters: Filters,
     timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
-    // Without a period end it is today, on the workspace's clock.
-    const end = filters.dateTo ?? parseDay(todayInZone(timeZone));
-    const months: string[] = [];
-    for (let back = 0; back < MONTHS_LISTED; back += 1) {
-      const day = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1));
-      months.push(formatDay(day).slice(0, 7));
-    }
-    const first = `${months[months.length - 1]}-01`;
+    // The list ends at this workspace month, on the workspace's clock, whichever month is open.
+    const context = await this.payPeriods?.contextFor(workspaceId);
+    const { months, ranges } = overviewMonths(
+      context,
+      todayInZone(timeZone),
+      openMonth(context, filters),
+    );
     const query = this.transactionRepository
       .createQueryBuilder('transaction')
       .leftJoin('transaction.statement', 'statement')
-      .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
+      .select(`to_char(transaction.transactionDate, 'YYYY-MM-DD')`, 'day')
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .andWhere('transaction.transactionDate >= :first', { first })
-      .andWhere('transaction.transactionDate <= :end', { end });
+      .andWhere(
+        `(${ranges
+          .map((_, at) => `transaction.transactionDate BETWEEN :first${at} AND :last${at}`)
+          .join(' OR ')})`,
+        Object.fromEntries(
+          ranges.flatMap(({ first, last }, at) => [
+            [`first${at}`, first],
+            [`last${at}`, last],
+          ]),
+        ),
+      );
     applyOwnerFilter(query, 'transaction', filters.owner);
-    const rows = await query.groupBy('1').getRawMany<{ month: string; count: string }>();
-    const counts = new Map(rows.map(row => [row.month, Number(row.count)]));
-    return months.map(month => ({ month, count: counts.get(month) ?? 0 }));
+    // Per day, so each card counts its own workspace month's days.
+    const rows = await query.groupBy('1').getRawMany<{ day: string; count: string }>();
+    return countByMonth(
+      months,
+      rows.map(row => ({ day: row.day, count: Number(row.count) })),
+    );
   }
 
   private applyPeriod(

@@ -1,7 +1,12 @@
 import type { SelectQueryBuilder } from 'typeorm';
 import { netFlowAmountSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import {
+  joinPaidBack,
+  payeeColumnSql,
+  payeeNameSql,
+} from '../../common/utils/repayment-payee.util';
+import { PRIVACY_VIEWER_PARAM } from '../../common/utils/transaction-privacy.util';
 import type { DashboardTopCategory, DashboardTopMerchant } from '../../contracts';
 import {
   convertRows,
@@ -26,9 +31,11 @@ export async function topMerchants(
   targetCurrency: string,
   converter: Converter,
 ): Promise<DashboardTopMerchant[]> {
-  // Another member's private rows count under the placeholder, not their merchant.
-  const name = redactedSql('t', 't.counterparty_name');
-  const result = await query
+  // Another member's private rows count under the placeholder, not their merchant. Money paid
+  // back for an expense counts under the expense's merchant (`payeeNameSql`).
+  const name = payeeNameSql('t');
+  const merchant = payeeColumnSql('t', 'counterparty_name');
+  const result = await joinPaidBack(query, 't')
     .select(name, 'name')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
@@ -37,8 +44,8 @@ export async function topMerchants(
     .addSelect('COUNT(t.id)', 'count')
     .addSelect("COUNT(t.id) FILTER (WHERE t.transaction_type = 'expense')", 'purchases')
     .andWhere(spendingSideSql('t'))
-    .andWhere('t.counterpartyName IS NOT NULL')
-    .andWhere("t.counterpartyName != ''")
+    .andWhere(`${merchant} IS NOT NULL`)
+    .andWhere(`${merchant} != ''`)
     .groupBy(name)
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)

@@ -21,7 +21,8 @@ export interface PlannedTxn {
   synthetic: boolean;
   /**
    * The identity the row had when it was read as an ordinary row: an Actual
-   * leg whose payee names an account the workspace did not know back then.
+   * leg whose payee names an account the workspace did not know back then, or
+   * a Firefly loan payment or payout read before #1731.
    */
   former: string | null;
 }
@@ -104,12 +105,17 @@ export function planTransactions(
       });
       continue;
     }
-    // Read before the payee's account was known, this row was booked as an ordinary one.
-    const former = txn.payeeMayBeAccount && !txn.transferTo ? `${base}|${occurrence(base)}` : null;
+    // Read before the payee's account was known (Actual), or before a Firefly loan
+    // row was a transfer, this row was booked as an ordinary one.
+    const was = txn.former ?? (txn.payeeMayBeAccount && !txn.transferTo ? txn : null);
+    const wasBase =
+      was && `row|${ref(nameKey(was.account))}|${txn.date}|${was.amount}|${was.payee}|${txn.memo}`;
+    const former = wasBase ? `${wasBase}|${occurrence(wasBase)}` : null;
+    const formerOf = (account: string) => (was && nameKey(was.account) === account ? former : null);
     if (txn.arrived) {
       addPair(
-        legOf(txn, own, -Math.abs(txn.amount), nameOf(other), false),
-        legOf(txn, other, Math.abs(txn.arrived.amount), nameOf(own), false),
+        legOf(txn, own, -Math.abs(txn.amount), nameOf(other), false, formerOf(own)),
+        legOf(txn, other, Math.abs(txn.arrived.amount), nameOf(own), false, formerOf(other)),
       );
       continue;
     }

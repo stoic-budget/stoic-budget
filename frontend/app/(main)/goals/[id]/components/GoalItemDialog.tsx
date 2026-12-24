@@ -14,9 +14,11 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { DemoNotice } from '@/app/components/demo/DemoNotice';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
+import { AmountTextField, readFormAmount } from '@/app/components/ui/amount-text-field';
 import { useCurrencyPickerState } from '@/app/hooks/useCurrencyPickerState';
 import { useIntlayer } from '@/app/i18n';
 import type { GoalItem, GoalItemPayload } from '@/app/lib/goals-api';
+import { moneyText } from '@/app/lib/typed-money';
 
 export interface GoalItemDialogProps {
   open: boolean;
@@ -70,8 +72,11 @@ export function GoalItemDialog({
       editing
         ? {
             name: editing.name,
-            estimatedAmount: String(editing.estimatedAmount),
-            actualAmount: editing.actualAmount === null ? '' : String(editing.actualAmount),
+            estimatedAmount: moneyText(editing.estimatedAmount, editing.currency),
+            actualAmount:
+              editing.actualAmount === null
+                ? ''
+                : moneyText(editing.actualAmount, editing.currency),
             currency: editing.currency,
             dueMonth: editing.dueMonth ?? '',
             paid: editing.status === 'paid',
@@ -80,16 +85,23 @@ export function GoalItemDialog({
     );
   }, [open, editing, defaultCurrency]);
 
-  const estimated = Number(form.estimatedAmount);
-  const isValid = form.name.trim().length > 0 && Number.isFinite(estimated) && estimated >= 0;
+  // An empty estimate is a line named before it is priced, saved as 0 as before #1816.
+  const estimated =
+    form.estimatedAmount.trim() === '' ? 0 : readFormAmount(form.estimatedAmount, form.currency);
+  const actual =
+    form.actualAmount.trim() === '' ? null : readFormAmount(form.actualAmount, form.currency);
+  const isValid =
+    form.name.trim().length > 0 &&
+    estimated !== null &&
+    (form.actualAmount.trim() === '' || actual !== null);
 
   const handleSave = (): void => {
     onSave({
       name: form.name.trim(),
-      estimatedAmount: estimated,
+      estimatedAmount: estimated ?? 0,
       // An empty field means "not paid yet", which the API reads as null rather
       // than as a cost of zero.
-      actualAmount: form.actualAmount === '' ? null : Number(form.actualAmount),
+      actualAmount: actual,
       currency: form.currency,
       dueMonth: form.dueMonth === '' ? null : form.dueMonth,
       status: form.paid ? 'paid' : 'planned',
@@ -117,20 +129,20 @@ export function GoalItemDialog({
           autoFocus
         />
 
-        <TextField
+        <AmountTextField
           label={t.itemsEstimate.value}
-          type="number"
           value={form.estimatedAmount}
-          onChange={e => setForm({ ...form, estimatedAmount: e.target.value })}
+          onChange={estimatedAmount => setForm({ ...form, estimatedAmount })}
+          currency={form.currency}
           fullWidth
           size="small"
         />
 
-        <TextField
+        <AmountTextField
           label={t.actual.value}
-          type="number"
           value={form.actualAmount}
-          onChange={e => setForm({ ...form, actualAmount: e.target.value })}
+          onChange={actualAmount => setForm({ ...form, actualAmount })}
+          currency={form.currency}
           fullWidth
           size="small"
         />

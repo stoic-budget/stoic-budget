@@ -2,9 +2,11 @@
 
 import TextField from '@mui/material/TextField';
 import { useState } from 'react';
+import { AmountTextField, readFormAmount } from '@/app/components/ui/amount-text-field';
 import { Button } from '@/app/components/ui/button';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { moneyText } from '@/app/lib/typed-money';
 import { ActionRow } from '../transactions/TransactionActionRow';
 import type { Transaction } from '../transactions/types';
 import { useRowOwed } from './useOwedToMe';
@@ -37,16 +39,16 @@ export function OwedToMeSection({
   const money = (value: number) => formatMoney(value, currency, locale);
   const startEditing = () => {
     setPerson('');
-    setAmount(String(cost));
+    setAmount(moneyText(cost, currency));
     setEditing(true);
   };
   const submit = () => {
     save.mutate(
-      { person: person.trim(), amount: Number(amount) },
+      { person: person.trim(), amount: readFormAmount(amount, currency) ?? 0 },
       { onSuccess: () => setEditing(false) },
     );
   };
-  const valid = person.trim().length > 0 && Number(amount) >= 0.01;
+  const valid = person.trim().length > 0 && (readFormAmount(amount, currency) ?? 0) >= 0.01;
 
   if (!eligible) return null;
 
@@ -60,13 +62,12 @@ export function OwedToMeSection({
           onChange={event => setPerson(event.target.value)}
           slotProps={{ htmlInput: { maxLength: 120 } }}
         />
-        <TextField
+        <AmountTextField
           size="small"
-          type="number"
           label={t.howMuch.value}
           value={amount}
-          onChange={event => setAmount(event.target.value)}
-          slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
+          onChange={setAmount}
+          currency={currency}
         />
         <div className="seneca-owed-form__buttons">
           <Button onClick={submit} disabled={!valid || save.isPending}>

@@ -52,7 +52,7 @@ import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, checkSplittable, memberIdOf, rowCurrency } from './helpers/split-guards';
 import { assertTaxEditable } from './helpers/tax-edit-guard';
-import { applyPartCategory, cloneForSplit } from './helpers/transaction-split-clone';
+import { applyPartCategory, cloneForSplit, cloneTags } from './helpers/transaction-split-clone';
 import { applyListFilters, type TransactionListFilters } from './transaction-list-filters';
 import { assertUnsplittable } from './unsplit-guards';
 
@@ -433,7 +433,7 @@ export class TransactionsService {
         rows.push(await repo.save(row));
       }
 
-      return rows;
+      return cloneTags(manager, workspaceId, locked.id, rows);
     });
 
     await this.invalidateReports(workspaceId);

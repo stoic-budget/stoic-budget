@@ -20,6 +20,7 @@ import { localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { budgetWatch } from './budget-watch';
 import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
+import { riskyOutsideCrypto } from './coin-concentration';
 import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
 import { convertOrNull, nullWhenUnrated } from './unrated-rows';
@@ -147,6 +148,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       data: {
         priority: 62,
         riskyPercent: risky,
+        // What the card says apart from the coins: `chooseAdviceCards` reads it.
+        riskyOutsideCrypto: riskyOutsideCrypto(netWorth),
         threshold: RISKY_ALLOCATION_THRESHOLD_PERCENT,
         assetsTotal: netWorth.assetsTotal,
       },

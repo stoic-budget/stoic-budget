@@ -19,7 +19,10 @@ export async function findOverdue(repository: Repository<Payable>): Promise<Paya
   return keepByOwnDay(repository, rows, (row, today) => toDateString(row.dueDate as Date) < today);
 }
 
-/** Payables only: receivable reminders need their own wording ("chase the customer"). */
+/**
+ * Payables only: receivable reminders need their own wording ("chase the customer").
+ * A partly paid bill still owes the rest by its day, so it is reminded too.
+ */
 export async function findDueSoon(repository: Repository<Payable>): Promise<Payable[]> {
   const utcToday = formatDay(new Date());
   const rows = await repository
@@ -28,9 +31,13 @@ export async function findDueSoon(repository: Repository<Payable>): Promise<Paya
     .andWhere(notInVersionWorkspace('payable.workspaceId'))
     .andWhere('payable.direction = :direction', { direction: PayableDirection.PAYABLE })
     .andWhere('payable.status IN (:...statuses)', {
-      statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
+      statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED, PayableStatus.PARTIALLY_PAID],
     })
     .andWhere('payable.dueSoonNotifiedAt IS NULL')
+    // A bill set to partly paid by hand with nothing left owes no reminder.
+    .andWhere('(payable.status <> :partly OR payable.amount > payable.paidAmount)', {
+      partly: PayableStatus.PARTIALLY_PAID,
+    })
     // Each bill's own reminder lead, from the earliest "today" anywhere to the latest plus its lead.
     .andWhere(
       'payable.dueDate >= :from AND payable.dueDate <= CAST(:to AS date) + payable.remindDaysBefore',

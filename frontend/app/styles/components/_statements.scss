@@ -5008,6 +5008,43 @@
     }
   }
 
+  // The Scan tab's drop zone: the whole box opens the file picker.
+  &__drop {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 24px;
+    border: 2px dashed color-mix(in srgb, var(--primary) 40%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    text-align: center;
+    cursor: pointer;
+
+    &--active {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+  }
+
+  &__choose {
+    display: inline-flex;
+    margin-top: 24px;
+    padding: 10px 28px;
+    border-radius: var(--radius-md);
+    background: var(--primary-fill);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--primary-foreground);
+  }
+
+  // The hidden input has the focus; the button it stands behind shows it.
+  &__drop:has(:focus-visible) &__choose {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
   // Quiet one-line attach row in place of a tall drop zone.
   &__attach {
     position: relative;
