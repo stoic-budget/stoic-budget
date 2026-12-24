@@ -15,6 +15,7 @@ import {
  * counts in Spent and Reports (#1788): when the row stops counting (a suspected
  * duplicate, back in Review, its statement in the trash, left out of budgets)
  * or its amount is edited, Paid moves by what the month's report expense moves.
+ * A row that became income is no payment, and splitting a row moves nothing.
  */
 describe('Subscription payments count as their bank rows do (e2e)', () => {
   let app: INestApplication;
@@ -52,10 +53,10 @@ describe('Subscription payments count as their bank rows do (e2e)', () => {
     return { txId: rows.body.data[0].id as string, statementId: booked.body.id as string };
   }
 
-  /** A $20 monthly subscription paid by a $15 bank row on `day`. */
-  async function paidSubscription(vendorName: string, day: Date, next: Date = day) {
+  /** A $20 subscription, monthly unless said, paid by a $15 bank row on `day`. */
+  async function paidSubscription(vendorName: string, day: Date, next: Date = day, frequency = 'monthly') {
     const created = await as(request(server()).post('/subscriptions'))
-      .send({ vendorName, amount: PRICE, frequency: 'monthly', currency: 'USD', nextChargeDate: dayOf(next) })
+      .send({ vendorName, amount: PRICE, frequency, currency: 'USD', nextChargeDate: dayOf(next) })
       .expect(201);
     await as(request(server()).post(`/subscriptions/${created.body.id}/confirm`)).expect(201);
     const row = await bookExpense(`${vendorName} - Monthly plan`, PAID, day);
@@ -163,6 +164,47 @@ describe('Subscription payments count as their bank rows do (e2e)', () => {
       as(request(server()).put(`/transactions/${txId}`)).send({ debit: EDITED }).expect(200),
     );
     expect(moved).toEqual({ paid: EDITED - PAID, report: EDITED - PAID });
+  });
+
+  it('drops a payment whose row became income: money back is not a payment', async () => {
+    const { txId } = await paidSubscription('ACME Radio Income', pastDay);
+    const before = await paid(month);
+    await as(request(server()).put(`/transactions/${txId}`)).send({ debit: 0, credit: PAID }).expect(200);
+    const row = (await as(request(server()).get(`/transactions/${txId}`)).expect(200)).body;
+    expect(row.transactionType).toBe('income');
+    expect((await paid(month)) - before).toBe(-PAID);
+  });
+
+  it('a payment whose row is moved into this month pays this month’s charge, once', async () => {
+    const { id, txId } = await paidSubscription('ACME Radio Moved', pastDay, today);
+    await as(request(server()).put(`/transactions/${txId}`)).send({ transactionDate: dayOf(today) }).expect(200);
+    const status = (await as(request(server()).get('/subscriptions/month-status')).expect(200)).body;
+    expect(status.items.find((item: { subscriptionId: string }) => item.subscriptionId === id)).toMatchObject({
+      amount: PAID,
+      paid: true,
+      charges: { settled: 1, withoutPayment: 0, toCome: 0 },
+    });
+  });
+
+  it('splitting a payment’s row changes neither the row’s amount nor its charges', async () => {
+    const PARTS = [9, 6];
+    const { id, txId } = await paidSubscription('ACME Radio Weekly', today, today, 'weekly');
+    const itemOf = async () =>
+      (await as(request(server()).get('/subscriptions/month-status')).expect(200)).body.items.find(
+        (item: { subscriptionId: string }) => item.subscriptionId === id,
+      );
+    const before = await itemOf();
+    await as(request(server()).post(`/transactions/${txId}/split`))
+      .send({ parts: PARTS.map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    const linked = await dataSource.query(
+      'SELECT expected_date::text AS day FROM subscription_charges WHERE subscription_id = $1',
+      [id],
+    );
+    // Both parts are payments of the one charge.
+    expect(linked).toEqual(PARTS.map(() => ({ day: dayOf(today) })));
+    expect(before.charges.settled).toBe(1);
+    expect(await itemOf()).toEqual(before);
   });
 
   it('in the month under way, a charge paid early whose row stops counting is still to come', async () => {

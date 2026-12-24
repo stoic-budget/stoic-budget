@@ -1,6 +1,7 @@
 import type React from 'react';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import type { SubscriptionMonthStatus } from '@/app/lib/contracts';
+import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { formatMoney } from '@/app/lib/format-money';
 
 type Item = SubscriptionMonthStatus['items'][number];
@@ -63,7 +64,8 @@ export function SubscriptionRowLine({
       !charges ||
       (payments.length === 1 &&
         payments[0].currency === charges.price.currency &&
-        payments[0].amount === Math.round(charges.price.amount * charges.settled * 100) / 100);
+        payments[0].amount ===
+          roundToScale(charges.price.amount * charges.settled, charges.price.currency));
     // "price $20.00"; "price 2 × $20.00" when the payments settled two charges.
     const price =
       charges && charges.settled > 1

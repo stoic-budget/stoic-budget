@@ -48,19 +48,16 @@ export async function currentMonthStatus(
   );
 
   for (const sub of active) {
-    const byDate = calendar.splitMonthCharges(
+    const own = recorded.own.get(sub.id);
+    // The charges no payment settled. One whose date has gone by still counts as paid at the
+    // price (#1693, not this fix); one ahead is to come, whatever other charge was paid this month.
+    const { paid: assumed, unpaid } = calendar.splitMonthCharges(
       sub.nextChargeDate ? new Date(sub.nextChargeDate) : null,
       sub,
       today,
       period,
+      own ? [...own.settled] : [],
     );
-    const total = byDate.paid + byDate.unpaid;
-    if (total === 0) continue;
-    const payments = recorded.counts.get(sub.id) ?? 0;
-    // A payment recorded this month is paid whatever the date says.
-    const unpaid = total - Math.min(total, Math.max(byDate.paid, payments));
-    // A charge date gone by with no payment still counts as paid at the price (#1693, not this fix).
-    const assumed = Math.max(0, byDate.paid - payments);
     if (unpaid + assumed === 0) continue;
 
     const price = Number(sub.amount);
@@ -90,7 +87,7 @@ export async function currentMonthStatus(
       nextChargeDate: toDay(sub.nextChargeDate),
       charges: {
         price: { amount: roundToScale(price), currency: sub.currency.toUpperCase() },
-        settled: recorded.own.get(sub.id)?.settled.size ?? 0,
+        settled: own?.settled.size ?? 0,
         withoutPayment: assumed,
         toCome: unpaid,
       },

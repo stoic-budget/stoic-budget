@@ -2,8 +2,10 @@ import type { Repository } from 'typeorm';
 import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { SubscriptionMonthStatus } from '../../contracts';
+import type { SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { type DateRange, dayKey } from '../pay-period/pay-period-dates';
+import { settledDateOf } from './charge-calendar.util';
 import { CurrencyTotals } from './currency-totals';
 import type { WorkspaceMoney } from './month-status-history';
 
@@ -12,7 +14,7 @@ type Item = SubscriptionMonthStatus['items'][number];
 /** One subscription's payments of the month, the charges they settled and its price today. */
 export interface SubscriptionPayments {
   payments: CurrencyTotals;
-  /** The charges the payments settled: two payments of one charge settle it once. */
+  /** The day of each charge the payments settled: two payments of one charge settle it once. */
   settled: Set<string>;
   price: { amount: number; currency: string };
 }
@@ -33,6 +35,11 @@ type PaymentRow = {
   id: string;
   subscriptionId: string;
   expectedDate: string | null;
+  /** The bank row's day was changed after the payment was booked. */
+  moved: boolean;
+  nextChargeDate: string | null;
+  frequency: SubscriptionFrequency;
+  billingDay: number | null;
   vendorName: string;
   vendorDomain: string | null;
   price: string;
@@ -46,13 +53,18 @@ type PaymentRow = {
  * A payment linked to a bank row is that row as Spent and Reports count it:
  * its amount, currency and day as they are now, and only while it counts as
  * spending (`flowsSql`: confirmed, no suspected duplicate, its statement not in
- * the trash, not left out of budgets; not a transfer). A payment typed in by
- * hand has no row and counts as recorded.
+ * the trash, not left out of budgets; not a transfer). A row that became
+ * income is money back, not a payment. A payment typed in by hand has no row
+ * and counts as recorded.
  */
 const PAYMENTS_SQL = `
   SELECT c.id,
          c.subscription_id AS "subscriptionId",
          c.expected_date::text AS "expectedDate",
+         COALESCE(t.transaction_date, c.charge_date) <> c.charge_date AS moved,
+         s.next_charge_date::text AS "nextChargeDate",
+         s.frequency,
+         s.billing_day AS "billingDay",
          s.vendor_name AS "vendorName",
          s.vendor_domain AS "vendorDomain",
          s.amount AS price,
@@ -65,9 +77,18 @@ const PAYMENTS_SQL = `
     LEFT JOIN transactions t ON t.id = c.transaction_id AND t.workspace_id = c.workspace_id
    WHERE c.workspace_id = $1
      AND (c.transaction_id IS NULL
-          OR (t.id IS NOT NULL AND t.transfer_pair_id IS NULL AND ${flowsSql('t')}))
+          OR (t.id IS NOT NULL AND t.transfer_pair_id IS NULL AND t.transaction_type = 'expense' AND ${flowsSql('t')}))
      AND COALESCE(t.transaction_date, c.charge_date) BETWEEN $2 AND $3
    ORDER BY day ASC, c.id ASC`;
+
+/**
+ * The charge a payment settled: the one it was booked against, or the
+ * schedule's nearest to its day when none was kept or the row's day was changed
+ * since (nothing books the payment again then).
+ */
+function settledDay(row: PaymentRow, day: string): string {
+  return row.expectedDate && !row.moved ? row.expectedDate : String(settledDateOf(row, day));
+}
 
 /**
  * The payments recorded in a month, each at what it went out at, in its own
@@ -109,7 +130,7 @@ export async function recordedPayments(
       price: { amount: Number(row.price), currency: row.priceCurrency.toUpperCase() },
     };
     own.payments.add(row.currency, amount);
-    own.settled.add(row.expectedDate ?? `charge:${row.id}`);
+    own.settled.add(settledDay(row, dayText));
     recorded.own.set(id, own);
     const item = recorded.items.get(id);
     recorded.items.set(id, {
