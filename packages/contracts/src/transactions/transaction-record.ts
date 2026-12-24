@@ -105,7 +105,10 @@ const PairLegOnDelete = Schema.Struct({
  * "transfer to account" booked, a loan payment's other leg); `feesDeleted` are
  * the fee booked beside the transfer; `repaymentsCounting` are partial
  * repayments of a released leg, left out while it was a transfer leg, that
- * count from then on.
+ * count from then on; `repaymentsReleased` are partial repayments of a row the
+ * delete takes, whose link it clears, that count from then on (as income, or a
+ * refund under a spending category). Another member's private repayment is
+ * not named.
  */
 export const TransactionDeletePreview = Schema.Struct({
   writable: Schema.Boolean,
@@ -113,5 +116,6 @@ export const TransactionDeletePreview = Schema.Struct({
   deletedWith: Schema.Array(PairLegOnDelete),
   feesDeleted: Schema.Array(PairLegOnDelete),
   repaymentsCounting: Schema.Array(PairLegOnDelete),
+  repaymentsReleased: Schema.Array(PairLegOnDelete),
 });
 export type TransactionDeletePreview = Wire<typeof TransactionDeletePreview>;

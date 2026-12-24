@@ -13,7 +13,8 @@ type Sheet = ReturnType<typeof useIntlayer<'transactionsDrawer'>>['sheet'];
  * or refund it also says what becomes of the rows around it (#1724): the other
  * leg stays and counts as income or spending from then on (or in no total), or
  * goes with this one; a fee booked beside the transfer goes too; repayments of
- * the leg that stays start to count. Delete waits until that is known, so a
+ * the leg that stays start to count, and so do repayments of this one (as
+ * income, or a refund). Delete waits until that is known, so a
  * quick tap never skips the sentence, and stays off when the delete would be
  * refused (another member's private row).
  */
@@ -42,6 +43,13 @@ export function TransactionDeleteConfirm({
         ...preview.repaymentsCounting.map(leg => ({
           leg,
           sentence: t.sheet.deleteRepaymentCounts,
+        })),
+        ...preview.repaymentsReleased.map(leg => ({
+          leg,
+          sentence:
+            leg.countsAs === 'refund'
+              ? t.sheet.deleteOwnRepaymentRefund
+              : t.sheet.deleteOwnRepaymentIncome,
         })),
       ]
     : [];

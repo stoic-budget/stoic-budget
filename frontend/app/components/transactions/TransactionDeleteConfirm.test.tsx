@@ -83,6 +83,7 @@ function answer(parts: Record<string, unknown>) {
       deletedWith: [],
       feesDeleted: [],
       repaymentsCounting: [],
+      repaymentsReleased: [],
       ...parts,
     },
   };
@@ -159,6 +160,27 @@ describe('TransactionDeleteConfirm', () => {
     expect(notes()[1]).toBe('The transfer fee booked beside it, −$2.00, is deleted too.');
     expect(notes()[2]).toBe(
       `A repayment of the linked transaction, +$100.00 in ${SAVINGS}, will then count as a refund, lowering spending.`,
+    );
+  });
+
+  it("names this row's own repayments, which then count as income or as a refund", async () => {
+    api.get.mockResolvedValue(
+      answer({
+        released: [leg({ id: 'tx-in', side: 'in', account: SAVINGS, countsAs: 'income' })],
+        repaymentsReleased: [
+          leg({ id: 'rep-1', amount: '100.00', side: 'in', account: SAVINGS, countsAs: 'income' }),
+          leg({ id: 'rep-2', amount: '20.00', side: 'in', account: CHECKING, countsAs: 'refund' }),
+        ],
+      }),
+    );
+    renderConfirm(row({ id: 'tx-out', transactionType: 'expense', debit: 400, credit: 0 }));
+
+    await waitFor(() => expect(notes()).toHaveLength(3));
+    expect(notes()[1]).toBe(
+      `A repayment of this transaction, +$100.00 in ${SAVINGS}, will then count as income.`,
+    );
+    expect(notes()[2]).toBe(
+      `A repayment of this transaction, +$20.00 in ${CHECKING}, will then count as a refund, lowering spending.`,
     );
   });
 

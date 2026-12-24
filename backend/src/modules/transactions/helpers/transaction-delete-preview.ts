@@ -7,6 +7,7 @@ import {
   refundSql,
 } from '../../../common/utils/counted-transactions.util';
 import { touchesHiddenRows } from '../../../common/utils/private-row-writes.util';
+import { readablePrivateSql } from '../../../common/utils/transaction-privacy.util';
 import type { TransactionDeletePreview } from '../../../contracts';
 import { Transaction } from '../../../entities/transaction.entity';
 import { categoryPutBackOnUnlink } from '../services/reimbursement-category';
@@ -87,17 +88,25 @@ function accountJoins(alias: string): string {
             ON cw.id = ${alias}.crypto_wallet_id AND cw.workspace_id = ${alias}.workspace_id`;
 }
 
-const NOTHING = { released: [], deletedWith: [], feesDeleted: [], repaymentsCounting: [] };
+const NOTHING = {
+  released: [],
+  deletedWith: [],
+  feesDeleted: [],
+  repaymentsCounting: [],
+  repaymentsReleased: [],
+};
 
 /**
  * What deleting the row does to the rows around it, before it is deleted:
  * each other leg of its pair goes with it or is released, the fee booked
  * beside the pair goes, and partial repayments of a released leg, left out
- * while it was a transfer leg, count from then on. A released leg is counted
+ * while it was a transfer leg, count from then on, as do partial repayments of
+ * a row the delete takes (its link cleared). A released leg is counted
  * as it will be: no pair, no link to a row the delete takes (the database
  * clears it), and a repayment of a deleted expense under the category the
  * delete puts it back to (#1808). Another member's private row (the row or its other leg) is not
- * this person's to delete, as the delete refuses it: only that is said.
+ * this person's to delete, as the delete refuses it: only that is said; their
+ * private repayment is not named.
  * No merchant: the question needs only the money and the account.
  */
 export async function deletePreview(
@@ -138,13 +147,22 @@ export async function deletePreview(
   if (legs.length === 0) return { writable: true, ...NOTHING };
 
   const released = legs.filter(row => !gone.includes(row.id));
-  const [fees, repayments] = await Promise.all([
+  const [fees, repayments, repaymentsOfGone] = await Promise.all([
     feesOfPair(manager, workspaceId, id),
     repaymentsCounting(
       manager,
       workspaceId,
       released.filter(row => row.counts).map(row => row.id),
       gone,
+      viewerMemberId,
+    ),
+    repaymentsReleased(
+      manager,
+      workspaceId,
+      gone,
+      legs.map(row => row.id),
+      putBack,
+      viewerMemberId,
     ),
   ]);
   return {
@@ -153,6 +171,7 @@ export async function deletePreview(
     deletedWith: legs.filter(row => gone.includes(row.id)).map(row => leg(row, false)),
     feesDeleted: fees.map(row => leg(row, false)),
     repaymentsCounting: repayments.map(row => leg(row, true)),
+    repaymentsReleased: repaymentsOfGone.map(row => leg(row, true)),
   };
 }
 
@@ -208,6 +227,7 @@ function repaymentsCounting(
   workspaceId: string,
   countingLegs: string[],
   gone: string[],
+  viewerMemberId: string | null,
 ): Promise<LegRow[]> {
   if (countingLegs.length === 0) return Promise.resolve([]);
   return manager.query(
@@ -221,8 +241,43 @@ function repaymentsCounting(
       WHERE r.workspace_id = $1 AND r.reimbursement_of_id = ANY($2::uuid[])
         AND NOT (r.id = ANY($3::uuid[]))
         AND NOT ${flowsSql('r')} AND ${flowsSql('own_checks')}
+        AND ${readablePrivateSql('r', '$4')}
       ORDER BY r.id`,
-    [workspaceId, countingLegs, gone],
+    [workspaceId, countingLegs, gone, viewerMemberId],
+  );
+}
+
+/**
+ * Partial repayments of the rows the delete takes (a full one is a pair leg,
+ * named in `released`): the database clears their link and the delete puts
+ * back the category the link set, so each is counted as it will be, as income
+ * or a refund, when that differs from how it counts now (its expense is a
+ * transfer leg, so it counts nowhere).
+ */
+function repaymentsReleased(
+  manager: EntityManager,
+  workspaceId: string,
+  gone: string[],
+  legIds: string[],
+  putBack: { ids: string[]; categories: Array<string | null> },
+  viewerMemberId: string | null,
+): Promise<LegRow[]> {
+  return manager.query(
+    `${legSql('r')}
+       FROM (SELECT ${rowAs('own', {
+         reimbursement_of_id: 'NULL::uuid',
+         category_id:
+           'CASE WHEN own.id = ANY($4::uuid[]) THEN ($5::uuid[])[array_position($4::uuid[], own.id)] ELSE own.category_id END',
+       })}, own.is_private, own.owner_member_id
+               FROM transactions own
+              WHERE own.workspace_id = $1 AND own.reimbursement_of_id = ANY($2::uuid[])
+                AND NOT (own.id = ANY($2::uuid[])) AND NOT (own.id = ANY($3::uuid[]))) r
+       JOIN transactions now ON now.workspace_id = r.workspace_id AND now.id = r.id
+       ${accountJoins('r')}
+      WHERE ${flowsSql('r')} AND ${readablePrivateSql('r', '$6')}
+        AND NOT (${flowsSql('now')} AND ${refundSql('now')} = ${refundSql('r')})
+      ORDER BY r.id`,
+    [workspaceId, gone, legIds, putBack.ids, putBack.categories, viewerMemberId],
   );
 }
 

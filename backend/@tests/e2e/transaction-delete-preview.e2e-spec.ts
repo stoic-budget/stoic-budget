@@ -282,6 +282,103 @@ describe('Transaction delete preview (e2e)', () => {
     expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: true });
   });
 
+  /** An expense (`amount`) with a $100 partial repayment linked by hand, booked as `repaymentCategory`. */
+  async function expenseWithPartialRepayment(repaymentCategory?: string, amount = 400) {
+    const expenseId = await book(checkingId, 'ACME Store - Bike', amount, 'out');
+    const repaymentId = await book(
+      savingsId,
+      'Member Two paid back part',
+      100,
+      'in',
+      repaymentCategory,
+    );
+    const linked = await as(
+      owner,
+      request(server()).post(`/transactions/${repaymentId}/link-reimbursement`),
+    )
+      .send({ expenseId })
+      .expect(200);
+    expect(linked.body.full).toBe(false);
+    return { expenseId, repaymentId };
+  }
+
+  it('names a partial repayment of the deleted leg, which then counts as income', async () => {
+    const { expenseId, repaymentId } = await expenseWithPartialRepayment();
+    const inId = await book(cashId, 'From checking', 400, 'in');
+    await link(expenseId, inId);
+    // Left out while its expense is a transfer leg.
+    expect((await countedNow(repaymentId)).counts).toBe(false);
+
+    const { body } = await preview(expenseId).expect(200);
+
+    expect(body.released).toEqual([expect.objectContaining({ id: inId, countsAs: 'income' })]);
+    expect(body.repaymentsCounting).toEqual([]);
+    expect(body.repaymentsReleased).toEqual([
+      expect.objectContaining({ id: repaymentId, side: 'in', account: SAVINGS, countsAs: 'income' }),
+    ]);
+    expect(Number(body.repaymentsReleased[0].amount)).toBe(100);
+    await remove(expenseId);
+    expect(await reload(repaymentId)).toMatchObject({
+      reimbursementOfId: null,
+      categoryId: incomeCategoryId,
+    });
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: false });
+  });
+
+  it('says a partial repayment of the deleted leg filed under a spending category counts as a refund', async () => {
+    const { expenseId, repaymentId } = await expenseWithPartialRepayment(spendingCategoryId);
+    const inId = await book(cashId, 'From checking', 400, 'in');
+    await link(expenseId, inId);
+
+    const { body } = await preview(expenseId).expect(200);
+
+    expect(body.repaymentsReleased).toEqual([
+      expect.objectContaining({ id: repaymentId, countsAs: 'refund' }),
+    ]);
+    await remove(expenseId);
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: true });
+  });
+
+  it('names a partial repayment of a row moved to another account, deleted with its mirror', async () => {
+    // An amount no row in Cash has, so a mirror is booked rather than an existing row linked.
+    const { expenseId, repaymentId } = await expenseWithPartialRepayment(undefined, 430);
+    const moved = await as(
+      owner,
+      request(server()).post(`/transactions/${expenseId}/transfer-to-account`),
+    )
+      .send({ walletId: cashId })
+      .expect(200);
+    const mirrorId = moved.body.createdId as string;
+    expect((await countedNow(repaymentId)).counts).toBe(false);
+
+    const { body } = await preview(expenseId).expect(200);
+
+    expect(body.deletedWith).toEqual([expect.objectContaining({ id: mirrorId })]);
+    expect(body.repaymentsReleased).toEqual([
+      expect.objectContaining({ id: repaymentId, countsAs: 'income' }),
+    ]);
+    await remove(expenseId);
+    expect(await countedNow(repaymentId)).toEqual({ counts: true, refund: false });
+  });
+
+  it("does not name another member's private repayment of the deleted leg", async () => {
+    const { expenseId, repaymentId } = await expenseWithPartialRepayment();
+    const inId = await book(cashId, 'From checking', 400, 'in');
+    await link(expenseId, inId);
+    const [{ id: partnerMemberId }] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, partner.userId],
+    );
+    await dataSource
+      .getRepository(Transaction)
+      .update(repaymentId, { isPrivate: true, ownerMemberId: partnerMemberId });
+
+    expect((await preview(expenseId).expect(200)).body.repaymentsReleased).toEqual([]);
+    expect(
+      (await preview(expenseId, partner, owner.workspaceId).expect(200)).body.repaymentsReleased,
+    ).toEqual([expect.objectContaining({ id: repaymentId })]);
+  });
+
   it('names the fee booked beside the transfer, deleted with the pair', async () => {
     const outId = await book(checkingId, 'Move to savings', 500, 'out');
     const inId = await book(savingsId, 'From checking', 498, 'in');
@@ -316,6 +413,7 @@ describe('Transaction delete preview (e2e)', () => {
       deletedWith: [],
       feesDeleted: [],
       repaymentsCounting: [],
+      repaymentsReleased: [],
     });
     await as(partner, request(server()).delete(`/transactions/${id}`), owner.workspaceId).expect(
       404,
@@ -349,6 +447,7 @@ describe('Transaction delete preview (e2e)', () => {
       deletedWith: [],
       feesDeleted: [],
       repaymentsCounting: [],
+      repaymentsReleased: [],
     });
   });
 
