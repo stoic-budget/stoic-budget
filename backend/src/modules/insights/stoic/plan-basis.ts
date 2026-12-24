@@ -1,6 +1,7 @@
 import { StoicClass } from '../../../entities/category.entity';
 import { InsightType } from '../../../entities/insight.entity';
 import type {
+  StoicBalance,
   StoicCategory,
   StoicMonth,
   StoicTotals,
@@ -130,6 +131,54 @@ export function unbudgetedSignal(
   }
 
   return [];
+}
+
+/**
+ * A budget that has had a limit and no spending for two finished months or more. A budget on a
+ * category is spent from its subcategories too, as the Budgets page counts it.
+ */
+export function unusedBudgets(balance: StoicBalance, nameOf: Map<string, string>): StoicSignal[] {
+  const closed = balance.months.filter(month => month.monthsAgo > 0);
+  const parentOf = new Map(balance.categories.map(category => [category.id, category.parentId]));
+  const isUnder = (categoryId: string, budgetId: string) => {
+    const seen = new Set<string>();
+    let id: string | null | undefined = categoryId;
+    while (id && !seen.has(id)) {
+      if (id === budgetId) {
+        return true;
+      }
+      seen.add(id);
+      id = parentOf.get(id);
+    }
+    return false;
+  };
+  const spentUnder = (month: StoicMonth, budgetId: string) =>
+    Object.entries(month.spentByCategory)
+      .filter(([categoryId]) => isUnder(categoryId, budgetId))
+      .reduce((sum, [, amount]) => sum + amount, 0);
+  const idle = Object.keys(closed[0]?.limitByCategory ?? {})
+    .map(categoryId => ({
+      categoryId,
+      months: streakWhere(
+        closed,
+        month => categoryId in month.limitByCategory && spentUnder(month, categoryId) === 0,
+      ),
+    }))
+    .filter(item => item.months >= 2)
+    .sort((a, b) => b.months - a.months)[0];
+
+  return idle
+    ? [
+        {
+          key: 'stoic.budget_unused',
+          type: InsightType.STOIC_PLAN,
+          priority: 20,
+          params: { category: nameOf.get(idle.categoryId) ?? '', months: idle.months },
+          data: { categoryId: idle.categoryId },
+          subject: idle.categoryId,
+        },
+      ]
+    : [];
 }
 
 export function leisureCategories(month: StoicMonth, classOf: Map<string, StoicClass | null>) {
