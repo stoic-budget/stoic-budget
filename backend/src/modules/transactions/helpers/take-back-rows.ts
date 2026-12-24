@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { flagRowsStoredMeanwhile, lockRestore } from './restore-look-alikes';
+import { flagRepaymentsOverCost } from './restored-repayments';
 import {
   type Copy,
   keptMatchType,
@@ -61,7 +62,9 @@ export async function setAsideStatementRows(
  *   original (or another stand-in) counts, and stands in for it otherwise;
  * - a copy whose original counts nowhere (still in the trash) stands in for it;
  * - `trashedAt` (statement id → when it went to the trash): rows stored since
- *   that look like its rows are flagged as copies of them.
+ *   that look like its rows are flagged as copies of them;
+ * - a restored repayment that would pay its expense back beyond its cost
+ *   becomes a copy of the one linked in its place (`flagRepaymentsOverCost`).
  *
  * Answers how many rows stored meanwhile were flagged as copies.
  */
@@ -89,7 +92,9 @@ export async function takeBackStatementRows(
       await takeBackStandIn(tx, workspaceId, row);
     }
     await coverOrphans(tx, workspaceId, statementIds);
-    return flagRowsStoredMeanwhile(tx, workspaceId, trashedAt);
+    const flagged = await flagRowsStoredMeanwhile(tx, workspaceId, trashedAt);
+    await flagRepaymentsOverCost(tx, workspaceId, statementIds);
+    return flagged;
   });
 }
 

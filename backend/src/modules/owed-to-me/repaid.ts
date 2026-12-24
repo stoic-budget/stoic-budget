@@ -17,7 +17,7 @@ type RepaymentRow = {
  * spending off its expense either: a suspected duplicate, or a row on a
  * statement in the trash (counted-transactions util).
  */
-const countsSomewhere = (alias: string) =>
+export const countsSomewhere = (alias: string) =>
   `${alias}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statement_id AND trashed.deleted_at IS NOT NULL)`;
 
 /** What was paid back on an expense, in the expense's currency. */

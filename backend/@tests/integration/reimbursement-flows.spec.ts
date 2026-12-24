@@ -58,6 +58,10 @@ import { CustomTablesDrillDownReport } from '../../src/modules/reports/custom-ta
 import { CustomTablesReport } from '../../src/modules/reports/custom-tables-report.report';
 import { CustomTablesSummaryReport } from '../../src/modules/reports/custom-tables-summary.report';
 import { assertRepaymentLinkKept, saveEdit } from '../../src/modules/transactions/helpers/edited-amounts';
+import {
+  setAsideStatementRows,
+  takeBackStatementRows,
+} from '../../src/modules/transactions/helpers/take-back-rows';
 import { FileOldRepaymentsUnderExpense1796252200000 } from '../../src/migrations/1796252200000-FileOldRepaymentsUnderExpense';
 import { CategorySummaryService } from '../../src/modules/categories/category-summary.service';
 import { DailyReportGenerator } from '../../src/modules/reports/daily-report.report';
@@ -209,6 +213,39 @@ describe('money paid back for an expense (real Postgres)', () => {
       ...fields,
     });
   const crypto = (w: World) => ({ cryptoWalletId: w.cryptoWalletId, cryptoAsset: 'USDT' });
+
+  /** A statement the rows of a case can sit on. */
+  const statementOf = async (w: World) =>
+    (
+      await dataSource.getRepository(Statement).save(
+        dataSource.getRepository(Statement).create({
+          userId: w.userId,
+          workspaceId: w.workspaceId,
+          fileName: 'march.pdf',
+          filePath: `/tmp/${randomUUID()}.pdf`,
+          fileType: FileType.PDF,
+          fileSize: 1,
+          fileHash: randomUUID(),
+          bankName: BankName.OTHER,
+          status: StatementStatus.COMPLETED,
+          currency: 'EUR',
+        }),
+      )
+    ).id;
+
+  /** The statement goes to the trash and comes back, as the trash screen does it. */
+  const trashStatement = (w: World, id: string) =>
+    dataSource.transaction(async manager => {
+      await setAsideStatementRows(manager, w.workspaceId, [id]);
+      await manager.getRepository(Statement).update(id, { deletedAt: new Date() });
+    });
+  const restoreStatement = async (w: World, id: string) => {
+    const { deletedAt } = await dataSource.getRepository(Statement).findOneByOrFail({ id });
+    return dataSource.transaction(async manager => {
+      await manager.getRepository(Statement).update(id, { deletedAt: null });
+      return takeBackStatementRows(manager, w.workspaceId, [id], new Map([[id, deletedAt as Date]]));
+    });
+  };
 
   /** The same two figures as every screen shows them: they must agree. */
   async function totals(w: World) {
@@ -539,22 +576,7 @@ describe('money paid back for an expense (real Postgres)', () => {
     const w = await world();
     const dinner = await expense(w, 40);
     await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', 40);
-    const statementId = (
-      await dataSource.getRepository(Statement).save(
-        dataSource.getRepository(Statement).create({
-          userId: w.userId,
-          workspaceId: w.workspaceId,
-          fileName: 'march.pdf',
-          filePath: `/tmp/${randomUUID()}.pdf`,
-          fileType: FileType.PDF,
-          fileSize: 1,
-          fileHash: randomUUID(),
-          bankName: BankName.OTHER,
-          status: StatementStatus.COMPLETED,
-          currency: 'EUR',
-        }),
-      )
-    ).id;
+    const statementId = await statementOf(w);
     const back = 25;
     const first = await repayment(w, back, { statementId });
     await reimbursements.link(w.workspaceId, first.id, dinner.id, w.userId);
@@ -575,6 +597,74 @@ describe('money paid back for an expense (real Postgres)', () => {
     await reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId);
     expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
       { open: 40 - back },
+    );
+  });
+
+  it('a repayment flagged as a suspected duplicate pays back nothing (#2022)', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', 40);
+    const back = 25;
+    const copy = await repayment(w, back);
+    await reimbursements.link(w.workspaceId, copy.id, dinner.id, w.userId);
+    const original = await repayment(w, back);
+    await txRepo.update(copy.id, { isDuplicate: true, duplicateOfId: original.id });
+
+    // The copy counts nowhere: the debt is open again, and the row it copies links.
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 40 },
+    );
+    await reimbursements.link(w.workspaceId, original.id, dinner.id, w.userId);
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 40 - back },
+    );
+  });
+
+  it('a statement back from the trash never pays an expense back twice (#2022)', async () => {
+    const w = await world();
+    const cost = 40;
+    const back = 25;
+    const dinner = await expense(w, cost);
+    await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', cost);
+    const statementId = await statementOf(w);
+    const first = await repayment(w, back, { statementId });
+    await reimbursements.link(w.workspaceId, first.id, dinner.id, w.userId);
+    await trashStatement(w, statementId);
+    const again = await repayment(w, back);
+    await reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId);
+
+    // Both rows are approved: the restore flags none of the rows stored meanwhile,
+    // and the restored one, which the new link replaced, becomes its copy.
+    await restoreStatement(w, statementId);
+    expect(await reload(first.id)).toMatchObject({ isDuplicate: true, duplicateOfId: again.id });
+    expect(await reload(again.id)).toMatchObject({ isDuplicate: false });
+    expect(await totals(w)).toMatchObject({ expense: cost - back, restaurants: cost - back });
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: cost - back },
+    );
+    // What is still open links.
+    const rest = await repayment(w, cost - back);
+    await reimbursements.link(w.workspaceId, rest.id, dinner.id, w.userId);
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 0 },
+    );
+  });
+
+  it('a statement back from the trash keeps its repayment when the expense has room (#2022)', async () => {
+    const w = await world();
+    const dinner = await expense(w, 40);
+    await owedToMe.set(w.workspaceId, dinner.id, 'Friend One', 40);
+    const statementId = await statementOf(w);
+    const first = await repayment(w, 25, { statementId });
+    await reimbursements.link(w.workspaceId, first.id, dinner.id, w.userId);
+    await trashStatement(w, statementId);
+    const other = await repayment(w, 10, { counterpartyName: 'Friend Two' });
+    await reimbursements.link(w.workspaceId, other.id, dinner.id, w.userId);
+
+    await restoreStatement(w, statementId);
+    expect(await reload(first.id)).toMatchObject({ isDuplicate: false });
+    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
+      { open: 5 },
     );
   });
 
