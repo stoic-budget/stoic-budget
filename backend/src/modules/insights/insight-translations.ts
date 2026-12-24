@@ -501,7 +501,7 @@ const tr: TranslationMap = {
       'Varlıkların %{{percent}} kadarı orta veya yüksek riskte — %{{threshold}} sınırının üzerinde. Sahip olduklarınızın çoğunu tesadüfün erişiminden uzak tutun.',
   },
   'pattern.coin_concentration': {
-    title: "{{coin}}, sahip olduğunuz her şeyin %{{percent}}'i",
+    title: 'Sahip olduğunuz her şeyin %{{percent}} kadarı {{coin}}',
     message:
       'Tüm cüzdanlar ve borsa hesapları üzerinden bugünkü fiyatlarla hesaplandı. Artık tek bir fiyat varlıklarınızın çoğunu hareket ettiriyor.',
   },
