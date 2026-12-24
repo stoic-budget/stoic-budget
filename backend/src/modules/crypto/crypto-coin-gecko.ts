@@ -15,7 +15,12 @@ export interface GeckoCoin {
   name: string;
   marketCapRank: number | null;
   usdPrice: number | null;
+  /** The logo's address on CoinGecko's image host, when the list carried one. */
+  image?: string;
 }
+
+/** Where a coin's logo address is kept once a list carried it (`CoinLists`, `CryptoIconsService`). */
+export const coinImageKey = (id: string): string => `crypto-coins:image:v1:${id}`;
 
 const Num = Schema.optional(Schema.NullOr(Schema.Number));
 
@@ -27,6 +32,7 @@ const MarketsAnswer = Schema.Array(
     name: Schema.String,
     market_cap_rank: Num,
     current_price: Num,
+    image: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
 
@@ -39,6 +45,8 @@ const SearchAnswer = Schema.Struct({
         symbol: Schema.String,
         name: Schema.String,
         market_cap_rank: Num,
+        large: Schema.optional(Schema.NullOr(Schema.String)),
+        thumb: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     ),
   ),
@@ -78,25 +86,38 @@ export class CoinGeckoCoins {
       name: coin.name,
       marketCapRank: finite(coin.market_cap_rank),
       usdPrice: finite(coin.current_price),
+      ...(coin.image ? { image: coin.image } : {}),
     }));
   }
 
   /** Coins whose ticker is exactly `ticker`, from the fuzzy search; no prices. */
   async search(ticker: string): Promise<Lookup<GeckoCoin[]>> {
+    const found = await this.searchByName(ticker);
+    if (found === null || found === 'unavailable') return found;
+    return found.filter(coin => coin.symbol === ticker);
+  }
+
+  /**
+   * Coins the fuzzy search matched by name or ticker, each with its own ticker; no prices.
+   * How a renamed coin is found: Toncoin is GRAM on CoinGecko, while files still say TON.
+   */
+  async searchByName(query: string): Promise<Lookup<GeckoCoin[]>> {
     const answer = await this.get(
-      `${COINGECKO_API}/search?query=${encodeURIComponent(ticker)}`,
+      `${COINGECKO_API}/search?query=${encodeURIComponent(query)}`,
       SearchAnswer,
     );
     if (answer === null || answer === 'unavailable') return answer;
-    return (answer.coins ?? [])
-      .filter(coin => coin.symbol.toUpperCase() === ticker)
-      .map(coin => ({
+    return (answer.coins ?? []).map(coin => {
+      const image = coin.large ?? coin.thumb;
+      return {
         id: coin.id,
-        symbol: ticker,
+        symbol: coin.symbol.toUpperCase(),
         name: coin.name,
         marketCapRank: finite(coin.market_cap_rank),
         usdPrice: null,
-      }));
+        ...(image ? { image } : {}),
+      };
+    });
   }
 
   /** Who the coin with this id is; null when the price source has no such coin. */

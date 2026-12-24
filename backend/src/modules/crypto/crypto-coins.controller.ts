@@ -33,9 +33,9 @@ export class CryptoCoinsController {
   @SchemaResponse(CryptoCoinSearchResult)
   search(
     @WorkspaceId() workspaceId: string,
-    @SchemaQuery(CryptoCoinSearchQuery) { ticker }: CryptoCoinSearchQuery,
+    @SchemaQuery(CryptoCoinSearchQuery) { ticker, name }: CryptoCoinSearchQuery,
   ) {
-    return this.coins.search(workspaceId, ticker);
+    return this.coins.search(workspaceId, ticker, name?.trim() || undefined);
   }
 
   /** Picks the coin; the rows that waited for it are booked and the portfolio rewritten. */

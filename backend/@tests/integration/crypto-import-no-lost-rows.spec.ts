@@ -327,6 +327,54 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
     });
   });
 
+  it('names the coins it matched by itself, once: a wrong match is seen before more is booked', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    const file = binance([daysAgo(30), 'Buy', 'BNB', 2], [daysAgo(30), 'Deposit', 'TON', 9]);
+
+    const first = await importer.importCsv(workspaceId, userId, file);
+    expect(first.matchedCoins).toEqual([
+      { ticker: 'BNB', coingeckoId: 'binancecoin', name: 'BNB' },
+    ]);
+    expect(first.unknownCoins).toEqual(['TON']);
+
+    // The match is the workspace's coin now: a later file does not name it again.
+    const second = await importer.importCsv(
+      workspaceId,
+      userId,
+      binance([daysAgo(20), 'Buy', 'BNB', 1]),
+    );
+    expect(second.matchedCoins).toBeUndefined();
+  });
+
+  it('names what waits for CoinGecko when the top 250 is refused: the import is not whole', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    gecko.topAnswers = false;
+
+    const result = await importer.importCsv(
+      workspaceId,
+      userId,
+      binance([daysAgo(30), 'Buy', 'BNB', 2], [daysAgo(30), 'Deposit', 'TON', 9]),
+    );
+
+    // TON waits for the person, BNB only for CoinGecko: the retry books it by itself.
+    expect(result).toMatchObject({ imported: 0, unknownCoins: ['TON'], pendingCoins: ['BNB'] });
+    expect(result.matchedCoins).toBeUndefined();
+  });
+
+  it('tells the page which unpriced coins need a choice, and the id each priced one has', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(
+      workspaceId,
+      userId,
+      binance([daysAgo(30), 'Buy', 'BNB', 2], [daysAgo(30), 'Deposit', 'TON', 9]),
+    );
+
+    const result = await holdings.getHoldings(workspaceId, 'USD');
+
+    expect(result.holdings.find(holding => holding.asset === 'BNB')?.coinId).toBe('binancecoin');
+    expect(result.unpriced).toEqual([{ asset: 'TON', amount: '9', needsCoin: true }]);
+  });
+
   it('asks rather than guesses for a ticker the top 250 has twice or not at all (TON)', async () => {
     const { workspaceId, userId } = await newWorkspace();
 

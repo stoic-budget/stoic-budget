@@ -148,7 +148,9 @@ export class CryptoHoldingsService {
       };
     }
 
-    const { ids } = await this.coins.resolve(workspaceId, [...amountByAsset.keys()], { save });
+    const { ids, unknown } = await this.coins.resolve(workspaceId, [...amountByAsset.keys()], {
+      save,
+    });
     const [usdPrices, usdRate, basis] = await Promise.all([
       this.priceService.getCurrentUsdQuotes(ids, [...amountByAsset.keys()]),
       rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId),
@@ -173,6 +175,7 @@ export class CryptoHoldingsService {
             const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
             return {
               asset,
+              ...(ids[asset] ? { coinId: ids[asset] } : {}),
               amount,
               price: unrated ? null : roundPrice(price * usdToCurrency),
               // CoinGecko failed and the last stored price stands in: say from when (#696).
@@ -187,7 +190,12 @@ export class CryptoHoldingsService {
       ),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
-        .map(([asset, amount]) => ({ asset, amount })),
+        // No coin for the ticker: the person picks one. Otherwise only its price is missing.
+        .map(([asset, amount]) => ({
+          asset,
+          amount,
+          ...(unknown.includes(asset) ? { needsCoin: true } : {}),
+        })),
       ...closedGains(basis, shown, awaiting, awaitingCoin),
       ...(unrated
         ? {
