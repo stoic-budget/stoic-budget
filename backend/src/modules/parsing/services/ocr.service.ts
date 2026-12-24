@@ -3,6 +3,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { prepareImageForOcr } from '../../../common/utils/ocr-image.util';
 import { createOcrWorker } from '../../../common/utils/ocr-worker.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
 
@@ -151,10 +152,8 @@ export class OcrService {
   async extractTextFromImage(imageBuffer: Buffer, options: OcrOptions = {}): Promise<OcrResult> {
     const { preprocess = true } = options;
 
-    let processedBuffer = imageBuffer;
-    if (preprocess) {
-      processedBuffer = await this.preprocessImage(imageBuffer);
-    }
+    // Upright always, even unenhanced: a phone photo is stored sideways with an EXIF tag.
+    const processedBuffer = await prepareImageForOcr(imageBuffer, { enhance: preprocess });
 
     const shouldAutoDetect =
       !options.languages || options.languages.length === 0 || options.languages.includes('auto');
@@ -295,17 +294,6 @@ export class OcrService {
       return await fs.promises.readFile(`${prefix}.png`);
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
-    }
-  }
-
-  private async preprocessImage(buffer: Buffer): Promise<Buffer> {
-    try {
-      const sharp = (await import('sharp')).default;
-
-      return await sharp(buffer).grayscale().normalize().sharpen({ sigma: 1.5 }).toBuffer();
-    } catch (error) {
-      this.logger.warn('Image preprocessing failed; using original image', error);
-      return buffer;
     }
   }
 }

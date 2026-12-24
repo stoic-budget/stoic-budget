@@ -19,6 +19,7 @@ vi.mock('tesseract.js', () => ({
 }));
 
 const mockSharpChain = {
+  autoOrient: vi.fn().mockReturnThis(),
   grayscale: vi.fn().mockReturnThis(),
   normalize: vi.fn().mockReturnThis(),
   sharpen: vi.fn().mockReturnThis(),
@@ -87,6 +88,7 @@ describe('OcrService', () => {
       const result = await service.extractTextFromImage(buffer, { preprocess: false });
 
       expect(result.preprocessed).toBe(false);
+      expect(mockSharpChain.autoOrient).toHaveBeenCalled();
       expect(mockSharpChain.grayscale).not.toHaveBeenCalled();
     });
   });
