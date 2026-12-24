@@ -4,6 +4,7 @@ import { Kpi } from '@/app/components/ui/kpi';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { plural } from '@/app/lib/plural';
 import type { KnownForecast } from './forecast-known';
 import { incomeStopped, incomeStoppedText } from './income-stopped';
 
@@ -23,9 +24,11 @@ export function ForecastIncomeStopped({ data }: { data: KnownForecast }) {
     <Kpi
       label={t.label.value}
       value={incomeStoppedText(result, locale)}
-      note={t.note.value
-        .replace('{{amount}}', amount)
-        .replace('{{months}}', String(data.monthsObserved))}
+      note={plural(locale, data.monthsObserved, {
+        one: t.noteOne.value,
+        few: t.noteFew.value,
+        many: t.noteMany.value,
+      }).replace('{{amount}}', amount)}
     />
   );
 }

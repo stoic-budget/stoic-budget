@@ -13,6 +13,7 @@ import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { plural } from '@/app/lib/plural';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import {
   FORECAST_HORIZONS,
@@ -233,7 +234,11 @@ export function ForecastContent() {
                 <Box sx={{ mb: 2, display: 'grid', gap: 0.25 }}>
                   <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
                     {fillTemplateNodes(
-                      fill(t.everydayNote.value, { months: String(data.monthsObserved) }),
+                      plural(locale, data.monthsObserved, {
+                        one: t.everydayNoteOne.value,
+                        few: t.everydayNoteFew.value,
+                        many: t.everydayNoteMany.value,
+                      }),
                       { amount: formatAmount(data.everydayMonthly) },
                     )}
                   </Typography>

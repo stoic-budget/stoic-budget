@@ -1,6 +1,6 @@
 import type { TaxYearReport } from '@/app/lib/contracts';
 import { describe, expect, it } from 'vitest';
-import { taxYearSection } from './prompt-format';
+import { formatCategories, formatNamedTotals, taxYearSection } from './prompt-format';
 
 const row = (id: string, amount: number, currency: string, converted: number | null) => ({
   id,
@@ -36,5 +36,20 @@ describe('taxYearSection', () => {
     expect(text).not.toContain('Largest');
     // In the report's own order, not by the face value of another currency.
     expect(text.indexOf('ACME a')).toBeLessThan(text.indexOf('ACME b'));
+  });
+});
+
+describe('transaction counts in the prompt', () => {
+  it('says "1 transaction", not "1 transactions" (#1815)', () => {
+    const categories = [
+      { name: 'Groceries', amount: 40, count: 1, isOther: false },
+      { name: 'Transport', amount: 25, count: 2, isOther: false },
+    ];
+    expect(formatCategories(categories, 'EUR')).toBe(
+      '1. Groceries: 40 EUR (1 transaction)\n2. Transport: 25 EUR (2 transactions)',
+    );
+    expect(formatNamedTotals([{ name: 'ACME Store', amount: 12, count: 1 }], 'EUR', 5)).toBe(
+      '1. ACME Store: 12 EUR (1 transaction)',
+    );
   });
 });

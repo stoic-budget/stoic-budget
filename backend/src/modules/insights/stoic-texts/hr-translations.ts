@@ -383,27 +383,27 @@ export const hr: StoicTextMap = {
     {
       title: 'Dio troškova još nije ocijenjen',
       message:
-        '{{count}} kategorija nema razred. U Proračunima odlučite što je nužnost, rad, krepost ili slobodno vrijeme.',
+        'Kategorije bez razreda: {{count}}. U Proračunima odlučite što je nužnost, rad, krepost ili slobodno vrijeme.',
     },
     {
-      title: '{{count}} kategorija čeka vašu ocjenu',
+      title: 'Kategorije koje čekaju vašu ocjenu: {{count}}',
       message:
         'Imaju troškove ali nikakav razred, pa ih savjeti ne mogu vagati. Minuta u Proračunima to rješava.',
     },
     {
       title: 'Nazovite ono čemu vaš novac služi',
       message:
-        '{{count}} kategorija još je nerazvrstano. Prosudba počinje time da stvari zovemo pravim imenima.',
+        'Još nerazvrstane kategorije: {{count}}. Prosudba počinje time da stvari zovemo pravim imenima.',
     },
     {
-      title: 'Neocijenjeni troškovi: {{count}} kategorija',
+      title: 'Neocijenjeni troškovi — kategorije: {{count}}',
       message:
         'Je li to potreba, vaš rad, krepost ili užitak? Reći možete samo vi — i plan se time razbistri.',
     },
     {
       title: 'Nekoliko kategorija nema razred',
       message:
-        '{{count}} kategorija stoji izvan četiri razreda. Razvrstajte ih u Proračunima da svaki trošak bude viđen onim što je.',
+        'Kategorije izvan četiri razreda: {{count}}. Razvrstajte ih u Proračunima da svaki trošak bude viđen onim što je.',
     },
   ],
   'stoic.small_purchases': [

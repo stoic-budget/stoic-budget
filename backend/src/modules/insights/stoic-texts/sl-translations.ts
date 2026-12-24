@@ -382,27 +382,27 @@ export const sl: StoicTextMap = {
     {
       title: 'Del porabe še ni presojen',
       message:
-        '{{count}} kategorij nima razreda. V Proračunih odločite, kaj je nujnost, delo, krepost ali prosti čas.',
+        'Kategorije brez razreda: {{count}}. V Proračunih odločite, kaj je nujnost, delo, krepost ali prosti čas.',
     },
     {
-      title: '{{count}} kategorij čaka na vašo presojo',
+      title: 'Kategorije, ki čakajo na vašo presojo: {{count}}',
       message:
         'Imajo porabo, a nobenega razreda, zato jih nasveti ne morejo tehtati. Minuta v Proračunih to reši.',
     },
     {
       title: 'Poimenujte to, čemur vaš denar služi',
       message:
-        '{{count}} kategorij je še nerazvrščenih. Presoja se začne s tem, da stvari imenujemo s pravimi imeni.',
+        'Še nerazvrščene kategorije: {{count}}. Presoja se začne s tem, da stvari imenujemo s pravimi imeni.',
     },
     {
-      title: 'Nepresojena poraba: {{count}} kategorij',
+      title: 'Nepresojena poraba — kategorije: {{count}}',
       message:
         'Je to potreba, vaše delo, krepost ali užitek? Povedati lahko le vi — in načrt se s tem razjasni.',
     },
     {
       title: 'Nekaj kategorij nima razreda',
       message:
-        '{{count}} kategorij stoji zunaj štirih razredov. Razvrstite jih v Proračunih, da bo vsak izdatek viden takšen, kot je.',
+        'Kategorije zunaj štirih razredov: {{count}}. Razvrstite jih v Proračunih, da bo vsak izdatek viden takšen, kot je.',
     },
   ],
   'stoic.small_purchases': [

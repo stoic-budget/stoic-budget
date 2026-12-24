@@ -162,6 +162,23 @@ describe('renderNotification', () => {
     }
   });
 
+  // "Member One imported 1 transactions" (#1815): the count stands after a label, so no
+  // noun or verb has to agree with it. Languages that do not inflect for a number keep it.
+  it('counts imported transactions after a label, so one import never reads "1 transactions"', () => {
+    const params = { actorName: 'Member One', transactionCount: 1 };
+    expect(renderNotification('en', 'import.committed', params, now).message).toBe(
+      'Transactions imported by Member One: 1',
+    );
+    const inSentence = new Set(['ja', 'zh', 'ko', 'vi', 'id', 'tr', 'kk']);
+    for (const [locale, map] of Object.entries(NOTIFICATION_TRANSLATIONS)) {
+      if (inSentence.has(locale)) continue;
+      expect({ locale, message: map['import.committed'].message }).toEqual({
+        locale,
+        message: expect.stringMatching(/:\s\{\{transactionCount\}\}$/),
+      });
+    }
+  });
+
   it('has every changed key in every locale, with no ISO placeholders left', () => {
     for (const [locale, map] of Object.entries(NOTIFICATION_TRANSLATIONS)) {
       for (const key of [

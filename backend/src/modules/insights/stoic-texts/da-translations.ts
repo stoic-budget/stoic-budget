@@ -383,27 +383,27 @@ export const da: StoicTextMap = {
     {
       title: 'Noget forbrug er endnu ikke bedømt',
       message:
-        '{{count}} kategorier har ingen klasse. Afgør i Budgetter, hvad der er nødvendighed, arbejde, dyd eller fritid.',
+        'Kategorier uden klasse: {{count}}. Afgør i Budgetter, hvad der er nødvendighed, arbejde, dyd eller fritid.',
     },
     {
-      title: '{{count}} kategorier afventer din vurdering',
+      title: 'Kategorier, der afventer din vurdering: {{count}}',
       message:
         'De har forbrug men ingen klasse, så rådene kan ikke vægte dem. Et minut i Budgetter afgør det.',
     },
     {
       title: 'Giv navn til det, dine penge tjener',
       message:
-        '{{count}} kategorier er stadig uklassificerede. Dømmekraft begynder med at kalde ting ved deres rette navne.',
+        'Kategorier, der stadig er uklassificerede: {{count}}. Dømmekraft begynder med at kalde ting ved deres rette navne.',
     },
     {
-      title: 'Ubedømt forbrug: {{count}} kategorier',
+      title: 'Ubedømt forbrug — kategorier: {{count}}',
       message:
         'Er det et behov, dit arbejde, en dyd eller en nydelse? Kun du kan sige det — og planen bliver klarere, når du gør.',
     },
     {
       title: 'Et par kategorier har ingen klasse',
       message:
-        '{{count}} kategorier står uden for de fire klasser. Klassificér dem i Budgetter, så hver udgift ses for det, den er.',
+        'Kategorier uden for de fire klasser: {{count}}. Klassificér dem i Budgetter, så hver udgift ses for det, den er.',
     },
   ],
   'stoic.small_purchases': [
