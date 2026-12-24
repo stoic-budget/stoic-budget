@@ -8,22 +8,10 @@ import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { contentTypeOf, getWith } from '../../common/effect/http-json';
 import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
 import { COINGECKO_IDS } from './crypto.constants';
+import { coinImageKey } from './crypto-coin-gecko';
 
 /** CoinGecko `/coins/markets`: only the logo is read. */
 const MarketsResponse = Schema.Array(Schema.Struct({ image: Schema.optional(Schema.String) }));
-
-/** CoinGecko `/search`: coins whose name or ticker matched, fuzzily. */
-const SearchResponse = Schema.Struct({
-  coins: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        symbol: Schema.optional(Schema.String),
-        large: Schema.optional(Schema.String),
-        thumb: Schema.optional(Schema.String),
-      }),
-    ),
-  ),
-});
 
 export type CryptoIconResult =
   | { status: 'ok'; body: Buffer; contentType: string }
@@ -42,7 +30,9 @@ const HIT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 4000;
 const MAX_BYTES = 128 * 1024;
-const TICKER_PATTERN = /^[A-Za-z0-9.$]{2,20}$/;
+/** One letter too: exchanges list S, U and A. */
+const TICKER_PATTERN = /^[A-Za-z0-9.$]{1,20}$/;
+const ID_PATTERN = /^[a-z0-9_-]{1,100}$/;
 
 /**
  * Rasters only. An SVG from an untrusted origin can carry script, and this
@@ -54,10 +44,12 @@ const ALLOWED_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 
  * The real logo of a coin, fetched from CoinGecko and cached.
  *
  * Nothing about the logos is kept in the repository: a coin we can price is a
- * coin whose logo we can fetch, so a ticker added to `COINGECKO_IDS` — or a new
- * one the exchange's export mentions — arrives with its mark and never needs a
- * file committed or refreshed. A ticker CoinGecko does not know answers 404,
- * which is what makes the page fall back to the monogram.
+ * coin whose logo we can fetch, so a ticker added to `COINGECKO_IDS` — or a coin a
+ * workspace picked — arrives with its mark and never needs a file committed or
+ * refreshed. The logo is found by the coin's id only: a built-in ticker's own id, or
+ * the id the page sends. A ticker alone is never searched for, since one ticker can
+ * mean several coins (TON) and the logo would be another coin's. Without an id, or for
+ * an id CoinGecko does not know, it answers 404 and the page keeps the monogram.
  *
  * Going through the API rather than letting the browser hit CoinGecko keeps the
  * CSP at `img-src 'self'` and hides the reader's IP, the same way vendor icons do.
@@ -74,15 +66,18 @@ export class CryptoIconsService {
     private readonly effects: EffectRuntime,
   ) {}
 
-  async fetchIcon(rawAsset: string): Promise<CryptoIconResult> {
+  async fetchIcon(rawAsset: string, coinId?: string): Promise<CryptoIconResult> {
     const ticker = rawAsset.trim().toUpperCase();
-    // Validated before any egress: the ticker only ever becomes a query value on
-    // a fixed host, never a host of its own.
-    if (!TICKER_PATTERN.test(ticker)) {
+    // Validated before any egress: the id only ever becomes a query value on a fixed
+    // host, never a host of its own.
+    if (!TICKER_PATTERN.test(ticker) || (coinId !== undefined && !ID_PATTERN.test(coinId))) {
       return { status: 'invalid' };
     }
+    const id = coinId ?? COINGECKO_IDS[ticker];
+    if (!id) return { status: 'missing' };
 
-    const cacheKey = `crypto-icon:v1:${createHash('sha256').update(ticker).digest('hex')}`;
+    // v2: v1 was keyed by ticker, and a disputed ticker may hold another coin's logo there.
+    const cacheKey = `crypto-icon:v2:${createHash('sha256').update(id).digest('hex')}`;
     const cached = await this.readCache(cacheKey);
     if (cached) {
       return 'miss' in cached
@@ -94,7 +89,7 @@ export class CryptoIconsService {
           };
     }
 
-    const result = await this.fetchUpstream(ticker);
+    const result = await this.fetchUpstream(id);
     if (result.status === 'ok') {
       await this.writeCache(
         cacheKey,
@@ -109,8 +104,8 @@ export class CryptoIconsService {
     return result;
   }
 
-  private async fetchUpstream(ticker: string): Promise<CryptoIconResult> {
-    const imageUrl = await this.resolveImageUrl(ticker);
+  private async fetchUpstream(id: string): Promise<CryptoIconResult> {
+    const imageUrl = await this.imageUrl(id);
     if (imageUrl === null) {
       return { status: 'missing' };
     }
@@ -121,22 +116,16 @@ export class CryptoIconsService {
   }
 
   /**
-   * The logo's address. The coin is looked up by the id we already price it by;
-   * a ticker outside that table is searched for, so a coin that only ever turns
-   * up in an exchange export still gets its mark.
+   * The logo's address: kept from a list the coin was in (the top 250, a search), which
+   * costs no API call, or asked for by the id.
    */
-  private async resolveImageUrl(ticker: string): Promise<string | null | 'unavailable'> {
-    const knownId = COINGECKO_IDS[ticker];
-    if (knownId) {
-      const url = await this.imageUrlById(knownId);
-      if (url !== null) {
-        return url;
-      }
+  private async imageUrl(id: string): Promise<string | null | 'unavailable'> {
+    try {
+      const kept = await this.cacheManager.get<string>(coinImageKey(id));
+      if (kept) return kept;
+    } catch {
+      // Asked for instead.
     }
-    return this.imageUrlBySearch(ticker);
-  }
-
-  private async imageUrlById(id: string): Promise<string | null | 'unavailable'> {
     const data = await this.getJson(
       `${COINGECKO_API}/coins/markets?vs_currency=usd&ids=${encodeURIComponent(id)}`,
       MarketsResponse,
@@ -145,20 +134,6 @@ export class CryptoIconsService {
       return 'unavailable';
     }
     return data?.[0]?.image ?? null;
-  }
-
-  private async imageUrlBySearch(ticker: string): Promise<string | null | 'unavailable'> {
-    const data = await this.getJson(
-      `${COINGECKO_API}/search?query=${encodeURIComponent(ticker)}`,
-      SearchResponse,
-    );
-    if (data === 'unavailable') {
-      return 'unavailable';
-    }
-    // The search is fuzzy, so only an exact ticker counts: asking for "OP" must
-    // not come back with the logo of whatever else matched the letters.
-    const match = data?.coins?.find(coin => coin.symbol?.toUpperCase() === ticker);
-    return match?.large ?? match?.thumb ?? null;
   }
 
   private async download(url: string): Promise<CryptoIconResult> {

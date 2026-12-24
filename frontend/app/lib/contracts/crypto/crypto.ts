@@ -7,6 +7,9 @@ import { SupportedChainId } from '../requests/crypto';
 /** Coin amounts stay decimal strings: 18-decimal tokens overflow a JS number. */
 const CoinAmount = Schema.String;
 
+/** What an imported row waits for before it is counted: the person's coin choice, or a price. */
+const FlowWait = Schema.Literals(['coin', 'price']);
+
 /** An address we read, a line the user keeps, or a CSV an exchange exported. */
 export const CryptoWalletKind = Schema.Literals(['onchain', 'manual', 'exchange']);
 export type CryptoWalletKind = Wire<typeof CryptoWalletKind>;
@@ -43,6 +46,8 @@ export type CryptoWalletList = Wire<typeof CryptoWalletList>;
 
 export const CryptoHolding = Schema.Struct({
   asset: Schema.String,
+  /** The CoinGecko id it is priced as: the page asks for its logo by this, never by the ticker. */
+  coinId: Schema.optionalKey(Schema.String),
   amount: CoinAmount,
   /** Current price of one unit, in the summary currency; null without a USD rate to it. */
   price: Schema.NullOr(Schema.Number),
@@ -76,8 +81,35 @@ export const CryptoSummary = Schema.Struct({
   expense: Schema.NullOr(Schema.Number),
   walletCount: Schema.Number,
   holdings: Schema.Array(CryptoHolding),
-  /** Held but unpriceable, so deliberately outside `portfolioValue`. */
-  unpriced: Schema.Array(Schema.Struct({ asset: Schema.String, amount: CoinAmount })),
+  /**
+   * Held but unpriceable, so deliberately outside `portfolioValue`. `needsCoin`: no coin is
+   * known for the ticker (none or several in the top 250, none chosen), so the person picks
+   * one; without it the coin is known and only its price is missing for now.
+   */
+  unpriced: Schema.Array(
+    Schema.Struct({
+      asset: Schema.String,
+      amount: CoinAmount,
+      needsCoin: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  /**
+   * Coins whose imported rows in the window wait for the person to pick the coin
+   * (`waitsFor: 'coin'`) or for its price (`'price'`): `income` and `expense` leave those
+   * rows out, so the page says the figure is incomplete and names them. Absent when
+   * nothing waits.
+   */
+  flowsWaiting: Schema.optionalKey(
+    Schema.Struct({
+      income: Schema.Array(Schema.Struct({ asset: Schema.String, waitsFor: FlowWait })),
+      expense: Schema.Array(Schema.Struct({ asset: Schema.String, waitsFor: FlowWait })),
+    }),
+  ),
+  /**
+   * Tickers of imported rows that wait for the person's coin choice, sorted, whatever their
+   * balance or day: each gets "Choose coin". Absent when none waits.
+   */
+  awaitingCoin: Schema.optionalKey(Schema.Array(Schema.String)),
   /** ['USD'] when no USD rate to the workspace currency is known: prices, values and gains are null (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   missing: Schema.optionalKey(Schema.Array(MissingRate)),

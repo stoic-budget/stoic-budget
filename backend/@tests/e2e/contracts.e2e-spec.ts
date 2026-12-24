@@ -56,6 +56,8 @@ import {
   CreatedWebhookEndpoint,
   CreditNoteList,
   CryptoAddressNamed,
+  CryptoCoinChoice,
+  CryptoCoinSearchResult,
   CryptoGains,
   CryptoHistory,
   CryptoNetworkList,
@@ -83,6 +85,7 @@ import {
   DuplicateGroups,
   EntityImportResult,
   BrokerStatementTable,
+  ExchangeImportResult,
   ExchangeRateCoverage,
   ExchangeRateQuote,
   ForecastResponse,
@@ -867,6 +870,105 @@ describe('API contracts (e2e)', () => {
       matches(CryptoHistory, (await get('/crypto/history')).body);
       matches(CryptoGains, (await get('/crypto/gains?year=2026')).body);
       matches(CryptoNetworkList, (await get('/crypto/networks')).body);
+
+      // A coin outside the built-in list: CoinGecko answers from a stub, with two ZZQs.
+      const coin = (id: string, name: string) => ({ id, symbol: 'zzq', name });
+      const gecko = (url: URL): unknown => {
+        if (url.pathname.endsWith('/coins/markets')) {
+          return [
+            { ...coin('zzq-coin-one', 'Zzq One'), market_cap_rank: 120, current_price: 3 },
+            { ...coin('zzq-coin-two', 'Zzq Two'), market_cap_rank: 200, current_price: 4 },
+            // One QQZ: matched by the import itself, and named in its answer.
+            { id: 'qqz-coin', symbol: 'qqz', name: 'Qqz', market_cap_rank: 90, current_price: 2 },
+          ];
+        }
+        if (url.pathname.endsWith('/search')) {
+          // A name search finds a coin whatever its ticker: how a renamed coin is found.
+          return url.searchParams.get('query') === 'zzq renamed'
+            ? { coins: [{ id: 'zzq-renamed', symbol: 'zqr', name: 'Zzq Renamed' }] }
+            : { coins: [] };
+        }
+        if (url.pathname.endsWith('/simple/price')) return { 'qqz-coin': { usd: 2 } };
+        if (url.pathname.endsWith('/market_chart/range')) {
+          return { prices: [2, 1, 0].map(days => [Date.now() - days * 86_400_000, 4]) };
+        }
+        return coin('zzq-coin-two', 'Zzq Two');
+      };
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = new URL(String(input instanceof Request ? input.url : input));
+        if (url.hostname !== 'api.coingecko.com') return realFetch(input, init);
+        return new Response(JSON.stringify(gecko(url)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      try {
+        const search = await get('/crypto/coins/search?ticker=zzq');
+        matches(CryptoCoinSearchResult, search.body);
+        expect(search.body.candidates.map((c: { id: string }) => c.id)).toEqual([
+          'zzq-coin-one',
+          'zzq-coin-two',
+        ]);
+        const byName = await get('/crypto/coins/search?ticker=zzq&name=zzq%20renamed');
+        matches(CryptoCoinSearchResult, byName.body);
+        expect(byName.body.candidates).toMatchObject([{ id: 'zzq-renamed', symbol: 'ZQR' }]);
+        const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+        const imported = await request(app.getHttpServer())
+          .post('/crypto/import')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .attach(
+            'file',
+            Buffer.from(
+              [
+                'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+                `1,${yesterday} 09:00:00,Spot,Deposit,ZZQ,5,`,
+                `1,${yesterday} 10:00:00,Spot,Airdrop,ZZQ,1,`,
+                `1,${yesterday} 11:00:00,Spot,Deposit,QQZ,3,`,
+              ].join('\n'),
+            ),
+            { filename: 'binance.csv', contentType: 'text/csv' },
+          )
+          .expect(201);
+        matches(ExchangeImportResult, imported.body);
+        expect(imported.body).toMatchObject({
+          imported: 1,
+          unknownCoins: ['ZZQ'],
+          matchedCoins: [{ ticker: 'QQZ', coingeckoId: 'qqz-coin', name: 'Qqz' }],
+        });
+        // Before the choice: ZZQ asks, its airdrop leaves income unknown and named, QQZ has its id.
+        const waiting = (await get('/crypto/summary')).body;
+        matches(CryptoSummary, waiting);
+        expect(waiting.unpriced).toContainEqual({ asset: 'ZZQ', amount: '6', needsCoin: true });
+        expect(waiting).toMatchObject({
+          income: null,
+          flowsWaiting: { income: [{ asset: 'ZZQ', waitsFor: 'coin' }], expense: [] },
+          awaitingCoin: ['ZZQ'],
+        });
+        expect(
+          waiting.holdings.find((h: { asset: string }) => h.asset === 'QQZ')?.coinId,
+        ).toBe('qqz-coin');
+        const chosen = await request(app.getHttpServer())
+          .put('/crypto/coins/ZZQ')
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .send({ coingeckoId: 'zzq-coin-two' })
+          .expect(200);
+        matches(CryptoCoinChoice, chosen.body);
+        expect(chosen.body).toEqual({
+          ticker: 'ZZQ',
+          coingeckoId: 'zzq-coin-two',
+          name: 'Zzq Two',
+          booked: 2,
+        });
+        // After the choice nothing waits for it any more.
+        const after = (await get('/crypto/summary')).body;
+        expect(after).not.toHaveProperty('awaitingCoin');
+        expect(after).not.toHaveProperty('flowsWaiting');
+      } finally {
+        fetchSpy.mockRestore();
+      }
     }, 120_000);
   });
 

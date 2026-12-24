@@ -2,16 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { roundToScale } from '../../../common/utils/money.util';
+import type { NetWorthResponse } from '../../../contracts';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { shiftDays } from '../../balance/snapshot-series';
+import { CryptoHoldingsService } from '../../crypto/crypto-holdings.service';
 import { hasActiveAccounts, spendableBalance } from '../../dashboard/opening-balance';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { buildRateMap } from '../../goals/goal-money.util';
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import { dayKey, localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
+import { coinConcentrationAdvice } from './coin-concentration';
 import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
 import { convertStrict, nullWhenUnrated } from './unrated-rows';
@@ -35,6 +38,8 @@ export const MILESTONE_WINDOW_DAYS = 7;
  * Signals about the household's money as a whole, each measured against the
  * household's own spending rather than a fixed amount: cash resting beyond a
  * reserve, net worth passing a round number, a category far above its usual.
+ * One more is measured against the assets alone: a single coin holding half
+ * of them or more.
  *
  * Privacy: another member's private rows count in every total (the money is
  * the household's, and totals never depend on who looks), but no card names
@@ -50,6 +55,7 @@ export class WealthAnalyzer implements InsightAnalyzer {
     private readonly workspaceRepository: Repository<Workspace>,
     private readonly netWorthService: NetWorthService,
     private readonly exchangeRatesService: ExchangeRatesService,
+    private readonly cryptoHoldingsService: CryptoHoldingsService,
   ) {}
 
   async analyze(
@@ -75,14 +81,24 @@ export class WealthAnalyzer implements InsightAnalyzer {
       ? history.household.reduce((sum, value) => sum + value, 0) / history.household.length
       : 0;
 
-    const [idleCash, milestone] = await Promise.all([
+    const [idleCash, [milestone, coin]] = await Promise.all([
       this.idleCashAdvice(workspaceId, history, monthlySpending, now),
-      monthlySpending > 0 ? this.milestoneAdvice(workspaceId, monthlySpending, now) : null,
+      // Read once: the milestone and the coin card judge the same net worth.
+      this.netWorthService
+        .getNetWorth(workspaceId, { range: '30d' })
+        .then(netWorth =>
+          Promise.all([
+            monthlySpending > 0
+              ? this.milestoneAdvice(workspaceId, netWorth, monthlySpending, now)
+              : null,
+            coinConcentrationAdvice(this.cryptoHoldingsService, netWorth, workspaceId, now),
+          ]),
+        ),
     ]);
     const anomalies = findCategoryAnomalies(history).map(anomaly =>
       this.anomalyAdvice(workspaceId, history.currency, anomaly, now),
     );
-    return [idleCash, milestone, ...anomalies].filter(
+    return [coin, idleCash, milestone, ...anomalies].filter(
       (item): item is InsightCandidate => item !== null,
     );
   }
@@ -160,10 +176,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
    */
   private async milestoneAdvice(
     workspaceId: string,
+    netWorth: NetWorthResponse,
     monthlySpending: number,
     now: Date,
   ): Promise<InsightCandidate | null> {
-    const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
     const windowStart = shiftDays(dayKey(now), -(MILESTONE_WINDOW_DAYS - 1));
     const high = netWorth.allTimeHigh;
     if (!high || high.date < windowStart) {

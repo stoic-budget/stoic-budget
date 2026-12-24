@@ -25,6 +25,9 @@ vi.mock('@/app/i18n', () => ({
     notCountedRates: { value: 'Not counted: no exchange rate for {{currencies}}' },
     missingRatesAction: { value: 'Set a rate' },
     setRateForDay: { value: 'Set a rate for {{day}}' },
+    // Why income or expense is a dash while imported rows wait.
+    waitsForCoin: { value: 'Without {{assets}}: choose the coin' },
+    waitsForPrice: { value: 'Without {{assets}}: no price yet' },
   }),
   useLocale: () => ({ locale: 'en' }),
 }));
@@ -63,6 +66,29 @@ describe('CryptoPortfolioCard', () => {
       '/crypto/summary',
       expect.objectContaining({ params: { month: '2026-08' } }),
     );
+  });
+
+  it('says why income or expense is a dash while imported rows wait', async () => {
+    apiGet.mockResolvedValue({
+      data: {
+        ...summaryFor(0, 0).data,
+        income: null,
+        expense: null,
+        flowsWaiting: {
+          income: [{ asset: 'TON', waitsFor: 'coin' }],
+          expense: [
+            { asset: 'TON', waitsFor: 'price' },
+            { asset: 'ZZQ', waitsFor: 'price' },
+          ],
+        },
+      },
+    });
+
+    renderWithQuery(<CryptoPortfolioCard formatAmount={format} month="2026-08" monthLabel="August 2026" />);
+
+    expect(
+      await screen.findByText('Without TON: choose the coin · Without ZZQ: no price yet'),
+    ).toBeTruthy();
   });
 
   it('says which rate is missing, with a dash for the value (#787)', async () => {

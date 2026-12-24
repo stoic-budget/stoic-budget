@@ -83,7 +83,11 @@ export class IntelligentDeduplicationService {
         if (str1[i - 1] === str2[j - 1]) {
           matrix[j][i] = matrix[j - 1][i - 1];
         } else {
-          matrix[j][i] = Math.min(matrix[j][i - 1] + 1, matrix[j - 1][i] + 1, matrix[j][i - 1] + 1);
+          matrix[j][i] = Math.min(
+            matrix[j - 1][i - 1] + 1,
+            matrix[j][i - 1] + 1,
+            matrix[j - 1][i] + 1,
+          );
         }
       }
     }

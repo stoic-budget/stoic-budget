@@ -196,9 +196,10 @@ export class CategoriesService {
         .addSelect('COUNT(transaction.id)', 'count')
         // A date column: formatted in SQL so no time zone shifts the day.
         .addSelect("TO_CHAR(MAX(transaction.transactionDate), 'YYYY-MM-DD')", 'lastUsedAt')
-        // Every row of the workspace, a receipt's or a cash payment's too.
+        // Every row of the workspace, a receipt's or a cash payment's too, but not a
+        // suspected copy of one: that charge is already counted once (#1726).
         .where('transaction.workspaceId = :workspaceId', { workspaceId })
-        .andWhere('transaction.categoryId IS NOT NULL')
+        .andWhere('transaction.categoryId IS NOT NULL AND transaction.isDuplicate = false')
         .groupBy('transaction.categoryId')
         .getRawMany(),
       this.statementRepository

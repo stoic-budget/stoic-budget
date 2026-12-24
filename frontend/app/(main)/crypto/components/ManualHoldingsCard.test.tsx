@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ManualHoldingsDialog } from './ManualHoldingsCard';
 
+vi.mock('@/app/hooks/useWorkspacePermission', () => ({ useWorkspacePermission: () => true }));
+
 const labels = {
   title: 'Coins you keep yourself',
   add: 'Add',

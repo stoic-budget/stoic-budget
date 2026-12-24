@@ -15,16 +15,20 @@ export interface ParsedCloses {
 /** Header names that say which column is the date and which the close. */
 const DATE_HEADER = /^(date|day|datum|дата|fecha|data|tarih|päivä|dato|日付|日期)$/i;
 const CLOSE_HEADER =
-  /^(close|close price|closing price|price|last|kurs|schluss|schlusskurs|закрытие|цена|cierre|clôture|prix|chiusura|fechamento|kapanış|slot|stängning|luk|终值|收盘|終値)$/i;
+  /^(close|close price|closing price|close\/last|price|last|kurs|schluss|schlusskurs|zamkniecie|zamknięcie|dernier|закрытие|цена|cierre|clôture|prix|chiusura|fechamento|kapanış|slot|stängning|luk|终值|收盘|終値)$/i;
 /** Adjusted for dividends too: a different series, never read as the close. */
 const ADJUSTED = /adj/i;
+/** Volume and change columns hold numbers that are no price. */
+const NOT_PRICE =
+  /^(vol\.?|volume|volumen|wolumen|объ[её]м)$|change|%|zmiana|variation|veränderung/i;
 
 /**
  * The closes in the text of a CSV file: a date and a close per line, with or
  * without a header. With a header, the columns it names are read (Yahoo's
- * own download has `Date,Open,High,Low,Close,Adj Close,Volume`); without one,
- * the first column is the date and the second the close. Day/month order is
- * read from the whole column, numbers in either decimal style. A line dated
+ * own download has `Date,Open,High,Low,Close,Adj Close,Volume`); a header
+ * that names no close is read as date then close only with one value column.
+ * Without a header, the first column is the date and the second the close.
+ * Day/month order is read from the whole column, numbers in either decimal style. A line dated
  * after `today`, or a second line for a day, is left out and said so.
  */
 export function parseClosesCsv(text: string, today: string): ParsedCloses {
@@ -37,7 +41,8 @@ export function parseClosesCsv(text: string, today: string): ParsedCloses {
 
   const delimiter = pickDelimiter(lines[0].raw);
   const cells = lines.map(entry => ({ line: entry.line, values: splitLine(entry.raw, delimiter) }));
-  const header = cells[0].values.map(value => value.trim());
+  // Yahoo's web table marks its notes on the name: `Close*`, `Adj Close**`.
+  const header = cells[0].values.map(value => value.trim().normalize('NFC').replace(/\*+$/, ''));
   const named = {
     date: header.findIndex(name => DATE_HEADER.test(name)),
     close: header.findIndex(name => CLOSE_HEADER.test(name) && !ADJUSTED.test(name)),
@@ -49,6 +54,21 @@ export function parseClosesCsv(text: string, today: string): ParsedCloses {
   const order = detectDateOrder(body.map(row => row.values[dateColumn] ?? ''));
 
   const result: ParsedCloses = { rows: [], skipped: [] };
+  // A header with several prices on any line and none named the close:
+  // column 1 is usually the open, so no column is taken and every line is
+  // said so. Volume and change columns are no price.
+  const skip = new Set([
+    dateColumn,
+    ...header.flatMap((name, index) => (NOT_PRICE.test(name) ? [index] : [])),
+  ]);
+  if (
+    hasHeader &&
+    named.close < 0 &&
+    body.some(row => priceColumns(row.values, skip, delimiter) > 1)
+  ) {
+    result.skipped = body.map(({ line }) => ({ line, reason: 'unreadable_close' }));
+    return result;
+  }
   const seen = new Set<string>();
   for (const { line, values } of body) {
     const date = parseImportDate(values[dateColumn] ?? '', order);
@@ -100,6 +120,12 @@ export function readNumber(raw: string, delimiter: string): number | null {
   if (!/^-?\d*\.?\d+$/.test(plain)) return null;
   const value = Number(plain);
   return Number.isFinite(value) ? value : null;
+}
+
+/** How many fields of a line, those in `skip` aside, read as a number. */
+function priceColumns(values: string[], skip: Set<number>, delimiter: string): number {
+  return values.filter((value, index) => !skip.has(index) && readNumber(value, delimiter) !== null)
+    .length;
 }
 
 /** The separator the first line uses most: a semicolon file keeps commas for decimals. */

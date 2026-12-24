@@ -475,6 +475,24 @@ describe('PayablesService', () => {
       expect(saved.paidAt).toBeNull();
     });
 
+    it('a new due date earns a new due-soon reminder; the same date sent again keeps it (#1870)', async () => {
+      const remindedAt = new Date('2026-03-17T08:00:00.000Z');
+      const reminded = { ...payableEntity, dueSoonNotifiedAt: remindedAt } as Payable;
+      const saveSpy = vi.spyOn(payableRepository, 'save');
+
+      vi.spyOn(payableRepository, 'findOne').mockResolvedValue({ ...reminded });
+      await service.update('payable-1', 'workspace-1', 'user-1', { dueDate: '2026-04-20' });
+      expect((saveSpy.mock.lastCall?.[0] as Payable).dueSoonNotifiedAt).toBeNull();
+
+      // The edit form sends the whole bill back: an unchanged day is no new reminder.
+      vi.spyOn(payableRepository, 'findOne').mockResolvedValue({ ...reminded });
+      await service.update('payable-1', 'workspace-1', 'user-1', {
+        dueDate: '2026-03-20',
+        comment: 'later edit',
+      });
+      expect((saveSpy.mock.lastCall?.[0] as Payable).dueSoonNotifiedAt).toEqual(remindedAt);
+    });
+
     it('rejects cross-workspace linked transaction and statement on update', async () => {
       vi.spyOn(payableRepository, 'findOne').mockResolvedValue(payableEntity);
       vi.spyOn(transactionRepository, 'findOne').mockResolvedValue(null);
@@ -1113,6 +1131,39 @@ describe('PayablesService', () => {
         expect.stringContaining('payable.remindDaysBefore'),
       );
       expect(queryBuilder.setParameter).toHaveBeenCalledWith('from', '2026-03-16');
+      vi.useRealTimers();
+    });
+
+    it('reminds a partly paid bill of the rest before its day (#1863)', async () => {
+      // Only the status filter of the query is played here: rows outside it are not returned.
+      let statuses: string[] = [];
+      const queryBuilder = {
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn(function (this: unknown, _sql: string, params?: { statuses?: string[] }) {
+          if (params?.statuses) statuses = params.statuses;
+          return this;
+        }),
+        setParameter: vi.fn().mockReturnThis(),
+        getMany: vi.fn(async () => [partlyPaid].filter(row => statuses.includes(row.status))),
+      };
+      vi.spyOn(payableRepository, 'createQueryBuilder').mockReturnValue(queryBuilder as never);
+      vi.useFakeTimers().setSystemTime(new Date('2026-03-18T08:00:00.000Z'));
+      const partlyPaid = {
+        ...payableEntity,
+        vendor: 'ACME Store',
+        amount: '1000',
+        paidAmount: '400',
+        status: PayableStatus.PARTIALLY_PAID,
+        dueDate: new Date('2026-03-20T00:00:00.000Z'),
+        remindDaysBefore: 3,
+      };
+
+      expect(await service.findDueSoonPayables()).toEqual([partlyPaid]);
+      // One marked partly paid with nothing left to pay is not reminded of 0.
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        '(payable.status <> :partly OR payable.amount > payable.paidAmount)',
+        { partly: PayableStatus.PARTIALLY_PAID },
+      );
       vi.useRealTimers();
     });
 

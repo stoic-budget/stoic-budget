@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { toDay } from '../../common/recurrence/date-only';
+import { roundToDecimals } from '../../common/utils/money.util';
 import type {
   ImportClosesResult,
   ImportSecurityClosesBody,
@@ -10,6 +11,7 @@ import type {
   UpsertSecurityCloseBody,
 } from '../../contracts';
 import { InvestmentHolding, InvestmentPriceSource } from '../../entities/investment-holding.entity';
+import { InvestmentTrade, InvestmentTradeKind } from '../../entities/investment-trade.entity';
 import {
   WorkspaceSecurityPrice,
   WorkspaceSecurityPriceSource,
@@ -18,6 +20,16 @@ import { isoDate, shiftDays } from '../balance/snapshot-series';
 import { parseClosesCsv } from './closes-csv';
 import { InvestmentsService } from './investments.service';
 import { SecurityPricesService } from './security-prices.service';
+import { splitFactorSince, type TradeEvent } from './trade-ledger';
+import { toTradeEvent } from './trade-rules';
+
+/**
+ * The close is quoted for its day; the price is per unit held now, after its splits. Rounded
+ * half away from zero to the holding's 6 decimals, as Postgres stores it, so a deleted close
+ * finds the price it wrote (0.506713 after a 1:2 split is 0.253357, never 0.253356).
+ */
+const pricePerUnitNow = (close: number, splits: TradeEvent[], day: string): number =>
+  roundToDecimals(close / splitFactorSince(splits, day), 6);
 
 /** A price a holding takes from a close, and the day that close is from. */
 interface ClosePrice {
@@ -44,6 +56,8 @@ export class SecurityClosesService {
     private readonly holdingRepository: Repository<InvestmentHolding>,
     private readonly investmentsService: InvestmentsService,
     private readonly prices: SecurityPricesService,
+    @InjectRepository(InvestmentTrade)
+    private readonly tradeRepository: Repository<InvestmentTrade>,
   ) {}
 
   /** The workspace's own closes for the holding's symbol, newest first. */
@@ -136,11 +150,14 @@ export class SecurityClosesService {
     if (!latest) return;
     const day = dateOnly(latest.priceDate);
     if (!written.includes(day)) return;
-    const holdings = await this.holdingRepository.find({ where: { workspaceId, symbol } });
+    const holdings = (await this.holdingRepository.find({ where: { workspaceId, symbol } })).filter(
+      holding => !(holding.pricedAt && isoDate(holding.pricedAt) > day),
+    );
     await this.applyPrice(
       userId,
       workspaceId,
-      holdings.filter(holding => !(holding.pricedAt && isoDate(holding.pricedAt) > day)),
+      holdings,
+      await this.splitsOf(workspaceId, holdings),
       {
         day,
         close: Number(latest.close),
@@ -164,20 +181,25 @@ export class SecurityClosesService {
     const holdings = await this.holdingRepository.find({
       where: { workspaceId, symbol: removed.symbol },
     });
-    const fromRemoved = holdings.filter(
+    const candidates = holdings.filter(
       holding =>
         holding.priceSource === InvestmentPriceSource.MANUAL &&
         holding.pricedAt !== null &&
         isoDate(holding.pricedAt) === day &&
-        // The holding keeps 6 decimals, the close 8: compared as the holding stored it.
-        Math.abs(Number(holding.price) - Math.round(Number(removed.close) * 1e6) / 1e6) < 1e-9 &&
         holding.priceCurrency === removed.currency,
     );
+    if (candidates.length === 0) return;
+    const splits = await this.splitsOf(workspaceId, candidates);
+    const fromRemoved = candidates.filter(holding => {
+      // Per current unit, exactly as applyPrice wrote it.
+      const written = pricePerUnitNow(Number(removed.close), splits.get(holding.id) ?? [], day);
+      return Math.abs(Number(holding.price) - written) < 1e-9;
+    });
     if (fromRemoved.length === 0) return;
     const closes = (await this.prices.closesFor(workspaceId, [removed.symbol])).get(removed.symbol);
     const next = closes?.[closes.length - 1];
     if (!next) return;
-    await this.applyPrice(userId, workspaceId, fromRemoved, {
+    await this.applyPrice(userId, workspaceId, fromRemoved, splits, {
       day: next.date,
       close: next.close,
       currency: next.currency,
@@ -189,6 +211,7 @@ export class SecurityClosesService {
     userId: string,
     workspaceId: string,
     holdings: InvestmentHolding[],
+    splits: Map<string, TradeEvent[]>,
     price: ClosePrice,
   ): Promise<void> {
     const accounts = new Set<string>();
@@ -196,7 +219,7 @@ export class SecurityClosesService {
       await this.holdingRepository.update(
         { id: holding.id, workspaceId },
         {
-          price: price.close,
+          price: pricePerUnitNow(price.close, splits.get(holding.id) ?? [], price.day),
           priceCurrency: price.currency,
           priceSource: price.source,
           // The day the price is from, not the moment it was typed: its age stays honest.
@@ -208,6 +231,29 @@ export class SecurityClosesService {
     for (const accountId of accounts) {
       await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
     }
+  }
+
+  /** Each holding's recorded splits, in one query for all of them. */
+  private async splitsOf(
+    workspaceId: string,
+    holdings: InvestmentHolding[],
+  ): Promise<Map<string, TradeEvent[]>> {
+    const byHolding = new Map<string, TradeEvent[]>();
+    if (holdings.length === 0) return byHolding;
+    const trades = await this.tradeRepository.find({
+      where: {
+        workspaceId,
+        holdingId: In(holdings.map(holding => holding.id)),
+        kind: InvestmentTradeKind.SPLIT,
+      },
+    });
+    for (const trade of trades) {
+      byHolding.set(trade.holdingId, [
+        ...(byHolding.get(trade.holdingId) ?? []),
+        toTradeEvent(trade),
+      ]);
+    }
+    return byHolding;
   }
 
   private async write(

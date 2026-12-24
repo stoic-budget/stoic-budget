@@ -46,4 +46,26 @@ describe('GoalItemDialog', () => {
       expect.objectContaining({ name: 'Visa', estimatedAmount: 150, currency: 'EUR' }),
     );
   });
+
+  it('saves a line with no estimate as 0', () => {
+    const onSave = renderDialog();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Deposit' } });
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Deposit', estimatedAmount: 0, actualAmount: null }),
+    );
+  });
+
+  it('keeps Save disabled for an estimate it cannot read', () => {
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Deposit' } });
+    fireEvent.change(screen.getByLabelText('Estimate'), { target: { value: '1,2,3' } });
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
 });

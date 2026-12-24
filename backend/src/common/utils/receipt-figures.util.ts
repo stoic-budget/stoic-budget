@@ -9,12 +9,27 @@ const WHOLE = "(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[\\s.,'’]\\d{3})+|\\d
 export const NUMBER_PATTERN = `-?${WHOLE}(?:[.,]\\d{1,2})?(?!\\d)`;
 
 const INDIAN = /^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d{1,2})?$/;
+/** Two comma groups or more ("1,234,567"): thousands, which no decimal mark could be. */
+const COMMA_GROUPS = /^\d{1,3}(?:,\d{3}){2,}(?:\.\d{1,2})?$/;
 
-/** A printed figure as the amount parser reads it: no sign, apostrophes or Indian groups. */
+/** A printed figure as the amount parser reads it: no sign, apostrophes, Indian or repeated groups. */
 export const plainFigure = (figure: string): string => {
   const unsigned = figure.replace(/^-/, '').replace(/['’]/g, '');
-  return INDIAN.test(unsigned) ? unsigned.replace(/,/g, '') : unsigned;
+  return INDIAN.test(unsigned) || COMMA_GROUPS.test(unsigned)
+    ? unsigned.replace(/,/g, '')
+    : unsigned;
 };
+
+/** A whole figure in groups of three, no decimals: "1,200", "12.345.678". */
+const WHOLE_GROUPED = /^\d{1,3}(?:[.,]\d{3})+$/;
+
+/**
+ * A figure in a currency without decimals (yen, won, dong): any mark before three digits groups
+ * thousands, so "¥1,200" is 1 200, not 1.2. Only a whole grouped figure: a cut piece such as
+ * "1.234.56" is left for the caller's other readings.
+ */
+export const zeroDecimalFigure = (figure: string): string =>
+  WHOLE_GROUPED.test(figure) ? figure.replace(/[.,]/g, '') : figure;
 
 const DATE = /(?<!\d)\d{1,4}[./-]\d{1,2}[./-]\d{2,4}(?!\d)/g;
 const NUMBERED = /[#№]\s?\d+/g;
