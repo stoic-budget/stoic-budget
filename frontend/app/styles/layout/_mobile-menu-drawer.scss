@@ -83,6 +83,64 @@
     }
   }
 
+  &__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  // A finger-sized target: the bell is the phone's only way to the notifications.
+  &__bell {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: $seneca-radius-sm;
+    border: none;
+    background: transparent;
+    color: $seneca-color-ink-500;
+    cursor: pointer;
+
+    @include dark {
+      color: $seneca-color-ink-500-dk;
+    }
+
+    // Feedback the moment the finger lands, as the menu rows below have.
+    &:active {
+      background: $seneca-color-ink-50;
+
+      @include dark {
+        background: $seneca-color-ink-100-dk;
+      }
+    }
+  }
+
+  // How many are unread, in the calm filled accent: unread is news, not an alarm.
+  &__bell-count {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: $seneca-radius-full;
+    background: var(--primary-fill);
+    color: var(--primary-foreground);
+    font-size: $seneca-font-size-xs;
+    font-weight: $seneca-font-weight-medium;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px $seneca-color-surface;
+    pointer-events: none;
+
+    @include dark {
+      box-shadow: 0 0 0 2px $seneca-color-surface-dk;
+    }
+  }
+
   &__close {
     width: 32px;
     height: 32px;

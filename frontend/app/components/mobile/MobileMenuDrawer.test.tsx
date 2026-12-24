@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeAppPanel, useAppPanelState } from '../panels/app-panels-store';
 import { MobileMenuDrawer } from './MobileMenuDrawer';
 
 vi.mock('next/navigation', () => ({
@@ -31,12 +32,20 @@ const node = (v: string) =>
     },
   });
 
+const unread = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/app/hooks/useNotifications', () => ({
+  useNotifications: () => ({ unreadCount: unread.count }),
+}));
+
 vi.mock('@/app/i18n', () => ({
-  useIntlayer: () => ({
-    nav: new Proxy({}, { get: (_target, key) => String(key) }),
-    shell: { menu: node('Menu'), closeMenu: node('Close menu'), help: node('Help') },
-    userMenu: { workspace: node('Workspace'), settings: node('Settings') },
-  }),
+  useIntlayer: (key: string) =>
+    key === 'notificationDropdown'
+      ? { title: node('Notifications'), unreadCount: node('{{count}} unread') }
+      : {
+          nav: new Proxy({}, { get: (_target, navKey) => String(navKey) }),
+          shell: { menu: node('Menu'), closeMenu: node('Close menu'), help: node('Help') },
+          userMenu: { workspace: node('Workspace'), settings: node('Settings') },
+        },
 }));
 
 let openDrawer: () => void = () => {};
@@ -54,11 +63,22 @@ function Harness() {
   );
 }
 
+let openPanel: string | null = null;
+function PanelProbe() {
+  openPanel = useAppPanelState().panel;
+  return null;
+}
+
 function getDrawer(): HTMLElement {
   return screen.getByRole('complementary', { name: 'Menu', hidden: true });
 }
 
 describe('MobileMenuDrawer', () => {
+  afterEach(() => {
+    unread.count = 0;
+    act(() => closeAppPanel());
+  });
+
   it('keeps the closed drawer out of the Tab order', () => {
     render(<Harness />);
 
@@ -77,5 +97,46 @@ describe('MobileMenuDrawer', () => {
 
     act(() => closeDrawer());
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('opens the notifications panel from the bell and closes the menu', () => {
+    render(
+      <>
+        <Harness />
+        <PanelProbe />
+      </>,
+    );
+    act(() => openDrawer());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+
+    expect(getDrawer()).toHaveAttribute('inert');
+    expect(openPanel).toBe('notifications');
+  });
+
+  it('shows how many are unread on the bell and says it in its name', () => {
+    unread.count = 3;
+    render(<Harness />);
+    act(() => openDrawer());
+
+    const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+    expect(bell).toHaveTextContent('3');
+  });
+
+  it('caps the badge at 99+ but names the full count', () => {
+    unread.count = 120;
+    render(<Harness />);
+    act(() => openDrawer());
+
+    const bell = screen.getByRole('button', { name: 'Notifications, 120 unread' });
+    expect(bell).toHaveTextContent('99+');
+  });
+
+  it('shows no number while nothing is unread', () => {
+    render(<Harness />);
+    act(() => openDrawer());
+
+    const bell = screen.getByRole('button', { name: 'Notifications' });
+    expect(bell.textContent).toBe('');
   });
 });
