@@ -545,12 +545,9 @@ export class TransactionsService {
         const removedIds = rest.map(part => part.id);
         repointed = await repointSplitParts(manager, workspaceId, removedIds, survivor.id);
         await repo.remove(rest);
+        // A split copies its statement onto every part: the survivor's is the group's.
+        await recountStatementTotals(manager, workspaceId, [survivor.statementId]);
       }
-      await recountStatementTotals(
-        manager,
-        workspaceId,
-        parts.map(part => part.statementId),
-      );
       return saved;
     });
 
