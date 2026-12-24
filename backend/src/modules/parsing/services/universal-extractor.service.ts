@@ -115,7 +115,8 @@ export class UniversalExtractorService {
       return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
     }
 
-    return this.emptyResult();
+    // Nothing read, but the pages left unread are still worth saying.
+    return { ...this.emptyResult(), validationIssues: [...(ocrResult.notes ?? [])] };
   }
 
   private async extractWithRegex(

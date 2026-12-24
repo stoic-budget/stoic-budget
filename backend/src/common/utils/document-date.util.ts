@@ -98,10 +98,11 @@ type DateParts =
   | { year: number; first: number; second: number };
 
 // Checked against the text between the start of the line (or the previous date
-// on it) and the date. A due date, a service period or the moment a report was
-// printed says nothing about when the money moved.
+// on it) and the date. A due date, a service period, the last day to return
+// the goods or the moment a report was printed says nothing about when the
+// money moved.
 const NOT_THE_PAYMENT_LABEL =
-  /\b(?:due|payable|pay\s+by|valid|expir\w*|period|billing|service|generated|printed)\b|fällig|zahlbar|gültig|zeitraum|срок|оплатить\s+до|период|сформирован|напечатан|vencimiento|échéance|scadenza|vencimento|vervaldatum/iu;
+  /\b(?:due|payable|pay\s+by|valid|expir\w*|period|billing|service|generated|printed|returns?\s+(?:accepted\s+)?(?:by|until|before)|exchange\s+by)\b|rückgabe\s+bis|umtausch\s+bis|fällig|zahlbar|gültig|zeitraum|срок|оплатить\s+до|период|сформирован|напечатан|vencimiento|échéance|scadenza|vencimento|vervaldatum/iu;
 
 const PAYMENT_LABEL =
   /\b(?:date\s*paid|paid|payment\s*date|transaction\s*date|purchase\s*date|date\s*of\s*(?:payment|purchase|transaction|sale))\b|дата\s*(?:оплаты|платежа|операции|покупки|продажи)|zahlungsdatum|bezahlt|kaufdatum|fecha\s*de\s*(?:pago|compra)|date\s*de\s*paiement|data\s*d[io]\s*pagamento|תאריך\s*תשלום/iu;

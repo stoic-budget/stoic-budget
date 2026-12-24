@@ -214,6 +214,59 @@ describe('scanned PDF receipt pages', () => {
     expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
   });
 
+  it.each([
+    ['the same date', '18.11.2026\n'],
+    ['no date', ''],
+  ])(
+    'stops before a third page that starts another receipt with %s, after a total on page 2',
+    async (_case, date) => {
+      pages[3] = `Example Cafe\n${date}Coffee 4.50\nTOTAL 4.50 USD`;
+      const parsed = await readScan(3);
+
+      expect(parsed.vendor).toBe('ACME Store');
+      expect(parsed.totalAmount).toBe(55);
+      expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
+    },
+  );
+
+  it('stops before another receipt after a blank first page', async () => {
+    pages = {
+      2: 'ACME Store\n18.11.2026\nWireless Buds 40.00\nTOTAL 40.00 USD',
+      3: 'Example Cafe\n19.11.2026\nCoffee 4.50\nTOTAL 4.50 USD',
+    };
+    const parsed = await readScan(3);
+
+    expect(parsed.vendor).toBe('ACME Store');
+    expect(parsed.totalAmount).toBe(40);
+    expect(parsed.validationIssues).toEqual(['scan_more_than_one_receipt']);
+  });
+
+  it.each([
+    ['the shop name again on page 2', { 2: `ACME Store\n${ACME_PAGE_2}` }],
+    ['a return-by date on page 2', { 2: `${ACME_PAGE_2}\nReturn by 18.12.2026` }],
+    [
+      'the same US date written two ways',
+      { 1: ACME_PAGE_1.replace('18.11.2026', '11/05/2026'), 2: `Nov 5, 2026\n${ACME_PAGE_2}` },
+    ],
+  ])('reads the total on page 2 of one receipt with %s', async (_case, changed) => {
+    pages = { ...pages, ...changed };
+    const parsed = await readScan(2);
+
+    expect(parsed.totalAmount).toBe(55);
+    expect(parsed.validationIssues).toEqual([]);
+  });
+
+  it('keeps the page-limit note when no text is found at all', async () => {
+    pages = {};
+    const count = OcrService.MAX_SCANNED_PDF_PAGES + 3;
+    const parsed = await readScan(count);
+
+    expect(parsed.totalAmount).toBeUndefined();
+    expect(parsed.validationIssues).toEqual([
+      `scan_pages_not_read:${OcrService.MAX_SCANNED_PDF_PAGES}:${count}`,
+    ]);
+  });
+
   it('books the final total over a running total on page 1 when both name the currency', async () => {
     pages[1] = `${ACME_PAGE_1}\nTOTAL 50.00 USD`;
 

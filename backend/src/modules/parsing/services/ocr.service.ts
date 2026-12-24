@@ -270,7 +270,7 @@ export class OcrService {
    * whole file. The language found on page 1 is used for the rest instead of
    * being detected again on each. Reading stops at a page that cannot be read
    * (keeping the pages before it) and before a page that starts another
-   * receipt, and the note says which happened.
+   * receipt than the pages kept so far, and the note says which happened.
    */
   private async readPdfPages(
     pdfBuffer: Buffer,
@@ -296,7 +296,8 @@ export class OcrService {
           note = pageUnreadableNote(page);
           break;
         }
-        if (page > 1 && startsAnotherReceipt(pages[0].text, result.text)) {
+        const readSoFar = pages.map(earlier => earlier.text).join('\n');
+        if (page > 1 && startsAnotherReceipt(readSoFar, result.text)) {
           note = MORE_THAN_ONE_RECEIPT_NOTE;
           break;
         }

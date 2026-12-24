@@ -9,8 +9,9 @@ const OF_WORD = '(?:of|von|de|di|из|з|z|ze|od|av|af|sur|/)';
 /** A page number as OCR reads it: "1" can come out as "l", "I" or "|" ("Page lofl"). */
 const NUMBER = '[\\dIl|]{1,4}';
 
+// Without "of N", the number needs a space or a real digit: "Pagel" is a name.
 const PAGE_NUMBER_LINE = new RegExp(
-  `^${PAGE_WORD}\\s*${NUMBER}(?:\\s*${OF_WORD}\\s*${NUMBER})?\\.?$`,
+  `^${PAGE_WORD}(?:\\s*${NUMBER}\\s*${OF_WORD}\\s*${NUMBER}|\\s+${NUMBER}|\\d{1,4})\\.?$`,
   'iu',
 );
 

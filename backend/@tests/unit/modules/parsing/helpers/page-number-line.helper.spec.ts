@@ -16,6 +16,8 @@ describe('page-number-line.helper', () => {
     'Strona 1 z 2',
     'Sida 1 av 2',
     'Sivu 2',
+    'Page2',
+    'Page l',
   ])('knows "%s" for a page number', line => {
     expect(isPageNumberLine(line)).toBe(true);
   });
@@ -27,6 +29,9 @@ describe('page-number-line.helper', () => {
     'Side salad 4.50',
     'Pages 12.00',
     'Seite',
+    // A name that looks like "Page" plus a misread "1".
+    'Pagel',
+    'Seitel',
   ])('leaves "%s" alone', line => {
     expect(isPageNumberLine(line)).toBe(false);
   });
