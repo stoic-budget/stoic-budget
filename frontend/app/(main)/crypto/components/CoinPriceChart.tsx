@@ -96,7 +96,9 @@ export function CoinPriceChart({
       </Box>
     );
   }
-  const marks = tradeMarks(trades);
+  // A mark sits on the line: a trade on a day without a price is only in the list.
+  const pricedDays = new Set(priced.map(point => point.date));
+  const marks = tradeMarks(trades).filter(mark => pricedDays.has(mark.date));
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   const describeDay = (date: string) =>
     marks
@@ -154,6 +156,15 @@ export function CoinPriceChart({
           </span>
         )}
       </Box>
+      {history.status === 'unavailable' && (
+        <Typography
+          variant="body2"
+          sx={{ fontSize: 13, color: 'var(--text-muted)' }}
+          data-testid="coin-latest-missing"
+        >
+          {t.latestMissing}
+        </Typography>
+      )}
       {hasOlderTrades && (
         <Typography variant="body2" sx={{ fontSize: 13, color: 'var(--text-muted)' }}>
           {t.olderInList}

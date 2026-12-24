@@ -52,5 +52,6 @@ export function useCoinCard(asset: string | null, open: boolean) {
     transfersPending: ready && transfers.isPending,
     transfersFailed: transfers.isError,
     refetch: () => void detail.refetch(),
+    refetchTransfers: () => void transfers.refetch(),
   };
 }

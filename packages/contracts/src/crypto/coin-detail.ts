@@ -53,6 +53,8 @@ export const CryptoCoinDetail = Schema.Struct({
       amount: Schema.Number,
     }),
   ),
+  /** Some purchases or sales are older than the chart's year: they are only in the list. */
+  olderTrades: Schema.Boolean,
   /**
    * Imported rows of this coin not stored yet: waiting for the person's coin choice, for the
    * coin's price, or for an exchange rate. The card is incomplete while any wait. Absent when none.

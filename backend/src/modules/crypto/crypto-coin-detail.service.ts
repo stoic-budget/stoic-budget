@@ -114,7 +114,7 @@ export class CryptoCoinDetailService {
       needsCoin,
       places,
       history,
-      trades: tradesOf(rows, wallets, asset, history.points[0]?.date),
+      ...tradesOf(rows, wallets, asset, history.points[0]?.date),
       ...(waiting.coin + waiting.price + waiting.rate > 0 ? { waiting } : {}),
       ...withChartRateGap(rateNotes(result), rateGap),
     };
@@ -169,23 +169,30 @@ function placesOf(wallets: CryptoWallet[], asset: string): CryptoCoinPlace[] {
 /**
  * Purchases and sales from `from` on, as the cost basis sees them: a move between the
  * workspace's own places is neither, and gas is left out (it is no sale, though it is a
- * disposal for the basis). A manual holding's cost has no real day, so it is not marked.
+ * disposal for the basis). A manual holding's cost has no real day, so it is not marked. Also
+ * whether any are older than `from`: those are only in the list.
  */
 function tradesOf(
   rows: Transaction[],
   wallets: CryptoWallet[],
   asset: string,
   from: string = addDays(formatDay(new Date()), -FREE_HISTORY_DAYS),
-): CryptoCoinDetail['trades'] {
+): Pick<CryptoCoinDetail, 'trades' | 'olderTrades'> {
   const withoutFees = rows.map(row => ({
     ...row,
     cryptoFeeAmount: null,
     cryptoFeeFiat: null,
   })) as Transaction[];
   const chained = wallets.filter(wallet => wallet.kind !== CryptoWalletKind.MANUAL);
-  return lotEventsFromRows(withoutFees, chained)
-    .filter(event => event.asset === asset && !event.carryTo && event.date >= from)
-    .map(event => ({ date: event.date, direction: event.direction, amount: event.amount }));
+  const events = lotEventsFromRows(withoutFees, chained).filter(
+    event => event.asset === asset && !event.carryTo,
+  );
+  return {
+    trades: events
+      .filter(event => event.date >= from)
+      .map(event => ({ date: event.date, direction: event.direction, amount: event.amount })),
+    olderTrades: events.some(event => event.date < from),
+  };
 }
 
 /**

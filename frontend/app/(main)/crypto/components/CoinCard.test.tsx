@@ -35,6 +35,7 @@ function detail(overrides: Partial<CryptoCoinDetail> = {}): CryptoCoinDetail {
     places: [],
     history: { status: 'ready', points: [] },
     trades: [],
+    olderTrades: false,
     ...overrides,
   };
 }
@@ -235,7 +236,7 @@ describe('the coin card', () => {
       <CoinPriceChart
         asset="ZZQ"
         history={{ status: 'unavailable', points: ready([10, 11, null]).points }}
-        trades={[]}
+        trades={[{ date: '2026-06-03', direction: 'in', amount: 1 }]}
         avgCost={null}
         hasOlderTrades={false}
         rateMissing={false}
@@ -247,5 +248,9 @@ describe('the coin card', () => {
 
     expect(screen.getByTestId('coin-price-chart')).toBeInTheDocument();
     expect(screen.queryByTestId('coin-no-history')).toBeNull();
+    expect(screen.getByTestId('coin-latest-missing')).toHaveTextContent(/latest days/);
+    // The purchase fell on the missing day: no mark, so the legend does not name one.
+    expect(drawn.markers).toEqual([]);
+    expect(screen.queryByText('Bought or received')).toBeNull();
   });
 });

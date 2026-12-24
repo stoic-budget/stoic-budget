@@ -79,10 +79,6 @@ export function CoinCardDrawer({
   const money = (value: number) => formatMoney(value, currency, locale);
   const formatPrice = (value: number) =>
     formatCoinPrice(shown ?? '', value, currency, locale, money);
-  const firstDay = detail?.history.points[0]?.date;
-  const hasOlderTrades = Boolean(
-    firstDay && data.transfers.some(item => item.date.slice(0, 10) < firstDay),
-  );
 
   return (
     <DrawerShell
@@ -134,7 +130,7 @@ export function CoinCardDrawer({
               history={detail.history}
               trades={detail.trades}
               avgCost={detail.holding.avgCost}
-              hasOlderTrades={hasOlderTrades}
+              hasOlderTrades={detail.olderTrades}
               rateMissing={Boolean(detail.missingRates?.length)}
               locale={locale}
               formatPrice={formatPrice}
@@ -149,9 +145,14 @@ export function CoinCardDrawer({
             {data.transfersPending ? (
               <Skeleton variant="rounded" height={80} />
             ) : data.transfersFailed ? (
-              <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>
-                {t.transactionsFailed}
-              </Typography>
+              <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start' }}>
+                <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>
+                  {t.transactionsFailed}
+                </Typography>
+                <Button size="small" variant="outlined" onClick={data.refetchTransfers}>
+                  {page.retry}
+                </Button>
+              </Box>
             ) : (
               <CryptoTransactionsTable
                 embedded

@@ -249,6 +249,8 @@ describe('the coin card (real Postgres)', () => {
       { date: daysAgo(200), direction: 'in', amount: 5 },
       { date: daysAgo(50), direction: 'out', amount: 2 },
     ]);
+    // The purchase 500 days ago is only in the list, and the card says so.
+    expect(card.olderTrades).toBe(true);
     // Everything the store needed was there: CoinGecko was not asked.
     expect(prime).not.toHaveBeenCalled();
   });
@@ -263,6 +265,7 @@ describe('the coin card (real Postgres)', () => {
     expect(card.holding).toMatchObject({ asset: 'BTC', avgCost: null, unrealized: null });
     expect(card.holding?.value).toBe(0.2 * 50_000 * USD_EUR);
     expect(card.trades).toEqual([]);
+    expect(card.olderTrades).toBe(false);
   });
 
   it('sums a coin held in two places to the row amount, and leaves a chain spam token out', async () => {
