@@ -17,7 +17,7 @@ import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analy
 import { coinConcentrationAdvice } from './coin-concentration';
 import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
-import { convertStrict, nullWhenUnrated, skipWhenUnrated } from './unrated-rows';
+import { convertStrict, nullWhenUnrated } from './unrated-rows';
 import {
   type CategoryAnomaly,
   crossedMilestone,
@@ -66,24 +66,7 @@ export class WealthAnalyzer implements InsightAnalyzer {
     if (!workspaceId) {
       return [];
     }
-    // Read once: the milestone and the coin card judge the same net worth.
-    const netWorth = this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
-    // A spending row with no rate says nothing about what is owned: it silences
-    // the spending cards only, or the risky-allocation card would show instead.
-    const [coin, household] = await Promise.all([
-      netWorth.then(current =>
-        coinConcentrationAdvice(this.cryptoHoldingsService, current, workspaceId, now),
-      ),
-      skipWhenUnrated(this.householdAdvice(workspaceId, netWorth, now)),
-    ]);
-    return coin ? [coin, ...household] : household;
-  }
 
-  private async householdAdvice(
-    workspaceId: string,
-    netWorth: Promise<NetWorthResponse>,
-    now: Date,
-  ): Promise<InsightCandidate[]> {
     const history = await loadSpendingHistory(
       {
         transactionRepository: this.transactionRepository,
@@ -98,16 +81,24 @@ export class WealthAnalyzer implements InsightAnalyzer {
       ? history.household.reduce((sum, value) => sum + value, 0) / history.household.length
       : 0;
 
-    const [idleCash, milestone] = await Promise.all([
+    const [idleCash, [milestone, coin]] = await Promise.all([
       this.idleCashAdvice(workspaceId, history, monthlySpending, now),
-      monthlySpending > 0
-        ? this.milestoneAdvice(workspaceId, netWorth, monthlySpending, now)
-        : null,
+      // Read once: the milestone and the coin card judge the same net worth.
+      this.netWorthService
+        .getNetWorth(workspaceId, { range: '30d' })
+        .then(netWorth =>
+          Promise.all([
+            monthlySpending > 0
+              ? this.milestoneAdvice(workspaceId, netWorth, monthlySpending, now)
+              : null,
+            coinConcentrationAdvice(this.cryptoHoldingsService, netWorth, workspaceId, now),
+          ]),
+        ),
     ]);
     const anomalies = findCategoryAnomalies(history).map(anomaly =>
       this.anomalyAdvice(workspaceId, history.currency, anomaly, now),
     );
-    return [idleCash, milestone, ...anomalies].filter(
+    return [coin, idleCash, milestone, ...anomalies].filter(
       (item): item is InsightCandidate => item !== null,
     );
   }
@@ -185,11 +176,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
    */
   private async milestoneAdvice(
     workspaceId: string,
-    current: Promise<NetWorthResponse>,
+    netWorth: NetWorthResponse,
     monthlySpending: number,
     now: Date,
   ): Promise<InsightCandidate | null> {
-    const netWorth = await current;
     const windowStart = shiftDays(dayKey(now), -(MILESTONE_WINDOW_DAYS - 1));
     const high = netWorth.allTimeHigh;
     if (!high || high.date < windowStart) {

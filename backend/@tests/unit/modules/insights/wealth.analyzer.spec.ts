@@ -478,16 +478,5 @@ describe('WealthAnalyzer', () => {
         await createAnalyzer(repository, owning(7_000), holdings).analyze(CONTEXT, NOW),
       ).toEqual([]);
     });
-
-    it('is not silenced by a spending row in a currency with no rate', async () => {
-      const holdings = createHoldingsService([{ asset: 'BTC', value: 7_000 }]);
-      const repository = createTransactionRepository({
-        rows: [...steadyMonths(), spend(1, 500, { id: null, name: null }, 'XTS')],
-      });
-
-      expect(
-        keys(await createAnalyzer(repository, owning(7_000), holdings).analyze(CONTEXT, NOW)),
-      ).toEqual(['pattern.coin_concentration']);
-    });
   });
 });
