@@ -45,13 +45,18 @@ export async function realBalances(
 /**
  * What is left to pay from the real balance on `today`; null when nothing is
  * owed, no payment date is left, or the balance is past what a loan can be
- * (no plan to project, and no longer exact in cents).
+ * (no plan to project, and no longer exact in cents). The payment dates up to
+ * `pastUntil` count as gone (today's by default); the forecast passes the day
+ * before, so a payment due today is still to come.
  */
 export function realProjection(
   input: LoanPlanInput,
   today: string,
   real: RealBalance,
+  pastUntil = today,
 ): Projection | null {
   const owed = real.owedOn(today);
-  return real.hasActual && owed < LOAN_AMOUNT_LIMIT ? projectSchedule(input, today, owed) : null;
+  return real.hasActual && owed < LOAN_AMOUNT_LIMIT
+    ? projectSchedule(input, pastUntil, owed)
+    : null;
 }

@@ -35,12 +35,11 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
   let currency: string;
   const loanName = 'ACME Bank - Car loan';
 
-  const start = new Date();
-  start.setUTCDate(1);
-  start.setUTCMonth(start.getUTCMonth() - 2);
+  // Taken out today and nothing paid yet: the real balance is on plan, so the
+  // payments it asks for are the plan's, reminders on or off.
   const terms = {
     principal: 12_000,
-    startDate: day(start),
+    startDate: day(new Date()),
     termMonths: 24,
     paymentDay: 5,
     method: 'annuity',
@@ -62,8 +61,13 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
       .filter(event => event.label === name)
       .map(({ date, label, amount, kind }) => ({ date, label, amount, kind }));
   };
-  const saveTerms = (remindDaysBefore: number | null, id = loanId) =>
-    call('put', `/wallets/${id}/loan-terms`, 200, { ...terms, remindDaysBefore });
+  const saveTerms = (remindDaysBefore: number | null, id = loanId, patch: object = {}) =>
+    call('put', `/wallets/${id}/loan-terms`, 200, { ...terms, ...patch, remindDaysBefore });
+  const planRows = async (id: string) =>
+    (await call('get', `/wallets/${id}/loan-schedule`, 200)).body.plan.rows as Array<{
+      date: string;
+      payment: number;
+    }>;
   const newLoan = async (name: string) =>
     (
       await call('post', '/wallets', 201, {
@@ -109,10 +113,7 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
 
   it('shows the scheduled payments with reminders off, on, and off again', async () => {
     await saveTerms(null);
-    const plan = (await call('get', `/wallets/${loanId}/loan-schedule`, 200)).body.plan.rows as Array<{
-      date: string;
-      payment: number;
-    }>;
+    const plan = await planRows(loanId);
     const today = day(new Date());
     const ahead = plan.filter(row => row.date >= today).slice(0, 2);
 
@@ -128,6 +129,44 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
 
     await saveTerms(null);
     expect(await loanPayments()).toEqual(off);
+  });
+
+  // A day of the month every month has, so a month ago had it too.
+  it.skipIf(new Date().getUTCDate() > 28)(
+    'counts a payment due today, reminders on or off (#1978 review)',
+    async () => {
+      const name = 'ACME Bank - Loan due today';
+      const id = await newLoan(name);
+      const now = new Date();
+      const monthAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, now.getUTCDate()));
+      const dueToday = { startDate: day(monthAgo), paymentDay: now.getUTCDate() };
+      await saveTerms(null, id, dueToday);
+      const [first] = await planRows(id);
+      expect(first.date).toBe(day(now));
+
+      const off = await loanPayments(name);
+      expect(off[0]).toEqual({ date: day(now), label: name, amount: -first.payment, kind: 'payable' });
+
+      await saveTerms(3, id, dueToday);
+      expect(await loanPayments(name)).toEqual(off);
+    },
+  );
+
+  it('keeps the next payment when the payment day moves after a bill was deleted', async () => {
+    const name = 'ACME Bank - Loan that moves its day';
+    const id = await newLoan(name);
+    await saveTerms(3, id);
+    const [first] = await dataSource.getRepository(Payable).find({
+      where: { workspaceId: owner.workspaceId, loanWalletId: id },
+      order: { occurrenceDate: 'ASC' },
+    });
+    await call('delete', `/payables/${first.id}`, 200);
+
+    await saveTerms(3, id, { paymentDay: 3 });
+
+    const [moved] = await planRows(id);
+    const [next] = await loanPayments(name);
+    expect(next).toEqual({ date: moved.date, label: name, amount: -moved.payment, kind: 'payable' });
   });
 
   it('asks for nothing once the loan is paid off, as the card says', async () => {
@@ -184,7 +223,12 @@ describe('Loan payments in the forecast, reminders on or off (e2e)', () => {
 
     await saveTerms(null, id);
 
-    expect(await loanPayments(name)).toEqual(on);
+    const off = await loanPayments(name);
+    expect(off.map(event => event.date)).toEqual(on.map(event => event.date));
+    // Off, each payment asks what the plan asks. (On, the bill made after the deleted
+    // first one copies that first, longer period's amount: a reminders matter, not this.)
+    const plan = new Map((await planRows(id)).map(row => [row.date, -row.payment]));
+    expect(off.map(event => event.amount)).toEqual(off.map(event => plan.get(event.date)));
     const kept = await dataSource
       .getRepository(Payable)
       .findOne({ where: { id: first.id }, withDeleted: true });

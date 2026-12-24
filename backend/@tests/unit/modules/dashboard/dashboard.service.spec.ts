@@ -1935,11 +1935,19 @@ describe('DashboardService', () => {
         });
         const seen = (items: Array<{ date: string; amount: number }>) =>
           items.map(({ date, amount }) => ({ date, amount }));
-        /** What the card says is left to pay when `owed` is owed on the clock's day. */
-        const left = (owed: number) => {
-          const projection = projectSchedule(planInputOf(terms('w-loan') as never), '2026-01-15', owed);
+        /**
+         * What the card says is left to pay when `owed` is owed on the clock's
+         * day, with the payment dates after `pastUntil`.
+         */
+        const left = (owed: number, loan: object = terms('w-loan'), pastUntil = '2026-01-15') => {
+          const projection = projectSchedule(planInputOf(loan as never), pastUntil, owed);
           return projection?.rows ?? [];
         };
+        /** The projection's own payments, date by date: they add up to what is owed. */
+        const asked = (rows: ReturnType<typeof left>) =>
+          rows.map(row => ({ date: row.date, amount: row.payment + row.extra }));
+        const principalOf = (rows: ReturnType<typeof left>) =>
+          Math.round(rows.reduce((sum, row) => sum + row.principal + row.extra, 0) * 100) / 100;
 
         it('asks for nothing once the loan is paid off', async () => {
           ledgerRows = [{ walletId: 'w-loan', currency: 'KZT', date: '2026-01-10', net: '1200', count: '1' }];
@@ -1957,14 +1965,50 @@ describe('DashboardService', () => {
 
           const result = await service.getCommitments('ws-1', 365);
 
-          const last = rows[rows.length - 1];
-          expect(seen(result.items)).toEqual(
-            rows.map(row => ({
-              date: row.date,
-              // The plan's payment on each date but the last, which takes what is left.
-              amount: row === last ? last.payment + last.extra : schedule.find(p => p.date === row.date)?.payment,
-            })),
-          );
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(150);
+        });
+
+        it('asks the lower payment of a loan ahead of plan whose extra payments lower it', async () => {
+          const loan = { ...owing('-600'), extraMode: 'reduce_payment' };
+          const rows = left(600, loan);
+          // Paid down to half, it still ends on the plan's last date, paying less each time.
+          expect(rows.at(-1)?.date).toBe(schedule.at(-1)?.date);
+          expect(rows[0].payment).toBeLessThan(schedule[1].payment);
+          prime([], [], [loanAccount], [loan]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(600);
+        });
+
+        it('asks what finishes the real debt on time when the loan is behind plan', async () => {
+          // Nothing paid yet against 1,200 borrowed, a month after the first payment date.
+          vi.setSystemTime(new Date(Date.UTC(2026, 1, 15, 12)));
+          const rows = left(1200, terms('w-loan'), '2026-02-15');
+          expect(rows[0].payment).toBeGreaterThan(schedule[1].payment);
+          prime([], [], [loanAccount], [owing('-1200')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(1200);
+        });
+
+        it('still asks for a payment due today (#1978 review)', async () => {
+          // The clock stands on the second payment date, the debt as the plan left it after the first.
+          vi.setSystemTime(new Date(Date.UTC(2026, 1, 20, 12)));
+          expect(schedule[1].date).toBe('2026-02-20');
+          const owed = schedule[0].balance;
+          const rows = left(owed, terms('w-loan'), '2026-02-19');
+          expect(rows[0].date).toBe('2026-02-20');
+          prime([], [], [loanAccount], [owing(String(-owed))]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)[0]).toEqual({ date: '2026-02-20', amount: schedule[1].payment });
+          expect(seen(result.items)).toEqual(asked(rows));
         });
 
         it('asks once, for what is left with its interest, when less than a payment is owed', async () => {

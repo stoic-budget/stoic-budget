@@ -27,8 +27,8 @@ export type SpendableShare = (bill: Payable, occurrenceDate: unknown, amount: nu
  * is no interest to tell, so it takes nothing. Every other bill, a loan
  * account's or a card the starting money leaves out, takes its whole amount.
  * A loan with terms and no bill series (its reminders are off) is owed all
- * the same: its schedule is projected as the series would be, up to what the
- * account really owes (#1812). An archived loan account is left out.
+ * the same: its schedule is projected as the series would be, following what
+ * the account really owes (#1812). An archived loan account is left out.
  * One read of the terms serves the open bills and the series.
  */
 export async function loanBills(
@@ -128,10 +128,10 @@ async function takenDays(
  * A loan with no bills as the series its reminders would make: the same rule
  * (`reminderRule`), named after the account, asking on each date what the
  * schedule asks. With a real balance it follows what is really owed, as the
- * loan card does: the plan's payment on each date until the debt is paid,
- * the last one what is left of it, interest included, and nothing once it is
- * paid. A day with a bill already asks for nothing here. It starts after
- * yesterday, so it makes no bill it missed.
+ * loan card does: the payments of the card's projection, which add up to that
+ * debt with its interest, and nothing once it is paid. A day with a bill
+ * already asks for nothing here. It starts after yesterday, so a payment due
+ * today is still owed and it makes no bill it missed.
  */
 function scheduleSeries(
   workspaceId: string,
@@ -141,10 +141,10 @@ function scheduleSeries(
   real: RealBalance | undefined,
 ): SeriesToProject[] {
   const wallet = loan.wallet;
-  const left = owedSchedule(loan, localDay(days.today), real);
-  if (!wallet || left.rows.length === 0) return [];
   const { today } = days;
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const left = owedSchedule(loan, { today: localDay(today), yesterday: localDay(yesterday) }, real);
+  if (!wallet || left.rows.length === 0) return [];
   const newest = {
     id: walletId,
     workspaceId,
@@ -163,23 +163,18 @@ function scheduleSeries(
 
 /**
  * The payment dates still to come and what each asks: the plan's, with no
- * real balance to go by; with one, the dates of what is left to pay
- * (`realProjection`, as the card), the plan's amount on each but the last.
+ * real balance to go by; with one, what is left to pay from what is owed
+ * today (`realProjection`, as the card), today's payment date still to come.
+ * Ahead of plan in "reduce payment" mode its payments are lower than the
+ * plan's; behind plan they are higher, to finish on the plan's last date.
  */
 function owedSchedule(
   loan: LoanSchedule,
-  today: string,
+  days: { today: string; yesterday: string },
   real: RealBalance | undefined,
 ): Pick<LoanSchedule, 'rows' | 'amounts'> {
   if (!real?.hasActual) return loan;
-  const projection = realProjection(loan.input, today, real);
+  const projection = realProjection(loan.input, days.today, real, days.yesterday);
   if (!projection) return { rows: [], amounts: new Map() };
-  const currency = loan.wallet?.currency;
-  const last = projection.rows.at(-1);
-  const amounts = amountsByDate(projection.rows, currency);
-  for (const row of projection.rows) {
-    const planned = loan.amounts.get(row.date);
-    if (row !== last && planned !== undefined) amounts.set(row.date, planned);
-  }
-  return { rows: projection.rows, amounts };
+  return { rows: projection.rows, amounts: amountsByDate(projection.rows, loan.wallet?.currency) };
 }

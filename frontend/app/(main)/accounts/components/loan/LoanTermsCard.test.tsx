@@ -114,8 +114,8 @@ describe('LoanTermsCard', () => {
           payoffDate: '2026-08-10',
           totalInterest: 9.5,
           totalPaid: 609.5,
-          // Behind or paying less, the projection's payment differs: the card quotes the terms'.
-          regularPayment: 90,
+          // Extra payments that shorten the term keep the payment.
+          regularPayment: 103.3,
           from: '2026-02-10',
           startBalance: 600,
           rows: [],
@@ -129,6 +129,38 @@ describe('LoanTermsCard', () => {
     expect(
       screen.getByText('Original plan: paid off Jan 10, 2027, interest in total $40'),
     ).toBeInTheDocument();
+  });
+
+  /** The real balance's projection, paying `regularPayment` a month. */
+  const projected = (regularPayment: number) => ({
+    periods: 10,
+    payoffDate: '2027-01-10',
+    totalInterest: 20,
+    totalPaid: 1020,
+    regularPayment,
+    from: '2026-02-10',
+    startBalance: 1000,
+    rows: [],
+  });
+
+  it('quotes the lower payment of a loan ahead of plan whose extra payments lower it', () => {
+    card(
+      schedule({
+        actual: { balance: 600, plannedBalance: 1100, difference: -500 },
+        projection: projected(61.2),
+      }),
+    );
+    expect(screen.getByText('regularPayment').nextSibling).toHaveTextContent('$61.2');
+  });
+
+  it('keeps the terms\' payment on a loan behind plan, not the catch-up one', () => {
+    card(
+      schedule({
+        actual: { balance: 1150, plannedBalance: 1100, difference: 50 },
+        projection: projected(118.6),
+      }),
+    );
+    expect(screen.getByText('regularPayment').nextSibling).toHaveTextContent('$103.3');
   });
 
   it('shows no payoff still to come once nothing is owed', () => {

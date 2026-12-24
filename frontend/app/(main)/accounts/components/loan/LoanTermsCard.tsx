@@ -53,10 +53,15 @@ export function LoanTermsCard({
   const rate = nextRow?.annualRate ?? Number(terms.annualRate);
   const actual = schedule?.actual;
   const projection = schedule?.projection ?? null;
-  // The payment due next, as the terms ask it (and the bills and the forecast take it):
-  // after a rate change it is no longer the first one, and the first payment of a broken
-  // first period carries its odd days, so the regular one is quoted until it is paid.
-  const payment = nextRow && nextRow.period > 1 ? nextRow.payment : plan?.regularPayment;
+  // The payment due next, as the terms ask it (and the reminder bills take it): after a
+  // rate change it is no longer the first one, and the first payment of a broken first
+  // period carries its odd days, so the regular one is quoted until it is paid.
+  const planned = nextRow && nextRow.period > 1 ? nextRow.payment : plan?.regularPayment;
+  // Ahead of plan with extra payments that lower the payment, the real balance asks less
+  // (as the payoff date and interest beside it assume). Behind plan the projection would
+  // raise it to catch up; the terms' payment is still what is due, so it stays.
+  const payment =
+    planned !== undefined && projection ? Math.min(planned, projection.regularPayment) : planned;
   // When it ends and the interest left are worked out from the real balance (extra
   // payments in it); the plan stands for them only while there is no real balance.
   // Paid off, nothing is left to show.
