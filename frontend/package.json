@@ -81,7 +81,7 @@
     "@types/pdfmake": "^0.2.13",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitejs/plugin-rsc": "^0.5.41",
     "jsdom": "^31.3.0",
     "next": "^16.5.3",
