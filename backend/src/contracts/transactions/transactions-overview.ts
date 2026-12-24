@@ -28,6 +28,11 @@ export const TransactionsOverview = Schema.Struct({
   categories: Schema.Array(OverviewSlice),
   /** The period's income, which the categories pie leaves out; null while a row has no rate. */
   income: Schema.NullOr(Schema.Number),
+  /**
+   * Categories whose refunds came to more than their spending in the period, each with what is
+   * left over as a positive value: not in `categories`, named under the pie. Empty with no rate.
+   */
+  netRefunds: Schema.Array(OverviewSlice),
   sources: Schema.Array(OverviewSlice),
   destinations: Schema.Array(OverviewSlice),
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),

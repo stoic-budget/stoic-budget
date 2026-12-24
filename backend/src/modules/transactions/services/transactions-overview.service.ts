@@ -137,6 +137,7 @@ export class TransactionsOverviewService {
       // No rate, no slices: ones summed without the unrated rows would read as the whole.
       categories: convert.missingFrom.length > 0 ? [] : categories.list(),
       income: convert.missingFrom.length > 0 ? null : roundToScale(income),
+      netRefunds: convert.missingFrom.length > 0 ? [] : categories.list(-1),
       sources: convert.missingFrom.length > 0 ? [] : sources.list(),
       destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
       months,
@@ -303,7 +304,10 @@ export class TransactionsOverviewService {
   }
 }
 
-/** Sums by key, largest first; the name of the first row seen for a key wins. */
+/**
+ * Sums by key, largest first; the name of the first row seen for a key wins. `list(-1)` gives
+ * the keys that came out below zero instead (a refund larger than the spending), turned positive.
+ */
 class Slices {
   private readonly byKey = new Map<string, { key: string; name: string; value: number }>();
 
@@ -316,9 +320,9 @@ class Slices {
     }
   }
 
-  list(): Array<{ key: string; name: string; value: number }> {
+  list(sign: 1 | -1 = 1): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: roundToScale(slice.value) }))
+      .map(slice => ({ ...slice, value: roundToScale(sign * slice.value) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }

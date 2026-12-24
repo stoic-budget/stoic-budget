@@ -177,6 +177,9 @@ describe('Transactions overview (e2e)', () => {
         .replace('2026-10-31', '2026-11-30');
       const res = await as(owner, request(server()).get(november)).expect(200);
       expect(res.body.categories.map((s: Slice) => s.value)).toEqual([spent - refunded]);
+      // The refund takes its share off the spending; it is not income.
+      expect(res.body.income).toBe(0);
+      expect(res.body.netRefunds).toEqual([]);
     } finally {
       await rows().delete([bought, refund]);
     }

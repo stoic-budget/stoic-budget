@@ -4,14 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TransactionsOverview } from '@/app/lib/contracts';
 import { OverviewPies } from './OverviewPies';
 
-const INCOME_NOTE = 'Income {{amount}} is not in this pie';
+const NOTES: Record<string, string> = {
+  incomeNotInPie: 'Income {{amount}} is not in this pie',
+  refundsNotInPie: 'Refunds above what was spent, {{amount}} ({{categories}}), are not in this pie',
+};
 vi.mock('@/app/i18n', () => ({
+  useLocale: () => ({ locale: 'en' }),
   useIntlayer: () =>
     new Proxy(
       {},
       {
         get: (_, key: string) => {
-          const value = key === 'incomeNotInPie' ? INCOME_NOTE : key;
+          const value = NOTES[key] ?? key;
           return { value, toString: () => value };
         },
       },
@@ -33,11 +37,13 @@ vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
 const overview = (
   missing: TransactionsOverview['missing'],
   income: number | null = 0,
+  netRefunds: TransactionsOverview['netRefunds'] = [],
 ): TransactionsOverview => ({
   currency: 'EUR',
   missing,
   categories: [{ key: 'food', name: 'Food', value: 40 }],
   income,
+  netRefunds,
   sources: [],
   destinations: [],
   months: [],
@@ -78,9 +84,57 @@ describe('OverviewPies', () => {
     );
 
     const pie = screen.getByRole('region', { name: 'spendingByCategory' });
-    expect(pie).toHaveTextContent(`Income €${salary} is not in this pie`);
+    // In the locale, whole as there are no cents.
+    expect(pie).toHaveTextContent('Income €1,500 is not in this pie');
 
     rerender(<OverviewPies overview={overview([], 0)} formatAmount={value => `€${value}`} />);
     expect(screen.queryByText(/is not in this pie/)).toBeNull();
+  });
+
+  it('leaves the income to the list while a filter is on, so two income figures never disagree', () => {
+    render(<OverviewPies overview={overview([], 2000)} formatAmount={String} filtered />);
+
+    expect(screen.queryByText(/is not in this pie/)).toBeNull();
+  });
+
+  it('names income under one unit in cents, never as €0', () => {
+    render(<OverviewPies overview={overview([], 0.4)} formatAmount={() => '€0'} />);
+
+    expect(screen.getByText('Income €0.40 is not in this pie')).toBeInTheDocument();
+  });
+
+  it('names refunds larger than their spending, with their total and categories', () => {
+    const clothing = 30;
+    const travel = 15.5; // together €45.50: cents shown, as there are some
+    render(
+      <OverviewPies
+        overview={overview([], 0, [
+          { key: 'clothing', name: 'Clothing', value: clothing },
+          { key: 'travel', name: 'Travel', value: travel },
+        ])}
+        formatAmount={String}
+        filtered
+      />,
+    );
+
+    // Even under a filter: it is about the pie itself, not the rows in the list.
+    expect(
+      screen.getByText(
+        'Refunds above what was spent, €45.50 (Clothing and Travel), are not in this pie',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names no refunds while a rate is missing, as it draws no pie', () => {
+    render(
+      <OverviewPies
+        overview={overview([{ currency: 'XTS', firstDay: '2026-10-03' }], null, [
+          { key: 'clothing', name: 'Clothing', value: 30 },
+        ])}
+        formatAmount={String}
+      />,
+    );
+
+    expect(screen.queryByText(/Refunds/)).toBeNull();
   });
 });

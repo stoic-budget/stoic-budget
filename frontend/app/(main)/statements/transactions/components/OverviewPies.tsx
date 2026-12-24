@@ -7,8 +7,9 @@ import type { DonutSlice } from '@/app/components/charts/CategoryDonut';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyCategoryDonut } from '@/app/components/charts/lazy-charts';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import type { TransactionsOverview } from '@/app/lib/contracts';
+import { formatWholeOrCents } from '@/app/lib/format-money';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import {
   NO_ACCOUNT_SLICE,
@@ -28,7 +29,7 @@ function PieCard({
   slices,
   formatAmount,
   emptyLabel,
-  note,
+  notes = [],
 }: {
   loading: boolean;
   title: string;
@@ -36,7 +37,7 @@ function PieCard({
   formatAmount: (value: number) => string;
   emptyLabel: string;
   /** What the pie leaves out, named under it. */
-  note?: string;
+  notes?: string[];
 }): React.JSX.Element {
   return (
     <section className="seneca-all-tx__card seneca-all-tx__pie" aria-label={title}>
@@ -64,9 +65,13 @@ function PieCard({
           </>
         )}
       </div>
-      {note && !loading ? (
-        <p className={`seneca-all-tx__pie-note ${PRIVATE_CLASS}`}>{note}</p>
-      ) : null}
+      {loading
+        ? null
+        : notes.map(note => (
+            <p key={note} className={`seneca-all-tx__pie-note ${PRIVATE_CLASS}`}>
+              {note}
+            </p>
+          ))}
     </section>
   );
 }
@@ -92,13 +97,17 @@ export function OverviewPies({
   loading = false,
   overview,
   formatAmount,
+  filtered = false,
 }: {
   /** Each card draws an empty ring while the figures load. */
   loading?: boolean;
+  /** A filter is on: the list's own totals name the income of the rows it holds. */
+  filtered?: boolean;
   overview: TransactionsOverview | undefined;
   formatAmount: (value: number) => string;
 }): React.JSX.Element {
   const t = useIntlayer('allTransactionsPage');
+  const { locale } = useLocale();
   const categoryName = useCategoryName();
   const labels: Labels = {
     uncategorized: t.uncategorized.value,
@@ -125,12 +134,28 @@ export function OverviewPies({
     };
   }, [overview, unrated, categoryName, labels.uncategorized, labels.noAccount, labels.other]);
 
-  // The pie is spending only: the period's income is named under it, not left to be guessed.
-  const income = unrated ? null : (overview?.income ?? null);
-  const incomeNote =
-    income !== null && income > 0
-      ? t.incomeNotInPie.value.replace('{{amount}}', formatAmount(income))
-      : undefined;
+  // The pie is spending only: what it leaves out is named under it, not left to be guessed. The
+  // notes give exact amounts, cents only when there are any, so €0.40 never reads as €0.
+  const exact = (value: number) => formatWholeOrCents(value, overview?.currency ?? '', locale);
+  const notes: string[] = [];
+  // With a filter on, the income under the list counts the filtered rows; this one would contradict it.
+  const income = unrated || filtered ? null : (overview?.income ?? null);
+  if (income !== null && income > 0) {
+    notes.push(t.incomeNotInPie.value.replace('{{amount}}', exact(income)));
+  }
+  const refunds = unrated ? [] : (overview?.netRefunds ?? []);
+  if (refunds.length > 0) {
+    const total = refunds.reduce((sum, slice) => sum + slice.value, 0);
+    const names = refunds.map(slice =>
+      slice.key === UNCATEGORIZED_SLICE || !slice.name
+        ? labels.uncategorized
+        : categoryName(slice.name),
+    );
+    const list = new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+    notes.push(
+      t.refundsNotInPie.value.replace('{{amount}}', exact(total)).replace('{{categories}}', list),
+    );
+  }
 
   return (
     <>
@@ -142,7 +167,7 @@ export function OverviewPies({
           slices={pies.categories}
           formatAmount={formatAmount}
           emptyLabel={unrated ? '—' : t.noData.value}
-          note={incomeNote}
+          notes={notes}
         />
         <PieCard
           loading={loading}

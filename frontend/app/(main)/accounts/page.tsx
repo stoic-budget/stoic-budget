@@ -50,8 +50,9 @@ const cardStyle = {
 
 /**
  * "On accounts €12,340 · Outside accounts €900 · Owed €1,200": one calm line instead of a row of
- * KPI cards. On accounts is what the listed accounts add up to; the money no account holds sits
- * beside it, not inside it, so neither reads as part of the other when one is negative.
+ * KPI cards. On accounts is what the listed active accounts outside Debts add up to (credit cards
+ * and loans are under Owed); the money no account holds sits beside it, not inside it, so neither
+ * reads as part of the other when one is negative.
  */
 function Summary({
   summary,
@@ -67,7 +68,7 @@ function Summary({
     fontVariantNumeric: 'tabular-nums',
     color: 'var(--foreground)',
   };
-  // `assets` holds the outside money too; the accounts' own sum is what the list below adds up to.
+  // `assets` holds the outside money too; without it, it is what the non-debt accounts add up to.
   const onAccounts =
     summary.assets === null || summary.outsideAccounts === null
       ? null
