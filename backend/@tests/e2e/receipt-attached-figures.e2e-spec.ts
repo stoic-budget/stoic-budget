@@ -196,11 +196,12 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
 
   it("takes a save on a receipt stored without a currency: the form sends the workspace's", async () => {
     const { receiptId } = await attachedReceipt({ vendor: VENDOR, amount: CHARGE, date: DAY });
+    const before = (await stored(receiptId)).currency;
 
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ categoryId: categoryIds[1] }))
       .expect(200);
-    expect((await stored(receiptId)).currency).toBeUndefined();
+    expect((await stored(receiptId)).currency).toBe(before);
   });
 
   it('keeps an amount that differs from its row, and never takes the row’s', async () => {
@@ -321,21 +322,26 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       ...ownFigures,
       categoryId: categoryIds[1],
     });
+    const rowCategory = async () => (await transactions().findOneByOrFail({ id: rowId })).categoryId;
     await as(request(server()).put(`/transactions/${rowId}`))
       .send({ categoryId: categoryIds[2] })
       .expect(200);
 
-    // The form shows the row's category: sending it back changes nothing.
-    await as(request(server()).patch(`/receipts/${receiptId}`))
-      .send(formPayload({ categoryId: categoryIds[2] }))
-      .expect(200);
-    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[2]);
-
-    // Picking the receipt's old category again is a pick: the row takes it.
+    // Picking the receipt's own category again is a pick: the row, filed elsewhere now, takes it.
     await as(request(server()).patch(`/receipts/${receiptId}`))
       .send(formPayload({ categoryId: categoryIds[1] }))
       .expect(200);
-    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[1]);
+    expect(await rowCategory()).toBe(categoryIds[1]);
+
+    // The form shows the row's category: sending it back is no pick, and leaves the receipt's own.
+    await as(request(server()).put(`/transactions/${rowId}`))
+      .send({ categoryId: categoryIds[3] })
+      .expect(200);
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ categoryId: categoryIds[3] }))
+      .expect(200);
+    expect(await rowCategory()).toBe(categoryIds[3]);
+    expect((await stored(receiptId)).categoryId).toBe(categoryIds[1]);
   });
 
   it("a receipt without a category takes the row's quietly when the form sends it back", async () => {
