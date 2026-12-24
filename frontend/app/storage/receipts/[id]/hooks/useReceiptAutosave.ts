@@ -67,6 +67,12 @@ export function useReceiptAutosave(
                   ...currentReceipt.parsedData,
                   ...nextPayload,
                 },
+                // A pick is copied to the attached row: the field and the notice now show it,
+                // and the next comparison starts from it, so picking the old one again is sent.
+                attachedRow:
+                  currentReceipt.attachedRow && nextPayload.categoryId
+                    ? { ...currentReceipt.attachedRow, categoryId: nextPayload.categoryId }
+                    : currentReceipt.attachedRow,
               }
             : currentReceipt,
         );

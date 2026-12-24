@@ -708,11 +708,12 @@ describe('ReceiptDocumentPage', () => {
       currency: 'USD',
       amountForeign: null as number | null,
       amountForeignCurrency: null as string | null,
-      transactionType: 'expense' as const,
+      transactionType: 'expense' as 'income' | 'expense',
       counterpartyName: BANK_PAYEE,
       categoryId: 'cat-1' as string | null,
       splitTotal: null as number | null,
       splitCategoryIds: null as Array<string | null> | null,
+      taxLocked: false,
       paidInCharges: null as number | null,
     };
     const ownFigures = { vendor: VENDOR, amount: 18, currency: 'USD', date: ROW_DAY };
@@ -842,6 +843,40 @@ describe('ReceiptDocumentPage', () => {
       );
       expect(differs()).toBeNull();
       expect((field('Amount') as HTMLInputElement | null)?.value).toBe('100');
+    });
+
+    it('names the real difference when a multi-charge suggestion no longer fits the receipt', async () => {
+      // The receipt says €75; the server no longer reports the 60 + 40 suggestion for it.
+      await open({ ...bankRow, amount: 60, paidInCharges: null }, { ...ownFigures, amount: 75 });
+
+      expect(notice()).not.toContain('charges');
+      expect(differs()?.textContent).toContain(formatMoney(75, 'USD', 'en'));
+      expect(differs()?.textContent).toContain(formatMoney(60, 'USD', 'en'));
+    });
+
+    it('says a refund row is money in when the receipt is an expense', async () => {
+      await open({ ...bankRow, transactionType: 'income' }, { ...ownFigures, amount: 15 });
+
+      expect(notice()).toContain(
+        'That transaction is money in (a refund or credit), while this receipt is an expense.',
+      );
+    });
+
+    it('says nothing about direction when the row and the receipt agree', async () => {
+      await open(bankRow, { ...ownFigures, amount: 15 });
+
+      expect(notice()).not.toContain('money in');
+      expect(notice()).not.toContain('money out');
+    });
+
+    it('locks the category of a row on a filed tax return and says why', async () => {
+      await open({ ...bankRow, taxLocked: true }, { ...ownFigures, amount: 15 });
+
+      expect(field('Category')?.disabled).toBe(true);
+      expect(notice()).toContain(
+        'That transaction is under Groceries and is on a filed tax return, so its category stays as it is.',
+      );
+      expect(notice()).not.toContain('A category picked here is copied');
     });
 
     it("shows the transaction's category in the Category field, not the receipt's", async () => {

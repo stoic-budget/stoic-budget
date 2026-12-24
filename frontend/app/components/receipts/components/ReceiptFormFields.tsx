@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import { useTheme } from 'next-themes';
 import { tokens } from '@/lib/theme-tokens';
 
-/** A form field with its label permanently above it; a disabled control in it reads muted. */
+/** A form field with its label permanently above it; a disabled control in it sits on a soft fill. */
 export function Field({
   htmlFor,
   label,
@@ -21,10 +21,11 @@ export function Field({
   return (
     <Box
       sx={{
-        // A locked field (an attached receipt's figures) in the muted text of both themes.
+        // A locked field keeps its figure in ink; only the soft fill says it cannot change.
+        '& .MuiInputBase-root.Mui-disabled': { bgcolor: 'var(--surface-soft)' },
         '& .Mui-disabled, & .Mui-disabled input': {
-          color: 'var(--text-muted)',
-          WebkitTextFillColor: 'var(--text-muted)',
+          color: 'var(--foreground)',
+          WebkitTextFillColor: 'var(--foreground)',
         },
       }}
     >

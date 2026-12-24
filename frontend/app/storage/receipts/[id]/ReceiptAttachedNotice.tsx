@@ -73,6 +73,13 @@ export function ReceiptAttachedNotice({
       ? money(row.amountForeign, ownCurrency)
       : rowMoney;
   const ownDay = receipt?.date?.slice(0, 10) ?? '';
+  // Which way the money went, when the row and the receipt disagree (a refund on an expense).
+  const typeLine =
+    row.transactionType === (receipt?.transactionType || 'expense')
+      ? null
+      : row.transactionType === 'income'
+        ? t.attachedRowMoneyIn.value
+        : t.attachedRowMoneyOut.value;
   const categoryName = (id: string | null) => {
     const category = id ? categories.find(option => option.id === id) : null;
     return category ? getCategoryDisplayName(category, locale) : t.uncategorised.value;
@@ -112,6 +119,7 @@ export function ReceiptAttachedNotice({
           {fillTemplateNodes(t.attachedAmountDiffers.value, { receipt: ownMoney, row: shownRow })}
         </Typography>
       ) : null}
+      {typeLine ? <Typography style={muted}>{typeLine}</Typography> : null}
       {ownDay && ownDay !== row.transactionDate ? (
         <Typography style={muted}>
           {t.attachedDateDiffers.value
@@ -120,7 +128,10 @@ export function ReceiptAttachedNotice({
         </Typography>
       ) : null}
       <Typography style={muted}>
-        {t.attachedCategory.value.replace('{category}', filedUnder)}{' '}
+        {(row.taxLocked ? t.attachedCategoryFiled : t.attachedCategory).value.replace(
+          '{category}',
+          filedUnder,
+        )}{' '}
         {row.statementId ? (
           <Link href={`/statements/${row.statementId}/edit`} style={{ color: 'var(--link)' }}>
             {t.attachedOpenStatement}

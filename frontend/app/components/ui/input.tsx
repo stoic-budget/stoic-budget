@@ -31,9 +31,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       sx={{
         width: '100%',
         ...FORM_CONTROL_SX,
-        // A disabled field reads muted in both themes, not in MUI's own grey.
-        '&.Mui-disabled': { color: 'var(--text-muted)' },
-        '& input.Mui-disabled': { WebkitTextFillColor: 'var(--text-muted)' },
+        // A disabled figure stays ink (not MUI's grey); the soft fill says it cannot change.
+        '&.Mui-disabled': { color: 'var(--foreground)', bgcolor: 'var(--surface-soft)' },
+        '& input.Mui-disabled': { WebkitTextFillColor: 'var(--foreground)' },
         '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--border)' },
       }}
     />

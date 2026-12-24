@@ -245,6 +245,7 @@ export default function ReceiptDocumentPage() {
               onChange={handleFormChange}
               receiptId={receipt.id}
               figuresLocked={Boolean(receipt.attachedRow)}
+              categoryLocked={Boolean(receipt.attachedRow?.taxLocked)}
             />
 
             <ReceiptLinks receipt={receipt} />

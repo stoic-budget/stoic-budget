@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, In } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
@@ -70,23 +70,60 @@ const moneyOf = (row: Pick<Transaction, 'amount' | 'debit' | 'credit'>) =>
   Math.abs(Number(row.amount ?? row.debit ?? row.credit ?? 0));
 
 /**
+ * How many charges the receipt's match says paid it, the row being one: only
+ * while the receipt's own total, in the row's currency, still equals those
+ * charges together to the minor unit. A total corrected since (the scan read
+ * €100, the receipt now says €60) is no longer that suggestion.
+ */
+async function paidInChargesOf(
+  manager: EntityManager,
+  receipt: Pick<Receipt, 'metadata' | 'parsedData'> | undefined,
+  row: Transaction,
+  workspaceId: string,
+  currency: string,
+): Promise<number | null> {
+  const match = receipt?.metadata?.transactionMatch;
+  const ids = match?.kind === 'multi' ? match.transactionIds : [];
+  const total = receipt?.parsedData?.amount;
+  if (
+    ids.length < 2 ||
+    !ids.includes(row.id) ||
+    blank(total) ||
+    currencyOrOwn(receipt?.parsedData?.currency, currency) !== currency
+  ) {
+    return null;
+  }
+  const charges = await manager.getRepository(Transaction).find({
+    where: { id: In(ids), workspaceId },
+    select: { id: true, amount: true, debit: true, credit: true, currency: true },
+  });
+  const sameCurrency = charges.every(
+    charge => currencyOrOwn(charge.currency, currency) === currency,
+  );
+  const sum = roundToCurrency(
+    charges.reduce((acc, charge) => acc + moneyOf(charge), 0),
+    currency,
+  );
+  return charges.length === ids.length &&
+    sameCurrency &&
+    sum === roundToCurrency(Number(total), currency)
+    ? ids.length
+    : null;
+}
+
+/**
  * The attached row as the receipt page names it: the row itself, so two
  * receipts on two parts of a split never claim the same money; for a split
  * part the whole charge it is part of, summed in the currency's minor units;
- * and when the receipt's match found one order paid in several charges, how
- * many, so the page says it is attached to one of them.
+ * whether it is on a filed tax return (its category then stays); and how many
+ * charges paid the receipt, when its match says so (`paidInChargesOf`).
  */
 export async function attachedRowSummary(
   manager: EntityManager,
   row: Transaction,
   workspaceId: string,
-  receipt?: Pick<Receipt, 'metadata'>,
+  receipt?: Pick<Receipt, 'metadata' | 'parsedData'>,
 ) {
-  const match = receipt?.metadata?.transactionMatch;
-  const charges =
-    match?.kind === 'multi' && match.transactionIds.includes(row.id)
-      ? match.transactionIds.length
-      : 0;
   const currency = await rowCurrency(manager, row);
   const parts = row.splitGroupId
     ? await manager.getRepository(Transaction).find({
@@ -115,7 +152,8 @@ export async function attachedRowSummary(
     // Every part's category, for a receipt that covers the whole split charge.
     splitCategoryIds:
       parts.length > 1 ? [...new Set(parts.map(part => part.categoryId ?? null))] : null,
-    paidInCharges: charges > 1 ? charges : null,
+    taxLocked: Boolean(row.taxLocked),
+    paidInCharges: await paidInChargesOf(manager, receipt, row, workspaceId, currency),
   };
 }
 
@@ -184,7 +222,8 @@ function withoutLockedFigures(
  * it is not: its figures stay as stored (`withoutLockedFigures`), and its
  * category is weighed against the row's, where a pick is copied. The row's own
  * category is no pick, so the form showing it changes nothing on the row; a
- * receipt with no category of its own takes it quietly, unmarked.
+ * receipt with no category of its own takes it quietly, unmarked. A row on a
+ * filed tax return keeps its category, so no pick is taken at all.
  */
 export async function attachedReceiptEdits(
   manager: EntityManager,
@@ -198,6 +237,10 @@ export async function attachedReceiptEdits(
     return null;
   }
   const kept = withoutLockedFigures(edits, receipt.parsedData, await workspaceCurrency());
+  if (row.taxLocked) {
+    const { categoryId: _filed, ...rest } = kept;
+    return rest;
+  }
   const picked = (edits.categoryId as string | null | undefined) || null;
   if (edits.categoryId === undefined || picked !== (row.categoryId ?? null)) {
     return kept;

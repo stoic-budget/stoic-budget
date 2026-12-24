@@ -151,6 +151,7 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       categoryId: categoryIds[0],
       splitTotal: null,
       splitCategoryIds: null,
+      taxLocked: false,
       paidInCharges: null,
     });
   });
@@ -257,6 +258,36 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       .send(rowFigures(row, { vendor: 'ACME Marketplace', categoryId: categoryIds[1] }))
       .expect(409);
     expect((await stored(receiptId)).amount).toBe(100);
+
+    // Corrected since to the one charge it now documents: no longer "paid in 2 charges".
+    await dataSource.query(
+      `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{amount}', '60') WHERE id = $1`,
+      [receiptId],
+    );
+    expect((await read(receiptId)).attachedRow.paidInCharges).toBeNull();
+    await dataSource.query(
+      `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{amount}', '75') WHERE id = $1`,
+      [receiptId],
+    );
+    expect((await read(receiptId)).attachedRow.paidInCharges).toBeNull();
+  });
+
+  it('keeps the category of a row on a filed tax return, and says it is filed', async () => {
+    const { rowId, receiptId } = await attachedReceipt({
+      ...ownFigures,
+      categoryId: categoryIds[0],
+    });
+    await dataSource.query('UPDATE transactions SET tax_locked = true WHERE id = $1', [rowId]);
+    expect((await read(receiptId)).attachedRow.taxLocked).toBe(true);
+
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ categoryId: categoryIds[1], vendor: 'Example Florist Ltd' }))
+      .expect(200);
+    expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[0]);
+    expect(await stored(receiptId)).toMatchObject({
+      categoryId: categoryIds[0],
+      vendor: 'Example Florist Ltd',
+    });
   });
 
   it('two receipts on two parts of a split: each names its own part, never the whole (P1, P2)', async () => {

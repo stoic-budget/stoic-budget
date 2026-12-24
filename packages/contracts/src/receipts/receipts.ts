@@ -178,7 +178,12 @@ export const ReceiptRecord = Schema.Struct({
         splitTotal: Schema.NullOr(Schema.Number),
         /** The categories of every part of that split, null for a row that is not split. */
         splitCategoryIds: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
-        /** One order paid in this many charges, the row being one of them (the match's `multi`). */
+        /** On a filed tax return: its category stays, so a pick on the receipt is not taken. */
+        taxLocked: Schema.Boolean,
+        /**
+         * One order paid in this many charges, the row being one of them: the match's `multi`,
+         * while the receipt's total still equals those charges together.
+         */
         paidInCharges: Schema.NullOr(Schema.Number),
       }),
     ),

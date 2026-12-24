@@ -38,8 +38,10 @@ export interface ReceiptParsedDataFormProps {
   compact?: boolean;
   /** The receipt being edited: its transaction's tax rate is picked in the form. */
   receiptId?: string;
-  /** Attached to a bank row, which holds the date, amount, currency and type (#1804). */
+  /** Attached to a transaction: the receipt's own date, amount, currency and type stay as read (#1804). */
   figuresLocked?: boolean;
+  /** That transaction is on a filed tax return, so its category stays too. */
+  categoryLocked?: boolean;
 }
 
 export function ReceiptParsedDataForm({
@@ -50,6 +52,7 @@ export function ReceiptParsedDataForm({
   compact = false,
   receiptId,
   figuresLocked = false,
+  categoryLocked = false,
 }: ReceiptParsedDataFormProps) {
   const { locale } = useLocale();
   const t = useIntlayer('receiptParsedDataForm');
@@ -70,15 +73,9 @@ export function ReceiptParsedDataForm({
   const selectedCurrencyItem = value.currency ? currencyByCode.get(value.currency) : null;
   const currencyQuery = currencySearch.trim().toLowerCase();
 
-  const selectedMatchesSearch = useMemo(() => {
-    if (!selectedCurrencyItem) {
-      return false;
-    }
-    if (!currencyQuery) {
-      return true;
-    }
-    return selectedCurrencyItem.searchText.includes(currencyQuery);
-  }, [selectedCurrencyItem, currencyQuery]);
+  const selectedMatchesSearch =
+    !!selectedCurrencyItem &&
+    (!currencyQuery || selectedCurrencyItem.searchText.includes(currencyQuery));
 
   const recentCurrencyItems = useMemo(
     () =>
@@ -216,7 +213,7 @@ export function ReceiptParsedDataForm({
                 fontSize: compact ? 14 : 16,
                 cursor: 'pointer',
                 '&:hover:not(:disabled)': { borderColor: 'text.primary' },
-                '&:disabled': { cursor: 'default', color: 'var(--text-muted)' },
+                '&:disabled': { cursor: 'default', bgcolor: 'var(--surface-soft)' },
                 '&:focus-visible': {
                   borderColor: 'primary.main',
                   boxShadow: `0 0 0 3px ${c.primary50}`,
@@ -271,6 +268,7 @@ export function ReceiptParsedDataForm({
               value={value.categoryId}
               categories={categories}
               onChange={categoryId => onChange({ ...value, categoryId })}
+              disabled={categoryLocked}
               placeholder={t.selectCategory.value}
               size={compact ? 'compact' : 'medium'}
             />
