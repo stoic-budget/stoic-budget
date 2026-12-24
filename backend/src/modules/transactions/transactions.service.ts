@@ -38,7 +38,7 @@ import { recountStatementTotals } from '../statements/helpers/statement-totals';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
-import { applyEdit, saveEdit } from './helpers/edited-amounts';
+import { applyEdit, deriveEditedAmount, saveEdit } from './helpers/edited-amounts';
 import { emitPosted } from './helpers/emit-posted';
 import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
@@ -85,9 +85,13 @@ export class TransactionsService {
   }
 
   /** Checked in the workspace being edited, not the one the user registered with. */
-  private async ensureCanEditStatements(userId: string, workspaceId: string): Promise<void> {
+  private async ensureCanEditStatements(
+    userId: string,
+    workspaceId: string,
+    members = this.workspaceMemberRepository,
+  ): Promise<void> {
     await ensureCanEdit(
-      this.workspaceMemberRepository,
+      members,
       workspaceId,
       userId,
       'canEditStatements',
@@ -143,8 +147,12 @@ export class TransactionsService {
     return { data, total, page, limit };
   }
 
-  async findOne(id: string, workspaceId: string): Promise<Transaction> {
-    const transaction = await this.transactionRepository.findOne({
+  async findOne(
+    id: string,
+    workspaceId: string,
+    rows = this.transactionRepository,
+  ): Promise<Transaction> {
+    const transaction = await rows.findOne({
       where: { id, workspaceId },
       relations: {
         category: true,
@@ -193,22 +201,24 @@ export class TransactionsService {
     updateDto: UpdateTransactionBody,
     batchId?: string | null,
     viewerMemberId: string | null = null,
-    rows = this.transactionRepository,
+    callerRows?: Repository<Transaction>,
   ): Promise<{ saved: Transaction; posted: boolean }> {
-    await this.ensureCanEditStatements(userId, workspaceId);
-    const transaction = await this.findOne(id, workspaceId);
+    // Inside a caller's DB transaction every read and the history entry go through its
+    // connection: taking another from the pool while it is open lets a few parallel
+    // callers use the pool up waiting for each other, and the API hangs.
+    const db = callerRows?.manager;
+    const rows = callerRows ?? this.transactionRepository;
+    const members = db?.getRepository(WorkspaceMember) ?? this.workspaceMemberRepository;
+    await this.ensureCanEditStatements(userId, workspaceId, members);
+    const transaction = await this.findOne(id, workspaceId, rows);
     assertEditAllowed(transaction, updateDto, viewerMemberId);
     // Every workspace-scoped reference the body carries.
     await Promise.all([
-      assertWorkspaceRefs(this.transactionRepository.manager, workspaceId, updateDto),
-      assertOwnerMemberInWorkspace(
-        this.workspaceMemberRepository,
-        workspaceId,
-        updateDto.ownerMemberId,
-      ),
+      assertWorkspaceRefs(rows.manager, workspaceId, updateDto),
+      assertOwnerMemberInWorkspace(members, workspaceId, updateDto.ownerMemberId),
     ]);
     const movedForPrivacy = await applyPrivacy(
-      this.categoryRepository,
+      db?.getRepository(Category) ?? this.categoryRepository,
       transaction,
       updateDto,
       viewerMemberId,
@@ -217,26 +227,7 @@ export class TransactionsService {
     const previousCategoryId = transaction.categoryId;
     assertTaxEditable(transaction, updateDto);
 
-    // Recalculate amount if debit/credit changed
-    if (updateDto.debit !== undefined || updateDto.credit !== undefined) {
-      const debit = updateDto.debit !== undefined ? updateDto.debit : transaction.debit;
-      const credit = updateDto.credit !== undefined ? updateDto.credit : transaction.credit;
-      updateDto.amount = debit || credit || 0;
-
-      // Update transaction type
-      if (debit && debit > 0) {
-        updateDto.transactionType = TransactionType.EXPENSE;
-      } else if (credit && credit > 0) {
-        updateDto.transactionType = TransactionType.INCOME;
-      }
-    } else if (
-      updateDto.amountForeign !== undefined &&
-      updateDto.exchangeRate !== undefined &&
-      updateDto.amount === undefined
-    ) {
-      const nativeAmount = Number(updateDto.amountForeign) * Number(updateDto.exchangeRate);
-      updateDto.amount = nativeAmount;
-    }
+    deriveEditedAmount(transaction, updateDto);
 
     await applyEdit(rows, transaction, updateDto);
 
@@ -261,21 +252,24 @@ export class TransactionsService {
     const saved = await saveEdit(rows, transaction, before);
     await this.invalidateReports(workspaceId);
 
-    // Audit: capture transaction update with before/after snapshot.
-    await this.auditService.createEvent({
-      workspaceId,
-      actorType: ActorType.USER,
-      actorId: userId,
-      entityType: EntityType.TRANSACTION,
-      entityId: saved.id,
-      action: AuditAction.UPDATE,
-      diff: { before, after: saved },
-      meta: {
-        updatedFields: Object.keys(updateDto),
+    // Audit: capture transaction update with before/after snapshot (rolled back with the caller's).
+    await this.auditService.createEvent(
+      {
+        workspaceId,
+        actorType: ActorType.USER,
+        actorId: userId,
+        entityType: EntityType.TRANSACTION,
+        entityId: saved.id,
+        action: AuditAction.UPDATE,
+        diff: { before, after: saved },
+        meta: {
+          updatedFields: Object.keys(updateDto),
+        },
+        batchId: batchId ?? null,
+        isUndoable: true,
       },
-      batchId: batchId ?? null,
-      isUndoable: true,
-    });
+      db,
+    );
 
     // A correction teaches by itself: the row's own category is what the payee
     // history reads next time, so there is nothing else to record.

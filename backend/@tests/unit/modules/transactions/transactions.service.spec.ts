@@ -369,6 +369,8 @@ describe('TransactionsService', () => {
           entityType: EntityType.TRANSACTION,
           entityId: '1',
         }),
+        // No caller's DB transaction: the history entry takes its own connection.
+        undefined,
       );
     });
 

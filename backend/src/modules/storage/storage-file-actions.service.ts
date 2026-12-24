@@ -4,7 +4,7 @@ import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRowsRemovable, plainTaxLock } from '../../common/utils/tax-lock.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
 import { lockStatements } from '../statements/helpers/statement-totals';
@@ -69,9 +69,15 @@ export class StorageFileActionsService {
       }
     }
 
+    // Read before the DB transaction opens: inside it, everything goes through its own
+    // connection, or parallel picks use the pool up waiting for each other.
+    const memberId = statement.workspaceId
+      ? await memberIdOf(this.memberRepository, statement.workspaceId, userId)
+      : null;
     // One DB transaction: a row changed and its statement left as it was cannot stay behind.
     const saved = await this.statementRepository.manager.transaction(async manager => {
-      await this.putOnOnlyRow(manager, statement, userId, category ? category.id : null);
+      const picked = category ? category.id : null;
+      await this.putOnOnlyRow(manager, statement, userId, memberId, picked);
       statement.categoryId = category ? category.id : null;
       statement.category = category;
       return manager.getRepository(Statement).save(statement);
@@ -92,6 +98,7 @@ export class StorageFileActionsService {
     manager: EntityManager,
     statement: Statement,
     userId: string,
+    memberId: string | null,
     categoryId: string | null,
   ) {
     if (!statement.workspaceId) return;
@@ -106,10 +113,9 @@ export class StorageFileActionsService {
     await lockStatements(manager, workspaceId, [statement.id]);
     if (rows.length !== 1 || (await manager.count(Transaction, { where })) !== 1) return;
     const [row] = rows;
-    const memberId = await memberIdOf(this.memberRepository, workspaceId, userId);
     if (row.isPrivate && canReadPrivate(row, memberId)) {
       await ensureCanEdit(
-        this.memberRepository,
+        manager.getRepository(WorkspaceMember),
         workspaceId,
         userId,
         'canEditStatements',
@@ -125,7 +131,9 @@ export class StorageFileActionsService {
     if (row.categoryId === categoryId) return;
     const edit = { categoryId };
     const tx = manager.getRepository(Transaction);
-    await this.transactionsService.update(row.id, workspaceId, userId, edit, null, memberId, tx);
+    await this.transactionsService
+      .update(row.id, workspaceId, userId, edit, null, memberId, tx)
+      .catch(plainTaxLock);
   }
 
   async updateFileTags(statementId: string, userId: string, tagIds: string[]) {

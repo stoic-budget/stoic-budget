@@ -204,6 +204,40 @@ describe('The Statements list follows edits of its rows (e2e)', () => {
     expect((await listed(statementId)).category?.name).toBe('Gadgets example');
   });
 
+  it('answers more parallel list picks than the database pool has connections', async () => {
+    // The pool holds 10. Each pick holds one for its DB transaction; one more inside it
+    // and ten picks at once waited on each other for good, with the API stuck behind them.
+    const PICKS = 14;
+    const entries: Array<{ statementId: string; rowId: string }> = [];
+    for (let index = 0; index < PICKS; index += 1) {
+      entries.push(await manualEntry(`ACME Store ${index}`, '3.00', categories.office));
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    const stuck = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('the parallel picks are still waiting')), 20_000);
+    });
+    const answers = await Promise.race([
+      Promise.all(
+        entries.map(({ statementId }) =>
+          call('patch', `/storage/files/${statementId}/category`).send({
+            categoryId: categories.gadgets,
+          }),
+        ),
+      ),
+      stuck,
+    ]).finally(() => clearTimeout(timer));
+
+    expect(answers.map(answer => answer.status)).toEqual(entries.map(() => 200));
+    const rows: Array<{ category_id: string }> = await dataSource.query(
+      'SELECT category_id FROM transactions WHERE workspace_id = $1 AND id = ANY($2)',
+      [workspaceId, entries.map(entry => entry.rowId)],
+    );
+    expect(rows.map(row => row.category_id)).toEqual(entries.map(() => categories.gadgets));
+    // And the API still answers something else.
+    await call('get', '/categories').expect(200);
+  }, 90_000);
+
   it("leaves the rows of a statement with several alone when the list's category is picked (must not move them)", async () => {
     const { statementId } = await manualEntry('ACME Market', '5.00', categories.office);
     await dataSource.query(

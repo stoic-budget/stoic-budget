@@ -170,12 +170,15 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
     ...overrides,
   };
   // A file's category and its only row are written in one DB transaction on the
-  // statement repository's manager: its rows are the transaction repository.
+  // statement repository's manager: its rows are the transaction repository, its
+  // members the member repository.
   deps.statementRepository.manager = {
     ...deps.statementRepository.manager,
-    getRepository: vi.fn((entity: unknown) =>
-      entity === Transaction ? deps.transactionRepository : deps.statementRepository,
-    ),
+    getRepository: vi.fn((entity: unknown) => {
+      if (entity === Transaction) return deps.transactionRepository;
+      if (entity === WorkspaceMember) return deps.workspaceMemberRepository;
+      return deps.statementRepository;
+    }),
     count: vi.fn(async (_entity: unknown, options: any) => deps.transactionRepository.count(options)),
     update: vi.fn(async (_entity: unknown, where: Row, patch: Row) =>
       deps.transactionRepository.update(where, patch),

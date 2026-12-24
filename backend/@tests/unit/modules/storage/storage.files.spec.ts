@@ -1,3 +1,5 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { appError } from '@/common/errors/app-error';
 import { PRIVATE_PLACEHOLDER } from '@/common/utils/transaction-privacy.util';
 import { FilePermissionType, WorkspaceRole } from '@/entities';
 import { buildStorageService, errorCode, memoryRepo } from './helpers/build-storage-service';
@@ -343,6 +345,35 @@ describe('Storage categories and tags', () => {
       categoryId: 'cat-private',
       privateCategoryId: 'cat-1',
     });
+  });
+
+  it('says a row on a filed tax return is locked, without naming the field the row edit refused', async () => {
+    const category = { id: 'cat-1', workspaceId: WS, name: 'Bills' };
+    const filed = { id: 'tx-1', workspaceId: WS, statementId: 'st-1', categoryId: null, taxLocked: true };
+    const refused = new BadRequestException(
+      appError('TRANSACTION_TAX_LOCKED_FIELDS', { fields: 'categoryId' }),
+    );
+    const { service, deps } = world({
+      categoryRepository: { findOne: vi.fn(async () => category) },
+      transactionRepository: memoryRepo([filed]),
+      transactionsService: { update: vi.fn(async () => Promise.reject(refused)) },
+    });
+
+    expect(await errorCode(service.updateFileCategory('st-1', ME, 'cat-1'))).toBe('TAX_LOCKED');
+    expect(deps.statementRepository.rows[0].categoryId ?? null).toBeNull();
+  });
+
+  it('passes any other refusal of the row edit on as it is', async () => {
+    const category = { id: 'cat-1', workspaceId: WS, name: 'Bills' };
+    const row = { id: 'tx-1', workspaceId: WS, statementId: 'st-1', categoryId: null };
+    const refused = new ForbiddenException(appError('STATEMENTS_EDIT_FORBIDDEN'));
+    const { service } = world({
+      categoryRepository: { findOne: vi.fn(async () => category) },
+      transactionRepository: memoryRepo([row]),
+      transactionsService: { update: vi.fn(async () => Promise.reject(refused)) },
+    });
+
+    expect(await errorCode(service.updateFileCategory('st-1', ME, 'cat-1'))).toBe('STATEMENTS_EDIT_FORBIDDEN');
   });
 
   it('refuses an unknown category', async () => {

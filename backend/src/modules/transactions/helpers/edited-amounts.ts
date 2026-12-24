@@ -3,7 +3,8 @@ import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
 import { roundToCurrency } from '../../../common/utils/money.util';
-import { Transaction } from '../../../entities/transaction.entity';
+import type { UpdateTransactionBody } from '../../../contracts';
+import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { rowCurrency } from './split-guards';
 
@@ -67,6 +68,32 @@ export async function applyEdit(
 ): Promise<void> {
   assignEdit(repository.metadata, row, edit);
   await roundEditedAmounts(repository.manager, row, edit);
+}
+
+/** An edit of debit or credit sets the amount and the type; a foreign amount and rate set the amount. */
+export function deriveEditedAmount(
+  row: Pick<Transaction, 'debit' | 'credit'>,
+  edit: Pick<
+    UpdateTransactionBody,
+    'debit' | 'credit' | 'amount' | 'amountForeign' | 'exchangeRate' | 'transactionType'
+  >,
+): void {
+  if (edit.debit !== undefined || edit.credit !== undefined) {
+    const debit = edit.debit !== undefined ? edit.debit : row.debit;
+    const credit = edit.credit !== undefined ? edit.credit : row.credit;
+    edit.amount = debit || credit || 0;
+    if (debit && debit > 0) {
+      edit.transactionType = TransactionType.EXPENSE;
+    } else if (credit && credit > 0) {
+      edit.transactionType = TransactionType.INCOME;
+    }
+  } else if (
+    edit.amountForeign !== undefined &&
+    edit.exchangeRate !== undefined &&
+    edit.amount === undefined
+  ) {
+    edit.amount = Number(edit.amountForeign) * Number(edit.exchangeRate);
+  }
 }
 
 /** What `link` and `unlink` write on a row; an edit never sets them. */
