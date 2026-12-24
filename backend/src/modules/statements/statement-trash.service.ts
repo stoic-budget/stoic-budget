@@ -140,16 +140,17 @@ export class StatementTrashService {
         throw new BadRequestException(appError('STORAGE_FILE_NOT_IN_TRASH'));
       }
       await assertRowsRemovable(transactions, { statementId: id, workspaceId });
-      // Their copies elsewhere get an original before the rows go.
-      await handOverCopies(manager, workspaceId, id);
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
-      // Repayments elsewhere linked to its rows go back to their own category (#1849), locked
-      // as a delete locks them: a link at the same moment waits, then finds the rows gone.
-      const actorId = options.system ? null : userId;
+      // Its rows and the rows linked to them (repayments, pairs, copies) locked first, in id
+      // order and before the copies lock, as a row delete takes them (#1849).
       await lockDeleteClosure(manager, workspaceId, rowIds);
+      // Repayments elsewhere linked to its rows go back to their own category.
+      const actorId = options.system ? null : userId;
       await putBackRepaymentsOf(manager, this.auditService, workspaceId, rowIds, actorId);
+      // Their copies elsewhere get an original before the rows go.
+      await handOverCopies(manager, workspaceId, id);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });

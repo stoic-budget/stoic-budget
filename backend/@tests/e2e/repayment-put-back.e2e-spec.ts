@@ -309,4 +309,43 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     ]);
     expect(left).toHaveLength(2);
   });
+
+  it('purges without a deadlock while a delete holds the repayment and then takes the copies lock', async () => {
+    const dinner = await bookExpense('63', 'ACME Store', '2026-09-23');
+    const repayment = await linkedRepayment(dinner, 23, '2026-09-24');
+    const { statementId } = await reload(dinner);
+    await as(request(server()).delete(`/statements/${statementId}`)).expect(204);
+
+    const runner = dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    // As a row delete does: the rows first (lockDeleteClosure)...
+    await runner.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [repayment]);
+    const purge = as(request(server()).delete(`/statements/${statementId}?permanent=true`)).then(
+      res => res,
+    );
+    for (let tries = 0; tries < 100; tries++) {
+      const waiting = await dataSource.query(
+        `SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF t%'`,
+      );
+      if (waiting.length > 0) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    let delete_ = 'ok';
+    try {
+      // ...then the copies lock (deletePromotingCopies), which the waiting purge must not hold.
+      await runner.query(`SELECT pg_advisory_xact_lock(hashtext('copies:' || $1))`, [
+        owner.workspaceId,
+      ]);
+      await runner.rollbackTransaction();
+    } catch (error) {
+      delete_ = (error as { code?: string }).code ?? String(error);
+      await runner.rollbackTransaction().catch(() => undefined);
+    }
+    await runner.release();
+    const res = await purge;
+    expect(delete_).toBe('ok');
+    expect(res.status).toBe(204);
+    expect((await reload(repayment)).categoryId).toBe(otherIncome);
+  });
 });
