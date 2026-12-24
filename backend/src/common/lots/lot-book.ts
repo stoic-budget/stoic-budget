@@ -42,8 +42,10 @@ export interface Taken {
  * Below this a lot is spent. Decimal columns keep 8 places, so a quantity a
  * split left with more (100 shares 1-for-6 are 16.666666666…) is stored and
  * shown rounded: up to half of the eighth place apart from what the lots hold.
+ * A little over that half, so float error on an exact half still passes, and
+ * a whole eighth-place step over the holding is still refused.
  */
-export const LOT_EPSILON = 5e-9;
+export const LOT_EPSILON = 6e-9;
 
 /**
  * Float noise a coin's lots ignore. Coins are counted to 18 places (wei), so
