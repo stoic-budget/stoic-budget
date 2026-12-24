@@ -5,13 +5,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, type Repository } from 'typeorm';
+import { type EntityManager, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CreateFolderBody, StorageViewBody, UpdateFolderBody } from '../../contracts';
 import { Folder, Statement, StorageView, Tag } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
 import { StorageAccessService } from './storage-access.service';
+
+/** A folder name as two names are compared: one Unicode form, no outer spaces, any case. */
+const folderNameKey = (name: string): string => name.normalize('NFC').trim().toLocaleLowerCase();
 
 /** Folders, moving a file between them, and saved views of the file list. */
 @Injectable()
@@ -42,25 +45,48 @@ export class StorageFoldersService {
   }
 
   /**
-   * The name a folder may take, trimmed: never empty, and never one another
-   * folder the caller sees already has (case aside).
+   * Runs a folder write while no other folder write of the workspace runs:
+   * the name check and the save below would otherwise race, and two requests
+   * at once could both find a name free.
+   */
+  private async underFolderLock<T>(
+    workspaceId: string,
+    write: (folders: Repository<Folder>) => Promise<T>,
+  ): Promise<T> {
+    return await this.folderRepository.manager.transaction(async (manager: EntityManager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `storage-folders:${workspaceId}`,
+      ]);
+      return await write(manager.getRepository(Folder));
+    });
+  }
+
+  /**
+   * The name a folder may take, trimmed and in one Unicode form (NFC): never
+   * empty, and never one another folder the caller sees already has (case
+   * aside). A folder keeping its own name is not checked again, so one that
+   * already had a twin from before can still be saved.
    */
   private async folderName(
+    folders: Repository<Folder>,
     raw: string,
     workspaceId: string,
     userId: string,
-    selfId?: string,
+    current?: Folder,
   ): Promise<string> {
-    const name = raw.trim();
+    const name = raw.normalize('NFC').trim();
     if (!name) {
       throw new BadRequestException(appError('STORAGE_FOLDER_NAME_EMPTY'));
     }
-    const visible = await this.folderRepository.find({
+    const key = folderNameKey(name);
+    if (current && folderNameKey(current.name) === key) {
+      return name;
+    }
+    const visible = await folders.find({
       where: this.folderScope(workspaceId, userId),
       select: { id: true, name: true },
     });
-    const key = name.toLocaleLowerCase();
-    if (visible.some(f => f.id !== selfId && f.name.trim().toLocaleLowerCase() === key)) {
+    if (visible.some(f => f.id !== current?.id && folderNameKey(f.name) === key)) {
       throw new ConflictException(appError('STORAGE_FOLDER_NAME_TAKEN'));
     }
     return name;
@@ -84,17 +110,18 @@ export class StorageFoldersService {
   }
 
   async createFolder(dto: CreateFolderBody, userId: string, workspaceId: string) {
-    const name = await this.folderName(dto.name, workspaceId, userId);
     const tagId = dto.tagId === '' ? null : dto.tagId;
     const tag = tagId ? await this.sharedTag(tagId, workspaceId, userId) : null;
-    const folder = this.folderRepository.create({
-      name,
-      userId,
-      workspaceId,
-      tagId: tag?.id ?? null,
-      tag,
+    return await this.underFolderLock(workspaceId, async folders => {
+      const folder = folders.create({
+        name: await this.folderName(folders, dto.name, workspaceId, userId),
+        userId,
+        workspaceId,
+        tagId: tag?.id ?? null,
+        tag,
+      });
+      return await folders.save(folder);
     });
-    return await this.folderRepository.save(folder);
   }
 
   async listFolders(userId: string, workspaceId: string) {
@@ -115,9 +142,6 @@ export class StorageFoldersService {
       throw new NotFoundException(appError('STORAGE_FOLDER_NOT_FOUND'));
     }
 
-    if (dto.name != null) {
-      folder.name = await this.folderName(dto.name, workspaceId, userId, folder.id);
-    }
     if (dto.tagId !== undefined) {
       const tagId = dto.tagId === '' ? null : dto.tagId;
       if (tagId) {
@@ -130,7 +154,12 @@ export class StorageFoldersService {
       }
     }
 
-    return await this.folderRepository.save(folder);
+    return await this.underFolderLock(workspaceId, async folders => {
+      if (dto.name != null) {
+        folder.name = await this.folderName(folders, dto.name, workspaceId, userId, folder);
+      }
+      return await folders.save(folder);
+    });
   }
 
   async deleteFolder(folderId: string, userId: string, workspaceId: string, deleteFiles: boolean) {

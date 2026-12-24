@@ -114,4 +114,52 @@ describe('Shared link answers (e2e)', () => {
       .expect(400);
     expect(codeOf(res.body)).toBe('STORAGE_SHARED_LINK_EXPIRY_PASSED');
   });
+
+  describe('a link whose end has passed since it was made', () => {
+    let linkId: string;
+    let linkToken: string;
+    let pastEnd: string;
+
+    beforeAll(async () => {
+      const link = await as('post', `/storage/files/${statementId}/share`)
+        .send({ permission: 'view', expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
+        .expect(201);
+      linkId = link.body.id;
+      linkToken = link.body.token;
+      // Time passes: the end falls behind now, and the first visit expires the link.
+      await dataSource.query(
+        `UPDATE shared_links SET expires_at = now() - interval '1 day' WHERE id = $1`,
+        [linkId],
+      );
+      const [row] = await dataSource.query('SELECT expires_at FROM shared_links WHERE id = $1', [
+        linkId,
+      ]);
+      pastEnd = new Date(row.expires_at).toISOString();
+      await request(app.getHttpServer()).get(`/storage/shared/${linkToken}`).expect(403);
+    });
+
+    const statusOf = async () =>
+      (await dataSource.query('SELECT status FROM shared_links WHERE id = $1', [linkId]))[0].status;
+
+    it('cannot be turned back on without a new end', async () => {
+      const res = await as('put', `/storage/shares/${linkId}`).send({ status: 'active' }).expect(400);
+      expect(codeOf(res.body)).toBe('STORAGE_SHARED_LINK_EXPIRY_PASSED');
+      expect(await statusOf()).toBe('expired');
+    });
+
+    it('takes another change that resends its end unchanged', async () => {
+      const res = await as('put', `/storage/shares/${linkId}`)
+        .send({ description: 'For the accountant', expiresAt: pastEnd })
+        .expect(200);
+      expect(res.body.description).toBe('For the accountant');
+      expect(await statusOf()).toBe('expired');
+    });
+
+    it('opens again once turned on with an end still ahead', async () => {
+      await as('put', `/storage/shares/${linkId}`)
+        .send({ status: 'active', expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
+        .expect(200);
+      await request(app.getHttpServer()).get(`/storage/shared/${linkToken}`).expect(200);
+    });
+  });
 });
