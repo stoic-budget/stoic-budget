@@ -42,7 +42,10 @@ function createService({
   rate = 1 as number | null,
   /** Goals whose progress is an account's balance. */
   following = [] as string[],
+  /** What the goal holds; given, the upsert moves it, so the floor sees the change. */
+  saved = undefined as number | undefined,
 } = {}) {
+  let held = saved ?? 0;
   const byIdAndWorkspace =
     <T extends { id: string; workspaceId: string }>(rows: T[]) =>
     async ({ where }: { where: { id: string; workspaceId: string } }) =>
@@ -62,7 +65,10 @@ function createService({
     delete: vi.fn(async () => ({ affected: contribution ? 1 : 0 })),
   };
   const manager = {
-    query: vi.fn(async () => []),
+    query: vi.fn(async (_sql: string, params: unknown[] = []) => {
+      if (saved !== undefined) held += Number(params[2]);
+      return [];
+    }),
     getRepository: vi.fn((entity: unknown) =>
       entity === GoalItem ? itemRepository : entity === Goal ? goalRepository : contributions,
     ),
@@ -81,7 +87,7 @@ function createService({
   const auditService = { createEvent: vi.fn(async () => ({})) } as any;
   const progressService = {
     // Saved stays put here: the floor itself is covered in goals.service.spec and the e2e.
-    contributedTotal: vi.fn(async () => 0),
+    contributedTotal: vi.fn(async () => held),
     assertCountsContributions: vi.fn(async (_workspaceId: string, target: Goal) => {
       if (following.includes(target.id)) {
         throw new ConflictException({ code: 'GOAL_FOLLOWS_ACCOUNT' });
@@ -298,6 +304,48 @@ describe('GoalTransactionLinkService', () => {
     await expect(service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1', 'item-2')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('an expense on an open goal takes out what was put in, never more (#1937)', () => {
+    const SAVED = 300;
+
+    it('refuses an expense larger than what the goal holds', async () => {
+      const { service, auditService } = createService({
+        transactions: [transaction({ debit: 800, amount: 800 })],
+        saved: SAVED,
+      });
+
+      const refused = service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1');
+
+      await expect(refused).rejects.toBeInstanceOf(ConflictException);
+      await expect(refused).rejects.toMatchObject({
+        response: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' },
+      });
+      expect(auditService.createEvent).not.toHaveBeenCalled();
+    });
+
+    it('takes an expense up to what the goal holds', async () => {
+      const { service } = createService({
+        transactions: [transaction({ debit: SAVED, amount: SAVED })],
+        saved: SAVED,
+      });
+
+      const link = await service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1');
+
+      expect(link.amount).toBe(-SAVED);
+    });
+
+    it("still links the purchase of a goal marked done, whatever it held", async () => {
+      const { service } = createService({
+        goals: [goal({ completedAt: new Date('2026-10-30') })],
+        transactions: [transaction({ debit: 800, amount: 800 })],
+        saved: 0,
+      });
+
+      const link = await service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1');
+
+      expect(link.amount).toBe(-800);
+    });
   });
 
   describe('a goal that follows an account', () => {

@@ -27,6 +27,7 @@ export interface LinkedTransaction {
 }
 
 const NO_LINK: TransactionGoalLink = { goal: null, amount: null, itemId: null };
+const DEPOSIT_TAKEN = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
 
 /**
  * Counts a transaction toward a goal by mirroring it as a contribution: income
@@ -89,7 +90,7 @@ export class GoalTransactionLinkService {
       where: { workspaceId, transactionId },
     });
     if (goalId === null) {
-      const removed = await this.leavingGoal(current, async manager => {
+      const removed = await this.guardingFloor(goalOf(current), DEPOSIT_TAKEN, async manager => {
         await this.linkItem(manager, transaction, null, null);
         return manager.getRepository(GoalContribution).delete({ workspaceId, transactionId });
       });
@@ -110,8 +111,12 @@ export class GoalTransactionLinkService {
     }
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
 
+    // An expense takes out what the goal holds, never more (#1365); a move leaves the old goal.
+    const takesOut = amount < 0 && !isPurchase;
     const moving = current?.goalId === goal.id ? null : current;
-    const itemId = await this.leavingGoal(moving, async manager => {
+    const guarded = takesOut ? goal : goalOf(moving);
+    const refusal = takesOut ? 'GOAL_WITHDRAWAL_OVER_SAVED' : DEPOSIT_TAKEN;
+    const itemId = await this.guardingFloor(guarded, refusal, async manager => {
       // One statement, so two quick clicks cannot leave two rows for one transaction.
       await manager.query(
         `INSERT INTO goal_contributions
@@ -137,17 +142,16 @@ export class GoalTransactionLinkService {
   }
 
   /**
-   * A write that takes a linked row's contribution off its goal (unlink, or a link
-   * to another goal) leaves that goal at zero or above, as removing it would (#1811).
+   * A write that takes money off `goal` (unlink, a link to another goal, an
+   * expense) leaves that goal at zero or above, as removing it would (#1811).
    */
-  private leavingGoal<T>(
-    current: GoalContribution | null,
+  private guardingFloor<T>(
+    goal: Pick<Goal, 'id' | 'workspaceId'> | null,
+    refusal: Parameters<typeof keepingSavedAboveZero>[3],
     write: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     const manager = this.contributionRepository.manager;
-    if (!current) return manager.transaction(write);
-    const goal = { id: current.goalId, workspaceId: current.workspaceId };
-    const refusal = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
+    if (!goal) return manager.transaction(write);
     return keepingSavedAboveZero(manager, this.progressService, goal, refusal, write);
   }
 
@@ -336,3 +340,7 @@ export class GoalTransactionLinkService {
 function toLink(goal: Goal, amount: number, itemId: string | null): TransactionGoalLink {
   return { goal: { id: goal.id, name: goal.name, currency: goal.currency }, amount, itemId };
 }
+
+/** The goal a linked row's contribution sits on, if any. */
+const goalOf = (row: GoalContribution | null | undefined) =>
+  row ? { id: row.goalId, workspaceId: row.workspaceId } : null;
