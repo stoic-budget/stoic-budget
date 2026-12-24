@@ -143,6 +143,12 @@ const ListedTransaction = Schema.Struct({
   runningBalance: Schema.optional(Schema.NullOr(DecimalString)),
   /** The other leg's wallet of a transfer, with `running_balance=1`. */
   transferPairWallet: Schema.optional(Schema.NullOr(Named)),
+  /**
+   * A budget of the row's category counts it, as its spent figure does: false
+   * on a transfer leg, a row left out of budgets, one not confirmed yet. The
+   * server always sends it; optional so rows built by hand need not.
+   */
+  countsInBudget: Schema.optional(Schema.Boolean),
   /** Who was paid; null on another member's private row. Groups a statement's rows by payee. */
   payee: Schema.optional(Schema.NullOr(PayeeRef)),
   /** Which step set the category; tells a suggestion from a decision. */

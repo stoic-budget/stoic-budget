@@ -61,6 +61,20 @@ const LOADING_COLUMNS: SkeletonColumn[] = [
 /** A listed row as the drawer and its actions read it (split markers included). */
 const asTransaction = (row: ListedRow) => mapApiRecordToTransaction(fromStatementTransaction(row));
 
+/**
+ * What the Budget cell says. A budget is named only for a row its spent figure
+ * counts (`countsInBudget`, by the server's rule). A row out of budgets for good
+ * (left out by hand, a transfer leg or an adjustment, income on a spending
+ * budget) says "Not in budgets"; one that may count later (not confirmed yet,
+ * pending at the bank, a suspected copy) says nothing, its badge tells why.
+ */
+function budgetCell(row: ListedRow, budget: string | undefined): 'counted' | 'out' | 'none' {
+  if (row.excludedFromBudgets) return 'out';
+  if (!budget) return 'none';
+  if (row.countsInBudget) return 'counted';
+  return row.isPending || !row.isVerified || row.isDuplicate ? 'none' : 'out';
+}
+
 const LONG_DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
 
 export function AllTransactionsTable({
@@ -154,6 +168,7 @@ export function AllTransactionsTable({
               const { source, destination } = rowSides(row);
               const description = row.paymentPurpose?.trim() || payeeName(row.counterpartyName);
               const budget = row.categoryId ? budgetByCategory.get(row.categoryId) : undefined;
+              const inBudget = budgetCell(row, budget);
               return (
                 <tr
                   key={row.id}
@@ -218,12 +233,11 @@ export function AllTransactionsTable({
                     </span>
                   </td>
                   <td data-label={t.budget.value}>
-                    {/* Out of every budget, whatever its category's budget is. */}
-                    {row.excludedFromBudgets ? (
+                    {inBudget === 'out' ? (
                       <span className="seneca-all-tx__muted">{tExcluded.badge}</span>
-                    ) : (
-                      (budget ?? '')
-                    )}
+                    ) : inBudget === 'counted' ? (
+                      budget
+                    ) : null}
                   </td>
                   <td className="seneca-all-tx__col-actions">
                     <DropdownMenu>

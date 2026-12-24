@@ -20,6 +20,17 @@ export interface SpendingRow {
 }
 
 /**
+ * Which rows a budget of their category counts, by column name, whatever the
+ * day: spending or a refund (`spendingSideSql`), not a suspected duplicate, not
+ * a leg of a pair (a transfer between own accounts, an adjustment, a repayment
+ * of the whole expense) and income or spending at all (`flowsSql`). The All
+ * transactions list names a row's budget by the same rule.
+ */
+export function countsInBudgetSql(alias: string): string {
+  return `(${spendingSideSql(alias)} AND ${alias}.is_duplicate = false AND ${alias}.transfer_pair_id IS NULL AND ${flowsSql(alias)})`;
+}
+
+/**
  * The budget's rows between two days, summed per currency and day: spending,
  * less refunds (`spendingSideSql`). A refund is income booked to an expense
  * category, say a returned purchase, or a part of an expense paid back and
@@ -46,12 +57,9 @@ export function spendingRows(
     .addSelect('COUNT(*)', 'count')
     .where('t.workspace_id = :workspaceId', { workspaceId, expense: TransactionType.EXPENSE })
     .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-    .andWhere(spendingSideSql('t'))
+    .andWhere(countsInBudgetSql('t'))
     .andWhere('t.transaction_date >= :start', { start })
     .andWhere('t.transaction_date <= :end', { end })
-    .andWhere('t.is_duplicate = false')
-    .andWhere('t.transfer_pair_id IS NULL')
-    .andWhere(flowsSql('t'))
     .groupBy('t.transaction_date')
     .addGroupBy('t.currency')
     .addGroupBy('3');

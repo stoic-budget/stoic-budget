@@ -40,6 +40,7 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { withBudgetCounted } from './helpers/budget-counted-rows';
 import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
@@ -73,10 +74,11 @@ export class TransactionsController {
       selfMemberId,
     );
 
-    const data =
+    const listed =
       query.running_balance === '1'
         ? await this.overviewService.withLedger(workspaceId, result.data)
         : result.data;
+    const data = await withBudgetCounted(this.transactionRepository, workspaceId, listed);
 
     // Include 'items' field for backward compatibility
     return { ...result, data, items: data };
