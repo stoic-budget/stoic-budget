@@ -1,8 +1,11 @@
 import { useAppearancePreferences } from '@/app/lib/appearance-preferences';
 import { createAppTheme } from '@/app/theme';
 import Drawer from '@mui/material/Drawer';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import { ThemeProvider } from '@mui/material/styles';
 import { act, render, renderHook, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
@@ -30,6 +33,7 @@ const stubSystemMotion = (reduce: boolean) => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.localStorage.clear();
   delete document.documentElement.dataset.reduceMotion;
@@ -91,33 +95,56 @@ describe('reduced motion in the MUI theme', () => {
     expect(duration.leavingScreen).toBe(300);
   });
 
-  // jsdom drops the inline `transition` MUI writes, so watch when the slide reports done.
-  const msUntilDrawerOpens = (reduceMotion: boolean) => {
+  // jsdom drops the inline `transition` MUI writes, so watch when the transition reports done.
+  type Overlay = (open: boolean, onEntered: () => void) => ReactNode;
+  const msUntilOpen = (reduceMotion: boolean, overlay: Overlay) => {
     vi.useFakeTimers();
     const onEntered = vi.fn();
-    const drawer = (open: boolean) => (
+    const view = (open: boolean) => (
       <ThemeProvider theme={createAppTheme('light', { reduceMotion })}>
-        <Drawer open={open} anchor="right" slotProps={{ transition: { onEntered } }}>
-          Edit goal
-        </Drawer>
+        {overlay(open, onEntered)}
       </ThemeProvider>
     );
-    const { rerender } = render(drawer(false));
-    rerender(drawer(true));
+    const { rerender } = render(view(false));
+    rerender(view(true));
     let elapsed = 0;
     while (!onEntered.mock.calls.length && elapsed < 1000) {
       act(() => vi.advanceTimersByTime(1));
       elapsed += 1;
     }
-    expect(screen.getByText('Edit goal')).toBeTruthy();
     return elapsed;
   };
 
+  const drawer: Overlay = (open, onEntered) => (
+    <Drawer open={open} anchor="right" slotProps={{ transition: { onEntered } }}>
+      Edit goal
+    </Drawer>
+  );
+
+  // Menus grow with timeout="auto": MUI times them by height, not by the duration table.
+  const tallMenu: Overlay = (open, onEntered) => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    return (
+      <Menu open={open} anchorEl={document.body} slotProps={{ transition: { onEntered } }}>
+        <MenuItem>Edit</MenuItem>
+      </Menu>
+    );
+  };
+
   it('opens a drawer at once instead of sliding for 0.4 s', () => {
-    expect(msUntilDrawerOpens(true)).toBeLessThanOrEqual(1);
+    expect(msUntilOpen(true, drawer)).toBeLessThanOrEqual(1);
+    expect(screen.getByText('Edit goal')).toBeTruthy();
   });
 
   it('still slides the drawer in when motion is not reduced', () => {
-    expect(msUntilDrawerOpens(false)).toBe(400);
+    expect(msUntilOpen(false, drawer)).toBe(400);
+  });
+
+  it('opens a 300 px menu at once instead of growing for about 0.3 s', () => {
+    expect(msUntilOpen(true, tallMenu)).toBeLessThanOrEqual(1);
+  });
+
+  it('still grows a 300 px menu when motion is not reduced', () => {
+    expect(msUntilOpen(false, tallMenu)).toBeGreaterThan(200);
   });
 });

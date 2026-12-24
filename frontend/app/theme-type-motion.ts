@@ -47,6 +47,8 @@ const springTransitions: ThemeOptions['transitions'] = {
  */
 const stillTransitions: ThemeOptions['transitions'] = {
   easing: springTransitions.easing,
+  // Menus, selects, popovers and tooltips grow with timeout="auto", timed by height.
+  getAutoHeightDuration: () => 0,
   duration: {
     shortest: 0,
     shorter: 0,

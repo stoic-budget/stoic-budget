@@ -8079,7 +8079,7 @@ const content = {
         ru: 'Ваше устройство просит меньше движения, поэтому анимации остаются уменьшенными.',
         en: 'Your device asks for less motion, so motion stays reduced.',
         kk: 'Құрылғыңыз қозғалысты азайтуды сұрайды, сондықтан анимация азайтылған күйде қалады.',
-        de: 'Dein Gerät verlangt weniger Bewegung, daher bleibt die Bewegung reduziert.',
+        de: 'Ihr Gerät verlangt weniger Bewegung, daher bleibt die Bewegung reduziert.',
         fr: 'Votre appareil demande moins d’animations, elles restent donc réduites.',
         es: 'Tu dispositivo pide menos movimiento, así que el movimiento sigue reducido.',
         pt: 'O seu dispositivo pede menos movimento, por isso as animações continuam reduzidas.',
