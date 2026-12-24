@@ -47,7 +47,7 @@
     "date-fns": "^4.1.0",
     "docx": "^9.15.1",
     "echarts": "^6.1.0",
-    "echarts-for-react": "^3.0.6",
+    "echarts-for-react": "^3.1.0",
     "effect": "4.2.1",
     "framer-motion": "^15.0.2",
     "intlayer": "^9.11.0",
