@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import toast from 'react-hot-toast';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import apiErrors from '@/app/lib/apiErrors.content';
+import { LOCALE_COOKIE_NAME } from '@/app/lib/locale';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { DocumentCategoryDrawer } from './DocumentCategoryDrawer';
 
@@ -30,9 +33,50 @@ const pick = async (source: string | undefined, onClose = vi.fn()) => {
   await waitFor(() => expect(onClose).toHaveBeenCalled());
 };
 
+const refused = (code: string, message: string) => ({
+  isAxiosError: true,
+  message: 'Request failed with status code 403',
+  response: { status: 403, data: { error: { code, message } } },
+});
+
+const ru = (code: string): string =>
+  (apiErrors.content as unknown as Record<string, { translation: Record<string, string> }>)[code]
+    .translation.ru;
+
+/** A pick the server refuses: the drawer stays open and says so. */
+const pickRefused = async () => {
+  renderWithQuery(<DocumentCategoryDrawer target={{ id: 'doc-1', source: 'statement' }} onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Food/ }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+};
+
 describe('DocumentCategoryDrawer', () => {
   beforeEach(() => {
     api.patch.mockReset().mockResolvedValue({ data: {} });
+    vi.mocked(toast.error).mockReset();
+  });
+
+  afterEach(() => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+
+  it("says why a pick was refused, in the reader's language", async () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+    api.patch.mockRejectedValue(
+      refused('STATEMENTS_EDIT_FORBIDDEN', 'Not enough permissions to edit statements'),
+    );
+
+    await pickRefused();
+
+    expect(toast.error).toHaveBeenCalledWith(ru('STATEMENTS_EDIT_FORBIDDEN'));
+  });
+
+  it("keeps the general message for a refusal it has no words for, never the server's English", async () => {
+    api.patch.mockRejectedValue(refused('SOMETHING_NEW', 'Internal wording'));
+
+    await pickRefused();
+
+    expect(vi.mocked(toast.error).mock.calls[0][0]).not.toMatch(/Internal wording|status code/);
   });
 
   it('lists only enabled categories', async () => {
