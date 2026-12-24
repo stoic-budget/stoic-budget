@@ -565,6 +565,58 @@ describe('SubscriptionsService', () => {
       expect(result.paidCount).toBe(1);
       expect(result.unpaidCount).toBe(0);
     });
+
+    it('counts a plan billed on the 31st paid from a next charge clamped to 30 Apr (#1842)', async () => {
+      // 10 April under a month that starts on its last day: the running month is 31 Mar - 29 Apr.
+      vi.useFakeTimers({ now: new Date(2027, 3, 10, 12), toFake: ['Date'] });
+      const payPeriods = {
+        contextFor: vi.fn(async () => ({
+          monthStart: { kind: 'day', day: 31 },
+          salary: null,
+          holidays: [],
+          holidayCountry: null,
+        })),
+      };
+      const lastDayMonth = new SubscriptionsService(
+        subscriptionRepository as any,
+        notificationsService as any,
+        workspaceMemberRepository as any,
+        decisionRepository as any,
+        transactionRepository as any,
+        chargeRepository as any,
+        workspaceRepository as any,
+        exchangeRatesService as any,
+        auditService as any,
+        categoryRepository as any,
+        undefined,
+        undefined,
+        undefined,
+        budgetRepository as any,
+        taxAssignmentService as any,
+        payPeriods as any,
+      );
+      chargeRepository.find.mockResolvedValue([]);
+      workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
+      // Charged on 31 Mar, which rolled the next charge to 30 Apr, clamped from the 31st.
+      subscriptionRepository.find.mockResolvedValue([
+        {
+          id: 'sub-1',
+          vendorName: 'ACME Cloud - Storage',
+          vendorDomain: null,
+          amount: 9,
+          currency: 'USD',
+          frequency: SubscriptionFrequency.MONTHLY,
+          billingDay: 31,
+          nextChargeDate: new Date(2027, 3, 30),
+        },
+      ]);
+
+      const result = await lastDayMonth.getMonthStatus('workspace-1');
+
+      expect(result.paidCount).toBe(1);
+      expect(result.unpaidCount).toBe(0);
+      expect(result.items).toEqual([expect.objectContaining({ subscriptionId: 'sub-1', paid: true })]);
+    });
   });
 
   describe('recorded payments', () => {

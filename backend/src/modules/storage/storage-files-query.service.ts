@@ -6,6 +6,7 @@ import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTags } from '../../common/utils/tag-privacy.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { FilePermission, SharedLink, Statement, Tag, Transaction } from '../../entities';
+import { withholdDescriptors } from '../statements/document-visibility';
 import { hideMixedTotals } from '../statements/helpers/mixed-totals';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageAccessService } from './storage-access.service';
@@ -143,6 +144,8 @@ export class StorageFilesQueryService {
       );
 
       await hideMixedTotals(this.statementRepository.manager, workspaceId, enrichedStatements);
+      const viewer = workspaceRole?.id ?? null;
+      await withholdDescriptors(this.statementRepository, workspaceId, enrichedStatements, viewer);
 
       let filtered = enrichedStatements;
       const deletedFilter = filters?.deleted ?? 'exclude';

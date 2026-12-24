@@ -16,7 +16,7 @@ import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { settleSmsCopies } from '../transactions/helpers/sms-copies';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
-import { asComparable, asParsedTransaction } from './bank-sync-dedupe.service';
+import { asComparable, asParsedTransaction, isSameRowSilently } from './bank-sync-dedupe.service';
 import { isOtherProviderRow, providerRowKey } from './bank-sync-ofx.util';
 import { planPendingRows } from './bank-sync-pending';
 import type { BankSyncTransaction } from './bank-sync-provider.interface';
@@ -88,10 +88,11 @@ export class BankSyncPendingService {
       known: await this.storedBookedKeys(workspaceId, account.id, rows),
       now,
       isSame: (row, candidate) =>
-        this.deduplication.applyTolerantRules(
+        isSameRowSilently(
+          this.deduplication,
           asParsedTransaction(row, currency),
           asComparable(candidate as Transaction),
-        ).isMatch,
+        ),
     });
     if (plan.post.length + plan.refresh.length + plan.remove.length === 0) {
       return { incoming: plan.incoming, posted: [], removed: 0 };

@@ -28,6 +28,12 @@ export function subscriptionStep(frequency: SubscriptionFrequency): {
   }
 }
 
+/** A plan's interval, and the day of the month it is billed on when it has one. */
+type Schedule = { frequency: SubscriptionFrequency; billingDay?: number | null };
+
+const scheduleOf = (schedule: SubscriptionFrequency | Schedule): Schedule =>
+  typeof schedule === 'string' ? { frequency: schedule } : schedule;
+
 /** ~380 years of weekly charges: only a corrupt row can reach this. */
 const MAX_STEPS = 20000;
 
@@ -104,10 +110,11 @@ export function projectMonthlyCharges(
  *
  * Walks back from the next charge as well as forward, because the daily cron
  * has already rolled `nextChargeDate` past the charges made earlier this month.
+ * Steps land on the billing day, not on a next charge clamped to a short month.
  */
 export function splitMonthCharges(
   nextChargeDate: Date | null,
-  frequency: SubscriptionFrequency,
+  schedule: SubscriptionFrequency | Schedule,
   today: Date,
   month: { start: Date; end: Date } = {
     start: new Date(today.getFullYear(), today.getMonth(), 1),
@@ -132,14 +139,15 @@ export function splitMonthCharges(
     else split.unpaid += 1;
   };
 
+  const plan = scheduleOf(schedule);
   for (let index = -1; index > -MAX_STEPS; index -= 1) {
-    const charge = chargeAt(anchor, frequency, index);
+    const charge = occurrenceAt(anchor, plan, index);
     if (charge < first) break;
     if (charge < afterLast) count(charge);
   }
   // Forward from the anchor itself; a stale one in an earlier month is caught up.
   for (let index = 0; index < MAX_STEPS; index += 1) {
-    const charge = chargeAt(anchor, frequency, index);
+    const charge = occurrenceAt(anchor, plan, index);
     if (charge >= afterLast) break;
     if (charge >= first) count(charge);
   }
@@ -149,13 +157,13 @@ export function splitMonthCharges(
 
 /**
  * How many charges of one subscription fall between two days, both included,
- * stepping from its next charge as the calendar does, less the ones in `paid`
+ * stepping from its next charge on its billing day, less the ones in `paid`
  * (`YYYY-MM-DD` days already covered by a payment made ahead of them). A
  * `date` column arrives as `YYYY-MM-DD` and is read as that local day.
  */
 export function countChargesBetween(
   nextChargeDate: Date | string | null,
-  frequency: SubscriptionFrequency,
+  schedule: SubscriptionFrequency | Schedule,
   from: Date,
   to: Date,
   paid: ReadonlySet<string> = new Set(),
@@ -170,8 +178,9 @@ export function countChargesBetween(
   const last = new Date(to.getFullYear(), to.getMonth(), to.getDate()).getTime();
 
   let count = 0;
+  const plan = scheduleOf(schedule);
   for (let index = 0; index < MAX_STEPS; index += 1) {
-    const charge = chargeAt(anchor, frequency, index);
+    const charge = occurrenceAt(anchor, plan, index);
     const at = charge.getTime();
     if (at > last) break;
     if (at >= first && !paid.has(dayKey(charge))) count += 1;

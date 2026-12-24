@@ -208,6 +208,8 @@ export const DOCUMENTS_ERRORS = {
   GOAL_FOLLOWS_ACCOUNT:
     "This goal follows an account: its progress is the account's balance, so it takes no contributions",
   GOAL_WITHDRAWAL_OVER_SAVED: 'A withdrawal cannot take out more than the goal has saved',
+  GOAL_DEPOSIT_ALREADY_WITHDRAWN:
+    'Withdrawals have already taken out the money this deposit put in. Remove them first',
   GOAL_CURRENCY_HAS_CONTRIBUTIONS:
     'This goal has contributions, so its currency cannot change. Remove them first',
   GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS:

@@ -112,7 +112,8 @@ const PAYEE_END = new RegExp(
   'iu',
 );
 /** A payee does not start with a word that only joins: "on 09-Sep-2025", "of airtime". */
-const FUNCTION_WORD = /^(?:on|of|at|to|for|from|via|is|was|the|and|in)(?![\p{L}])/iu;
+const FUNCTION_WORD =
+  /^(?:on|of|at|to|for|from|via|is|was|the|and|in|аударды(?:ңыз)?|түсті|қайтарылды)(?![\p{L}])/iu;
 const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;
 /** What a bank names after "from" or "to" that is the person's own account, not the other side. */
 const OWN_ACCOUNT =

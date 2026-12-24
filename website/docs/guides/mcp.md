@@ -125,7 +125,7 @@ same permission as the REST route it stands in for.
 | Wealth | `get_net_worth`, `list_wallets` |
 | Pay/Receive | `list_invoices`, `get_invoice_ageing`, `list_payables`, `get_payables_summary` |
 | Recurring | `list_subscriptions`, `get_subscriptions_summary`, `get_upcoming_charges`, `list_payees` |
-| Tax | `get_tax_deadlines`, `get_tax_year_report` |
+| Tax | `get_tax_year_report`; `get_tax_deadlines` in the paid edition |
 | Overview | `get_dashboard`, `get_trends`, `list_insights` |
 
 Agents only change what can be taken back: nothing deletes, pays, or confirms a detected
