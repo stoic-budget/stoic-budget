@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { USER_FORMAT_EVENT } from '@/app/lib/user-format-store';
 import type { UiDensity } from '@/app/theme';
 
@@ -15,6 +15,21 @@ const DEFAULTS: AppearancePreferences = { density: 'comfortable', reduceMotion: 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const systemMotionQuery = (): MediaQueryList | null =>
   typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED_MOTION_QUERY) : null;
+
+const subscribeSystemMotion = (onChange: () => void) => {
+  const query = systemMotionQuery();
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+};
+
+/** Whether the OS asks for less motion. False on the server and while hydrating. */
+export function useSystemReducesMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeSystemMotion,
+    () => Boolean(systemMotionQuery()?.matches),
+    () => false,
+  );
+}
 
 const readStored = (): AppearancePreferences => {
   if (typeof window === 'undefined') return DEFAULTS;
