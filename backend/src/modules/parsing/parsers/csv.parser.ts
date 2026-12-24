@@ -13,6 +13,7 @@ import {
   mostCommonCurrency,
   sideColumn,
 } from '../helpers/tabular-columns.helper';
+import { joinTwoRowHeader } from '../helpers/tabular-header-rows.helper';
 import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
@@ -38,7 +39,8 @@ export class CsvParser extends BaseTabularParser {
   ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
-    const rows = await this.readRows(text);
+    // A merged "Amount" over "Debit | Credit", saved as CSV: read as one header row (#1772).
+    const rows = joinTwoRowHeader(await this.readRows(text), cells => this.mapColumns(cells));
     const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(rows);
     // A currency the file states sits above the table, in upper case: a word in a
     // row ("Try Fitness") is not Turkish lira (#675). None stated leaves it empty,
