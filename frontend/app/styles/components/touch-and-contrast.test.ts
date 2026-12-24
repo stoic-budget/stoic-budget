@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { compile } from 'sass';
 import { describe, expect, it } from 'vitest';
@@ -119,55 +120,140 @@ describe('text contrast', () => {
 
 // ── Tap targets on a phone ──
 const FINGER = 44;
+const COARSE = '@media (pointer: coarse)';
 
-/** The touch rules only: what is inside `@media (pointer: coarse)` blocks. */
-const touch = (() => {
-  const source = css('components/_touch.scss');
-  const blocks: string[] = [];
-  let at = source.indexOf('@media (pointer: coarse)');
+/** A stylesheet split in two: what only touch screens get, and everything else. */
+function byPointer(source: string): { coarse: string; rest: string } {
+  const coarse: string[] = [];
+  let rest = '';
+  let from = 0;
+  let at = source.indexOf(COARSE);
   while (at >= 0) {
-    let depth = 0;
     let end = source.indexOf('{', at);
     const start = end + 1;
-    for (; end < source.length; end++) {
+    for (let depth = 0; end < source.length; end++) {
       depth += source[end] === '{' ? 1 : source[end] === '}' ? -1 : 0;
       if (depth === 0) {
         break;
       }
     }
-    blocks.push(source.slice(start, end));
-    at = source.indexOf('@media (pointer: coarse)', end);
+    coarse.push(source.slice(start, end));
+    rest += source.slice(from, at);
+    from = end + 1;
+    at = source.indexOf(COARSE, from);
   }
-  return blocks.join('\n');
-})();
+  return { coarse: coarse.join('\n'), rest: rest + source.slice(from) };
+}
 
-/** How far a hit area reaches past the control, from `inset: -10px` / `inset: -6px 0`. */
+const touchSheet = byPointer(css('components/_touch.scss'));
+const touch = touchSheet.coarse;
+const px = (value: string | undefined): number => Number.parseFloat(value ?? 'NaN');
+
+/** How far a hit area reaches past the control, from `inset: -10px` / `inset: -7px 0`. */
 function reach(selector: string): { x: number; y: number } {
-  const inset = rule(touch, `${selector}::after`).inset.split(/\s+/).map(v => -Number.parseFloat(v));
+  const inset = rule(touch, `${selector}::after`).inset.split(/\s+/).map(v => -px(v));
   const [top, right = top, bottom = top, left = right] = inset;
   return { x: left + right, y: top + bottom };
 }
 
-// The controls the issue measured on a phone, with the size they are drawn at.
-const GROWN = [
-  { name: 'Previous / Next year', selector: '.seneca-dashboard__year-btn', width: 24, height: 24 },
-  { name: 'Hide for a week', selector: '.seneca-attention__snooze', width: 24, height: 24 },
-  { name: 'Edit Budget / Delete', selector: '.seneca-budget-card__actions > .MuiIconButton-root', width: 26, height: 26 },
-  // 30px inside the outlined button's border: the hit area is measured from there.
+/** The size of the icon inside an MUI small IconButton (5px padding around it), from its component. */
+function smallIconButton(file: string, className: string): number {
+  const source = readFileSync(path.resolve(__dirname, '../../..', file), 'utf8');
+  const icon = /size=\{(\d+)\}/.exec(source.slice(source.indexOf(className)));
+  return 5 + Number(icon?.[1]) + 5;
+}
+
+const yearButton = rule(css('components/_dashboard.scss'), '.seneca-dashboard__year-btn');
+
+// The controls the issue measured on a phone that keep their look and get an invisible
+// hit area, with the size they are drawn at.
+const RINGED = [
+  {
+    name: 'Previous / Next year',
+    selector: '.seneca-dashboard__year-btn',
+    width: px(yearButton.width),
+    height: px(yearButton.height),
+  },
+  {
+    name: 'Hide for a week',
+    selector: '.seneca-attention__snooze',
+    ...square(smallIconButton('app/components/insights/AlertBanner.tsx', 'seneca-attention__snooze')),
+  },
+  {
+    name: 'Edit Budget / Delete',
+    selector: '.seneca-budget-card__actions > .MuiIconButton-root',
+    ...square(
+      smallIconButton('app/(main)/budgets/components/BudgetCard.tsx', 'seneca-budget-card__actions'),
+    ),
+  },
+  // An MUI small button: 30px inside the outlined one's border, where the hit area is measured from.
   { name: 'Goal actions', selector: '.seneca-goal-card__actions > .MuiButton-root', width: FINGER, height: 30 },
-  { name: 'Transactions: N', selector: '.seneca-stmt-list-item__rows-toggle', width: FINGER, height: 15 },
-  { name: 'Confirm all', selector: '.seneca-review-group__confirm', width: 66, height: 28 },
+];
+
+function square(size: number): { width: number; height: number } {
+  return { width: size, height: size };
+}
+
+// Neighbours side by side (or wrapped rows) whose hit areas must not reach into each other.
+const SPACED = [
+  { name: 'Edit Budget / Delete', box: '.seneca-budget-card__actions', control: RINGED[2], gap: 'gap', axis: 'x' },
+  { name: 'goal action rows', box: '.seneca-goal-card__actions', control: RINGED[3], gap: 'row-gap', axis: 'y' },
+] as const;
+
+// Controls whose own box is 44px tall on a touch screen: in a scrolling strip that would
+// clip a ring, or next to a row that opens on a tap, which a ring would take taps from.
+const TALL = [
+  '.seneca-dashboard__month-chips .seneca-chip',
+  '.seneca-stmt-list-item__rows-toggle',
+  '.seneca-review-group__confirm',
 ];
 
 describe('tap targets on a touch screen', () => {
-  it.each(GROWN)('$name: the hit area is at least 44 × 44', ({ selector, width, height }) => {
+  it.each(RINGED)('$name: the hit area is at least 44 × 44', ({ selector, width, height }) => {
     const grown = reach(selector);
     expect(width + grown.x).toBeGreaterThanOrEqual(FINGER);
     expect(height + grown.y).toBeGreaterThanOrEqual(FINGER);
   });
 
-  it('the month tabs and the plugin icons are drawn 44 px on a touch screen', () => {
-    expect(rule(touch, '.seneca-dashboard__month-chips .seneca-chip')['min-height']).toBe('44px');
+  it.each(RINGED)('$name: the hit area is drawn by the shared rule', ({ selector }) => {
+    expect(rule(touch, selector).position).toBe('relative');
+    const after = rule(touch, `${selector}::after`);
+    expect(after.content).toBe('""');
+    expect(after.position).toBe('absolute');
+  });
+
+  it.each(SPACED)('$name: neighbouring hit areas do not overlap', ({ box, control, gap, axis }) => {
+    const grown = reach(control.selector);
+    // Each side of the gap is covered by one ring: two of them have to fit into it.
+    expect(px(rule(touch, `${box}${box}`)[gap])).toBeGreaterThanOrEqual(grown[axis]);
+  });
+
+  it.each(TALL)('%s is itself 44 px tall', selector => {
+    expect(rule(touch, selector)['min-height']).toBe('44px');
+  });
+
+  it('the plugin icons are 44 px', () => {
     expect(rule(touch, '.seneca-plugin-shortcuts')['--plugin-icon']).toBe('44px');
+  });
+
+  it('nothing changes for a mouse', () => {
+    const desktop = [
+      touchSheet.rest,
+      byPointer(css('components/_dashboard.scss')).rest,
+      byPointer(css('components/_statements.scss')).rest,
+    ].join('\n');
+    for (const selector of [...TALL, ...RINGED.map(control => control.selector)]) {
+      expect(() => rule(desktop, `${selector}::after`)).toThrow();
+      const found = (() => {
+        try {
+          return rule(desktop, selector);
+        } catch {
+          return {};
+        }
+      })();
+      expect(found['min-height']).not.toBe('44px');
+    }
+    expect(desktop).not.toMatch(/--plugin-icon:\s*44px/);
+    expect(desktop).not.toMatch(/\.seneca-budget-card__actions|\.seneca-goal-card__actions/);
   });
 });

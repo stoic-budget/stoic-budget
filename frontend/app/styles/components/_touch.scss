@@ -7,9 +7,7 @@
   .seneca-dashboard__year-btn,
   .seneca-attention__snooze,
   .seneca-budget-card__actions > .MuiIconButton-root,
-  .seneca-goal-card__actions > .MuiButton-root,
-  .seneca-review-group__confirm,
-  .seneca-stmt-list-item__rows-toggle {
+  .seneca-goal-card__actions > .MuiButton-root {
     position: relative;
 
     &::after {
@@ -46,10 +44,13 @@
     row-gap: 14px;
   }
 
-  // "Transactions: 5 ▾" under a statement's dates is one 15px text line: its hit
-  // area reaches 15px up and down, over the dates, which open the same statement.
-  .seneca-stmt-list-item__rows-toggle::after {
-    inset: -15px -4px;
+  // A statement row opens the statement wherever it is tapped, the name included.
+  // "Transactions: 5 ▾" under the name, and "Confirm all" (which writes), must not
+  // take those taps with an invisible ring: their own boxes are 44px tall instead,
+  // and the line around the toggle grows with it.
+  .seneca-stmt-list-item__rows-toggle,
+  .seneca-review-group__confirm {
+    min-height: 44px;
   }
 
   // Scrolling strips clip anything drawn outside them, so the month tabs and the

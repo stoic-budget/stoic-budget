@@ -21,6 +21,16 @@ const card = (overrides: Parameters<typeof budgetItem>[0], showPerDay = true) =>
       onDelete={vi.fn()} />);
 
 describe('BudgetCard', () => {
+  it('holds Edit and Delete in the box the touch-screen hit areas are written for', () => {
+    card({ id: 'b-1', name: 'Charity' });
+
+    // _touch.scss grows `.seneca-budget-card__actions > .MuiIconButton-root` to 44px on phones.
+    const edit = screen.getByRole('button', { name: /edit/i });
+    const actions = edit.parentElement as HTMLElement;
+    expect(actions.className).toContain('seneca-budget-card__actions');
+    expect(actions.querySelectorAll(':scope > .MuiIconButton-root')).toHaveLength(2);
+  });
+
   it('says which spending is left out for want of a rate, instead of hiding it', () => {
     card({
       id: 'b-1',
