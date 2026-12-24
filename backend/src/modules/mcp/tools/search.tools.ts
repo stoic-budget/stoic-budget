@@ -17,8 +17,13 @@ export function searchTools(search: SearchService): McpTool[] {
           'Search text',
         ),
       }),
-      // The REST route checks membership only; what it searches is transactions.
-      permissions: [Permission.TRANSACTION_VIEW],
+      // The same as GET /search: results span all four kinds of records.
+      permissions: [
+        Permission.TRANSACTION_VIEW,
+        Permission.STATEMENT_VIEW,
+        Permission.PAYABLE_VIEW,
+        Permission.CATEGORY_VIEW,
+      ],
       output: SearchResponse,
       readOnly: true,
       run: (ctx, args) => search.search(ctx.workspaceId, args.q, ctx.memberId),

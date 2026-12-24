@@ -1,5 +1,8 @@
+import { hasPermissions } from '@/common/authz/request-permissions';
 import { PERMISSIONS_KEY } from '@/common/decorators/require-permission.decorator';
 import { Permission } from '@/common/enums/permissions.enum';
+import { UserRole } from '@/entities/user.entity';
+import { WorkspaceRole } from '@/entities/workspace-member.entity';
 import { BudgetsController } from '@/modules/budgets/budgets.controller';
 import { CategoriesController } from '@/modules/categories/categories.controller';
 import { ForecastController } from '@/modules/forecast/forecast.controller';
@@ -14,6 +17,7 @@ import { PayeesController } from '@/modules/payees/payees.controller';
 import { ReceiptApprovalsController } from '@/modules/receipts/receipt-approvals.controller';
 import { ReceiptsController } from '@/modules/receipts/receipts.controller';
 import { ReviewInboxController } from '@/modules/review-inbox/review-inbox.controller';
+import { SearchController } from '@/modules/search/search.controller';
 import { StatementUploadsController } from '@/modules/statements/statement-uploads.controller';
 import { StatementsController } from '@/modules/statements/statements.controller';
 import { SubscriptionsController } from '@/modules/subscriptions/subscriptions.controller';
@@ -64,6 +68,7 @@ const ROUTES: Record<string, [{ prototype: object }, string]> = {
   list_payees: [PayeesController, 'list'],
   get_tax_deadlines: [TaxDeadlinesController, 'upcoming'],
   get_tax_year_report: [TaxPackController, 'yearReport'],
+  search: [SearchController, 'search'],
 };
 
 /** Routes with no permission of their own (membership only): the tool picks the nearest one. */
@@ -71,7 +76,6 @@ const UNGUARDED_ROUTES: Record<string, Permission[]> = {
   get_dashboard: [Permission.REPORT_VIEW],
   get_trends: [Permission.REPORT_VIEW],
   list_insights: [Permission.REPORT_VIEW],
-  search: [Permission.TRANSACTION_VIEW],
 };
 
 describe('McpToolRegistry', () => {
@@ -91,6 +95,17 @@ describe('McpToolRegistry', () => {
     expect([...(registry.find(name)?.permissions ?? [])].sort()).toEqual(
       [...routePermissions].sort(),
     );
+  });
+
+  it('keeps search from a key that may read transactions only (#1930)', () => {
+    const subject = {
+      user: { role: UserRole.USER, permissions: null },
+      apiKey: { scopes: [Permission.TRANSACTION_VIEW] },
+      workspaceRole: WorkspaceRole.OWNER,
+    };
+
+    // Its results name bills, documents and categories, which this key may not read.
+    expect(hasPermissions(registry.find('search')?.permissions ?? [], subject)).toBe(false);
   });
 
   it.each(Object.entries(UNGUARDED_ROUTES))('%s asks for %j', (name, permissions) => {
