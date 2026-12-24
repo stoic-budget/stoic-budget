@@ -724,7 +724,7 @@ describe('BankSyncPullService pending rows', () => {
     expect(h.imported()).toEqual(['ACT-1:AUTH-1']);
   });
 
-  it('imports the booked row when the wallet still shows the hold its previous feed left (#1920)', async () => {
+  it("books the hold the wallet's previous feed left in place when the new feed books it (#1920)", async () => {
     // The wallet was switched from feed ACT-OLD to ACT-1 while ACT-OLD held this
     // purchase as pending; the new feed reports it booked, under its own id.
     const hold = pendingRow({ documentNumber: 'ACT-OLD:AUTH-1', walletId: 'wallet-1' });
@@ -737,7 +737,38 @@ describe('BankSyncPullService pending rows', () => {
 
     const result = await h.pull.sync(user, workspaceId, 'c1');
 
-    expect(h.imported()).toEqual(['ACT-1:NEW-7']);
-    expect(result.accounts[0]).toMatchObject({ imported: 1, skipped: 0 });
+    expect(h.imported()).toEqual([]);
+    expect(result.accounts[0]).toMatchObject({ imported: 0 });
+    const [, where, values] = postWrite(h) ?? [];
+    expect(where).toEqual({ id: 'tx-pending', workspaceId, isPending: true });
+    expect(values).toMatchObject({ isPending: false, documentNumber: 'ACT-1:NEW-7', amount: 15 });
+  });
+
+  it('imports the booked row when the old hold no longer resembles it, and no second hold (#1920)', async () => {
+    // The old hold is too far off to be this purchase's: the booked row still counts.
+    const hold = pendingRow({
+      documentNumber: 'ACT-OLD:AUTH-1',
+      walletId: 'wallet-1',
+      debit: '15.00',
+      amount: '15.00',
+    });
+    const booking = harness({
+      config: connectionConfig({ accounts: [accountConfig({ walletId: 'wallet-1' })] }),
+      accounts: [remoteAccount({ transactions: [booked({ id: 'NEW-7' })] })],
+      pendingRows: [],
+      existingRows: [hold],
+    });
+    await booking.pull.sync(user, workspaceId, 'c1');
+    expect(booking.imported()).toEqual(['ACT-1:NEW-7']);
+
+    // Still pending on the new feed: the old hold already stands for it.
+    const holding = harness({
+      config: connectionConfig({ accounts: [accountConfig({ walletId: 'wallet-1' })] }),
+      accounts: [remoteAccount({ transactions: [booked({ id: 'NEW-7', pending: true })] })],
+      pendingRows: [],
+      existingRows: [hold],
+    });
+    await holding.pull.sync(user, workspaceId, 'c1');
+    expect(holding.imported()).toEqual([]);
   });
 });

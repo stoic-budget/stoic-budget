@@ -75,12 +75,18 @@ export class BankSyncPendingService {
     now: Date,
   ): Promise<PendingSettlement> {
     const prefix = providerRowKey(account.id, '');
+    // A wallet has one feed, so a pending row of the wallet under another
+    // account's ids is a hold its previous feed left: this feed books it now.
     const stored = (
       await this.transactionRepository.find({
         where: { workspaceId, isPending: true },
         relations: { statement: true },
       })
-    ).filter(row => row.documentNumber?.startsWith(prefix));
+    ).filter(
+      row =>
+        row.documentNumber?.startsWith(prefix) ||
+        (account.walletId != null && row.walletId === account.walletId),
+    );
     const plan = planPendingRows({
       accountId: account.id,
       stored,

@@ -122,11 +122,9 @@ export class BankSyncDedupeService {
     });
     // A stored row the provider still lists under its own id is a different
     // purchase, however alike: the same fare twice in three days is two fares.
-    // A pending row is no booked copy either: counted nowhere, it would hide the
-    // booked row (a hold a previous feed of the wallet left behind).
     const stored = existing
-      .filter(row => !(row.isPending || (row.documentNumber && answered.has(row.documentNumber))))
-      .map(row => ({ id: row.id, parsed: asComparable(row) }));
+      .filter(row => !(row.documentNumber && answered.has(row.documentNumber)))
+      .map(row => ({ id: row.id, pending: row.isPending, parsed: asComparable(row) }));
     if (stored.length === 0) return rows;
 
     const claimed = new Set<string>();
@@ -134,6 +132,9 @@ export class BankSyncDedupeService {
       const parsed = asParsedTransaction(row, currency);
       const match = stored.find(candidate => {
         if (claimed.has(candidate.id)) return false;
+        // A pending row is no booked copy: it would hide the booked row, which
+        // alone counts. A pending row may stand for a pending one, though.
+        if (candidate.pending && !row.pending) return false;
         return this.deduplication.applyTolerantRules(parsed, candidate.parsed).isMatch;
       });
       if (!match) return true;
