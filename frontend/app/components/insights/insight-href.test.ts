@@ -128,6 +128,7 @@ describe('insightHref', () => {
     expect(insightHref(makeInsight({ type: 'pattern.risky_allocation' }))).toBe(
       '/net-worth?focus=card:risk',
     );
+    expect(insightHref(makeInsight({ type: 'pattern.coin_concentration' }))).toBe('/crypto');
   });
 
   it('leaves types with nowhere useful to go unlinked', () => {
