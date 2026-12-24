@@ -1,4 +1,6 @@
-import type { EInvoice } from '@/modules/e-invoices/einvoice-reader';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type EInvoice, parseEInvoiceXml } from '@/modules/e-invoices/einvoice-reader';
 import {
   bookedAmountOf,
   parsedDocumentOf,
@@ -65,6 +67,21 @@ describe('e-invoice amount', () => {
     const invoice = invoiceOf(69, null);
     expect(parsedDocumentOf(invoice).totalAmount).toBe(69);
     expect(summarizeEInvoice(invoice)).toMatchObject({ amountDue: 69, prepaid: null });
+  });
+
+  it('counts a rounding amount as rounding, not as a deposit (#2019)', () => {
+    // KoSIT case 01.17a: total 336.90, rounding 0.01, due 336.91, nothing prepaid.
+    const fixtures = join(__dirname, '../../../fixtures/e-invoices/xrechnung');
+    for (const file of ['01.17a-INVOICE_ubl.xml', '01.17a-INVOICE_uncefact.xml']) {
+      const invoice = parseEInvoiceXml(readFileSync(join(fixtures, file), 'utf8'));
+      expect(invoice?.rounding).toBe(0.01);
+      expect(summarizeEInvoice(invoice as EInvoice)).toMatchObject({ amountDue: 336.91, prepaid: 0 });
+    }
+    // Rounded down to the nearest five cents: 0.02 off the due amount is not a payment.
+    const roundedDown = { ...invoiceOf(GROSS - 0.02), rounding: -0.02 };
+    expect(summarizeEInvoice(roundedDown).prepaid).toBe(0);
+    const prepaidAndRounded = { ...invoiceOf(69.01), rounding: 0.01 };
+    expect(summarizeEInvoice(prepaidAndRounded).prepaid).toBe(GROSS - 69);
   });
 
   it('works the prepaid amount out in cents', () => {
