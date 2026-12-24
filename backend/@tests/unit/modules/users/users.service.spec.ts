@@ -657,6 +657,30 @@ describe('UsersService', () => {
       expect(events.emit).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['an admin', { role: WorkspaceRole.ADMIN }, true],
+      ['someone with no membership', null, false],
+    ])('lets %s change the home workspace: %s (#1947)', async (_who, membership, allowed) => {
+      const acme = { id: 'acme-workspace', name: 'ACME Store', currency: 'EUR' } as Workspace;
+      const user = { ...mockUser, name: 'Member One', workspaceId: acme.id } as User;
+      vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(user);
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ ...acme });
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'save').mockImplementation(async w => w as Workspace);
+      vi.spyOn(repository, 'save').mockResolvedValue(user);
+      const members = testingModule.get(getRepositoryToken(WorkspaceMember));
+      vi.spyOn(members, 'findOne').mockResolvedValueOnce(membership);
+
+      const call = service.completeOnboarding(user.id, { workspaceName: 'Renamed' });
+
+      if (allowed) {
+        await call;
+        expect(workspaceSaveSpy).toHaveBeenCalledWith(expect.objectContaining({ name: 'Renamed' }));
+      } else {
+        await expect(call).rejects.toThrow(ForbiddenException);
+        expect(workspaceSaveSpy).not.toHaveBeenCalled();
+      }
+    });
+
     it('ensures workspace when user has none', async () => {
       const alreadyCompleted = {
         ...mockUser,
