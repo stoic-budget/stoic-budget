@@ -239,7 +239,8 @@ export class TaxReserveService {
       const converted = await convert(amount, row.currency, toDateOnly(row.transactionDate));
       total += sign * (converted ?? 0);
     }
-    return round(total, currency);
+    // A refund of an earlier year's sale earns nothing back this year: no share below zero.
+    return round(Math.max(total, 0), currency);
   }
 
   private async payments(

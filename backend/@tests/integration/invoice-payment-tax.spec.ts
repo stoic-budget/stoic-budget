@@ -986,6 +986,29 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(reserve.incomeTax).toMatchObject({ earnings: 100, amount: 10 });
   });
 
+  it('holds no share below zero when a refund outweighs the sales of the year (#1909)', async () => {
+    const refund = await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        statementId,
+        transactionDate: new Date('2026-01-12T00:00:00'),
+        counterpartyName: 'CLIENT ONE GMBH',
+        paymentPurpose: 'Refund INV-0',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        categoryId: salesId,
+        amount: 119,
+        debit: 119,
+        credit: null,
+      }),
+    );
+    await taxAssignment.reassess(workspaceId, { ids: [refund.id] });
+    await txRepo.update({ id: refund.id }, { isVerified: true });
+
+    const { reserve } = await otherFigures();
+    expect(reserve.incomeTax).toMatchObject({ earnings: 0, amount: 0 });
+  });
+
   /** The returns service as it files: real rows and returns, the March period. */
   async function filingService() {
     const [{ id }] = await dataSource.query('SELECT id FROM tax_jurisdictions LIMIT 1');
