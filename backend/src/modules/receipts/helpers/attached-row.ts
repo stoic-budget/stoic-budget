@@ -3,6 +3,8 @@ import { type EntityManager, In } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
+import { taxLockedConflict } from '../../../common/utils/tax-lock.util';
+import { formatDay } from '../../../contracts/money/day';
 import type { Receipt } from '../../../entities/receipt.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -176,7 +178,7 @@ export type ReceiptReadView = ReceiptWithCategory & {
 };
 
 const day = (value: unknown): string =>
-  value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? '').slice(0, 10);
+  value instanceof Date ? formatDay(value) : String(value ?? '').slice(0, 10);
 
 const blank = (value: unknown) => value === null || value === undefined || value === '';
 
@@ -217,13 +219,19 @@ function withoutLockedFigures(
   );
 }
 
+/** The documents list saves a category alone; the receipt page sends every field. */
+const isCategoryPick = (edits: Record<string, unknown>) =>
+  edits.categoryId !== undefined &&
+  Object.keys(edits).every(field => field === 'categoryId' || field === 'category');
+
 /**
  * A receipt's edits when it is attached to a row it did not book, or null when
  * it is not: its figures stay as stored (`withoutLockedFigures`), and its
  * category is weighed against the row's, where a pick is copied. The row's own
- * category is no pick, so the form showing it changes nothing on the row; a
- * receipt with no category of its own takes it quietly, unmarked. A row on a
- * filed tax return keeps its category, so no pick is taken at all.
+ * category changes nothing on the row: a receipt takes it quietly, unmarked,
+ * when it has none or when it was picked in the documents list, which shows the
+ * receipt's; the form showing it is no pick. A row on a filed tax return keeps
+ * its category: the form's is left out, another one picked in the list refused.
  */
 export async function attachedReceiptEdits(
   manager: EntityManager,
@@ -237,17 +245,27 @@ export async function attachedReceiptEdits(
     return null;
   }
   const kept = withoutLockedFigures(edits, receipt.parsedData, await workspaceCurrency());
-  if (row.taxLocked) {
-    const { categoryId: _filed, ...rest } = kept;
-    return rest;
-  }
-  const picked = (edits.categoryId as string | null | undefined) || null;
-  if (edits.categoryId === undefined || picked !== (row.categoryId ?? null)) {
+  if (edits.categoryId === undefined) {
     return kept;
   }
-  if (picked && !receipt.parsedData?.categoryId) {
-    receipt.parsedData = { ...(receipt.parsedData ?? {}), categoryId: picked };
+  const picked = (edits.categoryId as string | null) || null;
+  const pickedAlone = isCategoryPick(edits);
+  if (picked !== (row.categoryId ?? null)) {
+    if (!row.taxLocked) {
+      return kept;
+    }
+    if (pickedAlone) {
+      throw taxLockedConflict(1);
+    }
+  } else if (pickedAlone || (picked && !receipt.parsedData?.categoryId)) {
+    const { categorySource: _source, categoryReason: _reason, ...own } = receipt.parsedData ?? {};
+    receipt.parsedData = {
+      ...own,
+      categoryId: picked ?? undefined,
+      ...(pickedAlone ? { category: edits.category as string | undefined } : {}),
+    };
   }
-  const { categoryId: _rowsOwn, ...rest } = kept;
+  // The name goes with the id: left behind, the list would show a category that was not taken.
+  const { categoryId: _id, category: _name, ...rest } = kept;
   return rest;
 }

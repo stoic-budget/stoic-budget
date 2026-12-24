@@ -105,6 +105,17 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
   const read = async (receiptId: string) =>
     (await as(request(server()).get(`/receipts/${receiptId}`)).expect(200)).body;
 
+  /** What the documents list sends for a picked category: the id and the name, nothing else. */
+  const fromList = (receiptId: string, picked: number) =>
+    as(request(server()).patch(`/receipts/${receiptId}`)).send({
+      parsedData: { categoryId: categoryIds[picked], category: `Picked ${picked}` },
+    });
+  /** The receipt as the documents list reads it. */
+  const listed = async (receiptId: string) => {
+    const page = await as(request(server()).get('/receipts/documents')).expect(200);
+    return page.body.receipts.find((receipt: { id: string }) => receipt.id === receiptId);
+  };
+
   async function attachedReceipt(parsed: Record<string, unknown>) {
     const { rowId, payee } = await bankRow();
     const receiptId = await insertReceipt(parsed);
@@ -389,6 +400,90 @@ describe('Receipt attached to a bank row keeps its figures (e2e)', () => {
       .expect(200);
     expect(await rowCategory()).toBe(categoryIds[3]);
     expect((await stored(receiptId)).categoryId).toBe(categoryIds[1]);
+  });
+
+  it("takes the row's own category picked in the documents list, and leaves the row as it was", async () => {
+    const { rowId, receiptId } = await attachedReceipt({
+      ...ownFigures,
+      categoryId: categoryIds[1],
+      category: 'Before',
+    });
+    const statementId = (await transactions().findOneByOrFail({ id: rowId })).statementId;
+    // A scan keeps a document of its own, which follows the receipt's category.
+    const [scan] = await dataSource.query(
+      `INSERT INTO statements
+         (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name,
+          status, currency, category_id)
+       SELECT user_id, workspace_id, 'florist.jpg', file_path, file_type, file_size, $2, bank_name,
+              status, currency, $3::uuid
+         FROM statements WHERE id = $1 RETURNING id`,
+      [statementId, `scan-${receiptId}`, categoryIds[1]],
+    );
+    await dataSource.query('UPDATE receipts SET statement_id = $2 WHERE id = $1', [
+      receiptId,
+      scan.id,
+    ]);
+    const before = await transactions().findOneByOrFail({ id: rowId });
+    expect(before.categoryId).toBe(categoryIds[0]);
+
+    await fromList(receiptId, 0).expect(200);
+
+    expect(await listed(receiptId)).toMatchObject({
+      category: { id: categoryIds[0] },
+      parsedData: { category: 'Picked 0' },
+    });
+    // Unmarked: it is the row's category, not a new choice that could teach the payee.
+    expect((await stored(receiptId)).categorySource).toBeUndefined();
+    const after = await transactions().findOneByOrFail({ id: rowId });
+    expect([after.categoryId, after.categorySource, after.updatedAt]).toEqual([
+      before.categoryId,
+      before.categorySource,
+      before.updatedAt,
+    ]);
+    const [document] = await dataSource.query('SELECT category_id FROM statements WHERE id = $1', [
+      scan.id,
+    ]);
+    expect(document.category_id).toBe(categoryIds[0]);
+  });
+
+  it.each([
+    ['with a category of its own', 0],
+    ['without a category', null],
+  ] as const)(
+    'refuses a category picked in the documents list for a filed row: a receipt %s',
+    async (_case, own) => {
+      const { rowId, receiptId } = await attachedReceipt({
+        ...ownFigures,
+        ...(own === null ? {} : { categoryId: categoryIds[own], category: 'Before' }),
+      });
+      await dataSource.query(
+        'UPDATE transactions SET tax_amount = 0, tax_locked = true WHERE id = $1',
+        [rowId],
+      );
+      const before = await stored(receiptId);
+
+      const refused = await fromList(receiptId, 2).expect(409);
+
+      expect(refused.body.error.code).toBe('TAX_LOCKED');
+      expect(await stored(receiptId)).toEqual(before);
+      expect((await transactions().findOneByOrFail({ id: rowId })).categoryId).toBe(categoryIds[0]);
+      // The category the row was filed under is no change to the return.
+      await fromList(receiptId, 0).expect(200);
+      expect((await listed(receiptId)).category.id).toBe(categoryIds[0]);
+    },
+  );
+
+  it('stores no category name when the category itself is not taken', async () => {
+    const { rowId, receiptId } = await attachedReceipt(ownFigures);
+    await dataSource.query(
+      'UPDATE transactions SET tax_amount = 0, tax_locked = true WHERE id = $1',
+      [rowId],
+    );
+
+    await as(request(server()).patch(`/receipts/${receiptId}`))
+      .send(formPayload({ categoryId: categoryIds[2], category: 'Picked 2' }))
+      .expect(200);
+    expect((await stored(receiptId)).category).toBeUndefined();
   });
 
   it("a receipt without a category takes the row's quietly when the form sends it back", async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { DocumentCategoryDrawer } from './DocumentCategoryDrawer';
@@ -33,6 +34,7 @@ const pick = async (source: string | undefined, onClose = vi.fn()) => {
 describe('DocumentCategoryDrawer', () => {
   beforeEach(() => {
     api.patch.mockReset().mockResolvedValue({ data: {} });
+    vi.mocked(toast.success).mockClear();
   });
 
   it('lists only enabled categories', async () => {
@@ -53,5 +55,21 @@ describe('DocumentCategoryDrawer', () => {
     expect(api.patch).toHaveBeenCalledWith('/receipts/doc-1', {
       parsedData: { categoryId: 'c-food', category: 'Food' },
     });
+  });
+
+  it('says why the server refused the category, and stays open', async () => {
+    const reason = 'The transaction is on a filed tax return';
+    api.patch.mockRejectedValue({
+      isAxiosError: true,
+      response: { data: { error: { code: 'UNKNOWN_TO_THE_APP', message: reason } } },
+    });
+    const onClose = vi.fn();
+    renderWithQuery(
+      <DocumentCategoryDrawer target={{ id: 'doc-1', source: 'scan' }} onClose={onClose} />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Food/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
