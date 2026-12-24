@@ -16,7 +16,7 @@ import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { settleSmsCopies } from '../transactions/helpers/sms-copies';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
-import { asComparable, asParsedTransaction } from './bank-sync-dedupe.service';
+import { asComparable, asParsedTransaction, isSameRowSilently } from './bank-sync-dedupe.service';
 import { isOtherProviderRow, providerRowKey } from './bank-sync-ofx.util';
 import { planPendingRows } from './bank-sync-pending';
 import type { BankSyncTransaction } from './bank-sync-provider.interface';
@@ -91,10 +91,11 @@ export class BankSyncPendingService {
         (account.walletId != null && row.walletId === account.walletId),
     );
     const isSame = (row: BankSyncTransaction, candidate: object) =>
-      this.deduplication.applyTolerantRules(
+      isSameRowSilently(
+        this.deduplication,
         asParsedTransaction(row, currency),
         asComparable(candidate as Transaction),
-      ).isMatch;
+      );
     const known = await this.storedBookedKeys(workspaceId, account.id, rows);
     const previousHolds = stored.some(row => !row.documentNumber?.startsWith(prefix));
     const plan = planPendingRows({
@@ -179,7 +180,7 @@ export class BankSyncPendingService {
     const gap = (row: BankSyncTransaction, stored: Transaction) =>
       Math.abs(row.posted.getTime() - new Date(stored.transactionDate).getTime());
     for (const stored of booked.filter(
-      row => !row.isPending && !row.documentNumber?.startsWith(prefix),
+      row => !(row.isPending || row.documentNumber?.startsWith(prefix)),
     )) {
       const [nearest] = fresh
         .filter(row => !replays.has(providerRowKey(account.id, row.id)) && isSame(row, stored))

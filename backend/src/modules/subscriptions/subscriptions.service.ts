@@ -737,7 +737,7 @@ export class SubscriptionsService {
     for (const sub of active) {
       const byDate = calendar.splitMonthCharges(
         sub.nextChargeDate ? new Date(sub.nextChargeDate) : null,
-        sub.frequency,
+        sub,
         today,
         period,
       );

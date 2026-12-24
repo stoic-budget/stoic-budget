@@ -45,6 +45,46 @@ export function asParsedTransaction(row: BankSyncTransaction, currency: string):
   };
 }
 
+/** The words of a row's text and the tokens with a digit in them (numbers, codes), apart. */
+function wordsAndCodes(row: ParsedTransaction): { words: string; codes: string } {
+  const tokens = `${row.counterpartyName} ${row.paymentPurpose}`.toLowerCase().split(/\s+/);
+  const isCode = (token: string) => /\d/.test(token);
+  return {
+    words: tokens.filter(token => token && !isCode(token)).join(' '),
+    codes: tokens.filter(isCode).join(' '),
+  };
+}
+
+/**
+ * Two rows whose texts agree word for word but carry different numbers or codes
+ * ("Taxi 12" and "Taxi 13", "Parking zone A1" and "B2", "Metro line 4" and "7")
+ * are two purchases: the number is what tells them apart. The tolerant score
+ * still rates them alike, and where a match drops a row without asking, that
+ * would lose a real payment. A row with no code on one side is left to the score.
+ */
+function toldApartByCodes(a: ParsedTransaction, b: ParsedTransaction): boolean {
+  const first = wordsAndCodes(a);
+  const second = wordsAndCodes(b);
+  return (
+    first.words === second.words &&
+    first.codes !== '' &&
+    second.codes !== '' &&
+    first.codes !== second.codes
+  );
+}
+
+/** The tolerant comparison, for a step that acts on a match without asking anyone. */
+export function isSameRowSilently(
+  deduplication: IntelligentDeduplicationService,
+  incoming: ParsedTransaction,
+  stored: ParsedTransaction,
+): boolean {
+  return (
+    deduplication.applyTolerantRules(incoming, stored).isMatch &&
+    !toldApartByCodes(incoming, stored)
+  );
+}
+
 /**
  * Drops pulled rows the workspace already holds, in two passes.
  *
@@ -135,7 +175,7 @@ export class BankSyncDedupeService {
         // A pending row is no booked copy: it would hide the booked row, which
         // alone counts. A pending row may stand for a pending one, though.
         if (candidate.pending && !row.pending) return false;
-        return this.deduplication.applyTolerantRules(parsed, candidate.parsed).isMatch;
+        return isSameRowSilently(this.deduplication, parsed, candidate.parsed);
       });
       if (!match) return true;
       // One stored row can only account for one incoming row.

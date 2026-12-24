@@ -37,7 +37,7 @@ export async function reserveSubscriptions(
   for (const subscription of own) {
     const count = countChargesBetween(
       subscription.nextChargeDate,
-      subscription.frequency,
+      subscription,
       from,
       period.end,
       linked.paidAhead.get(subscription.id),
