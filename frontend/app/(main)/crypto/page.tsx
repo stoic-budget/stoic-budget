@@ -276,7 +276,11 @@ export default function CryptoPage(): React.JSX.Element {
               onChooseCoin={setChoosing}
             />
 
-            <UnpricedNotice unpriced={summary?.unpriced ?? []} onChoose={setChoosing} />
+            <UnpricedNotice
+              unpriced={summary?.unpriced ?? []}
+              awaitingCoin={summary?.awaitingCoin}
+              onChoose={setChoosing}
+            />
 
             {/* Transactions and realized gains in one block with tabs: two long
               tables one after the other made the page endless. */}

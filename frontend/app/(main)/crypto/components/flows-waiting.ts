@@ -21,3 +21,13 @@ export function flowsWaitingHint(
     .map(([list, label]) => label.replace('{{assets}}', list.join(', ')))
     .join(' · ');
 }
+
+/** Both sides as one list for a single line: each coin once, "choose" before "no price yet". */
+export function waitingOnEitherSide(flows: CryptoSummary['flowsWaiting']): Side | undefined {
+  if (!flows) return undefined;
+  const merged = new Map<string, 'coin' | 'price'>();
+  for (const item of [...flows.income, ...flows.expense]) {
+    if (merged.get(item.asset) !== 'coin') merged.set(item.asset, item.waitsFor);
+  }
+  return [...merged.entries()].map(([asset, waitsFor]) => ({ asset, waitsFor }));
+}

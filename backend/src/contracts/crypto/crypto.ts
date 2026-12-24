@@ -105,6 +105,11 @@ export const CryptoSummary = Schema.Struct({
       expense: Schema.Array(Schema.Struct({ asset: Schema.String, waitsFor: FlowWait })),
     }),
   ),
+  /**
+   * Tickers of imported rows that wait for the person's coin choice, sorted, whatever their
+   * balance or day: each gets "Choose coin". Absent when none waits.
+   */
+  awaitingCoin: Schema.optionalKey(Schema.Array(Schema.String)),
   /** ['USD'] when no USD rate to the workspace currency is known: prices, values and gains are null (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   missing: Schema.optionalKey(Schema.Array(MissingRate)),

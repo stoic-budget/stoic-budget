@@ -52,6 +52,23 @@ describe('ExchangeImportButton', () => {
     expect(screen.getByText(/Choose the coin for TON/)).toBeInTheDocument();
   });
 
+  it('says which coins still wait for a price, so the import does not look whole', async () => {
+    const onImport = vi.fn().mockResolvedValue({
+      exchange: 'Binance',
+      imported: 0,
+      skipped: 1,
+      walletId: 'w-1',
+      pendingCoins: ['QQZ'],
+    });
+
+    render(<ExchangeImportButton importing={false} labels={labels} onImport={onImport} />);
+    pick(csv());
+
+    await waitFor(() =>
+      expect(screen.getByText(/No prices for QQZ yet: the app fills them in by itself/)).toBeInTheDocument(),
+    );
+  });
+
   it('says the file was not understood rather than failing silently', async () => {
     render(
       <ExchangeImportButton

@@ -358,7 +358,7 @@ export class CryptoService {
     const notes = rateNotes(portfolio);
     const noRate = [...new Set([...(notes.missingRates ?? []), ...flows.missingRates])].sort();
 
-    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId, this.coins);
     const summary = {
       currency,
       portfolioValue: portfolioTotal(holdings),
@@ -412,7 +412,7 @@ export class CryptoService {
       realized: null,
       portfolioChangeSinceYesterday: null,
     };
-    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId, this.coins);
     return withAwaitingFlows(summary, awaiting, window);
   }
 

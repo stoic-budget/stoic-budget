@@ -16,7 +16,7 @@ import { appError } from '../../common/errors/app-error';
 import type { CryptoCoinCandidate, CryptoCoinSearchResult } from '../../contracts';
 import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import { COINGECKO_IDS } from './crypto.constants';
-import { CoinGeckoCoins, type GeckoCoin, type Lookup } from './crypto-coin-gecko';
+import { CoinGeckoCoins, type GeckoCoin } from './crypto-coin-gecko';
 import { tickerInUse } from './crypto-coin-in-use';
 import { CoinLists } from './crypto-coin-lists';
 import { CryptoPriceService } from './crypto-price.service';
@@ -131,17 +131,17 @@ export class CryptoCoinsService {
   ): Promise<CryptoCoinSearchResult> {
     const ticker = rawTicker.toUpperCase();
     const chosen = await this.coinRepo.findOne({ where: { workspaceId, ticker } });
-    const [top, found]: [GeckoCoin[] | 'unavailable', Lookup<GeckoCoin[]>] = name
+    const [top, found]: [GeckoCoin[] | 'unavailable', GeckoCoin[] | 'unavailable'] = name
       ? ['unavailable', await this.lists.searchName(name)]
       : await Promise.all([this.lists.top(), this.lists.searchTicker(ticker)]);
-    if (top === 'unavailable' && (found === 'unavailable' || (found === null && !name))) {
+    if (top === 'unavailable' && (found === 'unavailable' || (found.length === 0 && !name))) {
       throw new ServiceUnavailableException(appError('CRYPTO_COIN_LOOKUP_UNAVAILABLE'));
     }
     const byId = new Map<string, GeckoCoin>();
     for (const coin of top === 'unavailable' ? [] : top.filter(c => c.symbol === ticker)) {
       byId.set(coin.id, coin);
     }
-    for (const coin of found === 'unavailable' || found === null ? [] : found) {
+    for (const coin of found === 'unavailable' ? [] : found) {
       if (!byId.has(coin.id)) byId.set(coin.id, coin);
     }
     const unpriced = [...byId.values()].filter(coin => coin.usdPrice === null).map(c => c.id);

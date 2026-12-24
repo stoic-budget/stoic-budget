@@ -6,6 +6,9 @@ import {
   type Lookup,
 } from './crypto-coin-gecko';
 
+/** A search's coins, none being an empty list; or "not now". */
+type Found = GeckoCoin[] | 'unavailable';
+
 /** The top 250 changes slowly; one request a day keeps the free tier for prices. */
 const TOP_TTL_MS = 24 * 60 * 60 * 1000;
 /** The last list that came, for a day CoinGecko does not answer. */
@@ -55,12 +58,12 @@ export class CoinLists {
   }
 
   /** Coins whose ticker is exactly `ticker`. */
-  searchTicker(ticker: string): Promise<Lookup<GeckoCoin[]>> {
+  searchTicker(ticker: string): Promise<Found> {
     return this.searched('ticker', ticker, () => this.gecko.search(ticker));
   }
 
   /** Coins whose name matches `name`, whatever their ticker. */
-  searchName(name: string): Promise<Lookup<GeckoCoin[]>> {
+  searchName(name: string): Promise<Found> {
     return this.searched('name', name, () => this.gecko.searchByName(name));
   }
 
@@ -68,16 +71,17 @@ export class CoinLists {
     kind: 'ticker' | 'name',
     query: string,
     ask: () => Promise<Lookup<GeckoCoin[]>>,
-  ): Promise<Lookup<GeckoCoin[]>> {
+  ): Promise<Found> {
     const key = searchKey(kind, query);
     const cached = await this.read<GeckoCoin[]>(key);
     if (cached) return cached;
-    const found = await ask();
+    const answer = await ask();
     // A refusal is not kept: the next search may be answered.
-    if (found !== 'unavailable') {
-      await this.write(key, found ?? [], SEARCH_TTL_MS);
-      await this.keepImages(found ?? []);
-    }
+    if (answer === 'unavailable') return answer;
+    // "None" (404) and an empty list are one answer, now and from the cache.
+    const found = answer ?? [];
+    await this.write(key, found, SEARCH_TTL_MS);
+    await this.keepImages(found);
     return found;
   }
 

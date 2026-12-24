@@ -131,6 +131,17 @@ describe('CryptoCoinsService', () => {
     await expect(service.search('ws-1', 'TON', 'ton coin')).rejects.toMatchObject({ status: 503 });
   });
 
+  it('answers a ticker search CoinGecko found nothing for the same way from its cache', async () => {
+    // The top 250 is refused and the search answers 404: nothing to offer either time.
+    const { service, calls } = build(url =>
+      url.pathname.endsWith('/search') ? new Response('{}', { status: 404 }) : tooMany(),
+    );
+
+    await expect(service.search('ws-1', 'ZZQ')).rejects.toMatchObject({ status: 503 });
+    await expect(service.search('ws-1', 'ZZQ')).rejects.toMatchObject({ status: 503 });
+    expect(calls.filter(call => call.startsWith('/api/v3/search'))).toHaveLength(1);
+  });
+
   it('keeps the ticker search symbol-exact, one-letter tickers included', async () => {
     const { service } = build(url =>
       url.pathname.endsWith('/search')

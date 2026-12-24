@@ -31,7 +31,8 @@ export function formatCoinPrice(
   money?: (value: number) => string,
 ): string {
   if (value === null) return '—';
-  if (STABLECOINS.has(asset.toUpperCase())) {
+  // A stablecoin that lost its peg below a cent is a sub-cent coin like any other.
+  if (STABLECOINS.has(asset.toUpperCase()) && Math.abs(value) >= 0.01) {
     return formatMoney(value, currency, locale, { fractionDigits: 4 });
   }
   if (value !== 0 && Math.abs(value) < 1) {

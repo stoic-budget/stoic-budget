@@ -36,6 +36,22 @@ describe('UnpricedNotice', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('offers the choice for a coin no longer held whose rows still wait', () => {
+    // QQZ was airdropped and sent away: no balance, but its rows keep income unknown.
+    const onChoose = vi.fn();
+    render(<UnpricedNotice unpriced={[]} awaitingCoin={['QQZ']} onChoose={onChoose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the coin for QQZ' }));
+    expect(onChoose).toHaveBeenCalledWith('QQZ');
+  });
+
+  it('names a held coin and its waiting rows once', () => {
+    render(<UnpricedNotice unpriced={unpriced} awaitingCoin={['TON']} onChoose={vi.fn()} />);
+
+    expect(screen.getByText(/9 TON, 5 ZZQ —/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Choose the coin for TON' })).toHaveLength(1);
+  });
+
   it('says nothing when every coin is priced', () => {
     const { container } = render(<UnpricedNotice unpriced={[]} onChoose={vi.fn()} />);
 

@@ -17,6 +17,10 @@ describe('formatCoinPrice', () => {
     expect(formatCoinPrice('ZZQ', null, 'USD', 'en')).toBe('—');
   });
 
+  it('gives a stablecoin that lost its peg below a cent its significant digits', () => {
+    expect(formatCoinPrice('USDT', 0.0000032, 'USD', 'en')).toBe('$0.0000032');
+  });
+
   it('follows the currency and the locale', () => {
     // Intl puts a no-break space before the euro sign.
     expect(formatCoinPrice('ZZQ', 0.0000032, 'EUR', 'de').replace(/\s/gu, ' ')).toBe('0,0000032 €');

@@ -346,6 +346,21 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
     expect(second.matchedCoins).toBeUndefined();
   });
 
+  it('names what waits for CoinGecko when the top 250 is refused: the import is not whole', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    gecko.topAnswers = false;
+
+    const result = await importer.importCsv(
+      workspaceId,
+      userId,
+      binance([daysAgo(30), 'Buy', 'BNB', 2], [daysAgo(30), 'Deposit', 'TON', 9]),
+    );
+
+    // TON waits for the person, BNB only for CoinGecko: the retry books it by itself.
+    expect(result).toMatchObject({ imported: 0, unknownCoins: ['TON'], pendingCoins: ['BNB'] });
+    expect(result.matchedCoins).toBeUndefined();
+  });
+
   it('tells the page which unpriced coins need a choice, and the id each priced one has', async () => {
     const { workspaceId, userId } = await newWorkspace();
     await importer.importCsv(

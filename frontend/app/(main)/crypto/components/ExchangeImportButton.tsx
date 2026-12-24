@@ -86,6 +86,13 @@ export function ExchangeImportButton({
               {picker.importChoose.value.replace('{{tickers}}', result.unknownCoins.join(', '))}
             </>
           )}
+          {/* Rows that wait for CoinGecko: the import is not whole yet, and fills in later. */}
+          {result?.pendingCoins && (
+            <>
+              {' · '}
+              {picker.importPending.value.replace('{{tickers}}', result.pendingCoins.join(', '))}
+            </>
+          )}
         </Typography>
       )}
       <Tooltip title={labels.hint}>

@@ -9,43 +9,52 @@ import { useIntlayer } from '@/app/i18n';
 import type { CryptoSummary } from '../hooks/useCrypto';
 
 /**
- * Coins held but left out of the total, said rather than hidden. A ticker no coin is known
- * for gets "Choose coin", for someone who may edit wallets: the person says which coin it is,
- * and it is counted. A coin whose price is only late for now waits on its own.
+ * Coins left out of the total, said rather than hidden. A ticker no coin is known for gets
+ * "Choose coin", for someone who may edit wallets: the person says which coin it is, and it
+ * is counted. That includes coins no longer held (`awaitingCoin`), whose rows still wait and
+ * keep income or expense unknown. A coin whose price is only late for now waits on its own.
  */
 export function UnpricedNotice({
   unpriced,
+  awaitingCoin = [],
   onChoose,
 }: {
   unpriced: CryptoSummary['unpriced'];
+  awaitingCoin?: readonly string[];
   onChoose: (asset: string) => void;
 }): React.JSX.Element | null {
   const t = useIntlayer('cryptoPage');
   const picker = useIntlayer('cryptoCoinPicker');
   const canEdit = useWorkspacePermission('wallet.edit');
-  if (unpriced.length === 0) return null;
-  const choosable = canEdit && unpriced.some(item => item.needsCoin);
+  const held = new Set(unpriced.map(item => item.asset));
+  const notHeld = awaitingCoin.filter(asset => !held.has(asset));
+  if (unpriced.length === 0 && notHeld.length === 0) return null;
+  const toChoose = [
+    ...new Set([
+      ...unpriced.filter(item => item.needsCoin).map(item => item.asset),
+      ...awaitingCoin,
+    ]),
+  ];
+  const choosable = canEdit && toChoose.length > 0;
 
   return (
     <Alert severity="info" variant="outlined">
       <strong>{t.unpriced}</strong>{' '}
-      {unpriced.map(item => `${item.amount} ${item.asset}`).join(', ')} —{' '}
+      {[...unpriced.map(item => `${item.amount} ${item.asset}`), ...notHeld].join(', ')} —{' '}
       {choosable ? picker.unpricedNeedsCoin : t.unpricedHint}
       {choosable && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-          {unpriced
-            .filter(item => item.needsCoin)
-            .map(item => (
-              <Button
-                key={item.asset}
-                size="small"
-                variant="outlined"
-                aria-label={picker.chooseCoinFor.value.replace('{{ticker}}', item.asset)}
-                onClick={() => onChoose(item.asset)}
-              >
-                {picker.chooseCoin}: {item.asset}
-              </Button>
-            ))}
+          {toChoose.map(asset => (
+            <Button
+              key={asset}
+              size="small"
+              variant="outlined"
+              aria-label={picker.chooseCoinFor.value.replace('{{ticker}}', asset)}
+              onClick={() => onChoose(asset)}
+            >
+              {picker.chooseCoin}: {asset}
+            </Button>
+          ))}
         </Box>
       )}
     </Alert>

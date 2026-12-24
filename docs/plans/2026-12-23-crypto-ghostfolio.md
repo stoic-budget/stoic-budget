@@ -123,7 +123,18 @@ Added by the coordinating agent for PR 2 (items 1–3 come from the automated re
    would fail for them: reproduce it, then allow them where the picker needs it, checking the other routes
    that share the contract.
 
+Decided by the coordinating agent during PR 2, from the owner's decision of 2026-12-23 that waiting rows
+are booked without asking once their ticker has a single match:
+
+- A ticker that was pending at import (CoinGecko refused the top 250) is matched and booked by the hourly
+  retry without being named anywhere. Accepted as a known limit: a new column to name it later is not worth
+  a migration for a rare outage. The import that hits the refusal does not look complete: its result names
+  those tickers ("No prices for BNB yet: the app fills them in by itself", `pendingCoins`).
+
 ## PR 3. The coin card
+
+- The card shows the coin's full name from CoinGecko next to its ticker, so a coin the app matched by itself
+  (also one the hourly retry matched after an outage, which no import result names) can be checked.
 
 - A click or Enter on a `HoldingsTable` row opens a `DrawerShell`, like the stock one in `HoldingTradesDrawer`.
 - Top to bottom: value and gain; a one-year price chart; "Where it is held" (wallet, amount); the coin's

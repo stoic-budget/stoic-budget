@@ -4,6 +4,7 @@ import { formatDay } from '../../contracts/money/day';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { type AwaitingCoinRow, flowsWaiting, stillWaiting } from './crypto-awaiting-coin';
+import type { CryptoCoinsService } from './crypto-coins.service';
 import type { ExchangeEntry } from './crypto-exchange-csv';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 
@@ -86,19 +87,29 @@ export async function writeAwaiting(
 export interface Awaiting {
   rate: AwaitingRow[];
   coin: AwaitingCoinRow[];
+  /**
+   * Tickers of waiting rows that no coin is known for, for the person to choose, sorted.
+   * Not those only CoinGecko's silence keeps unknown: a later retry names them.
+   */
+  choose: string[];
 }
 
 export async function awaitingRows(
   wallets: Repository<CryptoWallet>,
   workspaceId: string,
+  coins: Pick<CryptoCoinsService, 'resolve'>,
 ): Promise<Awaiting> {
   const found = await wallets.find({
     where: { workspaceId },
     select: { id: true, awaitingRate: true, awaitingCoin: true },
   });
+  const coin = found.flatMap(wallet => wallet.awaitingCoin ?? []);
+  const unnamed = [...new Set(coin.filter(row => !row.coinId).map(row => row.asset))];
+  const choose = unnamed.length > 0 ? (await coins.resolve(workspaceId, unnamed)).unknown : [];
   return {
     rate: found.flatMap(wallet => wallet.awaitingRate ?? []),
-    coin: found.flatMap(wallet => wallet.awaitingCoin ?? []),
+    coin,
+    choose: [...choose].sort(),
   };
 }
 
@@ -131,12 +142,14 @@ export function withAwaitingFlows<T extends Flows>(
   summary: T,
   awaiting: Awaiting,
   window: { since: string; until: string | null },
-): T & { flowsWaiting?: ReturnType<typeof flowsWaiting> } {
+): T & { flowsWaiting?: ReturnType<typeof flowsWaiting>; awaitingCoin?: string[] } {
   const inWindow = (row: Pick<AwaitingRow, 'side' | 'day'>) =>
     row.side && row.day >= window.since && (!window.until || row.day < window.until);
   const waiting = awaiting.rate.filter(inWindow);
-  const coins = flowsWaiting(awaiting.coin.filter(inWindow));
-  if (waiting.length === 0 && !coins) return summary;
+  const coins = flowsWaiting(awaiting.coin.filter(inWindow), new Set(awaiting.choose));
+  // Whatever the window: a coin sold since, or rows of another month, still wait for the choice.
+  const choose = awaiting.choose.length > 0 ? { awaitingCoin: awaiting.choose } : {};
+  if (waiting.length === 0 && !coins) return { ...summary, ...choose };
   const has = (side: 'income' | 'expense') =>
     waiting.some(row => row.side === side) || (coins?.[side].length ?? 0) > 0;
   const missing = gaps(waiting, summary.missing);
@@ -153,6 +166,7 @@ export function withAwaitingFlows<T extends Flows>(
         }
       : {}),
     ...(coins ? { flowsWaiting: coins } : {}),
+    ...choose,
   };
 }
 

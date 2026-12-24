@@ -111,6 +111,10 @@ export class CryptoImportService {
     await this.announce(workspaceId, userId, stored);
 
     const noRate = new Set(waitRate.map(row => row.currency));
+    // Rows that wait for CoinGecko, not for the person: said, so the import does not look whole.
+    const late = [...new Set(waitCoin.map(row => row.asset))].filter(
+      asset => !coins.unknown.includes(asset),
+    );
     return {
       exchange: parsed.exchange,
       imported: stored.length,
@@ -118,6 +122,7 @@ export class CryptoImportService {
       walletId: wallet.id,
       ...(noRate.size > 0 ? { missingRates: [...noRate].sort() } : {}),
       ...(coins.unknown.length > 0 ? { unknownCoins: [...coins.unknown].sort() } : {}),
+      ...(late.length > 0 ? { pendingCoins: late.sort() } : {}),
       ...(coins.matched.length > 0
         ? { matchedCoins: [...coins.matched].sort((a, b) => a.ticker.localeCompare(b.ticker)) }
         : {}),

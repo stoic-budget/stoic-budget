@@ -944,6 +944,7 @@ describe('API contracts (e2e)', () => {
         expect(waiting).toMatchObject({
           income: null,
           flowsWaiting: { income: [{ asset: 'ZZQ', waitsFor: 'coin' }], expense: [] },
+          awaitingCoin: ['ZZQ'],
         });
         expect(
           waiting.holdings.find((h: { asset: string }) => h.asset === 'QQZ')?.coinId,
@@ -961,6 +962,10 @@ describe('API contracts (e2e)', () => {
           name: 'Zzq Two',
           booked: 2,
         });
+        // After the choice nothing waits for it any more.
+        const after = (await get('/crypto/summary')).body;
+        expect(after).not.toHaveProperty('awaitingCoin');
+        expect(after).not.toHaveProperty('flowsWaiting');
       } finally {
         fetchSpy.mockRestore();
       }
