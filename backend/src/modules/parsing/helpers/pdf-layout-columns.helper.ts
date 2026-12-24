@@ -95,7 +95,25 @@ function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): Layout
   // A figure set well past its heading's right edge ("BALANCE" over figures
   // ending 44pt further right) still starts under that heading, and no other.
   const under = money.filter(column => x0 < column.x1 && x1 > column.x0);
-  return under.length === 1 ? under[0] : null;
+  if (under.length > 0) {
+    return under.length === 1 ? under[0] : null;
+  }
+  // A heading set flush left over figures right-aligned well past it: "1,000.00" still
+  // reaches under "Balance", a narrower "960.00" starts just past its end (#1771). Such a
+  // figure is that heading's when it starts within the tolerance after it and ends
+  // before the next heading begins. An area a user drew already covers its figures:
+  // one past it is no part of it.
+  return (
+    money.find(column => {
+      if (column.marked) {
+        return false;
+      }
+      const next = Math.min(
+        ...columns.filter(other => other.x0 > column.x1).map(other => other.x0),
+      );
+      return x0 >= column.x1 && x0 - column.x1 <= MONEY_EDGE_TOLERANCE && x1 <= next;
+    }) ?? null
+  );
 }
 
 /** Text this far right of a date heading is no part of the date. */
