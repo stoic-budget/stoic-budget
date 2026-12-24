@@ -165,6 +165,17 @@ describe('splitMonthCharges', () => {
       unpaid: 0,
     });
   });
+
+  it('finds the billing-day charge before a next charge clamped to a short month (#1842)', () => {
+    // Billed on the 31st: the 31 Mar charge rolled the next one to 30 Apr. A month that starts
+    // on the last day runs 31 Mar - 29 Apr and holds the 31 Mar charge, not a 30 Mar one.
+    const plan = { frequency: SubscriptionFrequency.MONTHLY, billingDay: 31 };
+    const month = { start: new Date(2027, 2, 31), end: new Date(2027, 3, 29) };
+    expect(splitMonthCharges(new Date(2027, 3, 30), plan, new Date(2027, 3, 10), month)).toEqual({
+      paid: 1,
+      unpaid: 0,
+    });
+  });
 });
 
 describe('countChargesBetween', () => {
@@ -189,6 +200,13 @@ describe('countChargesBetween', () => {
 
   it('counts nothing without a next charge', () => {
     expect(countChargesBetween(null, SubscriptionFrequency.MONTHLY, from, to)).toBe(0);
+  });
+
+  it('steps on the billing day from a next charge clamped to a short month (#1842)', () => {
+    // Billed on the 31st, next due 30 Apr: the one after is 31 May, past a window ending 30 May.
+    const plan = { frequency: SubscriptionFrequency.MONTHLY, billingDay: 31 };
+    expect(countChargesBetween('2027-04-30', plan, new Date(2027, 3, 30), new Date(2027, 4, 30))).toBe(1);
+    expect(countChargesBetween('2027-02-28', plan, new Date(2027, 2, 29), new Date(2027, 2, 31))).toBe(1);
   });
 });
 

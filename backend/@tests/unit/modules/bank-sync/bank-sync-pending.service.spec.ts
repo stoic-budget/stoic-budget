@@ -1,4 +1,5 @@
 import { BankSyncPendingService } from '@/modules/bank-sync/bank-sync-pending.service';
+import { IntelligentDeduplicationService } from '@/modules/parsing/services/intelligent-deduplication.service';
 import type { Transaction } from '@/entities';
 
 /**
@@ -94,5 +95,72 @@ describe('BankSyncPendingService posting a hold', () => {
     await settle();
     expect(written()).toMatchObject({ isPending: false });
     expect(written()).not.toHaveProperty('isDuplicate');
+  });
+});
+
+/**
+ * A booked row under a new id takes over the hold it resembles without asking,
+ * so a ride told apart from the hold only by its number is another ride.
+ */
+describe('BankSyncPendingService pairing a hold with a renumbered booked row', () => {
+  const workspaceId = 'ws-1';
+  const account = { id: 'ACT-P' } as never;
+  const now = new Date('2026-11-20T12:00:00Z');
+  const config = {
+    getDedupDateToleranceDays: () => 3,
+    getDedupAmountTolerancePercent: () => 2,
+    getDedupTextSimilarityThreshold: () => 0.75,
+  };
+  const holdText = 'Taxi 12';
+  const hold = {
+    id: 'hold-1',
+    workspaceId,
+    documentNumber: 'ACT-P:AUTH-1',
+    isPending: true,
+    amount: '12.00',
+    debit: '12.00',
+    credit: null,
+    currency: 'USD',
+    counterpartyName: holdText,
+    paymentPurpose: holdText,
+    transactionDate: '2026-11-17',
+    statement: { accountNumber: '' },
+  } as unknown as Transaction;
+  const booked = (id: string, text: string) => ({
+    id,
+    posted: new Date('2026-11-19T00:00:00Z'),
+    amount: -12,
+    description: text,
+    pending: false,
+  });
+
+  const settle = (rows: ReturnType<typeof booked>[]) => {
+    const update = vi.fn();
+    const manager = { find: vi.fn(async () => []), update, delete: vi.fn(), query: vi.fn(async () => []) };
+    const repository = {
+      find: vi.fn(async ({ where }: { where: { isPending: boolean } }) => (where.isPending ? [hold] : [])),
+      manager: { transaction: async (work: (m: typeof manager) => Promise<void>) => work(manager) },
+    };
+    const service = new BankSyncPendingService(
+      repository as never,
+      new IntelligentDeduplicationService(config as never),
+      { reassess: vi.fn(async () => 0) } as never,
+      { flagRepeats: vi.fn(async () => 0) } as never,
+    );
+    return { result: service.settle(workspaceId, account, rows, 'USD', now), update };
+  };
+
+  it('imports a booked "Taxi 13" as its own ride and leaves the "Taxi 12" hold alone', async () => {
+    const { result } = settle([booked('BOOK-13', holdText.replace('12', '13'))]);
+    expect(await result).toMatchObject({ posted: [], incoming: [{ id: 'BOOK-13' }] });
+  });
+
+  it('posts the hold with its own ride when both rides book in one pull', async () => {
+    const { result, update } = settle([
+      booked('BOOK-13', holdText.replace('12', '13')),
+      booked('BOOK-12', holdText),
+    ]);
+    expect(await result).toMatchObject({ posted: ['hold-1'], incoming: [{ id: 'BOOK-13' }] });
+    expect(update.mock.calls[0][2]).toMatchObject({ documentNumber: 'ACT-P:BOOK-12' });
   });
 });

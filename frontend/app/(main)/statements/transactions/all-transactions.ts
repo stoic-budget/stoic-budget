@@ -3,7 +3,7 @@ import type {
   TransactionListPage,
   TransactionsOverview,
 } from '@/app/lib/contracts';
-import { periodBounds } from '@/app/lib/contracts/workspaces/pay-period';
+import { periodBounds, periodOf } from '@/app/lib/contracts/workspaces/pay-period';
 
 export type ListedRow = TransactionListPage['data'][number];
 export type OverviewSlice = TransactionsOverview['categories'][number];
@@ -22,16 +22,25 @@ export type Period = { kind: 'month'; month: string } | { kind: 'all' };
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-/** `?month=` when valid, else this month; `?all=1` shows everything. */
+/**
+ * `?month=` when valid, else this month: the workspace month today falls in once its
+ * pay period is known (with months from the 10th, 5 January is still December), the
+ * same month the backend lists the cards up to. `?all=1` shows everything.
+ */
 export function periodFromParams(
   params: { get(name: string): string | null },
+  payPeriod?: PayPeriodContext,
   now: Date = new Date(),
 ): Period {
   if (params.get('all') === '1') {
     return { kind: 'all' };
   }
   const month = params.get('month');
-  return { kind: 'month', month: month && MONTH.test(month) ? month : monthOf(now) };
+  if (month && MONTH.test(month)) {
+    return { kind: 'month', month };
+  }
+  const today = `${monthOf(now)}-${String(now.getDate()).padStart(2, '0')}`;
+  return { kind: 'month', month: payPeriod ? periodOf(payPeriod, today) : monthOf(now) };
 }
 
 export function monthOf(date: Date): string {

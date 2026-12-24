@@ -243,12 +243,15 @@ export function previewRule(
  * stops. `ruleId` is the saved rule being edited: rows a rule above it takes
  * come back marked. `walletId` is the account the draft sets: the answer says
  * how many matches would move there. `matchMode` is how the conditions combine.
+ * `categoryId` is the category the draft sets: the answer counts what applying
+ * it would refile.
  */
 export function useRulePreview(
   conditions: RuleNode[],
   ruleId: string | null,
   walletId: string | null = null,
   matchMode: RuleMatchMode = 'all',
+  categoryId: string | null = null,
 ) {
   const workspaceId = useWorkspaceId();
   const complete = completeConditions(conditions);
@@ -263,7 +266,7 @@ export function useRulePreview(
   return useQuery({
     queryKey: queryKeys.categorizationRulePreview(
       workspaceId,
-      { conditions: settledConditions, matchMode },
+      { conditions: settledConditions, matchMode, categoryId },
       ruleId,
       walletId,
     ),
@@ -274,6 +277,7 @@ export function useRulePreview(
           ...(matchMode === 'any' ? { matchMode } : {}),
           ...(ruleId ? { ruleId } : {}),
           ...(walletId ? { walletId } : {}),
+          ...(categoryId ? { categoryId } : {}),
         },
         signal,
       ),

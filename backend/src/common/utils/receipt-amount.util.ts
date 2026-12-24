@@ -1,5 +1,6 @@
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import { extractAmountFragments as extractSharedAmountFragments } from './receipt-extraction.util';
-import { plainFigure } from './receipt-figures.util';
+import { plainFigure, zeroDecimalFigure } from './receipt-figures.util';
 
 export interface ReceiptAmountParserLike {
   parseAmount(amountString: string): Promise<{ amount: number; currency?: string } | null>;
@@ -62,7 +63,7 @@ export function extractCurrency(
   }
 
   for (const [symbol, code] of Object.entries(symbolToCurrency)) {
-    if (normalized.includes(symbol)) {
+    if (hasSymbol(normalized, symbol)) {
       return code;
     }
   }
@@ -72,21 +73,44 @@ export function extractCurrency(
     return contextualCurrency;
   }
 
+  // Letter lookarounds, not \b: JS \b is ASCII-only and never matched a Cyrillic word.
   const lowerText = normalized.toLowerCase();
-  if (/\b(тенге|тг)\b/.test(lowerText)) {
+  if (/(?<!\p{L})(?:тенге|тг)(?!\p{L})/u.test(lowerText)) {
     return 'KZT';
   }
-  if (/\b(dollars?|доллар)\b/.test(lowerText)) {
+  if (/(?<!\p{L})(?:dollars?(?!\p{L})|доллар)/u.test(lowerText)) {
     return 'USD';
   }
-  if (/\b(euros?|евро)\b/.test(lowerText)) {
+  if (/(?<!\p{L})(?:euros?|евро)(?!\p{L})/u.test(lowerText)) {
     return 'EUR';
   }
-  if (/\b(rubles?|руб(ль|лей|ля|.)?)\b/.test(lowerText)) {
+  if (/(?<!\p{L})(?:rubles?|руб(?:ль|ля|лей|лях|ли|лю|лём|лем)?)(?!\p{L})/u.test(lowerText)) {
     return 'RUB';
   }
 
   return undefined;
+}
+
+/**
+ * A sign ("$", "€") anywhere. A symbol made of letters only as a word of its own: Latin-only
+ * ones ("Br", "kr", "Ft"), which are pieces of ordinary words and abbreviations, only next to
+ * a figure, so "Bread", "Okra" or "Ft. Lauderdale" name no currency; "Kč", "zł", "лв" also as
+ * a column head or in brackets ("Cena Kč", "Celkem (Kč): 1 200").
+ */
+function hasSymbol(text: string, symbol: string): boolean {
+  if (!/\p{L}/u.test(symbol)) {
+    return text.includes(symbol);
+  }
+  const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!/^[A-Za-z]+$/.test(symbol)) {
+    return new RegExp(`(?<!\\p{L})${escaped}(?!\\p{L})`, 'u').test(text);
+  }
+  // Any space on the line between them, a ",-" or ",–" for whole units ("1.200,- Kč"), a colon.
+  const gap = '[^\\S\\n]*';
+  return new RegExp(
+    `\\d(?:[.,][-–]{1,2})?${gap}${escaped}(?!\\p{L})|(?<!\\p{L})${escaped}:?${gap}\\d`,
+    'u',
+  ).test(text);
 }
 
 export function createCurrencyExtractor(
@@ -140,7 +164,11 @@ export async function parseAmountFragment(
   if (!printed) {
     return null;
   }
-  const numberPart = plainFigure(printed);
+  // A currency without decimals ("¥1,200", "₩12,000") groups thousands with any mark.
+  const numberPart =
+    currency && minorUnitsOf(currency) === 0
+      ? zeroDecimalFigure(plainFigure(printed))
+      : plainFigure(printed);
 
   const parsedNumber = await options.amountParser.parseAmount(numberPart);
   if (parsedNumber && options.amountParser.isValidAmount(parsedNumber.amount)) {

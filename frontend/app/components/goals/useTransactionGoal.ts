@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { fetchGoalItems } from '@/app/lib/goals-api';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -52,7 +53,7 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
       return checkContract('TransactionGoalLink', response.data, url);
     },
     onSuccess: next => queryClient.setQueryData(linkKey, next),
-    onError: () => toast.error(t.saveFailed.value),
+    onError: error => toast.error(getApiErrorMessage(error, t.saveFailed.value)),
     // Progress, pace and the goal page all read contributions.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });

@@ -1,12 +1,15 @@
 'use client';
 
 import TextField from '@mui/material/TextField';
+import { AmountTextField, readFormAmount } from '@/app/components/ui/amount-text-field';
 import { GoalSideDrawer } from './GoalSideDrawer';
 
 interface ContributionDrawerProps {
   open: boolean;
   title: string;
   amount: string;
+  /** The goal's currency, for how many decimals the amount may have. */
+  currency?: string;
   note: string;
   saving: boolean;
   labels: { amount: string; note: string; save: string; cancel: string };
@@ -20,6 +23,7 @@ export function ContributionDrawer({
   open,
   title,
   amount,
+  currency,
   note,
   saving,
   labels,
@@ -30,7 +34,7 @@ export function ContributionDrawer({
 }: ContributionDrawerProps) {
   // Zero would be a no-op row in the log; anything else, including a
   // negative withdrawal, is a real movement.
-  const canSave = amount.trim() !== '' && Number(amount) !== 0;
+  const canSave = (readFormAmount(amount, currency, true) ?? 0) !== 0;
 
   return (
     <GoalSideDrawer
@@ -42,14 +46,14 @@ export function ContributionDrawer({
       onClose={onClose}
       onSave={onSave}
     >
-      <TextField
+      <AmountTextField
         label={labels.amount}
-        type="number"
         autoFocus
         fullWidth
         value={amount}
-        onChange={event => onAmountChange(event.target.value)}
-        slotProps={{ htmlInput: { step: '0.01' } }}
+        onChange={onAmountChange}
+        currency={currency}
+        signed
       />
       <TextField
         label={labels.note}

@@ -1,10 +1,11 @@
 import type { LoanTerms } from '@/entities/loan-terms.entity';
 import type { Payable } from '@/entities/payable.entity';
-import { SubscriptionFrequency } from '@/entities/subscription.entity';
+import { type Subscription, SubscriptionFrequency } from '@/entities/subscription.entity';
 import {
   projectedOccurrences,
   projectSubscriptionCharges,
   seriesToProject,
+  subscriptionCommitments,
 } from '@/modules/dashboard/commitment-projections';
 import { buildSchedule } from '@/modules/loans/engine/loan-plan';
 import { planInputOf } from '@/modules/loans/loan-plan-input';
@@ -16,7 +17,7 @@ describe('projectSubscriptionCharges', () => {
   it('charges on the 31st again after a short month', () => {
     const charges = projectSubscriptionCharges(
       new Date(2026, 0, 31),
-      SubscriptionFrequency.MONTHLY,
+      { frequency: SubscriptionFrequency.MONTHLY },
       new Date(2026, 0, 1),
       new Date(2026, 4, 31),
       400,
@@ -34,7 +35,7 @@ describe('projectSubscriptionCharges', () => {
   it('rolls a next charge left in the past forward to the next real one', () => {
     const charges = projectSubscriptionCharges(
       new Date(2025, 11, 31),
-      SubscriptionFrequency.MONTHLY,
+      { frequency: SubscriptionFrequency.MONTHLY },
       new Date(2026, 2, 15),
       new Date(2026, 4, 1),
       400,
@@ -49,7 +50,7 @@ describe('projectSubscriptionCharges', () => {
   it('counts a charge due today', () => {
     const charges = projectSubscriptionCharges(
       new Date(2026, 2, 15),
-      SubscriptionFrequency.MONTHLY,
+      { frequency: SubscriptionFrequency.MONTHLY },
       new Date(2026, 2, 15),
       new Date(2026, 2, 31),
       400,
@@ -58,10 +59,69 @@ describe('projectSubscriptionCharges', () => {
     expect(charges.map(day)).toEqual([[2026, 3, 15]]);
   });
 
+  // Billed on the 31st, the stored next charge rolled from 31 Jan to the clamped 28 Feb (#1835).
+  const onThe31st = { frequency: SubscriptionFrequency.MONTHLY, billingDay: 31 };
+  const clampedNext = new Date(2027, 1, 28);
+  const backOnThe31st = [
+    [2027, 2, 28],
+    [2027, 3, 31],
+    [2027, 4, 30],
+    [2027, 5, 31],
+    [2027, 6, 30],
+    [2027, 7, 31],
+  ];
+
+  it('goes back to the billing day after a next charge clamped to a short month (#1835)', () => {
+    const charges = projectSubscriptionCharges(
+      clampedNext,
+      onThe31st,
+      new Date(2027, 1, 10),
+      new Date(2027, 6, 31),
+      400,
+    );
+
+    expect(charges.map(day)).toEqual(backOnThe31st);
+  });
+
+  it('puts a yearly charge back on 29 February in a leap year (#1835)', () => {
+    const charges = projectSubscriptionCharges(
+      new Date(2031, 1, 28),
+      { frequency: SubscriptionFrequency.ANNUAL, billingDay: 29 },
+      new Date(2031, 0, 1),
+      new Date(2032, 11, 31),
+      400,
+    );
+
+    expect(charges.map(day)).toEqual([
+      [2031, 2, 28],
+      [2032, 2, 29],
+    ]);
+  });
+
+  it('dashboard commitments of a plan billed on the 31st go back to the 31st (#1835)', async () => {
+    const subscription = {
+      id: 'sub-1',
+      vendorName: 'ACME Streaming',
+      ...onThe31st,
+    } as unknown as Subscription;
+    const items = await subscriptionCommitments({
+      charges: { find: async () => [] } as never,
+      workspaceId: 'ws-1',
+      subscriptions: [subscription],
+      window: { today: new Date(2027, 1, 10), horizonEnd: new Date(2027, 6, 31), maxSteps: 400 },
+      nextChargeOf: () => clampedNext,
+      amountOf: async () => 10,
+    });
+
+    expect(items.map(item => item.date)).toEqual(
+      backOnThe31st.map(([y, m, d]) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`),
+    );
+  });
+
   it('catches up however long the next charge was left behind', () => {
     const charges = projectSubscriptionCharges(
       new Date(2000, 0, 3),
-      SubscriptionFrequency.WEEKLY,
+      { frequency: SubscriptionFrequency.WEEKLY },
       new Date(2026, 10, 23),
       new Date(2026, 11, 7),
       60,

@@ -4,7 +4,7 @@ import { Schema } from 'effect';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { TransactionListPage, TransactionsOverview } from '../../src/contracts';
+import { periodOf, TransactionListPage, TransactionsOverview } from '../../src/contracts';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
@@ -170,16 +170,93 @@ describe('Transactions overview (e2e)', () => {
     }
   });
 
-  it('counts the rows of the twelve months to the period end', async () => {
+  it('counts the rows of the months up to this one, the same list whichever month is open', async () => {
     const res = await as(owner, request(server()).get(october)).expect(200);
-    expect(res.body.months).toHaveLength(12);
-    expect(res.body.months[0]).toEqual({ month: '2026-10', count: 5 });
-    expect(res.body.months[1]).toEqual({ month: '2026-09', count: 1 });
+    const count = (month: string) =>
+      res.body.months.find((row: { month: string }) => row.month === month)?.count;
+    expect(res.body.months[0].month).toBe(new Date().toISOString().slice(0, 7));
+    expect(count('2026-10')).toBe(5);
+    // September opened, so its card is listed whatever today is.
+    const september = await as(
+      owner,
+      request(server()).get('/transactions/overview?dateFrom=2026-09-01&dateTo=2026-09-30'),
+    ).expect(200);
+    expect(september.body.months).toContainEqual({ month: '2026-09', count: 1 });
+    const all = await as(owner, request(server()).get('/transactions/overview')).expect(200);
+    expect(all.body.months.slice(0, 12)).toEqual(res.body.months.slice(0, 12));
+  });
+
+  it('answers a month at either end of the calendar with one card of its own', async () => {
+    for (const [from, to] of [['0050-01-01', '0050-01-31'], ['9999-12-01', '9999-12-31']]) {
+      const res = await as(owner, request(server()).get(`/transactions/overview?dateFrom=${from}&dateTo=${to}`))
+        .expect(200);
+      expect(res.body.months).toHaveLength(13);
+      expect(res.body.months).toContainEqual({ month: from.slice(0, 7), count: 0 });
+    }
+  });
+
+  it("counts the rows of an open month's own card, named the workspace's way", async () => {
+    const monthStart = (day: number) =>
+      as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ monthStart: { kind: 'day', day } })
+        .expect(200);
+    await rows().update(ids.coffee, { transactionDate: new Date('2019-01-10T00:00:00.000Z') });
+    try {
+      const january = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2019-01-01&dateTo=2019-01-31'),
+      ).expect(200);
+      expect(january.body.months.at(-1)).toEqual({ month: '2019-01', count: 1 });
+
+      // Months start on the 16th: 16 Dec – 15 Jan is January, as the period picker names it.
+      await monthStart(16);
+      const payMonth = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2018-12-16&dateTo=2019-01-15'),
+      ).expect(200);
+      expect(payMonth.body.months).toHaveLength(13);
+      expect(payMonth.body.months.at(-1)).toEqual({ month: '2019-01', count: 1 });
+    } finally {
+      await monthStart(1);
+      await rows().update(ids.coffee, { transactionDate: new Date('2026-10-03T00:00:00.000Z') });
+    }
+  });
+
+  it('keeps this workspace month on top and counts each card by its own days', async () => {
+    const monthStart = (day: number) =>
+      as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ monthStart: { kind: 'day', day } })
+        .expect(200);
+    // Months start on the 16th: the month on top is the period today falls in.
+    const sixteenth = { monthStart: { kind: 'day' as const, day: 16 } };
+    const thisMonth = periodOf(sixteenth, new Date().toISOString().slice(0, 10));
+    await monthStart(16);
+    try {
+      const current = await as(owner, request(server()).get('/transactions/overview')).expect(200);
+      // October is 16 September – 15 October: the five October rows and the 20 September one.
+      const older = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2026-09-16&dateTo=2026-10-15'),
+      ).expect(200);
+      expect(older.body.months[0].month).toBe(thisMonth);
+      expect(older.body.months.slice(0, 12)).toEqual(current.body.months.slice(0, 12));
+      const count = (month: string) =>
+        older.body.months.find((row: { month: string }) => row.month === month)?.count;
+      expect(count('2026-10')).toBe(6);
+      // September (16 Aug – 15 Sep) opened, so its card is listed whatever today is.
+      const september = await as(
+        owner,
+        request(server()).get('/transactions/overview?dateFrom=2026-08-16&dateTo=2026-09-15'),
+      ).expect(200);
+      expect(september.body.months).toContainEqual({ month: '2026-09', count: 0 });
+    } finally {
+      await monthStart(1);
+    }
   });
 
   it("shows another workspace's rows to nobody", async () => {
     const res = await as(other, request(server()).get(october)).expect(200);
-    expect(res.body.months[0]).toEqual({ month: '2026-10', count: 1 });
+    expect(res.body.months).toContainEqual({ month: '2026-10', count: 1 });
     expect(byName(res.body.destinations)).toEqual({ [merchant]: 777 });
   });
 

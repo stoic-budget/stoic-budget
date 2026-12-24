@@ -1,5 +1,10 @@
 import { InsightCategory, InsightSeverity, InsightType } from '@/entities/insight.entity';
-import { chooseAdviceCards, MAX_ADVICE_CARDS } from '@/modules/insights/advice-cards';
+import {
+  chooseAdviceCards,
+  coinCardClosed,
+  MAX_ADVICE_CARDS,
+} from '@/modules/insights/advice-cards';
+import { INSIGHT_SNOOZE_MS } from '@/modules/insights/insight-snooze';
 import type { InsightCandidate } from '@/modules/insights/analyzers/analyzer.interface';
 
 const candidate = (messageKey: InsightCandidate['messageKey'], priority: number) =>
@@ -60,5 +65,63 @@ describe('chooseAdviceCards', () => {
       otherRising,
     ]);
     expect(chooseAdviceCards([sameRising], [])).toEqual([sameRising]);
+  });
+
+  describe('one coin and the risky-allocation card', () => {
+    const coin = candidate('pattern.coin_concentration', 62);
+    /** A risky card whose medium and high risk outside the crypto lines is `outside` percent. */
+    const risky = (outside: number) => ({
+      ...candidate('pattern.risky_allocation', 62),
+      data: { priority: 62, riskyPercent: 63, riskyOutsideCrypto: outside, threshold: 20 },
+    });
+    const keys = (cards: InsightCandidate[]) => cards.map(item => item.messageKey);
+
+    it('shows only the coin card when the coins alone make the risky card fire', () => {
+      expect(keys(chooseAdviceCards([risky(0), coin], []))).toEqual(['pattern.coin_concentration']);
+      expect(keys(chooseAdviceCards([risky(20), coin], []))).toEqual([
+        'pattern.coin_concentration',
+      ]);
+    });
+
+    it('shows both when other assets alone are over the risky threshold', () => {
+      expect(keys(chooseAdviceCards([risky(20.01), coin], []))).toEqual([
+        'pattern.risky_allocation',
+        'pattern.coin_concentration',
+      ]);
+    });
+
+    it('keeps a risky card about the coins away while a closed coin card is snoozed', () => {
+      expect(keys(chooseAdviceCards([risky(0)], [], true))).toEqual([]);
+      expect(keys(chooseAdviceCards([risky(35)], [], true))).toEqual(['pattern.risky_allocation']);
+    });
+
+    it('shows the risky card as usual with no coin card, open or closed', () => {
+      expect(keys(chooseAdviceCards([risky(0)], []))).toEqual(['pattern.risky_allocation']);
+    });
+
+    it('keeps a risky card that does not say what lies outside the coins', () => {
+      const plain = candidate('pattern.risky_allocation', 62);
+      expect(chooseAdviceCards([plain, coin], [], true)).toEqual([plain, coin]);
+    });
+  });
+});
+
+describe('coinCardClosed', () => {
+  it('asks for a coin card the person closed less than a snooze ago, in this workspace', async () => {
+    const now = new Date('2026-12-24T08:00:00Z');
+    const exists = vi.fn(async () => true);
+
+    expect(await coinCardClosed({ exists } as never, 'user-1', 'workspace-1', now)).toBe(true);
+    const [{ where }] = exists.mock.calls[0] as unknown as [{ where: Record<string, any> }];
+    expect(where).toMatchObject({
+      userId: 'user-1',
+      workspaceId: 'workspace-1',
+      messageKey: 'pattern.coin_concentration',
+      isDismissed: true,
+    });
+    expect(where.dismissedAt).toMatchObject({
+      type: 'moreThan',
+      value: new Date(now.getTime() - INSIGHT_SNOOZE_MS),
+    });
   });
 });

@@ -187,7 +187,7 @@ export class AccountDataService {
 
       if (ownerCount <= 1) {
         // Alone in it, there is nobody to transfer ownership to: say so (#1783).
-        // A member who deleted their account keeps a row, with no one behind it.
+        // A row can outlive its account (a half-done handover), with no one behind it.
         const memberCount = await this.memberRepository
           .createQueryBuilder('member')
           .innerJoin('member.user', 'user', 'user.deletedAt IS NULL')

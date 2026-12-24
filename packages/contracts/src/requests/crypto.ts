@@ -4,9 +4,23 @@ import type { Wire } from '../common/wire';
 
 const Uuid = Schema.String.check(Schema.isUUID());
 const PositiveInt = NumericInput.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1));
+const TICKER_PATTERN = /^[A-Za-z0-9.$]+$/;
 const Ticker = Schema.String.check(
   Schema.isBetweenLength(2, 20),
-  Schema.isPattern(/^[A-Za-z0-9.$]+$/, { message: 'A ticker is letters and digits' }),
+  Schema.isPattern(TICKER_PATTERN, { message: 'A ticker is letters and digits' }),
+);
+/**
+ * A ticker an exchange file may carry, which can be one letter (S, U, A): the coin
+ * picker has to name it. Manual holdings keep two letters at least.
+ */
+const CoinTicker = Schema.String.check(
+  Schema.isBetweenLength(1, 20),
+  Schema.isPattern(TICKER_PATTERN, { message: 'A ticker is letters and digits' }),
+);
+const CoinGeckoId = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9_-]{1,100}$/, {
+    message: 'A CoinGecko id is lower-case letters, digits, dashes and underscores',
+  }),
 );
 
 /**
@@ -85,6 +99,14 @@ export type CryptoHoldingParams = Wire<typeof CryptoHoldingParams>;
 export const CryptoIconParams = Schema.Struct({ asset: Schema.String });
 export type CryptoIconParams = Wire<typeof CryptoIconParams>;
 
+/**
+ * `GET /crypto/icon/:asset?id=`: the CoinGecko id of the coin, when the page knows it. A
+ * ticker outside the built-in list has a logo only by its id: by the ticker alone, TON
+ * would show another coin's logo.
+ */
+export const CryptoIconQuery = Schema.Struct({ id: Schema.optional(CoinGeckoId) });
+export type CryptoIconQuery = Wire<typeof CryptoIconQuery>;
+
 /** `GET /crypto/summary`: a rolling window of `days` (capped at 365, default 30), or one month. */
 export const CryptoSummaryQuery = Schema.Struct({
   days: Schema.optional(PositiveInt),
@@ -115,3 +137,32 @@ export const CryptoGainsQuery = Schema.Struct({
   ),
 });
 export type CryptoGainsQuery = Wire<typeof CryptoGainsQuery>;
+
+/**
+ * `GET /crypto/coins/search?ticker=`: the coins with exactly this ticker. With `name`,
+ * the coins whose name matches it instead, whatever their ticker: a renamed coin
+ * (Toncoin, GRAM on CoinGecko) is found by its name, not by the file's ticker.
+ */
+export const CryptoCoinSearchQuery = Schema.Struct({
+  ticker: CoinTicker,
+  name: Schema.optional(Schema.String.check(Schema.isBetweenLength(2, 50))),
+});
+export type CryptoCoinSearchQuery = Wire<typeof CryptoCoinSearchQuery>;
+
+/** `PUT /crypto/coins/:ticker`: a ticker outside the built-in list. */
+export const CryptoCoinParams = Schema.Struct({ ticker: CoinTicker });
+export type CryptoCoinParams = Wire<typeof CryptoCoinParams>;
+
+/**
+ * `PUT /crypto/coins/:ticker`. The coin must carry the ticker (400
+ * CRYPTO_COIN_TICKER_MISMATCH, with the coin's `name` and `symbol` in `params`), unless
+ * `tickerDiffers` is true: the person confirmed that a renamed coin (Toncoin, now GRAM on
+ * CoinGecko) is what the file calls TON. A built-in ticker is refused (409
+ * CRYPTO_COIN_BUILT_IN), and so is a new coin for a ticker something is already booked at
+ * (409 CRYPTO_COIN_IN_USE), with or without the flag.
+ */
+export const CryptoCoinChoiceBody = Schema.Struct({
+  coingeckoId: CoinGeckoId,
+  tickerDiffers: Schema.optionalKey(Schema.Boolean),
+});
+export type CryptoCoinChoiceBody = Wire<typeof CryptoCoinChoiceBody>;

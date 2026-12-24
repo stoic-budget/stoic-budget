@@ -29,6 +29,23 @@ export const ExchangeImportResult = Schema.Struct({
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies without a rate that rows were left out for. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Tickers no coin is known for: their rows wait until the user picks the coin. */
+  unknownCoins: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * Tickers whose rows wait for CoinGecko, not for the person: a price it did not give now, or
+   * the coin itself while its top 250 could not be read. The app books them by itself later.
+   */
+  pendingCoins: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * Coins this import matched by itself, from the one coin in the CoinGecko top 250 with the
+   * ticker: named, so a wrong match is seen before more rows are booked at it. A ticker
+   * already matched or chosen in the workspace is not named again.
+   */
+  matchedCoins: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ ticker: Schema.String, coingeckoId: Schema.String, name: Schema.String }),
+    ),
+  ),
 });
 export type ExchangeImportResult = Wire<typeof ExchangeImportResult>;
 

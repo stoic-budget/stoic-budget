@@ -1,6 +1,6 @@
 /**
- * The arithmetic behind three insights — idle cash, a net worth milestone and
- * an unusual category — kept free of queries so every threshold can be tested
+ * The arithmetic behind four insights — idle cash, a net worth milestone, an
+ * unusual category and one coin holding most of the assets — kept free of queries so every threshold can be tested
  * on the odd shapes real households produce. Every threshold is relative: to
  * the household's own spending, or to the category's own history. None is an
  * amount in some currency, so a JPY workspace and a EUR one are judged alike.
@@ -183,4 +183,101 @@ export function findCategoryAnomalies(input: {
       ratio: category.current / usual,
       months: category.baseline.length,
     }));
+}
+
+/** One coin worth this share of all assets or more is worth a card. */
+export const COIN_CONCENTRATION_SHARE = 0.5;
+/**
+ * Coins pegged to a currency: never "one coin" on their own, but money all the
+ * same, so they stay in the total. A ticker list, not a price test: a coin
+ * trading near 1 is not pegged by that alone. Covers the pegged coins of
+ * CoinGecko's top 250, which exchange and manual holdings can be priced from.
+ */
+export const STABLECOINS: ReadonlySet<string> = new Set([
+  'USDT',
+  'USDC',
+  'DAI',
+  'BUSD',
+  'TUSD',
+  'USDP',
+  'FDUSD',
+  'PYUSD',
+  'USDS',
+  'USDE',
+  'GUSD',
+  'FRAX',
+  'LUSD',
+  'USDD',
+  'EURC',
+  'EURT',
+  'EURS',
+  'EURCV',
+  'RLUSD',
+  'USD1',
+  'USDG',
+  'USDTB',
+  'USD0',
+  'USDF',
+  'USDX',
+  'GHO',
+  'CRVUSD',
+  'FRXUSD',
+  'BFUSD',
+  'AUSD',
+  'DOLA',
+]);
+
+export interface CoinValue {
+  asset: string;
+  /** At today's price in the workspace currency; null when that is unknown. */
+  value: number | null;
+}
+
+/**
+ * The coin that is `COIN_CONCENTRATION_SHARE` or more of all assets, with its
+ * share; null otherwise.
+ *
+ * The total is the one net worth shows, and the coin's part is its share of
+ * the crypto line on that same sheet, split at today's prices. The line is a
+ * snapshot, so pricing the coin afresh against it could put one coin above
+ * the whole portfolio. A ticker held in several wallets or exchange accounts
+ * is one coin. Anything unknown (the total, the crypto line, one coin's price
+ * or a coin with no price at all) is not zero: then nothing is said.
+ */
+export function concentratedCoin(input: {
+  coins: readonly CoinValue[];
+  unpricedCoins: number;
+  cryptoOnSheet: number | null;
+  assetsTotal: number | null;
+}): { asset: string; share: number } | null {
+  const { coins, unpricedCoins, cryptoOnSheet, assetsTotal } = input;
+  if (
+    assetsTotal === null ||
+    cryptoOnSheet === null ||
+    !(assetsTotal > 0) ||
+    unpricedCoins > 0 ||
+    cryptoOnSheet / assetsTotal < COIN_CONCENTRATION_SHARE
+  ) {
+    return null;
+  }
+  const byTicker = new Map<string, number>();
+  for (const { asset, value } of coins) {
+    if (value === null) {
+      return null;
+    }
+    const ticker = asset.toUpperCase();
+    byTicker.set(ticker, (byTicker.get(ticker) ?? 0) + value);
+  }
+  const portfolio = [...byTicker.values()].reduce((sum, value) => sum + value, 0);
+  if (!(portfolio > 0)) {
+    return null;
+  }
+  const [largest] = [...byTicker.entries()]
+    .filter(([ticker]) => !STABLECOINS.has(ticker))
+    .sort((a, b) => b[1] - a[1]);
+  if (!largest) {
+    return null;
+  }
+  const share = (cryptoOnSheet * (largest[1] / portfolio)) / assetsTotal;
+  return share >= COIN_CONCENTRATION_SHARE ? { asset: largest[0], share } : null;
 }

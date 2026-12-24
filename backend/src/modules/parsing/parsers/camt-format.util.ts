@@ -123,11 +123,26 @@ function batchPayments(total: { value: number; currency?: string }, details: str
   return Math.abs(sum - total.value) < 0.005 ? payments : null;
 }
 
+/**
+ * The entry's booking status, upper-cased: `BOOK`, `PDNG` (the booking is not
+ * complete and may still be cancelled) or `INFO` (for information only, nothing
+ * booked or ever to be). Written `<Sts>PDNG</Sts>` before version 8 and
+ * `<Sts><Cd>PDNG</Cd></Sts>` from it on; empty when the entry has none.
+ */
+function entryStatus(entry: string): string {
+  // The entry's own status, not one inside a payment's details.
+  const status = firstBlock(entry.split(/<(?:\w+:)?NtryDtls[\s>]/i)[0], 'Sts');
+  return (xmlTag(status, 'Cd') ?? xmlTag(status, 'Sts') ?? '').toUpperCase();
+}
+
 function entryRows(entry: string, statementCurrency: string): ParsedTransaction[] {
   const amount = amountOf(entry);
   const date = entryDate(entry);
-  if (!(amount && date)) return [];
+  const status = entryStatus(entry);
+  // An `INFO` entry is no money that moved, now or later (#1821).
+  if (!(amount && date) || status === 'INFO') return [];
   const side: Side = (xmlTag(entry, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? 'DBIT' : 'CRDT';
+  const pending = status === 'PDNG';
   const entryReference = realReference(xmlTag(entry, 'AcctSvcrRef'));
   const entryInfo = xmlTag(entry, 'AddtlNtryInf') ?? '';
   const details = xmlBlocks(entry, 'TxDtls');
@@ -153,6 +168,7 @@ function entryRows(entry: string, statementCurrency: string): ParsedTransaction[
       paymentPurpose: purpose || counterparty.name || '',
       ...(side === 'DBIT' ? { debit: value } : { credit: value }),
       currency: currency ?? statementCurrency,
+      ...(pending && { pending: true }),
     };
   };
 

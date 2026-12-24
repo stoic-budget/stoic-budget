@@ -2,6 +2,8 @@
 
 export interface CryptoHolding {
   asset: string;
+  /** The CoinGecko id it is priced as; the page asks for the logo by it. */
+  coinId?: string;
   /** Amount held, as a decimal string. */
   amount: string;
   /** Current price of one unit, in the workspace currency. */
@@ -31,7 +33,7 @@ export interface CryptoHoldingsResult {
    * total rather than counted at zero — but counted here, so the page can say so
    * instead of quietly showing a smaller portfolio than the user has.
    */
-  unpriced: { asset: string; amount: string }[];
+  unpriced: { asset: string; amount: string; needsCoin?: boolean }[];
   /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
   realizedClosed: number | null;
   closedBasisIncomplete: boolean;

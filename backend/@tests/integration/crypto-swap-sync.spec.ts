@@ -35,7 +35,9 @@ import { BalanceService } from '../../src/modules/balance/balance.service';
 import { BitcoinClient } from '../../src/modules/crypto/bitcoin.client';
 import { CryptoService } from '../../src/modules/crypto/crypto.service';
 import { CryptoBalanceService } from '../../src/modules/crypto/crypto-balance.service';
+import { CryptoCoinsService } from '../../src/modules/crypto/crypto-coins.service';
 import { CryptoHoldingsService } from '../../src/modules/crypto/crypto-holdings.service';
+import { builtInCoins } from '../helpers/coins-stub';
 import { CryptoImportService } from '../../src/modules/crypto/crypto-import.service';
 import { CryptoPriceService } from '../../src/modules/crypto/crypto-price.service';
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
@@ -217,8 +219,8 @@ describe('crypto wallet sync (real Postgres)', () => {
     await dataSource.runMigrations();
 
     const priceStub = {
-      getUsdPrice: vi.fn(async (asset: string) => PRICES[asset] ?? null),
-      getCurrentUsdQuotes: vi.fn(async (assets: string[]) =>
+      getUsdPrice: vi.fn(async (_ids: unknown, asset: string) => PRICES[asset] ?? null),
+      getCurrentUsdQuotes: vi.fn(async (_ids: unknown, assets: string[]) =>
         Object.fromEntries(
           assets.filter(asset => PRICES[asset]).map(a => [a, { price: PRICES[a], asOf: null }]),
         ),
@@ -235,6 +237,7 @@ describe('crypto wallet sync (real Postgres)', () => {
         CryptoImportService,
         BalanceService,
         TransferPairingService,
+        { provide: CryptoCoinsService, useValue: builtInCoins() },
         { provide: CryptoPriceService, useValue: priceStub },
         {
           provide: ExchangeRatesService,
