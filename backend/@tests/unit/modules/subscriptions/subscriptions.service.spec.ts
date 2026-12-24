@@ -25,6 +25,7 @@ const paymentRow = (over: Record<string, unknown> = {}) => ({
   id: 'charge-1',
   subscriptionId: 'sub-1',
   expectedDate: null,
+  frequency: SubscriptionFrequency.MONTHLY,
   vendorName: 'ACME Radio',
   vendorDomain: null,
   price: '20',
@@ -670,7 +671,9 @@ describe('SubscriptionsService', () => {
       vi.setSystemTime(new Date(Date.UTC(2026, 2, day, 12)));
       try {
         subscriptionRepository.find.mockResolvedValue([{ ...radio, ...sub }]);
-        chargeRepository.query.mockResolvedValue(rows.map((row, index) => charge({ id: `charge-${index}`, ...row })));
+        chargeRepository.query.mockResolvedValue(
+          rows.map((row, index) => charge({ id: `charge-${index}`, frequency: sub.frequency ?? radio.frequency, ...row })),
+        );
         return await service.getMonthStatus('workspace-1');
       } finally {
         vi.useRealTimers();
@@ -710,6 +713,54 @@ describe('SubscriptionsService', () => {
       expect(result.items).toEqual([
         expect.objectContaining({ amount: PRICE * 2, paid: false, charges: { ...oneCharge, toCome: 1 } }),
       ]);
+    });
+
+    describe('a charge of this month paid in another one', () => {
+      // Billed on 1 March, paid on 27 February.
+      const FIRST = { day: '2026-02-27', expectedDate: '2026-03-01' };
+      const next = { nextChargeDate: new Date(2026, 4, 1) };
+
+      it('is not counted again when the next charge is paid early too', async () => {
+        const result = await inMarch(30, next, [FIRST, { day: '2026-03-30', expectedDate: '2026-04-01' }]);
+
+        expect(result).toEqual(
+          expect.objectContaining({ paidAmount: PRICE, paidCount: 1, unpaidAmount: 0, unpaidCount: 0 }),
+        );
+        expect(result.paidByCurrency).toEqual([{ currency: 'USD', amount: PRICE }]);
+        expect(result.items).toEqual([
+          expect.objectContaining({ amount: PRICE, paid: true, charges: oneCharge }),
+        ]);
+      });
+
+      it('leaves nothing in this month, where nothing was spent', async () => {
+        const result = await inMarch(10, next, [FIRST]);
+
+        expect(result).toEqual(
+          expect.objectContaining({ paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0, items: [] }),
+        );
+      });
+
+      it("is not mistaken for last month's late payment booked against this month's charge (#608)", async () => {
+        // Due on 2 February and paid a day late, but booked against 2 March.
+        const late = { day: '2026-02-03', expectedDate: '2026-03-02', nextChargeDate: '2026-04-02' };
+
+        const result = await inMarch(1, { nextChargeDate: new Date(2026, 2, 2) }, [late]);
+
+        expect(result).toEqual(expect.objectContaining({ paidAmount: 0, unpaidAmount: PRICE, unpaidCount: 1 }));
+      });
+
+      it('closes only its own charge, and asks no rate for a payment it does not show', async () => {
+        exchangeRatesService.getRateOrNull.mockResolvedValue(null);
+        const weekly = { frequency: SubscriptionFrequency.WEEKLY, nextChargeDate: new Date(2026, 2, 8) };
+
+        const result = await inMarch(3, weekly, [{ ...FIRST, amount: '70', currency: 'ILS' }]);
+
+        // Sundays 8, 15, 22 and 29 March are still to come.
+        expect(result.missingRates).toBeUndefined();
+        expect(result.paidAmount).toBe(0);
+        expect(result.unpaidAmount).toBe(PRICE * 4);
+        expect(result.items[0].charges).toEqual({ ...oneCharge, settled: 0, toCome: 4 });
+      });
     });
 
     it('a payment whose row was moved to another month settles the charge nearest its new day', async () => {

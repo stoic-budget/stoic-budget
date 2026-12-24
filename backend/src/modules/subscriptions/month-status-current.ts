@@ -49,14 +49,15 @@ export async function currentMonthStatus(
 
   for (const sub of active) {
     const own = recorded.own.get(sub.id);
-    // The charges no payment settled. One whose date has gone by still counts as paid at the
-    // price (#1693, not this fix); one ahead is to come, whatever other charge was paid this month.
+    // The charges no payment settled, whichever month it was made in. One whose date has gone by
+    // still counts as paid at the price (#1693, not this fix); one ahead is to come, whatever other
+    // charge was paid this month.
     const { paid: assumed, unpaid } = calendar.splitMonthCharges(
       sub.nextChargeDate ? new Date(sub.nextChargeDate) : null,
       sub,
       today,
       period,
-      own ? [...own.settled] : [],
+      [...(recorded.covered.get(sub.id) ?? [])],
     );
     if (unpaid + assumed === 0) continue;
 

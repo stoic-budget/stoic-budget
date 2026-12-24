@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { SubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -205,6 +206,53 @@ describe('Subscription payments count as their bank rows do (e2e)', () => {
     expect(linked).toEqual(PARTS.map(() => ({ day: dayOf(today) })));
     expect(before.charges.settled).toBe(1);
     expect(await itemOf()).toEqual(before);
+  });
+
+  it('counts a plan paid early two months in a row once a month, as the report does', async () => {
+    // Billed on the 1st; its March and April charges were paid at the end of the month before.
+    const [MARCH, EARLY, NEXT_EARLY] = [new Date(2026, 2, 1), new Date(2026, 1, 27), new Date(2026, 2, 30)];
+    const expenseBefore = await reportExpense('2026-03');
+    const { id, txId } = await paidSubscription('ACME Radio First', EARLY, MARCH);
+    const second = await bookExpense('ACME Radio First - Monthly plan', PAID, NEXT_EARLY);
+    // The payee rule may have linked it already.
+    await as(request(server()).post(`/subscriptions/${id}/charges`)).send({ transactionId: second.txId });
+    const days = async () =>
+      (
+        await dataSource.query(
+          'SELECT expected_date::text AS day FROM subscription_charges WHERE subscription_id = $1 ORDER BY 1',
+          [id],
+        )
+      ).map((row: { day: string }) => row.day);
+    expect(await days()).toEqual(['2026-03-01', '2026-04-01']);
+
+    const onDay = async (day: string) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T12:00:00Z`) });
+      try {
+        const status = await app.get(SubscriptionsService).getMonthStatus(owner.workspaceId);
+        return status.items.find(item => item.subscriptionId === id);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const once = {
+      amount: PAID,
+      paid: true,
+      payments: [{ currency: 'USD', amount: PAID }],
+      charges: { settled: 1, withoutPayment: 0, toCome: 0 },
+    };
+    expect((await reportExpense('2026-03')) - expenseBefore).toBe(PAID);
+    expect(await onDay('2026-03-30')).toMatchObject(once);
+
+    // Its date corrected by a day, the February row still pays 1 March.
+    await as(request(server()).put(`/transactions/${txId}`)).send({ transactionDate: '2026-02-26' }).expect(200);
+    expect(await onDay('2026-03-30')).toMatchObject(once);
+
+    // Once it stops counting, 1 March has no payment again (#1693).
+    await dataSource.query('UPDATE transactions SET is_duplicate = true WHERE id = $1', [txId]);
+    expect(await onDay('2026-03-30')).toMatchObject({
+      amount: PAID + PRICE,
+      charges: { settled: 1, withoutPayment: 1, toCome: 0 },
+    });
   });
 
   it('in the month under way, a charge paid early whose row stops counting is still to come', async () => {
