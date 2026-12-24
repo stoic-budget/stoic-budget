@@ -102,15 +102,39 @@ describe('the coin card history', () => {
     const { deps: d, cache } = deps(async () => undefined);
 
     await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
-    // As if the second card read the cache before the first answer was written.
+    // As if the second card read the cache before the first answer was written, just inside
+    // the 30 seconds a finished request still answers.
     cache.store.clear();
+    await vi.advanceTimersByTimeAsync(29_999);
     await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
     expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(1);
 
-    // Later, with the answer gone from the cache too, the coin is asked again.
-    await vi.advanceTimersByTimeAsync(60_000);
+    // Past them, with the answer gone from the cache too, the coin is asked again.
+    await vi.advanceTimersByTimeAsync(2);
     cache.store.clear();
     await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
     expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['answered', async () => undefined, 'ready'],
+    [
+      'refused',
+      async () => {
+        throw new Error('HTTP 429');
+      },
+      'unavailable',
+    ],
+  ] as const)('remembers a coin it %s in the cache, after the request itself is forgotten', async (_, prime, status) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { deps: d } = deps(prime);
+    const coinId = `qhx-kept-${status}`;
+
+    await coinPriceHistory(d, { ...query, coinId });
+    await vi.advanceTimersByTimeAsync(31_000);
+    const { history } = await coinPriceHistory(d, { ...query, coinId });
+
+    expect(history.status).toBe(status);
+    expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(1);
   });
 });
