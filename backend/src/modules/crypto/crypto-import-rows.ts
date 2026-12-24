@@ -12,7 +12,7 @@ import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { COINGECKO_IDS } from './crypto.constants';
-import type { AwaitingCoinRow } from './crypto-awaiting-coin';
+import { type AwaitingCoinRow, isSimpleEarnMove } from './crypto-awaiting-coin';
 import { type AwaitingRow, awaitingRef } from './crypto-awaiting-rate';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
 import type { CoinIds, CryptoPriceService } from './crypto-price.service';
@@ -171,8 +171,7 @@ async function insertRow(
   // A Simple Earn move a file booked as earnings before #1928 is a repeat: the
   // leg is part of the unique key, so the index alone would store it twice.
   const bookedAsValue =
-    entry.kind === 'move' &&
-    /^simple earn /i.test(entry.description) &&
+    isSimpleEarnMove(entry) &&
     (await transactions.exists({
       where: {
         workspaceId: wallet.workspaceId,
