@@ -2,13 +2,13 @@
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Skeleton from '@mui/material/Skeleton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
-import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { tickerMismatchOf, useChooseCoin, useCoinCandidates } from '../hooks/useCoinChoice';
@@ -119,8 +119,9 @@ export function ChooseCoinDialog({
       )}
 
       {candidates.isFetching && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
-          <Spinner size={20} />
+        <Box aria-busy="true" sx={{ display: 'grid', gap: 1 }}>
+          <Skeleton variant="rounded" height={54} sx={{ borderRadius: '10px' }} />
+          <Skeleton variant="rounded" height={54} sx={{ borderRadius: '10px' }} />
         </Box>
       )}
       {candidates.isError && !candidates.isFetching && (
@@ -144,7 +145,7 @@ export function ChooseCoinDialog({
         />
       )}
 
-      {!byName && !candidates.isFetching && (
+      {!(byName || candidates.isFetching) && (
         <Button
           variant="text"
           onClick={() => {

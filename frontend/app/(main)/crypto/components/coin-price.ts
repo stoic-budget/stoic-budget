@@ -20,13 +20,15 @@ const STABLECOINS = new Set([
  * four significant digits, so a coin at $0.0000032 never reads "$0.00" beside a value of
  * thousands (#1714). A stablecoin keeps four decimals: "$1.00" bought at "$1.00" showing a
  * loss looks like a bug, "$0.9991" says where it comes from. Anything else is money as
- * usual. Unknown (no rate to the currency): a dash, never a figure under the wrong symbol.
+ * usual, through `money` when the caller has its own format. Unknown (no rate to the
+ * currency): a dash, never a figure under the wrong symbol.
  */
 export function formatCoinPrice(
   asset: string,
   value: number | null,
   currency: string,
   locale: string,
+  money?: (value: number) => string,
 ): string {
   if (value === null) return '—';
   if (STABLECOINS.has(asset.toUpperCase())) {
@@ -35,7 +37,7 @@ export function formatCoinPrice(
   if (value !== 0 && Math.abs(value) < 1) {
     return formatMoney(value, currency, locale, { fractionDigits: subUnitDigits(value) });
   }
-  return formatMoney(value, currency, locale);
+  return money ? money(value) : formatMoney(value, currency, locale);
 }
 
 /** Decimals that keep four significant digits of a price under one unit, two at least. */

@@ -18,6 +18,13 @@ describe('formatCoinPrice', () => {
   });
 
   it('follows the currency and the locale', () => {
-    expect(formatCoinPrice('ZZQ', 0.0000032, 'EUR', 'de')).toBe('0,0000032 €');
+    // Intl puts a no-break space before the euro sign.
+    expect(formatCoinPrice('ZZQ', 0.0000032, 'EUR', 'de').replace(/\s/gu, ' ')).toBe('0,0000032 €');
+  });
+
+  it('leaves a price of a unit or more to the caller\'s own money format', () => {
+    const money = (value: number) => `€${value}`;
+    expect(formatCoinPrice('ZZQ', 1000, 'EUR', 'en', money)).toBe('€1000');
+    expect(formatCoinPrice('ZZQ', 0.5, 'EUR', 'en', money)).toBe('€0.50');
   });
 });

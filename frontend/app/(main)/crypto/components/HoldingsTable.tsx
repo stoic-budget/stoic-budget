@@ -128,7 +128,7 @@ export function HoldingsTable({
     ? null
     : holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
   const unitPrice = (asset: string, value: number | null) =>
-    formatCoinPrice(asset, value, currency, locale);
+    formatCoinPrice(asset, value, currency, locale, money);
 
   return (
     <Paper variant="outlined" sx={{ overflow: 'hidden', pb: 3 }}>
