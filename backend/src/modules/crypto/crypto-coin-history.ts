@@ -124,14 +124,20 @@ async function ensureLoaded(
       break;
     }
   }
-  if (gap === null || (await read(deps.cache, loadedKey(query.coinId, today)))) {
+  if (gap === null) {
     return 'complete';
   }
-  if (await read(deps.cache, refusedKey(query.coinId))) {
-    return 'unavailable';
+  // Checked before the cache, and kept a moment after it ends: a request must not be sent twice.
+  let loading = inFlight.get(query.coinId);
+  if (!loading) {
+    if (await read(deps.cache, loadedKey(query.coinId, today))) {
+      return 'complete';
+    }
+    if (await read(deps.cache, refusedKey(query.coinId))) {
+      return 'unavailable';
+    }
+    loading = inFlight.get(query.coinId) ?? load(deps, query, gap, now);
   }
-
-  const loading = inFlight.get(query.coinId) ?? load(deps, query, gap, now);
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<'unavailable'>(resolve => {
     timer = setTimeout(() => resolve('unavailable'), HISTORY_WAIT_MS);
@@ -148,6 +154,8 @@ async function ensureLoaded(
  * the same card reopened after the wait ran out, waits for it instead of spending another call.
  */
 const inFlight = new Map<string, Promise<'fetched' | 'unavailable'>>();
+/** How long a finished request still answers for its coin. */
+const SETTLED_KEEP_MS = 30_000;
 
 /**
  * One request from `gap` to now. Any failure (a refusal, a page that is not JSON, a store
@@ -174,7 +182,15 @@ function load(
         return 'unavailable' as const;
       },
     )
-    .finally(() => inFlight.delete(query.coinId));
+    .finally(() => {
+      // Kept a moment after it ends, so a card that read the cache just before the answer was
+      // written joins it instead of asking again; then forgotten, so a later open asks anew.
+      setTimeout(() => {
+        if (inFlight.get(query.coinId) === loading) {
+          inFlight.delete(query.coinId);
+        }
+      }, SETTLED_KEEP_MS).unref();
+    });
   inFlight.set(query.coinId, loading);
   return loading;
 }

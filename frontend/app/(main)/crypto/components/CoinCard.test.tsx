@@ -235,7 +235,7 @@ describe('the coin card', () => {
     render(
       <CoinPriceChart
         asset="ZZQ"
-        history={{ status: 'unavailable', points: ready([10, 11, null]).points }}
+        history={{ status: 'unavailable', points: ready([10, 11, null, null]).points }}
         trades={[{ date: '2026-06-03', direction: 'in', amount: 1 }]}
         avgCost={null}
         hasOlderTrades={false}
@@ -252,5 +252,24 @@ describe('the coin card', () => {
     // The purchase fell on the missing day: no mark, so the legend does not name one.
     expect(drawn.markers).toEqual([]);
     expect(screen.queryByText('Bought or received')).toBeNull();
+  });
+
+  it('does not blame the latest days when only an older one is missing', () => {
+    render(
+      <CoinPriceChart
+        asset="ZZQ"
+        history={{ status: 'unavailable', points: ready([10, null, 12, 13]).points }}
+        trades={[]}
+        avgCost={null}
+        hasOlderTrades={false}
+        rateMissing={false}
+        locale="en"
+        formatPrice={money}
+        formatTick={money}
+      />,
+    );
+
+    expect(screen.getByTestId('coin-price-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('coin-latest-missing')).toBeNull();
   });
 });

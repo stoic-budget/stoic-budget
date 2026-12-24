@@ -96,4 +96,21 @@ describe('the coin card history', () => {
     await coinPriceHistory(d, { ...query, coinId: 'qhx-html' });
     expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(1);
   });
+
+  it('lets a card that read the cache just before the answer join it, then forgets it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { deps: d, cache } = deps(async () => undefined);
+
+    await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
+    // As if the second card read the cache before the first answer was written.
+    cache.store.clear();
+    await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
+    expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(1);
+
+    // Later, with the answer gone from the cache too, the coin is asked again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    cache.store.clear();
+    await coinPriceHistory(d, { ...query, coinId: 'qhx-after' });
+    expect(d.prices.primeHistoricalPrices).toHaveBeenCalledTimes(2);
+  });
 });

@@ -156,7 +156,7 @@ export function CoinPriceChart({
           </span>
         )}
       </Box>
-      {history.status === 'unavailable' && (
+      {history.status === 'unavailable' && history.points.at(-2)?.price === null && (
         <Typography
           variant="body2"
           sx={{ fontSize: 13, color: 'var(--text-muted)' }}
