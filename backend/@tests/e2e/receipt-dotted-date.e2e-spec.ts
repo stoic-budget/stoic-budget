@@ -42,7 +42,10 @@ describe('Receipt date order (e2e)', () => {
       'SELECT parsed_data FROM receipts WHERE id = $1 AND workspace_id = $2',
       [res.body.receipts[0].id, owner.workspaceId],
     );
-    return parsed_data as { date?: string; currency?: string; validationIssues?: string[] };
+    return {
+      id: res.body.receipts[0].id as string,
+      ...(parsed_data as { date?: string; currency?: string; validationIssues?: string[] }),
+    };
   };
 
   beforeAll(async () => {
@@ -62,7 +65,7 @@ describe('Receipt date order (e2e)', () => {
     await app.close();
   });
 
-  it('reads a dotted date on a dollar receipt day first, with nothing to flag', async () => {
+  it('reads a dotted date on a dollar receipt day first, noting the US reading', async () => {
     const parsed = await upload([
       'ACME Store',
       'Date: 09.11.2026',
@@ -72,6 +75,18 @@ describe('Receipt date order (e2e)', () => {
 
     expect(parsed.currency).toBe('USD');
     expect(parsed.date).toBe('2026-11-09');
+    expect(parsed.validationIssues).toContain('date_order_guessed:2026-11-09:2026-09-11');
+  });
+
+  it('reads a dotted date on a euro receipt day first, with nothing to note', async () => {
+    const parsed = await upload([
+      'ACME Store',
+      'Date: 05.10.2026',
+      'Thank you for shopping with us',
+      'TOTAL 30.00 EUR',
+    ]);
+
+    expect(parsed.date).toBe('2026-10-05');
     expect(parsed.validationIssues ?? []).toEqual([]);
   });
 
@@ -85,5 +100,32 @@ describe('Receipt date order (e2e)', () => {
 
     expect(parsed.date).toBe('2026-07-08');
     expect(parsed.validationIssues).toContain('date_order_guessed:2026-07-08:2026-08-07');
+  });
+
+  it('keeps "Date is right" on the receipt, next to the note', async () => {
+    const parsed = await upload([
+      'Example Kiosk',
+      'Date: 07/08/2026',
+      'Thank you for shopping with us',
+      'TOTAL 6.00 GBP',
+    ]);
+    expect(parsed.date).toBe('2026-08-07');
+
+    await request(app.getHttpServer())
+      .patch(`/receipts/${parsed.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-workspace-id', owner.workspaceId)
+      .send({ parsedData: { dateOrderConfirmed: '2026-08-07' } })
+      .expect(200);
+
+    const [{ parsed_data }] = await dataSource.query(
+      'SELECT parsed_data FROM receipts WHERE id = $1 AND workspace_id = $2',
+      [parsed.id, owner.workspaceId],
+    );
+    expect(parsed_data).toMatchObject({
+      date: '2026-08-07',
+      dateOrderConfirmed: '2026-08-07',
+      validationIssues: ['date_order_guessed:2026-08-07:2026-07-08'],
+    });
   });
 });

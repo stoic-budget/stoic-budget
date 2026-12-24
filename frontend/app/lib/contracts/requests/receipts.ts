@@ -86,6 +86,8 @@ export const ReceiptParsedDataInput = Schema.Struct({
       }),
     ),
   ),
+  /** "Date is right" on a date that reads both ways: that date (YYYY-MM-DD). */
+  dateOrderConfirmed: optionalNullable(Schema.String),
 });
 export type ReceiptParsedDataInput = Wire<typeof ReceiptParsedDataInput>;
 

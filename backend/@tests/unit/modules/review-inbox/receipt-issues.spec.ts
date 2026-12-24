@@ -15,6 +15,20 @@ describe('receiptIssues', () => {
     ).toEqual([]);
   });
 
+  it('drops it once someone said the date is right', () => {
+    expect(
+      receiptIssues({
+        parsedData: {
+          amount: 6,
+          date: '2026-07-08',
+          dateOrderConfirmed: '2026-07-08',
+          validationIssues: [NOTE],
+        },
+        metadata: {},
+      }),
+    ).toEqual([]);
+  });
+
   it('still adds what is missing, and keeps other issues', () => {
     const mismatch = 'Line items sum (52.00) does not match the total; line items dropped';
     expect(receiptIssues({ parsedData: { validationIssues: [mismatch] }, metadata: {} })).toEqual(

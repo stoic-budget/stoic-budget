@@ -188,6 +188,8 @@ export class Receipt {
     transactionType?: 'income' | 'expense' | 'transfer' | 'unknown';
     confidence?: number;
     validationIssues?: string[];
+    /** The date someone said is right after it was read both ways (YYYY-MM-DD). */
+    dateOrderConfirmed?: string | null;
     /** Set when the file is a structured e-invoice: what its XML says beyond the fields above. */
     einvoice?: EInvoiceSummary;
   };

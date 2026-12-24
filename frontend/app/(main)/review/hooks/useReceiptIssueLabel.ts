@@ -1,6 +1,5 @@
-import { formatDate } from '@/app/components/transactions/helpers/transactionFormatters';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { fillNote, parseDateOrderNote } from '@/app/lib/receipt-date-note';
+import { fillNote, formatNoteDate, parseDateOrderNote } from '@/app/lib/receipt-date-note';
 
 /**
  * A receipt issue code in words of the reader's language: the fixed ones, a
@@ -18,7 +17,7 @@ export function useReceiptIssueLabel(): (issue: string) => string {
   return issue => {
     const note = parseDateOrderNote(issue);
     if (note) {
-      return fillNote(dateNote.inboxNote.value, { other: formatDate(note.other, locale) });
+      return fillNote(dateNote.inboxNote.value, { other: formatNoteDate(note.other, locale) });
     }
     return fixed[issue] ?? issue;
   };

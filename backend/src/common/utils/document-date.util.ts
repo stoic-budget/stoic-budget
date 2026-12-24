@@ -20,7 +20,7 @@ export type DocumentDate = {
 };
 
 export type DocumentDateOptions = {
-  /** Read an ambiguous slash or dash date as month first (a US document); a dot stays day first. */
+  /** A US document: an ambiguous slash or dash date reads month first; a dot stays day first, said as a guess. */
   monthFirst?: boolean;
 };
 
@@ -174,11 +174,10 @@ function resolve(parts: DateParts, clues: OrderClues): DocumentDate | undefined 
     return date ? { date, ambiguous: false } : undefined;
   }
 
-  // Another such date on the page with a day over 12 settles it; else the separator, else a guess.
-  const settled = clues.settledBy.get(parts.separator);
-  const { order, guessed } = settled
-    ? { order: settled, guessed: false }
-    : openDateOrder(parts.separator, clues);
+  const { order, guessed } = openDateOrder(parts.separator, {
+    monthFirst: clues.monthFirst,
+    settled: clues.settledBy.get(parts.separator) ?? null,
+  });
   const [month, day] = order === 'mdy' ? [first, second] : [second, first];
   const date = utcDate(year, month, day);
   if (!date) {
@@ -270,6 +269,8 @@ export function findDocumentDate(
   return best?.found;
 }
 
+const DATE_ORDER_GUESSED = 'date_order_guessed:';
+
 /**
  * What a reader should know about how the date was read, as a code kept with a
  * receipt's validation issues and worded by the app in the reader's language:
@@ -281,11 +282,26 @@ export function dateReadingNotes(found: DocumentDate | undefined): string[] {
     return [];
   }
   const day = (date: Date) => date.toISOString().slice(0, 10);
-  return [`date_order_guessed:${day(found.date)}:${day(found.other)}`];
+  return [`${DATE_ORDER_GUESSED}${day(found.date)}:${day(found.other)}`];
 }
 
-/** A date note about a date the receipt no longer has: someone changed it from the one read. */
-export function isStaleDateReadingNote(issue: string, date: string | undefined): boolean {
-  const [code, read] = issue.split(':');
-  return code === 'date_order_guessed' && read !== date?.slice(0, 10);
+/** Whether an issue is the note of a date that reads both ways. */
+export function isDateReadingNote(issue: string): boolean {
+  return issue.startsWith(DATE_ORDER_GUESSED);
+}
+
+/**
+ * A date note that no longer applies: the receipt's date was changed from the
+ * one read, or someone said that date is right (`dateOrderConfirmed`).
+ */
+export function isStaleDateReadingNote(
+  issue: string,
+  date: string | undefined,
+  confirmed?: string | null,
+): boolean {
+  if (!isDateReadingNote(issue)) {
+    return false;
+  }
+  const read = issue.split(':')[1];
+  return read !== date?.slice(0, 10) || read === confirmed;
 }

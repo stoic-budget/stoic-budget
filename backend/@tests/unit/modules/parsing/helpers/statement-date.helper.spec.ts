@@ -139,12 +139,19 @@ describe('a month, a day and a two-digit year', () => {
 });
 
 describe('openDateOrder', () => {
-  it('reads a dotted date day first whatever the document hints, and calls it settled', () => {
-    expect(openDateOrder('.', { monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+  it('reads a dot day first; only another dotted date on a US document turns it', () => {
     expect(openDateOrder('.')).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'mdy', monthFirst: true })).toEqual({ order: 'mdy', guessed: false });
   });
 
-  it('follows the hint for a slash or a dash, and calls it a guess', () => {
+  it('keeps a dot day first but calls it a guess when a US hint or a dotted date disagrees', () => {
+    expect(openDateOrder('.', { monthFirst: true })).toEqual({ order: 'dmy', guessed: true });
+    expect(openDateOrder('.', { settled: 'mdy' })).toEqual({ order: 'dmy', guessed: true });
+  });
+
+  it('lets other dates settle a slash or a dash, else follows the hint as a guess', () => {
+    expect(openDateOrder('/', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
     expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
     expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
   });

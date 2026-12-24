@@ -148,21 +148,35 @@ export function detectNumericDateOrder(samples: string[]): NumericDateOrder | nu
 }
 
 /**
- * The order of a numeric date nothing in its document settles: both numbers
- * could be the month ("05.10.2026", "07/08/2026") and no other date there has
- * a day over 12. A dot is the day-first convention wherever it is printed, so
- * it settles the order on its own, whatever the currency. A slash or a dash
- * takes the document's hint (a US document reads month first, any other day
- * first) and stays a guess, which the reader should be told about.
+ * The order of a numeric date whose two numbers could both be the month
+ * ("05.10.2026", "07/08/2026"), from what else its document says: `settled`
+ * is the order its other dates with the same separator take (one has a day
+ * over 12), `monthFirst` a hint that the document is from the US.
+ *
+ * A dot is the day-first convention wherever it is printed, so it reads day
+ * first. Only another dotted date on a US document turns it month first;
+ * a US hint alone, or a dotted "1.13.2026" that may be a version number,
+ * leaves it day first but as a guess the reader should be told about. A slash
+ * or a dash follows the other dates, else the hint (month first in the US,
+ * day first anywhere else), and then it is a guess too.
  */
 export function openDateOrder(
   separator: string,
-  hint: { monthFirst?: boolean } = {},
+  {
+    monthFirst = false,
+    settled = null,
+  }: { monthFirst?: boolean; settled?: NumericDateOrder | null } = {},
 ): { order: NumericDateOrder; guessed: boolean } {
   if (separator === '.') {
-    return { order: 'dmy', guessed: false };
+    if (settled === 'mdy' && monthFirst) {
+      return { order: 'mdy', guessed: false };
+    }
+    return { order: 'dmy', guessed: settled !== 'dmy' && (settled === 'mdy' || monthFirst) };
   }
-  return { order: hint.monthFirst ? 'mdy' : 'dmy', guessed: true };
+  if (settled) {
+    return { order: settled, guessed: false };
+  }
+  return { order: monthFirst ? 'mdy' : 'dmy', guessed: true };
 }
 
 /** Days a row's date may sit outside the printed period and still count as inside it. */
