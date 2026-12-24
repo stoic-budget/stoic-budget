@@ -72,8 +72,8 @@ function findMixedCurrencies(transactions: MovedRow[]): string[] | null {
   return currencies.size > 1 ? Array.from(currencies) : null;
 }
 
-/** What validation reads of a row: its money and currency. */
-type MovedRow = Pick<ParsedTransaction, 'debit' | 'credit' | 'currency'>;
+/** What validation reads of a row: its money and currency, and whether the bank has booked it. */
+type MovedRow = Pick<ParsedTransaction, 'debit' | 'credit' | 'currency' | 'pending'>;
 
 const money = (value: number | undefined) => (value ?? 0).toFixed(2);
 
@@ -171,9 +171,11 @@ export function validateParsedStatement(
     reasonCodes.push(code);
     warnings.push(warning);
   };
-  const debitSum = transactions.reduce((sum, t) => sum + (t.debit ?? 0), 0);
-  const creditSum = transactions.reduce((sum, t) => sum + (t.credit ?? 0), 0);
-  const mixedCurrencies = findMixedCurrencies(transactions);
+  // A statement's balances cover what the bank booked; a pending row is not in them (#1821).
+  const booked = transactions.filter(t => !t.pending);
+  const debitSum = booked.reduce((sum, t) => sum + (t.debit ?? 0), 0);
+  const creditSum = booked.reduce((sum, t) => sum + (t.credit ?? 0), 0);
+  const mixedCurrencies = findMixedCurrencies(booked);
   let balanceCheck: BalanceCheck | undefined;
 
   if (mixedCurrencies) {

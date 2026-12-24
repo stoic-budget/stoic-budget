@@ -1,4 +1,5 @@
 import { incomeSideSql, spendingSideSql } from '@/common/utils/counted-transactions.util';
+import { payeeNameLookupSql } from '@/common/utils/repayment-payee.util';
 import { redactedSql } from '@/common/utils/transaction-privacy.util';
 import { TransactionType } from '@/entities/transaction.entity';
 import { buildReportsService } from './helpers/build-reports-service';
@@ -68,7 +69,8 @@ const sharedConditions: Array<[string, unknown]> = [
   ['statement.bankName = :bankName', { bankName: 'Example Bank' }],
   ['transaction.ownerMemberId = :ownerMemberId', { ownerMemberId: SELF }],
   [
-    `${counterpartySql} IN (:...counterparties)`,
+    // A repayment matches by the merchant of the expense it pays back (#1813).
+    `${payeeNameLookupSql('transaction')} IN (:...counterparties)`,
     { counterparties: ['ACME Store', 'Example Cafe'], privacyViewerId: SELF },
   ],
   ['statement.status IN (:...statuses)', { statuses: ['parsed', 'error'] }],

@@ -8,7 +8,12 @@ export type CategoryUsage = {
 
 type UsageRow = { categoryId: string; count: string | number; lastUsedAt?: string | null };
 
-/** Transaction and statement counts per category, added up into one usage record each. */
+/**
+ * Transaction and statement counts per category, one usage record each. `total`,
+ * the "N uses" of the list, counts the transactions alone: a manual entry is a
+ * statement and its one transaction, both filed under the category, so adding the
+ * statements counted each entry twice (#1726).
+ */
 export function mergeCategoryUsage(
   transactionsRaw: UsageRow[],
   statementsRaw: UsageRow[],
@@ -31,12 +36,11 @@ export function mergeCategoryUsage(
       result[catId] = {
         transactions: 0,
         statements: Number(row.count),
-        total: Number(row.count),
+        total: 0,
         lastUsedAt: null,
       };
     } else {
       result[catId].statements = Number(row.count);
-      result[catId].total += Number(row.count);
     }
   }
 

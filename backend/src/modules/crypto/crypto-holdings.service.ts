@@ -6,14 +6,17 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { loadWorkspaceTimeZone, todayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { CryptoGains, CryptoGainsByOwner } from '../../contracts';
-import { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { COINGECKO_IDS } from './crypto.constants';
+import { awaitingCoinRows } from './crypto-awaiting-coin';
 import { awaitingGains, awaitingNotes, gainTotals, rowsOfOwner } from './crypto-awaiting-gains';
 import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { closedGains } from './crypto-closed-gains';
+import { CryptoCoinsService } from './crypto-coins.service';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
 import { type LotWallet, lotEventsFromRows } from './crypto-lot-events';
@@ -26,6 +29,14 @@ import {
 } from './crypto-lots';
 import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
+
+/** A chain wallet's balances count only for built-in coins, matched by contract by the sync. */
+function countedBalances(wallet: Pick<CryptoWallet, 'kind' | 'balances'>) {
+  const balances = wallet.balances ?? [];
+  return wallet.kind === CryptoWalletKind.ONCHAIN
+    ? balances.filter(balance => COINGECKO_IDS[balance.asset.toUpperCase()])
+    : balances;
+}
 
 export type { CryptoHolding, CryptoHoldingsResult };
 
@@ -63,6 +74,7 @@ export class CryptoHoldingsService {
     private readonly workspaceRepo: Repository<Workspace>,
     private readonly priceService: CryptoPriceService,
     private readonly exchangeRatesService: ExchangeRatesService,
+    private readonly coins: CryptoCoinsService,
   ) {}
 
   async getWorkspaceCurrency(workspaceId: string): Promise<string> {
@@ -88,8 +100,17 @@ export class CryptoHoldingsService {
    * price lookup) would otherwise move the portfolio silently, and a balance that
    * changed without a transfer — staking accrued in place, a rebasing token — would
    * never show up at all.
+   *
+   * A token on a chain counts only when it is a built-in coin: the sync matched it by
+   * its contract. A coin the workspace chose prices exchange and manual balances only.
+   * `save` keeps what the top 250 matched (`CryptoCoinsService.resolve`): a write
+   * passes it, a page that only reads does not.
    */
-  async getHoldings(workspaceId: string, currency: string): Promise<CryptoHoldingsResult> {
+  async getHoldings(
+    workspaceId: string,
+    currency: string,
+    { save = false }: { save?: boolean } = {},
+  ): Promise<CryptoHoldingsResult> {
     const wallets = await this.walletRepo.find({
       where: { workspaceId },
       select: {
@@ -100,13 +121,15 @@ export class CryptoHoldingsService {
         address: true,
         chainId: true,
         awaitingRate: true,
+        awaitingCoin: true,
       },
     });
     const awaiting = wallets.flatMap(wallet => wallet.awaitingRate ?? []);
+    const awaitingCoin = awaitingCoinRows(wallets);
 
     const amountByAsset = new Map<string, string>();
     for (const wallet of wallets) {
-      for (const balance of wallet.balances ?? []) {
+      for (const balance of countedBalances(wallet)) {
         amountByAsset.set(
           balance.asset,
           addDecimals(amountByAsset.get(balance.asset) ?? '0', balance.amount),
@@ -117,11 +140,17 @@ export class CryptoHoldingsService {
     if (amountByAsset.size === 0) {
       // Nothing held, maybe all of it sold: no prices are needed, the gains still count.
       const basis = wallets.length > 0 ? await this.costBasis(workspaceId, wallets) : new Map();
-      return { currency, holdings: [], unpriced: [], ...closedGains(basis, new Set(), awaiting) };
+      return {
+        currency,
+        holdings: [],
+        unpriced: [],
+        ...closedGains(basis, new Set(), awaiting, awaitingCoin),
+      };
     }
 
+    const { ids } = await this.coins.resolve(workspaceId, [...amountByAsset.keys()], { save });
     const [usdPrices, usdRate, basis] = await Promise.all([
-      this.priceService.getCurrentUsdQuotes([...amountByAsset.keys()]),
+      this.priceService.getCurrentUsdQuotes(ids, [...amountByAsset.keys()]),
       rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId),
       this.costBasis(workspaceId, wallets),
     ]);
@@ -153,12 +182,13 @@ export class CryptoHoldingsService {
             };
           })
           .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
-        awaiting,
+        // A coin with a row waiting for its price has a basis missing that row too.
+        [...awaiting, ...awaitingCoin],
       ),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),
-      ...closedGains(basis, shown, awaiting),
+      ...closedGains(basis, shown, awaiting, awaitingCoin),
       ...(unrated
         ? {
             missingRates: ['USD'],
@@ -297,11 +327,13 @@ export class CryptoHoldingsService {
   /** The portfolio's current value in the workspace currency. */
   async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number | null }> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
-    const { holdings, missingRates } = await this.getHoldings(workspaceId, currency);
+    const { holdings, missingRates } = await this.getHoldings(workspaceId, currency, {
+      save: true,
+    });
     if (!missingRates) return { currency, value: portfolioTotal(holdings) };
     // No USD rate: the snapshot is written in USD, its own currency, so the day is kept and the
     // balance sheet names the missing rate instead of reading it as the workspace currency (#787).
-    const usd = await this.getHoldings(workspaceId, 'USD');
+    const usd = await this.getHoldings(workspaceId, 'USD', { save: true });
     return { currency: 'USD', value: portfolioTotal(usd.holdings) };
   }
 }
