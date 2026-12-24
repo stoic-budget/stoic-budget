@@ -38,8 +38,12 @@ export interface Taken {
   uncovered: number;
 }
 
-/** Below this a lot is spent: decimal columns keep 8 places, floats a little less. */
-export const LOT_EPSILON = 1e-9;
+/**
+ * Below this a lot is spent. Decimal columns keep 8 places, so a quantity a
+ * split left with more (100 shares 1-for-6 are 16.666666666…) is stored and
+ * shown rounded: up to half of the eighth place apart from what the lots hold.
+ */
+export const LOT_EPSILON = 5e-9;
 
 /**
  * Float noise a coin's lots ignore. Coins are counted to 18 places (wei), so
