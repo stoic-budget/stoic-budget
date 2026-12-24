@@ -1,16 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { spawn } from 'child_process';
-import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { createOcrWorker } from '../../../common/utils/ocr-worker.util';
+import { rasterizePdfPage } from '../../../common/utils/pdf-rasterize.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
+import type { ParsedDocument } from '../interfaces/parsed-document.interface';
 
 export interface OcrResult {
   text: string;
   confidence: number;
   language?: string;
   preprocessed: boolean;
+  /** A scanned PDF's pages that were read, and how many it has. */
+  pagesRead?: number;
+  pageCount?: number;
 }
 
 export interface OcrOptions {
@@ -23,9 +25,6 @@ export interface SupportedLanguage {
   name: string;
   script: 'Latin' | 'Cyrillic' | 'CJK' | 'Arabic' | 'Devanagari' | 'Hebrew';
 }
-
-const PDF_RASTERIZE_TIMEOUT_MS = 30_000;
-const PDF_RASTERIZE_DPI = '150';
 
 const SUPPORTED_IMAGE_EXTENSIONS = new Set([
   '.png',
@@ -59,6 +58,12 @@ export class OcrService {
     { code: 'pol', name: 'Polish', script: 'Latin' },
     { code: 'ces', name: 'Czech', script: 'Latin' },
   ];
+
+  /**
+   * A receipt or an invoice is rarely longer, and each page takes seconds to
+   * read; past this the pages are left unread and the receipt says so.
+   */
+  static readonly MAX_SCANNED_PDF_PAGES = 5;
 
   private static readonly SUPPORTED_CODES = new Set(
     OcrService.SUPPORTED_LANGUAGES.map(language => language.code),
@@ -231,11 +236,7 @@ export class OcrService {
     this.logger.debug('PDF has minimal text; trying OCR fallback path');
 
     try {
-      // Tesseract cannot read PDFs — feeding it one makes its worker throw
-      // outside this promise chain and take the process down, so the page has
-      // to be rasterized to an image first.
-      const pageImage = await this.rasterizeFirstPage(pdfBuffer);
-      return await this.extractTextFromImage(pageImage, options);
+      return await this.readPdfPages(pdfBuffer, data.numpages, options);
     } catch (error) {
       this.logger.warn('OCR fallback for scanned PDF failed', error);
 
@@ -247,55 +248,50 @@ export class OcrService {
     }
   }
 
-  private async rasterizeFirstPage(pdfBuffer: Buffer): Promise<Buffer> {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ocr-pdf-'));
-    const prefix = path.join(dir, 'page');
-
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const proc = spawn('pdftoppm', [
-          '-png',
-          '-r',
-          PDF_RASTERIZE_DPI,
-          '-f',
-          '1',
-          '-l',
-          '1',
-          '-singlefile',
-          '-',
-          prefix,
-        ]);
-
-        let settled = false;
-        const settle = (fn: () => void) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timer);
-          fn();
-        };
-
-        const timer = setTimeout(() => {
-          proc.kill('SIGKILL');
-          settle(() => reject(new Error(`pdftoppm timed out after ${PDF_RASTERIZE_TIMEOUT_MS}ms`)));
-        }, PDF_RASTERIZE_TIMEOUT_MS);
-
-        proc.on('error', error => settle(() => reject(error)));
-        proc.stdin.on('error', error => settle(() => reject(error)));
-        proc.on('close', code =>
-          settle(() =>
-            code === 0 ? resolve() : reject(new Error(`pdftoppm exited with code ${code}`)),
-          ),
+  /**
+   * The first pages of a scan, rendered and read one at a time so that only
+   * one page image is held at once. The language found on page 1 is used for
+   * the rest instead of being detected again on each. A page that cannot be
+   * read after the first ends the reading there, keeping the pages before it.
+   */
+  private async readPdfPages(
+    pdfBuffer: Buffer,
+    pageCount: number,
+    options: OcrOptions,
+  ): Promise<OcrResult> {
+    const pagesToRead = Math.min(Math.max(pageCount, 1), OcrService.MAX_SCANNED_PDF_PAGES);
+    const pages: OcrResult[] = [];
+    let pageOptions = options;
+    for (let page = 1; page <= pagesToRead; page += 1) {
+      let result: OcrResult;
+      try {
+        result = await this.extractTextFromImage(
+          await rasterizePdfPage(pdfBuffer, page),
+          pageOptions,
         );
-
-        proc.stdin.end(pdfBuffer);
-      });
-
-      return await fs.promises.readFile(`${prefix}.png`);
-    } finally {
-      await fs.promises.rm(dir, { recursive: true, force: true });
+      } catch (error) {
+        if (page === 1) {
+          throw error;
+        }
+        this.logger.warn(`OCR stopped at page ${page} of a scanned PDF`, error);
+        break;
+      }
+      pages.push(result);
+      if (page === 1 && result.text && result.language) {
+        pageOptions = { ...options, languages: result.language.split('+') };
+      }
     }
+
+    // A blank back page is not read badly: it has nothing to read.
+    const withText = pages.filter(page => page.text);
+    return {
+      text: withText.map(page => page.text).join('\n'),
+      confidence: withText.reduce((sum, page) => sum + page.confidence, 0) / (withText.length || 1),
+      language: pages[0].language,
+      preprocessed: pages[0].preprocessed,
+      pagesRead: pages.length,
+      pageCount: Math.max(pageCount, pagesToRead),
+    };
   }
 
   private async preprocessImage(buffer: Buffer): Promise<Buffer> {
@@ -308,4 +304,27 @@ export class OcrService {
       return buffer;
     }
   }
+}
+
+/**
+ * A document read from OCR's text: as sure as OCR was of the text, and naming
+ * the pages of a scan that were left unread.
+ */
+export function withOcrReading(parsed: ParsedDocument, ocr: OcrResult): ParsedDocument {
+  const { pagesRead, pageCount } = ocr;
+  const unread =
+    pagesRead && pageCount && pageCount > pagesRead
+      ? [
+          pagesRead === 1
+            ? `Only page 1 of ${pageCount} was read`
+            : `Only the first ${pagesRead} of ${pageCount} pages were read`,
+        ]
+      : [];
+  return {
+    ...parsed,
+    extractionMethod: 'ocr_regex',
+    confidence: Math.round(parsed.confidence * ocr.confidence * 100) / 100,
+    language: ocr.language,
+    validationIssues: [...parsed.validationIssues, ...unread],
+  };
 }
