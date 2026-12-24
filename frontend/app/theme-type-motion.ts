@@ -27,7 +27,7 @@ export const appTypography: ThemeOptions['typography'] = {
  */
 const SPRING = 'var(--ease-spring)';
 
-export const springTransitions: ThemeOptions['transitions'] = {
+const springTransitions: ThemeOptions['transitions'] = {
   easing: { easeInOut: SPRING, easeOut: SPRING, easeIn: SPRING, sharp: SPRING },
   duration: {
     shortest: 200,
@@ -39,3 +39,24 @@ export const springTransitions: ThemeOptions['transitions'] = {
     leavingScreen: 300,
   },
 };
+
+/**
+ * Reduced motion (the system setting or the app's own): nothing slides or grows, a
+ * drawer or menu is simply there. Zero rather than a short fade, so the theme agrees
+ * with styles/base/_reduced-motion.scss, which stops every CSS transition anyway.
+ */
+const stillTransitions: ThemeOptions['transitions'] = {
+  easing: springTransitions.easing,
+  duration: {
+    shortest: 0,
+    shorter: 0,
+    short: 0,
+    standard: 0,
+    complex: 0,
+    enteringScreen: 0,
+    leavingScreen: 0,
+  },
+};
+
+export const appTransitions = (reduceMotion = false): ThemeOptions['transitions'] =>
+  reduceMotion ? stillTransitions : springTransitions;
