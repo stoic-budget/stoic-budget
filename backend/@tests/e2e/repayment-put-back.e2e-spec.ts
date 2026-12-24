@@ -9,6 +9,7 @@ import {
   TransactionType,
 } from '../../src/entities/transaction.entity';
 import { AuditService } from '../../src/modules/audit/audit.service';
+import { StorageTrashScheduler } from '../../src/modules/storage/storage-trash.scheduler';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -26,6 +27,7 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let auditService: AuditService;
+  let scheduler: StorageTrashScheduler;
   const stamp = Date.now();
   const email = `repay-back-owner-${stamp}@example.com`;
   let owner: E2eAccount;
@@ -76,6 +78,18 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     return event.id;
   }
 
+  async function lockOnReturn(id: string): Promise<void> {
+    await dataSource.getRepository(Transaction).update(id, { taxLocked: true, taxAmount: 0 });
+  }
+
+  /** A trashed document past its days in the trash: the nightly purge takes it. */
+  async function expireInTrash(statementId: string): Promise<void> {
+    await dataSource.query(
+      `UPDATE statements SET deleted_at = now() - interval '400 days' WHERE id = $1`,
+      [statementId],
+    );
+  }
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
     app = moduleFixture.createNestApplication();
@@ -83,6 +97,7 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get(DataSource);
     auditService = moduleFixture.get(AuditService);
+    scheduler = moduleFixture.get(StorageTrashScheduler);
     owner = await registerAccount(app, email, 'Member One');
     dining = (await as(request(server()).get('/categories?type=expense')).expect(200)).body[0].id;
     otherIncome = (await as(request(server()).get('/categories?type=income')).expect(200)).body[0]
@@ -229,5 +244,26 @@ describe('Repayment put back when its expense goes (e2e)', () => {
       categoryId: otherIncome,
       reimbursementOfId: null,
     });
+  });
+
+  it('lets an answered link entry expire, so a later Unlink keeps a category picked by hand', async () => {
+    const dinner = await bookExpense('90', 'ACME Store', '2026-09-14');
+    const repayment = await linkedRepayment(dinner, 30, '2026-09-15');
+    await as(request(server()).post(`/transactions/${repayment}/unlink-reimbursement`)).expect(200);
+    // Filed under Dining by hand, then linked again: no new link entry.
+    await dataSource
+      .getRepository(Transaction)
+      .update(repayment, { categoryId: dining, categorySource: TransactionCategorySource.MANUAL });
+    await as(request(server()).post(`/transactions/${repayment}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(200);
+    await dataSource.query(
+      `UPDATE audit_events SET created_at = created_at - interval '400 days' WHERE entity_id = $1`,
+      [repayment],
+    );
+
+    await auditService.cleanupOldAuditEvents();
+    await as(request(server()).post(`/transactions/${repayment}/unlink-reimbursement`)).expect(200);
+    expect((await reload(repayment)).categoryId).toBe(dining);
   });
 });
