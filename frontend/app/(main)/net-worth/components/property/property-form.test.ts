@@ -70,7 +70,7 @@ describe('property form', () => {
         kind: 'vehicle',
         attributes: { make: 'ACME' },
         depreciationRate: 10,
-        debt: { kind: 'wallet', id: 'loan-1', name: 'Loan', amount: 1 },
+        debt: { kind: 'wallet', id: 'loan-1', name: 'Loan', amount: 1, missing: [] },
       }),
     );
     expect(formToBody({ ...form, make: '', depreciationRate: '', debt: '' }, 'vehicle')).toEqual({
