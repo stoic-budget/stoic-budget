@@ -168,10 +168,11 @@ async function insertRow(
   const amount = Math.abs(entry.amount);
   const isIncome = entry.amount > 0;
   const cryptoTxHash = reference(exchange, entry.reference);
-  // A move this file booked as earnings before (Simple Earn, #1928) is a repeat:
-  // the leg is part of the unique key, so the index alone would store it twice.
+  // A Simple Earn move a file booked as earnings before #1928 is a repeat: the
+  // leg is part of the unique key, so the index alone would store it twice.
   const bookedAsValue =
     entry.kind === 'move' &&
+    /^simple earn /i.test(entry.description) &&
     (await transactions.exists({
       where: {
         workspaceId: wallet.workspaceId,
