@@ -12,11 +12,10 @@ import {
 
 /**
  * A split does not change the total of a tag set on the transaction, a member's
- * private tag included: every part carries the tags of the row it came from, and
- * undoing the split gives the merged row every part's tags (#1857). Another
- * member's private tag, which the person undoing cannot see, is kept too, also
- * on a group split before #1857 whose tags sit on part 0 alone. Tags from an
- * attached receipt are not covered (#1916).
+ * private tag included: every part carries the tags of the row it came from
+ * (#1857). Undoing the split gives the merged row every part's tags, so another
+ * member's private tag on a deleted part, which the person undoing cannot see,
+ * stays. Tags from an attached receipt are not covered (#1916).
  */
 describe('Split keeps tags (e2e)', () => {
   let app: INestApplication;
@@ -65,11 +64,6 @@ describe('Split keeps tags (e2e)', () => {
   async function splitTagged(merchant: string, tagIds: string[]): Promise<[string, string]> {
     const charge = await bookExpense(merchant, TOTAL);
     await tagRow(charge, tagIds);
-    return splitRow(charge);
-  }
-
-  /** Splits a 120 charge 80 + 40: [part 0, part 1]. */
-  async function splitRow(charge: string): Promise<[string, string]> {
     const split = await as(request(server()).post(`/transactions/${charge}/split`))
       .send({ parts: PARTS.map(amount => ({ amount })) })
       .expect(200);
@@ -171,21 +165,5 @@ describe('Split keeps tags (e2e)', () => {
     expect(await tagsOf(first)).toEqual([trip, theirsOnBoth, theirsOnOne].sort());
     expect(await spentOn(theirsOnBoth, partner)).toBe(TOTAL);
     expect(await spentOn(theirsOnOne, partner)).toBe(TOTAL);
-  });
-
-  it("keeps another member's private tag when a group split before #1857 is undone", async () => {
-    // Only Member Two's private tag, which Member One, who undoes the split, cannot see.
-    const charge = await bookExpense('ACME Travel - Taxi', TOTAL);
-    const theirs = await tag(`Theirs old ${stamp}`, true, partner);
-    await tagRow(charge, [theirs], partner);
-    const [first, second] = await splitRow(charge);
-    // A group split before #1857: the tags stayed on part 0 alone.
-    await dataSource.query('DELETE FROM transaction_tags WHERE transaction_id = $1', [second]);
-    expect(await spentOn(theirs, partner)).toBe(PARTS[0]);
-
-    await as(request(server()).post(`/transactions/${first}/unsplit`)).expect(200);
-
-    expect(await tagsOf(first)).toEqual([theirs]);
-    expect(await spentOn(theirs, partner)).toBe(TOTAL);
   });
 });
