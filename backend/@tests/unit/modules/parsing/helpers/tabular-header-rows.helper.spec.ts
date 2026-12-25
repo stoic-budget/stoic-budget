@@ -225,6 +225,18 @@ describe('joinTwoRowHeader (#1772)', () => {
     ]);
   });
 
+  it('joins nothing in the data when its dates are written with a month name', () => {
+    // "02 Mar 2026" is no date to the stop rule, so the scan runs on; the shape rules still hold.
+    expectSame([
+      ['Datum', 'Omschrijving', 'Bedrag', ''],
+      ['02 Mar 2026', 'ACME Store purchase', '-41.00', ''],
+      ['03 Mar 2026', 'Salary', '2100.00', ''],
+      ['Updated', 'Note', '', ''],
+      ['', 'Deposit', 'Bank', ''],
+      ['04 Mar 2026', 'Example Cafe', '-13.50', ''],
+    ]);
+  });
+
   it('stops after the table\'s own header', () => {
     expectUnchanged([
       ['Date', 'Description', 'Amount (EUR)', ''],
