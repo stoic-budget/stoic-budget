@@ -46,6 +46,7 @@ import {
   SubscriptionStatus,
   Transaction,
   TransactionType,
+  TransferPairSource,
   User,
   Wallet,
   Workspace,
@@ -540,6 +541,54 @@ describe('one rule for income and spending (real Postgres)', () => {
       { includeUnconfirmed: true },
     );
     expect(names(await waiting.getMany())).toEqual(['counted', 'in review']);
+  });
+
+  it('counts a "transfer to account" mirror while a row its leg leads to counts (#2029)', async () => {
+    const own = (await dataSource.getRepository(Workspace).save({ name: 'Mirrors', currency: 'EUR' }))
+      .id;
+    const mirrorOf = async (name: string, leg: Partial<Transaction>) => {
+      const transferPairId = randomUUID();
+      await expense(30, { workspaceId: own, transferPairId, ...leg });
+      await expense(30, {
+        workspaceId: own,
+        transferPairId,
+        transferPairSource: TransferPairSource.MIRROR,
+        counterpartyName: name,
+      });
+    };
+    const copyOf = (row: Transaction) => ({ isDuplicate: true, duplicateOfId: row.id });
+    const counting = await expense(30, { workspaceId: own });
+    const inReview = await expense(30, { workspaceId: own, isVerified: false });
+    const nowhere = await expense(30, { workspaceId: own, isDuplicate: true });
+    const relayed = await expense(30, { workspaceId: own, ...copyOf(counting) });
+
+    await mirrorOf('leg counts', {});
+    await mirrorOf('leg set aside alone', { isDuplicate: true });
+    await mirrorOf('copy of a counted row', copyOf(counting));
+    await mirrorOf('copy of a copy of a counted row', copyOf(relayed));
+    await mirrorOf('copy of a row in review', copyOf(inReview));
+    await mirrorOf('copy of a row that counts nowhere', copyOf(nowhere));
+
+    const mirrors = (rows: Transaction[]) =>
+      rows
+        .filter(row => row.transferPairSource === TransferPairSource.MIRROR)
+        .map(row => row.counterpartyName)
+        .sort();
+    const counted = ['copy of a copy of a counted row', 'copy of a counted row', 'leg counts'];
+    expect(mirrors(await txRepo.find({ where: countedWhere({ workspaceId: own }) }))).toEqual(
+      counted,
+    );
+    const waiting = onlyFlows(
+      txRepo.createQueryBuilder('t').where('t.workspaceId = :own', { own }),
+      't',
+      { includeUnconfirmed: true },
+    );
+    expect(mirrors(await waiting.getMany())).toEqual([
+      'copy of a copy of a counted row',
+      'copy of a counted row',
+      'copy of a row in review',
+      'leg counts',
+    ]);
   });
 
   it('asks the planner next to nothing for the interest check', async () => {

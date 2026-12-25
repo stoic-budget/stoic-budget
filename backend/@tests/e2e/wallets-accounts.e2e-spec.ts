@@ -15,6 +15,8 @@ import {
   TransactionType,
   TransferPairSource,
 } from '../../src/entities/transaction.entity';
+import { Workspace } from '../../src/entities/workspace.entity';
+import { LedgerSyncService } from '../../src/modules/ledger/ledger-sync.service';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -39,6 +41,8 @@ describe('Accounts (e2e)', () => {
     importer: `accounts-importer-${stamp}@example.com`,
     coverage: `accounts-coverage-${stamp}@example.com`,
     balances: `accounts-balances-${stamp}@example.com`,
+    copies: `accounts-copies-${stamp}@example.com`,
+    books: `accounts-books-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let other: E2eAccount;
@@ -101,6 +105,50 @@ describe('Accounts (e2e)', () => {
       row('2026-01-20', TransactionType.EXPENSE, spending),
     ]);
     return statement.id;
+  }
+
+  /** The same statement uploaded again: each of its rows is flagged as a copy of the original's. */
+  async function seedCopyOf(account: E2eAccount, originalId: string): Promise<string> {
+    const copyId = await seedStatement(account, currency);
+    const rows = dataSource.getRepository(Transaction);
+    for (const copy of await rows.findBy({ statementId: copyId })) {
+      const original = await rows.findOneByOrFail({
+        statementId: originalId,
+        transactionType: copy.transactionType,
+      });
+      await rows.update(copy.id, {
+        isDuplicate: true,
+        duplicateOfId: original.id,
+        duplicateMatchType: 'exact',
+      });
+    }
+    return copyId;
+  }
+
+  /** "Transfer to account" on the withdrawal of a statement. */
+  async function moveWithdrawal(account: E2eAccount, statementId: string, walletId: string) {
+    const withdrawal = await dataSource
+      .getRepository(Transaction)
+      .findOneByOrFail({ statementId, transactionType: TransactionType.EXPENSE });
+    await as(
+      account,
+      request(server())
+        .post(`/transactions/${withdrawal.id}/transfer-to-account`)
+        .send({ walletId }),
+    ).expect(200);
+  }
+
+  const trash = (account: E2eAccount, statementId: string) =>
+    as(account, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
+  const restore = (account: E2eAccount, statementId: string) =>
+    as(account, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
+
+  async function openCash(account: E2eAccount): Promise<string> {
+    const cash = await as(
+      account,
+      request(server()).post('/wallets').send({ name: 'Cash', type: 'cash', currency }),
+    ).expect(201);
+    return cash.body.id;
   }
 
   async function listAccounts(account: E2eAccount) {
@@ -452,19 +500,7 @@ describe('Accounts (e2e)', () => {
     expect(await balances()).toEqual({ checking: income - spending, cash: spending });
 
     // With a second upload of the statement standing in for it, the withdrawal still happened.
-    const copyId = await seedStatement(owner, currency);
-    const rows = dataSource.getRepository(Transaction);
-    for (const copy of await rows.findBy({ statementId: copyId })) {
-      const original = await rows.findOneByOrFail({
-        statementId,
-        transactionType: copy.transactionType,
-      });
-      await rows.update(copy.id, {
-        isDuplicate: true,
-        duplicateOfId: original.id,
-        duplicateMatchType: 'exact',
-      });
-    }
+    await seedCopyOf(owner, statementId);
     await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
     expect((await balances()).cash).toBe(spending);
   });
@@ -514,6 +550,80 @@ describe('Accounts (e2e)', () => {
     // Now the copy goes too: both uploads are in the trash, so no money moved.
     await as(owner, request(server()).post(`/statements/${copyId}/trash`)).expect(200);
     expect(await cashBalance()).toBe(0);
+  });
+
+  it('follows a withdrawal that stood in for an earlier upload into the trash (#2029)', async () => {
+    const account = await registerAccount(app, emails.copies, 'Member Three');
+    const cashId = await openCash(account);
+    const cash = async () =>
+      (await listAccounts(account)).find(wallet => wallet.id === cashId)?.balance;
+    const first = await seedStatement(account, currency);
+    const second = await seedCopyOf(account, first);
+
+    // The first upload goes, the second counts in its place, and its withdrawal went to Cash.
+    await trash(account, first);
+    await moveWithdrawal(account, second, cashId);
+    expect(await cash()).toBe(spending);
+
+    // Both uploads in the trash: the withdrawal counts nowhere.
+    await trash(account, second);
+    expect(await cash()).toBe(0);
+    await restore(account, second);
+    expect(await cash()).toBe(spending);
+
+    // A third upload stands in next, reached through the first one's row.
+    const third = await seedCopyOf(account, second);
+    await trash(account, second);
+    expect(await cash()).toBe(spending);
+    await trash(account, third);
+    expect(await cash()).toBe(0);
+
+    // The first upload back on its own: the withdrawal counts there.
+    await restore(account, first);
+    expect(await cash()).toBe(spending);
+  });
+
+  it('keeps the ledger in step with the cash of a trashed withdrawal (#2029)', async () => {
+    const account = await registerAccount(app, emails.books, 'Member Four');
+    await dataSource
+      .getRepository(Workspace)
+      .update(account.workspaceId, { ledgerBaseCurrency: currency });
+    const cashId = await openCash(account);
+    /** Runs the sync as the sweep would (only when it finds work), then reads the cash line. */
+    const books = async () => {
+      const sync = app.get(LedgerSyncService);
+      if ((await sync.workspacesNeedingSync()).includes(account.workspaceId)) {
+        await sync.syncWorkspace(account.workspaceId);
+      }
+      const { body } = await as(account, request(server()).get('/ledger/integrity')).expect(200);
+      expect(body).toMatchObject({ upToDate: true, failingTransactions: 0, unbalancedEntries: 0 });
+      const { ledgerBalance, statementBalance, difference } = body.cashAccounts.find(
+        (line: { name: string }) => line.name === `Cash · ${currency.toUpperCase()}`,
+      );
+      return { ledgerBalance, statementBalance, difference };
+    };
+    const inStep = (amount: number) => ({
+      ledgerBalance: amount.toFixed(2),
+      statementBalance: amount.toFixed(2),
+      difference: '0.00',
+    });
+
+    const first = await seedStatement(account, currency);
+    await moveWithdrawal(account, first, cashId);
+    expect(await books()).toEqual(inStep(spending));
+    await trash(account, first);
+    expect(await books()).toEqual(inStep(0));
+    await restore(account, first);
+    expect(await books()).toEqual(inStep(spending));
+
+    // With a second upload standing in the cash stays booked; it goes once that is trashed too.
+    const second = await seedCopyOf(account, first);
+    await trash(account, first);
+    expect(await books()).toEqual(inStep(spending));
+    await trash(account, second);
+    expect(await books()).toEqual(inStep(0));
+    await restore(account, second);
+    expect(await books()).toEqual(inStep(spending));
   });
 
   it('books a row in another currency at the rate of its day, and leaves one without a rate out', async () => {
