@@ -72,7 +72,7 @@ import {
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
 import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
-import { recentRowHrefs } from './bill-hrefs';
+import { type RecentRowLink, readableRowSql, recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -705,13 +705,13 @@ export class DashboardService {
       .addSelect('s.id', 'statementId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
+      .addSelect(readableRowSql('t'), 'readable')
       .orderBy('t.transactionDate', 'DESC')
       .addOrderBy('t.createdAt', 'DESC')
       .limit(RECENT_TRANSACTIONS_LIMIT)
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<
         {
-          id: string;
           description: string;
           moved: string;
           transactionType: TransactionType;
@@ -721,10 +721,8 @@ export class DashboardService {
           categoryName: string | null;
           categoryColor: string | null;
           categoryIcon: string | null;
-          statementId: string | null;
-          statementStatus: Statement['status'];
-          parsingDetails: Statement['parsingDetails'];
-        } & RecentAccountRow
+        } & RecentRowLink &
+          RecentAccountRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for

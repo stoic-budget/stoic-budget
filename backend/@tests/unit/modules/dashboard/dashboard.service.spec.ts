@@ -1,4 +1,8 @@
 import { noteLeftOutRate, noteMissingRate } from '../../../../src/common/utils/currency.util';
+import {
+  PRIVACY_VIEWER_PARAM,
+  readablePrivateSql,
+} from '../../../../src/common/utils/transaction-privacy.util';
 import type { Mock } from 'vitest';
 import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { LoanTerms } from '../../../../src/entities/loan-terms.entity';
@@ -753,6 +757,7 @@ describe('DashboardService', () => {
       statementId: 'statement-1',
       statementStatus: 'completed',
       parsingDetails: null,
+      readable: true,
     };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
@@ -999,6 +1004,7 @@ describe('DashboardService', () => {
       currency: 'KZT',
       isPrivate: false,
       ownerMemberId: null,
+      readable: true,
       statementId: `st-${id}`,
       statementStatus: StatementStatus.COMPLETED,
       parsingDetails: {},
@@ -1039,13 +1045,12 @@ describe('DashboardService', () => {
       currency: 'KZT',
       isPrivate,
       ownerMemberId: isPrivate ? 'member-2' : null,
+      // What the query's privacy column answers for member-1.
+      readable: !isPrivate,
       statementId: `st-${id}`,
       statementStatus: StatementStatus.COMPLETED,
       parsingDetails: {},
     });
-    transactionRepo.createQueryBuilder.mockReturnValue(
-      createQueryBuilderMock([row('shared', false), row('hidden', true)]),
-    );
     budgetsService.withinLimitSpending.mockResolvedValue([]);
 
     const entriesService = new CashFlowEntriesService(
@@ -1055,9 +1060,13 @@ describe('DashboardService', () => {
       service,
       budgetsService as any,
     );
+    const qb = createQueryBuilderMock([row('shared', false), row('hidden', true)]);
+    transactionRepo.createQueryBuilder.mockReturnValue(qb);
     const { entries } = await entriesService.getCashFlowEntries('ws-1', '2026-10', 'member-1');
 
     expect(entries.map(entry => entry.href)).toEqual(['/statements/st-shared/edit', null]);
+    expect(qb.addSelect).toHaveBeenCalledWith(readablePrivateSql('t'), 'readable');
+    expect(qb.setParameter).toHaveBeenCalledWith(PRIVACY_VIEWER_PARAM, 'member-1');
   });
 
   it('getCashFlow leaves weekly buckets without a budgeted share', async () => {
@@ -1232,6 +1241,7 @@ describe('DashboardService', () => {
         statementId: 'st-bank',
         statementStatus: StatementStatus.COMPLETED,
         parsingDetails: null,
+        readable: true,
       },
       {
         id: 'tx-expense',
@@ -1249,6 +1259,7 @@ describe('DashboardService', () => {
         statementId: 'st-scan',
         statementStatus: StatementStatus.COMPLETED,
         parsingDetails: { detectedBy: 'receipt-scan' },
+        readable: true,
       },
     ];
     const qb = createQueryBuilderMock(rows);
@@ -1314,6 +1325,7 @@ describe('DashboardService', () => {
         statementId: null,
         statementStatus: null,
         parsingDetails: null,
+        readable: true,
       },
     ]);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1339,6 +1351,50 @@ describe('DashboardService', () => {
       new Date('2026-10-31'),
     );
     expect(sale.href).toBe(`/statements/receive?focus=${encodeURIComponent('payable:sale-1')}`);
+  });
+
+  it('getRecentTransactions links no row private to someone else to its document (#1958)', async () => {
+    const row = (id: string, ownerMemberId: string | null) => ({
+      id,
+      description: ownerMemberId === 'member-2' ? '—' : `ACME ${id}`,
+      moved: '10',
+      transactionType: TransactionType.EXPENSE,
+      currency: 'USD',
+      date: '2026-10-16',
+      categoryId: null,
+      categoryName: null,
+      categoryColor: null,
+      categoryIcon: null,
+      bankName: null,
+      accountNumber: null,
+      statementId: `st-${id}`,
+      statementStatus: StatementStatus.COMPLETED,
+      parsingDetails: {},
+      // What the query's privacy column answers for member-1.
+      readable: ownerMemberId !== 'member-2',
+    });
+    const qb = createQueryBuilderMock([
+      row('shared', null),
+      row('mine', 'member-1'),
+      row('hidden', 'member-2'),
+    ]);
+    transactionRepo.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await (service as any).getRecentTransactions(
+      'ws-1',
+      new Date('2026-10-01'),
+      new Date('2026-10-31'),
+      'member-1',
+    );
+
+    expect(qb.addSelect).toHaveBeenCalledWith(readablePrivateSql('t'), 'readable');
+    expect(qb.setParameter).toHaveBeenCalledWith(PRIVACY_VIEWER_PARAM, 'member-1');
+    // As in the cash-flow tooltip: someone else's private row keeps its document to itself.
+    expect(result.map((entry: { href: string | null }) => entry.href)).toEqual([
+      '/statements/st-shared/edit',
+      '/statements/st-mine/edit',
+      null,
+    ]);
   });
 
   it('getMemberRole returns correct role', async () => {
