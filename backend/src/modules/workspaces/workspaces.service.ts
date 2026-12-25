@@ -58,6 +58,7 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import { openWorkspaceOf, workspaceOverview } from './workspace-overview';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -183,64 +184,22 @@ export class WorkspacesService {
     return savedWorkspace;
   }
 
-  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  /** The workspace the caller has open, or their home one when the request names none. */
+  private async openOrHomeWorkspace(user: User, openWorkspaceId?: string): Promise<Workspace> {
+    return openWorkspaceId
+      ? openWorkspaceOf(this.workspaceMemberRepository, user.id, openWorkspaceId)
+      : this.ensureUserWorkspace(user);
+  }
 
-    const members = await this.workspaceMemberRepository.find({
-      where: { workspaceId: workspace.id },
-      relations: {
-        user: true,
-      },
-      order: { createdAt: 'ASC' },
-    });
-
-    // Open invitations carry their tokens, so only those who may invite see
-    // them: the home workspace of someone who joined by invitation is the
-    // inviter's, and a viewer there must not get links meant for others.
-    const callerRole = members.find(member => member.userId === currentUser.id)?.role;
-    const invitations =
-      callerRole === WorkspaceRole.OWNER || callerRole === WorkspaceRole.ADMIN
-        ? await this.invitationRepository.find({
-            where: { workspaceId: workspace.id, status: WorkspaceInvitationStatus.PENDING },
-            order: { createdAt: 'DESC' },
-          })
-        : [];
-
-    const invitationResponses = await Promise.all(
-      invitations.map(async invite => ({
-        id: invite.id,
-        email: invite.email,
-        role: invite.role,
-        permissions: invite.permissions,
-        status: invite.status,
-        token: invite.token,
-        expiresAt: invite.expiresAt,
-        createdAt: invite.createdAt,
-        link: await this.buildInvitationLink(invite.token, workspace.id, requestAppOrigin),
-      })),
-    );
-
-    return {
-      workspace: {
-        id: workspace.id,
-        name: workspace.name,
-        ownerId: workspace.ownerId,
-        createdAt: workspace.createdAt,
-      },
-      members: members.map(member => ({
-        id: member.userId,
-        /** The membership row, which is what owns transactions and wallets. */
-        memberId: member.id,
-        email: member.user?.email,
-        name: member.user?.name,
-        avatarUrl: member.user?.avatarUrl,
-        timeZone: member.user?.timeZone,
-        role: member.role,
-        permissions: member.permissions,
-        joinedAt: member.createdAt,
-      })),
-      invitations: invitationResponses,
+  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
+    const repositories = {
+      members: this.workspaceMemberRepository,
+      invitations: this.invitationRepository,
     };
+    return workspaceOverview(repositories, workspace, currentUser.id, token =>
+      this.buildInvitationLink(token, workspace.id, requestAppOrigin),
+    );
   }
 
   async getWorkspaceMembers(workspaceId: string, userId: string) {
@@ -566,8 +525,8 @@ export class WorkspacesService {
     return { message: 'Member access revoked' };
   }
 
-  async removeMemberLegacy(currentUser: User, targetUserId: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  async removeMemberLegacy(currentUser: User, targetUserId: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
     return this.removeMember(workspace.id, currentUser.id, targetUserId);
   }
 
@@ -695,9 +654,9 @@ export class WorkspacesService {
     return { invitation: savedInvitation, invitationLink };
   }
 
-  async inviteMemberLegacy(currentUser: User, dto: InviteMemberBody, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
-    return this.inviteMember(workspace.id, currentUser, dto, requestAppOrigin);
+  async inviteMemberLegacy(user: User, dto: InviteMemberBody, origin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(user, openId);
+    return this.inviteMember(workspace.id, user, dto, origin);
   }
 
   /** The link is to `workspaceId`, so its public URL is the one that counts. */
