@@ -320,9 +320,18 @@
   gap: 8px 16px;
 
   &__question {
+    flex: 1 1 220px;
     margin-right: auto;
     font-size: 14px;
     color: var(--foreground);
+  }
+
+  // Under the question: what becomes of the other leg of a transfer.
+  &__note {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-muted);
   }
 
   &__text-btn {

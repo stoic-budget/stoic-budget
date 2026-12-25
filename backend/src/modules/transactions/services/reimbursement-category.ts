@@ -85,13 +85,8 @@ export async function putBackCategoryOnUnlink(
   actorId: string | null,
   options: { byDelete?: boolean } = {},
 ): Promise<void> {
-  const latest = await latestLinkEntry(manager, repayment);
-  const meta = latest?.meta as Record<string, unknown> | null | undefined;
-  if (
-    !latest ||
-    meta?.[SET_BY_LINK] !== true ||
-    meta.reimbursementOf !== repayment.reimbursementOfId
-  ) {
+  const latest = await linkEntryAnswered(manager, repayment);
+  if (!latest) {
     return;
   }
   const now: CategoryState = {
@@ -109,6 +104,33 @@ export async function putBackCategoryOnUnlink(
     [PUT_BACK_BY_UNLINK]: true,
     ...(options.byDelete ? { [PUT_BACK_BY_DELETE]: true } : {}),
   });
+}
+
+/**
+ * The category unlinking (or deleting its expense) would put the repayment back
+ * to, without writing anything; null when it keeps the one it has. The delete
+ * preview counts the repayment under it.
+ */
+export async function categoryPutBackOnUnlink(
+  manager: EntityManager,
+  repayment: Transaction,
+): Promise<CategoryState | null> {
+  const latest = await linkEntryAnswered(manager, repayment);
+  return latest ? categoryBefore(manager, repayment, latest) : null;
+}
+
+/** The entry of the link the repayment still has, when that link set its category. */
+async function linkEntryAnswered(
+  manager: EntityManager,
+  repayment: Transaction,
+): Promise<AuditEvent | null> {
+  const latest = await latestLinkEntry(manager, repayment);
+  const meta = latest?.meta as Record<string, unknown> | null | undefined;
+  return latest &&
+    meta?.[SET_BY_LINK] === true &&
+    meta.reimbursementOf === repayment.reimbursementOfId
+    ? latest
+    : null;
 }
 
 /** The repayment's latest history entry about a link setting or putting back its category. */
