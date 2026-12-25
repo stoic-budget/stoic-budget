@@ -1,6 +1,7 @@
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import { rateCurrencyCode } from '../exchange-rates/currency-alias';
 import type { ExchangeRatesService, RateQuote } from '../exchange-rates/exchange-rates.service';
+import { quoteOrNull } from '../exchange-rates/rate-lookup';
 import type { OpenItem } from './reconciliation.util';
 
 /** The rate used for each foreign currency (by its rate code), null when it has none. */
@@ -22,7 +23,7 @@ export async function openItemsWithQuotes(
   for (const payable of payables) {
     const code = rateCurrencyCode(payable.currency || currency);
     if (code === own || quotes.has(code)) continue;
-    quotes.set(code, await rates.getRateQuote(code, own, undefined, { workspaceId }));
+    quotes.set(code, await quoteOrNull(rates, code, own, workspaceId));
   }
   const items = payables.map((payable): OpenItem => {
     // A partly paid bill is matched against what is left of it.
