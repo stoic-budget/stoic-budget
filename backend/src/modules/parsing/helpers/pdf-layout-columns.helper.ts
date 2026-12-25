@@ -70,17 +70,25 @@ const EMPTY_CELL_SLACK = 8;
  * A dash under a money heading, or set where right-aligned figures end
  * under it, past every text heading: an empty money cell.
  */
-function underMoneyHeading(word: PdfTextItem, columns: LayoutColumn[]): boolean {
+function underMoneyHeading(
+  word: PdfTextItem,
+  columns: LayoutColumn[],
+  pastHeading: boolean,
+): boolean {
+  const end = word.x + word.width;
   const under = columns.some(
     column =>
       MONEY_ROLES.includes(column.role) &&
       word.x < column.x1 + EMPTY_CELL_SLACK &&
-      word.x + word.width > column.x0 - EMPTY_CELL_SLACK,
+      end > column.x0 - EMPTY_CELL_SLACK,
   );
   const pastText = columns
     .filter(column => TEXT_ROLES.includes(column.role))
     .every(column => word.x > column.x1);
-  return under || (pastText && moneyColumnFor(word.x, word.x + word.width, columns) !== null);
+  const column =
+    moneyColumnFor(word.x, end, columns) ??
+    (pastHeading ? columnPastHeading(word.x, end, columns) : null);
+  return under || (pastText && column !== null);
 }
 
 function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): LayoutColumn | null {
@@ -96,6 +104,26 @@ function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): Layout
   // ending 44pt further right) still starts under that heading, and no other.
   const under = money.filter(column => x0 < column.x1 && x1 > column.x0);
   return under.length === 1 ? under[0] : null;
+}
+
+/**
+ * A heading set flush left over figures right-aligned well past it: "1,000.00" still
+ * reaches under "Balance", a narrower "960.00" starts just past its end (#1771). Such a
+ * figure is that heading's when it starts within the tolerance after it and ends before
+ * the next heading begins, or, past the last one, within twice the tolerance of its end.
+ * An area a user drew already covers its figures: one past it is no part of it.
+ */
+function columnPastHeading(x0: number, x1: number, columns: LayoutColumn[]): LayoutColumn | null {
+  return (
+    columns.find(column => {
+      if (column.marked || !MONEY_ROLES.includes(column.role)) {
+        return false;
+      }
+      const after = columns.filter(other => other.x0 > column.x1).map(other => other.x0);
+      const end = after.length > 0 ? Math.min(...after) : column.x1 + 2 * MONEY_EDGE_TOLERANCE;
+      return x0 >= column.x1 && x0 - column.x1 <= MONEY_EDGE_TOLERANCE && x1 <= end;
+    }) ?? null
+  );
 }
 
 /** Text this far right of a date heading is no part of the date. */
@@ -125,14 +153,33 @@ function textColumnFor(x: number, columns: LayoutColumn[]): ColumnRole {
  * Splits a row's words into columns. Neighbouring words that together read as
  * an amount ("10 750,00 $") are one money cell when their right edge sits
  * under a money heading; everything else goes to the text column it starts in.
+ * A figure just past a money heading is that column's too (#1771) on a line of
+ * money: one that opens with its own date (`dated`) or holds another figure, as
+ * the day's second payment does. "Ref no 2026.12" alone stays text.
  */
-export function layOutRow(items: PdfTextItem[], columns: LayoutColumn[]): LaidOutRow {
+export function layOutRow(
+  items: PdfTextItem[],
+  columns: LayoutColumn[],
+  dated = false,
+): LaidOutRow {
   const sorted = [...items].sort((a, b) => a.x - b.x);
+  const row = readWords(sorted, columns, true);
+  return dated || row.amounts.length > 1 ? row : readWords(sorted, columns, false);
+}
+
+/** `pastHeading`: figures just past a money heading are read as its column's. */
+function readWords(
+  sorted: PdfTextItem[],
+  columns: LayoutColumn[],
+  pastHeading: boolean,
+): LaidOutRow {
   const result: LaidOutRow = { text: {}, amounts: [] };
+  const filled = new Set<ColumnRole>();
 
   for (let index = 0; index < sorted.length; ) {
-    const cell = moneyCellAt(sorted, index, columns);
+    const cell = moneyCellAt(sorted, index, columns, pastHeading ? filled : null);
     if (cell) {
+      filled.add(cell.role);
       // A figure OCR misread ("3541" for "35.41") is no amount, and no text either.
       if (cell.amount) {
         result.amounts.push(cell.amount);
@@ -142,7 +189,7 @@ export function layOutRow(items: PdfTextItem[], columns: LayoutColumn[]): LaidOu
     }
     const word = sorted[index];
     // A dash under a money heading marks the cell empty ("SALARY  -  1,119.00"): no text.
-    if (/^[-–—]$/.test(word.text) && underMoneyHeading(word, columns)) {
+    if (/^[-–—]$/.test(word.text) && underMoneyHeading(word, columns, pastHeading)) {
       index += 1;
       continue;
     }
@@ -154,8 +201,16 @@ export function layOutRow(items: PdfTextItem[], columns: LayoutColumn[]): LaidOu
   return result;
 }
 
-/** The amount whose words start at `start`, if it sits under a money heading. */
-function moneyCellAt(sorted: PdfTextItem[], start: number, columns: LayoutColumn[]) {
+/**
+ * The amount whose words start at `start`, if it sits under a money heading, or, given
+ * the columns already `filled` on the row, just past the heading of one still empty.
+ */
+function moneyCellAt(
+  sorted: PdfTextItem[],
+  start: number,
+  columns: LayoutColumn[],
+  filled: ReadonlySet<ColumnRole> | null,
+) {
   let end = start;
   while (
     end < sorted.length &&
@@ -172,12 +227,16 @@ function moneyCellAt(sorted: PdfTextItem[], start: number, columns: LayoutColumn
   }
   const text = run.map(item => item.text).join(' ');
   const last = run[run.length - 1];
-  const column = moneyColumnFor(run[0].x, last.x + last.width, columns);
+  const x1 = last.x + last.width;
+  const under = moneyColumnFor(run[0].x, x1, columns);
+  const column = under ?? (filled ? columnPastHeading(run[0].x, x1, columns) : null);
   const value = parseStatementAmount(text) ?? (column?.whole ? parseWholeAmount(text) : null);
-  if (!column) {
+  // Past a heading, only an amount for a column with none yet: any other figure is text.
+  if (!column || (!under && (value === null || filled?.has(column.role)))) {
     return null;
   }
   return {
+    role: column.role,
     amount:
       value === null
         ? null
