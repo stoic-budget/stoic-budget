@@ -724,6 +724,8 @@ describe('ReceiptsService', () => {
       'user-1',
       expect.anything(),
       ['tx-booked'],
+      // The receipt going to the trash keeps its approval for its restore (#1800).
+      'receipt-mail-1',
     );
     expect(receiptRepository.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'receipt-mail-1', workspaceId: 'workspace-1' }),

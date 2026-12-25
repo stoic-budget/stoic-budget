@@ -191,8 +191,9 @@ describe('StatementsService — business logic', () => {
     statementRepo.manager = {
       transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
         work({
-          // Copies handed over before the rows go (handOverCopies): none here.
-          query: vi.fn(async () => []),
+          // Copies handed over before the rows go (handOverCopies): none here. Receipts
+          // on the rows (an UPDATE answers [rows, count], as Postgres does): none either.
+          query: vi.fn(async (sql: string) => (sql.includes('UPDATE receipts') ? [[], 0] : [])),
           getRepository: (entity: unknown) => (entity === Statement ? statementRepo : transactionRepo),
         }),
       ),

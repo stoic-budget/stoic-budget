@@ -5,6 +5,7 @@ import {
   type TransferPairSource,
 } from '../../../entities/transaction.entity';
 import { deletePromotingCopies } from './promote-copies';
+import type { SentBackReceipt } from './receipts-on-deleted-rows';
 import { handOverSplitIdentity } from './split-fingerprint';
 import { bookTransferFee, dropTransferFees } from './transfer-fee';
 
@@ -34,6 +35,8 @@ export interface DeletedRowLinks {
   mirrors: Array<Record<string, unknown>>;
   /** A fee was booked beside its transfer, and went with the unpairing: undo books it again. */
   feeBooked?: boolean;
+  /** Receipts approved onto it that went back to Review: undo approves them onto it again. */
+  receipts?: SentBackReceipt[];
 }
 
 type Linked = Pick<
