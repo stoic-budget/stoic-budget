@@ -171,13 +171,9 @@ export class StoicLedgerService {
     const classOf = this.resolveClasses(categories);
     const budgetedIds = new Set(budgets.map(budget => budget.categoryId));
     const currentKey = monthRanges[0].key;
-    // `createdAt` is an instant: read on the server's UTC calendar, 01:00 on 1 November in Tokyo
-    // is still 31 October, a month the budget never had. Its day is the workspace's.
-    const createdOn = await Promise.all(
-      budgets.map(({ createdAt }) =>
-        clockDate(this.categoryRepository, workspaceId, new Date(createdAt)),
-      ),
-    );
+    // `createdAt` is an instant: in UTC, 01:00 on 1 November in Tokyo is still 31 October.
+    const dayOf = (at: Date) => clockDate(this.categoryRepository, workspaceId, new Date(at));
+    const createdOn = await Promise.all(budgets.map(({ createdAt }) => dayOf(createdAt)));
 
     const result: StoicMonth<Figure>[] = monthRanges.map(({ monthsAgo, key, range }) => {
       const intended = emptyTotals();
