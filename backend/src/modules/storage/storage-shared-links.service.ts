@@ -24,6 +24,25 @@ import {
 import { readableStatementIds } from '../statements/document-visibility';
 import { StorageAccessService } from './storage-access.service';
 
+const hasPassed = (end: Date | null | undefined): boolean =>
+  end != null && new Date(end).getTime() <= Date.now();
+
+const refuseEndPassed = (): never => {
+  throw new BadRequestException(appError('STORAGE_SHARED_LINK_EXPIRY_PASSED'));
+};
+
+/**
+ * The moment a new link stops opening, or null for never. A moment already
+ * past is refused: opening the link compares the same instant with now, so such
+ * a link would be born expired. A bare date is midnight UTC, as everywhere on
+ * this field.
+ */
+function endOfNewLink(expiresAt: string | null | undefined): Date | null {
+  const end = expiresAt ? new Date(expiresAt) : null;
+  if (hasPassed(end)) refuseEndPassed();
+  return end;
+}
+
 /** Links that share a file outside the app, and opening one. */
 @Injectable()
 export class StorageSharedLinksService {
@@ -72,7 +91,7 @@ export class StorageSharedLinksService {
       userId,
       token,
       permission: toEnum(SharePermissionLevel, dto.permission),
-      expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      expiresAt: endOfNewLink(dto.expiresAt),
       password: hashedPassword,
       allowAnonymous: dto.allowAnonymous ?? true,
       description: dto.description,
@@ -120,6 +139,8 @@ export class StorageSharedLinksService {
     // Check if user is owner
     await this.storageAccess.checkFileAccess(userId, link.statementId, 'share');
 
+    const previousEnd = link.expiresAt ? new Date(link.expiresAt).getTime() : null;
+
     // Update fields
     if (dto.permission != null) {
       link.permission = toEnum(SharePermissionLevel, dto.permission);
@@ -138,6 +159,19 @@ export class StorageSharedLinksService {
     }
     if (dto.description !== undefined) {
       link.description = dto.description;
+    }
+
+    // A link left active must not end in the past: a new end that has passed,
+    // or turning a link back on while its end has passed (it needs a new end).
+    // An end left as it was, on a link nobody turns on, is not checked again.
+    const endChanged = (link.expiresAt ? link.expiresAt.getTime() : null) !== previousEnd;
+    const turnedOn = dto.status != null && link.status === ShareLinkStatus.ACTIVE;
+    if (
+      link.status === ShareLinkStatus.ACTIVE &&
+      (endChanged || turnedOn) &&
+      hasPassed(link.expiresAt)
+    ) {
+      refuseEndPassed();
     }
 
     return await this.sharedLinkRepository.save(link);
