@@ -216,6 +216,9 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
   // category label ("Credit", "Debit") beside the amount.
   fee: ['fee', 'fees'],
   other: [
+    // German S/H marker column headed "Soll / Haben": neither money in nor out.
+    'soll haben',
+    'soll / haben',
     'no.',
     'mena',
     'tran id',

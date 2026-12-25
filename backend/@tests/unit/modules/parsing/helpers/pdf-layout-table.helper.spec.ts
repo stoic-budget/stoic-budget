@@ -76,6 +76,19 @@ describe('pdf-layout-table.helper', () => {
     expect(columns?.map(column => column.role)).toEqual(['date', 'otherDate', 'description', 'debit', 'credit', 'balance']);
   });
 
+  it.each([
+    [[['Soll', 420], ['/', 440], ['Haben', 447]]],
+    [[['Soll / Haben', 420]]],
+  ] as [[string, number][]][])(
+    'reads %j, one S/H marker column, as neither money in nor out (#1769)',
+    marker => {
+      const columns = readHeaderRow(
+        row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ['Betrag', 340], ...marker, ['Saldo', 495]]),
+      );
+      expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'amount', 'other', 'balance']);
+    },
+  );
+
   it('takes a summary box of opening and closing balance around money in and out for no header', () => {
     const box = row(780, [
       ['Počáteční', 40],

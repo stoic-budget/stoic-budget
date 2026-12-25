@@ -192,7 +192,7 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
     { key: 'account', patterns: [/сч[её]т/i, /account/i, /iban/i] },
     { key: 'bank', patterns: [/\bбанк/i, /\bbank\b/i, /\bbic\b/i, /бик/i] },
     { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход|^soll$/i] },
-    { key: 'credit', patterns: [/\bcredit\b/i, /кредит/i, /поступ/i, /зачисл/i, /доход|^haben$/i] },
+    { key: 'credit', patterns: [/\bcredit\b|кредит|поступ|зачисл|приход(?!н)|доход|^haben$/i] },
     { key: 'purpose', patterns: [/назначени/i, /основани/i, /purpose/i, /description/i, /детал/i] },
     { key: 'currency', patterns: [/валют/i, /currency/i, /\bcurrency\b/i] },
     { key: 'knp', patterns: [/\bкнп\b/i, /\bknp\b/i] },
@@ -448,7 +448,7 @@ function buildTransactionFromRow(
 ): ParsedTransaction {
   // An empty default is a file that states no currency: left to the wallet, then the workspace (#675).
   const currency =
-    tableRowCurrency(row, columnMap.currency) || (options?.defaultCurrency ?? appDefaultCurrency());
+    tableRowCurrency(row, columnMap) || (options?.defaultCurrency ?? appDefaultCurrency());
   const figure = (index?: number) =>
     index === undefined ? undefined : (tableFigure(row[index], currency) ?? undefined);
   let debit = figure(columnMap.debit);

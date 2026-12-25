@@ -10,6 +10,7 @@ const FIGURE = '[-+]?\\s*\\d[\\d\\s.,]*';
 const FIGURE_FIRST = new RegExp(`^\\s*${FIGURE}\\s*([A-Za-z]{3})\\s*$`);
 const CODE_FIRST = new RegExp(`^\\s*([A-Za-z]{3})\\s*${FIGURE}\\s*$`);
 const LONE = /^\s*([A-Za-z]{3})\s*$/;
+const DATE = /\d{2}\.\d{2}\.\d{4}/;
 
 /** An ISO code as written: upper case, or one of the four read in any case before #1769. */
 const isoCode = (written?: string, anyCase = false): string | undefined => {
@@ -32,9 +33,11 @@ const loneCode = (cell: string): string | undefined => isoCode(cell.match(LONE)?
 /**
  * A column with no heading that holds codes and nothing else but blanks, at
  * least two of them. One word among them ("POS" beside "TRY", "ALL") or a figure
- * ("12.00 GBP", an amount) makes it some other column (#1769).
+ * ("12.00 GBP", an amount) makes it some other column. Only dated rows count:
+ * page 2 repeats the header ("Ccy") among the others (#1769).
  */
-export function codeColumn(rows: string[][]): number | undefined {
+export function codeColumn(tableRows: string[][]): number | undefined {
+  const rows = tableRows.filter(row => row.some(cell => DATE.test(cell)));
   const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
   for (let index = 0; index < width; index++) {
     const cells = rows.map(row => row[index] ?? '').filter(cell => cell.trim());
@@ -45,30 +48,50 @@ export function codeColumn(rows: string[][]): number | undefined {
   return undefined;
 }
 
-/** One token of letters and digits: what a currency column holds, a ticker ("USDT") included. */
-const CODE_TOKEN = /^[A-Z0-9]{2,10}$/;
+/** One token of letters and digits, not digits alone: what a currency column holds, "USDT" included. */
+const CODE_TOKEN = /^(?=.*[A-Z])[A-Z0-9]{2,10}$/;
 
-/** A currency column's cell: a code in any case, a sign or word for one ("US$", "₸", "тенге"), a ticker. */
+/**
+ * A currency column's cell: a code in any case, a sign or word for one ("US$", "₸", "тенге"),
+ * a ticker. A figure with a code ("12,00 GBP") is another amount, not the row's currency.
+ */
 function columnCurrency(cell: string): string | undefined {
   const written = cell.trim();
   const token = written.toUpperCase();
   return (
     isoCode(written.match(LONE)?.[1], true) ??
-    figureCode(written) ??
     // A bare "$" could be any dollar: the statement's currency says which.
     (written === '$' ? undefined : CURRENCY_ALIASES[written.toLowerCase()]) ??
     (CODE_TOKEN.test(token) ? token : undefined)
   );
 }
 
+/** Where the table keeps what says a row's currency. */
+type MoneyColumns = { currency?: number; debit?: number; credit?: number };
+
 /**
- * The row's currency: its currency column's (headed so, or a column of codes),
- * else a code beside a figure in any cell. Text ("Kartenzahlung ACME Store") or
- * a lone word elsewhere ("TRY") is no currency: the row takes the statement's (#1769).
+ * The cells that supply the row's amount: the debit or credit holding a figure,
+ * else the only figure in the row.
  */
-export function tableRowCurrency(row: string[], currencyColumn?: number): string | undefined {
-  const cell = currencyColumn === undefined ? '' : (row[currencyColumn] ?? '');
-  return columnCurrency(cell) ?? row.map(figureCode).find(Boolean);
+function amountCells(row: string[], { debit, credit }: MoneyColumns): string[] {
+  const sided = [debit, credit]
+    .map(index => (index === undefined ? '' : (row[index] ?? '')))
+    .filter(cell => normalizeNumber(cell));
+  if (sided.length) {
+    return sided;
+  }
+  const figures = row.filter(cell => normalizeNumber(cell) !== null);
+  return figures.length === 1 ? figures : [];
+}
+
+/**
+ * The row's currency: the code beside the amount saved, else its currency column's
+ * (headed so, or a column of codes). A code in any other cell belongs to another
+ * figure, and text is no currency: the row takes the statement's (#1769).
+ */
+export function tableRowCurrency(row: string[], columns: MoneyColumns = {}): string | undefined {
+  const cell = columns.currency === undefined ? '' : (row[columns.currency] ?? '');
+  return amountCells(row, columns).map(figureCode).find(Boolean) ?? columnCurrency(cell);
 }
 
 /** A table figure in its currency's decimals: "12.345" dinars is twelve and some fils. */

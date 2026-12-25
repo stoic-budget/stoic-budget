@@ -84,25 +84,28 @@ describe('a German ledger table without a currency column (#1769)', () => {
   });
 
   it('takes a column headed as the currency for any one code, ticker or not, never for text', () => {
-    expect(tableRowCurrency(['02.03.2026', 'Kartenzahlung ACME Store'], 1)).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', 'gbp'], 1)).toBe('GBP');
-    expect(tableRowCurrency(['02.03.2026', 'UGX'], 1)).toBe('UGX');
-    expect(tableRowCurrency(['02.03.2026', 'USDT'], 1)).toBe('USDT');
-    expect(tableRowCurrency(['02.03.2026', '12,00 GBP'], 1)).toBe('GBP');
+    expect(tableRowCurrency(['02.03.2026', 'Kartenzahlung ACME Store'], { currency: 1 })).toBeUndefined();
+    expect(tableRowCurrency(['02.03.2026', 'gbp'], { currency: 1 })).toBe('GBP');
+    expect(tableRowCurrency(['02.03.2026', 'UGX'], { currency: 1 })).toBe('UGX');
+    expect(tableRowCurrency(['02.03.2026', 'USDT'], { currency: 1 })).toBe('USDT');
+    // A figure in that column is another amount, in its own currency: not the row's.
+    expect(tableRowCurrency(['02.03.2026', '12,00 GBP'], { currency: 1 })).toBeUndefined();
+    // Digits alone name no currency.
+    expect(tableRowCurrency(['02.03.2026', '900'], { currency: 1 })).toBeUndefined();
   });
 
-  it('takes a code from other cells only when it is an ISO code beside a figure', () => {
-    expect(tableRowCurrency(['02.03.2026', 'POS', '12,00'])).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', 'top', '12,00'])).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', '37 000 UGX'])).toBe('UGX');
-    expect(tableRowCurrency(['02.03.2026', '12,00 GBP'])).toBe('GBP');
-    expect(tableRowCurrency(['02.03.2026', '5,00 gbp'])).toBe('GBP');
+  it('takes a code from a money cell only when it is an ISO code beside a figure', () => {
+    expect(tableRowCurrency(['POS'], { debit: 0 })).toBeUndefined();
+    expect(tableRowCurrency(['top'], { debit: 0 })).toBeUndefined();
+    expect(tableRowCurrency(['37 000 UGX'], { debit: 0 })).toBe('UGX');
+    expect(tableRowCurrency(['12,00 GBP'], { debit: 0 })).toBe('GBP');
+    expect(tableRowCurrency(['5,00 gbp'], { debit: 0 })).toBe('GBP');
     // A lone code outside the currency column is a word: "TRY" or "ALL" in a description.
-    expect(tableRowCurrency(['02.03.2026', 'usd', '12,00'])).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', 'TRY', '12,00'])).toBeUndefined();
+    expect(tableRowCurrency(['usd'], { debit: 0 })).toBeUndefined();
+    expect(tableRowCurrency(['TRY'], { debit: 0 })).toBeUndefined();
     // A word before a number is no amount in a currency: "Top 5", "All 3".
-    expect(tableRowCurrency(['02.03.2026', 'Top 5', '12,00'])).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', 'All 3', '12,00'])).toBeUndefined();
+    expect(tableRowCurrency(['Top 5'], { debit: 0 })).toBeUndefined();
+    expect(tableRowCurrency(['All 3'], { debit: 0 })).toBeUndefined();
   });
 });
 
@@ -245,6 +248,93 @@ describe('a PDF table currency column written as a sign or a word', () => {
   });
 
   it('leaves a bare "$" to the statement: it could be any dollar', () => {
-    expect(tableRowCurrency(['05.01.2026', '$'], 1)).toBeUndefined();
+    expect(tableRowCurrency(['05.01.2026', '$'], { currency: 1 })).toBeUndefined();
   });
+});
+
+describe('a PDF table row takes the currency of the amount saved (#1769)', () => {
+  const read = (rows: string[][]) =>
+    mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'KZT' }).map(row => [
+      row.debit,
+      row.currency,
+    ]);
+
+  it.each(['Сумма операции', 'Сумма в валюте операции', 'Original amount'])(
+    'never takes it from the "%s" column beside the debit',
+    heading => {
+      const rows = [
+        ['Дата', 'Описание', heading, 'Расход', 'Приход'],
+        ['02.03.2026', 'ACME Store', '12,00 GBP', '8 100,00', ''],
+        ['03.03.2026', 'ACME Store', '500,00 TRY', '6 200,00 KZT', ''],
+      ];
+
+      expect(read(rows)).toEqual([
+        [8100, 'KZT'],
+        [6200, 'KZT'],
+      ]);
+    },
+  );
+
+  it('books a debit beside an "Original amount" as money out only, in the statement currency', () => {
+    const rows = [
+      ['Date', 'Description', 'Original amount', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '12.00 GBP', '13.90', ''],
+    ];
+
+    expect(mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'EUR' })[0]).toMatchObject({
+      debit: 13.9,
+      credit: undefined,
+      currency: 'EUR',
+    });
+  });
+
+  it('reads "Приход" as the money-in side, not the foreign amount before it', () => {
+    const [row] = mapPdfTableRowsToTransactions(
+      [
+        ['Дата', 'Описание', 'Сумма операции', 'Расход', 'Приход'],
+        ['02.03.2026', 'ACME Store', '12,00 GBP', '', '8 100,00'],
+      ],
+      { defaultCurrency: 'KZT' },
+    );
+
+    expect([row.debit, row.credit, row.currency]).toEqual([undefined, 8100, 'KZT']);
+  });
+
+  it('keeps the code of the amount cell over a currency column naming another', () => {
+    const rows = [
+      ['Date', 'Description', 'Original currency', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', 'GBP', '13.90 EUR', ''],
+    ];
+
+    expect(read(rows)).toEqual([[13.9, 'EUR']]);
+  });
+
+  it('takes the code of the side holding the amount, not of a zero beside it', () => {
+    const rows = [
+      ['Date', 'Description', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '0,00 KZT', '12,00 GBP'],
+    ];
+
+    expect(mapPdfTableRowsToTransactions(rows)[0].currency).toBe('GBP');
+  });
+});
+
+describe('a PDF table over two pages (#1769)', () => {
+  it.each(['Вал.', 'Ccy', 'Währung'])(
+    'still reads the "%s" column when page 2 repeats the header',
+    heading => {
+      const header = ['Дата', 'Описание', heading, 'Расход', 'Приход'];
+      const rows = mapPdfTableRowsToTransactions(
+        [
+          header,
+          ['02.03.2026', 'ACME Store', 'USD', '5,00', ''],
+          header,
+          ['03.03.2026', 'ACME Store', 'USD', '7,00', ''],
+        ],
+        { defaultCurrency: 'KZT' },
+      );
+
+      expect(rows.map(row => row.currency)).toEqual(['USD', 'USD']);
+    },
+  );
 });

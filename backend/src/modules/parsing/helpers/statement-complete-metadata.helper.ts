@@ -64,8 +64,8 @@ export function completeMetadata(
   };
 }
 
-/** One token of letters and digits: a currency code or a ticker, never a sentence. */
-const CODE = /^[A-Z0-9]{2,10}$/;
+/** One token of letters and digits, not digits alone: a code or a ticker, never a sentence. */
+const CODE = /^(?=.*[A-Z])[A-Z0-9]{2,10}$/;
 
 /** What the statement and its rows record about a currency the file may not have named (#1574). */
 export const statementCurrency = {
