@@ -158,6 +158,27 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     expect(await expenseIn(5)).toBe(0);
   });
 
+  it('a dropped sample turned into a row waits in Review like the statement\'s other rows', async () => {
+    const { statementId } = await heldRow(8, 1);
+    await dataSource.query('UPDATE statements SET parsing_details = $2 WHERE id = $1', [
+      statementId,
+      { warnings: ['Row tx#1 dropped: no amount'], droppedSamples: [] },
+    ]);
+
+    const converted = await as(
+      request(server()).post(`/statements/${statementId}/convert-dropped-sample`),
+    )
+      .send({
+        index: 0,
+        transaction: { transactionDate: `${year}-08-15`, debit: 108, counterpartyName: 'ACME Store', categoryId },
+      })
+      .expect(201);
+
+    expect((await stored(converted.body.transaction.id)).is_verified).toBe(false);
+    // Only the seeded row of 1 would count, and it waits too.
+    expect(await expenseIn(8)).toBe(0);
+  });
+
   it('after "Confirm discrepancy" the row is confirmed and counts', async () => {
     const amount = 106;
     const { statementId, rowId } = await heldRow(6, amount);
