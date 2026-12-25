@@ -52,7 +52,7 @@ const imageTypeOf = (signature: Buffer | null): { mimetype: string; extension: s
 };
 
 const withExtension = (name: string, extension: string): string =>
-  `${name.replace(/\.hei[cf]$/i, '')}${extension}`;
+  `${name.replace(/\.(hei[cf]|bin)$/i, '')}${extension}`;
 
 /**
  * `heicKind`, after taking a photo for what its bytes are: a JPEG, PNG or WebP
@@ -70,7 +70,8 @@ export const heicKindByBytes = (
   if (!actual) return kind;
   file.mimetype = actual.mimetype;
   file.originalname = withExtension(file.originalname || 'photo', actual.extension);
-  if (file.path && /\.hei[cf]$/i.test(file.path)) {
+  // Stored as .heic, or as .bin when it came typed octet-stream or with no type.
+  if (file.path && path.extname(file.path).toLowerCase() !== actual.extension) {
     const renamed = withExtension(file.path, actual.extension);
     renameSync(file.path, renamed);
     file.path = renamed;

@@ -137,7 +137,8 @@ describe('validateFile', () => {
           const file = makeFile({
             mimetype,
             originalname: 'IMG_0001.HEIC',
-            path: writeFile(`${randomUUID()}.heic`, bytes),
+            // Multer stores an untyped or octet-stream upload as .bin.
+            path: writeFile(`${randomUUID()}${mimetype.startsWith('image/') ? '.heic' : '.bin'}`, bytes),
           });
           expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
           expect(file.mimetype, `${actual} sent as "${mimetype}"`).toBe(actual);

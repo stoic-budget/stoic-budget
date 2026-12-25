@@ -3,17 +3,18 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import sharp from 'sharp';
-import { decodeHeic } from '@/common/utils/heic-decode.util';
+import { heicToJpeg } from '@/common/utils/heic-decode.util';
 import {
   heicOriginalOf,
   jpegFromHeic,
+  MAX_HEIC_WAITING,
   withHeicOriginals,
 } from '@/common/utils/heic-to-jpeg.util';
 
-// The real decoder, watched: which photos reach it, and how many at once.
+// The real converter (a child process per photo), watched: which photos reach it, and when.
 vi.mock('@/common/utils/heic-decode.util', async importOriginal => {
   const actual = await importOriginal<typeof import('@/common/utils/heic-decode.util')>();
-  return { ...actual, decodeHeic: vi.fn(actual.decodeHeic) };
+  return { ...actual, heicToJpeg: vi.fn(actual.heicToJpeg) };
 });
 
 // An invented 480×640 receipt ("ACME Store", "Wireless Buds 12.50"), encoded with heif-enc.
@@ -50,7 +51,7 @@ describe('jpegFromHeic', () => {
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
-    vi.mocked(decodeHeic).mockClear();
+    vi.mocked(heicToJpeg).mockClear();
   });
 
   it('turns a HEIC photo into a JPEG beside it and keeps the photo as it was sent', async () => {
@@ -87,13 +88,9 @@ describe('jpegFromHeic', () => {
     expect(heicOriginalOf(file)?.mimetype).toBe('image/heic');
   });
 
-  it('leaves any other file as it is, a PNG named .heic included', async () => {
-    const png = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } },
-    })
-      .png()
-      .toBuffer();
-    const file = upload(dir, 'IMG_0002.heic', png, 'image/heic');
+  it('leaves any other file as it is, a GIF named .heic included', async () => {
+    const gif = Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1');
+    const file = upload(dir, 'IMG_0002.heic', gif, 'image/heic');
     const before = { ...file };
 
     await jpegFromHeic(file);
@@ -154,7 +151,7 @@ describe('jpegFromHeic', () => {
     const refusal = await jpegFromHeic(file).catch((error: unknown) => error);
 
     expect(refusal).toMatchObject({ response: { params: { megapixels: 67.1, limit: 25 } } });
-    expect(decodeHeic).not.toHaveBeenCalled();
+    expect(heicToJpeg).not.toHaveBeenCalled();
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -163,25 +160,98 @@ describe('jpegFromHeic', () => {
     const file = upload(dir, 'IMG_0008.HEIC', lie, 'image/heic');
 
     await expect(jpegFromHeic(file)).rejects.toEqual(refusedWith('FILE_HEIC_UNSUPPORTED'));
-    expect(decodeHeic).not.toHaveBeenCalled();
+    expect(heicToJpeg).not.toHaveBeenCalled();
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
   it('turns one photo at a time, from reading it to the finished JPEG', async () => {
     const files = [1, 2, 3].map(n => upload(dir, `IMG_01${n}.HEIC`, fixtureBytes, 'image/heic'));
     const finishedWhenDecodeStarted: number[] = [];
-    vi.mocked(decodeHeic).mockImplementation(async (...args) => {
+    vi.mocked(heicToJpeg).mockImplementation(async (...args) => {
       finishedWhenDecodeStarted.push(files.filter(f => f.mimetype === 'image/jpeg').length);
       const actual = await vi.importActual<typeof import('@/common/utils/heic-decode.util')>(
         '@/common/utils/heic-decode.util',
       );
-      return actual.decodeHeic(...args);
+      return actual.heicToJpeg(...args);
     });
 
     await Promise.all(files.map(file => jpegFromHeic(file)));
 
     // Each decode starts only once the photo before it is a JPEG on disk.
     expect(finishedWhenDecodeStarted).toEqual([0, 1, 2]);
-    vi.mocked(decodeHeic).mockReset();
+    vi.mocked(heicToJpeg).mockReset();
+  }, 60_000);
+
+  it('refuses a photo past the queue with "busy", and removes it', async () => {
+    let release = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    vi.mocked(heicToJpeg).mockImplementation(async (...args) => {
+      await gate;
+      const actual = await vi.importActual<typeof import('@/common/utils/heic-decode.util')>(
+        '@/common/utils/heic-decode.util',
+      );
+      return actual.heicToJpeg(...args);
+    });
+    // One being turned and MAX_HEIC_WAITING waiting.
+    const queued = Array.from({ length: MAX_HEIC_WAITING + 1 }, (_, n) =>
+      upload(dir, `IMG_02${n}.HEIC`, fixtureBytes, 'image/heic'),
+    );
+    const running = queued.map(file => jpegFromHeic(file));
+    await vi.waitFor(() => expect(heicToJpeg).toHaveBeenCalledTimes(1));
+    const late = upload(dir, 'IMG_0299.HEIC', fixtureBytes, 'image/heic');
+
+    await expect(jpegFromHeic(late)).rejects.toEqual(refusedWith('FILE_HEIC_BUSY'));
+    expect(fs.existsSync(late.path)).toBe(false);
+
+    release();
+    await Promise.all(running);
+    expect(queued.every(file => file.mimetype === 'image/jpeg')).toBe(true);
+    // Once the queue is empty, a photo is taken again.
+    const again = upload(dir, 'IMG_0300.HEIC', fixtureBytes, 'image/heic');
+    await jpegFromHeic(again);
+    expect(again.mimetype).toBe('image/jpeg');
+    vi.mocked(heicToJpeg).mockReset();
+  }, 60_000);
+
+  it('takes a JPEG labelled HEIC for the JPEG it is, also where nothing ran validateFile (Telegram)', async () => {
+    const jpeg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#f0eee8' } })
+      .jpeg()
+      .toBuffer();
+    const file = upload(dir, 'IMG_0400.HEIC', jpeg, 'image/heic');
+
+    await jpegFromHeic(file);
+
+    expect(file.mimetype).toBe('image/jpeg');
+    expect(path.extname(file.path)).toBe('.jpg');
+    expect(fs.existsSync(file.path)).toBe(true);
+    expect(heicOriginalOf(file)).toBeNull();
+    expect(heicToJpeg).not.toHaveBeenCalled();
+  });
+
+  it('refuses an item listed twice in the index, whichever entry a check would read', async () => {
+    // The 8192 × 8192 grid with its header at 1000 × 1000 and a second index entry
+    // for the grid pointing at bytes that say 1000 × 1000.
+    const bytes = fs.readFileSync(
+      path.join(path.dirname(FIXTURE), 'black-grid-8192-header-1000-second-location.heic'),
+    );
+    const file = upload(dir, 'IMG_0401.HEIC', bytes, 'image/heic');
+
+    await expect(jpegFromHeic(file)).rejects.toEqual(refusedWith('FILE_HEIC_UNSUPPORTED'));
+    expect(heicToJpeg).not.toHaveBeenCalled();
+  });
+
+  it('refuses a malformed HEIF index fast, before decoding', async () => {
+    for (const name of ['malformed-index-100.heic', 'malformed-index-same-id.heic']) {
+      const bytes = fs.readFileSync(path.join(path.dirname(FIXTURE), name));
+      const file = upload(dir, `${name}.HEIC`, bytes, 'image/heic');
+      const started = Date.now();
+
+      await expect(jpegFromHeic(file)).rejects.toEqual(refusedWith('FILE_HEIC_UNSUPPORTED'));
+
+      expect(Date.now() - started).toBeLessThan(500);
+      expect(heicToJpeg).not.toHaveBeenCalled();
+    }
   });
 });

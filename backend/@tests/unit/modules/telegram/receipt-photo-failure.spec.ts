@@ -1,4 +1,4 @@
-import { BadRequestException, type Logger } from '@nestjs/common';
+import { BadRequestException, type Logger, ServiceUnavailableException } from '@nestjs/common';
 import { appError } from '@/common/errors/app-error';
 import { receiptPhotoFailureReply } from '@/modules/telegram/receipt-photo-failure';
 
@@ -20,6 +20,14 @@ describe('receiptPhotoFailureReply', () => {
 
     expect(receiptPhotoFailureReply('de', error, logger)).toBe(
       'Dieses Foto hat 48.8 Megapixel; HEIC-Fotos werden bis 25 Megapixel gelesen. Senden Sie es mit geringerer Auflösung oder als JPEG.',
+    );
+  });
+
+  it('says the server is busy turning photos, and to send it again', () => {
+    const error = new ServiceUnavailableException(appError('FILE_HEIC_BUSY'));
+
+    expect(receiptPhotoFailureReply('en', error, logger)).toBe(
+      'The server is busy turning photos into JPEG. Try again in a minute.',
     );
   });
 

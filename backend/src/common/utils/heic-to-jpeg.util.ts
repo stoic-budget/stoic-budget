@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { BadRequestException } from '@nestjs/common';
-import sharp from 'sharp';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { appError } from '../errors/app-error';
 import { unlinkAll } from './file-validator.util';
 import { heicCanvas } from './heic-canvas.util';
-import { decodeHeic } from './heic-decode.util';
-import { heicKind } from './heic-file.util';
+import { heicToJpeg } from './heic-decode.util';
+import { heicKindByBytes } from './heic-file.util';
 
 /** The largest HEIC photo read: an iPhone's 24-megapixel default fits, a 48-megapixel "HEIF Max" does not. */
 export const MAX_HEIC_MEGAPIXELS = 25;
@@ -86,27 +85,39 @@ export async function jpegFromHeic(
   maxMegapixels = MAX_HEIC_MEGAPIXELS,
 ): Promise<void> {
   if (heicOriginalOf(file) || !file.path) return;
-  if (heicKind(file, await readHeader(file.path)) !== 'heic') return;
-  await oneHeicAtATime(() => convert(file, maxMegapixels));
+  // Read by its bytes here too, for routes that do not run validateFile (Telegram):
+  // a JPEG, PNG or WebP labelled HEIC is retyped and renamed, not left as image/heic.
+  if (heicKindByBytes(file, await readHeader(file.path)) !== 'heic') return;
+  await oneHeicAtATime(file, () => convert(file, maxMegapixels));
 }
 
 /**
- * One photo at a time, from reading the file to the last byte of the JPEG:
- * the file, its RGBA pixels (about 100 MB at 24 megapixels), the decoder's
- * buffers and the encoder's all belong to one photo, on a server that may have
- * 1 GB. A queue in arrival order; a photo waiting holds nothing but its request.
+ * One photo at a time, from reading the file to the last byte of the JPEG, and
+ * at most `MAX_HEIC_WAITING` more waiting. Each photo is turned in a process of
+ * its own that hands its memory back when it ends, so a queue adds no memory;
+ * the cap keeps the wait short (about 10 s a photo) and refuses the rest with
+ * "busy, try again in a minute" rather than holding requests for minutes.
  */
+export const MAX_HEIC_WAITING = 3;
 let heicQueue: Promise<unknown> = Promise.resolve();
-function oneHeicAtATime<T>(job: () => Promise<T>): Promise<T> {
+let heicJobs = 0;
+async function oneHeicAtATime<T>(file: Express.Multer.File, job: () => Promise<T>): Promise<T> {
+  if (heicJobs > MAX_HEIC_WAITING) {
+    return refuse(file.path, new ServiceUnavailableException(appError('FILE_HEIC_BUSY')));
+  }
+  heicJobs += 1;
   const run = heicQueue.then(job, job);
   heicQueue = run.catch(() => undefined);
-  return run;
+  try {
+    return await run;
+  } finally {
+    heicJobs -= 1;
+  }
 }
 
 async function convert(file: Express.Multer.File, maxMegapixels: number): Promise<void> {
-  const original = await fs.readFile(file.path);
   // Sized from the file's own boxes before the decoder sees it: a header can lie.
-  const canvas = heicCanvas(original);
+  const canvas = heicCanvas(await fs.readFile(file.path));
   if (canvas.kind !== 'size') {
     return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
   }
@@ -121,26 +132,21 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
   };
   const maxPixels = maxMegapixels * 1_000_000;
   if (canvas.width * canvas.height > maxPixels) return tooLarge(canvas.width, canvas.height);
-  const decoded = await decodeHeic(original, maxPixels);
-  if (decoded.kind === 'too-large') return tooLarge(decoded.width, decoded.height);
-  if (decoded.kind !== 'image') {
-    return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
-  }
 
   const filename = `${randomUUID()}.jpg`;
   const jpegPath = path.join(path.dirname(file.path), filename);
-  const { width, height, data } = decoded;
-  const pixels = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  const info = await sharp(pixels, { raw: { width, height, channels: 4 } })
-    .resize({
-      width: JPEG_LONG_EDGE,
-      height: JPEG_LONG_EDGE,
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .removeAlpha()
-    .jpeg({ quality: JPEG_QUALITY })
-    .toFile(jpegPath);
+  const converted = await heicToJpeg({
+    source: file.path,
+    target: jpegPath,
+    maxPixels,
+    longEdge: JPEG_LONG_EDGE,
+    quality: JPEG_QUALITY,
+  });
+  if (converted.kind === 'too-large') return tooLarge(converted.width, converted.height);
+  if (converted.kind !== 'jpeg') {
+    await fs.unlink(jpegPath).catch(() => undefined);
+    return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
+  }
 
   const heicOriginal: HeicOriginal = {
     path: file.path,
@@ -154,7 +160,7 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
     filename,
     originalname: `${path.parse(file.originalname || 'photo').name}.jpg`,
     mimetype: 'image/jpeg',
-    size: info.size,
+    size: converted.size,
     heicOriginal,
   });
 }
