@@ -9,14 +9,31 @@ const findsTable = (mapping: ColumnMapping) =>
   mapping.date !== undefined &&
   (mapping.debit !== undefined || mapping.credit !== undefined || mapping.amount !== undefined);
 
-/**
- * A cell of a transaction row: a number, a date, or a figure or date written
- * without a letter ("-41.00", "02.03.2026"). "DE00 0000" or "Period 01.03" is not one.
- */
-const isDataCell = (cell: unknown) =>
-  typeof cell === 'number' ||
+/** A date written in figures ("02.03.2026", "2026-03-02 10:15"): no money figure. */
+const DATE_SHAPED = /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}(?:[\sT]\d{1,2}:\d{2}(?::\d{2})?)?$/;
+
+/** A cell holding a date: a date, an XLSX serial day or a date written in figures. */
+const isDateCell = (cell: unknown) =>
   cell instanceof Date ||
-  (typeof cell === 'string' && /\d/.test(cell) && !/\p{L}/u.test(cell));
+  (typeof cell === 'number' && cell >= 15000 && cell <= 80000) ||
+  (typeof cell === 'string' && DATE_SHAPED.test(cell.trim()));
+
+/** A money figure in a cell, or null: "41.00", "-1 200,50", 13.5. A date is none. */
+const figureOf = (cell: unknown): number | null =>
+  cell instanceof Date || (typeof cell === 'string' && DATE_SHAPED.test(cell.trim()))
+    ? null
+    : tabularAmount(cell);
+
+/**
+ * A transaction row: a date beside a money figure. A lone account number, or a
+ * period written in words and dates ("Period | 01.03.2026 - 31.03.2026"), is not one.
+ */
+const isTransactionRow = (row: unknown[] | undefined) =>
+  (row ?? []).some(
+    (cell, at) =>
+      isDateCell(cell) &&
+      (row ?? []).some((other, column) => column !== at && figureOf(other) !== null),
+  );
 
 /**
  * The parts a money heading splits into, as whole cells: the debit and credit
@@ -32,9 +49,6 @@ const CREDIT_PART = part('credits?|deposits?|money in|paid in|£ in|haber|кре
 const DATE_PART =
   /^(?:(?:booking|value|transaction|posting|operation|entry)\s+)?(?:date|дата|fecha|data|datum)$|^(?:buchungs|valuta|wert)datum$/iu;
 const TIME_PART = /^(?:time|zeit|uhrzeit|время|hora|heure|ora|tijd|czas)$/iu;
-
-/** What a title word names ("Account", "Bank"): such a cell is no heading merged down. */
-const TITLE_KINDS = ['account', 'bank', 'bin'];
 
 type Kind = 'money' | 'date';
 
@@ -54,17 +68,18 @@ function splitsInto(kind: Kind, cells: string[]): boolean {
  * The lower row's labels when it only splits the upper row's headings into
  * their parts, else null. A money or date heading that spans blank cells must
  * have exactly its parts under it; every other lower cell is blank or a heading
- * of its own, and a blank one takes the upper cell merged down to it, unless
- * that cell is a title word.
+ * of its own under a blank upper cell; under a filled one it is blank and takes
+ * the upper cell merged down to it. A lower word under a filled upper cell
+ * renames it ("Balance" over "Credits"): no split, no join.
  */
 function refinedLabels(
   parent: string[],
   sub: string[],
   mapped: (cells: string[]) => ColumnMapping,
-): { labels: string[]; sides: number[] } | null {
+): { labels: string[]; pairs: [number, number][] } | null {
   const labels = sub.slice();
   const spanned = new Set<number>();
-  const sides: number[] = [];
+  const pairs: [number, number][] = [];
   for (let start = 0; start < parent.length; start++) {
     if (!parent[start]) continue;
     const heading = mapped([parent[start]]);
@@ -76,26 +91,59 @@ function refinedLabels(
     const cells = sub.slice(start, end + 1);
     if (!splitsInto(kind, cells)) return null;
     for (let column = start; column <= end; column++) spanned.add(column);
-    if (kind === 'money') sides.push(start, end);
+    if (kind === 'money') pairs.push([start, end]);
   }
   if (spanned.size === 0) return null;
   for (let column = 0; column < sub.length; column++) {
     if (spanned.has(column)) continue;
     if (sub[column]) {
+      if (parent[column]) return null;
       if (Object.keys(mapped([sub[column]])).length === 0 && !TIME_PART.test(sub[column])) {
         return null;
       }
     } else if (parent[column]) {
-      const kinds = Object.keys(mapped([parent[column]]));
-      if (kinds.some(kind => TITLE_KINDS.includes(kind))) return null;
       labels[column] = parent[column];
     }
   }
-  return { labels, sides };
+  return { labels, pairs };
 }
 
-/** Data rows looked at to see that a joined side column carries money. */
-const DATA_SAMPLE = 50;
+/**
+ * What the data says of a Debit | Credit pair: "money" when its two columns
+ * hold figures or nothing and each row puts its figure on one side; "empty"
+ * when no row has a figure there; "no" when a column holds text or dates, when
+ * more than a quarter of the rows with a figure have one on both sides (a
+ * signed amount and a running balance under the two words), or when one column
+ * holds figures of both signs and the other none (a signed amount under one
+ * side's word). A zero is no figure on a side.
+ */
+function pairReading(data: unknown[][], [debit, credit]: [number, number]) {
+  let filled = 0;
+  let both = 0;
+  const signs = [new Set<number>(), new Set<number>()];
+  for (const row of data) {
+    const figures = [row?.[debit], row?.[credit]].map(cell =>
+      text(cell) === '' ? 0 : figureOf(cell),
+    );
+    if (figures.includes(null)) return 'no';
+    figures.forEach((figure, side) => {
+      if (figure) signs[side].add(Math.sign(figure));
+    });
+    const sides = figures.filter(Boolean).length;
+    if (sides > 0) filled++;
+    if (sides === 2) both++;
+  }
+  if (filled === 0) return 'empty';
+  const signedAlone = signs.some((held, side) => held.size === 2 && signs[1 - side].size === 0);
+  return signedAlone || both * 4 > filled ? 'no' : 'money';
+}
+
+/** The pairs hold money, every row read: one pair at least, none that holds anything else. */
+const pairsHoldMoney = (data: unknown[][], pairs: [number, number][]) => {
+  const readings = pairs.map(pair => pairReading(data, pair));
+  // A date heading split alone ("Date | Time") has no pair to bear out.
+  return pairs.length === 0 || (!readings.includes('no') && readings.includes('money'));
+};
 
 /**
  * A header in two rows (#1772): a money heading merged over two columns
@@ -109,36 +157,42 @@ const DATA_SAMPLE = 50;
  * into its known parts, and nothing else. The merge list is not read: a merge
  * is the shape it leaves, a filled cell then blank ones, which a CSV keeps too.
  * The scan stops at the first transaction row and after the first row that
- * finds the table alone, so nothing under a header is read as one. A joined
- * Debit or Credit column must hold a figure in the first rows below it;
- * otherwise the header is left as it was (a month with only debits included).
+ * finds the table alone, so nothing under a header is read as one. Every row
+ * below must bear the split out (see pairReading); otherwise the header is left
+ * as it was.
+ *
+ * `headerIndex` is the joined row's index, null when nothing was joined: the
+ * joined row is the header, though the upper row alone may score the same.
  */
 export function joinTwoRowHeader<T>(
   rows: T[][],
   mapColumns: (headers: string[]) => ColumnMapping,
   maxScan = 40,
-): (T | string)[][] {
+): { rows: (T | string)[][]; headerIndex: number | null } {
   const mapped = (cells: string[]) => mapColumns(cells.map(cell => cell.toLowerCase()));
   const cellsOf = (row: T[] | undefined, width: number) =>
     Array.from({ length: width }, (_, column) => text(row?.[column]));
   for (let index = 0; index + 1 < Math.min(rows.length, maxScan); index++) {
     const [upper, lower] = [rows[index], rows[index + 1]];
-    if (upper?.some(isDataCell)) break;
+    if (isTransactionRow(upper)) break;
     const width = Math.max(upper?.length ?? 0, lower?.length ?? 0);
     const parent = cellsOf(upper, width);
     const refined = refinedLabels(parent, cellsOf(lower, width), mapped);
-    // Each joined side column must hold a figure below: a header that says
-    // "Debit | Credit" over signed amounts and "EUR" is not believed.
-    const data = rows.slice(index + 2, index + 2 + DATA_SAMPLE);
-    const sidesHoldMoney = refined?.sides.every(column =>
-      data.some(row => tabularAmount(row?.[column]) !== null),
-    );
-    if (refined && sidesHoldMoney && findsTable(mapped(refined.labels))) {
+    // A header that says "Debit | Credit" over signed amounts and "EUR", or
+    // over a balance, is not believed.
+    if (
+      refined &&
+      findsTable(mapped(refined.labels)) &&
+      pairsHoldMoney(rows.slice(index + 2), refined.pairs)
+    ) {
       const { labels } = refined;
-      return rows.map((row, at) => (at === index + 1 ? labels : row));
+      return {
+        rows: rows.map((row, at) => (at === index + 1 ? labels : row)),
+        headerIndex: index + 1,
+      };
     }
     // The table's own header is found: what follows is data.
     if (findsTable(mapped(parent))) break;
   }
-  return rows;
+  return { rows, headerIndex: null };
 }

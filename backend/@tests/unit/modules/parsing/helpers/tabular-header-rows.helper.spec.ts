@@ -4,19 +4,30 @@ import { CsvParser } from '@/modules/parsing/parsers/csv.parser';
 const parser = new CsvParser();
 const mapColumns = (headers: string[]) => parser['mapColumns'](headers);
 
-/** A transaction row with a figure in every column but the date: any joined side column holds money. */
-const FIGURES = ['02.03.2026', '1.00', '2.00', '3.00', '4.00'];
-/** The header rows and a transaction row below them. */
-const withData = (rows: string[][]) => [...rows, FIGURES.slice(0, rows[0].length)];
+/**
+ * Two transaction rows whose figures alternate from column to column: any two
+ * neighbouring columns read as a Debit | Credit pair with one side per row.
+ */
+const FIGURES = [
+  ['02.03.2026', '1.00', '', '1.00', ''],
+  ['03.03.2026', '', '2.00', '', '2.00'],
+];
+/** The header rows and transaction rows below them. */
+const withData = (rows: string[][]) => [
+  ...rows,
+  ...FIGURES.map(row => row.slice(0, rows[0].length)),
+];
+const join = (rows: string[][]) => joinTwoRowHeader(rows, mapColumns);
 /** The lower header row after the join. */
-const joinedRow = (rows: string[][], at = rows.length - 1) =>
-  joinTwoRowHeader(withData(rows), mapColumns)[at];
+const joinedRow = (rows: string[][], at = rows.length - 1) => join(withData(rows)).rows[at];
 
-/** The rows come back with the same content: nothing joined, though the sides hold money. */
-const expectUnchanged = (rows: string[][]) => {
-  const before = withData(rows).map(row => [...row]);
-  expect(joinTwoRowHeader(withData(rows), mapColumns)).toEqual(before);
+/** The rows come back with the same content and no header: nothing joined. */
+const expectSame = (rows: string[][]) => {
+  const before = rows.map(row => [...row]);
+  expect(join(rows)).toEqual({ rows: before, headerIndex: null });
 };
+/** Nothing joined, though the sides hold money. */
+const expectUnchanged = (rows: string[][]) => expectSame(withData(rows));
 
 const ISSUE_PARENT = ['Booking date', 'Description', 'Amount (EUR)', ''];
 
@@ -29,11 +40,13 @@ describe('joinTwoRowHeader (#1772)', () => {
       ['03.03.2026', 'Salary', '', '2,100.00'],
     ];
 
-    const joined = joinTwoRowHeader(rows, mapColumns);
+    const joined = join(rows);
 
-    expect(joined[0]).toEqual(ISSUE_PARENT);
-    expect(joined[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
-    expect(joined.slice(2)).toEqual(rows.slice(2));
+    expect(joined.rows[0]).toEqual(ISSUE_PARENT);
+    expect(joined.rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
+    expect(joined.rows.slice(2)).toEqual(rows.slice(2));
+    // The joined row is the header.
+    expect(joined.headerIndex).toBe(1);
   });
 
   it.each([
@@ -140,11 +153,46 @@ describe('joinTwoRowHeader (#1772)', () => {
     ]);
   });
 
-  it('lends no title word to a blank lower cell', () => {
-    // "Account" over a blank cell is a title, not a heading merged down.
+  it.each([['IBAN'], ['Account'], ['Beneficiary bank'], ['Tax ID']])(
+    'lends "%s" down to a blank lower cell like any heading',
+    title => {
+      expect(
+        joinedRow([
+          ['Booking date', title, 'Amount (EUR)', ''],
+          ['', '', 'Debit', 'Credit'],
+        ]),
+      ).toEqual(['Booking date', title, 'Debit', 'Credit']);
+    },
+  );
+
+  it('leaves a lower word alone that renames a filled upper heading', () => {
+    // "Balance" over "Credits" beside a genuine split (fz2-458).
     expectUnchanged([
-      ['Account', 'Date', 'Amount', ''],
-      ['', '', 'Debit', 'Credit'],
+      ['Дата', 'Balance', 'Transaction amount', '', 'Details'],
+      ['', 'Credits', 'Дебет', 'Deposits', ''],
+    ]);
+    // "Withdrawals" under "Tax", "Direct debit" under "Statement" (fz1-55).
+    expectUnchanged([
+      ['Дата', 'Tax', 'Betrag', 'Statement', 'Importe', ''],
+      ['', 'Withdrawals', '', 'Direct debit', 'Debit', 'Кредит'],
+    ]);
+    // "Payee" under "Description".
+    expectUnchanged([
+      ['Date', 'Description', 'Amount', ''],
+      ['', 'Payee', 'Debit', 'Credit'],
+    ]);
+  });
+
+  it.each([
+    ['a period', ['Period', '01.03.2026 - 31.03.2026', '', '']],
+    ['an account number', ['Account number', '12345678', '', '']],
+    ['an opening balance', ['Opening balance', '1000.00', '', '']],
+  ])('reads past %s above the header, which is no transaction row', (_case, preamble) => {
+    expect(joinedRow([preamble, ISSUE_PARENT, ['', '', 'Debit', 'Credit']])).toEqual([
+      'Booking date',
+      'Description',
+      'Debit',
+      'Credit',
     ]);
   });
 
@@ -167,26 +215,56 @@ describe('joinTwoRowHeader (#1772)', () => {
     ]);
   });
 
-  it('leaves Debit | Credit alone over a column that holds no figure', () => {
-    // The header says Debit | Credit, but signed amounts sit under Debit and "EUR" under Credit.
-    const rows = [
-      ['Date', 'Description', 'Amount', ''],
-      ['', '', 'Debit', 'Credit'],
-      ['02.03.2026', 'ACME Store', '-41.00', 'EUR'],
-      ['03.03.2026', 'Salary', '2100.00', 'EUR'],
-    ];
+  const SPLIT = [ISSUE_PARENT, ['', '', 'Debit', 'Credit']];
+  const rowsOf = (sides: [string, string][]) =>
+    sides.map(([debit, credit], at) => [`0${(at % 9) + 1}.03.2026`, 'ACME Store', debit, credit]);
 
-    expect(joinTwoRowHeader(rows, mapColumns)).toEqual(rows.map(row => [...row]));
+  it.each([
+    // The header says Debit | Credit, but signed amounts sit under Debit and "EUR" under Credit.
+    ['a word under Credit', [['-41.00', 'EUR'], ['2100.00', 'EUR']]],
+    // A running balance under Credit: every row has a figure on both sides.
+    ['a balance under Credit', [['-41.00', '959.00'], ['2100.00', '3059.00'], ['-13.50', '3045.50']]],
+    // A date under Credit on rows of its own: "01.03.2026" is no figure.
+    ['dates under Credit', [['41.00', ''], ['', '01.03.2026'], ['13.50', ''], ['', '02.03.2026']]],
+    ['a date and time under Credit', [['41.00', ''], ['', '2026-03-02 10:15']]],
+    // Two rows of five with both sides: more than a quarter.
+    ['both sides in two rows of five', [['41.00', ''], ['', '16.00'], ['13.50', '2.00'], ['', '2100.00'], ['810.00', '5.00']]],
+    // A word under Debit far below the first rows: every row is read.
+    ['a word under Debit in row 60', [...Array(59).fill(['41.00', '']), ['EUR', '']]],
+    ['no figure in either column', [['', ''], ['', '']]],
+    // Both signs under Debit, nothing under Credit: a signed amount under one word.
+    ['a signed amount under Debit alone', [['-41.00', ''], ['2100.00', ''], ['-13.50', '']]],
+  ])('leaves Debit | Credit alone over %s', (_case, sides) => {
+    expectSame([...SPLIT, ...rowsOf(sides as [string, string][])]);
   });
 
-  it('leaves Debit | Credit alone when the Credit column is empty in every row', () => {
+  it.each([
+    ['debits only', [['41.00', ''], ['13.50', '']]],
+    ['a credit only in row 56', [...Array(55).fill(['41.00', '']), ['', '2100.00']]],
+    // One row of five with both sides, a total: no more than a quarter.
+    ['both sides in one row of five', [['41.00', ''], ['', '16.00'], ['13.50', ''], ['', '2100.00'], ['54.50', '2116.00']]],
+    // A zero on the other side is no figure there.
+    ['zeros on the other side', [['41.00', '0.00'], ['0.00', '2100.00'], ['13.50', '0']]],
+    // A reversal printed below zero under Debit, beside credits.
+    ['a negative debit beside credits', [['41.00', ''], ['', '2100.00'], ['-41.00', '']]],
+    ['debits printed below zero', [['-41.00', ''], ['-13.50', '']]],
+  ])('splits Debit | Credit over %s', (_case, sides) => {
+    expect(join([...SPLIT, ...rowsOf(sides as [string, string][])]).rows[1]).toEqual([
+      'Booking date',
+      'Description',
+      'Debit',
+      'Credit',
+    ]);
+  });
+
+  it('splits two money headings when one pair is empty in every row', () => {
     const rows = [
-      ISSUE_PARENT,
-      ['', '', 'Debit', 'Credit'],
-      ['02.03.2026', 'ACME Store', '41.00', ''],
-      ['04.03.2026', 'Example Cafe', '13.50', ''],
+      ['Date', 'Description', 'Amount (EUR)', '', 'Amount (USD)', ''],
+      ['', '', 'Debit', 'Credit', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '41.00', '', '', ''],
+      ['03.03.2026', 'Salary', '', '2100.00', '', ''],
     ];
 
-    expect(joinTwoRowHeader(rows, mapColumns)).toEqual(rows.map(row => [...row]));
+    expect(join(rows).rows[1]).toEqual(['Date', 'Description', 'Debit', 'Credit', 'Debit', 'Credit']);
   });
 });

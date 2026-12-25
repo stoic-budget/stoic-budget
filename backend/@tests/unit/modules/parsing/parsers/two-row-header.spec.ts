@@ -95,6 +95,8 @@ describe('a header in two rows (#1772)', () => {
     // reads no currency from its header row itself, as before (#675).
     expect(twoRows.metadata.currency).toBe('EUR');
     expect(oneRow.metadata.currency).toBe('');
+    // The layout key a wallet is matched by stays the upper row's, as before.
+    expect(twoRows.metadata.rawHeader).toBe('booking date description amount (eur)');
   });
 
   it('splits a date heading over Date | Time beside a money heading over Debit | Credit', async () => {
@@ -234,10 +236,10 @@ describe('a header in two rows (#1772)', () => {
     }
   });
 
-  it('keeps the Description column when the date and the sides sit in the lower row', async () => {
+  it('keeps the Description column when Date | Time and the sides sit in the lower row', async () => {
     const rows = ROWS.map(([date, text, debit, credit]) => [date, '09:15', text, debit, credit]);
     const [csvTwo, xlsxTwo] = await both('date-sides-two', [
-      ['Transaction', '', 'Description', 'Amount (EUR)', ''],
+      ['Booking date', '', 'Description', 'Amount (EUR)', ''],
       ['Date', 'Time', '', 'Debit', 'Credit'],
       ...rows,
     ]);
@@ -269,6 +271,42 @@ describe('a header in two rows (#1772)', () => {
     expect(money(csvTwo.transactions)).toEqual(money(csvOne.transactions));
     expect(money(xlsxTwo.transactions)).toEqual(money(xlsxOne.transactions));
     expect(xlsxTwo.transactions.filter(t => t.credit)).toHaveLength(2);
+  });
+
+  it.each([
+    ['Сумма в валюте счета', ['Дата', 'Назначение'], ['Дебет', 'Кредит']],
+    ['Amount in account currency', ['Date', 'Description'], ['Debit', 'Credit']],
+  ])('takes the joined row as the header where "%s" alone scores the same', async (
+    heading,
+    leading,
+    parts,
+  ) => {
+    const [csvTwo, xlsxTwo] = await both(`tie-${parts[0]}`, [
+      [...leading, heading, ''],
+      ['', '', ...parts],
+      ...ROWS,
+    ]);
+    const [csvOne, xlsxOne] = await both(`tie-one-${parts[0]}`, [[...leading, ...parts], ...ROWS]);
+
+    expect(money(csvTwo.transactions)).toEqual(money(csvOne.transactions));
+    expect(xlsxTwo.transactions).toEqual(xlsxOne.transactions);
+    expect(xlsxTwo.transactions.filter(t => t.credit)).toHaveLength(2);
+    expect([csvTwo.dataLines, xlsxTwo.dataLines]).toEqual([5, 5]);
+  });
+
+  it('reads a month with only debits as its one-row twin', async () => {
+    const debits = ROWS.filter(([, , debit]) => debit !== '');
+    const [csvTwo, xlsxTwo] = await both('debits-only', [...TWO_ROW_HEADER, ...debits]);
+    const [csvOne, xlsxOne] = await both('debits-only-one', [...ONE_ROW_HEADER, ...debits]);
+
+    expect(money(xlsxTwo.transactions)).toEqual([
+      { day: 2, debit: 41, credit: null },
+      { day: 4, debit: 13.5, credit: null },
+      { day: 6, debit: 810, credit: null },
+    ]);
+    expect(xlsxTwo.transactions).toEqual(xlsxOne.transactions);
+    expect(money(csvTwo.transactions)).toEqual(money(csvOne.transactions));
+    expect(xlsxTwo.checks).toBeUndefined();
   });
 
   const BOOKED_SIGNED = [
@@ -354,20 +392,11 @@ describe('a header in two rows (#1772)', () => {
       checks: SIDES_HELD,
     },
     {
-      name: 'Debit | Credit with the Credit column empty in every row',
-      rows: [
-        ['Booking date', 'Description', 'Amount (EUR)', ''],
-        ['', '', 'Debit', 'Credit'],
-        ['02.03.2026', 'ACME Store purchase', 41, ''],
-        ['04.03.2026', 'Example Cafe', 13.5, ''],
-      ],
-      // As on main: the unsigned amounts read as money in, and the banner asks.
-      booked: [
-        { day: 2, debit: null, credit: 41 },
-        { day: 4, debit: null, credit: 13.5 },
-      ],
-      lines: { csv: 3, xlsx: 3 },
-      checks: [{ code: 'amount_sides', passed: false }],
+      name: 'Debit | Credit over a signed amount and a running balance',
+      rows: [['Date', 'Description', 'Amount', ''], ['', '', 'Debit', 'Credit'], ...withBalance],
+      booked: BOOKED_SIGNED,
+      lines: { csv: 4, xlsx: 4 },
+      checks: SIDES_HELD,
     },
     {
       name: 'an unknown money heading (Bedrag) and a text pair deep in the data',
