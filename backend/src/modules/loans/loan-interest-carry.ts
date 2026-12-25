@@ -1,7 +1,7 @@
 import { type FindOptionsWhere, In, type Repository } from 'typeorm';
 import { Transaction } from '../../entities/transaction.entity';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
-import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 
 /**
  * `duplicate_match_type` of a split loan payment held while its statement is

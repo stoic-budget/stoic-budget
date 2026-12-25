@@ -297,13 +297,16 @@ export class CryptoService {
     return result;
   }
 
-  /** Removes the wallet; its transactions go with it via ON DELETE CASCADE. */
+  /**
+   * Removes the wallet; its transactions go with it via ON DELETE CASCADE, and a
+   * receipt approved onto one of them goes back to Review (`removeWallet`).
+   */
   async remove(workspaceId: string, walletId: string, userId: string): Promise<void> {
     const wallet = await this.getOwnedWallet(workspaceId, walletId);
     const transactionCount = await this.transactionRepo.count({
       where: { workspaceId, cryptoWalletId: wallet.id },
     });
-    await this.balanceService.removeWallet(this.walletRepo, wallet.id, workspaceId, userId);
+    await this.balanceService.removeWallet(wallet.id, workspaceId, userId);
     await this.recordAudit([
       {
         workspaceId,

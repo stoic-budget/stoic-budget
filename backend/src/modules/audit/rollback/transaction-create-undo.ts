@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
 import { Transaction } from '../../../entities/transaction.entity';
-import { sendBackBeforeDirectDelete } from '../../transactions/helpers/receipts-on-deleted-rows';
+import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
 const logger = new Logger('RollbackService');

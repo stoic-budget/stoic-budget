@@ -24,8 +24,8 @@ describe('Receipts on rows removed straight away (e2e)', () => {
   let categoryId: string;
   const call: ContractApp['call'] = (...args) => ctx.call(...args);
 
-  /** A statement of one row of its own, with a receipt approved onto that row. */
-  async function approvedOnRow(amount: number, date: string) {
+  /** A statement of one row of its own. */
+  async function rowOnStatement(amount: number, date: string) {
     const statement = await call('post', '/statements/manual-expense')
       .field('amount', String(amount))
       .field('currency', 'USD')
@@ -34,9 +34,14 @@ describe('Receipts on rows removed straight away (e2e)', () => {
       .field('date', date)
       .expect(201);
     const listed = await call('get', `/transactions?statementId=${statement.body.id}`).expect(200);
-    const rowId: string = listed.body.data[0].id;
+    return { rowId: listed.body.data[0].id as string, statementId: statement.body.id as string };
+  }
+
+  /** A statement of one row of its own, with a receipt approved onto that row. */
+  async function approvedOnRow(amount: number, date: string) {
+    const { rowId, statementId } = await rowOnStatement(amount, date);
     const receiptId = await receiptApprovedOnto(rowId, amount, date);
-    return { rowId, receiptId, statementId: statement.body.id as string };
+    return { rowId, receiptId, statementId };
   }
 
   async function receiptApprovedOnto(rowId: string, amount: number, date: string) {
@@ -60,6 +65,50 @@ describe('Receipts on rows removed straight away (e2e)', () => {
   const rowExists = (id: string) =>
     ctx.dataSource.getRepository(Transaction).exists({ where: { id } });
   const backInReview = { transaction_id: null, status: 'reviewed' };
+  /** Rows of this amount that count: not flagged a duplicate. */
+  const counted = async (amount: number) =>
+    (
+      await ctx.dataSource.query(
+        'SELECT id FROM transactions WHERE workspace_id = $1 AND amount = $2 AND NOT is_duplicate',
+        [ctx.owner.workspaceId, amount],
+      )
+    ).map((row: { id: string }) => row.id as string);
+  /** A receipt in Review, parsed but neither approved nor matched yet. */
+  async function receiptInReview(amount: number, date: string, metadata: unknown = null) {
+    const parsed = { amount, currency: 'USD', date, vendor, transactionType: 'expense' };
+    const [{ id }] = await ctx.dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status, metadata)
+       VALUES ($1, $2, 'scan', 'buds.jpg', 'scan', now(), $3::jsonb, 'reviewed', $4::jsonb)
+       RETURNING id`,
+      [ctx.owner.userId, ctx.owner.workspaceId, JSON.stringify(parsed), JSON.stringify(metadata)],
+    );
+    return id as string;
+  }
+  /** A table of one row and the URL that converts it to a statement. */
+  async function tableWithRow(name: string, amount: number, date: string) {
+    const tableId = (await call('post', '/custom-tables', { name }).expect(201)).body.id;
+    const keys: Record<string, string> = {};
+    for (const [title, type] of [
+      ['Date', 'date'],
+      ['Amount', 'number'],
+      ['Vendor', 'text'],
+    ]) {
+      keys[title] = (
+        await call('post', `/custom-tables/${tableId}/columns`, { title, type }).expect(201)
+      ).body.key;
+    }
+    await call('post', `/custom-tables/${tableId}/rows`, {
+      data: { [keys.Date]: date, [keys.Amount]: amount, [keys.Vendor]: vendor },
+    }).expect(201);
+    return `/custom-tables/${tableId}/convert-to-statement`;
+  }
+  const rowOf = async (statementId: string) =>
+    (
+      await ctx.dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
+        statementId,
+      ])
+    )[0].id as string;
 
   beforeAll(async () => {
     ctx = await startContractApp(email, 'Member One');
@@ -144,31 +193,14 @@ describe('Receipts on rows removed straight away (e2e)', () => {
   });
 
   it('a table converted again sends the receipt on a replaced row back to Review', async () => {
-    const tableId = (await call('post', '/custom-tables', { name: 'Shop costs' }).expect(201)).body
-      .id;
-    const keys: Record<string, string> = {};
-    for (const [title, type] of [
-      ['Date', 'date'],
-      ['Amount', 'number'],
-      ['Vendor', 'text'],
-    ]) {
-      keys[title] = (
-        await call('post', `/custom-tables/${tableId}/columns`, { title, type }).expect(201)
-      ).body.key;
-    }
-    await call('post', `/custom-tables/${tableId}/rows`, {
-      data: { [keys.Date]: '2026-11-06', [keys.Amount]: 25, [keys.Vendor]: vendor },
-    }).expect(201);
-    const url = `/custom-tables/${tableId}/convert-to-statement`;
+    const url = await tableWithRow('Shop costs', 25, '2026-11-06');
     const { statementId } = (await call('post', url).expect(201)).body;
-    const [row] = await ctx.dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
-      statementId,
-    ]);
-    const receiptId = await receiptApprovedOnto(row.id, 25, '2026-11-06');
+    const rowId = await rowOf(statementId);
+    const receiptId = await receiptApprovedOnto(rowId, 25, '2026-11-06');
 
     await call('post', url).expect(201);
 
-    expect(await rowExists(row.id)).toBe(false);
+    expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
 
@@ -187,6 +219,121 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     const result = await ctx.app.get(RollbackService).rollback(event, ctx.owner.userId);
 
     expect(result).toMatchObject({ success: true });
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+  it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {
+    const { rowId, statementId } = await rowOnStatement(31, '2026-10-02');
+    const other = await rowOnStatement(31.5, '2026-10-02');
+    // The other row becomes the leg "transfer to account" booked beside it.
+    await ctx.dataSource.query(
+      `WITH pair AS (SELECT gen_random_uuid() AS id)
+       UPDATE transactions SET transfer_pair_id = (SELECT id FROM pair),
+              transfer_pair_source = CASE WHEN id = $2 THEN 'mirror' ELSE 'manual' END
+        WHERE id IN ($1, $2)`,
+      [rowId, other.rowId],
+    );
+    const receiptId = await receiptApprovedOnto(other.rowId, 31.5, '2026-10-02');
+    const batch = {
+      workspaceId: ctx.owner.workspaceId,
+      target: 'files',
+      createdRefs: [{ kind: 'statement', id: statementId }],
+      updatedRefs: [],
+    } as unknown as ImportBatch;
+
+    await ctx.dataSource.transaction(manager =>
+      removeImportBatch(manager, batch, ctx.owner.userId),
+    );
+
+    expect(await rowExists(other.rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('a receipt on the loan interest split off a held payment goes back to Review when the payment goes', async () => {
+    const payment = await rowOnStatement(45, '2026-09-06');
+    // A loan payment is money coming into the loan account; a database trigger
+    // would take the interest away from anything else.
+    await ctx.dataSource.query(
+      `UPDATE transactions SET transaction_type = 'income', credit = amount, debit = NULL
+        WHERE id = $1`,
+      [payment.rowId],
+    );
+    const interest = await approvedOnRow(5, '2026-09-06');
+    await ctx.dataSource.query(
+      `UPDATE transactions SET loan_interest_of_id = $2 WHERE id = $1`,
+      [interest.rowId, payment.rowId],
+    );
+    await ctx.dataSource.query(
+      `UPDATE transactions SET is_duplicate = true, duplicate_match_type = $2 WHERE id = $1`,
+      [payment.rowId, HELD_FOR_REREAD],
+    );
+
+    expect(await rowExists(interest.rowId)).toBe(true);
+
+    await ctx.app.get(LoanInterestCarryService).reattach(ctx.owner.workspaceId, payment.statementId);
+
+    expect(await rowExists(payment.rowId)).toBe(false);
+    expect(await rowExists(interest.rowId)).toBe(false);
+    expect(await receiptOf(interest.receiptId)).toEqual(backInReview);
+  });
+
+  it('removing a crypto wallet sends the receipt on one of its rows back to Review', async () => {
+    const { rowId, receiptId } = await approvedOnRow(44, '2026-09-05');
+    const [{ id: walletId }] = await ctx.dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address, kind, chain_id, label, connected_by_user_id)
+       VALUES ($1, '0x000000000000000000000000000000000000dEaD', 'onchain', 1, 'Example wallet', $2)
+       RETURNING id`,
+      [ctx.owner.workspaceId, ctx.owner.userId],
+    );
+    await ctx.dataSource.query('UPDATE transactions SET crypto_wallet_id = $2 WHERE id = $1', [
+      rowId,
+      walletId,
+    ]);
+
+    await call('delete', `/crypto/wallets/${walletId}`).expect(200);
+
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('a bank sync removing a pending row waits for an approve of its suggested match, with no deadlock', async () => {
+    const { rowId } = await rowOnStatement(46, '2026-09-07');
+    await ctx.dataSource.query(
+      `UPDATE transactions SET is_pending = true, document_number = 'ACT-X:AUTH-8' WHERE id = $1`,
+      [rowId],
+    );
+    const receiptId = await receiptInReview(46, '2026-09-07', {
+      transactionMatch: { transactionIds: [rowId] },
+    });
+    const ws = ctx.owner.workspaceId;
+    const account = { id: 'ACT-X', name: 'Checking', org: 'Demo Bank', currency: 'USD' };
+    // As approveOnce does it: the receipt locked first, then the row confirmed and linked.
+    const approve = ctx.dataSource.createQueryRunner();
+    await approve.connect();
+    await approve.startTransaction();
+    const errors: string[] = [];
+    await approve.query('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId]);
+    const syncing = ctx.app
+      .get(BankSyncPendingService)
+      .settle(ws, account as BankSyncAccountSetting, [], 'USD', new Date('2026-12-07T12:00:00Z'))
+      .catch((error: Error) => errors.push(`sync: ${error.message}`));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    try {
+      await approve.query('UPDATE transactions SET is_verified = true WHERE id = $1', [rowId]);
+      await approve.query(
+        `UPDATE receipts SET status = 'approved', transaction_id = $2 WHERE id = $1`,
+        [receiptId, rowId],
+      );
+      await approve.commitTransaction();
+    } catch (error) {
+      errors.push(`approve: ${(error as Error).message}`);
+      await approve.rollbackTransaction();
+    } finally {
+      await approve.release();
+    }
+    await syncing;
+
+    expect(errors).toEqual([]);
     expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });

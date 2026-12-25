@@ -9,7 +9,7 @@ import { Payable } from '../../../entities/payable.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
-import { sendBackBeforeDirectDelete } from '../../transactions/helpers/receipts-on-deleted-rows';
+import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
 /** The import batch target of an import from another budgeting app. */

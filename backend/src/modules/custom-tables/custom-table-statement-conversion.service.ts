@@ -16,7 +16,7 @@ import { BankName, FileType, Statement, StatementStatus } from '../../entities/s
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';

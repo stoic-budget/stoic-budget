@@ -7,7 +7,7 @@ import { fromMinor } from '../../common/utils/money.util';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
-import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { HELD_FOR_REREAD } from './loan-interest-carry';
 import { loadInterest, type PaymentInterest } from './loan-payment-rows';
 
