@@ -1,11 +1,13 @@
 @use '../abstracts' as *;
 
-// Controls drawn small for a mouse get a finger-sized target on touch screens
-// without looking any different: only the invisible hit area grows.
+// Controls drawn small for a mouse get a finger-sized target (44 x 44) on touch
+// screens without looking any different: only the invisible hit area grows.
 @media (pointer: coarse) {
   .seneca-text-tabs__tab,
   .seneca-dashboard__year-btn,
-  .seneca-attention__snooze {
+  .seneca-attention__snooze,
+  .seneca-budget-card__actions > .MuiIconButton-root,
+  .seneca-goal-card__actions > .MuiButton-root {
     position: relative;
 
     &::after {
@@ -13,6 +15,52 @@
       position: absolute;
       inset: -8px;
     }
+  }
+
+  // 24px drawn: 10px on every side makes 44.
+  .seneca-dashboard__year-btn::after,
+  .seneca-attention__snooze::after {
+    inset: -10px;
+  }
+
+  // Edit and Delete on a budget card, 26px each: 9px around makes 44, and the gap
+  // between them widens so neither hit area covers the other button.
+  .seneca-budget-card__actions > .MuiIconButton-root::after {
+    inset: -9px;
+  }
+
+  .seneca-budget-card__actions.seneca-budget-card__actions {
+    gap: 18px;
+  }
+
+  // A goal's buttons, 32px tall and wide enough: 7px above and below (measured from
+  // inside the outlined button's 1px border). Wrapped rows move apart so the hit
+  // areas of one row stop where the next row's begin.
+  .seneca-goal-card__actions > .MuiButton-root::after {
+    inset: -7px 0;
+  }
+
+  .seneca-goal-card__actions.seneca-goal-card__actions {
+    row-gap: 14px;
+  }
+
+  // A statement row opens the statement wherever it is tapped, the name included.
+  // "Transactions: 5 ▾" under the name, and "Confirm all" (which writes), must not
+  // take those taps with an invisible ring: their own boxes are 44px tall instead,
+  // and the line around the toggle grows with it.
+  .seneca-stmt-list-item__rows-toggle,
+  .seneca-review-group__confirm {
+    min-height: 44px;
+  }
+
+  // Scrolling strips clip anything drawn outside them, so the month tabs and the
+  // plugin icons are themselves 44px tall here; both have no frame or fill.
+  .seneca-dashboard__month-chips .seneca-chip {
+    min-height: 44px;
+  }
+
+  .seneca-plugin-shortcuts {
+    --plugin-icon: 44px;
   }
 
   // Tabs sit side by side and may wrap: each hit area stops half way to the
