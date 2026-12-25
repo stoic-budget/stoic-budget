@@ -68,24 +68,25 @@ in clear, or a browser extension reading the page.
 
 | Destination | Sent | When | Off switch |
 |---|---|---|---|
-| Exchange-rate sources (a public rate feed on cdn.jsdelivr.net or currency-api.pages.dev; exchangerate-api.com when a key is set) | Currency pairs and dates | Every 4 hours, and for multi-currency totals | Single currency, or set rates by hand |
+| Public exchange-rate feed (cdn.jsdelivr.net or currency-api.pages.dev) | Currency codes and dates | When a figure needs a rate for a day the server has not stored | Keep everything in one currency (crypto prices come in USD). A rate you set by hand stops the request for its own day only |
+| exchangerate-api.com | Your API key and currency codes | Only if `EXCHANGE_RATE_API_KEY` is set: every 4 hours for USD, EUR and RUB, whatever currencies you use, and when a figure needs today's rate | Leave `EXCHANGE_RATE_API_KEY` unset |
 | Yahoo Finance / CoinGecko | Tickers and coin names | Daily, for workspaces with holdings or crypto, and "Refresh prices" on the Holdings page | Enter prices by hand |
 | CoinGecko | Coin names | Showing the logo of a coin on a crypto page | Do not track crypto |
 | Your map tile server / Nominatim | Receipt coordinates | Receipt maps, if enabled | Do not enable receipt location |
 | Block explorers (mempool.space for Bitcoin, others per chain) | Wallet addresses; for a Bitcoin extended key, up to a few hundred addresses derived from it, from the server's IP address | When a crypto wallet is connected or synced | Do not connect crypto wallets; enter holdings by hand |
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |
-| SMTP | Invitations, password resets, passkey addition and removal notices | Only if SMTP is set | Leave SMTP unset |
+| Your SMTP server | Invitations, password resets, e-mail changes and passkey notices; notification texts, invoices with their reminders and scheduled report files, which carry your amounts and names | Only if SMTP is set | Leave SMTP unset |
 | Openverse | Your search words | Searching photos for a goal cover or a workspace background | Upload your own picture |
 | DuckDuckGo | Website domains of payees and subscriptions, from the server's IP address | Showing a payee or subscription that has a website, only if `WEBSITE_ICONS_ENABLED=true` | Off by default |
 | Wikidata / Wikimedia Commons | Your search words | Searching a picture for what a transaction or bill bought | Do not search |
 | OpenHolidays / European Commission | Country codes and years | Weekly, for the holidays behind tax deadlines and the official EU VAT rates, when a workspace files taxes | `REFERENCE_DATA_OFFLINE=true` |
-| VIES | A VAT number | Checking a payee's or customer's VAT number | Do not check, or `REFERENCE_DATA_OFFLINE=true` |
+| VIES | A payee's EU VAT number and country | Saving a payee with a new or changed EU VAT number, checking it again by hand, and a daily retry of numbers without an answer, including those read from an e-invoice | `REFERENCE_DATA_OFFLINE=true`, or keep no EU VAT numbers on payees |
 | Bank sync (SimpleFIN, Enable Banking) | The access you granted, to fetch your transactions | Only if you connect a bank | Import statement files instead |
 | Peppol access point | Your invoices | Only if Peppol is set up | Leave Peppol unset |
 | IMAP | Your mailbox login | Only if receipts by mail are set up | Leave IMAP unset |
-| GitHub | The running version | Opening Settings → Versions | Do not open it |
-| Your webhook endpoints | Each transaction's amount, currency and counterparty | Only for webhooks a workspace sets up | Set up no webhooks |
-| Your S3 bucket or WebDAV server | Copies of statement files | Only if remote copies are set up | Leave them unset |
+| GitHub | A request for the newest release, from the server's IP address. The running version is not sent; the server compares the two itself | When an administrator opens Settings → Advanced, at most once an hour while GitHub answers | Do not open it |
+| Your webhook endpoints | The event's details, including amounts, counterparties, bill and invoice vendors, statement file names, budget limits and spending, and tax turnover | Only for webhooks a workspace sets up | Set up no webhooks |
+| Your S3 bucket or WebDAV server | Copies of statement files; to WebDAV also scheduled backups, an encrypted archive of the workspace's data | Only if remote copies or a WebDAV backup are set up | Leave them unset, and keep backups on the server |
 | Your browser's push service (Google, Mozilla, Apple) | An encrypted notification; the service sees when one is sent | Only if someone turns on push notifications | Leave them off |
 | Your OpenID Connect provider | Sign-in requests | Only if OIDC sign-in is set up | Leave it unset |
 | The project's receiving service | Headings, column positions, balance labels and the bank's name of a statement you taught; no amounts, names or account numbers | Only when you press "Help the project" after Teach | `PARSER_SUBMISSIONS_ENABLED=false` |

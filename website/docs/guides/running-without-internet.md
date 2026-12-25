@@ -29,11 +29,11 @@ These were checked on a stack with no route out:
 | Bank sync (SimpleFIN, Enable Banking) | Import statement files instead |
 | Telegram bot | Does not answer |
 | Webhooks | Not delivered |
-| Remote copies of statements (S3, WebDAV) | Not copied |
+| Remote copies of statements (S3, WebDAV) and backups to WebDAV | Not copied; keep backups on the server |
 | Push notifications | Not delivered |
 | Sign-in with an OpenID Connect provider | Sign in with a password or passkey |
 | E-mail: SMTP (invitations, password resets, reports) and IMAP (receipts by mail) | Nothing is sent or fetched |
-| Checking for a newer release (Settings → Versions) | The check cannot run |
+| Checking for a newer release (Settings → Advanced, administrators only) | The check cannot run |
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
 | Website icons for payees and subscriptions (DuckDuckGo, sees each company's domain). Off unless `WEBSITE_ICONS_ENABLED=true` | Payees show their brand mark or first letter |

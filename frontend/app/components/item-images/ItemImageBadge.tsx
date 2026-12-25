@@ -2,8 +2,10 @@
 
 import type React from 'react';
 import { VendorIcon } from '@/app/components/VendorIcon';
+import { useWebsiteIcons } from '@/app/hooks/useWebsiteIcons';
 import { resolveVendorIcon } from '@/app/vendor-icons';
 import { itemImageSrc, useItemVisual } from './useItemImage';
+import { vendorHasPicture } from './vendor-has-picture';
 
 interface ItemImageBadgeProps {
   transactionId: string;
@@ -22,6 +24,7 @@ interface ItemImageBadgeProps {
  */
 export function ItemImageBadge({ transactionId, size, name, children }: ItemImageBadgeProps) {
   const { data } = useItemVisual('transaction', transactionId);
+  const websiteIcons = useWebsiteIcons();
   if (data?.image) {
     return (
       <img
@@ -33,9 +36,8 @@ export function ItemImageBadge({ transactionId, size, name, children }: ItemImag
     );
   }
   const vendor = data?.vendor;
-  // A vendor with neither a site nor a mark of ours would only be initials: the category says more.
-  const known =
-    vendor && (vendor.logoUrl || vendor.website || vendor.domain || resolveVendorIcon(vendor.name));
+  // A vendor without a picture would only be initials: the category says more.
+  const known = vendor && vendorHasPicture(vendor, websiteIcons);
   const named = name && resolveVendorIcon(name) ? { name, domain: null } : null;
   const shown = known ? vendor : named;
   if (!shown) {
