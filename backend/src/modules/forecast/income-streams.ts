@@ -24,22 +24,40 @@ export function incomeStreams(rows: IncomeRow[]): Map<string, IncomeRow[]> {
  * its bank books on weekends. Read from the latest payday back, the day is the
  * earliest one every payday agrees with; an older payday that does not agree is
  * from before the payer changed its day (a payer who moved to the month's end
- * stays there).
+ * stays there). Only a Monday that alone raised the day is let off: an older
+ * payday that agrees with the days without it shows it was paid late (a payer
+ * of the 30th paid on Monday 31 August for the Sunday 30th).
  */
 export function monthlyPayDay(paydays: ReadonlyArray<{ date: string }>): number {
   const dates = paydays.map(payday => payday.date);
   const movedForWeekends = !dates.some(date => weekday(date) === 0 || weekday(date) === 6);
-  let [from, to] = [1, 31];
-  for (const date of [...dates].reverse()) {
-    const [low, high] = daysItStandsFor(date, movedForWeekends);
-    if (low > to || high < from) break;
-    [from, to] = [Math.max(from, low), Math.min(to, high)];
+  let agreed: Days = [1, 31];
+  // The days agreed without the latest Monday that raised them: it may have been paid late.
+  let withoutMonday: Days | null = null;
+  for (const [index, date] of [...dates].reverse().entries()) {
+    const days = daysItStandsFor(date, movedForWeekends);
+    const both = overlap(agreed, days);
+    if (both) {
+      const raised = index > 0 && movedForWeekends && weekday(date) === 1 && both[0] > agreed[0];
+      withoutMonday = raised ? agreed : withoutMonday && overlap(withoutMonday, days);
+      agreed = both;
+      continue;
+    }
+    // An older payday that disagrees: the Monday was paid late if the days without it agree.
+    const instead = withoutMonday && overlap(withoutMonday, days);
+    if (!instead) break;
+    [agreed, withoutMonday] = [instead, null];
   }
-  return from;
+  return agreed[0];
 }
 
+type Days = [number, number];
+
+const overlap = ([a, b]: Days, [c, d]: Days): Days | null =>
+  Math.max(a, c) <= Math.min(b, d) ? [Math.max(a, c), Math.min(b, d)] : null;
+
 /** The days of the month a payday may stand for, the last day of a month meaning any day after it too. */
-function daysItStandsFor(date: string, movedForWeekends: boolean): [number, number] {
+function daysItStandsFor(date: string, movedForWeekends: boolean): Days {
   const [year, month, day] = date.split('-').map(Number);
   const monthEnd = new Date(year, month, 0).getDate();
   const latest = movedForWeekends && weekday(date) === 5 ? day + 2 : day;
