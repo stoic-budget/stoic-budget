@@ -24,6 +24,7 @@ import type {
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { User, UserRole } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
 import { StandingAccessService } from '../auth/standing-access/standing-access.service';
@@ -32,7 +33,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
 import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
-import { applyOnboardingWorkspace } from './onboarding-workspace';
+import { applyOnboardingWorkspace, assertMayEditOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
@@ -51,6 +52,8 @@ export class UsersService {
     private userRepository: Repository<User>,
     @InjectRepository(Workspace)
     private workspaceRepository: Repository<Workspace>,
+    @InjectRepository(WorkspaceMember)
+    private workspaceMemberRepository: Repository<WorkspaceMember>,
     private readonly workspacesService: WorkspacesService,
     private readonly emailChangeService: EmailChangeService,
     private readonly auditService: AuditService,
@@ -354,6 +357,11 @@ export class UsersService {
       });
 
       if (workspace) {
+        await assertMayEditOnboardingWorkspace(
+          this.workspaceMemberRepository,
+          workspace.id,
+          user.id,
+        );
         const { currencyChanged } = applyOnboardingWorkspace(workspace, dto);
         await this.workspaceRepository.save(workspace);
         // As the workspace settings announce it: tables converted into it follow (#648).
