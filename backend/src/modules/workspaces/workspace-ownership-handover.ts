@@ -1,8 +1,14 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { type EntityManager, In, type UpdateResult } from 'typeorm';
+import { type EntityManager, In, type Repository, type UpdateResult } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { resetWorkspaceZoneCache } from '../../common/utils/workspace-time-zone.util';
-import { User, Workspace, WorkspaceMember, WorkspaceRole } from '../../entities';
+import {
+  User,
+  Workspace,
+  WorkspaceMember,
+  type WorkspaceMemberPermissions,
+  WorkspaceRole,
+} from '../../entities';
 
 /**
  * Two handovers wait for each other, and a removal or a role change waits for a
@@ -133,4 +139,26 @@ export function changeRoleIfUnchanged(
     const permissions = role === WorkspaceRole.MEMBER ? {} : { permissions: null };
     touchedOne(await tx.update(WorkspaceMember, { id: memberId }, { role, ...permissions }));
   });
+}
+
+/**
+ * Writes a member's toggles, on `member` too, only while they are still a plain
+ * member: the update waits for a handover holding the row and then matches nothing
+ * if it made them owner, so the toggles never land on an owner and a stale role is
+ * never written back (#1877).
+ */
+export async function setPermissionsIfMember(
+  members: Repository<WorkspaceMember>,
+  member: WorkspaceMember,
+  permissions: WorkspaceMemberPermissions,
+): Promise<void> {
+  const { id, workspaceId } = member;
+  const written = await members.update(
+    { id, workspaceId, role: WorkspaceRole.MEMBER },
+    { permissions },
+  );
+  if (written.affected !== 1) {
+    throw new ConflictException(appError('MEMBER_ROLE_CHANGED_MEANWHILE'));
+  }
+  member.permissions = permissions;
 }

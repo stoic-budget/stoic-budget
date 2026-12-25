@@ -62,6 +62,7 @@ import {
   changeRoleIfUnchanged,
   handOverOwnership,
   removeMemberUnlessOwner,
+  setPermissionsIfMember,
 } from './workspace-ownership-handover';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
@@ -352,8 +353,7 @@ export class WorkspacesService {
     }
 
     const before = member.permissions;
-    member.permissions = permissions;
-    await this.workspaceMemberRepository.save(member);
+    await setPermissionsIfMember(this.workspaceMemberRepository, member, permissions);
 
     await this.recordMemberAudit({
       workspaceId,

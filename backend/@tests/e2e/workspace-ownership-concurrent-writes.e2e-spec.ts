@@ -176,6 +176,39 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     expect(after.row(owner)?.role).toBe('admin');
   });
 
+  it('refuses a permission change for the member a handover in progress makes owner', async () => {
+    const owner = await account('Member Fourteen');
+    const heir = await account('Member Fifteen');
+    const admin = await account('Member Sixteen');
+    await join(owner.workspaceId, heir);
+    await join(owner.workspaceId, admin, 'admin');
+    const changePermissions = () =>
+      as(
+        admin,
+        owner.workspaceId,
+        request(app.getHttpServer()).patch(`/workspaces/${owner.workspaceId}/members/${heir.userId}/permissions`),
+      ).send({ permissions: { canEditStatements: true } });
+
+    const [handedOver, changed] = await whileSlow(
+      'workspaces',
+      'BEFORE UPDATE',
+      `NEW.id = '${owner.workspaceId}'`,
+      () => Promise.all([handOver(owner, heir), wait(600).then(changePermissions)]),
+    );
+
+    expect(handedOver.status).toBe(200);
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.code).toBe('MEMBER_ROLE_CHANGED_MEANWHILE');
+    const after = await state(owner.workspaceId);
+    expect(after.ownerId).toBe(heir.userId);
+    expect(after.owners).toEqual([heir.userId]);
+    const [row] = await dataSource.query(
+      'SELECT permissions FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, heir.userId],
+    );
+    expect(row.permissions).toBeNull();
+  });
+
   it('refuses a handover to a member whose account deletion came first, without a deadlock', async () => {
     const owner = await account('Member Seven');
     const heir = await account('Member Eight');

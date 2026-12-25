@@ -304,6 +304,38 @@ describe('WorkspacesService — member management', () => {
     });
   });
 
+  describe('updateMemberPermissions', () => {
+    const toggles = { canEditStatements: true } as never;
+
+    it('writes the toggles only while the row is still a plain member (#1877)', async () => {
+      stubAdminCheck(makeMember(OWNER_ID, WorkspaceRole.OWNER));
+      workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
+      workspaceMemberRepository.findOne.mockResolvedValue(makeMember(MEMBER_ID, WorkspaceRole.MEMBER));
+
+      await expect(
+        service.updateMemberPermissions(WS_ID, OWNER_ID, MEMBER_ID, toggles),
+      ).resolves.toMatchObject({ permissions: toggles });
+      expect(workspaceMemberRepository.update).toHaveBeenCalledWith(
+        { id: `m-${MEMBER_ID}`, workspaceId: WS_ID, role: WorkspaceRole.MEMBER },
+        { permissions: toggles },
+      );
+      expect(workspaceMemberRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses with 409 when a handover made the member owner meanwhile (#1877)', async () => {
+      stubAdminCheck(makeMember(ADMIN_ID, WorkspaceRole.ADMIN));
+      workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
+      workspaceMemberRepository.findOne.mockResolvedValue(makeMember(MEMBER_ID, WorkspaceRole.MEMBER));
+      // The row no longer matches role = member when the update gets to it.
+      workspaceMemberRepository.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(
+        service.updateMemberPermissions(WS_ID, ADMIN_ID, MEMBER_ID, toggles),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'MEMBER_ROLE_CHANGED_MEANWHILE' } });
+      expect(auditService.createEvent).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the refusal for someone who is not an admin', () => {
     it('names changing members for role, permission and removal requests, inviting for invitations', async () => {
       workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
