@@ -156,7 +156,7 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     accountType: BalanceAccountType.EQUITY,
     subType: BalanceAccountSubType.EQUITY,
     parentCode: null,
-    position: 4,
+    position: 5,
     isEditable: false,
   },
   {
