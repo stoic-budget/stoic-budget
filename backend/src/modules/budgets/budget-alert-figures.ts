@@ -20,6 +20,19 @@ export const WARNING_KEYS = {
   nothing_left: 'budget.exceeded.nothing_left',
 } as const;
 
+/** What an alert reads off one period's figure: its spending and what rollover carried into it. */
+export const measuredFromFigure = (figure: {
+  spent: number | null;
+  percentUsed: number | null;
+  limit: number;
+  available: number | null;
+}) => ({
+  spentAmount: figure.spent,
+  percentUsed: figure.percentUsed,
+  availableAmount: figure.available,
+  carriedAmount: figure.available === null ? null : figure.available - figure.limit,
+});
+
 /**
  * The amounts a budget alert names. `limit` is the period's own limit: what
  * rollover carried in from earlier periods is named apart, never folded into

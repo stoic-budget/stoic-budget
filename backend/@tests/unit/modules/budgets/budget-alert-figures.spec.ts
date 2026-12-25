@@ -1,4 +1,5 @@
 import type { Budget } from '@/entities/budget.entity';
+import { measuredFromFigure } from '@/modules/budgets/budget-alert-figures';
 import { alertCurrentPeriod } from '@/modules/budgets/budget-alerts';
 import {
   NOTIFICATION_TRANSLATIONS,
@@ -121,5 +122,24 @@ describe('budget alert figures', () => {
         for (const figure of figures) expect(message, `${locale} ${key}`).toContain(figure);
       }
     }
+  });
+});
+
+describe('measuredFromFigure', () => {
+  it('reads what rollover carried in off a period figure, for the alerts of posted rows', async () => {
+    const measured = measuredFromFigure({ spent: 260, percentUsed: 104, limit: 200, available: 250 });
+    expect(measured).toEqual({
+      spentAmount: 260,
+      percentUsed: 104,
+      availableAmount: 250,
+      carriedAmount: 50,
+    });
+    expect((await alertFor(measured)).params.limit).toEqual({ kind: 'money', amount: 200, currency: 'EUR' });
+  });
+
+  it('knows no carry when an earlier period had no rate', () => {
+    expect(
+      measuredFromFigure({ spent: 10, percentUsed: null, limit: 200, available: null }).carriedAmount,
+    ).toBeNull();
   });
 });

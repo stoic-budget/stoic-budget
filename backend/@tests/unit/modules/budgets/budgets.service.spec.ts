@@ -772,6 +772,42 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(flowsSql('t'));
     });
 
+    it('alerts with the limit and the carry named apart, never their sum as its limit', async () => {
+      budgetRepository.find.mockResolvedValue([monthly({ rolloverMode: BudgetRolloverMode.CARRY })]);
+      budgetRepository.update.mockResolvedValue({ affected: 1 });
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        select: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        groupBy: vi.fn().mockReturnThis(),
+        addGroupBy: vi.fn().mockReturnThis(),
+        // As above: 150 carried in, 250 available this month.
+        getRawMany: vi.fn().mockResolvedValue([
+          { date: '2026-02-20', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
+        ]),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('260'))
+        .mockReturnValueOnce(history);
+
+      await withTree().checkBudgetAlerts('workspace-1');
+
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageKey: 'budget.exceeded.carried_in',
+          messageParams: expect.objectContaining({
+            spent: { kind: 'money', amount: 260, currency: 'USD' },
+            available: { kind: 'money', amount: 250, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
+            carried: { kind: 'money', amount: 150, currency: 'USD' },
+          }),
+        }),
+      );
+    });
+
     it('carries the period the budget was created in when that was its last day (#1871)', async () => {
       // Created on 28 February in the afternoon: February was its first period, as on the day it was made.
       const createdAt = new Date(2026, 1, 28, 15, 0);

@@ -3,8 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BadRequestException } from '@nestjs/common';
+import { jpegFromHeic } from '@/common/utils/heic-to-jpeg.util';
 import { resolveUploadsDir } from '@/common/utils/uploads.util';
 import {
+  assertReceiptFileSupported,
   getFileTypeFromMime,
   isEInvoiceXml,
   resolveFileType,
@@ -112,11 +114,15 @@ describe('validateFile', () => {
       );
     });
 
-    it('is not what a JPEG named .HEIC and sent as image/jpeg is: that is accepted as the JPEG', () => {
+    it('is not what a JPEG named .HEIC and sent as image/jpeg is: that is accepted as the JPEG', async () => {
       const jpegPath = writeFile('IMG_0001.HEIC', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
       const file = makeFile({ mimetype: 'image/jpeg', originalname: 'IMG_0001.HEIC', path: jpegPath });
       expect(() => validateFile(file)).not.toThrow();
+      // The receipt routes' whole sequence: checked, left as it is, taken as a receipt.
       expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
+      await jpegFromHeic(file);
+      expect(() => assertReceiptFileSupported(file)).not.toThrow();
+      expect([file.path, file.mimetype]).toEqual([jpegPath, 'image/jpeg']);
     });
 
     it('is refused when only its type or name says HEIC, not its bytes', () => {
