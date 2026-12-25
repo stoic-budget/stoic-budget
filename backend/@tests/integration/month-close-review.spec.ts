@@ -378,6 +378,12 @@ describe('month close counts are what Review lists (real Postgres)', () => {
       expect(page.total).toBe(3);
       expect(page.counts.transaction).toBe(3);
       expect((await health()).statementsPendingReview).toBe(3 + 2);
+
+      // Back on a live statement, the payment brings its interest back into Review.
+      await dataSource.getRepository(Statement).update(trashed, { deletedAt: null });
+      const restored = await listed(ReviewInboxKind.TRANSACTION);
+      expect(restored.items.map(item => item.id)).toEqual(expect.arrayContaining([linked[0], linked[1]]));
+      expect(restored.items.map(item => item.id)).not.toContain(linked[2]);
     } finally {
       await txRepo.delete([...linked, payment, sent, copy]);
     }
