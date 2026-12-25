@@ -15,21 +15,22 @@ import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
-import { Payable, PayableDirection } from '../../entities/payable.entity';
+import { Payable } from '../../entities/payable.entity';
 import { StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { MailerService } from '../mailer/mailer.service';
 import { PayablesService } from '../payables/payables.service';
 import { OPEN_STATUSES, settleWithRow } from './open-bills';
+import { openItemsWithQuotes } from './open-item-rates';
 import {
   type AgeingRow,
   ageingReport,
   type BankRow,
+  type ConvertedRate,
   type DuplicateGroup,
   findDuplicateOpenItems,
   matchOpenItems,
@@ -49,8 +50,8 @@ export interface ReconciliationResponse {
   ageing: AgeingRow[];
   /** Currencies of the open items with no rate: why an ageing figure is null. */
   missingRates: string[];
-  /** Currencies converted into `currency` at today's rate for the ageing figures. */
-  convertedCurrencies: string[];
+  /** Each currency converted for a shown ageing figure, with the rate used and its day. */
+  convertedRates: ConvertedRate[];
 }
 
 const REMINDER_TEXT: Record<string, { subject: string; body: string }> = {
@@ -96,7 +97,7 @@ export class SmbService {
     viewerMemberId: string | null = null,
   ): Promise<ReconciliationResponse> {
     const currency = await this.workspaceCurrency(workspaceId);
-    const items = await this.openItems(workspaceId, currency);
+    const { items, quotes } = await this.openItems(workspaceId, currency);
     const rows = await this.bankRows(workspaceId, viewerMemberId);
     const matches = matchOpenItems(items, rows);
     const matchedItems = new Set(matches.map(match => match.itemId));
@@ -113,7 +114,7 @@ export class SmbService {
       unmatchedItems: items.filter(item => !matchedItems.has(item.id)),
       unmatchedRowCount: rows.filter(row => !matchedRows.has(row.id)).length,
       duplicates: findDuplicateOpenItems(items),
-      ...ageingReport(items, await clockToday(this.payableRepository, workspaceId), currency),
+      ...ageingReport(items, await clockToday(this.payableRepository, workspaceId), quotes),
     };
   }
 
@@ -132,14 +133,14 @@ export class SmbService {
     workspaceId: string,
   ): Promise<{ currency: string } & ReturnType<typeof ageingReport>> {
     const currency = await this.workspaceCurrency(workspaceId);
-    const items = await this.openItems(workspaceId, currency);
+    const { items, quotes } = await this.openItems(workspaceId, currency);
     const today = await clockToday(this.payableRepository, workspaceId);
-    return { currency, ...ageingReport(items, today, currency) };
+    return { currency, ...ageingReport(items, today, quotes) };
   }
 
   async getDuplicates(workspaceId: string): Promise<DuplicateGroup[]> {
     const currency = await this.workspaceCurrency(workspaceId);
-    return findDuplicateOpenItems(await this.openItems(workspaceId, currency));
+    return findDuplicateOpenItems((await this.openItems(workspaceId, currency)).items);
   }
 
   /**
@@ -219,28 +220,12 @@ export class SmbService {
     return { sent, to: client.email, reminderCount: invoice.reminderCount ?? 0 };
   }
 
-  private async openItems(workspaceId: string, currency: string): Promise<OpenItem[]> {
+  private async openItems(workspaceId: string, currency: string) {
     const payables = await this.payableRepository.find({
       where: { workspaceId, status: In(OPEN_STATUSES), deletedAt: IsNull() },
       order: { dueDate: 'ASC' },
     });
-    const items: OpenItem[] = [];
-    for (const payable of payables) {
-      // A partly paid bill is matched against what is left of it.
-      const amount = Math.max(Number(payable.amount) - Number(payable.paidAmount ?? 0), 0);
-      items.push({
-        id: payable.id,
-        direction: payable.direction === PayableDirection.RECEIVABLE ? 'receivable' : 'payable',
-        vendor: payable.vendor,
-        amount,
-        currency: payable.currency,
-        dueDate: payable.dueDate ? String(payable.dueDate).slice(0, 10) : null,
-        createdAt: payable.createdAt.toISOString(),
-        status: payable.status,
-        amountInWorkspace: await this.convert(amount, payable.currency, currency, workspaceId),
-      });
-    }
-    return items;
+    return openItemsWithQuotes(payables, currency, this.exchangeRatesService, workspaceId);
   }
 
   /** Recent statement rows not yet linked to any bill. */
@@ -317,14 +302,5 @@ export class SmbService {
       .trim()
       .toUpperCase();
     return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
-  }
-
-  private async convert(
-    amount: number,
-    from: string,
-    to: string,
-    workspaceId: string,
-  ): Promise<number | null> {
-    return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId);
   }
 }

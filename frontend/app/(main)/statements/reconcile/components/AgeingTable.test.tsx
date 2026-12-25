@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { AgeingTable } from './AgeingTable';
 
 const money = (value: number) => `$${value}`;
@@ -31,16 +32,30 @@ describe('AgeingTable', () => {
     expect(screen.getByRole('link').getAttribute('href')).toContain('exchange-rates');
   });
 
-  it('names the currencies converted into the workspace one, at today\'s rate', () => {
+  it('names each currency converted into the workspace one with the rate used and its day', () => {
+    const gbp = { currency: 'GBP', rate: 1.25, rateDate: '2026-06-28' };
+    const usd = { currency: 'USD', rate: 0.92, rateDate: '2026-12-25' };
     render(
-      <AgeingTable ageing={[row(725.76, 725.76)]} money={money} currency="EUR" convertedCurrencies={['GBP', 'USD']} />,
+      <AgeingTable ageing={[row(753.62, 753.62)]} money={money} currency="EUR" convertedRates={[gbp, usd]} />,
     );
 
-    expect(screen.getByText("In EUR; GBP, USD converted at today's rate")).toBeInTheDocument();
+    const day = (date: string) =>
+      formatStoredDateWithOptions(date, { day: 'numeric', month: 'short', year: 'numeric' });
+    expect(day(gbp.rateDate)).toContain('2026');
+    expect(
+      screen.getByText(`In EUR; converted: GBP at 1.25 (${day(gbp.rateDate)}), USD at 0.92 (${day(usd.rateDate)})`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/today/)).toBeNull();
   });
 
   it('says nothing about conversion when every bill is in the workspace currency', () => {
-    render(<AgeingTable ageing={[row(150, 150)]} money={money} currency="EUR" convertedCurrencies={[]} />);
+    render(<AgeingTable ageing={[row(150, 150)]} money={money} currency="EUR" convertedRates={[]} />);
+
+    expect(screen.queryByText(/converted/)).toBeNull();
+  });
+
+  it('says nothing about conversion when the server sends no rates', () => {
+    render(<AgeingTable ageing={[row(150, 150)]} money={money} currency="EUR" />);
 
     expect(screen.queryByText(/converted/)).toBeNull();
   });

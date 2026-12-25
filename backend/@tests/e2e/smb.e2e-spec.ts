@@ -9,6 +9,7 @@ import {
   e2eTestingModule,
   registerAccount,
 } from './helpers/e2e-app';
+import { stubRateProviders } from './helpers/money-fixture';
 
 /**
  * The small-business pack: a bill meets the bank row that paid it, ageing
@@ -216,5 +217,38 @@ describe('Small-business pack (e2e)', () => {
       .expect(200);
     expect(confirmed.body).toMatchObject({ status: 'paid' });
     expect(Number(confirmed.body.paidAmount)).toBe(1000);
+  });
+
+  it('names the rate and its day for a converted bill, even when the only rate is months old', async () => {
+    stubRateProviders();
+    try {
+      const rateDate = day(-180);
+      const rate = 0.0003;
+      await as(owner, request(server()).post('/exchange-rates/manual'))
+        .send({ from: 'MNT', to: 'USD', rate, date: rateDate })
+        .expect(201);
+      await as(owner, request(server()).post('/payables'))
+        .send({
+          vendor: 'ACME Client',
+          amount: 1_000_000,
+          currency: 'MNT',
+          dueDate: day(-5),
+          direction: 'receivable',
+        })
+        .expect(201);
+
+      const ageing = await as(owner, request(server()).get('/reconciliation/ageing')).expect(200);
+      const full = await as(owner, request(server()).get('/reconciliation')).expect(200);
+
+      for (const body of [ageing.body, full.body]) {
+        expect(body.convertedRates).toEqual([
+          { currency: 'MNT', rate: expect.closeTo(rate, 8), rateDate },
+        ]);
+        const owed = body.ageing.find((row: { direction: string }) => row.direction === 'receivable');
+        expect(owed.total).toBeCloseTo(1_000_000 * rate);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

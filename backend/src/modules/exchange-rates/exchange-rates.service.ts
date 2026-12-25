@@ -11,6 +11,7 @@ import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
+import { rateCurrencyCode } from './currency-alias';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
 import { toDateOnly, workspaceRateDay } from './exchange-rate-day';
@@ -299,10 +300,6 @@ export class ExchangeRatesService {
    * as a currency conversion was requested.
    */
   private normalizeCurrencyCode(currency: string): string {
-    const normalized = currency.toUpperCase().trim();
-    if (normalized === 'NIS' || normalized === '\u20aa') {
-      return 'ILS';
-    }
-    return normalized;
+    return rateCurrencyCode(currency);
   }
 }

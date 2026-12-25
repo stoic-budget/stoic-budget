@@ -1,4 +1,6 @@
 import { roundToScale } from '../../common/utils/money.util';
+import { rateCurrencyCode } from '../exchange-rates/currency-alias';
+import type { CurrencyQuotes } from './open-item-rates';
 /**
  * Bank rows against open bills and receivables, ageing buckets and duplicate
  * bills — pure functions over already-loaded rows, so the rules can be read
@@ -168,25 +170,44 @@ export function unratedCurrencies(items: OpenItem[]): string[] {
   return [...new Set(left.map(item => item.currency.toUpperCase()))].sort();
 }
 
-/**
- * The currencies whose items were converted into `currency` for the figures above, at today's
- * rate: not those with no rate (they are left out and named apart), nor an item at zero.
- */
-export function convertedCurrencies(items: OpenItem[], currency: string): string[] {
-  const own = currency.toUpperCase();
-  const converted = items.filter(
-    item =>
-      item.currency.toUpperCase() !== own && item.amountInWorkspace !== null && item.amount !== 0,
-  );
-  return [...new Set(converted.map(item => item.currency.toUpperCase()))].sort();
+export interface ConvertedRate {
+  currency: string;
+  /** One unit of `currency` in the workspace currency. */
+  rate: number;
+  /** The day the rate is for: the latest on or before today, so possibly an older day's. */
+  rateDate: string;
 }
 
-/** The ageing table with the currencies it converted and those it could not. */
-export function ageingReport(items: OpenItem[], today: string, currency: string) {
+/**
+ * Each currency converted into the workspace one for a figure the table shows, with the rate and
+ * its day. Not a currency with no rate (named apart), an item at zero, nor one that only sits in
+ * a bucket shown as a dash because another currency in it has no rate.
+ */
+export function convertedRates(
+  items: OpenItem[],
+  rows: AgeingRow[],
+  today: string,
+  quotes: CurrencyQuotes,
+): ConvertedRate[] {
+  const used = new Map<string, ConvertedRate>();
+  for (const item of items) {
+    const code = rateCurrencyCode(item.currency);
+    const quote = quotes.get(code);
+    if (!quote || item.amount === 0 || item.amountInWorkspace === null) continue;
+    const row = rows.find(entry => entry.direction === item.direction);
+    if (row?.buckets[bucketFor(item.dueDate, today)] === null) continue;
+    used.set(code, { currency: code, rate: quote.rate, rateDate: quote.rateDate });
+  }
+  return [...used.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+/** The ageing table with the rates it converted at and the currencies it could not convert. */
+export function ageingReport(items: OpenItem[], today: string, quotes: CurrencyQuotes) {
+  const rows = ageing(items, today);
   return {
-    ageing: ageing(items, today),
+    ageing: rows,
     missingRates: unratedCurrencies(items),
-    convertedCurrencies: convertedCurrencies(items, currency),
+    convertedRates: convertedRates(items, rows, today, quotes),
   };
 }
 
