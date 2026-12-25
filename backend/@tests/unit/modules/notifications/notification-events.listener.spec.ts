@@ -1,5 +1,6 @@
 import { NotificationType } from '../../../../src/entities/notification.entity';
 import { NotificationEventsListener } from '../../../../src/modules/notifications/notification-events.listener';
+import { renderNotification } from '../../../../src/modules/notifications/notification-translations';
 
 describe('NotificationEventsListener — tax deadlines', () => {
   const notificationsService = {
@@ -50,5 +51,40 @@ describe('NotificationEventsListener — tax deadlines', () => {
       periodEnd: '2026-09-30',
     });
     expect(notificationsService.createForWorkspaceMembers).not.toHaveBeenCalled();
+  });
+});
+
+describe('NotificationEventsListener — a statement that could not be read', () => {
+  const notificationsService = { create: vi.fn(async () => undefined) };
+  const listener = new NotificationEventsListener(notificationsService as never);
+  const failure = {
+    workspaceId: 'ws-1',
+    userId: 'user-1',
+    statementId: 'statement-1',
+    statementName: 'statement.pdf',
+    errorMessage: 'This PDF is locked with a password',
+  };
+  const sent = () => {
+    const [[notification]] = notificationsService.create.mock.calls as unknown as [
+      [{ messageKey: string; messageParams: Record<string, string> }],
+    ];
+    return renderNotification('en', notification.messageKey as never, notification.messageParams);
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('says a locked PDF is locked and what to do, not "failed to process"', async () => {
+    await listener.onParsingError({ ...failure, passwordRequired: true });
+
+    expect(sent()).toEqual({
+      title: 'Statement locked with a password',
+      message: '"statement.pdf" is locked with a password. Upload a copy without the password',
+    });
+  });
+
+  it('keeps the parsing error for any other failure', async () => {
+    await listener.onParsingError({ ...failure, errorMessage: 'No parser found' });
+
+    expect(sent().title).toBe('Statement parsing error');
   });
 });

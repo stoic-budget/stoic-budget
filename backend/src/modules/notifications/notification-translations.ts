@@ -13,6 +13,8 @@ export type NotificationMessageKey =
   | 'workspace.updated'
   | 'parsing.error'
   | 'parsing.error.named'
+  | 'parsing.locked'
+  | 'parsing.locked.named'
   | 'import.failed'
   | 'import.failed.named'
   | 'backup.failed'
@@ -116,6 +118,14 @@ const ru: TranslationMap = {
   'parsing.error.named': {
     title: 'Ошибка парсинга выписки',
     message: 'Не удалось обработать выписку "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Выписка защищена паролем',
+    message: 'Файл выписки защищён паролем. Загрузите копию без пароля',
+  },
+  'parsing.locked.named': {
+    title: 'Выписка защищена паролем',
+    message: 'Файл "{{statementName}}" защищён паролем. Загрузите копию без пароля',
   },
   'import.failed': { title: 'Ошибка импорта', message: 'Импорт завершился с ошибкой' },
   'backup.failed': {
@@ -285,6 +295,14 @@ const en: TranslationMap = {
   'parsing.error.named': {
     title: 'Statement parsing error',
     message: 'Failed to process statement "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Statement locked with a password',
+    message: 'The statement file is locked with a password. Upload a copy without the password',
+  },
+  'parsing.locked.named': {
+    title: 'Statement locked with a password',
+    message: '"{{statementName}}" is locked with a password. Upload a copy without the password',
   },
   'import.failed': { title: 'Import failed', message: 'Import failed with an error' },
   'backup.failed': {
@@ -459,6 +477,14 @@ const kk: TranslationMap = {
   'parsing.error.named': {
     title: 'Үзінді өңдеу қатесі',
     message: '"{{statementName}}" үзіндісін өңдеу мүмкін болмады',
+  },
+  'parsing.locked': {
+    title: 'Үзінді құпиясөзбен қорғалған',
+    message: 'Үзінді файлы құпиясөзбен қорғалған. Құпиясөзсіз көшірмесін жүктеңіз',
+  },
+  'parsing.locked.named': {
+    title: 'Үзінді құпиясөзбен қорғалған',
+    message: '"{{statementName}}" файлы құпиясөзбен қорғалған. Құпиясөзсіз көшірмесін жүктеңіз',
   },
   'import.failed': { title: 'Импорт қатесі', message: 'Импорт қатемен аяқталды' },
   'backup.failed': {
@@ -637,6 +663,16 @@ const de: TranslationMap = {
   'parsing.error.named': {
     title: 'Fehler beim Parsen des Kontoauszugs',
     message: 'Der Kontoauszug "{{statementName}}" konnte nicht verarbeitet werden',
+  },
+  'parsing.locked': {
+    title: 'Kontoauszug mit Passwort geschützt',
+    message:
+      'Die Kontoauszugsdatei ist mit einem Passwort geschützt. Laden Sie eine Kopie ohne Passwort hoch',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoauszug mit Passwort geschützt',
+    message:
+      'Die Datei "{{statementName}}" ist mit einem Passwort geschützt. Laden Sie eine Kopie ohne Passwort hoch',
   },
   'import.failed': { title: 'Import fehlgeschlagen', message: 'Der Import ist fehlgeschlagen' },
   'backup.failed': {
@@ -821,6 +857,16 @@ const fr: TranslationMap = {
     title: "Erreur d'analyse du relevé",
     message: 'Impossible de traiter le relevé "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Relevé protégé par mot de passe',
+    message:
+      'Le fichier du relevé est protégé par un mot de passe. Importez une copie sans mot de passe',
+  },
+  'parsing.locked.named': {
+    title: 'Relevé protégé par mot de passe',
+    message:
+      'Le fichier "{{statementName}}" est protégé par un mot de passe. Importez une copie sans mot de passe',
+  },
   'import.failed': { title: "Échec de l'import", message: "L'import a échoué" },
   'backup.failed': {
     title: 'Échec de la sauvegarde',
@@ -1002,6 +1048,15 @@ const es: TranslationMap = {
   'parsing.error.named': {
     title: 'Error al analizar el extracto',
     message: 'No se pudo procesar el extracto "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Extracto protegido con contraseña',
+    message: 'El archivo del extracto está protegido con contraseña. Sube una copia sin contraseña',
+  },
+  'parsing.locked.named': {
+    title: 'Extracto protegido con contraseña',
+    message:
+      'El archivo "{{statementName}}" está protegido con contraseña. Sube una copia sin contraseña',
   },
   'import.failed': { title: 'Importación fallida', message: 'La importación falló' },
   'backup.failed': {
@@ -1185,6 +1240,14 @@ const pt: TranslationMap = {
     title: 'Erro ao analisar extrato',
     message: 'Não foi possível processar o extrato "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Extrato protegido por senha',
+    message: 'O arquivo do extrato está protegido por senha. Envie uma cópia sem senha',
+  },
+  'parsing.locked.named': {
+    title: 'Extrato protegido por senha',
+    message: 'O arquivo "{{statementName}}" está protegido por senha. Envie uma cópia sem senha',
+  },
   'import.failed': { title: 'Importação falhou', message: 'A importação falhou' },
   'backup.failed': {
     title: 'Cópia de segurança falhou',
@@ -1360,6 +1423,14 @@ const tr: TranslationMap = {
   'parsing.error.named': {
     title: 'Hesap özeti ayrıştırma hatası',
     message: '"{{statementName}}" hesap özeti işlenemedi',
+  },
+  'parsing.locked': {
+    title: 'Hesap özeti parola korumalı',
+    message: 'Hesap özeti dosyası parola korumalı. Parolasız bir kopya yükleyin',
+  },
+  'parsing.locked.named': {
+    title: 'Hesap özeti parola korumalı',
+    message: '"{{statementName}}" dosyası parola korumalı. Parolasız bir kopya yükleyin',
   },
   'import.failed': { title: 'İçe aktarma başarısız', message: 'İçe aktarma başarısız oldu' },
   'backup.failed': {
@@ -1542,6 +1613,14 @@ const uk: TranslationMap = {
     title: 'Помилка обробки виписки',
     message: 'Не вдалося обробити виписку "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Виписка захищена паролем',
+    message: 'Файл виписки захищено паролем. Завантажте копію без пароля',
+  },
+  'parsing.locked.named': {
+    title: 'Виписка захищена паролем',
+    message: 'Файл "{{statementName}}" захищено паролем. Завантажте копію без пароля',
+  },
   'import.failed': { title: 'Помилка імпорту', message: 'Імпорт завершився з помилкою' },
   'backup.failed': {
     title: 'Резервну копію не створено',
@@ -1702,6 +1781,14 @@ const zh: TranslationMap = {
   'workspace.updated': { title: '工作区设置已更新', message: '{{actorName}} 更新了工作区设置' },
   'parsing.error': { title: '对账单解析错误', message: '无法处理对账单' },
   'parsing.error.named': { title: '对账单解析错误', message: '无法处理对账单 "{{statementName}}"' },
+  'parsing.locked': {
+    title: '对账单受密码保护',
+    message: '对账单文件受密码保护。请上传不带密码的副本',
+  },
+  'parsing.locked.named': {
+    title: '对账单受密码保护',
+    message: '文件 "{{statementName}}" 受密码保护。请上传不带密码的副本',
+  },
   'import.failed': { title: '导入失败', message: '导入失败' },
   'backup.failed': {
     title: '备份失败',
@@ -1865,6 +1952,14 @@ const pl: TranslationMap = {
   'parsing.error.named': {
     title: 'Błąd przetwarzania wyciągu',
     message: 'Nie udało się przetworzyć wyciągu "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Wyciąg chroniony hasłem',
+    message: 'Plik wyciągu jest chroniony hasłem. Prześlij kopię bez hasła',
+  },
+  'parsing.locked.named': {
+    title: 'Wyciąg chroniony hasłem',
+    message: 'Plik "{{statementName}}" jest chroniony hasłem. Prześlij kopię bez hasła',
   },
   'import.failed': { title: 'Import nieudany', message: 'Import zakończył się błędem' },
   'backup.failed': {
@@ -2047,6 +2142,14 @@ const it: TranslationMap = {
     title: 'Errore di analisi estratto conto',
     message: 'Impossibile elaborare l\'estratto conto "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Estratto conto protetto da password',
+    message: "Il file dell'estratto conto è protetto da password. Carica una copia senza password",
+  },
+  'parsing.locked.named': {
+    title: 'Estratto conto protetto da password',
+    message: 'Il file "{{statementName}}" è protetto da password. Carica una copia senza password',
+  },
   'import.failed': { title: 'Importazione fallita', message: "L'importazione è fallita" },
   'backup.failed': {
     title: 'Backup non riuscito',
@@ -2225,6 +2328,14 @@ const sk: TranslationMap = {
   'parsing.error.named': {
     title: 'Chyba spracovania výpisu',
     message: 'Nepodarilo sa spracovať výpis "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Výpis chránený heslom',
+    message: 'Súbor výpisu je chránený heslom. Nahrajte kópiu bez hesla',
+  },
+  'parsing.locked.named': {
+    title: 'Výpis chránený heslom',
+    message: 'Súbor "{{statementName}}" je chránený heslom. Nahrajte kópiu bez hesla',
   },
   'import.failed': { title: 'Import zlyhal', message: 'Import zlyhal' },
   'backup.failed': {
@@ -2407,6 +2518,16 @@ const ja: TranslationMap = {
     title: '明細書の解析エラー',
     message: '明細書 "{{statementName}}" を処理できませんでした',
   },
+  'parsing.locked': {
+    title: '明細書はパスワードで保護されています',
+    message:
+      '明細書のファイルはパスワードで保護されています。パスワードなしのコピーをアップロードしてください',
+  },
+  'parsing.locked.named': {
+    title: '明細書はパスワードで保護されています',
+    message:
+      'ファイル "{{statementName}}" はパスワードで保護されています。パスワードなしのコピーをアップロードしてください',
+  },
   'import.failed': { title: 'インポート失敗', message: 'インポートに失敗しました' },
   'backup.failed': {
     title: 'バックアップに失敗しました',
@@ -2587,6 +2708,15 @@ const ko: TranslationMap = {
     title: '명세서 분석 오류',
     message: '명세서 "{{statementName}}"을(를) 처리할 수 없습니다',
   },
+  'parsing.locked': {
+    title: '명세서가 비밀번호로 보호됨',
+    message: '명세서 파일이 비밀번호로 보호되어 있습니다. 비밀번호 없는 사본을 업로드하세요',
+  },
+  'parsing.locked.named': {
+    title: '명세서가 비밀번호로 보호됨',
+    message:
+      '파일 "{{statementName}}"은(는) 비밀번호로 보호되어 있습니다. 비밀번호 없는 사본을 업로드하세요',
+  },
   'import.failed': { title: '가져오기 실패', message: '가져오기에 실패했습니다' },
   'backup.failed': {
     title: '백업 실패',
@@ -2752,6 +2882,14 @@ const hi: TranslationMap = {
   'parsing.error.named': {
     title: 'स्टेटमेंट पार्सिंग त्रुटि',
     message: 'स्टेटमेंट "{{statementName}}" प्रोसेस नहीं किया जा सका',
+  },
+  'parsing.locked': {
+    title: 'स्टेटमेंट पासवर्ड से सुरक्षित है',
+    message: 'स्टेटमेंट फ़ाइल पासवर्ड से सुरक्षित है। बिना पासवर्ड की प्रति अपलोड करें',
+  },
+  'parsing.locked.named': {
+    title: 'स्टेटमेंट पासवर्ड से सुरक्षित है',
+    message: 'फ़ाइल "{{statementName}}" पासवर्ड से सुरक्षित है। बिना पासवर्ड की प्रति अपलोड करें',
   },
   'import.failed': { title: 'आयात विफल', message: 'आयात विफल हो गया' },
   'backup.failed': {
@@ -2932,6 +3070,16 @@ const nl: TranslationMap = {
     title: 'Fout bij verwerken afschrift',
     message: 'Het afschrift "{{statementName}}" kon niet worden verwerkt',
   },
+  'parsing.locked': {
+    title: 'Afschrift beveiligd met wachtwoord',
+    message:
+      'Het afschriftbestand is beveiligd met een wachtwoord. Upload een kopie zonder wachtwoord',
+  },
+  'parsing.locked.named': {
+    title: 'Afschrift beveiligd met wachtwoord',
+    message:
+      'Het bestand "{{statementName}}" is beveiligd met een wachtwoord. Upload een kopie zonder wachtwoord',
+  },
   'import.failed': { title: 'Import mislukt', message: 'De import is mislukt' },
   'backup.failed': {
     title: 'Back-up mislukt',
@@ -3110,6 +3258,14 @@ const sv: TranslationMap = {
   'parsing.error.named': {
     title: 'Fel vid analys av kontoutdrag',
     message: 'Kontoutdraget "{{statementName}}" kunde inte bearbetas',
+  },
+  'parsing.locked': {
+    title: 'Kontoutdraget är lösenordsskyddat',
+    message: 'Filen med kontoutdraget är lösenordsskyddad. Ladda upp en kopia utan lösenord',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoutdraget är lösenordsskyddat',
+    message: 'Filen "{{statementName}}" är lösenordsskyddad. Ladda upp en kopia utan lösenord',
   },
   'import.failed': { title: 'Import misslyckades', message: 'Importen misslyckades' },
   'backup.failed': {
@@ -3290,6 +3446,15 @@ const vi: TranslationMap = {
     title: 'Lỗi phân tích sao kê',
     message: 'Không thể xử lý sao kê "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Sao kê được bảo vệ bằng mật khẩu',
+    message: 'Tệp sao kê được bảo vệ bằng mật khẩu. Hãy tải lên bản sao không có mật khẩu',
+  },
+  'parsing.locked.named': {
+    title: 'Sao kê được bảo vệ bằng mật khẩu',
+    message:
+      'Tệp "{{statementName}}" được bảo vệ bằng mật khẩu. Hãy tải lên bản sao không có mật khẩu',
+  },
   'import.failed': { title: 'Nhập thất bại', message: 'Quá trình nhập đã thất bại' },
   'backup.failed': {
     title: 'Sao lưu thất bại',
@@ -3464,6 +3629,14 @@ const id: TranslationMap = {
   'parsing.error.named': {
     title: 'Kesalahan parsing laporan',
     message: 'Gagal memproses laporan "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Laporan dilindungi kata sandi',
+    message: 'Berkas laporan dilindungi kata sandi. Unggah salinan tanpa kata sandi',
+  },
+  'parsing.locked.named': {
+    title: 'Laporan dilindungi kata sandi',
+    message: 'Berkas "{{statementName}}" dilindungi kata sandi. Unggah salinan tanpa kata sandi',
   },
   'import.failed': { title: 'Impor gagal', message: 'Impor gagal' },
   'backup.failed': {
@@ -3648,6 +3821,16 @@ const da: TranslationMap = {
   'parsing.error.named': {
     title: 'Fejl ved tolkning af kontoudtog',
     message: 'Kontoudtoget "{{statementName}}" kunne ikke behandles',
+  },
+  'parsing.locked': {
+    title: 'Kontoudtog beskyttet med adgangskode',
+    message:
+      'Filen med kontoudtoget er beskyttet med en adgangskode. Upload en kopi uden adgangskode',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoudtog beskyttet med adgangskode',
+    message:
+      'Filen "{{statementName}}" er beskyttet med en adgangskode. Upload en kopi uden adgangskode',
   },
   'import.failed': {
     title: 'Import mislykkedes',
@@ -3837,6 +4020,14 @@ const nb: TranslationMap = {
     title: 'Feil ved tolking av kontoutskrift',
     message: 'Kontoutskriften "{{statementName}}" kunne ikke behandles',
   },
+  'parsing.locked': {
+    title: 'Kontoutskrift beskyttet med passord',
+    message: 'Filen med kontoutskriften er beskyttet med passord. Last opp en kopi uten passord',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoutskrift beskyttet med passord',
+    message: 'Filen "{{statementName}}" er beskyttet med passord. Last opp en kopi uten passord',
+  },
   'import.failed': {
     title: 'Import mislyktes',
     message: 'Importen mislyktes med en feil',
@@ -4024,6 +4215,14 @@ const nn: TranslationMap = {
   'parsing.error.named': {
     title: 'Feil ved tolking av kontoutskrift',
     message: 'Kontoutskrifta "{{statementName}}" kunne ikkje handsamast',
+  },
+  'parsing.locked': {
+    title: 'Kontoutskrift verna med passord',
+    message: 'Fila med kontoutskrifta er verna med passord. Last opp ein kopi utan passord',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoutskrift verna med passord',
+    message: 'Fila "{{statementName}}" er verna med passord. Last opp ein kopi utan passord',
   },
   'import.failed': {
     title: 'Import mislukkast',
@@ -4213,6 +4412,14 @@ const fi: TranslationMap = {
     title: 'Virhe tiliotteen jäsennyksessä',
     message: 'Tiliotteen "{{statementName}}" käsittely ei onnistunut',
   },
+  'parsing.locked': {
+    title: 'Tiliote on suojattu salasanalla',
+    message: 'Tiliotetiedosto on suojattu salasanalla. Lataa kopio ilman salasanaa',
+  },
+  'parsing.locked.named': {
+    title: 'Tiliote on suojattu salasanalla',
+    message: 'Tiedosto "{{statementName}}" on suojattu salasanalla. Lataa kopio ilman salasanaa',
+  },
   'import.failed': {
     title: 'Tuonti epäonnistui',
     message: 'Tuonti päättyi virheeseen',
@@ -4400,6 +4607,14 @@ const is: TranslationMap = {
   'parsing.error.named': {
     title: 'Villa við þáttun yfirlits',
     message: 'Ekki var unnt að vinna úr yfirlitinu "{{statementName}}"',
+  },
+  'parsing.locked': {
+    title: 'Yfirlit varið með lykilorði',
+    message: 'Skráin með yfirlitinu er varin með lykilorði. Hladdu upp afriti án lykilorðs',
+  },
+  'parsing.locked.named': {
+    title: 'Yfirlit varið með lykilorði',
+    message: 'Skráin "{{statementName}}" er varin með lykilorði. Hladdu upp afriti án lykilorðs',
   },
   'import.failed': {
     title: 'Innflutningur mistókst',
@@ -4590,6 +4805,14 @@ const fo: TranslationMap = {
     title: 'Feilur í tólking av kontoúrtøki',
     message: 'Fekk ikki viðgjørt kontoúrtøkið "{{statementName}}"',
   },
+  'parsing.locked': {
+    title: 'Kontoúrtøkið er vardt við loyniorði',
+    message: 'Fílan við kontoúrtøkinum er vard við loyniorði. Legg eitt avrit uttan loyniorð upp',
+  },
+  'parsing.locked.named': {
+    title: 'Kontoúrtøkið er vardt við loyniorði',
+    message: 'Fílan "{{statementName}}" er vard við loyniorði. Legg eitt avrit uttan loyniorð upp',
+  },
   'import.failed': {
     title: 'Innflutningur miseydnaðist',
     message: 'Innflutningurin endaði við einum feili',
@@ -4778,6 +5001,14 @@ const cs: TranslationMap = {
     title: 'Chyba zpracování výpisu',
     message: 'Výpis "{{statementName}}" se nepodařilo zpracovat',
   },
+  'parsing.locked': {
+    title: 'Výpis chráněný heslem',
+    message: 'Soubor výpisu je chráněn heslem. Nahrajte kopii bez hesla',
+  },
+  'parsing.locked.named': {
+    title: 'Výpis chráněný heslem',
+    message: 'Soubor "{{statementName}}" je chráněn heslem. Nahrajte kopii bez hesla',
+  },
   'import.failed': {
     title: 'Import se nezdařil',
     message: 'Import skončil chybou',
@@ -4964,6 +5195,14 @@ const bg: TranslationMap = {
   'parsing.error.named': {
     title: 'Грешка при разчитане на извлечение',
     message: 'Извлечението "{{statementName}}" не можа да бъде обработено',
+  },
+  'parsing.locked': {
+    title: 'Извлечението е защитено с парола',
+    message: 'Файлът на извлечението е защитен с парола. Качете копие без парола',
+  },
+  'parsing.locked.named': {
+    title: 'Извлечението е защитено с парола',
+    message: 'Файлът "{{statementName}}" е защитен с парола. Качете копие без парола',
   },
   'import.failed': {
     title: 'Импортът се провали',
@@ -5153,6 +5392,14 @@ const hr: TranslationMap = {
     title: 'Pogreška obrade izvoda',
     message: 'Izvod "{{statementName}}" nije bilo moguće obraditi',
   },
+  'parsing.locked': {
+    title: 'Izvod zaštićen lozinkom',
+    message: 'Datoteka izvoda zaštićena je lozinkom. Prenesite kopiju bez lozinke',
+  },
+  'parsing.locked.named': {
+    title: 'Izvod zaštićen lozinkom',
+    message: 'Datoteka "{{statementName}}" zaštićena je lozinkom. Prenesite kopiju bez lozinke',
+  },
   'import.failed': {
     title: 'Uvoz nije uspio',
     message: 'Uvoz je završio pogreškom',
@@ -5340,6 +5587,14 @@ const sr: TranslationMap = {
   'parsing.error.named': {
     title: 'Грешка обраде извода',
     message: 'Извод "{{statementName}}" није могуће обрадити',
+  },
+  'parsing.locked': {
+    title: 'Извод заштићен лозинком',
+    message: 'Датотека извода је заштићена лозинком. Отпремите копију без лозинке',
+  },
+  'parsing.locked.named': {
+    title: 'Извод заштићен лозинком',
+    message: 'Датотека "{{statementName}}" је заштићена лозинком. Отпремите копију без лозинке',
   },
   'import.failed': {
     title: 'Увоз није успео',
@@ -5529,6 +5784,14 @@ const sl: TranslationMap = {
     title: 'Napaka pri razčlenjevanju izpiska',
     message: 'Izpiska "{{statementName}}" ni bilo mogoče obdelati',
   },
+  'parsing.locked': {
+    title: 'Izpisek zaščiten z geslom',
+    message: 'Datoteka izpiska je zaščitena z geslom. Naložite kopijo brez gesla',
+  },
+  'parsing.locked.named': {
+    title: 'Izpisek zaščiten z geslom',
+    message: 'Datoteka "{{statementName}}" je zaščitena z geslom. Naložite kopijo brez gesla',
+  },
   'import.failed': {
     title: 'Uvoz ni uspel',
     message: 'Uvoz se je končal z napako',
@@ -5715,6 +5978,14 @@ const mk: TranslationMap = {
   'parsing.error.named': {
     title: 'Грешка при обработка на изводот',
     message: 'Изводот "{{statementName}}" не можеше да се обработи',
+  },
+  'parsing.locked': {
+    title: 'Изводот е заштитен со лозинка',
+    message: 'Датотеката на изводот е заштитена со лозинка. Прикачете копија без лозинка',
+  },
+  'parsing.locked.named': {
+    title: 'Изводот е заштитен со лозинка',
+    message: 'Датотеката "{{statementName}}" е заштитена со лозинка. Прикачете копија без лозинка',
   },
   'import.failed': {
     title: 'Увозот не успеа',
@@ -5904,6 +6175,14 @@ const be: TranslationMap = {
     title: 'Памылка разбору выпіскі',
     message: 'Не ўдалося апрацаваць выпіску «{{statementName}}»',
   },
+  'parsing.locked': {
+    title: 'Выпіска абаронена паролем',
+    message: 'Файл выпіскі абаронены паролем. Загрузіце копію без пароля',
+  },
+  'parsing.locked.named': {
+    title: 'Выпіска абаронена паролем',
+    message: 'Файл «{{statementName}}» абаронены паролем. Загрузіце копію без пароля',
+  },
   'import.failed': {
     title: 'Імпарт не ўдаўся',
     message: 'Імпарт завяршыўся памылкай',
@@ -6090,6 +6369,14 @@ const bs: TranslationMap = {
   'parsing.error.named': {
     title: 'Greška obrade izvoda',
     message: 'Izvod "{{statementName}}" nije moguće obraditi',
+  },
+  'parsing.locked': {
+    title: 'Izvod zaštićen lozinkom',
+    message: 'Datoteka izvoda je zaštićena lozinkom. Učitajte kopiju bez lozinke',
+  },
+  'parsing.locked.named': {
+    title: 'Izvod zaštićen lozinkom',
+    message: 'Datoteka "{{statementName}}" je zaštićena lozinkom. Učitajte kopiju bez lozinke',
   },
   'import.failed': {
     title: 'Uvoz nije uspio',
@@ -6278,6 +6565,14 @@ const hsb: TranslationMap = {
     title: 'Zmylk při analyzy wupisa',
     message: 'Wupis "{{statementName}}" njeda so předźěłać',
   },
+  'parsing.locked': {
+    title: 'Wupis je z hesłom škitany',
+    message: 'Dataja wupisa je z hesłom škitana. Nahrajće kopiju bjez hesła',
+  },
+  'parsing.locked.named': {
+    title: 'Wupis je z hesłom škitany',
+    message: 'Dataja "{{statementName}}" je z hesłom škitana. Nahrajće kopiju bjez hesła',
+  },
   'import.failed': {
     title: 'Import je so njeporadźił',
     message: 'Import je so ze zmylkom skónčił',
@@ -6432,6 +6727,17 @@ export const NOTIFICATION_TRANSLATIONS: Record<string, TranslationMap> = {
   bs,
   hsb,
 };
+
+/** A PDF locked with a password says so and what to do; any other failure is a parsing error. */
+export function parsingErrorKey(event: {
+  statementName?: string;
+  passwordRequired?: boolean;
+}): NotificationMessageKey {
+  if (event.passwordRequired) {
+    return event.statementName ? 'parsing.locked.named' : 'parsing.locked';
+  }
+  return event.statementName ? 'parsing.error.named' : 'parsing.error';
+}
 
 export function renderNotification(
   locale: string,

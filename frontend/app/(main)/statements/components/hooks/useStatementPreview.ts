@@ -11,6 +11,8 @@ export interface StatementPreviewState {
   allowAttachFile: boolean;
   /** Marking mode: teach the parser a layout it could not read. */
   teach: boolean;
+  /** A PDF locked with a password: nothing to teach on. */
+  locked: boolean;
 }
 
 export interface PreviewParams {
@@ -19,6 +21,7 @@ export interface PreviewParams {
   source: PreviewSource;
   allowAttachFile?: boolean;
   teach?: boolean;
+  locked?: boolean;
   /** The file is not this viewer's to open: there is nothing to show. */
   withheld?: boolean;
 }
@@ -36,6 +39,7 @@ const INITIAL_STATE: StatementPreviewState = {
   source: 'statement',
   allowAttachFile: false,
   teach: false,
+  locked: false,
 };
 
 export interface PreviewableStatement {
@@ -68,6 +72,7 @@ export function previewOf(statement: PreviewableStatement, mode?: 'teach'): Prev
     source: 'statement',
     allowAttachFile: isManual && attachCount === 0,
     teach: mode === 'teach',
+    locked: statement.parsingDetails?.passwordRequired === true,
     withheld: statement.fileAvailable === false,
   };
 }
@@ -86,6 +91,7 @@ export function useStatementPreview(): UseStatementPreviewResult {
       source: params.source,
       allowAttachFile: params.allowAttachFile ?? false,
       teach: params.teach ?? false,
+      locked: params.locked ?? false,
     });
   };
 

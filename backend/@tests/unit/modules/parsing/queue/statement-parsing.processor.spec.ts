@@ -8,7 +8,7 @@ import {
   StaleStatementReaper,
   StatementParsingProcessor,
 } from '@/modules/parsing/queue/statement-parsing.processor';
-import { StatementRejected } from '@/modules/parsing/services/statement-processing.service';
+import { StatementRejected } from '@/modules/parsing/services/statement-rejected';
 
 describe('StatementParsingProcessor', () => {
   const statementRepository = {

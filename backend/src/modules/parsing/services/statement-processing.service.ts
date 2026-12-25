@@ -1,7 +1,6 @@
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Data } from 'effect';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -12,7 +11,6 @@ import { DataSource } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
-import { extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { Semaphore } from '../../../common/utils/semaphore.util';
 import { ImportSessionMode } from '../../../entities/import-session.entity';
 import { BankName, FileType, Statement, StatementStatus } from '../../../entities/statement.entity';
@@ -40,6 +38,7 @@ import {
 import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
 import { keptAnswers } from '../helpers/kept-answers.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
+import { pdfTextBeforeDetection } from '../helpers/pdf-text-before-detection.helper';
 import {
   accountFields,
   accountOfStatement,
@@ -60,6 +59,7 @@ import { LayoutTemplateService } from './layout-template.service';
 import { MetadataExtractionService } from './metadata-extraction.service';
 import { OcrService } from './ocr.service';
 import { ParserFactoryService } from './parser-factory.service';
+import { StatementRejected } from './statement-rejected';
 import { StatementRowHintsService, transferHint } from './statement-row-hints.service';
 
 interface StatementImportPreview {
@@ -75,14 +75,6 @@ function parsePositiveInt(value: string | undefined, fallback: number) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
-
-/**
- * A statement no retry can parse: the row or its file is gone, or no parser
- * accepts the file. The queue gives up on it instead of trying again.
- */
-export class StatementRejected extends Data.TaggedError('StatementRejected')<{
-  readonly message: string;
-}> {}
 
 export interface ProcessStatementOptions {
   /**
@@ -489,14 +481,7 @@ export class StatementProcessingService {
       let cachedText: string | undefined;
       let ocrConfidence: number | undefined;
       if (statement.fileType === FileType.PDF) {
-        try {
-          cachedText = await extractTextFromPdf(processingFilePath);
-        } catch (error) {
-          addLog(
-            'warn',
-            `PDF text extraction failed before detection: ${this.getErrorMessage(error)}`,
-          );
-        }
+        cachedText = await pdfTextBeforeDetection(processingFilePath, parsingDetails, addLog);
       } else if (statement.fileType === FileType.IMAGE) {
         try {
           const imageBuffer = await fs.promises.readFile(processingFilePath);
@@ -848,6 +833,7 @@ export class StatementProcessingService {
           statementId: statement.id,
           statementName: statement.fileName,
           errorMessage: message,
+          passwordRequired: parsingDetails.passwordRequired,
         } satisfies ParsingErrorEvent);
       }
 
