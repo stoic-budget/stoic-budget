@@ -14,9 +14,9 @@ import type { DefaultBalanceAccountDefinition } from './balance-default-accounts
  * someone would use about their own money — and they are leaves, so a value
  * can be typed straight into them instead of through a sub-account.
  *
- * `ASSET_CASH` and `ASSET_INVESTMENTS` keep their codes: cash is computed from
- * the wallets either way, and investment accounts are created under that
- * section by code.
+ * `ASSET_CASH`, `LIABILITY_ACCOUNT_DEBTS` and `ASSET_INVESTMENTS` keep their
+ * codes: cash and the debts of cards and loans are computed from the wallets
+ * either way, and investment accounts are created under that section by code.
  */
 export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
   {
@@ -88,6 +88,21 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     parentCode: null,
     position: 5,
     isEditable: true,
+  },
+  {
+    // What the credit cards and loans on the Accounts page owe, kept up by their
+    // rows as cash is. A line of its own, so the sections below stay leaves to type into.
+    code: 'LIABILITY_ACCOUNT_DEBTS',
+    name: 'Кредитные карты и кредиты',
+    nameEn: 'Cards and loans',
+    nameKk: 'Несие карталары мен несиелер',
+    accountType: BalanceAccountType.LIABILITY,
+    subType: BalanceAccountSubType.BORROWED_CAPITAL,
+    parentCode: null,
+    position: 0,
+    isEditable: false,
+    isAutoComputed: true,
+    autoSource: BalanceAutoSource.WALLETS,
   },
   {
     code: 'LIABILITY_CARDS',
