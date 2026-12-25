@@ -43,6 +43,7 @@ import {
   assertWindowOrdered,
   clampToWindow,
   computePeriodRange,
+  createdDay,
   overlapsWindow,
   parseDateOnly,
   previousPeriods,
@@ -275,7 +276,7 @@ export class BudgetsService {
           period.end.getMonth(),
           period.end.getDate() + 1,
         );
-        const before = budget.createdAt && dayAfter <= new Date(budget.createdAt);
+        const before = dayAfter <= (await createdDay(this.budgetRepository, budget, new Date(0)));
         if (!ended || before || seen.has(period.start.getTime())) continue;
         seen.add(period.start.getTime());
         if (!clampToWindow(period, budget)) continue;
@@ -559,9 +560,7 @@ export class BudgetsService {
   ): Promise<Array<PastPeriod & { end: Date; missing: MissingRate[] }>> {
     const began = budget.startsOn
       ? parseDateOnly(budget.startsOn)
-      : budget.createdAt
-        ? new Date(budget.createdAt)
-        : currentStart;
+      : await createdDay(this.budgetRepository, budget, currentStart);
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
     const periods = previousPeriods(budget, currentStart, began, ROLLOVER_MAX_PERIODS, payPeriod);
     if (periods.length === 0) return [];

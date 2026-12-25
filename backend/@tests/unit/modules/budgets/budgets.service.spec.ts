@@ -791,6 +791,42 @@ describe('BudgetsService', () => {
       });
     });
 
+    it('starts the carry on the day the budget was created in the workspace zone (#2038)', async () => {
+      // 01:00 on 1 May in Tokyo is still 30 April in UTC: April was never the budget's.
+      const createdAt = new Date('2026-04-30T16:00:00.000Z');
+      const inTokyo = {
+        ...budgetRepository,
+        manager: {
+          getRepository: () => ({
+            findOne: vi.fn(async () => ({ id: 'workspace-1', settings: { timeZone: 'Asia/Tokyo' } })),
+          }),
+        },
+      };
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, createdAt }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockReturnValue({
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue([]),
+      });
+      const service = new BudgetsService(
+        inTokyo as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+      );
+
+      const [budget] = await service.findAll('workspace-1');
+
+      expect(budget.carriedAmount).toBe(0);
+      expect(budget.availableAmount).toBe(100);
+    });
+
     it.each([
       // Overspent by 300 in the first week, then on the limit: the dent stays until covered.
       { first: '400', rest: '100', carried: -300, available: -200 },
