@@ -195,7 +195,11 @@ export class TaxReserveService {
     return { vat, incomeTax, payments };
   }
 
-  /** The year's earnings, net of the VAT they carried. */
+  /**
+   * The year's earnings, net of the VAT they carried. Money refunded to a
+   * customer (an expense in a sales category, as `vatSideOf` reads it) takes
+   * back what that sale earned.
+   */
   private async earnings(
     workspaceId: string,
     from: string,
@@ -208,14 +212,18 @@ export class TaxReserveService {
       rates: this.exchangeRatesService,
       currency,
     });
+    const sale = salesCategorySql('t', { interest: true });
     const rows = await this.yearRows(workspaceId, from, to)
-      .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
       .andWhere('(t.transactionNature IS NULL OR t.transactionNature NOT IN (:...natures))', {
         natures: [...NOT_EARNINGS],
       })
       // Earned: not wages, not a loan or a transfer left in Uncategorized. Interest
-      // is income here, and a client payment recorded with no category counts.
-      .andWhere(salesCategorySql('t', { interest: true, uncategorizedRows: true }))
+      // is income here, and a client payment recorded with no category counts; a
+      // payment out with no category is no refund.
+      .andWhere(
+        `((t.transactionType = :income AND ${salesCategorySql('t', { interest: true, uncategorizedRows: true })}) OR (t.transactionType = :expense AND ${sale}))`,
+        { income: TransactionType.INCOME, expense: TransactionType.EXPENSE },
+      )
       .getMany();
     const rated = await applyArrivedRates(this.transactionRepository, workspaceId, rows);
     for (const row of rated) waiting.delete(row.id);
@@ -227,16 +235,12 @@ export class TaxReserveService {
         for (const gap of gaps) noteMissing(missing, gap.currency, gap.date, gap.to);
         continue;
       }
-      const gross = Math.abs(Number(row.amount ?? row.credit ?? 0));
-      // VAT collected is the tax office's money, counted on the VAT side.
-      const amount =
-        row.taxAmount !== null && row.taxNetAmount !== null && !row.taxReverseCharge
-          ? Math.abs(Number(row.taxNetAmount))
-          : gross;
+      const { amount, sign } = earnedBy(row);
       const converted = await convert(amount, row.currency, toDateOnly(row.transactionDate));
-      total += converted ?? 0;
+      total += sign * (converted ?? 0);
     }
-    return round(total, currency);
+    // A refund of an earlier year's sale earns nothing back this year: no share below zero.
+    return round(Math.max(total, 0), currency);
   }
 
   private async payments(
@@ -318,6 +322,18 @@ export class TaxReserveService {
 }
 
 type Converter = (amount: number, from: string, date: string) => Promise<number | null>;
+
+/** What a row earned, net of its VAT; `sign` is -1 for money refunded to a customer. */
+function earnedBy(row: Transaction): { amount: number; sign: 1 | -1 } {
+  const refund = row.transactionType !== TransactionType.INCOME;
+  const gross = Math.abs(Number(row.amount ?? (refund ? row.debit : row.credit) ?? 0));
+  // VAT collected is the tax office's money, counted on the VAT side.
+  const amount =
+    row.taxAmount !== null && row.taxNetAmount !== null && !row.taxReverseCharge
+      ? Math.abs(Number(row.taxNetAmount))
+      : gross;
+  return { amount, sign: refund ? -1 : 1 };
+}
 
 /** A row with no rate leaves every converted figure unknown: the rest added up would be too small. */
 export function unknownReserve(reserve: HeldReserve): TaxReserve {

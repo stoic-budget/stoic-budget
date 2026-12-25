@@ -958,6 +958,57 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
   });
 
+  it("takes money refunded to a customer off the reserve's earnings, and nothing else paid out (#1909)", async () => {
+    const sale = await bankRow(238);
+    const out = (categoryId: string | null, amount: number) =>
+      txRepo.save(
+        txRepo.create({
+          workspaceId,
+          statementId,
+          transactionDate: new Date('2026-03-20T00:00:00'),
+          counterpartyName: 'CLIENT ONE GMBH',
+          paymentPurpose: 'Refund INV-1',
+          currency: 'EUR',
+          transactionType: TransactionType.EXPENSE,
+          categoryId,
+          amount,
+          debit: amount,
+          credit: null,
+        }),
+      );
+    const refund = await out(salesId, 119);
+    const unfiled = await out(null, 50);
+    await taxAssignment.reassess(workspaceId, { ids: [refund.id] });
+    await txRepo.update({ id: In([sale.id, refund.id, unfiled.id]) }, { isVerified: true });
+
+    // 200 net earned, 100 net of it paid back; a payment out with no category is no refund.
+    const { reserve } = await otherFigures();
+    expect(reserve.incomeTax).toMatchObject({ earnings: 100, amount: 10 });
+  });
+
+  it('holds no share below zero when a refund outweighs the sales of the year (#1909)', async () => {
+    const refund = await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        statementId,
+        transactionDate: new Date('2026-01-12T00:00:00'),
+        counterpartyName: 'CLIENT ONE GMBH',
+        paymentPurpose: 'Refund INV-0',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        categoryId: salesId,
+        amount: 119,
+        debit: 119,
+        credit: null,
+      }),
+    );
+    await taxAssignment.reassess(workspaceId, { ids: [refund.id] });
+    await txRepo.update({ id: refund.id }, { isVerified: true });
+
+    const { reserve } = await otherFigures();
+    expect(reserve.incomeTax).toMatchObject({ earnings: 0, amount: 0 });
+  });
+
   /** The returns service as it files: real rows and returns, the March period. */
   async function filingService() {
     const [{ id }] = await dataSource.query('SELECT id FROM tax_jurisdictions LIMIT 1');
