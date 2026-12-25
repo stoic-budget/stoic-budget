@@ -213,16 +213,16 @@ function whilePaymentCounts(
 /**
  * True for every row but a mirror ("transfer to account" booked the other leg where that account
  * had none, `transfer_pair_source = 'mirror'`), and for a mirror while the payment it mirrors
- * still counts somewhere: not when its leg is set aside with no copy standing in for it, as its
- * statement going to the trash leaves it (`setAsideRows`, `duplicate_of_id` null). The money
+ * still counts somewhere: not when its leg is set aside and the row it points to (if any) does
+ * not count either, as its statement going to the trash leaves it (`setAsideRows`). The money
  * never left, so it never arrived either. A leg flagged as a copy of a row that counts, or
- * standing aside for a copy that counts in its place, still moved the money; confirming follows
- * by a trigger. Listed once per query from those few rows (`IDX_transactions_duplicate`), as
+ * standing aside for a copy that counts in its place, still moved the money; a leg that stood in
+ * for a statement since trashed did not. Confirming follows by a trigger. Listed once per query from those few rows (`IDX_transactions_duplicate`), as
  * `whilePaymentCounts` does, by the mirror's own id: a pair id can repeat in another workspace
  * (a restored backup keeps it), so it never picks the row.
  */
 function whileMirroredLegCounts(pair: string, id: string): string {
-  return `(${pair} IS NULL OR ${id} NOT IN (SELECT mirror_row.id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.duplicate_of_id IS NULL AND set_aside_leg.transfer_pair_id IS NOT NULL AND mirror_row.transfer_pair_source = 'mirror'))`;
+  return `(${pair} IS NULL OR ${id} NOT IN (SELECT mirror_row.id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.transfer_pair_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM transactions standing_in WHERE standing_in.id = set_aside_leg.duplicate_of_id AND standing_in.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements standing_in_trashed WHERE standing_in_trashed.id = standing_in.statement_id AND standing_in_trashed.deleted_at IS NOT NULL)) AND mirror_row.transfer_pair_source = 'mirror'))`;
 }
 
 /** The row's id column, from the pair column TypeORM hands a `Raw` (as goals' `transactionColumn`). */

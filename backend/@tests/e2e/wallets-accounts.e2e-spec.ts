@@ -469,6 +469,53 @@ describe('Accounts (e2e)', () => {
     expect((await balances()).cash).toBe(spending);
   });
 
+  it('takes the cash back out when the copy that stood in for a trashed upload goes to the trash too (#2029)', async () => {
+    const checking = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Everyday 4', currency }),
+    ).expect(201);
+    const cash = await as(
+      owner,
+      request(server()).post('/wallets').send({ name: 'Cash 4', type: 'cash', currency }),
+    ).expect(201);
+    const rows = dataSource.getRepository(Transaction);
+    const firstId = await seedStatement(owner, currency);
+    const copyId = await seedStatement(owner, currency);
+    for (const copy of await rows.findBy({ statementId: copyId })) {
+      const original = await rows.findOneByOrFail({
+        statementId: firstId,
+        transactionType: copy.transactionType,
+      });
+      await rows.update(copy.id, { isDuplicate: true, duplicateOfId: original.id, duplicateMatchType: 'exact' });
+    }
+    await as(
+      owner,
+      request(server())
+        .post(`/wallets/${checking.body.id}/statements`)
+        .send({ statementIds: [firstId, copyId] }),
+    ).expect(201);
+    // The first upload goes to the trash: the copy stands in, and its withdrawal moves to cash.
+    await as(owner, request(server()).post(`/statements/${firstId}/trash`)).expect(200);
+    const withdrawal = await rows.findOneByOrFail({
+      statementId: copyId,
+      transactionType: TransactionType.EXPENSE,
+    });
+    expect(withdrawal.isDuplicate).toBe(false);
+    await as(
+      owner,
+      request(server())
+        .post(`/transactions/${withdrawal.id}/transfer-to-account`)
+        .send({ walletId: cash.body.id }),
+    ).expect(200);
+    const cashBalance = async () =>
+      (await listAccounts(owner)).find(account => account.id === cash.body.id)?.balance;
+    expect(await cashBalance()).toBe(spending);
+
+    // Now the copy goes too: both uploads are in the trash, so no money moved.
+    await as(owner, request(server()).post(`/statements/${copyId}/trash`)).expect(200);
+    expect(await cashBalance()).toBe(0);
+  });
+
   it('books a row in another currency at the rate of its day, and leaves one without a rate out', async () => {
     const travelOpening = 200;
     const day = '2026-10-16';
