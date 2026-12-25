@@ -223,6 +223,30 @@ describe('ReceiptDocumentsService', () => {
       expect(thumbnail.data.length).toBeLessThan(photo.length);
     });
 
+    it('makes a thumbnail once when several ask for it before it is cached', async () => {
+      receiptRepository.findOne.mockResolvedValue({
+        id: 'receipt-photo-3',
+        attachmentPaths: ['receipts/receipt-photo.jpg'],
+        metadata: { attachments: [{ filename: 'receipt-photo.jpg', mimeType: 'image/jpeg' }] },
+      } as Receipt);
+      const photo = await sharp({
+        create: { width: 800, height: 600, channels: 3, background: { r: 240, g: 238, b: 230 } },
+      })
+        .jpeg()
+        .toBuffer();
+      vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
+      const readFile = vi.spyOn(fs.promises, 'readFile').mockResolvedValue(photo);
+
+      const thumbnails = await Promise.all(
+        Array.from({ length: 6 }, () => service.thumbnail('receipt-photo-3', workspaceId, 320, null)),
+      );
+
+      expect(thumbnails.every(t => t.kind === 'image')).toBe(true);
+      expect(readFile).toHaveBeenCalledTimes(1);
+      const sets = cache.set.mock.calls.filter(([key]: [string]) => key.includes(':receipt-photo-3:'));
+      expect(sets).toHaveLength(1);
+    });
+
     it('keeps a handful of cache entries per receipt, whatever widths are asked for', async () => {
       receiptRepository.findOne.mockResolvedValue({
         id: 'receipt-photo-2',

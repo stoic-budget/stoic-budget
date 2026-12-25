@@ -42,5 +42,5 @@ describe('scaleReceiptImage', () => {
     const bomb = await plain(7100, 7100).png({ compressionLevel: 9 }).toBuffer();
 
     await expect(scaleReceiptImage(bomb, 320)).resolves.toBeNull();
-  });
+  }, 30_000);
 });

@@ -60,6 +60,7 @@ const inferMimeTypeFromPath = (filePath: string): string => {
 @Injectable()
 export class ReceiptDocumentsService {
   private readonly logger = new Logger(ReceiptDocumentsService.name);
+  private readonly scaling = new Map<string, Promise<ReceiptThumbnail>>();
 
   constructor(
     @Inject(CACHE_MANAGER)
@@ -255,6 +256,23 @@ export class ReceiptDocumentsService {
     if (cached) {
       return { kind: 'image', mimeType: 'image/webp', data: Buffer.from(cached, 'base64') };
     }
+    // Requests for the same thumbnail while it is being made wait for that one.
+    const pending = this.scaling.get(cacheKey);
+    if (pending) return pending;
+    const job = this.scaleAndCache(id, attachmentPath, mimeType, width, cacheKey).finally(() =>
+      this.scaling.delete(cacheKey),
+    );
+    this.scaling.set(cacheKey, job);
+    return job;
+  }
+
+  private async scaleAndCache(
+    id: string,
+    attachmentPath: string,
+    mimeType: string,
+    width: number,
+    cacheKey: string,
+  ): Promise<ReceiptThumbnail> {
     let original: Buffer;
     try {
       original = await fs.promises.readFile(attachmentPath);
