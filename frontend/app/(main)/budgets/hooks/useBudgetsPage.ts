@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { parseMonthParam } from '@/app/(main)/dashboard/helpers/dashboard-url-state';
@@ -173,7 +173,6 @@ export function useBudgetsPage() {
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
 
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -207,6 +206,7 @@ export function useBudgetsPage() {
   // `?newBudgetCategory=<id>` comes from the "top category has no budget"
   // insight. Stripped once honoured, the same way the statements list handles
   // `openExpenseDrawer` — left in place it would reopen the drawer on close.
+  // At once, not by `router.replace`: it lands later, over the drawer's Back entry.
   // `?newBudgetGoal=<id>` comes from a goal with no budget attached yet.
   useEffect(() => {
     const categoryId = searchParams.get('newBudgetCategory');
@@ -222,8 +222,8 @@ export function useBudgetsPage() {
     nextParams.delete('newBudgetCategory');
     nextParams.delete('newBudgetGoal');
     const nextQuery = nextParams.toString();
-    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname);
-  }, [searchParams, openCreate, router, pathname]);
+    window.history.replaceState(null, '', nextQuery ? `${pathname}?${nextQuery}` : pathname);
+  }, [searchParams, openCreate, pathname]);
 
   const openEdit = useCallback((budget: BudgetItem) => {
     setEditingBudget(budget);

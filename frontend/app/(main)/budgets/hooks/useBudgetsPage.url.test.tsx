@@ -7,20 +7,14 @@ import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { dayKeyIn } from '../helpers/left-per-day';
 import { useBudgetsPage } from './useBudgetsPage';
 
-const navigation = vi.hoisted(() => ({
-  params: new URLSearchParams(),
-  replace: vi.fn(),
-  // Next's router is one stable object; a fresh one per render would re-run
-  // every effect that depends on it.
-  router: {} as { replace: (url: string) => void },
-}));
-navigation.router.replace = navigation.replace;
+const navigation = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => navigation.params,
-  useRouter: () => navigation.router,
   usePathname: () => '/budgets',
 }));
+
+const address = (): string => `${window.location.pathname}${window.location.search}`;
 vi.mock('@/app/lib/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded: vi.fn(async () => []) }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
@@ -33,7 +27,6 @@ vi.mock('@/app/i18n', () => ({
 
 describe('useBudgetsPage URL handoffs', () => {
   beforeEach(() => {
-    navigation.replace.mockClear();
     vi.mocked(apiQueryDecoded).mockClear();
   });
 
@@ -41,24 +34,26 @@ describe('useBudgetsPage URL handoffs', () => {
   // goal's first budget, so the drawer opens with that goal already chosen.
   it('opens the create drawer with the goal from ?newBudgetGoal and strips it', async () => {
     navigation.params = new URLSearchParams('newBudgetGoal=goal-7&tab=list');
+    window.history.replaceState(null, '', `/budgets?${navigation.params}`);
 
     const { result } = renderHookWithQuery(() => useBudgetsPage());
 
     await waitFor(() => expect(result.current.dialogOpen).toBe(true));
     expect(result.current.formData.goalId).toBe('goal-7');
     expect(result.current.formData.categoryId).toBe('');
-    expect(navigation.replace).toHaveBeenCalledWith('/budgets?tab=list');
+    expect(address()).toBe('/budgets?tab=list');
   });
 
   it('keeps the category handoff from insights working', async () => {
     navigation.params = new URLSearchParams('newBudgetCategory=cat-3');
+    window.history.replaceState(null, '', `/budgets?${navigation.params}`);
 
     const { result } = renderHookWithQuery(() => useBudgetsPage());
 
     await waitFor(() => expect(result.current.dialogOpen).toBe(true));
     expect(result.current.formData.categoryId).toBe('cat-3');
     expect(result.current.formData.goalId).toBe('');
-    expect(navigation.replace).toHaveBeenCalledWith('/budgets');
+    expect(address()).toBe('/budgets');
   });
 
   it("asks for the reader's own today on the current view, where the per-day line shows", async () => {

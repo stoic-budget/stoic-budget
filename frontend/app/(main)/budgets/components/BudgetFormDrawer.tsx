@@ -16,6 +16,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { ChevronLeft } from '@/app/components/icons';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
+import { useDirtySince } from '@/app/hooks/useDirtySince';
 import { useIntlayer } from '@/app/i18n';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import type { BudgetFormData, BudgetItem } from '../hooks/useBudgetsPage';
@@ -50,9 +51,7 @@ function useExpenseCategories(open: boolean): CategoryOption[] {
       .then(categories => {
         setCategories(categories.filter(category => category.type === 'expense'));
       })
-      .catch(() => {
-        setCategories([]);
-      });
+      .catch(() => setCategories([]));
   }, [open]);
 
   return categories;
@@ -404,6 +403,7 @@ export function BudgetFormDrawer(props: BudgetFormDrawerProps): React.JSX.Elemen
     <DrawerShell
       isOpen={props.open}
       onClose={props.onClose}
+      dirty={useDirtySince(props.open, formData)}
       position="right"
       width="lg"
       showCloseButton={false}

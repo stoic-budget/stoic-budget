@@ -100,4 +100,52 @@ describe('StatementTransactionsPanel', () => {
 
     expect(await screen.findByText('true')).toBeInTheDocument();
   });
+
+  // #1819: on a phone, Review's opened statement rows swipe like its other rows.
+  describe('with a swipe from Review', () => {
+    const swipeRight = (row: HTMLElement, distance: number): void => {
+      fireEvent.touchStart(row, { touches: [{ clientX: 20, clientY: 300 }] });
+      fireEvent.touchMove(row, { touches: [{ clientX: 20 + distance, clientY: 302 }] });
+      fireEvent.touchEnd(row);
+    };
+
+    it('approves the row swiped right past the threshold', async () => {
+      const onApprove = vi.fn();
+      renderWithQuery(
+        <StatementTransactionsPanel
+          statementId="st-1"
+          unconfirmedOnly
+          swipe={{ disabled: false, onApprove }}
+        />,
+      );
+      await screen.findByText('Advertising', { selector: 'span' });
+      const [first] = screen.getAllByTestId('swipe-row');
+
+      swipeRight(first, 40);
+      expect(onApprove).not.toHaveBeenCalled();
+
+      swipeRight(first, 120);
+      expect(onApprove).toHaveBeenCalledWith('tx-1');
+      // Vertical scrolling stays the browser's; the sideways swipe is the row's.
+      expect(first.style.touchAction).toBe('pan-y');
+    });
+
+    it('approves nothing while Review is busy', async () => {
+      const onApprove = vi.fn();
+      renderWithQuery(
+        <StatementTransactionsPanel statementId="st-1" swipe={{ disabled: true, onApprove }} />,
+      );
+      await screen.findByText(confirmedPayee);
+
+      swipeRight(screen.getAllByTestId('swipe-row')[0], 120);
+      expect(onApprove).not.toHaveBeenCalled();
+    });
+
+    it('has no swipe in Documents', async () => {
+      renderWithQuery(<StatementTransactionsPanel statementId="st-1" />);
+      await screen.findByText(confirmedPayee);
+
+      expect(screen.queryAllByTestId('swipe-row')).toHaveLength(0);
+    });
+  });
 });

@@ -6,7 +6,10 @@ import type React from 'react';
 import { useConfirmStatement } from '@/app/(main)/statements/[id]/edit/hooks/useConfirmStatement';
 import { useStatementReviewCounts } from '@/app/(main)/statements/components/hooks/useStatementReviewCounts';
 import { RowsToggle } from '@/app/(main)/statements/components/StatementsListItemCells';
-import { StatementTransactionsPanel } from '@/app/(main)/statements/components/StatementTransactionsPanel';
+import {
+  type PanelSwipe,
+  StatementTransactionsPanel,
+} from '@/app/(main)/statements/components/StatementTransactionsPanel';
 import { DocumentThumbnailPreview } from '@/app/components/DocumentThumbnailPreview';
 import { formatDate } from '@/app/components/transactions/helpers/transactionFormatters';
 import { RowButton } from '@/app/components/ui/row-button';
@@ -72,6 +75,7 @@ export function ReviewDocumentGroup({
   selectCellSx,
   isMobile,
   onOpenPreview,
+  swipe,
 }: {
   document: ReviewInboxDocument;
   items: ReviewInboxItem[];
@@ -82,6 +86,8 @@ export function ReviewDocumentGroup({
   selectCellSx: Record<string, unknown>;
   isMobile: boolean;
   onOpenPreview: (document: ReviewInboxDocument) => void;
+  /** Phones: the opened rows swipe like Review's own, so its swipe hint holds for them too. */
+  swipe: PanelSwipe;
 }): React.JSX.Element {
   const labels = useIntlayer('statementEditPage').labels as Record<string, { value: string }>;
   const { locale } = useLocale();
@@ -195,7 +201,13 @@ export function ReviewDocumentGroup({
           </div>
         </Box>
       </Box>
-      {expanded ? <StatementTransactionsPanel statementId={document.id} unconfirmedOnly /> : null}
+      {expanded ? (
+        <StatementTransactionsPanel
+          statementId={document.id}
+          unconfirmedOnly
+          swipe={isMobile ? swipe : undefined}
+        />
+      ) : null}
     </>
   );
 }
