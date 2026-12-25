@@ -1,47 +1,15 @@
 'use client';
 
-import { Alert, Box, Chip, Container, Divider, Paper, Typography } from '@mui/material';
+import { Alert, Box, Container, Divider, Paper, Typography } from '@mui/material';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import type { PublicInvoiceView } from '@/app/lib/contracts';
 import { pricingDecimalsOf } from '@/app/lib/contracts/money/pricing';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
-import { InvoiceLineRows, money, type PublicInvoiceLine } from './InvoiceLineRows';
-
-interface PublicInvoice {
-  number: string;
-  status: 'sent' | 'paid' | 'overdue';
-  issueDate: string;
-  dueDate: string;
-  currency: string;
-  subtotal: string;
-  taxTotal: string;
-  total: string;
-  pricesIncludeTax: boolean;
-  pricingVersion?: number;
-  notes: string | null;
-  locale: string | null;
-  labels: Record<string, string>;
-  issuer: {
-    legalName: string | null;
-    addressLines: string | null;
-    registrationId: string | null;
-    taxId: string | null;
-    email: string | null;
-    phone: string | null;
-    website: string | null;
-    bankName: string | null;
-    bankAccount: string | null;
-    bankCode: string | null;
-    paymentInstructions: string | null;
-    invoiceFooter: string | null;
-    logoUrl: string | null;
-  };
-  billedTo: { name: string; addressLines: string | null; taxId: string | null };
-  lines: PublicInvoiceLine[];
-}
+import { InvoiceLineRows } from './InvoiceLineRows';
+import { InvoiceStatus, InvoiceTotals } from './InvoiceTotals';
 
 /** Multi-line text as lines, with the empty ones dropped. */
 function Lines({ text }: { text: string | null | undefined }) {
@@ -86,7 +54,7 @@ export default function SharedInvoicePage() {
   const { token } = useParams<{ token: string }>();
   const { notFound } = useIntlayer('sharedInvoicePage');
 
-  const [invoice, setInvoice] = useState<PublicInvoice | null>(null);
+  const [invoice, setInvoice] = useState<PublicInvoiceView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -131,12 +99,6 @@ export default function SharedInvoicePage() {
   const decimals = pricingDecimalsOf(invoice.currency, invoice.pricingVersion ?? 1);
 
   const t = invoice.labels;
-  const statusLabel =
-    invoice.status === 'paid'
-      ? t.statusPaid
-      : invoice.status === 'overdue'
-        ? t.statusOverdue
-        : t.statusSent;
 
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, sm: 6 } }}>
@@ -155,18 +117,7 @@ export default function SharedInvoicePage() {
               {t.invoice}
             </Typography>
             <Typography sx={{ color: 'text.secondary' }}>{invoice.number}</Typography>
-            <Chip
-              size="small"
-              label={statusLabel}
-              color={
-                invoice.status === 'paid'
-                  ? 'success'
-                  : invoice.status === 'overdue'
-                    ? 'error'
-                    : 'default'
-              }
-              sx={{ mt: 1 }}
-            />
+            <InvoiceStatus status={invoice.status} labels={t} />
           </Box>
           {invoice.issuer.logoUrl ? (
             <Box
@@ -219,20 +170,22 @@ export default function SharedInvoicePage() {
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
           <Box component="thead">
             <Box component="tr">
-              {[t.description, t.quantity, t.unitPrice, t.amount].map((header, index) => (
-                <Box
-                  key={header}
-                  component="th"
-                  sx={{
-                    textAlign: index === 0 ? 'left' : 'right',
-                    fontSize: 11,
-                    color: 'text.secondary',
-                    pb: 1,
-                  }}
-                >
-                  {header}
-                </Box>
-              ))}
+              {[t.description, t.quantity, t.unitPrice, t.taxRate, t.amount].map(
+                (header, index) => (
+                  <Box
+                    key={header}
+                    component="th"
+                    sx={{
+                      textAlign: index === 0 ? 'left' : 'right',
+                      fontSize: 11,
+                      color: 'text.secondary',
+                      pb: 1,
+                    }}
+                  >
+                    {header}
+                  </Box>
+                ),
+              )}
             </Box>
           </Box>
           <InvoiceLineRows
@@ -244,39 +197,7 @@ export default function SharedInvoicePage() {
         </Box>
 
         <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-          <Box sx={{ minWidth: 240 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-              <span>{t.subtotal}</span>
-              <span className={PRIVATE_CLASS}>
-                {money(invoice.subtotal, invoice.currency, decimals)}
-              </span>
-            </Box>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, mt: 0.5 }}>
-              <span>{t.tax}</span>
-              <span className={PRIVATE_CLASS}>
-                {money(invoice.taxTotal, invoice.currency, decimals)}
-              </span>
-            </Box>
-            <Box
-              sx={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: 16,
-                fontWeight: 500,
-                mt: 1,
-              }}
-            >
-              <span>{t.total}</span>
-              <span className={PRIVATE_CLASS}>
-                {money(invoice.total, invoice.currency, decimals)}
-              </span>
-            </Box>
-            {invoice.pricesIncludeTax ? (
-              <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.5 }}>
-                {t.taxIncluded}
-              </Typography>
-            ) : null}
-          </Box>
+          <InvoiceTotals invoice={invoice} decimals={decimals} />
         </Box>
 
         {invoice.issuer.bankAccount ||

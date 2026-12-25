@@ -31,6 +31,10 @@ export type InvoiceLabelKey =
   | 'total'
   /** What is still owed when part was paid or credited. */
   | 'amountDue'
+  /** What arrived against the invoice, on the client's page. */
+  | 'amountPaid'
+  /** What issued credit notes took back off it. */
+  | 'amountCredited'
   | 'paymentDetails'
   | 'bank'
   | 'bankAccount'
@@ -47,6 +51,7 @@ export type InvoiceLabelKey =
   | 'statusSent'
   | 'statusPaid'
   | 'statusOverdue'
+  | 'statusPartiallyPaid'
   | 'download'
   | 'reminderSubject'
   | 'reminderBefore'
@@ -77,6 +82,9 @@ const en: InvoiceLabelMap = {
   tax: 'Tax',
   total: 'Total',
   amountDue: 'Amount due',
+  amountPaid: 'Paid',
+  amountCredited: 'Credited',
+  statusPartiallyPaid: 'Partially paid',
   paymentDetails: 'Payment details',
   bank: 'Bank',
   bankAccount: 'Account / IBAN',
@@ -124,6 +132,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Steuer',
     total: 'Summe',
     amountDue: 'Offener Betrag',
+    amountPaid: 'Bezahlt',
+    amountCredited: 'Gutgeschrieben',
+    statusPartiallyPaid: 'Teilweise bezahlt',
     paymentDetails: 'Zahlungsinformationen',
     bankAccount: 'Konto / IBAN',
     bankCode: 'BIC',
@@ -146,6 +157,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
   },
   es: {
     amountDue: 'Importe pendiente',
+    amountPaid: 'Pagado',
+    amountCredited: 'Abonado',
+    statusPartiallyPaid: 'Parcialmente pagada',
     invoice: 'Factura',
     creditNote: 'Nota de crédito',
     creditFor: 'Nota de crédito de la factura {number}',
@@ -188,6 +202,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
   },
   fr: {
     amountDue: 'Montant restant dû',
+    amountPaid: 'Payé',
+    amountCredited: 'Crédité',
+    statusPartiallyPaid: 'Partiellement payée',
     invoice: 'Facture',
     creditNote: 'Avoir',
     creditFor: 'Avoir sur la facture {number}',
@@ -250,6 +267,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'कर',
     total: 'कुल',
     amountDue: 'बकाया राशि',
+    amountPaid: 'भुगतान किया गया',
+    amountCredited: 'क्रेडिट किया गया',
+    statusPartiallyPaid: 'आंशिक भुगतान',
     paymentDetails: 'भुगतान विवरण',
     bank: 'बैंक',
     bankAccount: 'खाता / IBAN',
@@ -273,6 +293,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
   },
   id: {
     amountDue: 'Jumlah terutang',
+    amountPaid: 'Dibayar',
+    amountCredited: 'Dikreditkan',
+    statusPartiallyPaid: 'Dibayar sebagian',
     invoice: 'Faktur',
     creditNote: 'Nota kredit',
     creditFor: 'Nota kredit untuk faktur {number}',
@@ -335,6 +358,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Imposta',
     total: 'Totale',
     amountDue: 'Importo residuo',
+    amountPaid: 'Pagato',
+    amountCredited: 'Accreditato',
+    statusPartiallyPaid: 'Parzialmente pagata',
     paymentDetails: 'Dati per il pagamento',
     bank: 'Banca',
     bankAccount: 'Conto / IBAN',
@@ -379,6 +405,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: '税額',
     total: '合計',
     amountDue: '未払額',
+    amountPaid: '入金済み',
+    amountCredited: 'クレジットノート適用額',
+    statusPartiallyPaid: '一部支払済み',
     paymentDetails: 'お支払い情報',
     bank: '銀行',
     bankAccount: '口座 / IBAN',
@@ -423,6 +452,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Салық',
     total: 'Сома',
     amountDue: 'Төленетін қалдық',
+    amountPaid: 'Төленген',
+    amountCredited: 'Кредит-нотамен азайтылған',
+    statusPartiallyPaid: 'Ішінара төленген',
     paymentDetails: 'Төлем деректемелері',
     bank: 'Банк',
     bankAccount: 'Шот / IBAN',
@@ -467,6 +499,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: '세금',
     total: '합계',
     amountDue: '미결제 금액',
+    amountPaid: '입금액',
+    amountCredited: '대변전표 공제액',
+    statusPartiallyPaid: '부분 지급',
     paymentDetails: '결제 정보',
     bank: '은행',
     bankAccount: '계좌 / IBAN',
@@ -511,6 +546,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Belasting',
     total: 'Totaal',
     amountDue: 'Openstaand bedrag',
+    amountPaid: 'Betaald',
+    amountCredited: 'Gecrediteerd',
+    statusPartiallyPaid: 'Gedeeltelijk betaald',
     paymentDetails: 'Betaalgegevens',
     bankAccount: 'Rekening / IBAN',
     bankCode: 'BIC',
@@ -554,6 +592,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Podatek',
     total: 'Suma',
     amountDue: 'Pozostało do zapłaty',
+    amountPaid: 'Zapłacono',
+    amountCredited: 'Skorygowano',
+    statusPartiallyPaid: 'Częściowo zapłacona',
     paymentDetails: 'Dane do płatności',
     bankAccount: 'Rachunek / IBAN',
     bankCode: 'BIC / SWIFT',
@@ -577,6 +618,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
   },
   pt: {
     amountDue: 'Valor em dívida',
+    amountPaid: 'Pago',
+    amountCredited: 'Creditado',
+    statusPartiallyPaid: 'Parcialmente paga',
     invoice: 'Fatura',
     creditNote: 'Nota de crédito',
     creditFor: 'Nota de crédito da fatura {number}',
@@ -640,6 +684,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Налог',
     total: 'Сумма',
     amountDue: 'Остаток к оплате',
+    amountPaid: 'Оплачено',
+    amountCredited: 'Зачтено кредит-нотой',
+    statusPartiallyPaid: 'Оплачен частично',
     paymentDetails: 'Реквизиты для оплаты',
     bank: 'Банк',
     bankAccount: 'Счёт / IBAN',
@@ -684,6 +731,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Daň',
     total: 'Celkom',
     amountDue: 'Zostáva uhradiť',
+    amountPaid: 'Zaplatené',
+    amountCredited: 'Dobropisované',
+    statusPartiallyPaid: 'Čiastočne zaplatená',
     paymentDetails: 'Platobné údaje',
     bank: 'Banka',
     bankAccount: 'Účet / IBAN',
@@ -728,6 +778,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Skatt',
     total: 'Totalt',
     amountDue: 'Kvar att betala',
+    amountPaid: 'Betalt',
+    amountCredited: 'Krediterat',
+    statusPartiallyPaid: 'Delvis betald',
     paymentDetails: 'Betalningsuppgifter',
     bankAccount: 'Konto / IBAN',
     bankCode: 'BIC',
@@ -771,6 +824,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Vergi',
     total: 'Toplam',
     amountDue: 'Kalan tutar',
+    amountPaid: 'Ödenen',
+    amountCredited: 'Alacak dekontuyla düşülen',
+    statusPartiallyPaid: 'Kısmen ödendi',
     paymentDetails: 'Ödeme bilgileri',
     bank: 'Banka',
     bankAccount: 'Hesap / IBAN',
@@ -815,6 +871,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Податок',
     total: 'Сума',
     amountDue: 'Залишок до сплати',
+    amountPaid: 'Оплачено',
+    amountCredited: 'Зараховано кредит-нотою',
+    statusPartiallyPaid: 'Оплачений частково',
     paymentDetails: 'Реквізити для оплати',
     bank: 'Банк',
     bankAccount: 'Рахунок / IBAN',
@@ -859,6 +918,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: 'Thuế',
     total: 'Tổng cộng',
     amountDue: 'Số tiền còn nợ',
+    amountPaid: 'Đã thanh toán',
+    amountCredited: 'Đã ghi có',
+    statusPartiallyPaid: 'Thanh toán một phần',
     paymentDetails: 'Thông tin thanh toán',
     bank: 'Ngân hàng',
     bankAccount: 'Số tài khoản / IBAN',
@@ -903,6 +965,9 @@ const OVERRIDES: Record<string, Partial<InvoiceLabelMap>> = {
     tax: '税额',
     total: '总额',
     amountDue: '应付余额',
+    amountPaid: '已付',
+    amountCredited: '已贷记',
+    statusPartiallyPaid: '部分已付',
     paymentDetails: '付款信息',
     bank: '银行',
     bankAccount: '账户 / IBAN',

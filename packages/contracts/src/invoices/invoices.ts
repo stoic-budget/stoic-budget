@@ -225,13 +225,20 @@ export type CreditNoteList = Wire<typeof CreditNoteList>;
  */
 export const PublicInvoiceView = Schema.Struct({
   number: Schema.String,
-  status: Schema.Literals(['sent', 'paid', 'overdue']),
+  /** The status the invoice page shows: late wins over part paid (#1753). */
+  status: Schema.Literals(['sent', 'partially_paid', 'paid', 'overdue']),
   issueDate: Schema.String,
   dueDate: Schema.String,
   currency: Schema.String,
   subtotal: Schema.String,
   taxTotal: Schema.String,
   total: Schema.String,
+  /** What has arrived against the invoice. */
+  amountPaid: Schema.String,
+  /** What issued credit notes took back off it: not owed and never paid. */
+  amountCredited: Schema.String,
+  /** What the client still owes: the total less what was paid and credited. */
+  amountDue: Schema.String,
   pricesIncludeTax: Schema.Boolean,
   pricingVersion: Schema.Number,
   notes: Schema.NullOr(Schema.String),
@@ -265,6 +272,8 @@ export const PublicInvoiceView = Schema.Struct({
       unitPrice: Schema.String,
       /** The line's discount (negative) or surcharge (positive) in percent, null without one. */
       adjustmentPercent: Schema.NullOr(Schema.String),
+      /** As the PDF prints it: "19%", "0%" when reverse-charged, null without a rate. */
+      taxRate: Schema.NullOr(Schema.String),
       amount: Schema.String,
     }),
   ),

@@ -364,6 +364,12 @@ describe('invoice status (real Postgres)', () => {
       expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(
         InvoiceStatus.PARTIALLY_PAID,
       );
+      // The client's link says so too, with what came in and what is left (#1750).
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'partially_paid',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
 
       await fallDue(payable, dayFromToday(-1));
 
@@ -371,6 +377,11 @@ describe('invoice status (real Postgres)', () => {
       expect(late.status).toBe(InvoiceStatus.OVERDUE);
       // What has come in is still on it.
       expect(Number(late.amountPaid)).toBe(40);
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'overdue',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
       expect(
         (await invoices.findAll(workspaceId, { status: InvoiceStatus.PARTIALLY_PAID })).total,
       ).toBe(0);
@@ -463,6 +474,25 @@ describe('invoice status (real Postgres)', () => {
       expect(Number(invoice.subtotal)).toBe(100);
       expect(Number(invoice.taxTotal)).toBe(12);
       expect(Number(invoice.total)).toBe(112);
+    });
+
+    it("prints each line's tax rate on the client's link as the PDF does (#1750)", async () => {
+      const issued = await draft({
+        lineItems: [
+          { description: 'Work', quantity: 1, unitPrice: 100, taxRateId: vatRateId },
+          { description: 'Consulting', quantity: 1, unitPrice: 500, taxRateId: reverseChargeRateId },
+          { description: 'Disbursement', quantity: 1, unitPrice: 40 },
+        ],
+      });
+      const sent = await invoices.send(issued.id, workspaceId, userId);
+
+      const view = await publicInvoices.view(sent.shareToken as string);
+
+      expect(view.lines.map(line => [line.description, line.taxRate])).toEqual([
+        ['Work', '12%'],
+        ['Consulting', '0%'],
+        ['Disbursement', null],
+      ]);
     });
 
     it('charges no tax on a reverse-charged line', async () => {
@@ -649,9 +679,12 @@ describe('invoice status (real Postgres)', () => {
           quantity: '1.00',
           unitPrice: '250.00',
           adjustmentPercent: null,
+          taxRate: null,
           amount: '250',
         },
       ]);
+      // Nothing paid or credited yet: all of it is owed.
+      expect(view).toMatchObject({ amountPaid: '0.00', amountCredited: '0.00', amountDue: '250.00' });
       // Nothing the client has no business seeing.
       const serialized = JSON.stringify(view);
       expect(serialized).not.toContain(workspaceId);
