@@ -82,6 +82,19 @@ describe('NotificationEventsListener — a statement that could not be read', ()
     });
   });
 
+  it('says a damaged PDF is damaged and what to do, not "failed to process"', async () => {
+    await listener.onParsingError({
+      ...failure,
+      errorMessage: "This PDF is damaged and can't be read",
+      fileDamaged: true,
+    });
+
+    expect(sent()).toEqual({
+      title: 'Statement file is damaged',
+      message: '"statement.pdf" is damaged and can\'t be read. Download it again from your bank',
+    });
+  });
+
   it('keeps the parsing error for any other failure', async () => {
     await listener.onParsingError({ ...failure, errorMessage: 'No parser found' });
 

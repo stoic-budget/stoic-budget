@@ -25,25 +25,64 @@ from typing import List, Dict, Any
 try:
     import pdfplumber  # type: ignore
     from pdfminer.layout import LTChar, LTContainer, LTCurve  # type: ignore
-    from pdfminer.pdfdocument import PDFPasswordIncorrect  # type: ignore
+    from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect  # type: ignore
+    from pdfminer.psexceptions import PSException  # type: ignore
 except Exception as exc:  # pragma: no cover - surfaced to caller
     sys.stderr.write(f"pdfplumber is required: {exc}\n")
     sys.exit(1)
 
 # The file does not open without its password: no reading, OCR included, can get anything from it.
 EXIT_PASSWORD_REQUIRED = 10
+# The file does not open as a PDF at all: cut short, damaged, or not a PDF.
+EXIT_DAMAGED = 11
 
 
-def is_password_error(error: BaseException) -> bool:
+class PdfDamaged(Exception):
+    """The document or its list of pages could not be read: there is no page to read text from."""
+
+
+def caused_by(error: BaseException, kind: type) -> bool:
     """pdfplumber wraps pdfminer's error in its own: look through the wrapping."""
     seen: Any = error
     while seen is not None:
-        if isinstance(seen, PDFPasswordIncorrect) or any(
-            isinstance(arg, PDFPasswordIncorrect) for arg in getattr(seen, "args", ())
-        ):
+        if isinstance(seen, kind) or any(isinstance(arg, kind) for arg in getattr(seen, "args", ())):
             return True
         seen = seen.__cause__ or seen.__context__
     return False
+
+
+def is_password_error(error: BaseException) -> bool:
+    return caused_by(error, PDFPasswordIncorrect)
+
+
+def is_damage(error: BaseException) -> bool:
+    """
+    pdfminer's own syntax errors (an unexpected end, no cross-reference table,
+    no /Root). Not a lock or a security handler pdfminer does not know: those
+    files are whole, and say so their own way.
+    """
+    return caused_by(error, PSException) and not caused_by(error, PDFEncryptionError)
+
+
+def open_pdf(file_path: pathlib.Path) -> Any:
+    """
+    The document with its pages listed. A syntax error here means the file is
+    not a readable PDF; a failure later, on one page, is not that.
+    """
+    try:
+        pdf = pdfplumber.open(str(file_path))
+    except Exception as exc:
+        if not is_damage(exc):
+            raise
+        raise PdfDamaged(str(exc)) from exc
+    try:
+        pdf.pages  # noqa: B018 - lists the page tree, where a cut-off file fails
+    except Exception as exc:
+        pdf.close()
+        if not is_damage(exc):
+            raise
+        raise PdfDamaged(str(exc)) from exc
+    return pdf
 
 
 def normalize_text(value: Any) -> str:
@@ -412,7 +451,7 @@ def parse_pdf(file_path: pathlib.Path) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     tables: List[Dict[str, Any]] = []
 
-    with pdfplumber.open(str(file_path)) as pdf:
+    with open_pdf(file_path) as pdf:
         for page_number, raw_page in enumerate(pdf.pages, start=1):
             # Text painted over goes first: the text written on top at the same
             # spot would otherwise be dropped as its duplicate.
@@ -464,6 +503,9 @@ def main() -> None:  # pragma: no cover - invoked from Node
         if is_password_error(exc):
             sys.stderr.write("PDF is locked with a password\n")
             sys.exit(EXIT_PASSWORD_REQUIRED)
+        if isinstance(exc, PdfDamaged):
+            sys.stderr.write(f"PDF is damaged: {exc}\n")
+            sys.exit(EXIT_DAMAGED)
         sys.stderr.write(f"Failed to parse PDF with pdfplumber: {exc}\n")
         sys.exit(1)
 

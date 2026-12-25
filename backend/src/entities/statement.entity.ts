@@ -244,6 +244,8 @@ export class Statement {
     warnings?: string[];
     /** A PDF that does not open without its password: nothing was read from it. */
     passwordRequired?: boolean;
+    /** A file that does not open as a PDF (cut short, damaged): nothing was read from it. */
+    fileDamaged?: boolean;
     /** The accounts after the first in a file that prints several; each is imported on its own. */
     otherAccounts?: Array<{
       index: number;

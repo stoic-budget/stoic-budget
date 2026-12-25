@@ -10,6 +10,7 @@ import { canTeach } from '@/app/components/pdf-teach/teach-utils';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { type UnreadFile, unreadFile } from '@/app/lib/unread-file';
 import { tokens } from '@/lib/theme-tokens';
 import { splitAmountLabel } from './filters/amount-view';
 import type { StatementListItem } from './StatementsListItem';
@@ -48,9 +49,8 @@ export function hasNoRows(statement: StatementListItem): boolean {
   return statement.parsingDetails?.totalLinesProcessed === 0 && statement.totalTransactions === 0;
 }
 
-/** A PDF that does not open without its password: nothing was read, so no figure shows. */
-export const isLocked = (statement: StatementListItem) =>
-  statement.parsingDetails?.passwordRequired === true;
+/** A PDF locked with a password or damaged: nothing was read, so no figure shows. */
+export const unreadOf = (statement: StatementListItem) => unreadFile(statement.parsingDetails);
 
 export function StatusBadge({
   status,
@@ -59,7 +59,7 @@ export function StatusBadge({
   reviewFlagged = false,
   noRows = false,
   balanceMismatch = false,
-  passwordRequired = false,
+  unread = null,
 }: {
   status: string;
   isProcessing: boolean;
@@ -70,15 +70,20 @@ export function StatusBadge({
   noRows?: boolean;
   /** Held because the balance did not add up: only then is that what the row says. */
   balanceMismatch?: boolean;
-  /** A PDF that does not open without its password: what it needs, in place of "Error". */
-  passwordRequired?: boolean;
+  /** A PDF locked with a password or damaged: what it needs, in place of "Error". */
+  unread?: UnreadFile | null;
 }) {
   const listText = useIntlayer('statementsListUi');
-  if (passwordRequired) {
+  if (unread) {
+    const locked = unread === 'locked';
     return (
       <span className="seneca-stmt-badge-with-why">
-        <span className="seneca-stmt-badge seneca-stmt-badge--error">{listText.statusLocked}</span>
-        <span className="seneca-stmt-badge-why">{listText.lockedWhy}</span>
+        <span className="seneca-stmt-badge seneca-stmt-badge--error">
+          {locked ? listText.statusLocked : listText.statusDamaged}
+        </span>
+        <span className="seneca-stmt-badge-why">
+          {locked ? listText.lockedWhy : listText.damagedWhy}
+        </span>
       </span>
     );
   }
@@ -178,7 +183,7 @@ export function StatementAmountCell({
       ? `${new Intl.ListFormat(locale, { type: 'conjunction' }).format(currencies)} \u00b7 ${listText.noSingleTotal.value}`
       : null;
   const { figure: amountFigure, currency: amountCurrency } = splitAmountLabel(
-    noRows || isLocked(statement) ? '' : amountLabel,
+    noRows || unreadOf(statement) ? '' : amountLabel,
   );
   return (
     <div
@@ -228,7 +233,7 @@ export function StatementAmountCell({
           balanceMismatch={
             statement.parsingDetails?.validation?.reasonCodes?.includes('balance_mismatch') ?? false
           }
-          passwordRequired={isLocked(statement)}
+          unread={unreadOf(statement)}
         />
       </div>
     </div>

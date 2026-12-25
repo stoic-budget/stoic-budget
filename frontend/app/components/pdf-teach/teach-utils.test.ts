@@ -32,6 +32,8 @@ describe('teach-utils', () => {
     expect(canTeach({ ...pdf, status: 'completed' })).toBe(false);
     // Locked with a password: nothing to mark until it is unlocked.
     expect(canTeach({ ...pdf, parsingDetails: { passwordRequired: true } })).toBe(false);
+    // Damaged: it has no page to mark.
+    expect(canTeach({ ...pdf, parsingDetails: { fileDamaged: true } })).toBe(false);
     const review = (code: string) => ({
       ...pdf,
       status: 'needs_review',

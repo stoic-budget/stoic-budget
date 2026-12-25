@@ -18,7 +18,8 @@ qpdf --encrypt --user-password= --owner-password=owner-secret --bits=256 --modif
 qpdf is not in the backend image, so the locked files are kept here rather than made in the test.
 
 `statement-truncated.pdf` is not locked: the same statement packed by qpdf, then cut off after 900 of its
-1390 bytes, so pdfplumber stops with "Unexpected EOF" (exit 1, not the locked file's 10).
+1390 bytes, so pdfplumber stops with "Unexpected EOF" while opening it (exit 11, a damaged file, not the
+locked file's 10). The damaged-PDF e2e reads it.
 
 ```sh
 qpdf --object-streams=generate --compress-streams=y plain.pdf packed.pdf

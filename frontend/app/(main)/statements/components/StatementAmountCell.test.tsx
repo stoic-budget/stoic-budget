@@ -76,6 +76,22 @@ describe('StatementAmountCell', () => {
     expect(screen.queryByTestId('statement-teach')).toBeNull();
     expect(container.querySelector('.seneca-stmt-badge--error')).toBeTruthy();
   });
+
+  it('says a damaged PDF is damaged and what to do, not "Error", and offers no Teach', () => {
+    const { container } = cell(
+      statement({
+        status: 'error',
+        errorMessage: "This PDF is damaged and can't be read",
+        parsingDetails: { fileDamaged: true },
+      }),
+    );
+    expect(screen.getByText('File damaged')).toBeTruthy();
+    expect(screen.getByText('Nothing read · download it again from your bank')).toBeTruthy();
+    expect(screen.queryByText('Error')).toBeNull();
+    expect(screen.queryByText('-12.50')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+    expect(container.querySelector('.seneca-stmt-badge--error')).toBeTruthy();
+  });
 });
 
 describe('a file with no transactions', () => {

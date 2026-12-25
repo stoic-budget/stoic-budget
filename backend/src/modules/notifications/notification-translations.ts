@@ -15,6 +15,8 @@ export type NotificationMessageKey =
   | 'parsing.error.named'
   | 'parsing.locked'
   | 'parsing.locked.named'
+  | 'parsing.damaged'
+  | 'parsing.damaged.named'
   | 'import.failed'
   | 'import.failed.named'
   | 'backup.failed'
@@ -126,6 +128,15 @@ const ru: TranslationMap = {
   'parsing.locked.named': {
     title: 'Выписка защищена паролем',
     message: 'Файл "{{statementName}}" защищён паролем. Загрузите копию без пароля',
+  },
+  'parsing.damaged': {
+    title: 'Файл выписки повреждён',
+    message: 'Файл выписки повреждён, его нельзя прочитать. Скачайте его заново в банке',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл выписки повреждён',
+    message:
+      'Файл "{{statementName}}" повреждён, его нельзя прочитать. Скачайте его заново в банке',
   },
   'import.failed': { title: 'Ошибка импорта', message: 'Импорт завершился с ошибкой' },
   'backup.failed': {
@@ -303,6 +314,14 @@ const en: TranslationMap = {
   'parsing.locked.named': {
     title: 'Statement locked with a password',
     message: '"{{statementName}}" is locked with a password. Upload a copy without the password',
+  },
+  'parsing.damaged': {
+    title: 'Statement file is damaged',
+    message: "The statement file is damaged and can't be read. Download it again from your bank",
+  },
+  'parsing.damaged.named': {
+    title: 'Statement file is damaged',
+    message: '"{{statementName}}" is damaged and can\'t be read. Download it again from your bank',
   },
   'import.failed': { title: 'Import failed', message: 'Import failed with an error' },
   'backup.failed': {
@@ -485,6 +504,15 @@ const kk: TranslationMap = {
   'parsing.locked.named': {
     title: 'Үзінді құпиясөзбен қорғалған',
     message: '"{{statementName}}" файлы құпиясөзбен қорғалған. Құпиясөзсіз көшірмесін жүктеңіз',
+  },
+  'parsing.damaged': {
+    title: 'Үзінді файлы бүлінген',
+    message: 'Үзінді файлы бүлінген, оны оқу мүмкін емес. Оны банктен қайта жүктеп алыңыз',
+  },
+  'parsing.damaged.named': {
+    title: 'Үзінді файлы бүлінген',
+    message:
+      '"{{statementName}}" файлы бүлінген, оны оқу мүмкін емес. Оны банктен қайта жүктеп алыңыз',
   },
   'import.failed': { title: 'Импорт қатесі', message: 'Импорт қатемен аяқталды' },
   'backup.failed': {
@@ -673,6 +701,16 @@ const de: TranslationMap = {
     title: 'Kontoauszug mit Passwort geschützt',
     message:
       'Die Datei "{{statementName}}" ist mit einem Passwort geschützt. Laden Sie eine Kopie ohne Passwort hoch',
+  },
+  'parsing.damaged': {
+    title: 'Kontoauszugsdatei beschädigt',
+    message:
+      'Die Datei des Kontoauszugs ist beschädigt und kann nicht gelesen werden. Laden Sie sie erneut bei Ihrer Bank herunter',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoauszugsdatei beschädigt',
+    message:
+      'Die Datei "{{statementName}}" ist beschädigt und kann nicht gelesen werden. Laden Sie sie erneut bei Ihrer Bank herunter',
   },
   'import.failed': { title: 'Import fehlgeschlagen', message: 'Der Import ist fehlgeschlagen' },
   'backup.failed': {
@@ -867,6 +905,16 @@ const fr: TranslationMap = {
     message:
       'Le fichier "{{statementName}}" est protégé par un mot de passe. Importez une copie sans mot de passe',
   },
+  'parsing.damaged': {
+    title: 'Fichier du relevé endommagé',
+    message:
+      'Le fichier du relevé est endommagé et illisible. Téléchargez-le à nouveau depuis votre banque',
+  },
+  'parsing.damaged.named': {
+    title: 'Fichier du relevé endommagé',
+    message:
+      'Le fichier "{{statementName}}" est endommagé et illisible. Téléchargez-le à nouveau depuis votre banque',
+  },
   'import.failed': { title: "Échec de l'import", message: "L'import a échoué" },
   'backup.failed': {
     title: 'Échec de la sauvegarde',
@@ -1058,6 +1106,16 @@ const es: TranslationMap = {
     message:
       'El archivo "{{statementName}}" está protegido con contraseña. Sube una copia sin contraseña',
   },
+  'parsing.damaged': {
+    title: 'Archivo del extracto dañado',
+    message:
+      'El archivo del extracto está dañado y no se puede leer. Descárgalo de nuevo desde tu banco',
+  },
+  'parsing.damaged.named': {
+    title: 'Archivo del extracto dañado',
+    message:
+      'El archivo "{{statementName}}" está dañado y no se puede leer. Descárgalo de nuevo desde tu banco',
+  },
   'import.failed': { title: 'Importación fallida', message: 'La importación falló' },
   'backup.failed': {
     title: 'Copia de seguridad fallida',
@@ -1248,6 +1306,16 @@ const pt: TranslationMap = {
     title: 'Extrato protegido por senha',
     message: 'O arquivo "{{statementName}}" está protegido por senha. Envie uma cópia sem senha',
   },
+  'parsing.damaged': {
+    title: 'Arquivo do extrato danificado',
+    message:
+      'O arquivo do extrato está danificado e não pode ser lido. Baixe-o novamente no seu banco',
+  },
+  'parsing.damaged.named': {
+    title: 'Arquivo do extrato danificado',
+    message:
+      'O arquivo "{{statementName}}" está danificado e não pode ser lido. Baixe-o novamente no seu banco',
+  },
   'import.failed': { title: 'Importação falhou', message: 'A importação falhou' },
   'backup.failed': {
     title: 'Cópia de segurança falhou',
@@ -1431,6 +1499,14 @@ const tr: TranslationMap = {
   'parsing.locked.named': {
     title: 'Hesap özeti parola korumalı',
     message: '"{{statementName}}" dosyası parola korumalı. Parolasız bir kopya yükleyin',
+  },
+  'parsing.damaged': {
+    title: 'Hesap özeti dosyası bozuk',
+    message: 'Hesap özeti dosyası bozuk ve okunamıyor. Bankanızdan yeniden indirin',
+  },
+  'parsing.damaged.named': {
+    title: 'Hesap özeti dosyası bozuk',
+    message: '"{{statementName}}" dosyası bozuk ve okunamıyor. Bankanızdan yeniden indirin',
   },
   'import.failed': { title: 'İçe aktarma başarısız', message: 'İçe aktarma başarısız oldu' },
   'backup.failed': {
@@ -1621,6 +1697,15 @@ const uk: TranslationMap = {
     title: 'Виписка захищена паролем',
     message: 'Файл "{{statementName}}" захищено паролем. Завантажте копію без пароля',
   },
+  'parsing.damaged': {
+    title: 'Файл виписки пошкоджено',
+    message: 'Файл виписки пошкоджено, його не можна прочитати. Завантажте його знову з банку',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл виписки пошкоджено',
+    message:
+      'Файл "{{statementName}}" пошкоджено, його не можна прочитати. Завантажте його знову з банку',
+  },
   'import.failed': { title: 'Помилка імпорту', message: 'Імпорт завершився з помилкою' },
   'backup.failed': {
     title: 'Резервну копію не створено',
@@ -1788,6 +1873,14 @@ const zh: TranslationMap = {
   'parsing.locked.named': {
     title: '对账单受密码保护',
     message: '文件 "{{statementName}}" 受密码保护。请上传不带密码的副本',
+  },
+  'parsing.damaged': {
+    title: '对账单文件已损坏',
+    message: '对账单文件已损坏，无法读取。请从银行重新下载',
+  },
+  'parsing.damaged.named': {
+    title: '对账单文件已损坏',
+    message: '文件 "{{statementName}}" 已损坏，无法读取。请从银行重新下载',
   },
   'import.failed': { title: '导入失败', message: '导入失败' },
   'backup.failed': {
@@ -1960,6 +2053,16 @@ const pl: TranslationMap = {
   'parsing.locked.named': {
     title: 'Wyciąg chroniony hasłem',
     message: 'Plik "{{statementName}}" jest chroniony hasłem. Prześlij kopię bez hasła',
+  },
+  'parsing.damaged': {
+    title: 'Plik wyciągu jest uszkodzony',
+    message:
+      'Plik wyciągu jest uszkodzony i nie da się go odczytać. Pobierz go ponownie ze swojego banku',
+  },
+  'parsing.damaged.named': {
+    title: 'Plik wyciągu jest uszkodzony',
+    message:
+      'Plik "{{statementName}}" jest uszkodzony i nie da się go odczytać. Pobierz go ponownie ze swojego banku',
   },
   'import.failed': { title: 'Import nieudany', message: 'Import zakończył się błędem' },
   'backup.failed': {
@@ -2150,6 +2253,16 @@ const it: TranslationMap = {
     title: 'Estratto conto protetto da password',
     message: 'Il file "{{statementName}}" è protetto da password. Carica una copia senza password',
   },
+  'parsing.damaged': {
+    title: "File dell'estratto conto danneggiato",
+    message:
+      "Il file dell'estratto conto è danneggiato e non può essere letto. Scaricalo di nuovo dalla tua banca",
+  },
+  'parsing.damaged.named': {
+    title: "File dell'estratto conto danneggiato",
+    message:
+      'Il file "{{statementName}}" è danneggiato e non può essere letto. Scaricalo di nuovo dalla tua banca',
+  },
   'import.failed': { title: 'Importazione fallita', message: "L'importazione è fallita" },
   'backup.failed': {
     title: 'Backup non riuscito',
@@ -2336,6 +2449,15 @@ const sk: TranslationMap = {
   'parsing.locked.named': {
     title: 'Výpis chránený heslom',
     message: 'Súbor "{{statementName}}" je chránený heslom. Nahrajte kópiu bez hesla',
+  },
+  'parsing.damaged': {
+    title: 'Súbor výpisu je poškodený',
+    message: 'Súbor výpisu je poškodený a nedá sa prečítať. Stiahnite si ho znova z banky',
+  },
+  'parsing.damaged.named': {
+    title: 'Súbor výpisu je poškodený',
+    message:
+      'Súbor "{{statementName}}" je poškodený a nedá sa prečítať. Stiahnite si ho znova z banky',
   },
   'import.failed': { title: 'Import zlyhal', message: 'Import zlyhal' },
   'backup.failed': {
@@ -2528,6 +2650,16 @@ const ja: TranslationMap = {
     message:
       'ファイル "{{statementName}}" はパスワードで保護されています。パスワードなしのコピーをアップロードしてください',
   },
+  'parsing.damaged': {
+    title: '明細書のファイルが破損しています',
+    message:
+      '明細書のファイルが破損していて読み取れません。銀行からもう一度ダウンロードしてください',
+  },
+  'parsing.damaged.named': {
+    title: '明細書のファイルが破損しています',
+    message:
+      'ファイル "{{statementName}}" は破損していて読み取れません。銀行からもう一度ダウンロードしてください',
+  },
   'import.failed': { title: 'インポート失敗', message: 'インポートに失敗しました' },
   'backup.failed': {
     title: 'バックアップに失敗しました',
@@ -2717,6 +2849,14 @@ const ko: TranslationMap = {
     message:
       '파일 "{{statementName}}"은(는) 비밀번호로 보호되어 있습니다. 비밀번호 없는 사본을 업로드하세요',
   },
+  'parsing.damaged': {
+    title: '명세서 파일이 손상됨',
+    message: '명세서 파일이 손상되어 읽을 수 없습니다. 은행에서 다시 다운로드하세요',
+  },
+  'parsing.damaged.named': {
+    title: '명세서 파일이 손상됨',
+    message: '"{{statementName}}" 파일이 손상되어 읽을 수 없습니다. 은행에서 다시 다운로드하세요',
+  },
   'import.failed': { title: '가져오기 실패', message: '가져오기에 실패했습니다' },
   'backup.failed': {
     title: '백업 실패',
@@ -2890,6 +3030,14 @@ const hi: TranslationMap = {
   'parsing.locked.named': {
     title: 'स्टेटमेंट पासवर्ड से सुरक्षित है',
     message: 'फ़ाइल "{{statementName}}" पासवर्ड से सुरक्षित है। बिना पासवर्ड की प्रति अपलोड करें',
+  },
+  'parsing.damaged': {
+    title: 'स्टेटमेंट फ़ाइल खराब है',
+    message: 'स्टेटमेंट फ़ाइल खराब है और पढ़ी नहीं जा सकती। इसे अपने बैंक से फिर से डाउनलोड करें',
+  },
+  'parsing.damaged.named': {
+    title: 'स्टेटमेंट फ़ाइल खराब है',
+    message: 'फ़ाइल "{{statementName}}" खराब है और पढ़ी नहीं जा सकती। इसे अपने बैंक से फिर से डाउनलोड करें',
   },
   'import.failed': { title: 'आयात विफल', message: 'आयात विफल हो गया' },
   'backup.failed': {
@@ -3080,6 +3228,16 @@ const nl: TranslationMap = {
     message:
       'Het bestand "{{statementName}}" is beveiligd met een wachtwoord. Upload een kopie zonder wachtwoord',
   },
+  'parsing.damaged': {
+    title: 'Bestand van afschrift beschadigd',
+    message:
+      'Het bestand van het afschrift is beschadigd en kan niet worden gelezen. Download het opnieuw bij je bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Bestand van afschrift beschadigd',
+    message:
+      'Het bestand "{{statementName}}" is beschadigd en kan niet worden gelezen. Download het opnieuw bij je bank',
+  },
   'import.failed': { title: 'Import mislukt', message: 'De import is mislukt' },
   'backup.failed': {
     title: 'Back-up mislukt',
@@ -3266,6 +3424,15 @@ const sv: TranslationMap = {
   'parsing.locked.named': {
     title: 'Kontoutdraget är lösenordsskyddat',
     message: 'Filen "{{statementName}}" är lösenordsskyddad. Ladda upp en kopia utan lösenord',
+  },
+  'parsing.damaged': {
+    title: 'Kontoutdragets fil är skadad',
+    message: 'Kontoutdragets fil är skadad och kan inte läsas. Ladda ner den igen från din bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoutdragets fil är skadad',
+    message:
+      'Filen "{{statementName}}" är skadad och kan inte läsas. Ladda ner den igen från din bank',
   },
   'import.failed': { title: 'Import misslyckades', message: 'Importen misslyckades' },
   'backup.failed': {
@@ -3455,6 +3622,15 @@ const vi: TranslationMap = {
     message:
       'Tệp "{{statementName}}" được bảo vệ bằng mật khẩu. Hãy tải lên bản sao không có mật khẩu',
   },
+  'parsing.damaged': {
+    title: 'Tệp sao kê bị hỏng',
+    message: 'Tệp sao kê bị hỏng và không thể đọc được. Hãy tải lại từ ngân hàng của bạn',
+  },
+  'parsing.damaged.named': {
+    title: 'Tệp sao kê bị hỏng',
+    message:
+      'Tệp "{{statementName}}" bị hỏng và không thể đọc được. Hãy tải lại từ ngân hàng của bạn',
+  },
   'import.failed': { title: 'Nhập thất bại', message: 'Quá trình nhập đã thất bại' },
   'backup.failed': {
     title: 'Sao lưu thất bại',
@@ -3637,6 +3813,14 @@ const id: TranslationMap = {
   'parsing.locked.named': {
     title: 'Laporan dilindungi kata sandi',
     message: 'Berkas "{{statementName}}" dilindungi kata sandi. Unggah salinan tanpa kata sandi',
+  },
+  'parsing.damaged': {
+    title: 'Berkas laporan rusak',
+    message: 'Berkas laporan rusak dan tidak dapat dibaca. Unduh lagi dari bank Anda',
+  },
+  'parsing.damaged.named': {
+    title: 'Berkas laporan rusak',
+    message: 'Berkas "{{statementName}}" rusak dan tidak dapat dibaca. Unduh lagi dari bank Anda',
   },
   'import.failed': { title: 'Impor gagal', message: 'Impor gagal' },
   'backup.failed': {
@@ -3831,6 +4015,15 @@ const da: TranslationMap = {
     title: 'Kontoudtog beskyttet med adgangskode',
     message:
       'Filen "{{statementName}}" er beskyttet med en adgangskode. Upload en kopi uden adgangskode',
+  },
+  'parsing.damaged': {
+    title: 'Kontoudtogets fil er beskadiget',
+    message: 'Kontoudtogets fil er beskadiget og kan ikke læses. Download den igen fra din bank',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoudtogets fil er beskadiget',
+    message:
+      'Filen "{{statementName}}" er beskadiget og kan ikke læses. Download den igen fra din bank',
   },
   'import.failed': {
     title: 'Import mislykkedes',
@@ -4028,6 +4221,16 @@ const nb: TranslationMap = {
     title: 'Kontoutskrift beskyttet med passord',
     message: 'Filen "{{statementName}}" er beskyttet med passord. Last opp en kopi uten passord',
   },
+  'parsing.damaged': {
+    title: 'Kontoutskriftens fil er skadet',
+    message:
+      'Kontoutskriftens fil er skadet og kan ikke leses. Last den ned på nytt fra banken din',
+  },
+  'parsing.damaged.named': {
+    title: 'Kontoutskriftens fil er skadet',
+    message:
+      'Filen "{{statementName}}" er skadet og kan ikke leses. Last den ned på nytt fra banken din',
+  },
   'import.failed': {
     title: 'Import mislyktes',
     message: 'Importen mislyktes med en feil',
@@ -4223,6 +4426,16 @@ const nn: TranslationMap = {
   'parsing.locked.named': {
     title: 'Kontoutskrift verna med passord',
     message: 'Fila "{{statementName}}" er verna med passord. Last opp ein kopi utan passord',
+  },
+  'parsing.damaged': {
+    title: 'Fila til kontoutskrifta er skadd',
+    message:
+      'Fila til kontoutskrifta er skadd og kan ikkje lesast. Last ho ned på nytt frå banken din',
+  },
+  'parsing.damaged.named': {
+    title: 'Fila til kontoutskrifta er skadd',
+    message:
+      'Fila "{{statementName}}" er skadd og kan ikkje lesast. Last ho ned på nytt frå banken din',
   },
   'import.failed': {
     title: 'Import mislukkast',
@@ -4420,6 +4633,15 @@ const fi: TranslationMap = {
     title: 'Tiliote on suojattu salasanalla',
     message: 'Tiedosto "{{statementName}}" on suojattu salasanalla. Lataa kopio ilman salasanaa',
   },
+  'parsing.damaged': {
+    title: 'Tiliotteen tiedosto on vioittunut',
+    message: 'Tiliotteen tiedosto on vioittunut eikä sitä voi lukea. Lataa se uudelleen pankistasi',
+  },
+  'parsing.damaged.named': {
+    title: 'Tiliotteen tiedosto on vioittunut',
+    message:
+      'Tiedosto "{{statementName}}" on vioittunut eikä sitä voi lukea. Lataa se uudelleen pankistasi',
+  },
   'import.failed': {
     title: 'Tuonti epäonnistui',
     message: 'Tuonti päättyi virheeseen',
@@ -4615,6 +4837,16 @@ const is: TranslationMap = {
   'parsing.locked.named': {
     title: 'Yfirlit varið með lykilorði',
     message: 'Skráin "{{statementName}}" er varin með lykilorði. Hladdu upp afriti án lykilorðs',
+  },
+  'parsing.damaged': {
+    title: 'Skrá yfirlitsins er skemmd',
+    message:
+      'Skrá yfirlitsins er skemmd og ekki hægt að lesa hana. Sæktu hana aftur frá bankanum þínum',
+  },
+  'parsing.damaged.named': {
+    title: 'Skrá yfirlitsins er skemmd',
+    message:
+      'Skráin "{{statementName}}" er skemmd og ekki hægt að lesa hana. Sæktu hana aftur frá bankanum þínum',
   },
   'import.failed': {
     title: 'Innflutningur mistókst',
@@ -4813,6 +5045,16 @@ const fo: TranslationMap = {
     title: 'Kontoúrtøkið er vardt við loyniorði',
     message: 'Fílan "{{statementName}}" er vard við loyniorði. Legg eitt avrit uttan loyniorð upp',
   },
+  'parsing.damaged': {
+    title: 'Fílan við kontoúrtøkinum er skadd',
+    message:
+      'Fílan við kontoúrtøkinum er skadd og kann ikki lesast. Tak hana niður aftur frá bankanum',
+  },
+  'parsing.damaged.named': {
+    title: 'Fílan við kontoúrtøkinum er skadd',
+    message:
+      'Fílan "{{statementName}}" er skadd og kann ikki lesast. Tak hana niður aftur frá bankanum',
+  },
   'import.failed': {
     title: 'Innflutningur miseydnaðist',
     message: 'Innflutningurin endaði við einum feili',
@@ -5009,6 +5251,15 @@ const cs: TranslationMap = {
     title: 'Výpis chráněný heslem',
     message: 'Soubor "{{statementName}}" je chráněn heslem. Nahrajte kopii bez hesla',
   },
+  'parsing.damaged': {
+    title: 'Soubor výpisu je poškozený',
+    message: 'Soubor výpisu je poškozený a nelze ho přečíst. Stáhněte si ho znovu ze své banky',
+  },
+  'parsing.damaged.named': {
+    title: 'Soubor výpisu je poškozený',
+    message:
+      'Soubor "{{statementName}}" je poškozený a nelze ho přečíst. Stáhněte si ho znovu ze své banky',
+  },
   'import.failed': {
     title: 'Import se nezdařil',
     message: 'Import skončil chybou',
@@ -5203,6 +5454,16 @@ const bg: TranslationMap = {
   'parsing.locked.named': {
     title: 'Извлечението е защитено с парола',
     message: 'Файлът "{{statementName}}" е защитен с парола. Качете копие без парола',
+  },
+  'parsing.damaged': {
+    title: 'Файлът на извлечението е повреден',
+    message:
+      'Файлът на извлечението е повреден и не може да бъде прочетен. Изтеглете го отново от банката си',
+  },
+  'parsing.damaged.named': {
+    title: 'Файлът на извлечението е повреден',
+    message:
+      'Файлът "{{statementName}}" е повреден и не може да бъде прочетен. Изтеглете го отново от банката си',
   },
   'import.failed': {
     title: 'Импортът се провали',
@@ -5400,6 +5661,16 @@ const hr: TranslationMap = {
     title: 'Izvod zaštićen lozinkom',
     message: 'Datoteka "{{statementName}}" zaštićena je lozinkom. Prenesite kopiju bez lozinke',
   },
+  'parsing.damaged': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka izvoda je oštećena i ne može se pročitati. Ponovno je preuzmite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka "{{statementName}}" je oštećena i ne može se pročitati. Ponovno je preuzmite iz svoje banke',
+  },
   'import.failed': {
     title: 'Uvoz nije uspio',
     message: 'Uvoz je završio pogreškom',
@@ -5595,6 +5866,16 @@ const sr: TranslationMap = {
   'parsing.locked.named': {
     title: 'Извод заштићен лозинком',
     message: 'Датотека "{{statementName}}" је заштићена лозинком. Отпремите копију без лозинке',
+  },
+  'parsing.damaged': {
+    title: 'Датотека извода је оштећена',
+    message:
+      'Датотека извода је оштећена и не може да се прочита. Поново је преузмите из своје банке',
+  },
+  'parsing.damaged.named': {
+    title: 'Датотека извода је оштећена',
+    message:
+      'Датотека "{{statementName}}" је оштећена и не може да се прочита. Поново је преузмите из своје банке',
   },
   'import.failed': {
     title: 'Увоз није успео',
@@ -5792,6 +6073,16 @@ const sl: TranslationMap = {
     title: 'Izpisek zaščiten z geslom',
     message: 'Datoteka "{{statementName}}" je zaščitena z geslom. Naložite kopijo brez gesla',
   },
+  'parsing.damaged': {
+    title: 'Datoteka izpiska je poškodovana',
+    message:
+      'Datoteka izpiska je poškodovana in je ni mogoče prebrati. Znova jo prenesite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izpiska je poškodovana',
+    message:
+      'Datoteka "{{statementName}}" je poškodovana in je ni mogoče prebrati. Znova jo prenesite iz svoje banke',
+  },
   'import.failed': {
     title: 'Uvoz ni uspel',
     message: 'Uvoz se je končal z napako',
@@ -5986,6 +6277,16 @@ const mk: TranslationMap = {
   'parsing.locked.named': {
     title: 'Изводот е заштитен со лозинка',
     message: 'Датотеката "{{statementName}}" е заштитена со лозинка. Прикачете копија без лозинка',
+  },
+  'parsing.damaged': {
+    title: 'Датотеката на изводот е оштетена',
+    message:
+      'Датотеката на изводот е оштетена и не може да се прочита. Преземете ја повторно од вашата банка',
+  },
+  'parsing.damaged.named': {
+    title: 'Датотеката на изводот е оштетена',
+    message:
+      'Датотеката "{{statementName}}" е оштетена и не може да се прочита. Преземете ја повторно од вашата банка',
   },
   'import.failed': {
     title: 'Увозот не успеа',
@@ -6183,6 +6484,15 @@ const be: TranslationMap = {
     title: 'Выпіска абаронена паролем',
     message: 'Файл «{{statementName}}» абаронены паролем. Загрузіце копію без пароля',
   },
+  'parsing.damaged': {
+    title: 'Файл выпіскі пашкоджаны',
+    message: 'Файл выпіскі пашкоджаны, яго нельга прачытаць. Спампуйце яго зноў у банку',
+  },
+  'parsing.damaged.named': {
+    title: 'Файл выпіскі пашкоджаны',
+    message:
+      'Файл «{{statementName}}» пашкоджаны, яго нельга прачытаць. Спампуйце яго зноў у банку',
+  },
   'import.failed': {
     title: 'Імпарт не ўдаўся',
     message: 'Імпарт завяршыўся памылкай',
@@ -6377,6 +6687,16 @@ const bs: TranslationMap = {
   'parsing.locked.named': {
     title: 'Izvod zaštićen lozinkom',
     message: 'Datoteka "{{statementName}}" je zaštićena lozinkom. Učitajte kopiju bez lozinke',
+  },
+  'parsing.damaged': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka izvoda je oštećena i ne može se pročitati. Ponovo je preuzmite iz svoje banke',
+  },
+  'parsing.damaged.named': {
+    title: 'Datoteka izvoda je oštećena',
+    message:
+      'Datoteka "{{statementName}}" je oštećena i ne može se pročitati. Ponovo je preuzmite iz svoje banke',
   },
   'import.failed': {
     title: 'Uvoz nije uspio',
@@ -6573,6 +6893,15 @@ const hsb: TranslationMap = {
     title: 'Wupis je z hesłom škitany',
     message: 'Dataja "{{statementName}}" je z hesłom škitana. Nahrajće kopiju bjez hesła',
   },
+  'parsing.damaged': {
+    title: 'Dataja wupisa je wobškodźena',
+    message: 'Dataja wupisa je wobškodźena a njeda so čitać. Sćehńće ju znowa wot swojeje banki',
+  },
+  'parsing.damaged.named': {
+    title: 'Dataja wupisa je wobškodźena',
+    message:
+      'Dataja "{{statementName}}" je wobškodźena a njeda so čitać. Sćehńće ju znowa wot swojeje banki',
+  },
   'import.failed': {
     title: 'Import je so njeporadźił',
     message: 'Import je so ze zmylkom skónčił',
@@ -6732,9 +7061,13 @@ export const NOTIFICATION_TRANSLATIONS: Record<string, TranslationMap> = {
 export function parsingErrorKey(event: {
   statementName?: string;
   passwordRequired?: boolean;
+  fileDamaged?: boolean;
 }): NotificationMessageKey {
   if (event.passwordRequired) {
     return event.statementName ? 'parsing.locked.named' : 'parsing.locked';
+  }
+  if (event.fileDamaged) {
+    return event.statementName ? 'parsing.damaged.named' : 'parsing.damaged';
   }
   return event.statementName ? 'parsing.error.named' : 'parsing.error';
 }

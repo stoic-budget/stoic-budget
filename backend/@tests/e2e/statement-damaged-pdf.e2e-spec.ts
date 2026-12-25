@@ -1,0 +1,144 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { PdfDamagedError } from '../../src/common/utils/pdf-damaged.util';
+import { extractTextFromPdf } from '../../src/common/utils/pdf-parser.util';
+import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
+import { Transaction } from '../../src/entities/transaction.entity';
+import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
+import { StatementRejected } from '../../src/modules/parsing/services/statement-rejected';
+import {
+  deleteUserByEmail,
+  type E2eAccount,
+  e2eTestingModule,
+  registerAccount,
+} from './helpers/e2e-app';
+
+/** The invented statement packed by qpdf and cut off after 900 of its 1390 bytes; see the README. */
+const TRUNCATED = path.join(__dirname, '..', 'fixtures', 'locked-pdf', 'statement-truncated.pdf');
+/** Plain text saved under a .pdf name: no PDF structure at all. */
+const NOT_A_PDF = 'ACME Store - Wireless Buds 12.50\nSalary Member One 100.00\n';
+const DAMAGED_MESSAGE = "This PDF is damaged and can't be read";
+/** It took about 110 s before (#2043): every bank's check read the file again. */
+const FAST_MS = 10_000;
+
+/**
+ * A file that does not open as a PDF (cut short during a download, or not a
+ * PDF at all) is a statement that says so, at once: no bank is looked for,
+ * nothing is read, no transaction and no period appear, and the queue does not
+ * try it again.
+ */
+describe('A damaged PDF statement (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  let processing: StatementProcessingService;
+  let owner: E2eAccount;
+  const email = `damaged-pdf-${Date.now()}@example.com`;
+  const copies: string[] = [];
+
+  const seed = async (fileName: string, bytes: Buffer | string) => {
+    const filePath = path.join(os.tmpdir(), `damaged-pdf-e2e-${Date.now()}-${copies.length}.pdf`);
+    await fs.promises.writeFile(filePath, bytes);
+    copies.push(filePath);
+    return dataSource.getRepository(Statement).save({
+      userId: owner.userId,
+      workspaceId: owner.workspaceId,
+      fileName,
+      filePath,
+      fileType: FileType.PDF,
+      fileSize: (await fs.promises.stat(filePath)).size,
+      fileHash: `damaged-pdf-${Date.now()}-${copies.length}`,
+      bankName: BankName.OTHER,
+      status: StatementStatus.UPLOADED,
+      currency: 'USD',
+    });
+  };
+  const stored = (id: string) => dataSource.getRepository(Statement).findOneByOrFail({ id });
+  const rowsOf = (statementId: string) =>
+    dataSource.getRepository(Transaction).find({ where: { statementId } });
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    processing = moduleFixture.get(StatementProcessingService);
+    owner = await registerAccount(app, email, 'Member One');
+  });
+
+  afterAll(async () => {
+    if (dataSource) {
+      await deleteUserByEmail(dataSource, email);
+    }
+    await app.close();
+    await Promise.all(copies.map(file => fs.promises.rm(file, { force: true })));
+  });
+
+  it('reads a PDF cut off part way as damaged, at once', async () => {
+    const started = Date.now();
+    await expect(extractTextFromPdf(TRUNCATED)).rejects.toBeInstanceOf(PdfDamagedError);
+    expect(Date.now() - started).toBeLessThan(FAST_MS);
+  });
+
+  it.each([
+    ['a PDF cut off part way', 'statement-cut-off.pdf', () => fs.readFileSync(TRUNCATED)],
+    ['text saved as a PDF', 'statement-text.pdf', () => NOT_A_PDF],
+  ])('files %s as damaged within seconds, with no transaction and no period', async (_, name, bytes) => {
+    const statement = await seed(name, bytes());
+
+    const started = Date.now();
+    const outcome = await processing.processStatement(statement.id).catch(error => error);
+    expect(Date.now() - started).toBeLessThan(FAST_MS);
+    // Final: the queue gives up on it instead of reading it again.
+    expect(outcome).toBeInstanceOf(StatementRejected);
+
+    const saved = await stored(statement.id);
+    expect(saved.status).toBe(StatementStatus.ERROR);
+    expect(saved.errorMessage).toBe(DAMAGED_MESSAGE);
+    expect(saved.parsingDetails?.fileDamaged).toBe(true);
+    expect(saved.parsingDetails?.passwordRequired).toBeUndefined();
+    // Stopped before the bank was looked for: no parser and no OCR ever read it.
+    expect(saved.parsingDetails?.detectedBank).toBeUndefined();
+    expect(saved.parsingDetails?.parserUsed).toBeUndefined();
+    expect(saved.statementDateFrom).toBeNull();
+    expect(saved.statementDateTo).toBeNull();
+    expect(saved.totalTransactions).toBe(0);
+    expect(await rowsOf(statement.id)).toHaveLength(0);
+  });
+
+  it('tells the statements list and the user the file is damaged', async () => {
+    const statement = await seed('statement-cut-off.pdf', fs.readFileSync(TRUNCATED));
+    await processing.processStatement(statement.id).catch(() => undefined);
+
+    // The notification says what happened and what to do, not "failed to process".
+    let notices: { title: string; message: string }[] = [];
+    for (let tries = 0; tries < 50 && notices.length === 0; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      notices = await dataSource.query(
+        'SELECT title, message FROM notifications WHERE entity_id = $1',
+        [statement.id],
+      );
+    }
+    expect(notices).toEqual([
+      {
+        title: 'Statement file is damaged',
+        message:
+          "\"statement-cut-off.pdf\" is damaged and can't be read. Download it again from your bank",
+      },
+    ]);
+
+    const list = await request(app.getHttpServer())
+      .get('/statements')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-workspace-id', owner.workspaceId)
+      .expect(200);
+    const item = list.body.data.find((row: { id: string }) => row.id === statement.id);
+    expect(item).toMatchObject({ status: 'error', parsingDetails: { fileDamaged: true } });
+  });
+});

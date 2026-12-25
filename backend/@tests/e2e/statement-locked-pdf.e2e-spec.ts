@@ -10,7 +10,6 @@ import { PdfPasswordRequiredError } from '../../src/common/utils/pdf-locked.util
 import { extractTextFromPdf } from '../../src/common/utils/pdf-parser.util';
 import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Transaction } from '../../src/entities/transaction.entity';
-import { pdfTextBeforeDetection } from '../../src/modules/parsing/helpers/pdf-text-before-detection.helper';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
 import { StatementRejected } from '../../src/modules/parsing/services/statement-rejected';
 import {
@@ -25,7 +24,6 @@ const FIXTURES = path.join(__dirname, '..', 'fixtures', 'locked-pdf');
 const LOCKED = 'statement-locked.pdf'; // AES-256, opens only with its password
 const LOCKED_RC4 = 'statement-locked-rc4.pdf'; // the older 128-bit RC4 lock, same password
 const OWNER_LOCKED = 'statement-owner-locked.pdf'; // AES-256, locked only against copying and editing
-const TRUNCATED = 'statement-truncated.pdf'; // not locked, cut off part way: no reader opens it
 /** Reading a locked file stops at its first page read: seconds, not the minutes it took (#1773). */
 const FAST_MS = 10_000;
 
@@ -113,22 +111,6 @@ describe('A password-protected PDF statement (e2e)', () => {
     expect(saved.statementDateTo).toBeNull();
     expect(saved.totalTransactions).toBe(0);
     expect(await rowsOf(statement.id)).toHaveLength(0);
-  });
-
-  it('reads a broken PDF that is not locked as before: no lock, the old error path', async () => {
-    const file = path.join(FIXTURES, TRUNCATED);
-    const error = await extractTextFromPdf(file).catch(failure => failure);
-    expect(error).not.toBeInstanceOf(PdfPasswordRequiredError);
-    expect(String(error?.message)).toContain('pdfplumber exited with code 1');
-
-    const parsingDetails: NonNullable<Statement['parsingDetails']> = {};
-    const logs: string[] = [];
-    const text = await pdfTextBeforeDetection(file, parsingDetails, (_level, message) =>
-      logs.push(message),
-    );
-    expect(text).toBeUndefined();
-    expect(parsingDetails.passwordRequired).toBeUndefined();
-    expect(logs).toEqual([expect.stringContaining('PDF text extraction failed before detection')]);
   });
 
   it('tells the statements list and the user the file is locked', async () => {

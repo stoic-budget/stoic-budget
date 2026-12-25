@@ -41,8 +41,8 @@ interface PdfPreviewModalProps {
   onParsingStarted?: () => void;
   /** Marking mode: the user tags areas of a statement its parser could not read. */
   teach?: boolean;
-  /** A statement locked with a password: nothing to teach on, and no password prompt. */
-  locked?: boolean;
+  /** A statement locked with a password or damaged: nothing to teach on. */
+  unread?: boolean;
 }
 
 const isJsdomEnvironment = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
@@ -63,7 +63,7 @@ export function PDFPreviewModal({
   onFileAttached,
   onParsingStarted,
   teach = false,
-  locked = false,
+  unread = false,
 }: PdfPreviewModalProps) {
   const t = useIntlayer('pdfPreviewModal');
   const listText = useIntlayer('statementsListUi');
@@ -92,7 +92,7 @@ export function PDFPreviewModal({
   const isImagePreview = Boolean(fileContentType?.startsWith('image/'));
   const isStoreReceiptImagePreview = isImagePreview && source === 'receipt';
   const canTeachAgain =
-    source === 'statement' && Boolean(pdfObjectUrl) && !isImagePreview && !teaching && !locked;
+    source === 'statement' && Boolean(pdfObjectUrl) && !isImagePreview && !teaching && !unread;
 
   useEffect(() => {
     if (!isOpen) {

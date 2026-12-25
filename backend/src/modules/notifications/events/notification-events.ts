@@ -97,6 +97,8 @@ export interface ParsingErrorEvent {
   errorMessage: string;
   /** The PDF does not open without its password: the user is told what to do. */
   passwordRequired?: boolean;
+  /** The file does not open as a PDF: the user is told to download it again. */
+  fileDamaged?: boolean;
 }
 
 export interface ImportFailedEvent {

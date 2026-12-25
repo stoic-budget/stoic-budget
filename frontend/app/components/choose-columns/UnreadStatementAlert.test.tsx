@@ -20,6 +20,22 @@ describe('UnreadStatementAlert', () => {
     ).toBeTruthy();
   });
 
+  it('tells a damaged PDF apart, and what it needs', () => {
+    render(
+      <UnreadStatementAlert
+        statement={{
+          ...failedPdf,
+          errorMessage: "This PDF is damaged and can't be read",
+          parsingDetails: { fileDamaged: true },
+        }}
+      />,
+    );
+    expect(screen.getByText('File damaged')).toBeTruthy();
+    expect(
+      screen.getByText('Nothing read · download it again from your bank', { exact: false }),
+    ).toBeTruthy();
+  });
+
   it('says nothing for a PDF that failed for another reason', () => {
     const { container } = render(
       <UnreadStatementAlert statement={{ ...failedPdf, errorMessage: 'No parser found' }} />,
