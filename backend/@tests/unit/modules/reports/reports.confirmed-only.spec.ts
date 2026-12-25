@@ -10,11 +10,13 @@ import { buildReportsService } from './helpers/build-reports-service';
 const CONFIRMED = 'transaction.isVerified = true';
 /** The check on the expense a repayment pays back: it carries the expense's own conditions. */
 const REPAID = /repaid_expense/;
+const MIRROR = /transfer_pair_source = 'mirror'/;
 const COUNTABLE: Array<[string, (sql: string) => boolean]> = [
   ['confirmed', sql => sql === CONFIRMED],
   ['not a duplicate', sql => sql === 'transaction.isDuplicate = false'],
   ['not a transfer', sql => sql === 'transaction.transferPairId IS NULL'],
-  ['not on a trashed statement', sql => !REPAID.test(sql) && /deleted_at IS NOT NULL/.test(sql)],
+  // A transfer mirror's own clause also reads the trash, for its leg's stand-in (#2029).
+  ['not on a trashed statement', sql => !REPAID.test(sql) && !MIRROR.test(sql) && /deleted_at IS NOT NULL/.test(sql)],
 ];
 
 /**
