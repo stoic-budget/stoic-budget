@@ -819,5 +819,43 @@ describe('ExchangeRatesService', () => {
 
       expect(workspaceRates.findOne).not.toHaveBeenCalled();
     });
+
+    describe('entered without a date, in a workspace behind UTC (#1889)', () => {
+      /** 01:30 UTC on the 30th is still the evening of the 29th in New York. */
+      const NOW = new Date('2026-03-30T01:30:00Z');
+      const WORKSPACE_DAY = '2026-03-29';
+      let behind: ExchangeRatesService;
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(NOW);
+        const workspaces = {
+          findOne: vi.fn(async () => ({
+            id: 'ws-a',
+            settings: { timeZone: 'America/New_York' },
+            owner: null,
+          })),
+        } as any;
+        behind = new ExchangeRatesService(
+          repo,
+          cache,
+          createConfigMock(),
+          effects,
+          undefined,
+          workspaceRates,
+          workspaces,
+        );
+      });
+      afterEach(() => vi.useRealTimers());
+
+      it('is stored for the workspace day and answers that day', async () => {
+        const saved = await behind.setManualRate('ws-a', 'ZZX', 'USD', 0.25);
+
+        expect(saved.rateDate).toBe(WORKSPACE_DAY);
+        await expect(
+          behind.getRateQuote('ZZX', 'USD', undefined, { workspaceId: 'ws-a' }),
+        ).resolves.toEqual({ rate: 0.25, rateDate: WORKSPACE_DAY, stale: false });
+      });
+    });
   });
 });
