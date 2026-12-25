@@ -862,7 +862,7 @@ describe('DashboardService', () => {
 
   it('getActions returns only non-zero action items', async () => {
     statementRepo.count.mockResolvedValueOnce(0).mockResolvedValueOnce(2);
-    payableRepo.count.mockResolvedValueOnce(0);
+    payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock(0));
     const uncategorizedQb = createQueryBuilderMock(2);
     const uncategorizedReceiptQb = createQueryBuilderMock(1);
     transactionRepo.createQueryBuilder.mockReturnValue(uncategorizedQb);
@@ -890,7 +890,10 @@ describe('DashboardService', () => {
 
   it('getActions links overdue payments to the overdue payables filter', async () => {
     statementRepo.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-    payableRepo.count.mockResolvedValueOnce(2);
+    // Counted with the list's own query: by due date, part-paid late bills included (#1753).
+    const overdueQb = createQueryBuilderMock(2);
+    payableRepo.createQueryBuilder.mockReturnValue(overdueQb);
+    payableRepo.count.mockClear();
     const uncategorizedQb = createQueryBuilderMock(0);
     const uncategorizedReceiptQb = createQueryBuilderMock(0);
     transactionRepo.createQueryBuilder.mockReturnValue(uncategorizedQb);
@@ -902,9 +905,19 @@ describe('DashboardService', () => {
     expect(result).toEqual([
       expect.objectContaining({
         type: 'payments_overdue',
+        count: 2,
         href: '/statements/pay?status=overdue',
       }),
     ]);
+    expect(overdueQb.andWhere).toHaveBeenCalledWith('payable.direction = :direction', {
+      direction: 'payable',
+    });
+    expect(overdueQb.andWhere).toHaveBeenCalledWith(
+      expect.stringMatching(/payable\.due_date < :today/),
+      { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    );
+    // Not the stored status the morning sweep writes.
+    expect(payableRepo.count).not.toHaveBeenCalled();
   });
 
   it('getCashFlow groups by date for 30d range', async () => {

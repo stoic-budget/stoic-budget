@@ -105,6 +105,21 @@ describe('InvoiceDetailView, what can be changed and what it is called', () => {
     expect(screen.queryByRole('button', { name: 'void' })).toBeNull();
   });
 
+  it('offers no Void on an overdue invoice a credit note was applied to', async () => {
+    api.getOne.mockResolvedValue({
+      ...base,
+      status: 'overdue',
+      invoiceNumber: 'INV-0010',
+      payableId: 'payable-1',
+      amountPaid: 0,
+      amountCredited: 30,
+    });
+    render(<InvoiceDetailView invoiceId="inv-1" />);
+
+    expect(await screen.findByRole('button', { name: 'recordPayment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'void' })).toBeNull();
+  });
+
   it('names an invoice that failed to load by the section, not as a draft', async () => {
     // Not found, as the API answers it.
     api.getOne.mockImplementation(() => Promise.reject({ response: { status: 404 } }));

@@ -88,3 +88,19 @@ export function isOverdueOn(payable: Pick<Payable, 'status' | 'dueDate'>, today:
   }
   return Boolean(payable.dueDate) && toDateString(payable.dueDate as Date) < today;
 }
+
+/**
+ * What a bill stored as overdue reads as once its day has not come (its due date moved later, or
+ * it has none): open again, part paid if money came in, else to pay. Every other bill keeps its
+ * status. Never the other way round: only the morning sweep marks a bill overdue, so its notice
+ * and webhook still go out (#1753).
+ */
+export function reopenedStatusOf(
+  payable: Pick<Payable, 'status' | 'dueDate' | 'paidAmount'>,
+  today: string,
+): PayableStatus {
+  if (payable.status !== PayableStatus.OVERDUE || isOverdueOn(payable, today)) {
+    return payable.status;
+  }
+  return Number(payable.paidAmount ?? 0) > 0 ? PayableStatus.PARTIALLY_PAID : PayableStatus.TO_PAY;
+}

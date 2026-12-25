@@ -38,7 +38,7 @@ import { InvoiceWizard } from './invoice-wizard/InvoiceWizard';
 import { lineAmount, useInvoiceForm } from './invoice-wizard/useInvoiceForm';
 import { formatInvoiceDate, getInvoiceStatusVariant, taxRateLabel } from './invoices-format';
 import { PeppolPanel } from './PeppolPanel';
-import { useInvoiceStatusLabels } from './useInvoiceStatusLabels';
+import { canVoidInvoice, useInvoiceStatusLabels } from './useInvoiceStatusLabels';
 import { LineAdjustmentInput, UnitSelect, XRechnungMissingAlert } from './XRechnungFields';
 
 interface InvoiceDetailViewProps {
@@ -350,7 +350,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
               {t.actions.sendReminder.value}
             </Button>
           )}
-          {invoice && !invoice.amountPaid && !['paid', 'void'].includes(invoice.status) && (
+          {invoice && canVoidInvoice(invoice) && (
             <Button variant="outline" disabled={acting} onClick={() => void handleVoid()}>
               {t.actions.void.value}
             </Button>

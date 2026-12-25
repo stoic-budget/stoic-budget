@@ -10,7 +10,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
-import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
@@ -64,7 +63,7 @@ import {
 } from './payable-money';
 import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
-import { dueDateEdit, filteredPayables, parsePayableDate } from './payable-query.util';
+import { filteredPayables, parsePayableDate, updatePatchOf } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
@@ -279,7 +278,8 @@ export class PayablesService {
       dto.statementId === undefined ? undefined : (dto.statementId ?? null),
     );
     const amountBefore = Number(payable.amount);
-    Object.assign(payable, this.normalizeUpdateDto(dto, payable));
+    const today = await clockToday(this.payableRepository, workspaceId);
+    Object.assign(payable, updatePatchOf(dto, payable, today));
     // Left out keeps the tags; a list (empty or not) is the whole new set.
     if (dto.tagIds !== undefined) {
       payable.tags = await this.workspaceTags(workspaceId, dto.tagIds ?? []);
@@ -1205,30 +1205,6 @@ export class PayablesService {
 
   private buildFilteredQuery(workspaceId: string, filters: FilterPayablesBody) {
     return filteredPayables(this.payableRepository, workspaceId, filters);
-  }
-
-  private normalizeUpdateDto(dto: UpdatePayableBody, current: Payable): Partial<Payable> {
-    const nextStatus = toEnum(PayableStatus, dto.status) ?? current.status;
-    const willBePaid = nextStatus === PayableStatus.PAID;
-
-    const { tagIds: _tagIds, recurrence: _rule, dueDate: _dueDate, ...columns } = dto;
-    const patch: Partial<Payable> = {
-      ...withoutNulls(columns),
-      direction: toEnum(PayableDirection, dto.direction) ?? undefined,
-      status: toEnum(PayableStatus, dto.status) ?? undefined,
-      source: toEnum(PayableSource, dto.source) ?? undefined,
-      ...dueDateEdit(dto.dueDate, current.dueDate),
-      linkedTransactionId:
-        dto.linkedTransactionId === undefined ? undefined : dto.linkedTransactionId,
-      comment: dto.comment === undefined ? undefined : dto.comment,
-      statementId: dto.statementId === undefined ? undefined : dto.statementId,
-      paidAt: willBePaid ? current.paidAt || new Date() : null,
-    };
-    // Left out, not set to undefined: `Object.assign` would blank the field on
-    // the entity, and the saved payable answered without its direction or status.
-    return Object.fromEntries(
-      Object.entries(patch).filter(([, value]) => value !== undefined),
-    ) as Partial<Payable>;
   }
 
   /**

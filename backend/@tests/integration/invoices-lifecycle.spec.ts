@@ -286,10 +286,37 @@ describe('invoice status (real Postgres)', () => {
   });
 
   describe('past its due date (#1753)', () => {
+    // Noon UTC on a fixed day: the test's "today" and the service's clock can
+    // never fall on two sides of midnight. Only Date is faked, so pg's timers run.
+    beforeAll(() => {
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+    });
+    afterAll(() => {
+      vi.useRealTimers();
+    });
+
     // The receivable still says to-pay, as it does between midnight and the
     // 08:00 sweep, or all day for an invoice sent already late.
     const fallDue = (payable: Payable, dueDate: string) =>
       payableRepo.update({ id: payable.id }, { dueDate: dueDate as unknown as Date });
+
+    it('reads as open again when stored overdue but no longer past its due date', async () => {
+      // As the 08:00 sweep leaves it, then the due date moved later or cleared.
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.OVERDUE });
+
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.SENT })).total).toBe(1);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.OVERDUE })).total).toBe(0);
+      expect((await publicInvoices.view(invoice.shareToken as string)).status).toBe('sent');
+
+      // Part paid if money came in.
+      await payableRepo.update({ id: payable.id }, { paidAmount: 40 });
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(
+        InvoiceStatus.PARTIALLY_PAID,
+      );
+    });
 
     it('reads as overdue the day after its due date, before any sweep has run', async () => {
       const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
