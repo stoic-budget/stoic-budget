@@ -23,7 +23,7 @@ const createRepoMock = () => {
   repo.createQueryBuilder = vi.fn(() => qb);
   repo.qb = qb;
   // `forgetDeletedAccount` runs through the manager; its soft delete lands on the repository mock.
-  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), getRepository: vi.fn(), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
+  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), getRepository: vi.fn(), query: vi.fn(async () => []), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
   repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
   return repo;
 };
@@ -179,6 +179,10 @@ describe('AccountDataService', () => {
         response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
       });
       expect(userRepo.softDelete).not.toHaveBeenCalled();
+      // Nothing claims a deletion that did not happen, and the trail keeps its addresses.
+      expect(auditService.createEvent).not.toHaveBeenCalled();
+      expect(userRepo.manager.tx.query).not.toHaveBeenCalled();
+      expect(userRepo.manager.query).not.toHaveBeenCalled();
     });
 
     it('tells a person alone in their workspace to delete it, not to transfer it (#1783)', async () => {
@@ -231,7 +235,7 @@ describe('AccountDataService', () => {
       );
     });
 
-    it('logs the deletion as CRITICAL into the home workspace before deleting', async () => {
+    it('logs the deletion as CRITICAL into the home workspace once it has committed (#1877)', async () => {
       const passwordHash = await bcrypt.hash('right-password', 4);
       userRepo.findOne.mockResolvedValue({
         id: 'user-1',
@@ -241,7 +245,7 @@ describe('AccountDataService', () => {
       });
       memberRepo.find.mockResolvedValue([]);
       auditService.createEvent.mockImplementation(async () => {
-        expect(userRepo.softDelete).not.toHaveBeenCalled();
+        expect(userRepo.softDelete).toHaveBeenCalled();
         return {};
       });
 
@@ -257,7 +261,15 @@ describe('AccountDataService', () => {
           severity: Severity.CRITICAL,
         }),
       );
+      const placeholder = (
+        userRepo.manager.tx.update.mock.calls.find(([, id]: unknown[]) => id === 'user-1')[2] as { email: string }
+      ).email;
+      expect(auditService.createEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ actorLabel: placeholder, meta: { reason: 'self-service' } }),
+      );
       const payload = JSON.stringify(auditService.createEvent.mock.calls);
+      // Written after the trail was redacted: it must not put the address back.
+      expect(payload).not.toContain('a@b.c');
       expect(payload).not.toContain(passwordHash);
       expect(payload).not.toContain('right-password');
       expect(userRepo.softDelete).toHaveBeenCalledWith('user-1');

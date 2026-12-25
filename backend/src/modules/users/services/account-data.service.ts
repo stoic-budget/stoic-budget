@@ -151,23 +151,25 @@ export class AccountDataService {
 
     await this.assertNotSoleOwner(userId);
 
-    // Written before the deletion, while the account can still be resolved as
-    // the actor. The home workspace survives: accounts are soft-deleted.
+    // Sessions, passkeys and sign-on identities go with it: no way back in.
+    // Again under the deletion's lock: a handover to this person may have landed since (#1877).
+    const placeholder = await forgetDeletedAccount(this.userRepository.manager, userId, tx =>
+      this.assertNotSoleOwner(userId, tx.getRepository(WorkspaceMember)),
+    );
+
+    // Only once the deletion has committed, so a refused one is never logged as done
+    // (#1877). Signed and labelled with the placeholder the rest of the trail now
+    // carries; not the address, which the deletion just took out of the trail.
     await recordSecurityEvent(this.auditService, this.logger, {
       workspaceId: user.workspaceId,
       actorId: user.id,
+      actorLabel: placeholder,
       entityType: EntityType.USER,
       entityId: user.id,
       action: AuditAction.DELETE,
       severity: Severity.CRITICAL,
-      meta: { email: user.email, reason: 'self-service' },
+      meta: { reason: 'self-service' },
     });
-
-    // Sessions, passkeys and sign-on identities go with it: no way back in.
-    // Again under the deletion's lock: a handover to this person may have landed since (#1877).
-    await forgetDeletedAccount(this.userRepository.manager, userId, tx =>
-      this.assertNotSoleOwner(userId, tx.getRepository(WorkspaceMember)),
-    );
 
     this.logger.log(`Account ${userId} deleted on the owner's request`);
   }

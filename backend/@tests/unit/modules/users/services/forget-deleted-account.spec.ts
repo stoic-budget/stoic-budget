@@ -20,11 +20,16 @@ describe('forgetDeletedAccount', () => {
       order.push(`update ${entity.name}`);
     }),
     softDelete: vi.fn(),
+    // The audit redaction, in the same transaction, finds one row per match (its SQL
+    // is tested against Postgres).
+    query: vi.fn(async (sql: string) => {
+      if (sql.startsWith('UPDATE')) order.push('redact');
+      return sql.startsWith('SELECT') ? [{ id: 'event-1' }] : [];
+    }),
   };
   const manager = {
     findOne: vi.fn(async () => ({ id: 'user-1', email: ADDRESS })),
-    // The audit redaction finds one row per match (its SQL is tested against Postgres).
-    query: vi.fn(async (sql: string) => (sql.startsWith('SELECT') ? [{ id: 'event-1' }] : [])),
+    query: vi.fn(async () => []),
     transaction: (work: (m: typeof tx) => Promise<void>) => work(tx),
   };
 
@@ -55,6 +60,9 @@ describe('forgetDeletedAccount', () => {
     expect(order.indexOf('check')).toBe(order.indexOf('delete WorkspaceMember') + 1);
     expect(order).not.toContain('update User');
     expect(tx.softDelete).not.toHaveBeenCalled();
+    // The trail keeps its addresses: the redaction comes after the check.
+    expect(tx.query).not.toHaveBeenCalled();
+    expect(manager.query).not.toHaveBeenCalled();
   });
 
   it('deletes the pending invitations sent to the address, whatever its case', async () => {
@@ -94,24 +102,28 @@ describe('forgetDeletedAccount', () => {
     expect(manager.findOne).toHaveBeenCalledWith(User, expect.objectContaining({ where: { id: 'user-1' } }));
   });
 
-  it('redacts the audit trail first, matching the old address and the account id', async () => {
-    await forgetDeletedAccount(manager as never, 'user-1');
+  it('redacts the audit trail in the transaction, matching the old address and the account id', async () => {
+    const returned = await forgetDeletedAccount(manager as never, 'user-1');
 
-    const sql = manager.query.mock.calls.map(call => String(call[0]));
+    const sql = tx.query.mock.calls.map(call => String(call[0]));
     expect(sql.some(text => text.includes('actor_id = $1::uuid'))).toBe(true);
-    const byAddress = manager.query.mock.calls.find(([text]) =>
+    const byAddress = tx.query.mock.calls.find(([text]) =>
       String(text).includes("lower(btrim(meta ->> 'email')) = $1"),
     ) as unknown[];
     expect(byAddress[1]).toEqual(['member-1@example.com', expect.any(String)]);
     const userUpdate = tx.update.mock.calls.find(([entity]) => entity === User) as unknown[];
     const placeholder = (userUpdate[2] as { email: string }).email;
-    const updates = manager.query.mock.calls.filter(([text]) => String(text).startsWith('UPDATE'));
+    expect(returned).toBe(placeholder);
+    const updates = tx.query.mock.calls.filter(([text]) => String(text).startsWith('UPDATE'));
     expect(updates).toHaveLength(4);
     // The account's own placeholder, never the address.
     for (const [, params] of updates as unknown as Array<[string, unknown[]]>) {
       expect(params[1]).toBe(placeholder);
       expect(JSON.stringify(params)).not.toContain('example.com');
     }
-    expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(tx.update.mock.invocationCallOrder[0]);
+    // After the memberships go (and their check), before the account itself changes.
+    expect(order.indexOf('redact')).toBeGreaterThan(order.indexOf('delete WorkspaceMember'));
+    expect(order.lastIndexOf('redact')).toBeLessThan(order.indexOf('update User'));
+    expect(manager.query).not.toHaveBeenCalled();
   });
 });

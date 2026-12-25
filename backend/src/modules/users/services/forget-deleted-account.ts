@@ -25,9 +25,9 @@ import { redactAuditAddress } from './redact-audit-address';
  * the workspace's history but lose the address (it becomes a placeholder like
  * the user's); they hold no accepted-by id, so they are matched by address.
  * The address also leaves `audit_events` (#1213): the rows stay, the address
- * becomes the account's own placeholder. That runs first, in batches outside
- * the transaction, so a long trail holds no lock and a failure leaves the
- * account whole to try again (the redaction is safe to repeat).
+ * becomes the account's own placeholder. That runs in batches inside the same
+ * transaction, after the membership check: a refused or failed deletion leaves
+ * the account and its trail as they were (#1877), and rerunning is harmless.
  * The person leaves every workspace they were in, as a removed member does
  * (#1779): no blank row stays in Members, counted, or offered as the next owner
  * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
@@ -43,14 +43,13 @@ export async function forgetDeletedAccount(
    * deletion on the member row, so its outcome is settled here (#1877).
    */
   checkMemberships?: (tx: EntityManager) => Promise<void>,
-): Promise<void> {
+): Promise<string> {
   const placeholder = `deleted:${randomUUID()}`;
   const current = await manager.findOne(User, {
     where: { id: userId },
     select: { id: true, email: true },
     withDeleted: true,
   });
-  await redactAuditAddress(manager, { userId, address: current?.email ?? null, placeholder });
   await manager.transaction(async tx => {
     await tx.update(AuthSession, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await tx.delete(PasskeyCredential, { userId });
@@ -58,6 +57,7 @@ export async function forgetDeletedAccount(
     await tx.delete(EmailChangeToken, { userId });
     await tx.delete(WorkspaceMember, { userId, role: Not(WorkspaceRole.OWNER) });
     await checkMemberships?.(tx);
+    await redactAuditAddress(tx, { userId, address: current?.email ?? null, placeholder });
     // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
     if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {
@@ -88,4 +88,5 @@ export async function forgetDeletedAccount(
     });
     await tx.softDelete(User, userId);
   });
+  return placeholder;
 }

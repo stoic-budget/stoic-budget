@@ -26,7 +26,8 @@ vi.mock('bcrypt', () => ({
   hash: vi.fn(),
 }));
 
-const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn() };
+// The audit redaction runs in the deletion's transaction too.
+const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), query: vi.fn(async () => []) };
 
 const events = { emit: vi.fn(), emitAsync: vi.fn() };
 

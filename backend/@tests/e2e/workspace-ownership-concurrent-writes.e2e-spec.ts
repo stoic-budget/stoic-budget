@@ -184,6 +184,12 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     await as(heir, heir.workspaceId, request(app.getHttpServer()).delete(`/workspaces/${heir.workspaceId}`)).expect(
       200,
     );
+    // Something the heir did, signed with their address: a deletion would redact it.
+    const [{ id: traceId }] = await dataSource.query(
+      `INSERT INTO audit_events (actor_type, actor_id, actor_label, entity_type, entity_id, action)
+       VALUES ('user', $1, $2, 'user', $1, 'update') RETURNING id`,
+      [heir.userId, heir.email],
+    );
     const deleteAccount = () =>
       request(app.getHttpServer())
         .delete('/users/me')
@@ -205,6 +211,14 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     expect(after.owners).toEqual([heir.userId]);
     const [named] = await dataSource.query('SELECT deleted_at FROM users WHERE id = $1', [after.ownerId]);
     expect(named.deleted_at).toBeNull();
+    // The refused deletion left no trace: no "account deleted" entry, no redacted label.
+    const logged = await dataSource.query(
+      `SELECT actor_label FROM audit_events WHERE entity_type = 'user' AND entity_id = $1 AND action = 'delete'`,
+      [heir.userId],
+    );
+    expect(logged).toEqual([]);
+    const [signed] = await dataSource.query('SELECT actor_label FROM audit_events WHERE id = $1', [traceId]);
+    expect(signed.actor_label).toBe(heir.email);
   });
 
   it('keeps locale edits made while a handover waits for the workspace', async () => {
