@@ -187,6 +187,7 @@ describe('ReceiptDocumentPage', () => {
     apiMocks.mockApiPatch.mockReset();
     apiMocks.mockApiPost.mockReset();
     vi.mocked(toast.error).mockReset();
+    vi.mocked(toast.success).mockReset();
     vi.stubGlobal('fetch', vi.fn());
   });
 
@@ -655,6 +656,64 @@ describe('ReceiptDocumentPage', () => {
 
     expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
     expect(routerMocks.push).toHaveBeenCalledWith('/statements/submit');
+  });
+
+  it('says the attached bank row stays waiting when its statement is held for a check (#1770)', async () => {
+    apiMocks.mockApiGet.mockImplementation((url: string) => {
+      if (url === '/receipts/receipt-1') {
+        return Promise.resolve({
+          data: {
+            id: 'receipt-1',
+            subject: 'Receipt',
+            sender: 'camera-scan',
+            source: 'scan',
+            status: 'draft',
+            receivedAt: '2026-03-29T10:30:00.000Z',
+            metadata: { attachments: [] },
+            parsedData: {
+              vendor: 'Store',
+              amount: 500,
+              currency: 'KZT',
+              date: '2026-03-29',
+              lineItems: [],
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+    apiMocks.mockApiPost.mockResolvedValue({
+      receipt: {},
+      transaction: { id: 'tx-1' },
+      attached: true,
+      rowHeld: true,
+    });
+
+    await act(async () => {
+      root.render(
+        <TestProviders>
+          <ReceiptDocumentPage />
+        </TestProviders>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const approveButton = Array.from(container.querySelectorAll('button')).find(button =>
+      button.textContent?.includes('Approve receipt'),
+    );
+    await act(async () => {
+      approveButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(toast.success).toHaveBeenCalledWith(
+      'Receipt attached. The bank row stays unconfirmed until its statement’s discrepancy is confirmed.',
+      expect.anything(),
+    );
+    expect(toast.success).not.toHaveBeenCalledWith('Receipt approved.');
   });
 
   it('shows an approved receipt as approved instead of offering to approve it again', async () => {

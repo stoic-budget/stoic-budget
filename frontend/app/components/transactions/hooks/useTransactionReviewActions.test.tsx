@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
@@ -62,16 +62,14 @@ describe('useTransactionReviewActions', () => {
   });
 
   it('says the row waits for its statement\'s check instead of claiming it confirmed (#1770)', async () => {
-    vi.mocked(apiClient.post).mockResolvedValue(apiResponse({ approved: 0, held: 1 }));
+    vi.mocked(apiClient.post).mockResolvedValue(apiResponse({ approved: 0, held: 1, heldStatements: [] }));
 
     const { result } = renderHook(() => useTransactionReviewActions(messages), { wrapper });
     act(() => result.current.confirm('row-2'));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        '1 row not confirmed: this statement is waiting for your check',
-      ),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    const { container } = render(<>{vi.mocked(toast.error).mock.calls[0][0] as React.ReactNode}</>);
+    expect(container.textContent).toContain('1 row not confirmed: this statement is waiting for your check');
     expect(toast.success).not.toHaveBeenCalled();
   });
 });

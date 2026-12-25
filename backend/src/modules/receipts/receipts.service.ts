@@ -53,7 +53,7 @@ import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
-import { announceReceiptApproval } from './receipt-approval-events';
+import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
 import {
   categoryChangesOnly,
   categoryIfEdited,
@@ -509,7 +509,7 @@ export class ReceiptsService {
     if (result.created || result.attached) {
       await this.recordAudit(this.approveEvent(result, userId, workspaceId));
     }
-    return { receipt: result.receipt, transaction: result.transaction, attached: result.attached };
+    return approvalAnswer(result);
   }
 
   /**

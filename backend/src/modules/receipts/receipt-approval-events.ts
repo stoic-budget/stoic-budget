@@ -45,3 +45,23 @@ export function announceReceiptApproval(
     emitPosted(events, result.receipt.workspaceId, [result.transaction.id]);
   }
 }
+
+/**
+ * What `POST /receipts/:id/approve` answers. `rowHeld`: the waiting row it was attached to
+ * stays waiting, since its statement is held for a check (#1770); a row it confirms, or one
+ * confirmed before, is not held.
+ */
+export function approvalAnswer(result: {
+  receipt: Receipt;
+  transaction: Transaction;
+  attached: boolean;
+  confirmed?: boolean;
+}): { receipt: Receipt; transaction: Transaction; attached: boolean; rowHeld: boolean } {
+  const { receipt, transaction, attached, confirmed } = result;
+  return {
+    receipt,
+    transaction,
+    attached,
+    rowHeld: attached && !transaction.isVerified && !confirmed,
+  };
+}

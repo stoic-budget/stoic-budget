@@ -101,10 +101,11 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     as(request(server()).post('/review-inbox/transactions/approve')).send(body).expect(200);
 
   it('Review leaves the row waiting, says how many it left, and keeps a picked category', async () => {
-    const { rowId } = await heldRow(1, 101, { category: null });
+    const { statementId, rowId } = await heldRow(1, 101, { category: null });
 
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 0, held: 1 });
-    expect((await approve({ ids: [rowId], categoryId })).body).toEqual({ approved: 0, held: 1 });
+    const answer = { approved: 0, held: 1, heldStatements: [{ id: statementId, name: 'bank.xlsx' }] };
+    expect((await approve({ ids: [rowId] })).body).toEqual(answer);
+    expect((await approve({ ids: [rowId], categoryId })).body).toEqual(answer);
 
     expect(await stored(rowId)).toEqual({ is_verified: false, category_id: categoryId });
     expect(await expenseIn(1)).toBe(0);
@@ -125,14 +126,15 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     expect(await expenseIn(2)).toBe(0);
   });
 
-  it('a bulk edit that confirms skips the row', async () => {
+  it('a bulk edit keeps its other fields on the row and only does not confirm it, as Review', async () => {
     const { rowId } = await heldRow(3, 103);
 
     const res = await as(request(server()).post('/transactions/bulk-update'))
-      .send({ ids: [rowId], updates: { isVerified: true } })
+      .send({ ids: [rowId], updates: { isVerified: true, comments: 'Wireless Buds' } })
       .expect(200);
 
-    expect(res.body).toEqual([]);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toMatchObject({ id: rowId, isVerified: false, comments: 'Wireless Buds' });
     expect((await stored(rowId)).is_verified).toBe(false);
     expect(await expenseIn(3)).toBe(0);
   });
@@ -179,12 +181,96 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     expect(await expenseIn(8)).toBe(0);
   });
 
+  it('Review names each statement that kept rows waiting', async () => {
+    const first = await heldRow(9, 109);
+    const second = await heldRow(9, 1090);
+
+    const { body } = await approve({ ids: [first.rowId, second.rowId] });
+
+    expect(body).toMatchObject({ approved: 0, held: 2 });
+    expect(body.heldStatements.map((statement: { id: string }) => statement.id).sort()).toEqual(
+      [first.statementId, second.statementId].sort(),
+    );
+  });
+
+  it('a receipt approved onto a held bank row is attached, and the row keeps waiting and says so', async () => {
+    const { rowId } = await heldRow(10, 110);
+    const [receipt] = await dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+       VALUES ($1, $2, 'scan', 'acme.jpg', 'scan', now(), $3::jsonb, 'draft')
+       RETURNING id`,
+      [owner.userId, owner.workspaceId, JSON.stringify({ amount: 110, currency, vendor: 'ACME Store' })],
+    );
+
+    const approved = await as(request(server()).post(`/receipts/${receipt.id}/approve`))
+      .send({ transactionId: rowId })
+      .expect(201);
+
+    expect(approved.body).toMatchObject({ attached: true, rowHeld: true, transaction: { id: rowId } });
+    expect((await stored(rowId)).is_verified).toBe(false);
+    expect(await expenseIn(10)).toBe(0);
+  });
+
+  it('a scan settling onto a held bank row in Review leaves that row waiting, and names its statement', async () => {
+    const bank = await heldRow(11, 111);
+    const [scanStatement] = await dataSource.query(
+      `INSERT INTO statements
+         (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status, currency, parsing_details)
+       VALUES ($1, $2, 'acme.jpg', '/dev/null', 'image', 1, md5(random()::text), 'other', 'completed', $3, $4)
+       RETURNING id`,
+      [owner.userId, owner.workspaceId, currency, { detectedBy: 'receipt-scan' }],
+    );
+    const [scan] = await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          statement_id, amount, debit, currency, is_verified, category_id, category_source)
+       VALUES ('2024-11-14', 'ACME Store', 'ACME Store', 'expense', $1, $2, 111, 111, $3, false, $4, 'rule')
+       RETURNING id`,
+      [owner.workspaceId, scanStatement.id, currency, categoryId],
+    );
+    await dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status, statement_id, metadata)
+       VALUES ($1, $2, 'scan', 'acme.jpg', 'scan', now(), $3::jsonb, 'draft', $4, $5::jsonb)`,
+      [
+        owner.userId,
+        owner.workspaceId,
+        JSON.stringify({ amount: 111, currency, vendor: 'ACME Store' }),
+        scanStatement.id,
+        JSON.stringify({ transactionMatch: { transactionIds: [bank.rowId] } }),
+      ],
+    );
+
+    expect((await approve({ ids: [scan.id] })).body).toEqual({
+      approved: 1,
+      held: 1,
+      heldStatements: [{ id: bank.statementId, name: 'bank.xlsx' }],
+    });
+    expect((await stored(bank.rowId)).is_verified).toBe(false);
+    expect(await expenseIn(11)).toBe(0);
+  });
+
+  it('History does not offer to undo an unconfirm on a held statement, and refuses it', async () => {
+    const { rowId } = await heldRow(12, 112, { verified: true });
+    await as(request(server()).put(`/transactions/${rowId}`)).send({ isVerified: false }).expect(200);
+
+    const history = await as(request(server()).get(`/transactions/${rowId}/history`)).expect(200);
+    const unconfirm = history.body.entries.find((entry: { changes: Array<{ field: string }> }) =>
+      entry.changes.some(change => change.field === 'confirmed'),
+    );
+
+    expect(unconfirm.canUndo).toBe(false);
+    await as(request(server()).post(`/transactions/${rowId}/history/${unconfirm.id}/undo`)).expect(409);
+    expect((await stored(rowId)).is_verified).toBe(false);
+  });
+
   it('after "Confirm discrepancy" the row is confirmed and counts', async () => {
     const amount = 106;
     const { statementId, rowId } = await heldRow(6, amount);
 
     await as(request(server()).post(`/statements/${statementId}/confirm-balance`)).expect(201);
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 1, held: 0 });
+    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 1, held: 0, heldStatements: [] });
 
     expect(await expenseIn(6)).toBe(amount);
   });
@@ -200,14 +286,14 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     const date = `${year}-07-20`;
     const bank = opening - spent;
 
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 0, held: 1 });
+    expect((await approve({ ids: [rowId] })).body).toMatchObject({ approved: 0, held: 1 });
     const refused = await as(request(server()).post(`/wallets/${walletId}/balance-adjustment`))
       .send({ date, balance: bank })
       .expect(409);
     expect(refused.body.error).toMatchObject({ code: 'BALANCE_CHECK_PENDING_REVIEW' });
 
     await as(request(server()).post(`/statements/${statementId}/confirm-balance`)).expect(201);
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 1, held: 0 });
+    expect((await approve({ ids: [rowId] })).body).toMatchObject({ approved: 1, held: 0 });
 
     const check = await as(request(server()).post(`/wallets/${walletId}/balance-check`))
       .send({ date, balance: bank })

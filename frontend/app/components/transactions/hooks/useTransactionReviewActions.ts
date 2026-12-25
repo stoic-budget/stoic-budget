@@ -2,7 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { useApprovalToast } from '@/app/components/review/useApprovalToast';
+import { useHeldToasts } from '@/app/components/review/useHeldToasts';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import {
@@ -34,7 +34,7 @@ export function useTransactionReviewActions(
   onDone?: () => void,
 ): TransactionReviewActions {
   // Confirming or deleting a row moves every figure, not only the lists.
-  const toastApproved = useApprovalToast(messages.confirmed);
+  const heldToasts = useHeldToasts();
   const refresh = async (): Promise<void> => {
     invalidateFinancialData();
   };
@@ -47,7 +47,7 @@ export function useTransactionReviewActions(
       return checkContract('ReviewApproved', response.data, '/review-inbox/transactions/approve');
     },
     onSuccess: async result => {
-      toastApproved(result);
+      heldToasts.approval(result, messages.confirmed);
       onDone?.();
       await refresh();
     },

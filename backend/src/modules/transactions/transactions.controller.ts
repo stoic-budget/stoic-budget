@@ -40,6 +40,7 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { withoutHeldConfirms } from './helpers/held-statement';
 import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
@@ -218,6 +219,8 @@ export class TransactionsController {
       throw new BadRequestException(appError('TRANSACTION_BULK_UPDATE_FORMAT'));
     }
 
+    // A row of a statement held for a check keeps the rest of the edit, as in Review (#1770).
+    items = await withoutHeldConfirms(this.transactionRepository.manager, workspaceId, items);
     const updated = await this.transactionsService.bulkUpdate(
       workspaceId,
       user.id,

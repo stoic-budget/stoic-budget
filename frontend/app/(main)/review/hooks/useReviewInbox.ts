@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { StatementFilterDate } from '@/app/(main)/statements/components/filters/statement-filters';
 import { useOfferPayeeQueue } from '@/app/components/payees/useOfferPayeeQueue';
-import { useApprovalToast } from '@/app/components/review/useApprovalToast';
+import { useHeldToasts } from '@/app/components/review/useHeldToasts';
 import { type Reviewer, useDefaultReviewer } from '@/app/components/review/useReviewer';
 import { useHouseholdMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import type { Category } from '@/app/components/transactions/types';
@@ -164,7 +164,7 @@ export function useReviewInbox(): UseReviewInboxResult {
 
   const failedText = t.toastFailed.value;
   const doneText = t.toastDone.value;
-  const toastApproved = useApprovalToast(t.toastApproved.value);
+  const heldToasts = useHeldToasts();
 
   /** Removes the resolved rows from the selection and keeps the cursor on a row. */
   const afterResolved = useCallback(
@@ -213,7 +213,7 @@ export function useReviewInbox(): UseReviewInboxResult {
       return checkContract('ReviewApproved', response.data, '/review-inbox/transactions/approve');
     },
     onSuccess: async (result, variables) => {
-      toastApproved(result);
+      heldToasts.approval(result, t.toastApproved.value);
       afterResolved(variables.ids);
       if (variables.categoryId) {
         offerToRestOfPayee(variables.ids, variables.categoryId);
@@ -286,7 +286,7 @@ export function useReviewInbox(): UseReviewInboxResult {
   const approveReceipt = useCallback(
     async (id: string) => {
       await simpleMutation
-        .mutateAsync({ id, run: () => receiptsApi.approveReceipt(id) })
+        .mutateAsync({ id, run: () => receiptsApi.approveReceipt(id).then(heldToasts.receipt) })
         .catch(() => undefined);
     },
     [simpleMutation],

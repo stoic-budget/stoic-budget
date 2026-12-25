@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { type EntityManager, In } from 'typeorm';
+import { type EntityManager, In, IsNull } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { Statement, StatementStatus } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -13,25 +13,65 @@ import { Transaction } from '../../../entities/transaction.entity';
  * any confirmed row does, and the statement page names them.
  */
 
-/** Of these rows, the ones still waiting in Review on a held statement. */
-export async function heldRowIds(
+/** A statement held for a check, as an answer names it: the page to open and its file. */
+export interface HeldStatement {
+  id: string;
+  name: string;
+}
+
+/** Rows left waiting because their statement is held, and the statements that hold them. */
+export interface HeldRows {
+  ids: Set<string>;
+  statements: HeldStatement[];
+}
+
+/** Of these rows, the ones still waiting in Review on a held statement (not one in the trash). */
+export async function heldRows(
   manager: EntityManager,
   workspaceId: string,
   ids: string[],
-): Promise<Set<string>> {
+): Promise<HeldRows> {
   if (ids.length === 0) {
-    return new Set();
+    return { ids: new Set(), statements: [] };
   }
   const rows = await manager.getRepository(Transaction).find({
     where: {
       id: In(ids),
       workspaceId,
       isVerified: false,
-      statement: { workspaceId, status: StatementStatus.NEEDS_REVIEW },
+      statement: { workspaceId, status: StatementStatus.NEEDS_REVIEW, deletedAt: IsNull() },
     },
-    select: { id: true },
+    relations: { statement: true },
+    select: { id: true, statement: { id: true, fileName: true } },
   });
-  return new Set(rows.map(row => row.id));
+  const statements = new Map<string, HeldStatement>();
+  for (const { statement } of rows) {
+    if (statement) statements.set(statement.id, { id: statement.id, name: statement.fileName });
+  }
+  return { ids: new Set(rows.map(row => row.id)), statements: [...statements.values()] };
+}
+
+/** Two sets of held rows as one, each statement named once. */
+export function joinHeld(first: HeldRows, second: HeldRows): HeldRows {
+  const statements = new Map([...first.statements, ...second.statements].map(s => [s.id, s]));
+  return { ids: new Set([...first.ids, ...second.ids]), statements: [...statements.values()] };
+}
+
+/**
+ * A bulk edit as Review does it: a row of a held statement keeps every other
+ * field the edit sets and is only not confirmed, instead of the whole edit
+ * being refused (`assertNotConfirmingHeld`) and dropped.
+ */
+export async function withoutHeldConfirms<
+  T extends { id: string; updates: { isVerified?: boolean | null } },
+>(manager: EntityManager, workspaceId: string, items: T[]): Promise<T[]> {
+  const confirming = items.filter(item => item.updates.isVerified === true).map(item => item.id);
+  const held = (await heldRows(manager, workspaceId, confirming)).ids;
+  return items.map(item => {
+    if (!held.has(item.id)) return item;
+    const { isVerified: _skipped, ...updates } = item.updates;
+    return { ...item, updates };
+  });
 }
 
 /** The statement is held for a check until its discrepancy is confirmed. */

@@ -16,11 +16,12 @@ import {
 } from '../../../entities/audit-event.entity';
 import { Category } from '../../../entities/category.entity';
 import { Payee } from '../../../entities/payee.entity';
-import { Statement } from '../../../entities/statement.entity';
+import { Statement, StatementStatus } from '../../../entities/statement.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { PayeesService } from '../../payees/payees.service';
+import { statementHeld } from '../helpers/held-statement';
 import { withRowUndoLock } from '../helpers/row-undo-lock';
 import { tagSetIds } from '../helpers/tag-set-restore';
 import { TransactionsService } from '../transactions.service';
@@ -41,6 +42,9 @@ type Entry = TransactionHistory['entries'][number];
  * by whom, read from the audit log of that row. "Put back" restores the fields
  * of one change, through the ordinary update, so it is audited like any edit.
  */
+
+/** A statement held for a check (#1770). */
+const HELD = StatementStatus.NEEDS_REVIEW;
 @Injectable()
 export class TransactionHistoryService {
   constructor(
@@ -67,7 +71,7 @@ export class TransactionHistoryService {
     const statement = transaction.statementId
       ? await this.statementRepository.findOne({
           where: { id: transaction.statementId, workspaceId },
-          select: { id: true, fileName: true },
+          select: { id: true, fileName: true, status: true },
         })
       : null;
     // Someone else's private row: what it was, and so how it changed, is theirs.
@@ -84,7 +88,8 @@ export class TransactionHistoryService {
     const raw = all.filter(
       item => item.kind !== null && (item.kind !== 'changed' || item.changes.length > 0),
     );
-    const undoable = undoableEvents(all, transaction, await this.tagHistory.tagKey(transactionId));
+    const tags = await this.tagHistory.tagKey(transactionId);
+    const undoable = undoableEvents(all, transaction, tags, statement?.status === HELD);
     const names = await this.namesFor(
       workspaceId,
       raw.flatMap(item => item.changes),
@@ -149,7 +154,8 @@ export class TransactionHistoryService {
     const raw = this.itemsOf(events);
     const target = raw.find(item => item.event.id === eventId);
     const tags = await this.tagHistory.tagKey(transactionId);
-    if (!(target && undoableEvents(raw, transaction, tags).has(eventId))) {
+    const held = await statementHeld(this.dataSource.manager, workspaceId, transaction.statementId);
+    if (!(target && undoableEvents(raw, transaction, tags, held).has(eventId))) {
       throw new ConflictException(appError('TRANSACTION_CHANGE_NOT_UNDOABLE'));
     }
     const { changes } = target;

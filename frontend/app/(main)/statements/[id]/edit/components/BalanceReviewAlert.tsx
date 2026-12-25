@@ -17,10 +17,9 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
-import type { PluralForms } from '@/app/lib/plural';
 import type { StatementParsingDetails } from '../editHelpers';
 import { DecimalMarkQuestion } from './DecimalMarkQuestion';
-import { HeldDescription, type RowFlags } from './HeldDescription';
+import { HeldDescription, type HeldLabels, heldLabels, type RowFlags } from './HeldDescription';
 
 export const NEEDS_REVIEW_STATUS = 'needs_review';
 
@@ -31,8 +30,8 @@ export type BalanceReviewAlertProps = {
   labels: {
     title: string;
     description: string;
-    /** Instead of `description` when some rows count already: "{{count}} rows … count". */
-    counted: PluralForms;
+    /** Instead of `description` when some or all rows count already (`HeldDescription`). */
+    counted: HeldLabels;
     expected: string;
     actual: string;
     difference: string;
@@ -55,7 +54,7 @@ export function balanceReviewLabels(content: PageContent): BalanceReviewAlertPro
   return {
     title: text('Title'),
     description: text('Description'),
-    counted: { one: text('CountedOne'), few: text('CountedFew'), many: text('CountedMany') },
+    counted: heldLabels(text),
     expected: text('Expected'),
     actual: text('Actual'),
     difference: text('Difference'),

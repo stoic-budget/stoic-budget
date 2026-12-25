@@ -1,7 +1,7 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Repository } from 'typeorm';
 import type { Receipt } from '../../entities/receipt.entity';
-import { heldRowIds } from '../transactions/helpers/held-statement';
+import { type HeldStatement, heldRows, joinHeld } from '../transactions/helpers/held-statement';
 import type { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 
@@ -24,9 +24,10 @@ export async function approveRows(
   scope: { workspaceId: string; userId: string; viewerMemberId: string | null },
   ids: string[],
   categoryId?: string,
-): Promise<{ approved: number; held: number }> {
+): Promise<{ approved: number; held: number; heldStatements: HeldStatement[] }> {
   const { workspaceId, userId, viewerMemberId } = scope;
-  const held = await heldRowIds(deps.receipts.manager, workspaceId, ids);
+  const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids);
+  const held = reviewHeld.ids;
   const pick = categoryId ? { categoryId } : {};
   const items = ids.flatMap(id => {
     if (!held.has(id)) return [{ id, updates: { isVerified: true, ...pick } }];
@@ -34,6 +35,8 @@ export async function approveRows(
   });
   const edited = await deps.transactions.bulkUpdateRows(workspaceId, userId, items, viewerMemberId);
   const confirmed = { ...edited, updated: edited.updated.filter(row => !held.has(row.id)) };
-  await afterApproval(deps.receipts, deps.events, workspaceId, confirmed);
-  return { approved: confirmed.updated.length, held: held.size };
+  // A scan settled onto a bank row of a held statement leaves that row waiting too.
+  const settled = await afterApproval(deps.receipts, deps.events, workspaceId, confirmed);
+  const all = joinHeld(reviewHeld, settled);
+  return { approved: confirmed.updated.length, held: all.ids.size, heldStatements: all.statements };
 }

@@ -83,7 +83,15 @@ describe('TransactionsController', () => {
       bulkUpdate: vi.fn(async () => [{ id: 't1', debit: 1 }]),
       remove: vi.fn(),
     };
-    const controller = new TransactionsController(transactionsService as any, {} as any);
+    // No item confirms a row, so nothing is looked up for a statement held for a check.
+    const repository = { manager: {} };
+    const controller = new TransactionsController(
+      transactionsService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      repository as any,
+    );
     const result = await controller.bulkUpdate(
       { items: [{ id: 't1', updates: { amount: 1 } }] } as any,
       { id: 'u1' } as any,

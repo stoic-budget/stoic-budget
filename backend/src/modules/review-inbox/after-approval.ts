@@ -3,6 +3,7 @@ import { In, IsNull, type Repository } from 'typeorm';
 import type { Receipt } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { emitPosted } from '../transactions/helpers/emit-posted';
+import { type HeldRows, heldRows } from '../transactions/helpers/held-statement';
 import { approveScanReceipt } from './scan-receipt-close';
 
 /**
@@ -13,14 +14,18 @@ import { approveScanReceipt } from './scan-receipt-close';
  * less a scan's row that became its bank row's duplicate, plus a bank row it
  * confirmed. Announced only now: before, a scan and its bank row both counted,
  * and a budget measured the one payment twice.
+ *
+ * Answers the bank rows left waiting because their statement is held for a
+ * check (#1770), so the caller can say so.
  */
 export async function afterApproval(
   receipts: Repository<Receipt>,
   events: EventEmitter2 | undefined,
   workspaceId: string,
   { updated: rows, postedIds }: { updated: Transaction[]; postedIds: string[] },
-): Promise<void> {
+): Promise<HeldRows> {
   const posted = new Set(postedIds);
+  const waiting: string[] = [];
   const rowByStatement = new Map(
     rows.filter(row => row.statementId).map(row => [row.statementId as string, row.id]),
   );
@@ -41,7 +46,9 @@ export async function afterApproval(
       );
       if (target.mode === 'attached_to_bank_row') posted.delete(scanRowId);
       if (target.confirmed) posted.add(target.transactionId);
+      else if (target.mode === 'attached_to_bank_row') waiting.push(target.transactionId);
     }
   }
   emitPosted(events, workspaceId, [...posted]);
+  return heldRows(receipts.manager, workspaceId, waiting);
 }

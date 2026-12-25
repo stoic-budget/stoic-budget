@@ -312,7 +312,7 @@ export class ReviewInboxService {
     viewerMemberId: string | null,
     ids: string[],
     categoryId?: string,
-  ): Promise<{ approved: number; held: number }> {
+  ): ReturnType<typeof approveRows> {
     const deps = {
       transactions: this.transactionsService,
       receipts: this.receiptRepository,
