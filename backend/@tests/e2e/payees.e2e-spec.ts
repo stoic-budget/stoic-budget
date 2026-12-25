@@ -25,7 +25,11 @@ describe('Payees (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   const stamp = Date.now();
-  const emails = { owner: `payees-${stamp}@example.com`, other: `payees-other-${stamp}@example.com` };
+  const emails = {
+    owner: `payees-${stamp}@example.com`,
+    other: `payees-other-${stamp}@example.com`,
+    partner: `payees-partner-${stamp}@example.com`,
+  };
   let owner: E2eAccount;
   let other: E2eAccount;
   let categoryIds: string[];
@@ -218,6 +222,38 @@ describe('Payees (e2e)', () => {
 
     expect(res.body.transactionIds).toEqual([guessed.id]);
     expect(res.body.transactionIds).not.toContain(approved.id);
+  });
+
+  it('leaves a private row out of the rows still waiting for a category (#1955)', async () => {
+    const partner = await registerAccount(app, emails.partner, 'Member Two');
+    const invite = await as(
+      owner,
+      request(server()).post(`/workspaces/${owner.workspaceId}/invitations`),
+    )
+      .send({ email: emails.partner, role: 'member' })
+      .expect(201);
+    await request(server())
+      .post(`/workspaces/invitations/${invite.body.invitation.token}/accept`)
+      .set('Authorization', `Bearer ${partner.token}`)
+      .expect(200);
+    const [{ id: ownerMemberId }] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, owner.userId],
+    );
+    const guess = { categoryId: categoryIds[1], categorySource: TransactionCategorySource.AI };
+    const shared = await book('ACME STORE 1', guess);
+    // Hidden by its owner: its payee and category are theirs alone.
+    const hidden = await book('ACME STORE 2', { ...guess, ownerMemberId, isPrivate: true });
+    expect(hidden.payeeId).toBe(shared.payeeId);
+
+    for (const viewer of [owner, partner]) {
+      const res = await request(server())
+        .get(`/payees/${shared.payeeId}/pending-review`)
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .expect(200);
+      expect(res.body.transactionIds).toEqual([shared.id]);
+    }
   });
 
   it("shows another workspace nothing and refuses to touch its payees", async () => {
