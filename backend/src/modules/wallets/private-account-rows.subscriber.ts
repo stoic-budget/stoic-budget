@@ -24,7 +24,15 @@ export async function bornHidden(manager: EntityManager, row: Transaction): Prom
     where: { id: row.walletId, workspaceId: row.workspaceId },
     select: { ownerMemberId: true, keepPrivate: true },
   });
-  return Boolean(wallet?.keepPrivate) && wallet?.ownerMemberId === row.ownerMemberId;
+  if (!(wallet?.keepPrivate && wallet.ownerMemberId === row.ownerMemberId)) {
+    return false;
+  }
+  // A restore writes rows as its backup holds them (backups' markRestoring):
+  // none is new, and a row its owner left visible stays visible.
+  const rows = await manager.query(
+    `SELECT current_setting('app.restoring', true) = 'on' AS "restoring"`,
+  );
+  return rows[0]?.restoring !== true;
 }
 
 /**
