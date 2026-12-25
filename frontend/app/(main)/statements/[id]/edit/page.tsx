@@ -310,7 +310,7 @@ export default function EditStatementPage(): React.JSX.Element {
 
       {statement && (
         <BalanceReviewAlert
-          statement={statement}
+          statement={{ ...statement, rows: transactions }}
           parsingDetails={statement.parsingDetails}
           formatNumber={formatNumber}
           onConfirmed={LoadData}

@@ -29,6 +29,8 @@ export interface PlannedRow {
   isPrivate: boolean;
   ownerMemberId: string | null;
   transferPairKind: string | null;
+  /** On a statement held for a check: not confirmed until its discrepancy is. */
+  statementHeld: boolean;
 }
 
 /** The rows a bulk call changes, each with the state the preview showed, and the rest by reason. */
@@ -39,7 +41,14 @@ export interface ChangePlan {
 }
 
 type SkipReason = McpSkippedRows['reason'];
-const REASONS: SkipReason[] = ['not_found', 'unchanged', 'private', 'tax_locked', 'adjustment'];
+const REASONS: SkipReason[] = [
+  'not_found',
+  'unchanged',
+  'private',
+  'tax_locked',
+  'adjustment',
+  'statement_held',
+];
 
 const dayOf = (value: string | Date): string => toDay(value);
 
@@ -57,6 +66,11 @@ function skipReason(
   const approves = change.approve === true && !row.isVerified;
   if (!(recategorises || approves)) {
     return 'unchanged';
+  }
+  // Nothing confirms a row of a statement held for a check (`approveRows` leaves it waiting);
+  // another member's private row there is skipped as theirs, not for the hold (#1770).
+  if (approves && row.statementHeld) {
+    return canReadPrivate(row, viewerMemberId) ? 'statement_held' : 'private';
   }
   // Which category another member's private row had is theirs to decide.
   if (recategorises && !canReadPrivate(row, viewerMemberId)) {

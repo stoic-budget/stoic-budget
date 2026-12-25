@@ -257,6 +257,11 @@ export const ReceiptApproval = Schema.Struct({
   transaction: Schema.Struct({ id: Schema.String }),
   /** True when the receipt was attached to an existing bank row. */
   attached: Schema.Boolean,
+  /**
+   * The row it was attached to stays waiting in Review: its statement is held for a check
+   * until the discrepancy is confirmed on its page (#1770).
+   */
+  rowHeld: Schema.Boolean,
 });
 export type ReceiptApproval = Wire<typeof ReceiptApproval>;
 

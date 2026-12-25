@@ -22,7 +22,7 @@ import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { TransactionsService } from '../transactions/transactions.service';
-import { afterApproval } from './after-approval';
+import { approveRows } from './approve-rows';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
 import { resolveDuplicate } from './resolve-duplicate';
 import { documentOf, withDocument } from './review-document';
@@ -305,56 +305,49 @@ export class ReviewInboxService {
     return { kind, counts, items, total, page, limit };
   }
 
-  /**
-   * Marks the rows reviewed, with a category when one is given. Goes through
-   * the ordinary update so the pick is recorded as manual, learned from, and
-   * audited like any other edit.
-   */
-  async approveTransactions(
+  /** Marks the rows reviewed (`approveRows`); a held statement's rows wait, counted in `held`. */
+  approveTransactions(
     workspaceId: string,
     userId: string,
     viewerMemberId: string | null,
     ids: string[],
     categoryId?: string,
-  ): Promise<{ approved: number }> {
-    // Another member's private row is theirs to confirm: the update skips it.
-    const confirmed = await this.transactionsService.bulkUpdateRows(
-      workspaceId,
-      userId,
-      ids.map(id => ({ id, updates: { isVerified: true, ...(categoryId ? { categoryId } : {}) } })),
-      viewerMemberId,
-    );
-    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
-    return { approved: confirmed.updated.length };
+  ): ReturnType<typeof approveRows> {
+    const deps = {
+      transactions: this.transactionsService,
+      receipts: this.receiptRepository,
+      events: this.eventEmitter,
+    };
+    return approveRows(deps, { workspaceId, userId, viewerMemberId }, ids, categoryId);
   }
 
   /**
    * Confirms every row of one statement that has a real category or is a transfer;
-   * the rest stay in the inbox (see `statementRowsToApprove`).
+   * the rest, and a statement held as misread, stay (see `statementRowsToApprove`).
    */
   async approveStatement(
     workspaceId: string,
     userId: string,
     viewerMemberId: string | null,
     statementId: string,
-  ): Promise<{ approved: number; uncategorized: number }> {
+  ): Promise<{ approved: number; uncategorized: number; held: number }> {
     const statement = await this.statementRepository.findOne({
       where: { id: statementId, workspaceId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!statement) {
       throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
     }
-    const { ready, uncategorized } = await statementRowsToApprove(
+    const { ready, uncategorized, held } = await statementRowsToApprove(
       this.transactionRepository,
-      workspaceId,
-      statementId,
+      { workspaceId, viewerMemberId },
+      statement,
     );
     const { approved } =
       ready.length > 0
         ? await this.approveTransactions(workspaceId, userId, viewerMemberId, ready)
         : { approved: 0 };
-    return { approved, uncategorized };
+    return { approved, uncategorized, held };
   }
 
   resolveDuplicate(

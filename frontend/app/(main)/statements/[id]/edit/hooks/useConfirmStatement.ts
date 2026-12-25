@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { heldRows } from '@/app/components/review/useHeldToasts';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
@@ -27,7 +28,9 @@ export function uncategorizedRows(
 
 /**
  * Confirms every categorised row of the statement in one go (Review would ask
- * row by row). Rows without a category stay unconfirmed and are reported.
+ * row by row). Rows without a category stay unconfirmed and are reported, and
+ * so is every row of a statement held for a check (balance off or possibly
+ * misread): it stays out of the figures until its discrepancy is confirmed on its page.
  */
 export function useConfirmStatement(
   statementId: string,
@@ -42,17 +45,20 @@ export function useConfirmStatement(
     setConfirming(true);
     try {
       const response = await apiClient.post(`/review-inbox/statements/${statementId}/approve`);
-      const { approved, uncategorized } = await checkContract(
+      const { approved, uncategorized, held } = await checkContract(
         'StatementApproved',
         response.data,
         '/review-inbox/statements/:id/approve',
       );
       // "Confirmed 0 rows" beside "N rows still need a category" reads as success: say only the true one.
-      if (approved > 0 || uncategorized === 0) {
+      if (approved > 0 || (uncategorized === 0 && held === 0)) {
         toast.success(labels.done.replace('{count}', String(approved)));
       }
       if (uncategorized > 0) {
         toast.error(uncategorizedRows(locale, uncategorized, texts));
+      }
+      if (held > 0) {
+        toast.error(heldRows(locale, held, texts));
       }
       // Confirmed rows start counting in every figure.
       invalidateFinancialData();

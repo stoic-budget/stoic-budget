@@ -15,6 +15,18 @@ vi.mock('@/app/components/PDFPreviewModal', () => ({
 const labels = {
   title: 'Balance does not reconcile',
   description: 'This statement stays out of analytics until you confirm the discrepancy.',
+  counted: {
+    some: {
+      one: '{{count}} row of this statement is already confirmed and counts in analytics.',
+      few: '{{count}} rows of this statement are already confirmed and count in analytics.',
+      many: '{{count}} rows of this statement are already confirmed and count in analytics.',
+    },
+    all: {
+      one: 'The only row of this statement is already confirmed and counts in analytics.',
+      few: 'All {{count}} rows of this statement are already confirmed and count in analytics.',
+      many: 'All {{count}} rows of this statement are already confirmed and count in analytics.',
+    },
+  },
   expected: 'Expected',
   actual: 'Reported',
   difference: 'Difference',
@@ -81,6 +93,39 @@ describe('BalanceReviewAlert', () => {
     act(async () => {
       container.querySelector<HTMLButtonElement>('[data-testid="confirm-balance-button"]')?.click();
     });
+
+  it('names the rows confirmed before the hold, which count, instead of saying none do (#1770)', async () => {
+    const statement = { id: 'stmt-1', fileName: 'statement.pdf', fileType: 'pdf', status: 'needs_review' };
+    const confirmed = { isVerified: true };
+    await render({
+      statement: {
+        ...statement,
+        rows: [confirmed, confirmed, { isVerified: false }, { isVerified: true, isDuplicate: true }],
+      },
+    });
+
+    expect(container.textContent).toContain(
+      '2 rows of this statement are already confirmed and count in analytics.',
+    );
+    expect(container.textContent).not.toContain(labels.description);
+
+    await render({ statement: { ...statement, rows: [{ isVerified: false }] } });
+    expect(container.textContent).toContain(labels.description);
+  });
+
+  it('says plainly when every row of the statement counts already (#1770)', async () => {
+    const statement = { id: 'stmt-1', fileName: 'statement.pdf', fileType: 'pdf', status: 'needs_review' };
+    const confirmed = { isVerified: true };
+    // A duplicate never counts, so it does not keep "all" from being true.
+    await render({
+      statement: { ...statement, rows: [confirmed, confirmed, confirmed, { isDuplicate: true }] },
+    });
+
+    expect(container.textContent).toContain(
+      'All 3 rows of this statement are already confirmed and count in analytics.',
+    );
+    expect(container.textContent).not.toContain('The other rows');
+  });
 
   it('shows the discrepancy figures so the user can judge before confirming', async () => {
     await render();

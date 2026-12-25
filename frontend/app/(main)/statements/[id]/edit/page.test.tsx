@@ -717,7 +717,7 @@ describe('EditStatementPage locale', () => {
   });
 
   it('confirms every categorised row of the statement in one go', async () => {
-    apiPost.mockResolvedValue({ data: { approved: 1, uncategorized: 0 } });
+    apiPost.mockResolvedValue({ data: { approved: 1, uncategorized: 0, held: 0 } });
 
     await act(async () => {
       root.render(

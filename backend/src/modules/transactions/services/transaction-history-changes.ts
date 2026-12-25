@@ -130,11 +130,14 @@ export function kindOf(event: AuditEvent): Kind | null {
  * The changes that can be put back: for each field only its latest change,
  * and only while the row still holds what that change wrote. Undoing it is a
  * change of its own, so the one before becomes reachable again through it.
+ * On a statement held for a check (`held`) a change that unconfirmed the row
+ * cannot be put back: that would confirm it before the check (#1770).
  */
 export function undoableEvents(
   items: Array<{ event: AuditEvent; kind: Kind | null; changes: RawChange[] }>,
   transaction: Transaction,
   tags: string | null,
+  held = false,
 ): Set<string> {
   const ids = new Set<string>();
   const touched = new Set<TransactionHistoryField>();
@@ -148,7 +151,10 @@ export function undoableEvents(
       continue;
     }
     const latest = changes.every(change => !touched.has(change.field));
-    if (latest && canUndo(changes, transaction, tags)) {
+    const confirms = changes.some(
+      change => change.field === 'confirmed' && change.before === 'true',
+    );
+    if (latest && !(held && confirms) && canUndo(changes, transaction, tags)) {
       ids.add(event.id);
     }
     for (const change of changes) {
