@@ -51,7 +51,6 @@ function renderTable(rows: ListedRow[]) {
     <AllTransactionsTable
       rows={rows}
       categories={CATEGORIES}
-      budgetByCategory={new Map()}
       selected={new Set()}
       onToggle={vi.fn()}
       onToggleAll={vi.fn()}

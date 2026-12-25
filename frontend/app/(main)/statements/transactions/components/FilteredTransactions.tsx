@@ -52,7 +52,7 @@ function FilteredList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Transaction | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { list, categories, budgetByCategory } = useFilteredTransactions(filter, page, PAGE_SIZE);
+  const { list, categories } = useFilteredTransactions(filter, page, PAGE_SIZE);
   const bulkUpdateCategory = useBulkUpdateCategory();
   const { setExcluded } = useSetExcludedFromBudgets();
 
@@ -104,7 +104,6 @@ function FilteredList({
           loading={list.isPending}
           rows={rows}
           categories={categories}
-          budgetByCategory={budgetByCategory}
           selected={selected}
           onToggle={toggle}
           onToggleAll={checked => setSelected(new Set(checked ? rows.map(row => row.id) : []))}

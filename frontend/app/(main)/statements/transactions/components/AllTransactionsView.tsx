@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { fetchBudgets } from '@/app/(main)/budgets/hooks/useBudgetsPage';
 import { Plus } from '@/app/components/icons';
 import DetailsDrawer from '@/app/components/transactions/DetailsDrawer';
 import {
@@ -105,18 +104,9 @@ export function AllTransactionsView(): React.JSX.Element {
     staleTime: 5 * 60_000,
     enabled: Boolean(workspaceId),
   });
-  const budgetsQuery = useQuery({
-    queryKey: queryKeys.budgets(workspaceId),
-    queryFn: ({ signal }) => fetchBudgets(signal),
-    enabled: Boolean(workspaceId),
-  });
   const bulkUpdateCategory = useBulkUpdateCategory();
   const { setExcluded } = useSetExcludedFromBudgets();
 
-  const budgetByCategory = useMemo(
-    () => new Map((budgetsQuery.data ?? []).map(budget => [budget.categoryId, budget.name])),
-    [budgetsQuery.data],
-  );
   const rows = list.data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
   // The pies in the currency their figures are in: a kept answer may still be the old one's.
@@ -253,7 +243,6 @@ export function AllTransactionsView(): React.JSX.Element {
               loading={list.isPending}
               rows={rows}
               categories={categoriesQuery.data ?? []}
-              budgetByCategory={budgetByCategory}
               selected={selected}
               onToggle={toggle}
               onToggleAll={checked => setSelected(new Set(checked ? rows.map(row => row.id) : []))}

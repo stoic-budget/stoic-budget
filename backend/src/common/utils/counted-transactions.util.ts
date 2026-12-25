@@ -135,9 +135,44 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
     .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }));
 }
 
-/** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
+/**
+ * `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`.
+ * A check that does not clear on its own (a choice, a link) also goes in `lastingFlowSql`.
+ */
 export function flowsSql(alias: string): string {
   return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
+}
+
+/**
+ * The part of `flowsSql` no waiting clears: left out of budgets, crypto nobody
+ * counts, a repayment of an expense that is out for good, and a row (or the
+ * sent leg, loan payment or repaid expense it hangs on) that `standsSql` takes
+ * out. A row that passes it but not `flowsSql` waits (to be confirmed, booked
+ * by the bank, read, or for a row it hangs on) and counts once that clears.
+ */
+export function lastingFlowSql(alias: string): string {
+  return `(${alias}.excluded_from_budgets = false AND ${standsSql(alias)} AND ${whileLinkedCount(alias, standsSql, LINKS_BY_COLUMN)} AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias, { lastingOnly: true })})`;
+}
+
+/**
+ * Raw SQL: the row (by column name) is neither on a statement whose reading
+ * failed or that is in the trash (restoring it is a choice of its own), nor a
+ * copy that is settled (`decidedCopySql`).
+ */
+function standsSql(alias: string): string {
+  return `(NOT EXISTS (SELECT 1 FROM statements gone WHERE gone.id = ${alias}.statement_id AND (gone.status = 'error' OR gone.deleted_at IS NOT NULL)) AND NOT ${decidedCopySql(alias)})`;
+}
+
+/**
+ * Raw SQL: a duplicate (by column name) that nothing will ask about again: one a
+ * person confirmed as a copy (`resolveDuplicate`), or merged by hand into
+ * another (`mergeDuplicates`, match type `manual`, which Review never shows).
+ * Any other flagged row waits in Review; so does a split loan payment held
+ * while its statement is read again (`loan_split_reread`, HELD_FOR_REREAD in
+ * loans/loan-interest-carry): its new version takes its interest over.
+ */
+export function decidedCopySql(alias: string): string {
+  return `(${alias}.is_duplicate = true AND (${alias}.is_verified = true OR ${alias}.duplicate_match_type IS NOT DISTINCT FROM 'manual') AND ${alias}.duplicate_match_type IS DISTINCT FROM 'loan_split_reread')`;
 }
 
 const BY_COLUMN = {
@@ -164,12 +199,22 @@ export function repaidExpenseCountsSql(
   {
     includeExcluded = false,
     includeUnconfirmed = false,
-  }: { includeExcluded?: boolean; includeUnconfirmed?: boolean } = {},
+    lastingOnly = false,
+  }: { includeExcluded?: boolean; includeUnconfirmed?: boolean; lastingOnly?: boolean } = {},
 ): string {
   const e = 'repaid_expense';
-  const counts = [
+  // `lastingOnly` skips what waiting clears: the expense's confirmation, bank hold, a suspected copy, a statement still read.
+  const waiting = [
     `${includeUnconfirmed ? '' : `${e}.is_verified = true AND `}${e}.is_duplicate = false AND ${e}.is_pending = false`,
     `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES})))`,
+  ];
+  const counts = [
+    ...(lastingOnly
+      ? [
+          `(repaid_statement.id IS NULL OR (repaid_statement.status <> 'error' AND repaid_statement.deleted_at IS NULL))`,
+          `NOT ${decidedCopySql(e)}`,
+        ]
+      : waiting),
     ...(includeExcluded ? [] : [`${e}.excluded_from_budgets = false`]),
     `${e}.transfer_pair_id IS NULL`,
     `(${e}.crypto_wallet_id IS NULL OR ${e}.counts_as_flow = true OR repaid_payment.transaction_id IS NOT NULL OR repaid_bill.id IS NOT NULL)`,

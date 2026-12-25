@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Post,
   Put,
+  Req,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -16,6 +17,7 @@ import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { parseOwnerFilter } from '../../common/utils/transaction-owner.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { BulkUpdateItemInput } from '../../contracts';
@@ -42,6 +44,7 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { withSettlesBill } from './helpers/settles-bill';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
+import { ListedRowBudgetsService } from './services/listed-row-budgets.service';
 import { TransactionTotalsService } from './services/transaction-totals.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { listFiltersFromQuery } from './transaction-list-filters';
@@ -54,6 +57,7 @@ export class TransactionsController {
     private readonly deduplicationService: CrossStatementDeduplicationService,
     private readonly overviewService: TransactionsOverviewService,
     private readonly totalsService: TransactionTotalsService,
+    private readonly rowBudgets: ListedRowBudgetsService,
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
   ) {}
@@ -62,10 +66,11 @@ export class TransactionsController {
   @WorkspaceAuth(Permission.TRANSACTION_VIEW)
   @SchemaResponse(TransactionListPage)
   async findAll(
-    @CurrentUser() _user: User,
+    @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
     @SchemaQuery(TransactionListQuery) query: TransactionListQuery,
+    @Req() request: AuthenticatedRequest,
   ) {
     const result = await this.transactionsService.findAll(
       workspaceId,
@@ -73,10 +78,14 @@ export class TransactionsController {
       selfMemberId,
     );
 
-    const data =
+    const listed =
       query.running_balance === '1'
         ? await this.overviewService.withLedger(workspaceId, result.data)
         : result.data;
+    const data = await this.rowBudgets.withBudgets(workspaceId, listed, {
+      ...request,
+      user,
+    });
 
     // Include 'items' field for backward compatibility
     return { ...result, data, items: data };

@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import {
   flowAmountSql,
   flowsSql,
+  lastingFlowSql,
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -17,6 +18,28 @@ export interface SpendingRow {
   count: string;
   /** Only when asked for by category. */
   categoryId?: string;
+}
+
+/**
+ * Which rows a budget of their category counts, by column name, whatever the
+ * day: spending or a refund (`spendingSideSql`), not a suspected duplicate, not
+ * a leg of a pair (a transfer between own accounts, an adjustment, a repayment
+ * of the whole expense) and income or spending at all (`flowsSql`). Every
+ * budget figure and the All transactions Budget column go by it.
+ */
+export function countsInBudgetSql(alias: string): string {
+  return `(${spendingSideSql(alias)} AND ${alias}.is_duplicate = false AND ${alias}.transfer_pair_id IS NULL AND ${flowsSql(alias)})`;
+}
+
+/**
+ * The part of `countsInBudgetSql` no waiting clears (`lastingFlowSql`): a row
+ * that fails it is out of budgets for good, as it stands; one that passes it
+ * but not `countsInBudgetSql` will count once it is confirmed, booked or read.
+ * A settled copy (confirmed, or merged by hand) is out, and so is what hangs on
+ * one; a suspected copy still waits in Review.
+ */
+export function lastingInBudgetSql(alias: string): string {
+  return `(${spendingSideSql(alias)} AND ${alias}.transfer_pair_id IS NULL AND ${lastingFlowSql(alias)})`;
 }
 
 /**
@@ -46,12 +69,9 @@ export function spendingRows(
     .addSelect('COUNT(*)', 'count')
     .where('t.workspace_id = :workspaceId', { workspaceId, expense: TransactionType.EXPENSE })
     .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-    .andWhere(spendingSideSql('t'))
+    .andWhere(countsInBudgetSql('t'))
     .andWhere('t.transaction_date >= :start', { start })
     .andWhere('t.transaction_date <= :end', { end })
-    .andWhere('t.is_duplicate = false')
-    .andWhere('t.transfer_pair_id IS NULL')
-    .andWhere(flowsSql('t'))
     .groupBy('t.transaction_date')
     .addGroupBy('t.currency')
     .addGroupBy('3');

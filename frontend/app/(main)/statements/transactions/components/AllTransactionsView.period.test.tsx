@@ -25,7 +25,6 @@ vi.mock('../use-all-transactions', () => ({
   }),
 }));
 vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded: () => Promise.resolve([]) }));
-vi.mock('@/app/(main)/budgets/hooks/useBudgetsPage', () => ({ fetchBudgets: async () => [] }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({ useWorkspaceMembers: () => [] }));

@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { Permission } from '../../../common/enums/permissions.enum';
 import { redactPrivate } from '../../../common/utils/transaction-privacy.util';
 import { McpBulkChange, TransactionListPage, type UpdateTransactionBody } from '../../../contracts';
+import type { ListedRowBudgetsService } from '../../transactions/services/listed-row-budgets.service';
 import type { TransactionsService } from '../../transactions/transactions.service';
 import type { BulkChangeDeps } from '../confirm/mcp-confirm.service';
 import { defineTool, type McpTool } from '../mcp-tool';
@@ -13,6 +14,7 @@ const AmountBound = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 export function transactionTools(
   transactions: TransactionsService,
   bulk: BulkChangeDeps,
+  rowBudgets: ListedRowBudgetsService,
 ): McpTool[] {
   return [
     defineTool({
@@ -58,8 +60,8 @@ export function transactionTools(
       permissions: [Permission.TRANSACTION_VIEW],
       output: TransactionListPage,
       readOnly: true,
-      run: (ctx, args) =>
-        transactions.findAll(
+      run: async (ctx, args) => {
+        const page = await transactions.findAll(
           ctx.workspaceId,
           {
             statementId: args.statementId,
@@ -80,7 +82,13 @@ export function transactionTools(
             limit: args.limit ?? 50,
           },
           ctx.memberId,
-        ),
+        );
+        // Where each row stands with the budgets, as the app's Budget column shows it.
+        return {
+          ...page,
+          data: await rowBudgets.withBudgets(ctx.workspaceId, page.data, ctx.subject),
+        };
+      },
     }),
     defineTool({
       name: 'get_transaction',

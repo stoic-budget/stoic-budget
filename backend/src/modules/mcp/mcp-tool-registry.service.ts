@@ -19,6 +19,7 @@ import { StatementsService } from '../statements/statements.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { TaxPackService } from '../tax-pack/tax-pack.service';
 import { TaxDeadlinesService } from '../tax-reminders/tax-deadlines.service';
+import { ListedRowBudgetsService } from '../transactions/services/listed-row-budgets.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { WalletsService } from '../wallets/wallets.service';
 import { McpConfirmService } from './confirm/mcp-confirm.service';
@@ -44,6 +45,7 @@ export class McpToolRegistry {
 
   constructor(
     transactions: TransactionsService,
+    rowBudgets: ListedRowBudgetsService,
     categories: CategoriesService,
     dashboard: DashboardService,
     insights: InsightsService,
@@ -70,7 +72,7 @@ export class McpToolRegistry {
   ) {
     const bulk = { confirm, planner };
     this.tools = [
-      ...transactionTools(transactions, bulk),
+      ...transactionTools(transactions, bulk, rowBudgets),
       ...categoryTools(categories),
       ...statementTools(statements, receiptStatements),
       ...searchTools(search),

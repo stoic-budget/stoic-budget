@@ -116,6 +116,17 @@ export type TransactionListItem = Wire<typeof TransactionListItem>;
 export const TransactionList = Schema.Array(TransactionListItem);
 export type TransactionList = Wire<typeof TransactionList>;
 
+/** Where a listed row stands with the budgets of its category (see `budget` below). */
+const ListedRowBudget = Schema.Union([
+  /**
+   * Every budget whose spent figure includes the row: the budgets on its
+   * category and on each category above it whose window holds its day, nearest first.
+   */
+  Schema.Struct({ state: Schema.Literal('counted'), budgets: Schema.Array(Named) }),
+  Schema.Struct({ state: Schema.Literals(['out', 'later']) }),
+]);
+export type ListedRowBudget = Wire<typeof ListedRowBudget>;
+
 /**
  * A row of `GET /transactions`, with the expense it pays back: its day and
  * merchant, or `hidden` with neither when it is another member's private row.
@@ -145,6 +156,18 @@ const ListedTransaction = Schema.Struct({
   runningBalance: Schema.optional(Schema.NullOr(DecimalString)),
   /** The other leg's wallet of a transfer, with `running_balance=1`. */
   transferPairWallet: Schema.optional(Schema.NullOr(Named)),
+  /**
+   * Where the row stands with the budgets, by the rule their spent figures
+   * follow. Null when no budget covers its category (or a category above it) on
+   * its day, a row without a category included (an adjustment arrives without
+   * one), and for a caller without `budget.view`. `out`: it counts in none as it
+   * stands (left out, a transfer leg, income that is no refund, uncounted crypto,
+   * a statement whose reading failed). `later`: it counts once it is confirmed,
+   * booked by the bank, read, or no longer a suspected copy, or once the row it
+   * hangs on is. Sent by `GET /transactions` and the MCP list; optional so rows
+   * built by hand need not.
+   */
+  budget: Schema.optional(Schema.NullOr(ListedRowBudget)),
   /** Who was paid; null on another member's private row. Groups a statement's rows by payee. */
   payee: Schema.optional(Schema.NullOr(PayeeRef)),
   /** Which step set the category; tells a suggestion from a decision. */

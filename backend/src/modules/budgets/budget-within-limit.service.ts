@@ -1,11 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import {
-  flowsSql,
-  netFlowAmountSql,
-  spendingSideSql,
-} from '../../common/utils/counted-transactions.util';
+import { netFlowAmountSql } from '../../common/utils/counted-transactions.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -20,6 +16,7 @@ import {
   type WithinLimitRow,
 } from './budget-within-limit.util';
 import { BudgetsService } from './budgets.service';
+import { countsInBudgetSql } from './spending-rows';
 
 /** The dashboard's "budgeted" share: which spending fell within a budget's limit. */
 @Injectable()
@@ -143,12 +140,9 @@ export class BudgetWithinLimitService {
         .addSelect(netFlowAmountSql('t'), 'amount')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-        .andWhere(spendingSideSql('t'))
+        .andWhere(countsInBudgetSql('t'))
         .andWhere('t.transaction_date >= :start', { start: from })
         .andWhere('t.transaction_date <= :end', { end: to })
-        .andWhere('t.is_duplicate = false')
-        .andWhere('t.transfer_pair_id IS NULL')
-        .andWhere(flowsSql('t'))
         .orderBy('t.transaction_date', 'ASC')
         .addOrderBy('t.id', 'ASC')
         .getRawMany<{
