@@ -6,6 +6,7 @@ import { toDay } from '../../common/recurrence/date-only';
 import { countedSql, flowAmountSql } from '../../common/utils/counted-transactions.util';
 import type { LinkContributionBody } from '../../contracts';
 import { BalanceAccount } from '../../entities/balance-account.entity';
+import { InvestmentAssetClass } from '../../entities/investment-holding.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
 import {
   Transaction,
@@ -17,12 +18,12 @@ import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/curr
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { ownCurrency } from '../exchange-rates/own-currency';
 import { cryptoPaidIn } from './crypto-paid-in';
-
 import type {
   InvestmentFlow,
   InvestmentFlowKind,
   ValuedInvestmentFlow,
 } from './investment-flow.types';
+import { withoutLinked } from './investment-flows-linked';
 
 export type { InvestmentFlow, InvestmentFlowKind, ValuedInvestmentFlow };
 
@@ -252,6 +253,7 @@ export class InvestmentFlowsService {
       .addSelect('trade.quantity * trade.price', 'gross')
       .addSelect('trade.fee', 'fee')
       .addSelect('trade.amount', 'amount')
+      .addSelect('holding.asset_class', 'assetClass')
       .where('trade.workspace_id = :workspaceId', { workspaceId })
       .andWhere('holding.workspace_id = :workspaceId', { workspaceId });
     if (accountIds) {
@@ -265,6 +267,7 @@ export class InvestmentFlowsService {
       gross: string;
       fee: string;
       amount: string | null;
+      assetClass: InvestmentAssetClass;
     }>();
     const flows: InvestmentFlow[] = [];
     for (const row of rows) {
@@ -290,6 +293,7 @@ export class InvestmentFlowsService {
         currency: normalizeCurrencyCode(row.currency) || own,
         kind,
         fromTrades: true,
+        inKind: row.kind.startsWith('transfer_') && row.assetClass !== InvestmentAssetClass.CASH,
       });
     }
     return flows.sort((a, b) => a.date.localeCompare(b.date));
@@ -339,22 +343,6 @@ function flowKind(
     return 'income';
   }
   return null;
-}
-
-/**
- * Trade flows of a kind the account's linked bank rows do not already speak
- * for. A buy whose cash leg is also linked as a contribution would otherwise
- * count twice; an account whose contributions are linked keeps them, and its
- * trades only say how much of what it holds.
- */
-function withoutLinked(trades: InvestmentFlow[], linked: InvestmentFlow[]): InvestmentFlow[] {
-  const spoken = new Set(linked.map(flow => `${flow.accountId}|${movement(flow.kind)}`));
-  return trades.filter(flow => !spoken.has(`${flow.accountId}|${movement(flow.kind)}`));
-}
-
-/** Contributions and withdrawals are one question (money moved), income another. */
-function movement(kind: InvestmentFlowKind): 'moved' | 'income' {
-  return kind === 'income' ? 'income' : 'moved';
 }
 
 function toDateOnly(value: string | Date): string {
