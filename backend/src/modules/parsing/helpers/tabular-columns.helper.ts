@@ -21,6 +21,30 @@ export function descriptionAsPayee(
   return { ...rest, counterparty: index };
 }
 
+/**
+ * The columns of a table read without a known bank layout, the same for CSV and
+ * XLSX (#1775): the guessed mapping, a side column read as nothing else ("Debit/
+ * Credit" is no money column, "Transaction Type" no purpose, #1133), and a lone
+ * Description read as the payee.
+ */
+export function settleColumns(
+  headers: string[],
+  rows: unknown[][],
+  guessed: ColumnMapping,
+  mapColumns: (headers: string[]) => ColumnMapping,
+  readsDate: (cell: unknown) => boolean,
+): ColumnMapping {
+  const side = sideColumn(headers, rows, guessed, readsDate);
+  const mapping =
+    side === undefined
+      ? guessed
+      : {
+          ...mapColumns(headers.map((header, index) => (index === side ? '' : header))),
+          direction: side,
+        };
+  return descriptionAsPayee(headers, mapping, rows);
+}
+
 const DIRECTION_WORDS = /^(debit|credit|check|cheque|dslip|deposit)$/i;
 
 /**

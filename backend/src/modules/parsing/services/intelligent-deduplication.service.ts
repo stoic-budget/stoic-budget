@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { comparableWords } from '../../../common/utils/payee-key.util';
 import { Transaction } from '../../../entities/transaction.entity';
 import { ImportConfigService } from '../../import/config/import.config';
 import { ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -248,16 +249,12 @@ export class IntelligentDeduplicationService {
       return result;
     }
 
-    // 3. Check text similarity for merchant/counterparty name and payment purpose
-    const merchantSimilarity = this.calculateStringSimilarity(
-      transaction1.counterpartyName,
-      transaction2.counterpartyName,
-    );
-
-    const purposeSimilarity = this.calculateStringSimilarity(
-      transaction1.paymentPurpose,
-      transaction2.paymentPurpose,
-    );
+    // 3. Check text similarity for merchant/counterparty name and payment purpose; a
+    // placeholder payee ("Unknown") with the name in the purpose reads as that name (#1775).
+    const words1 = comparableWords(transaction1);
+    const words2 = comparableWords(transaction2);
+    const merchantSimilarity = this.calculateStringSimilarity(words1.name, words2.name);
+    const purposeSimilarity = this.calculateStringSimilarity(words1.rest, words2.rest);
 
     // Average text similarity across both fields
     const textSimilarity = (merchantSimilarity + purposeSimilarity) / 2;

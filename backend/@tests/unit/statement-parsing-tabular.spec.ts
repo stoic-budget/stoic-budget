@@ -76,7 +76,8 @@ describe('ExcelParser header scan', () => {
       const parsed = await new ExcelParser().parse(filePath);
       expect(parsed.transactions).toHaveLength(2);
       expect(parsed.transactions[0].debit).toBe(500);
-      expect(parsed.transactions[0].paymentPurpose).toBe('The Phone Company');
+      // A lone Description names who was paid, as in a CSV with the same header (#1775).
+      expect(parsed.transactions[0].counterpartyName).toBe('The Phone Company');
       expect(parsed.transactions[0].transactionDate.getUTCFullYear()).toBe(2024);
       expect(parsed.transactions[1].credit).toBe(250);
       // Neither the title rows above the header nor the blank row are data lines (#1381).
@@ -397,7 +398,8 @@ describe('DocxParser', () => {
       expect(deposit.credit).toBe(125);
       expect(deposit.transactionDate.getFullYear()).toBe(2016);
       expect(withdrawal.debit).toBe(249.96);
-      expect(withdrawal.paymentPurpose).toBe('Qwest Telephone');
+      // A lone Description names who was paid, as in a CSV with the same header (#1775).
+      expect(withdrawal.counterpartyName).toBe('Qwest Telephone');
     } finally {
       fs.unlinkSync(filePath);
     }
