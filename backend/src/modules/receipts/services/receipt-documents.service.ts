@@ -8,7 +8,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
 import { visibleTagSql } from '../../../common/utils/tag-privacy.util';
-import { THUMBNAIL_CACHE_TTL_MS } from '../../../common/utils/thumbnail-cache.util';
+import {
+  snapThumbnailWidth,
+  THUMBNAIL_CACHE_TTL_MS,
+} from '../../../common/utils/thumbnail-cache.util';
 import { runExecutable } from '../../../common/utils/thumbnail-command.util';
 import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
@@ -182,7 +185,7 @@ export class ReceiptDocumentsService {
     }
 
     const normalizedWidth = Number.isFinite(Number(width)) ? Math.round(Number(width)) : 200;
-    const thumbnailWidth = Math.min(1600, Math.max(80, normalizedWidth));
+    const thumbnailWidth = snapThumbnailWidth(normalizedWidth);
     const cacheVersion = receipt.updatedAt?.getTime?.() ?? 0;
     const cacheKey = `receipts:thumbnail:${id}:${cacheVersion}:${thumbnailWidth}`;
     const cached = await this.cacheManager.get<string>(cacheKey);

@@ -36,4 +36,11 @@ describe('scaleReceiptImage', () => {
 
     expect([meta.width, meta.height]).toEqual([200, 267]);
   });
+
+  it('decodes no picture over 50 megapixels, however small its file: the caller sends it as it is', async () => {
+    // 7100 × 7100 of one colour: a few hundred KB as PNG, 50.4 megapixels decoded.
+    const bomb = await plain(7100, 7100).png({ compressionLevel: 9 }).toBuffer();
+
+    await expect(scaleReceiptImage(bomb, 320)).resolves.toBeNull();
+  });
 });

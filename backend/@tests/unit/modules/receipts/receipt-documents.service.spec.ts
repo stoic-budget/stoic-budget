@@ -198,7 +198,7 @@ describe('ReceiptDocumentsService', () => {
       expect(readFileSpy).not.toHaveBeenCalled();
     });
 
-    it('scales a photo down to the width asked for instead of sending the whole picture', async () => {
+    it('scales a photo down to the next of a few widths instead of sending the whole picture', async () => {
       receiptRepository.findOne.mockResolvedValue({
         id: 'receipt-photo-1',
         attachmentPaths: ['receipts/receipt-photo.jpg'],
@@ -218,8 +218,36 @@ describe('ReceiptDocumentsService', () => {
       if (thumbnail.kind !== 'image') return;
       expect(thumbnail.mimeType).toBe('image/webp');
       const { width, height } = await sharp(thumbnail.data).metadata();
-      expect({ width, height }).toEqual({ width: 200, height: 150 });
+      // 200 is made at 320, the next width a thumbnail is made at.
+      expect({ width, height }).toEqual({ width: 320, height: 240 });
       expect(thumbnail.data.length).toBeLessThan(photo.length);
+    });
+
+    it('keeps a handful of cache entries per receipt, whatever widths are asked for', async () => {
+      receiptRepository.findOne.mockResolvedValue({
+        id: 'receipt-photo-2',
+        attachmentPaths: ['receipts/receipt-photo.jpg'],
+        metadata: { attachments: [{ filename: 'receipt-photo.jpg', mimeType: 'image/jpeg' }] },
+      } as Receipt);
+      const photo = await sharp({
+        create: { width: 400, height: 300, channels: 3, background: { r: 240, g: 238, b: 230 } },
+      })
+        .jpeg()
+        .toBuffer();
+      vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
+      vi.spyOn(fs.promises, 'readFile').mockResolvedValue(photo);
+
+      for (const width of [80, 100, 159, 160, 161, 200, 320, 321, 500, 641, 999, 1281, 1600, 1700]) {
+        await service.thumbnail('receipt-photo-2', workspaceId, width, null);
+      }
+
+      const widths = new Set(
+        cache.set.mock.calls
+          .map(([key]: [string]) => key.split(':'))
+          .filter(parts => parts[2] === 'receipt-photo-2')
+          .map(parts => parts[4]),
+      );
+      expect([...widths].sort((a, b) => Number(a) - Number(b))).toEqual(['160', '320', '640', '1280', '1600']);
     });
 
     it('sends an image it cannot read as it is, rather than failing', async () => {
