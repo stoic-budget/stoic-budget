@@ -6,6 +6,7 @@ import { toDay } from '../../common/recurrence/date-only';
 import { countedSql, flowAmountSql } from '../../common/utils/counted-transactions.util';
 import type { LinkContributionBody } from '../../contracts';
 import { BalanceAccount } from '../../entities/balance-account.entity';
+import { InvestmentAssetClass } from '../../entities/investment-holding.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
 import {
   Transaction,
@@ -155,8 +156,7 @@ export class InvestmentFlowsService {
       perCurrency.set(code, (perCurrency.get(code) ?? 0) + amount);
       byAccount.set(row.accountId, perCurrency);
     }
-    // Accounts kept by their trades alone: the buys and sales are the money in and out;
-    // an account with linked bank rows keeps only its transfers of units from here.
+    // Accounts kept by their trades alone: the buys and sales are the money in and out.
     const traded = await this.tradeFlows(workspaceId, null);
     const linked = await this.loadFlows(workspaceId, [
       ...new Set(traded.map(flow => flow.accountId)),
@@ -253,6 +253,7 @@ export class InvestmentFlowsService {
       .addSelect('trade.quantity * trade.price', 'gross')
       .addSelect('trade.fee', 'fee')
       .addSelect('trade.amount', 'amount')
+      .addSelect('holding.asset_class', 'assetClass')
       .where('trade.workspace_id = :workspaceId', { workspaceId })
       .andWhere('holding.workspace_id = :workspaceId', { workspaceId });
     if (accountIds) {
@@ -266,6 +267,7 @@ export class InvestmentFlowsService {
       gross: string;
       fee: string;
       amount: string | null;
+      assetClass: InvestmentAssetClass;
     }>();
     const flows: InvestmentFlow[] = [];
     for (const row of rows) {
@@ -291,7 +293,7 @@ export class InvestmentFlowsService {
         currency: normalizeCurrencyCode(row.currency) || own,
         kind,
         fromTrades: true,
-        inKind: row.kind.startsWith('transfer_'),
+        inKind: row.kind.startsWith('transfer_') && row.assetClass !== InvestmentAssetClass.CASH,
       });
     }
     return flows.sort((a, b) => a.date.localeCompare(b.date));
@@ -347,8 +349,7 @@ function flowKind(
  * Trade flows of a kind the account's linked bank rows do not already speak
  * for. A buy whose cash leg is also linked as a contribution would otherwise
  * count twice; an account whose contributions are linked keeps them, and its
- * trades only say how much of what it holds. A transfer of units has no cash
- * leg, so it always counts: shares moved in are not a gain, nor moved out a loss.
+ * trades only say how much of what it holds. Units moved in or out always count.
  */
 function withoutLinked(trades: InvestmentFlow[], linked: InvestmentFlow[]): InvestmentFlow[] {
   const key = (flow: InvestmentFlow) => `${flow.accountId}|${movement(flow.kind)}`;

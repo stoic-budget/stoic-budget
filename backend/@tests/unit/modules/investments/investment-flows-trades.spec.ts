@@ -30,7 +30,14 @@ const linked = (accountId: string, type: 'expense' | 'income', pairKind: string 
   earned: type === 'income' ? '20' : '0',
 });
 
-const trade = (accountId: string, kind: string, gross: string, fee = '0', amount = null as string | null) => ({
+const trade = (
+  accountId: string,
+  kind: string,
+  gross: string,
+  fee = '0',
+  amount = null as string | null,
+  assetClass = 'stock',
+) => ({
   accountId,
   kind,
   date: '2025-02-01',
@@ -38,6 +45,7 @@ const trade = (accountId: string, kind: string, gross: string, fee = '0', amount
   gross,
   fee,
   amount,
+  assetClass,
 });
 
 function service(transactions: unknown[], trades: unknown[], workspaceCurrency: string | null = null) {
@@ -103,6 +111,22 @@ describe('InvestmentFlowsService with trades', () => {
       ['contribution', paidIn, false],
       ['contribution', movedIn, true],
       ['withdrawal', movedOut, true],
+    ]);
+  });
+
+  it('leaves cash moved in or out of such an account to its linked bank rows (#2062)', async () => {
+    const paidIn = 500;
+    const flows = await service(
+      [linked('acc-a', 'expense', 'investment')],
+      [
+        // A broker statement books the top-up and the cash side of a buy as cash transfers.
+        trade('acc-a', 'transfer_in', String(paidIn), '0', null, 'cash'),
+        trade('acc-a', 'transfer_out', '400', '0', null, 'cash'),
+        trade('acc-a', 'buy', '400'),
+      ],
+    ).loadFlows('ws-1', ['acc-a']);
+    expect(flows.map(flow => [flow.kind, flow.amount, flow.fromTrades ?? false])).toEqual([
+      ['contribution', paidIn, false],
     ]);
   });
 
