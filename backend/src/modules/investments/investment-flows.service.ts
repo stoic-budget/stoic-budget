@@ -18,12 +18,12 @@ import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/curr
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { ownCurrency } from '../exchange-rates/own-currency';
 import { cryptoPaidIn } from './crypto-paid-in';
-
 import type {
   InvestmentFlow,
   InvestmentFlowKind,
   ValuedInvestmentFlow,
 } from './investment-flow.types';
+import { withoutLinked } from './investment-flows-linked';
 
 export type { InvestmentFlow, InvestmentFlowKind, ValuedInvestmentFlow };
 
@@ -343,23 +343,6 @@ function flowKind(
     return 'income';
   }
   return null;
-}
-
-/**
- * Trade flows of a kind the account's linked bank rows do not already speak
- * for. A buy whose cash leg is also linked as a contribution would otherwise
- * count twice; an account whose contributions are linked keeps them, and its
- * trades only say how much of what it holds. Units moved in or out always count.
- */
-function withoutLinked(trades: InvestmentFlow[], linked: InvestmentFlow[]): InvestmentFlow[] {
-  const key = (flow: InvestmentFlow) => `${flow.accountId}|${movement(flow.kind)}`;
-  const spoken = new Set(linked.map(key));
-  return trades.filter(flow => flow.inKind || !spoken.has(key(flow)));
-}
-
-/** Contributions and withdrawals are one question (money moved), income another. */
-function movement(kind: InvestmentFlowKind): 'moved' | 'income' {
-  return kind === 'income' ? 'income' : 'moved';
 }
 
 function toDateOnly(value: string | Date): string {
