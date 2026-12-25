@@ -118,7 +118,7 @@ export const SubscriptionMonthStatus = Schema.Struct({
   paidCount: Schema.Number,
   unpaidAmount: Schema.NullOr(Schema.Number),
   unpaidCount: Schema.Number,
-  /** The paid and the still-to-pay parts in the currencies the subscriptions are in, unconverted. */
+  /** The paid part in the payments' own currencies and the still-to-pay part in the subscriptions', unconverted. */
   paidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   unpaidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   /**
@@ -133,11 +133,34 @@ export const SubscriptionMonthStatus = Schema.Struct({
       subscriptionId: Schema.String,
       vendorName: Schema.String,
       vendorDomain: Schema.NullOr(Schema.String),
-      /** This month's charges together, in the workspace currency; null with no rate. */
+      /** What it paid this month and the charges still to come, in the workspace currency; null with no rate. */
       amount: Schema.NullOr(Schema.Number),
       /** Every charge this month has fallen on or before today. */
       paid: Schema.Boolean,
       nextChargeDate: Schema.NullOr(DateOnly),
+      /**
+       * Its payments this month, in the currency each went out in: a payment
+       * linked to a bank row is that row as Spent counts it, and only while it
+       * counts. Absent with none.
+       */
+      payments: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
+      ),
+      /**
+       * The month under way only: what `amount` is made of. `price` is one
+       * charge at the subscription's price today, in its currency; `settled`
+       * the charges the payments settled; `withoutPayment` charge dates gone by
+       * with no payment, counted as paid at the price; `toCome` charges still
+       * to come at the price.
+       */
+      charges: Schema.optionalKey(
+        Schema.Struct({
+          price: Schema.Struct({ currency: Schema.String, amount: Schema.Number }),
+          settled: Schema.Number,
+          withoutPayment: Schema.Number,
+          toCome: Schema.Number,
+        }),
+      ),
     }),
   ),
 });

@@ -111,6 +111,9 @@ export function projectMonthlyCharges(
  * Walks back from the next charge as well as forward, because the daily cron
  * has already rolled `nextChargeDate` past the charges made earlier this month.
  * Steps land on the billing day, not on a next charge clamped to a short month.
+ *
+ * `settled` names the charges payments settled (`YYYY-MM-DD`, one per charge):
+ * they are left out of both counts (see `openCharges`).
  */
 export function splitMonthCharges(
   nextChargeDate: Date | null,
@@ -120,6 +123,7 @@ export function splitMonthCharges(
     start: new Date(today.getFullYear(), today.getMonth(), 1),
     end: new Date(today.getFullYear(), today.getMonth() + 1, 0),
   },
+  settled: readonly string[] = [],
 ): { paid: number; unpaid: number } {
   const split = { paid: 0, unpaid: 0 };
   if (!nextChargeDate) return split;
@@ -134,25 +138,47 @@ export function splitMonthCharges(
     month.end.getDate() + 1,
   );
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  const count = (charge: Date): void => {
-    if (charge < endOfToday) split.paid += 1;
-    else split.unpaid += 1;
-  };
+  const charges: Date[] = [];
 
   const plan = scheduleOf(schedule);
   for (let index = -1; index > -MAX_STEPS; index -= 1) {
     const charge = occurrenceAt(anchor, plan, index);
     if (charge < first) break;
-    if (charge < afterLast) count(charge);
+    if (charge < afterLast) charges.push(charge);
   }
   // Forward from the anchor itself; a stale one in an earlier month is caught up.
   for (let index = 0; index < MAX_STEPS; index += 1) {
     const charge = occurrenceAt(anchor, plan, index);
     if (charge >= afterLast) break;
-    if (charge >= first) count(charge);
+    if (charge >= first) charges.push(charge);
   }
 
+  const settledHere = settled.filter(day => {
+    const at = localDayOf(day);
+    return at >= first && at < afterLast;
+  });
+  for (const charge of openCharges(charges, settledHere)) {
+    if (charge < endOfToday) split.paid += 1;
+    else split.unpaid += 1;
+  }
   return split;
+}
+
+/**
+ * The charges no payment settled. A settled day off the schedule (the plan's
+ * date or interval was changed after the payment) settles the nearest charge
+ * left, so what was paid is not asked for again on the new day.
+ */
+function openCharges(charges: Date[], settled: readonly string[]): Date[] {
+  const open = new Map(charges.map(charge => [dayKey(charge), charge]));
+  const offSchedule = settled.filter(day => !open.delete(day));
+  for (const day of offSchedule) {
+    const at = localDayOf(day).getTime();
+    const distance = (charge: Date) => Math.abs(charge.getTime() - at);
+    const [nearest] = [...open.values()].sort((a, b) => distance(a) - distance(b));
+    if (nearest) open.delete(dayKey(nearest));
+  }
+  return [...open.values()];
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Between, type FindOperator, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { rateGaps } from '../../common/utils/rate-gaps';
 import type { PayPeriodContext, SubscriptionMonthStatus } from '../../contracts';
@@ -8,12 +8,11 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import {
   type DateRange,
-  dayKey,
   periodKeyAt,
   periodRangeAt,
   periodRangeOfKey,
 } from '../pay-period/pay-period-dates';
-import { CurrencyTotals } from './currency-totals';
+import { recordedPayments } from './recorded-payments';
 
 /**
  * A month here is the workspace's own (`settings.monthStart`): the calendar
@@ -55,12 +54,6 @@ export function workspaceMoney(
   return { currency, convert, missing: gaps.report, isMissing: gaps.isMissing, known: gaps.known };
 }
 
-const localDay = dayKey;
-
-/** The days of a month as a `date` column filter, first to last. */
-const monthDays = ({ start, end }: DateRange): FindOperator<Date> =>
-  Between(localDay(start), localDay(end)) as unknown as FindOperator<Date>;
-
 /** `month` (`YYYY-MM`) is over: it is before the month `today` is in. */
 export function isPastMonth(
   month: string | undefined,
@@ -88,23 +81,6 @@ export function monthInView(
   return { key: month, period, today: period.start };
 }
 
-/** How many payments each subscription of the workspace has recorded in a month. */
-export async function chargesInMonth(
-  charges: Repository<SubscriptionCharge>,
-  workspaceId: string,
-  month: DateRange,
-): Promise<Map<string, number>> {
-  const rows = await charges.find({
-    select: { subscriptionId: true },
-    where: { workspaceId, chargeDate: monthDays(month) },
-  });
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    counts.set(row.subscriptionId, (counts.get(row.subscriptionId) ?? 0) + 1);
-  }
-  return counts;
-}
-
 /**
  * A month that is over, told by what was charged in it: the subscriptions that
  * charged then, cancelled ones included, at the amounts that went out. One that
@@ -112,55 +88,27 @@ export async function chargesInMonth(
  */
 export async function pastMonthStatus(
   charges: Repository<SubscriptionCharge>,
-  { currency, convert, missing, isMissing, known }: WorkspaceMoney,
+  money: WorkspaceMoney,
   workspaceId: string,
   month: string,
   payPeriod?: PayPeriodContext | null,
 ): Promise<SubscriptionMonthStatus> {
-  const rows = await charges.find({
-    where: { workspaceId, chargeDate: monthDays(periodRangeOfKey(payPeriod, month)) },
-    relations: { subscription: true },
-    order: { chargeDate: 'ASC' },
-  });
-
-  const paidByCurrency = new CurrencyTotals();
-  const bySubscription = new Map<string, SubscriptionMonthStatus['items'][number]>();
-  let paidAmount = 0;
-  for (const charge of rows) {
-    // A `date` column comes back as `YYYY-MM-DD`; read as a local day, not UTC midnight.
-    const dayText =
-      charge.chargeDate instanceof Date
-        ? localDay(charge.chargeDate)
-        : String(charge.chargeDate).slice(0, 10);
-    const day = new Date(`${dayText}T00:00:00`);
-    const amount = Number(charge.amount);
-    paidByCurrency.add(charge.currency, amount);
-    const converted =
-      currency && charge.currency.toUpperCase() !== currency
-        ? await convert(amount, charge.currency, day)
-        : amount;
-    paidAmount += converted;
-    const item = bySubscription.get(charge.subscriptionId);
-    bySubscription.set(charge.subscriptionId, {
-      subscriptionId: charge.subscriptionId,
-      vendorName: charge.subscription.vendorName,
-      vendorDomain: charge.subscription.vendorDomain ?? null,
-      amount: isMissing(charge.currency) ? null : roundToScale((item?.amount ?? 0) + converted),
-      paid: true,
-      nextChargeDate: dayText,
-    });
-  }
-
+  const recorded = await recordedPayments(
+    charges,
+    money,
+    workspaceId,
+    periodRangeOfKey(payPeriod, month),
+  );
   return {
-    currency,
+    currency: money.currency,
     month,
-    paidAmount: known(roundToScale(paidAmount)),
-    paidCount: rows.length,
-    unpaidAmount: known(0),
+    paidAmount: money.known(roundToScale(recorded.paidAmount)),
+    paidCount: [...recorded.counts.values()].reduce((sum, count) => sum + count, 0),
+    unpaidAmount: money.known(0),
     unpaidCount: 0,
-    paidByCurrency: paidByCurrency.list(),
+    paidByCurrency: recorded.paidByCurrency.list(),
     unpaidByCurrency: [],
-    items: [...bySubscription.values()],
-    ...missing(),
+    items: [...recorded.items.values()],
+    ...money.missing(),
   };
 }

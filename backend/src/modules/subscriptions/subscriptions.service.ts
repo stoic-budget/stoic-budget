@@ -82,15 +82,9 @@ import {
   unbookFromSchedule,
 } from './advance-past-charge';
 import * as calendar from './charge-calendar.util';
-import { CurrencyTotals } from './currency-totals';
 import { rollForward } from './missed-charge';
-import {
-  chargesInMonth,
-  isPastMonth,
-  monthInView,
-  pastMonthStatus,
-  workspaceMoney,
-} from './month-status-history';
+import { currentMonthStatus } from './month-status-current';
+import { isPastMonth, monthInView, pastMonthStatus, workspaceMoney } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
 import { moveStatus, realizedSavings, recordCancellation } from './realized-savings';
 import { sinkingFunds } from './sinking-funds';
@@ -707,8 +701,9 @@ export class SubscriptionsService {
   }
 
   /**
-   * This month's charges of active subscriptions, paid (on or before today) and
-   * still to come; a past `month` (`YYYY-MM`) is what was charged in it.
+   * This month's subscription payments, at what they came to, and the active
+   * subscriptions' charges still to come; a past `month` (`YYYY-MM`) is what was
+   * charged in it.
    */
   async getMonthStatus(workspaceId: string, month?: string): Promise<SubscriptionMonthStatus> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
@@ -726,65 +721,8 @@ export class SubscriptionsService {
     ]);
 
     const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
-    const workspaceCurrency = money.currency;
-    const { key, period, today } = monthInView(month, now, payPeriod);
-    const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
-    const status = { paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0 };
-    const paidByCurrency = new CurrencyTotals();
-    const unpaidByCurrency = new CurrencyTotals();
-    const items: SubscriptionMonthStatus['items'][number][] = [];
-
-    for (const sub of active) {
-      const byDate = calendar.splitMonthCharges(
-        sub.nextChargeDate ? new Date(sub.nextChargeDate) : null,
-        sub,
-        today,
-        period,
-      );
-      const total = byDate.paid + byDate.unpaid;
-      if (total === 0) continue;
-      // A payment recorded this month is paid whatever the date says.
-      const paid = Math.min(total, Math.max(byDate.paid, recordedThisMonth.get(sub.id) ?? 0));
-      const unpaid = total - paid;
-      paidByCurrency.add(sub.currency, Number(sub.amount) * paid);
-      unpaidByCurrency.add(sub.currency, Number(sub.amount) * unpaid);
-
-      // At today's rate; a currency with none is named (#787) and what adds it is null.
-      const amount =
-        workspaceCurrency && sub.currency.toUpperCase() !== workspaceCurrency
-          ? await money.convert(Number(sub.amount), sub.currency, today)
-          : Number(sub.amount);
-
-      status.paidAmount += amount * paid;
-      status.paidCount += paid;
-      status.unpaidAmount += amount * unpaid;
-      status.unpaidCount += unpaid;
-      items.push({
-        subscriptionId: sub.id,
-        vendorName: sub.vendorName,
-        vendorDomain: sub.vendorDomain ?? null,
-        amount: money.isMissing(sub.currency) ? null : roundToScale(amount * (paid + unpaid)),
-        paid: unpaid === 0,
-        nextChargeDate: toDay(sub.nextChargeDate),
-      });
-    }
-    items.sort(
-      (a, b) =>
-        Number(a.paid) - Number(b.paid) ||
-        (a.nextChargeDate ?? '').localeCompare(b.nextChargeDate ?? ''),
-    );
-
-    return {
-      currency: workspaceCurrency,
-      month: key,
-      ...status,
-      paidAmount: money.known(roundToScale(status.paidAmount)),
-      unpaidAmount: money.known(roundToScale(status.unpaidAmount)),
-      paidByCurrency: paidByCurrency.list(),
-      unpaidByCurrency: unpaidByCurrency.list(),
-      items,
-      ...money.missing(),
-    };
+    const view = monthInView(month, now, payPeriod);
+    return currentMonthStatus(this.chargeRepository, money, workspaceId, active, view);
   }
 
   /** One "I used it" tap. The counter starts on the first tap, so cost per use is honest from then on. */
