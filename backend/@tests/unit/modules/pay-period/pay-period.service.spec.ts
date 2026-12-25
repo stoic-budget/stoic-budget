@@ -108,8 +108,9 @@ describe('PayPeriodService', () => {
     });
     const answer = await service.describe(WORKSPACE_ID, new Date(2026, 4, 10));
     // Two paydays at the end of a month and two on the 1st: the month's turn, not the 14th.
-    expect(answer.salary?.dayOfMonth).toBe(31);
-    expect(answer.current).toEqual({ month: '2026-05', from: '2026-05-01', to: '2026-05-30' });
+    expect(answer.salary?.dayOfMonth).toBe(1);
+    expect(answer.current).toEqual({ month: '2026-05', from: '2026-05-01', to: '2026-05-31' });
+    expect(answer.next).toEqual({ month: '2026-06', from: '2026-06-01', to: '2026-06-30' });
   });
 
   it('falls back to the 1st when no salary is found', async () => {

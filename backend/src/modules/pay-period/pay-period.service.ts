@@ -168,7 +168,10 @@ function medianDay(paydays: string[], near: number): number {
     .map(day => (day - near > 15 ? day - 31 : near - day > 15 ? day + 31 : day))
     .sort((a, b) => a - b);
   const middle = Math.floor(days.length / 2);
-  const median = days.length % 2 ? days[middle] : Math.round((days[middle - 1] + days[middle]) / 2);
+  const [low, high] = [days[middle - 1], days[middle]];
+  // Two middle paydays on either side of the turn: the turn itself, so the 1st.
+  const even = low < 1 && high >= 1 ? high : Math.round((low + high) / 2);
+  const median = days.length % 2 ? days[middle] : even;
   // Before the 1st is the month's end (31 stands for it); past the 31st, the next month's start.
   return median < 1 ? median + 31 : median > 31 ? median - 31 : median;
 }
