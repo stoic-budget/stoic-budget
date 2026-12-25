@@ -174,4 +174,13 @@ describe('planTransactionChange', () => {
     expect(plan.rows.map(one => one.id)).toEqual(['plain']);
     expect(plan.skipped).toEqual([{ reason: 'statement_held', ids: ['held'] }]);
   });
+
+  it('skips another member’s private row on a held statement as theirs, not for the hold', () => {
+    const theirs = row('theirs', { statementHeld: true, isPrivate: true, ownerMemberId: 'member-2' });
+
+    const plan = planTransactionChange(['theirs'], [theirs], { approve: true }, target, me);
+
+    expect(plan.rows).toEqual([]);
+    expect(plan.skipped).toEqual([{ reason: 'private', ids: ['theirs'] }]);
+  });
 });

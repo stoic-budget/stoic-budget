@@ -67,9 +67,10 @@ function skipReason(
   if (!(recategorises || approves)) {
     return 'unchanged';
   }
-  // Nothing confirms a row of a statement held for a check (`approveRows` leaves it waiting).
+  // Nothing confirms a row of a statement held for a check (`approveRows` leaves it waiting);
+  // another member's private row there is skipped as theirs, not for the hold (#1770).
   if (approves && row.statementHeld) {
-    return 'statement_held';
+    return canReadPrivate(row, viewerMemberId) ? 'statement_held' : 'private';
   }
   // Which category another member's private row had is theirs to decide.
   if (recategorises && !canReadPrivate(row, viewerMemberId)) {

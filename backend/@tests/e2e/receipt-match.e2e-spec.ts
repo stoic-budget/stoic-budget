@@ -103,6 +103,8 @@ describe('Receipt ↔ transaction (e2e)', () => {
       .send({})
       .expect(201);
     expect(approved.body.attached).toBe(true);
+    // An ordinary bank row is confirmed with its receipt: nothing waits (#1770).
+    expect(approved.body.rowHeld).toBe(false);
     expect(approved.body.transaction.id).toBe(bankRowId);
     const after = await transactions().count({ where: { workspaceId: owner.workspaceId } });
     expect(after).toBe(before);

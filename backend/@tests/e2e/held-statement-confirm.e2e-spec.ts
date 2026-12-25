@@ -22,6 +22,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   const email = `held-confirm-${Date.now()}@example.com`;
+  const partnerEmail = `held-confirm-partner-${Date.now()}@example.com`;
   let owner: E2eAccount;
   let categoryId: string;
   let currency: string;
@@ -51,6 +52,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
         owner.workspaceId,
       ]);
       await deleteUserByEmail(dataSource, email);
+      await deleteUserByEmail(dataSource, partnerEmail);
     }
     await app.close();
   });
@@ -191,6 +193,82 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     expect(body.heldStatements.map((statement: { id: string }) => statement.id).sort()).toEqual(
       [first.statementId, second.statementId].sort(),
     );
+  });
+
+  it('another member’s private row on a held statement is theirs: not counted as held, and the file is not named', async () => {
+    const fileName = 'member-one-private-bank.xlsx';
+    const theirs = await heldRow(9, 119);
+    const [shared] = await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          statement_id, amount, debit, currency, is_verified, category_id, category_source)
+       SELECT transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+              statement_id, 1190, 1190, currency, false, category_id, category_source
+         FROM transactions WHERE id = $1
+       RETURNING id`,
+      [theirs.rowId],
+    );
+    const partner = await registerAccount(app, partnerEmail, 'Member Two');
+    const invite = await as(request(server()).post(`/workspaces/${owner.workspaceId}/invitations`))
+      .send({ email: partner.email, role: 'admin' })
+      .expect(201);
+    await request(server())
+      .post(`/workspaces/invitations/${invite.body.invitation.token}/accept`)
+      .set('Authorization', `Bearer ${partner.token}`)
+      .expect(200);
+    const [{ id: ownerMemberId }] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, owner.userId],
+    );
+    await dataSource.query('UPDATE statements SET file_name = $2 WHERE id = $1', [
+      theirs.statementId,
+      fileName,
+    ]);
+    await dataSource.query(
+      'UPDATE transactions SET is_private = true, owner_member_id = $2 WHERE id = $1',
+      [theirs.rowId, ownerMemberId],
+    );
+    const approveAs = (account: E2eAccount, ids: string[]) =>
+      request(server())
+        .post('/review-inbox/transactions/approve')
+        .set('Authorization', `Bearer ${account.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .send({ ids })
+        .expect(200);
+
+    const privateOnly = await approveAs(partner, [theirs.rowId]);
+    const both = await approveAs(partner, [theirs.rowId, shared.id]);
+    const byOwner = await approveAs(owner, [theirs.rowId, shared.id]);
+
+    expect(privateOnly.body).toEqual({ approved: 0, held: 0, heldStatements: [] });
+    // The shared row waits for the hold; the statement holds a row Member Two may not read, so it is not named.
+    expect(both.body).toEqual({ approved: 0, held: 1, heldStatements: [] });
+    expect(JSON.stringify([privateOnly.body, both.body])).not.toContain('member-one');
+    expect(byOwner.body).toEqual({
+      approved: 0,
+      held: 2,
+      heldStatements: [{ id: theirs.statementId, name: fileName }],
+    });
+    expect((await stored(theirs.rowId)).is_verified).toBe(false);
+    expect((await stored(shared.id)).is_verified).toBe(false);
+  });
+
+  it('a held statement in the trash still holds its rows: a bulk edit keeps its other fields, Review counts it', async () => {
+    const { statementId, rowId } = await heldRow(9, 129);
+    await dataSource.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [statementId]);
+
+    await as(request(server()).post('/transactions/bulk-update'))
+      .send({ ids: [rowId], updates: { isVerified: true, comments: 'Wireless Buds' } })
+      .expect(200);
+    const [row] = await dataSource.query(
+      'SELECT is_verified, comments FROM transactions WHERE id = $1',
+      [rowId],
+    );
+
+    expect(row).toEqual({ is_verified: false, comments: 'Wireless Buds' });
+    // In the trash it has no page to open: counted, not named.
+    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 0, held: 1, heldStatements: [] });
+    expect((await stored(rowId)).is_verified).toBe(false);
   });
 
   it('a receipt approved onto a held bank row is attached, and the row keeps waiting and says so', async () => {

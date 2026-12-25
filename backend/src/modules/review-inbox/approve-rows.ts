@@ -11,7 +11,7 @@ import { afterApproval } from './after-approval';
  * audited like any other edit. Another member's private row is theirs to
  * confirm: the update skips it.
  *
- * A row of a statement held for a check is not confirmed (`heldRowIds`): it
+ * A row of a statement held for a check is not confirmed (`heldRows`): it
  * keeps the category picked, stays in Review, and is counted in `held` so the
  * answer can say why.
  */
@@ -26,7 +26,7 @@ export async function approveRows(
   categoryId?: string,
 ): Promise<{ approved: number; held: number; heldStatements: HeldStatement[] }> {
   const { workspaceId, userId, viewerMemberId } = scope;
-  const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids);
+  const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids, viewerMemberId);
   const held = reviewHeld.ids;
   const pick = categoryId ? { categoryId } : {};
   const items = ids.flatMap(id => {
@@ -36,7 +36,7 @@ export async function approveRows(
   const edited = await deps.transactions.bulkUpdateRows(workspaceId, userId, items, viewerMemberId);
   const confirmed = { ...edited, updated: edited.updated.filter(row => !held.has(row.id)) };
   // A scan settled onto a bank row of a held statement leaves that row waiting too.
-  const settled = await afterApproval(deps.receipts, deps.events, workspaceId, confirmed);
+  const settled = await afterApproval(deps.receipts, deps.events, scope, confirmed);
   const all = joinHeld(reviewHeld, settled);
   return { approved: confirmed.updated.length, held: all.ids.size, heldStatements: all.statements };
 }

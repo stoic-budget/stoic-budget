@@ -220,7 +220,12 @@ export class TransactionsController {
     }
 
     // A row of a statement held for a check keeps the rest of the edit, as in Review (#1770).
-    items = await withoutHeldConfirms(this.transactionRepository.manager, workspaceId, items);
+    items = await withoutHeldConfirms(
+      this.transactionRepository.manager,
+      workspaceId,
+      items,
+      selfMemberId,
+    );
     const updated = await this.transactionsService.bulkUpdate(
       workspaceId,
       user.id,

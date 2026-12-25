@@ -1,8 +1,10 @@
 import { ConflictException } from '@nestjs/common';
-import { type EntityManager, In, IsNull } from 'typeorm';
+import { type EntityManager, In } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { Statement, StatementStatus } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { fileWithheld, withholdDescriptors } from '../../statements/document-visibility';
 
 /**
  * A statement held for a check (`needs_review`: its balance does not add up, or
@@ -25,30 +27,57 @@ export interface HeldRows {
   statements: HeldStatement[];
 }
 
-/** Of these rows, the ones still waiting in Review on a held statement (not one in the trash). */
+/**
+ * Of these rows, the ones still waiting in Review on a held statement, one in
+ * the trash included (`statementHeld` reads it the same way). Another member's
+ * private row is left out: it is not confirmed because it is theirs, not
+ * because of the hold. A statement is named only when the viewer may read its
+ * file (as the statements list withholds it) and it is not in the trash, where
+ * it has no page to open; its rows are still counted.
+ */
 export async function heldRows(
   manager: EntityManager,
   workspaceId: string,
   ids: string[],
+  viewerMemberId: string | null,
 ): Promise<HeldRows> {
   if (ids.length === 0) {
     return { ids: new Set(), statements: [] };
   }
-  const rows = await manager.getRepository(Transaction).find({
+  const found = await manager.getRepository(Transaction).find({
     where: {
       id: In(ids),
       workspaceId,
       isVerified: false,
-      statement: { workspaceId, status: StatementStatus.NEEDS_REVIEW, deletedAt: IsNull() },
+      statement: { workspaceId, status: StatementStatus.NEEDS_REVIEW },
     },
     relations: { statement: true },
-    select: { id: true, statement: { id: true, fileName: true } },
+    select: {
+      id: true,
+      isPrivate: true,
+      ownerMemberId: true,
+      statement: { id: true, fileName: true, deletedAt: true },
+    },
   });
-  const statements = new Map<string, HeldStatement>();
+  const rows = found.filter(row => canReadPrivate(row, viewerMemberId));
+  const statements = new Map<string, { id: string; fileName: string }>();
   for (const { statement } of rows) {
-    if (statement) statements.set(statement.id, { id: statement.id, name: statement.fileName });
+    if (statement && !statement.deletedAt) {
+      statements.set(statement.id, { id: statement.id, fileName: statement.fileName });
+    }
   }
-  return { ids: new Set(rows.map(row => row.id)), statements: [...statements.values()] };
+  const shown = await withholdDescriptors(
+    manager.getRepository(Statement),
+    workspaceId,
+    [...statements.values()],
+    viewerMemberId,
+  );
+  return {
+    ids: new Set(rows.map(row => row.id)),
+    statements: shown
+      .filter(item => !fileWithheld(item))
+      .map(item => ({ id: item.id, name: item.fileName })),
+  };
 }
 
 /** Two sets of held rows as one, each statement named once. */
@@ -64,9 +93,14 @@ export function joinHeld(first: HeldRows, second: HeldRows): HeldRows {
  */
 export async function withoutHeldConfirms<
   T extends { id: string; updates: { isVerified?: boolean | null } },
->(manager: EntityManager, workspaceId: string, items: T[]): Promise<T[]> {
+>(
+  manager: EntityManager,
+  workspaceId: string,
+  items: T[],
+  viewerMemberId: string | null,
+): Promise<T[]> {
   const confirming = items.filter(item => item.updates.isVerified === true).map(item => item.id);
-  const held = (await heldRows(manager, workspaceId, confirming)).ids;
+  const held = (await heldRows(manager, workspaceId, confirming, viewerMemberId)).ids;
   return items.map(item => {
     if (!held.has(item.id)) return item;
     const { isVerified: _skipped, ...updates } = item.updates;

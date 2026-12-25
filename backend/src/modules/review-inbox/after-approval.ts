@@ -21,7 +21,7 @@ import { approveScanReceipt } from './scan-receipt-close';
 export async function afterApproval(
   receipts: Repository<Receipt>,
   events: EventEmitter2 | undefined,
-  workspaceId: string,
+  { workspaceId, viewerMemberId }: { workspaceId: string; viewerMemberId: string | null },
   { updated: rows, postedIds }: { updated: Transaction[]; postedIds: string[] },
 ): Promise<HeldRows> {
   const posted = new Set(postedIds);
@@ -50,5 +50,5 @@ export async function afterApproval(
     }
   }
   emitPosted(events, workspaceId, [...posted]);
-  return heldRows(receipts.manager, workspaceId, waiting);
+  return heldRows(receipts.manager, workspaceId, waiting, viewerMemberId);
 }
