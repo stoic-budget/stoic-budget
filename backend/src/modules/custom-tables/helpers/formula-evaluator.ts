@@ -13,6 +13,7 @@
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
 import { formatDay as isoDate } from '../../../contracts/money/day';
 import { formulaToday, type TableContext, withFormulaToday } from './formula-context';
+import { readDayText } from './formula-dates';
 import { errorText, orElse } from './unknown-value';
 
 export type { TableContext };
@@ -409,12 +410,8 @@ function toDate(raw: unknown): Date {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new FormulaError('FORMULA_NOT_DATE');
   }
-  const text = raw.trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  const date = iso
-    ? new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])))
-    : new Date(text);
-  if (Number.isNaN(date.getTime())) {
+  const date = readDayText(raw.trim());
+  if (!date) {
     throw new FormulaError('FORMULA_NOT_DATE');
   }
   return date;
