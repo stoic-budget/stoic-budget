@@ -42,8 +42,31 @@ const FOUND = [
     id: 't-1',
     title: 'Landlord',
     subtitle: 'Rent for March',
-    href: '/statements/transactions?highlight=t-1',
+    href: '/statements/transactions?day=2026-03-01&q=Landlord&focus=transaction:t-1',
     document: null,
+    transaction: { date: '2026-03-01', amount: -950, currency: 'EUR', account: 'Joint Account' },
+  },
+];
+
+/** Five visits to one café differ only by day, amount and account. */
+const SAME_NAME = [
+  {
+    kind: 'transaction',
+    id: 't-11',
+    title: 'Example Cafe',
+    subtitle: null,
+    href: '/statements/transactions?day=2026-11-12&q=Example+Cafe&focus=transaction:t-11',
+    document: null,
+    transaction: { date: '2026-11-12', amount: -4.5, currency: 'GBP', account: 'Everyday Card' },
+  },
+  {
+    kind: 'transaction',
+    id: 't-12',
+    title: 'Example Cafe',
+    subtitle: null,
+    href: '/statements/transactions?day=2026-11-03&q=Example+Cafe&focus=transaction:t-12',
+    document: null,
+    transaction: { date: '2026-11-03', amount: -38.1, currency: 'USD', account: null },
   },
 ];
 
@@ -112,6 +135,29 @@ describe('CommandPalette', () => {
       params: { q: 'rent' },
     });
     expect(await screen.findByText('Landlord')).toBeTruthy();
+  });
+
+  it('tells found rows of one name apart by day, account and amount with its currency', async () => {
+    apiMocks.get.mockImplementation((url: string) =>
+      url === '/search' ? envelope(SAME_NAME) : envelope([]),
+    );
+    const input = await open();
+    fireEvent.change(input, { target: { value: 'cafe' } });
+    const rows = await screen.findAllByText('Example Cafe');
+    const [first, second] = rows.map(title => title.closest('[role="option"]')?.textContent ?? '');
+    expect(first).toContain('Nov 12, 2026 · Everyday Card');
+    expect(first).toMatch(/[-−]£4\.50/);
+    // No account is no account: nothing stands in for it.
+    expect(second).toContain('Nov 3, 2026');
+    expect(second).not.toContain(' · ');
+    expect(second).toMatch(/[-−]\$38\.10/);
+  });
+
+  it('opens a found row where it is listed', async () => {
+    const input = await open();
+    fireEvent.change(input, { target: { value: 'rent' } });
+    fireEvent.click(await screen.findByText('Landlord'));
+    await waitFor(() => expect(routerMocks.push).toHaveBeenCalledWith(FOUND[0].href));
   });
 
   it('never searches for a one-character query', async () => {

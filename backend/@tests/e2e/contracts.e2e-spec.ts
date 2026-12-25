@@ -2826,6 +2826,10 @@ describe('API contracts (e2e)', () => {
       const found = await get('/search?q=Contract');
       matches(SearchResponse, found.body);
       expect(found.body.results.length).toBeGreaterThan(0);
+      // A found row carries its day and amount, so the contract is checked with them in it.
+      expect(
+        found.body.results.some((hit: { transaction: unknown }) => hit.transaction !== null),
+      ).toBe(true);
       matches(SearchResponse, (await get('/search/recent')).body);
     });
 

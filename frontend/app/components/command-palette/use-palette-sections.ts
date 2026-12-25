@@ -21,6 +21,16 @@ export interface SearchResult {
   href: string;
   /** What holding Space over the result previews. */
   document: SearchResultDocument | null;
+  /** A found row's day, signed amount and account; null for every other kind. */
+  transaction: SearchResultTransaction | null;
+}
+
+export interface SearchResultTransaction {
+  /** `YYYY-MM-DD`, a calendar day. */
+  date: string;
+  amount: number;
+  currency: string;
+  account: string | null;
 }
 
 export interface SearchResultDocument {

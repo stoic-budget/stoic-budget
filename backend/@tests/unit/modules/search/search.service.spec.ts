@@ -81,6 +81,7 @@ describe('SearchService', () => {
         subtitle: null,
         href: '/statements/receive',
         document: null,
+        transaction: null,
       },
       {
         kind: 'payable',
@@ -89,14 +90,39 @@ describe('SearchService', () => {
         subtitle: null,
         href: '/statements/pay',
         document: null,
+        transaction: null,
       },
     ]);
   });
 
-  it('finds a row entered without a statement and opens its account', async () => {
+  it('tells rows of one name apart by day, signed amount and account', async () => {
     const transactionRepo = createRepoMock([
-      { id: 't-1', statement: null, walletId: 'w-1', counterpartyName: 'Corner Cafe', paymentPurpose: '' },
-      { id: 't-2', statement: null, walletId: null, counterpartyName: 'Corner Shop', paymentPurpose: '' },
+      {
+        id: 't-1',
+        statement: null,
+        wallet: { name: 'Everyday Card' },
+        transactionDate: '2026-11-12',
+        counterpartyName: 'Example Cafe',
+        paymentPurpose: 'Example Cafe',
+        transactionType: 'expense',
+        debit: '4.50',
+        credit: null,
+        amount: '4.50',
+        currency: 'GBP',
+      },
+      {
+        id: 't-2',
+        statement: null,
+        wallet: null,
+        transactionDate: '2026-10-03',
+        counterpartyName: 'Example Cafe',
+        paymentPurpose: 'Refund for a cold latte',
+        transactionType: 'income',
+        debit: null,
+        credit: null,
+        amount: '3.20',
+        currency: 'EUR',
+      },
     ]);
     const service = new SearchService(
       transactionRepo,
@@ -106,23 +132,20 @@ describe('SearchService', () => {
       createRepoMock(),
     );
 
-    const result = await service.search('ws-1', 'corner');
+    const [first, second] = (await service.search('ws-1', 'cafe')).results;
 
-    expect(result.results).toEqual([
-      { kind: 'transaction', id: 't-1', title: 'Corner Cafe', subtitle: null, href: '/accounts/w-1', document: null },
-      { kind: 'transaction', id: 't-2', title: 'Corner Shop', subtitle: null, href: '/statements/transactions', document: null },
-    ]);
+    expect(first.transaction).toEqual({ date: '2026-11-12', amount: -4.5, currency: 'GBP', account: 'Everyday Card' });
+    // A purpose that only repeats the name says nothing.
+    expect(first.subtitle).toBeNull();
+    expect(second.transaction).toEqual({ date: '2026-10-03', amount: 3.2, currency: 'EUR', account: null });
+    expect(second.subtitle).toBe('Refund for a cold latte');
   });
 
-  it('opens a found transaction in the document it came from', async () => {
+  it('opens every found row on the transactions list of its own day, narrowed to it and ringed', async () => {
     const transactionRepo = createRepoMock([
-      {
-        id: 't-1',
-        statementId: 's-9',
-        statement: { id: 's-9', fileName: 'march.pdf', status: 'completed', parsingDetails: null },
-        counterpartyName: 'Lidl',
-        paymentPurpose: 'Groceries',
-      },
+      // Booked from a receipt: no statement, no account.
+      { id: 't-1', statement: null, walletId: null, transactionDate: '2026-11-20', counterpartyName: 'ACME Store - Wireless Buds', paymentPurpose: '', currency: 'GBP' },
+      { id: 't-2', statementId: 's-9', statement: { id: 's-9', fileName: 'march.pdf', status: 'completed', parsingDetails: null }, transactionDate: '2026-03-02', counterpartyName: 'Lidl', paymentPurpose: 'Groceries', currency: 'EUR' },
     ]);
     // The statement's rows are all the viewer's to read.
     const statementRepo = {
@@ -140,18 +163,64 @@ describe('SearchService', () => {
       createRepoMock(),
     );
 
-    const result = await service.search('ws-1', 'lidl');
+    const result = await service.search('ws-1', 'acme');
 
-    expect(result.results).toEqual([
+    const [receiptRow, statementRow] = result.results.map(hit => new URL(hit.href, 'https://app.example.com'));
+    expect(receiptRow.pathname).toBe('/statements/transactions');
+    expect(Object.fromEntries(receiptRow.searchParams)).toEqual({
+      day: '2026-11-20',
+      q: 'ACME Store - Wireless Buds',
+      focus: 'transaction:t-1',
+    });
+    expect(statementRow.pathname).toBe('/statements/transactions');
+    expect(Object.fromEntries(statementRow.searchParams)).toEqual({ day: '2026-03-02', q: 'Lidl', focus: 'transaction:t-2' });
+    // The statement is still what holding Space previews.
+    expect(result.results[1].document).toEqual({ source: 'statement', id: 's-9', fileName: 'march.pdf' });
+  });
+
+  it('previews no generated file for a row typed in by hand without one', async () => {
+    const transactionRepo = createRepoMock([
       {
-        kind: 'transaction',
         id: 't-1',
-        title: 'Lidl',
-        subtitle: 'Groceries',
-        href: '/statements/s-9/edit',
-        document: { source: 'statement', id: 's-9', fileName: 'march.pdf' },
+        statementId: 's-1',
+        statement: { id: 's-1', fileName: 'manual-expense-1798001732089.csv', status: 'completed', parsingDetails: { detectedBy: 'manual-expense' } },
+        transactionDate: '2026-11-02',
+        counterpartyName: 'Example Cafe',
+        paymentPurpose: '',
+        currency: 'EUR',
+      },
+      // Typed in by hand with a photo attached: that file is the document.
+      {
+        id: 't-2',
+        statementId: 's-2',
+        statement: { id: 's-2', fileName: 'cafe-receipt.jpg', status: 'completed', parsingDetails: { detectedBy: 'manual-expense' } },
+        transactionDate: '2026-11-01',
+        counterpartyName: 'Example Cafe',
+        paymentPurpose: '',
+        currency: 'EUR',
       },
     ]);
+    // Their rows are the viewer's to read: only the file being generated keeps the preview away.
+    const statementRepo = {
+      query: vi.fn().mockResolvedValue([{ hidden: false }]),
+      createQueryBuilder: vi.fn(() => ({
+        ...createQueryBuilderMock([]),
+        getRawMany: vi.fn().mockResolvedValue([{ id: 's-1' }, { id: 's-2' }]),
+      })),
+    } as any;
+    const service = new SearchService(
+      transactionRepo,
+      statementRepo,
+      createRepoMock(),
+      createRepoMock(),
+      createRepoMock(),
+    );
+
+    const [generated, withPhoto] = (await service.search('ws-1', 'cafe')).results;
+
+    expect(generated.document).toBeNull();
+    expect(generated.href).not.toContain('/statements/s-1');
+    expect(withPhoto.document).toEqual({ source: 'statement', id: 's-2', fileName: 'cafe-receipt.jpg' });
   });
 
   it('returns the five latest uploads of the workspace, newest first', async () => {
@@ -191,6 +260,7 @@ describe('SearchService', () => {
           subtitle: null,
           href: '/storage/s-1',
           document: { source: 'statement', id: 's-1', fileName: 'receipt-scan.jpg' },
+          transaction: null,
         },
         {
           kind: 'statement',
@@ -199,6 +269,7 @@ describe('SearchService', () => {
           subtitle: 'Kaspi',
           href: '/statements/s-2/edit',
           document: { source: 'statement', id: 's-2', fileName: 'march.pdf' },
+          transaction: null,
         },
       ],
     });
