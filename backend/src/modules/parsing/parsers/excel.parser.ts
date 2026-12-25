@@ -7,6 +7,7 @@ import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
 import { amountSidesCheck, sideColumn } from '../helpers/tabular-columns.helper';
+import { joinTwoRowHeader } from '../helpers/tabular-header-rows.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -57,10 +58,12 @@ export class ExcelParser extends BaseTabularParser {
     const workbook = xlsx.readFile(filePath, { sheetRows: MAX_SHEET_ROWS });
     const sheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[sheetName];
-    const data = xlsx.utils.sheet_to_json<ExcelCellValue[]>(worksheet, {
-      header: 1,
-      defval: '',
-    });
+    // A merged "Amount" over "Debit | Credit": the two header rows read as one (#1772).
+    const joined = joinTwoRowHeader(
+      xlsx.utils.sheet_to_json<ExcelCellValue[]>(worksheet, { header: 1, defval: '' }),
+      cells => this.mapColumns(cells),
+    );
+    const data = joined.rows;
 
     if (data.length < 2) {
       // Rows on a later sheet: not an empty file, and the person can pick them up.
@@ -85,8 +88,9 @@ export class ExcelParser extends BaseTabularParser {
 
     // Real statements often have title/summary rows above the transaction
     // table, so scan for the header row instead of assuming row 0.
-    const headerRow = this.findHeaderRow(data);
-    const headerIndex = headerRow?.index ?? 0;
+    // The joined row is the header, though the upper row alone may score the same.
+    const headerRow = joined.headerIndex === null ? this.findHeaderRow(data) : null;
+    const headerIndex = joined.headerIndex ?? headerRow?.index ?? 0;
     const headers = (data[headerIndex] || []).map(h => String(h).toLowerCase().trim());
     const rows = data.slice(headerIndex + 1);
     // A side column is read as nothing else, as for CSV (#1133).
