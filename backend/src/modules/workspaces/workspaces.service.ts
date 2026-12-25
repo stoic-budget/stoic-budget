@@ -578,7 +578,7 @@ export class WorkspacesService {
     requestAppOrigin?: string,
   ) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, currentUser.id);
+    const inviter = await this.requireAdminMembership(workspaceId, currentUser.id);
 
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
@@ -595,6 +595,11 @@ export class WorkspacesService {
     if (role === WorkspaceRole.OWNER) {
       throw new BadRequestException(appError('INVITATION_INVALID'));
     }
+    // Only the owner makes admins, by promotion or by invitation alike: an admin
+    // an admin let in could be neither demoted nor removed by them.
+    if (role === WorkspaceRole.ADMIN && inviter.role !== WorkspaceRole.OWNER) {
+      throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
+    }
     const permissions: WorkspaceMemberPermissions | null =
       role === WorkspaceRole.MEMBER
         ? ((dto.permissions as WorkspaceMemberPermissions | undefined) ?? null)
@@ -602,10 +607,7 @@ export class WorkspacesService {
 
     const existingUser = await this.userRepository.findOne({
       where: { email },
-      select: {
-        id: true,
-        workspaceId: true,
-      },
+      select: { id: true, workspaceId: true },
     });
 
     if (existingUser) {
@@ -823,9 +825,7 @@ export class WorkspacesService {
       throw new BadRequestException(appError('INVITATION_TOKEN_INVALID'));
     }
 
-    const invitation = await this.invitationRepository.findOne({
-      where: { token: trimmedToken },
-    });
+    const invitation = await this.invitationRepository.findOne({ where: { token: trimmedToken } });
 
     if (!invitation) {
       throw new NotFoundException(appError('INVITATION_NOT_FOUND_OR_USED'));
@@ -853,8 +853,14 @@ export class WorkspacesService {
     });
 
     // Accepting twice is harmless while the membership lasts. Once the member
-    // is removed, the link they accepted must not bring them back.
-    if (!existingMembership && invitation.status !== WorkspaceInvitationStatus.PENDING) {
+    // is removed, the link they accepted must not bring them back. An admin
+    // invitation an admin sent before only the owner could send one is void.
+    const adminFromAdmin =
+      invitation.role === WorkspaceRole.ADMIN && invitation.invitedById !== workspace.ownerId;
+    if (
+      !existingMembership &&
+      (invitation.status !== WorkspaceInvitationStatus.PENDING || adminFromAdmin)
+    ) {
       throw new BadRequestException(appError('INVITATION_UNAVAILABLE'));
     }
 
@@ -893,10 +899,7 @@ export class WorkspacesService {
         entityType: EntityType.WORKSPACE,
         entityId: workspace.id,
         action: AuditAction.LINK,
-        meta: {
-          memberId: currentUser.id,
-          role: invitation.role,
-        },
+        meta: { memberId: currentUser.id, role: invitation.role },
       });
 
       this.eventEmitter?.emit('member.joined', {
