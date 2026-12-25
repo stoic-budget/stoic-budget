@@ -6,11 +6,7 @@ import {
 import type { InsightMessageKey } from '../insight-translations';
 
 export type InsightActionType =
-  | 'CREATE_RULE'
-  | 'GO_TO_UNAPPROVED'
-  | 'RUN_AI_CLASSIFICATION'
-  | 'VIEW_REPORT'
-  | 'DISMISS';
+  'CREATE_RULE' | 'GO_TO_UNAPPROVED' | 'RUN_AI_CLASSIFICATION' | 'VIEW_REPORT' | 'DISMISS';
 
 export interface InsightAction {
   type: InsightActionType;

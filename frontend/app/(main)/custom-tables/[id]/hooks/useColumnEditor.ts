@@ -106,9 +106,7 @@ export function buildColumnConfig(
 }
 
 export type ColumnDialogState =
-  | { mode: 'closed' }
-  | { mode: 'add' }
-  | { mode: 'edit'; column: CustomTableColumn };
+  { mode: 'closed' } | { mode: 'add' } | { mode: 'edit'; column: CustomTableColumn };
 
 interface UseColumnEditorParams {
   tableId: string | null;

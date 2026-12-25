@@ -72,14 +72,7 @@ export function balanceReviewLabels(content: PageContent): BalanceReviewAlertPro
 type BalanceCheck = NonNullable<NonNullable<StatementParsingDetails['validation']>['balanceCheck']>;
 type ParseCheck = NonNullable<StatementParsingDetails['checks']>[number];
 type CheckSentence =
-  | 'chain'
-  | 'credits'
-  | 'debits'
-  | 'opening'
-  | 'closing'
-  | 'dates'
-  | 'sides'
-  | 'cardSides';
+  'chain' | 'credits' | 'debits' | 'opening' | 'closing' | 'dates' | 'sides' | 'cardSides';
 
 /** Which sentence tells a failed check; sides name money in and out, or a balance. */
 function sentenceOf(check: ParseCheck): CheckSentence | null {

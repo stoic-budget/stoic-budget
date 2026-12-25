@@ -19,8 +19,7 @@ export type { GoalCover } from '@/app/lib/contracts';
  * file the goal serves by its own id.
  */
 export type GoalCoverSelection =
-  | { kind: 'preset'; preset: string }
-  | { kind: 'photo'; photoId: string; attribution: string };
+  { kind: 'preset'; preset: string } | { kind: 'photo'; photoId: string; attribution: string };
 
 export interface Goal {
   id: string;

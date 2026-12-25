@@ -6,12 +6,7 @@ import type { AppFileKind, AppName } from './app-model';
  * recognised only when every listed column is present; extra columns are fine.
  */
 export type AppFormat =
-  | 'ynab-register'
-  | 'ynab-plan'
-  | 'actual'
-  | 'actual-basic'
-  | 'firefly'
-  | 'monarch';
+  'ynab-register' | 'ynab-plan' | 'actual' | 'actual-basic' | 'firefly' | 'monarch';
 
 const SIGNATURES: Array<{ format: AppFormat; app: AppName; kind: AppFileKind; columns: string[] }> =
   [
