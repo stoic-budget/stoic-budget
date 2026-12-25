@@ -100,10 +100,14 @@ describe('Activity log rollback: which entries it offers (e2e)', () => {
   });
 
   it.each([
-    ['an amount edit', { amount: 42 }],
-    ['a rename of the counterparty, which re-matches the payee', { counterpartyName: 'Example Market' }],
-  ])('offers no rollback of %s, which the rollback refuses', async (_label, body) => {
-    const row = await book(`ACME Store - Offer ${stamp}`);
+    ['an amount edit', 'ACME Store - Amount', { amount: 42 }],
+    [
+      'a rename of the counterparty, which re-matches the payee',
+      'ACME Store - Renamed',
+      { counterpartyName: 'Example Market' },
+    ],
+  ])('offers no rollback of %s, which the rollback refuses', async (_label, merchant, body) => {
+    const row = await book(merchant);
     await edit(row.id, body);
     const eventId = await lastEdit(row.id);
 
