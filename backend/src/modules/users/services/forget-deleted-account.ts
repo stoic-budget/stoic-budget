@@ -26,8 +26,9 @@ import { redactAuditAddress } from './redact-audit-address';
  * the user's); they hold no accepted-by id, so they are matched by address.
  * The address also leaves `audit_events` (#1213): the rows stay, the address
  * becomes the account's own placeholder. That runs in batches inside the same
- * transaction, after the membership check: a refused or failed deletion leaves
- * the account and its trail as they were (#1877), and rerunning is harmless.
+ * transaction, so a refused or failed deletion leaves the trail as it was (#1877),
+ * and first, before any member, workspace or transaction row is taken: on a long
+ * trail it is the slow part, and nothing else waits for it. Rerunning is harmless.
  * The person leaves every workspace they were in, as a removed member does
  * (#1779): no blank row stays in Members, counted, or offered as the next owner
  * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
@@ -51,13 +52,13 @@ export async function forgetDeletedAccount(
     withDeleted: true,
   });
   await manager.transaction(async tx => {
+    await redactAuditAddress(tx, { userId, address: current?.email ?? null, placeholder });
     await tx.update(AuthSession, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
     await tx.delete(EmailChangeToken, { userId });
     await tx.delete(WorkspaceMember, { userId, role: Not(WorkspaceRole.OWNER) });
     await checkMemberships?.(tx);
-    await redactAuditAddress(tx, { userId, address: current?.email ?? null, placeholder });
     // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
     if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {

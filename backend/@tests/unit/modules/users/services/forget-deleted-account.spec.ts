@@ -60,8 +60,9 @@ describe('forgetDeletedAccount', () => {
     expect(order.indexOf('check')).toBe(order.indexOf('delete WorkspaceMember') + 1);
     expect(order).not.toContain('update User');
     expect(tx.softDelete).not.toHaveBeenCalled();
-    // The trail keeps its addresses: the redaction comes after the check.
-    expect(tx.query).not.toHaveBeenCalled();
+    // The trail keeps its addresses: the redaction ran only inside the transaction
+    // the refusal rolls back, never outside it.
+    expect(order.lastIndexOf('redact')).toBeLessThan(order.indexOf('check'));
     expect(manager.query).not.toHaveBeenCalled();
   });
 
@@ -121,9 +122,11 @@ describe('forgetDeletedAccount', () => {
       expect(params[1]).toBe(placeholder);
       expect(JSON.stringify(params)).not.toContain('example.com');
     }
-    // After the memberships go (and their check), before the account itself changes.
-    expect(order.indexOf('redact')).toBeGreaterThan(order.indexOf('delete WorkspaceMember'));
-    expect(order.lastIndexOf('redact')).toBeLessThan(order.indexOf('update User'));
+    // First, before any session, member or account row is taken: the long part holds
+    // no lock others wait for.
+    expect(order[0]).toBe('redact');
+    expect(order.lastIndexOf('redact')).toBeLessThan(order.indexOf('update AuthSession'));
+    expect(order.lastIndexOf('redact')).toBeLessThan(order.indexOf('delete WorkspaceMember'));
     expect(manager.query).not.toHaveBeenCalled();
   });
 });

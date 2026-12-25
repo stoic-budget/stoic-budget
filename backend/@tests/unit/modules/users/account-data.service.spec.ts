@@ -179,9 +179,9 @@ describe('AccountDataService', () => {
         response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
       });
       expect(userRepo.softDelete).not.toHaveBeenCalled();
-      // Nothing claims a deletion that did not happen, and the trail keeps its addresses.
+      // Nothing claims a deletion that did not happen, and the trail keeps its addresses:
+      // the redaction ran only inside the transaction the refusal rolls back.
       expect(auditService.createEvent).not.toHaveBeenCalled();
-      expect(userRepo.manager.tx.query).not.toHaveBeenCalled();
       expect(userRepo.manager.query).not.toHaveBeenCalled();
     });
 
