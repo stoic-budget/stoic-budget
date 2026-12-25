@@ -231,6 +231,34 @@ describe('AccountsPage', () => {
     expect(screen.queryByText(/Including overpaid|summaryOverpaid/)).not.toBeInTheDocument();
   });
 
+  it('shows the overpaid line as a dash without a rate, only while a card may be past zero (#1984)', async () => {
+    const noRate = {
+      currency: 'EUR',
+      assets: null,
+      debts: null,
+      outsideAccounts: null,
+      overpaidDebts: null,
+      unconverted: [{ currency: 'XTS', assets: 5, debts: 0 }],
+    };
+    serve(
+      [walletItem({ id: 'w-card', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: null })],
+      [],
+      noRate,
+    );
+    const { unmount } = renderWithQuery(<AccountsPage />);
+    expect(await screen.findByText(/Including overpaid cards and loans|summaryOverpaid/)).toHaveTextContent('—');
+    unmount();
+
+    serve(
+      [walletItem({ id: 'w-card', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: -40 })],
+      [],
+      noRate,
+    );
+    renderWithQuery(<AccountsPage />);
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent('—');
+    expect(screen.queryByText(/Including overpaid|summaryOverpaid/)).not.toBeInTheDocument();
+  });
+
   it('shows dashes, not nothing, for the totals a currency has no rate for', async () => {
     serve(
       [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],

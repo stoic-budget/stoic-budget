@@ -76,22 +76,28 @@ async function inAccountCurrency(
   return converted;
 }
 
+/** What a walk keeps up: every movement in, in day order, and a figure per date out. */
+type Tally = {
+  move(walletId: string, currency: string, amount: number): void;
+  close(date: string): void;
+};
+
 /**
- * The balance of each group of `wallets` (by `groupOf`) at each of `dates`,
- * per currency, from one walk: transfers between groups are aligned as
- * within one. Every day is the row's own day read by local parts, as
+ * Walks the opening balances and movements of `wallets` up to each of
+ * `dates` into `tally`, in one pass: transfers between them are aligned as
+ * one event. Every day is the row's own day read by local parts, as
  * `walletLedgers` reads it, so east of UTC a row is neither placed nor
  * converted a day early. Currencies of rows left out for want of a rate on
  * their day go into `missing`: a balance is short of them from that day on.
  */
-async function walletSeriesByGroup<W extends SeriesWallet>(
+async function walkWallets(
   { transactions: transactionRepository, exchangeRates }: CashSources,
   workspaceId: string,
-  wallets: W[],
+  wallets: SeriesWallet[],
   dates: string[],
-  groupOf: (wallet: W) => string,
+  tally: Tally,
   missing?: LeftOutDays,
-): Promise<Map<string, Map<string, CurrencyAmounts>>> {
+): Promise<void> {
   const walletIds = wallets.map(wallet => wallet.id);
   const to = dates[dates.length - 1];
 
@@ -148,29 +154,18 @@ async function walletSeriesByGroup<W extends SeriesWallet>(
   movements.push(...alignTransferLegs(legs));
   movements.sort((left, right) => left.date.localeCompare(right.date));
 
-  const groupOfWallet = new Map(wallets.map(wallet => [wallet.id, groupOf(wallet)]));
-  const running = new Map<string, CurrencyAmounts>();
   for (const wallet of wallets) {
-    const amounts = running.get(groupOf(wallet)) ?? new Map();
-    running.set(groupOf(wallet), amounts);
-    addAmount(amounts, normalizeCurrencyCode(wallet.currency), toNumber(wallet.initialBalance));
+    tally.move(wallet.id, normalizeCurrencyCode(wallet.currency), toNumber(wallet.initialBalance));
   }
-
-  const series = new Map<string, Map<string, CurrencyAmounts>>(
-    [...running.keys()].map(group => [group, new Map()]),
-  );
   let index = 0;
   for (const date of dates) {
     while (index < movements.length && movements[index].date <= date) {
       const { walletId, currency, amount } = movements[index];
-      addAmount(running.get(groupOfWallet.get(walletId) ?? '') ?? new Map(), currency, amount);
+      tally.move(walletId, currency, amount);
       index += 1;
     }
-    for (const [group, amounts] of running) {
-      series.get(group)?.set(date, new Map(amounts));
-    }
+    tally.close(date);
   }
-  return series;
 }
 
 /** The balance of `wallets` together at each of `dates`, per currency; empty without wallets. */
@@ -184,8 +179,20 @@ export async function walletCashSeries(
   if (wallets.length === 0) {
     return emptySeries(dates);
   }
-  const series = await walletSeriesByGroup(sources, workspaceId, wallets, dates, () => '', missing);
-  return series.get('') ?? emptySeries(dates);
+  const running: CurrencyAmounts = new Map();
+  const series = new Map<string, CurrencyAmounts>();
+  await walkWallets(
+    sources,
+    workspaceId,
+    wallets,
+    dates,
+    {
+      move: (_walletId, currency, amount) => addAmount(running, currency, amount),
+      close: date => series.set(date, new Map(running)),
+    },
+    missing,
+  );
+  return series;
 }
 
 /**
@@ -218,24 +225,28 @@ export async function debtSeries(
     credit: emptySeries(dates),
   };
   if (wallets.length === 0) return result;
-  const byWallet = await walletSeriesByGroup(
-    sources,
-    workspaceId,
-    wallets,
-    dates,
-    wallet => wallet.id,
-    missing,
-  );
+  // One running balance per account, and the three sums kept up as each one
+  // moves: a day costs its movements, not a pass over every account.
   const isCard = new Set(wallets.filter(w => w.type === 'credit_card').map(w => w.id));
-  for (const [walletId, series] of byWallet) {
-    for (const [date, amounts] of series) {
-      for (const [currency, balance] of amounts) {
-        const owed = Math.max(0, -balance);
-        addAmount(result.total.get(date) ?? new Map(), currency, owed);
-        if (isCard.has(walletId)) addAmount(result.cards.get(date) ?? new Map(), currency, owed);
-        if (balance > 0) addAmount(result.credit.get(date) ?? new Map(), currency, balance);
-      }
-    }
-  }
+  const balances = new Map<string, number>();
+  const owed: CurrencyAmounts = new Map();
+  const cardsOwed: CurrencyAmounts = new Map();
+  const held: CurrencyAmounts = new Map();
+  const move = (walletId: string, currency: string, amount: number) => {
+    const before = balances.get(walletId) ?? 0;
+    const after = before + amount;
+    balances.set(walletId, after);
+    const owedChange = Math.max(0, -after) - Math.max(0, -before);
+    addAmount(owed, currency, owedChange);
+    if (isCard.has(walletId)) addAmount(cardsOwed, currency, owedChange);
+    const heldChange = Math.max(0, after) - Math.max(0, before);
+    if (heldChange !== 0 || held.has(currency)) addAmount(held, currency, heldChange);
+  };
+  const close = (date: string) => {
+    result.total.set(date, new Map(owed));
+    result.cards.set(date, new Map(cardsOwed));
+    result.credit.set(date, new Map(held));
+  };
+  await walkWallets(sources, workspaceId, wallets, dates, { move, close }, missing);
   return result;
 }

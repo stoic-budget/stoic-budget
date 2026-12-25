@@ -356,4 +356,27 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     const sheet = await fixture.get('/reports/balance/sheet');
     expect(sheet.isBalanced).toBe(true);
   });
+
+  it('leaves cash unknown while a card whose balance has no rate may be paid past zero (#1984)', async () => {
+    const card = await fixture
+      .as(request(app.getHttpServer()).post('/wallets'))
+      .send({ name: 'Example Unrated Card', currency: BASE, initialBalance: 50, type: 'credit_card' })
+      .expect(201);
+    const [row] = await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          amount, debit, currency, wallet_id, is_verified)
+       VALUES ($1, 'Example Payee', 'Invariant', 'expense', $2, 80, 80, 'ZZY', $3, true) RETURNING id`,
+      [DAY_A, fixture.owner.workspaceId, card.body.id],
+    );
+
+    const netWorth = await fixture.get('/reports/net-worth?range=90d');
+    const sheet = await fixture.get('/reports/balance/sheet');
+    const cash = sheet.assets.sections.find((section: { code: string }) => section.code === 'ASSET_CASH');
+    await dataSource.query('DELETE FROM transactions WHERE id = $1', [row.id]);
+
+    expect(netWorth.groups.find((group: { key: string }) => group.key === 'cash')?.amount).toBeNull();
+    expect(netWorth.assetsTotal).toBeNull();
+    expect(cash.amount).toBeNull();
+  });
 });

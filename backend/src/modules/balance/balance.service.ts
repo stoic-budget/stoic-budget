@@ -524,7 +524,7 @@ export class BalanceService {
       return leftOut?.size ? null : total;
     };
     const autoAmountsByCode = new Map<string, number | null>([
-      ['ASSET_CASH', computed(cash, cashLeftOut)],
+      ['ASSET_CASH', computed(cash, new Map([...cashLeftOut, ...debtsLeftOut]))],
       [DEBTS_ACCOUNT_CODE, computed(debts, debtsLeftOut)],
       ['EQUITY_RETAINED_EARNINGS', computed(retained)],
       [OPENING_BALANCES_CODE, computed(openings)],

@@ -46,12 +46,14 @@ export async function loadComputedLines(
     [CARD_DEBTS_CODE, debts.cards],
   ]);
   const unratedFrom = new Map<string, string>();
+  // Cash holds what cards and loans paid past zero hold: a debt account whose
+  // balance is unknown may be one of them, so cash is unknown from that day too.
   for (const [code, left] of [
-    [CASH_ACCOUNT_CODE, cashMissing],
-    [DEBTS_ACCOUNT_CODE, debtsMissing],
-    [CARD_DEBTS_CODE, debtsMissing],
+    [CASH_ACCOUNT_CODE, [...cashMissing.values(), ...debtsMissing.values()]],
+    [DEBTS_ACCOUNT_CODE, [...debtsMissing.values()]],
+    [CARD_DEBTS_CODE, [...debtsMissing.values()]],
   ] as const) {
-    const first = [...left.values()].sort()[0];
+    const first = [...left].sort()[0];
     if (first) unratedFrom.set(code, first);
   }
   const missing = earliestMissing(missingFromDays(cashMissing), missingFromDays(debtsMissing));

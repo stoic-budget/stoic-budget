@@ -395,6 +395,26 @@ describe('BalanceService', () => {
       expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['GBP', 'JPY']);
     });
+
+    it('leaves cash unknown while a card whose balance has no rate may hold some of it (#1984)', async () => {
+      vi.spyOn(service as any, 'getLatestSnapshotMap').mockResolvedValue(new Map());
+      vi.spyOn(service, 'getCashSeries').mockImplementation(async (_ws, dates) =>
+        new Map(dates.map(date => [date, new Map([['KZT', 1000]])])),
+      );
+      vi.spyOn(service, 'getDebtSeries').mockImplementation(async (_ws, dates, _scope, missing) => {
+        missing?.set('GBP', '2026-01-10');
+        const none = new Map(dates.map(date => [date, new Map<string, number>()]));
+        const held = new Map(dates.map(date => [date, new Map([['KZT', 50]])]));
+        return { total: none, cards: none, credit: held };
+      });
+
+      const result = await service.getBalanceSheet('ws-1', '2026-02-15');
+      const cash = result.assets.sections.find(section => section.code === 'ASSET_CASH');
+
+      expect(cash).toBeDefined();
+      expect(cash?.amount).toBeNull();
+      expect(result.missingRates).toEqual(['GBP']);
+    });
   });
 
   it('counts only confirmed transactions in retained earnings', async () => {

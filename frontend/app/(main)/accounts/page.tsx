@@ -19,6 +19,7 @@ import {
   ACCOUNT_GROUPS,
   type AccountGroup,
   accountGroupOf,
+  isDebtType,
   maskedAccountNumber,
 } from './account-types';
 import { AccountFormDrawer } from './components/AccountFormDrawer';
@@ -54,8 +55,11 @@ const cardStyle = {
  */
 function Summary({
   summary,
+  mayBeOverpaid,
 }: {
   summary: NonNullable<ReturnType<typeof useAccounts>['summary']>;
+  /** A card or loan is past zero, or has no balance yet: the overpaid line may have a figure. */
+  mayBeOverpaid: boolean;
 }): React.JSX.Element {
   const t = useIntlayer('accountsPage');
   const { locale } = useLocale();
@@ -85,11 +89,14 @@ function Summary({
             </PrivateAmount>
           </span>
         )}
-        {(summary.overpaidDebts ?? 0) > 0 && (
+        {((summary.overpaidDebts ?? 0) > 0 ||
+          (summary.overpaidDebts === null && mayBeOverpaid)) && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryOverpaid}{' '}
             <PrivateAmount>
-              <span style={figure}>{money(summary.overpaidDebts ?? 0)}</span>
+              <span style={figure}>
+                {summary.overpaidDebts == null ? '—' : money(summary.overpaidDebts)}
+              </span>
             </PrivateAmount>
           </span>
         )}
@@ -203,7 +210,15 @@ export default function AccountsPage() {
         )}
       </Box>
 
-      {summary && active.length > 0 && <Summary summary={summary} />}
+      {summary && active.length > 0 && (
+        <Summary
+          summary={summary}
+          mayBeOverpaid={active.some(
+            account =>
+              isDebtType(account.type) && (account.balance === null || account.balance > 0),
+          )}
+        />
+      )}
 
       {isPending && <AccountsSkeleton />}
 
