@@ -266,4 +266,51 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
+
+  it('a statement deleted for good while one of its rows is being approved sends that receipt back to Review', async () => {
+    const { rowId, statementId } = await rowOnStatement(66, '2026-07-06');
+    const receiptId = await receipt(66, '2026-07-06');
+    const approving = await asApprove(receiptId, async query => {
+      await query(
+        `UPDATE receipts SET status = 'approved', transaction_id = $2, created_transaction = false
+          WHERE id = $1`,
+        [receiptId, rowId],
+      );
+    });
+    await approving.query('UPDATE transactions SET is_verified = true WHERE id = $1', [rowId]);
+    const errors: string[] = [];
+    const deleting = call('delete', `/statements/${statementId}?permanent=true`).then(res => res);
+    await pause(800);
+    await approving.finish(errors);
+    const res = await deleting;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(204);
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('deleting a row while the receipt suggesting it is approved waits, with no deadlock', async () => {
+    const { rowId } = await rowOnStatement(67, '2026-07-07');
+    const receiptId = await receipt(67, '2026-07-07', {
+      metadata: { transactionMatch: { transactionIds: [rowId] } },
+    });
+    const approving = await asApprove(receiptId, async query => {
+      await query('UPDATE transactions SET is_verified = true WHERE id = $1', [rowId]);
+      await query(`UPDATE receipts SET status = 'approved', transaction_id = $2 WHERE id = $1`, [
+        receiptId,
+        rowId,
+      ]);
+    });
+    const errors: string[] = [];
+    const deleting = call('delete', `/transactions/${rowId}`).then(res => res);
+    await pause(800);
+    await approving.finish(errors);
+    const res = await deleting;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(204);
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
 });

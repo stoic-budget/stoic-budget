@@ -14,8 +14,8 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
-import { sendReceiptsBackToReview } from '../transactions/helpers/receipts-on-deleted-rows';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import {
   copiesElsewhere,
   handOverCopies,
@@ -139,12 +139,14 @@ export class StatementTrashService {
         throw new BadRequestException(appError('STORAGE_FILE_NOT_IN_TRASH'));
       }
       await assertRowsRemovable(transactions, { statementId: id, workspaceId });
-      // Their copies elsewhere get an original before the rows go.
-      await handOverCopies(manager, workspaceId, id);
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
-      await sendReceiptsBackToReview(manager, workspaceId, rowIds);
+      // Receipts, then rows, before anything else here takes a row lock: an
+      // approve of one of the rows is waited for and its receipt goes back to Review.
+      await sendBackBeforeDirectDelete(manager, workspaceId, rowIds);
+      // Their copies elsewhere get an original before the rows go.
+      await handOverCopies(manager, workspaceId, id);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });
