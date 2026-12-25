@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import sharp from 'sharp';
 import type { Receipt } from '../../../../src/entities';
 import { ReceiptDocumentsService } from '../../../../src/modules/receipts/services/receipt-documents.service';
 
@@ -197,7 +198,31 @@ describe('ReceiptDocumentsService', () => {
       expect(readFileSpy).not.toHaveBeenCalled();
     });
 
-    it('serves an image attachment as its own thumbnail', async () => {
+    it('scales a photo down to the width asked for instead of sending the whole picture', async () => {
+      receiptRepository.findOne.mockResolvedValue({
+        id: 'receipt-photo-1',
+        attachmentPaths: ['receipts/receipt-photo.jpg'],
+        metadata: { attachments: [{ filename: 'receipt-photo.jpg', mimeType: 'image/jpeg' }] },
+      } as Receipt);
+      const photo = await sharp({
+        create: { width: 1600, height: 1200, channels: 3, background: { r: 240, g: 238, b: 230 } },
+      })
+        .jpeg()
+        .toBuffer();
+      vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
+      vi.spyOn(fs.promises, 'readFile').mockResolvedValue(photo);
+
+      const thumbnail = await service.thumbnail('receipt-photo-1', workspaceId, 200, null);
+
+      expect(thumbnail.kind).toBe('image');
+      if (thumbnail.kind !== 'image') return;
+      expect(thumbnail.mimeType).toBe('image/webp');
+      const { width, height } = await sharp(thumbnail.data).metadata();
+      expect({ width, height }).toEqual({ width: 200, height: 150 });
+      expect(thumbnail.data.length).toBeLessThan(photo.length);
+    });
+
+    it('sends an image it cannot read as it is, rather than failing', async () => {
       receiptRepository.findOne.mockResolvedValue({
         id: 'receipt-thumb-1',
         attachmentPaths: ['receipts/receipt-thumb.jpg'],

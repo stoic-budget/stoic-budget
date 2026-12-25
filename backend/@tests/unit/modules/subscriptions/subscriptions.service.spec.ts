@@ -1405,8 +1405,9 @@ describe('SubscriptionsService', () => {
       const payload = notificationsService.createForWorkspaceMembers.mock.calls[0][0];
       expect(payload.messageKey).toBe('subscription.upcoming');
       expect(payload.messageParams.charges.items).toEqual([
-        { name: 'Adobe Creative Cloud', amount: 66.45, currency: 'EUR' },
-        { name: 'Dropbox', amount: 11.99, currency: 'EUR' },
+        // Each with its day: "due soon" alone does not say when.
+        { name: 'Adobe Creative Cloud', amount: 66.45, currency: 'EUR', date: soon(2) },
+        { name: 'Dropbox', amount: 11.99, currency: 'EUR', date: soon(1) },
       ]);
       expect(payload.fingerprint).toBe(
         `sub-adobe:66.45:EUR:${soon(2)}|sub-dropbox:11.99:EUR:${soon(1)}`,

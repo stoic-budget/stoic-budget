@@ -111,6 +111,7 @@ export async function alertForPostedRows(
     const measured = (figure: PeriodFigure) => ({
       spentAmount: figure.spent,
       percentUsed: figure.percentUsed,
+      availableAmount: figure.available,
     });
     const currentFigure = byStart.get(localDay(current.start));
     if (currentFigure) await alertCurrentPeriod(deps, budget, measured(currentFigure), current);

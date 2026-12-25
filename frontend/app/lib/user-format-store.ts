@@ -56,6 +56,20 @@ export const readStoredFormatPreferences = (): UserFormatPreferences => {
   }
 };
 
+/** The profile's time zone, or null when it is "Auto" or not a zone this browser knows. */
+export const readStoredTimeZone = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('user');
+    const zone = raw ? (JSON.parse(raw) as { timeZone?: unknown }).timeZone : null;
+    if (typeof zone !== 'string' || !zone.trim()) return null;
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return zone;
+  } catch {
+    return null;
+  }
+};
+
 /** Intl digits for a whole-units figure: none, or cents once rounding is off in settings. */
 export const wholeUnitDigits = (): {
   minimumFractionDigits: number;

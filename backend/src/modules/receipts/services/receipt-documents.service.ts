@@ -21,6 +21,7 @@ import {
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
 import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
+import { scaleReceiptImage } from '../helpers/scale-receipt-image';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
 const AMOUNT_MISSING_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NULL";
@@ -202,12 +203,7 @@ export class ReceiptDocumentsService {
     const mimeType = attachmentMeta?.mimeType || inferMimeTypeFromPath(attachmentPath);
 
     if (mimeType.startsWith('image/')) {
-      try {
-        return { kind: 'image', mimeType, data: await fs.promises.readFile(attachmentPath) };
-      } catch (error) {
-        this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, error);
-        return { kind: 'failed' };
-      }
+      return this.imageThumbnail(id, attachmentPath, mimeType, thumbnailWidth, `${cacheKey}:webp`);
     }
 
     if (!attachmentPath.toLowerCase().endsWith('.pdf')) {
@@ -242,6 +238,33 @@ export class ReceiptDocumentsService {
         // ignore cleanup errors
       }
     }
+  }
+
+  /** A photo at the width asked for, so a list row does not download the whole picture. */
+  private async imageThumbnail(
+    id: string,
+    attachmentPath: string,
+    mimeType: string,
+    width: number,
+    cacheKey: string,
+  ): Promise<ReceiptThumbnail> {
+    const cached = await this.cacheManager.get<string>(cacheKey);
+    if (cached) {
+      return { kind: 'image', mimeType: 'image/webp', data: Buffer.from(cached, 'base64') };
+    }
+    let original: Buffer;
+    try {
+      original = await fs.promises.readFile(attachmentPath);
+    } catch (error) {
+      this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, error);
+      return { kind: 'failed' };
+    }
+    const scaled = await scaleReceiptImage(original, width);
+    if (!scaled) {
+      return { kind: 'image', mimeType, data: original };
+    }
+    await this.cacheManager.set(cacheKey, scaled.data.toString('base64'), THUMBNAIL_CACHE_TTL_MS);
+    return { kind: 'image', ...scaled };
   }
 
   private async attachmentOnDisk(receipt: Receipt): Promise<string | null> {

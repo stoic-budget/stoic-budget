@@ -80,6 +80,19 @@ describe('validateFile', () => {
     expect(() => validateFile(file)).toThrow(BadRequestException);
   });
 
+  it('says a HEIC photo cannot be read yet, instead of listing the statement formats', () => {
+    const heicCode = expect.objectContaining({
+      response: expect.objectContaining({ code: 'FILE_HEIC_UNSUPPORTED' }),
+    });
+    expect(() => validateFile(makeFile({ mimetype: 'image/heic', originalname: 'IMG_0001.HEIC' }))).toThrow(
+      heicCode,
+    );
+    // Some browsers send no type for one: the name tells.
+    expect(() =>
+      validateFile(makeFile({ mimetype: 'application/octet-stream', originalname: 'IMG_0002.heif' })),
+    ).toThrow(heicCode);
+  });
+
   it('accepts a real PDF whose content matches its declared mimetype', () => {
     const filePath = writeFile('real.pdf', '%PDF-1.4\n%stub\n');
     const file = makeFile({ mimetype: 'application/pdf', path: filePath });

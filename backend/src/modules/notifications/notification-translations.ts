@@ -85,7 +85,7 @@ const ru: TranslationMap = {
   },
   'import.committed': {
     title: 'Импорт завершен',
-    message: '{{actorName}} импортировал(а) {{transactionCount}} транзакций',
+    message: '{{actorName}} завершил(а) импорт. Добавлено транзакций: {{transactionCount}}',
   },
   'category.created': {
     title: 'Создана категория',
@@ -147,7 +147,8 @@ const ru: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет превышен',
-    message: 'Бюджет "{{budgetName}}" превышен ({{percentUsed}}%)',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет был превышен',
@@ -155,7 +156,8 @@ const ru: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупреждение о бюджете',
-    message: 'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита за {{period}}: потрачено {{spent}} из {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}»: в таком темпе к сроку не успеть',
@@ -257,7 +259,7 @@ const en: TranslationMap = {
   },
   'import.committed': {
     title: 'Import completed',
-    message: '{{actorName}} imported {{transactionCount}} transactions',
+    message: '{{actorName}} finished an import. Transactions added: {{transactionCount}}',
   },
   'category.created': {
     title: 'Category created',
@@ -321,7 +323,8 @@ const en: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget exceeded',
-    message: 'Budget "{{budgetName}}" has exceeded its limit ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" is over its limit for {{period}}: {{spent}} of {{limit}} spent ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget was exceeded',
@@ -329,7 +332,8 @@ const en: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budget warning',
-    message: 'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit for {{period}}: {{spent}} of {{limit}} spent',
   },
   'goal.behind': {
     title: '“{{goal}}” will miss its date at this pace',
@@ -431,7 +435,7 @@ const kk: TranslationMap = {
   },
   'import.committed': {
     title: 'Импорт аяқталды',
-    message: '{{actorName}} {{transactionCount}} транзакция импорттады',
+    message: '{{actorName}} импортты аяқтады. Қосылған транзакциялар: {{transactionCount}}',
   },
   'category.created': {
     title: 'Санат жасалды',
@@ -490,7 +494,8 @@ const kk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет асып кетті',
-    message: '"{{budgetName}}" бюджеті лимиттен асты ({{percentUsed}}%)',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін лимиттен асты: {{limit}} ішінен {{spent}} жұмсалды ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет асып кетті',
@@ -498,7 +503,8 @@ const kk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Бюджет ескертуі',
-    message: '"{{budgetName}}" бюджеті лимиттің {{percentUsed}}%-ына жетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін лимиттің {{percentUsed}}%-ына жетті: {{limit}} ішінен {{spent}} жұмсалды',
   },
   'goal.behind': {
     title: '«{{goal}}»: бұл қарқынмен мерзімге үлгермейді',
@@ -600,7 +606,8 @@ const de: TranslationMap = {
   },
   'import.committed': {
     title: 'Import abgeschlossen',
-    message: '{{actorName}} hat {{transactionCount}} Transaktionen importiert',
+    message:
+      '{{actorName}} hat einen Import abgeschlossen. Hinzugefügte Transaktionen: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorie erstellt',
@@ -674,7 +681,8 @@ const de: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget überschritten',
-    message: 'Budget "{{budgetName}}" hat sein Limit überschritten ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten: {{spent}} von {{limit}} ausgegeben ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget wurde überschritten',
@@ -683,7 +691,8 @@ const de: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budget-Warnung',
-    message: 'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits erreicht',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits für {{period}} erreicht: {{spent}} von {{limit}} ausgegeben',
   },
   'goal.behind': {
     title: '„{{goal}}“ verfehlt in diesem Tempo den Termin',
@@ -786,7 +795,8 @@ const fr: TranslationMap = {
   },
   'import.committed': {
     title: 'Import terminé',
-    message: '{{actorName}} a importé {{transactionCount}} transactions',
+    message:
+      '{{actorName}} a terminé une importation. Transactions ajoutées : {{transactionCount}}',
   },
   'category.created': {
     title: 'Catégorie créée',
@@ -857,7 +867,8 @@ const fr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget dépassé',
-    message: 'Le budget "{{budgetName}}" a dépassé sa limite ({{percentUsed}}%)',
+    message:
+      'Le budget "{{budgetName}}" a dépassé sa limite pour {{period}} : {{spent}} dépensés sur {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget dépassé',
@@ -865,7 +876,8 @@ const fr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerte budget',
-    message: 'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite pour {{period}} : {{spent}} dépensés sur {{limit}}',
   },
   'goal.behind': {
     title: '« {{goal}} » manquera sa date à ce rythme',
@@ -968,7 +980,7 @@ const es: TranslationMap = {
   },
   'import.committed': {
     title: 'Importación completada',
-    message: '{{actorName}} importó {{transactionCount}} transacciones',
+    message: '{{actorName}} terminó una importación. Transacciones añadidas: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categoría creada',
@@ -1039,7 +1051,8 @@ const es: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Presupuesto excedido',
-    message: 'El presupuesto "{{budgetName}}" ha excedido su límite ({{percentUsed}}%)',
+    message:
+      'El presupuesto "{{budgetName}}" ha excedido su límite de {{period}}: {{spent}} gastados de {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Presupuesto excedido',
@@ -1047,7 +1060,8 @@ const es: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerta de presupuesto',
-    message: 'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite de {{period}}: {{spent}} gastados de {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}» no llegará a su fecha a este ritmo',
@@ -1150,7 +1164,7 @@ const pt: TranslationMap = {
   },
   'import.committed': {
     title: 'Importação concluída',
-    message: '{{actorName}} importou {{transactionCount}} transações',
+    message: '{{actorName}} concluiu uma importação. Transações adicionadas: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categoria criada',
@@ -1221,7 +1235,8 @@ const pt: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Orçamento excedido',
-    message: 'O orçamento "{{budgetName}}" excedeu seu limite ({{percentUsed}}%)',
+    message:
+      'O orçamento "{{budgetName}}" excedeu o limite de {{period}}: {{spent}} gastos de {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Orçamento excedido',
@@ -1229,7 +1244,8 @@ const pt: TranslationMap = {
   },
   'budget.warning': {
     title: 'Alerta de orçamento',
-    message: 'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite de {{period}}: {{spent}} gastos de {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}» não chegará à data neste ritmo',
@@ -1332,7 +1348,7 @@ const tr: TranslationMap = {
   },
   'import.committed': {
     title: 'İçe aktarma tamamlandı',
-    message: '{{actorName}} {{transactionCount}} işlem içe aktardı',
+    message: '{{actorName}} bir içe aktarmayı tamamladı. Eklenen işlemler: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oluşturuldu',
@@ -1397,7 +1413,8 @@ const tr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Bütçe aşıldı',
-    message: '"{{budgetName}}" bütçesi limitini aştı ({{percentUsed}}%)',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} limitini aştı: {{limit}} limitin {{spent}} kadarı harcandı ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Bütçe aşıldı',
@@ -1405,7 +1422,8 @@ const tr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Bütçe uyarısı',
-    message: '"{{budgetName}}" bütçesi limitinin {{percentUsed}}%\'ına ulaştı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} limitinin %{{percentUsed}} oranına ulaştı: {{limit}} limitin {{spent}} kadarı harcandı',
   },
   'goal.behind': {
     title: '“{{goal}}” bu hızla tarihine yetişmez',
@@ -1507,7 +1525,7 @@ const uk: TranslationMap = {
   },
   'import.committed': {
     title: 'Імпорт завершено',
-    message: '{{actorName}} імпортував(ла) {{transactionCount}} транзакцій',
+    message: '{{actorName}} завершив(ла) імпорт. Додано транзакцій: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорія створена',
@@ -1572,7 +1590,8 @@ const uk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджет перевищено',
-    message: 'Бюджет "{{budgetName}}" перевищив ліміт ({{percentUsed}}%)',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Бюджет було перевищено',
@@ -1580,7 +1599,8 @@ const uk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Попередження про бюджет',
-    message: 'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту за {{period}}: витрачено {{spent}} з {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}»: у такому темпі до терміну не встигнути',
@@ -1682,7 +1702,7 @@ const zh: TranslationMap = {
   },
   'import.committed': {
     title: '导入完成',
-    message: '{{actorName}} 导入了 {{transactionCount}} 笔交易',
+    message: '{{actorName}} 完成了一次导入。新增交易：{{transactionCount}}',
   },
   'category.created': {
     title: '类别已创建',
@@ -1722,7 +1742,8 @@ const zh: TranslationMap = {
   },
   'budget.exceeded': {
     title: '预算超支',
-    message: '预算 "{{budgetName}}" 已超出限额 ({{percentUsed}}%)',
+    message:
+      '预算 "{{budgetName}}" 已超出 {{period}} 的限额：已花费 {{spent}}，限额 {{limit}}（{{percentUsed}}%）',
   },
   'budget.exceeded.past': {
     title: '预算曾超出',
@@ -1730,7 +1751,8 @@ const zh: TranslationMap = {
   },
   'budget.warning': {
     title: '预算预警',
-    message: '预算 "{{budgetName}}" 已达到限额的 {{percentUsed}}%',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 限额的 {{percentUsed}}%：已花费 {{spent}}，限额 {{limit}}',
   },
   'goal.behind': {
     title: '“{{goal}}”：照此速度无法按期完成',
@@ -1828,7 +1850,7 @@ const pl: TranslationMap = {
   },
   'import.committed': {
     title: 'Import zakończony',
-    message: '{{actorName}} zaimportował(a) {{transactionCount}} transakcji',
+    message: '{{actorName}} zakończył(a) import. Dodane transakcje: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoria utworzona',
@@ -1902,7 +1924,8 @@ const pl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budżet przekroczony',
-    message: 'Budżet "{{budgetName}}" przekroczył limit ({{percentUsed}}%)',
+    message:
+      'Budżet "{{budgetName}}" przekroczył limit za {{period}}: wydano {{spent}} z {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budżet został przekroczony',
@@ -1910,7 +1933,8 @@ const pl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Ostrzeżenie budżetowe',
-    message: 'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu za {{period}}: wydano {{spent}} z {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}” w tym tempie nie zdąży na czas',
@@ -2012,7 +2036,8 @@ const it: TranslationMap = {
   },
   'import.committed': {
     title: 'Importazione completata',
-    message: '{{actorName}} ha importato {{transactionCount}} transazioni',
+    message:
+      "{{actorName}} ha completato un'importazione. Transazioni aggiunte: {{transactionCount}}",
   },
   'category.created': {
     title: 'Categoria creata',
@@ -2083,7 +2108,8 @@ const it: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget superato',
-    message: 'Il budget "{{budgetName}}" ha superato il limite ({{percentUsed}}%)',
+    message:
+      'Il budget "{{budgetName}}" ha superato il limite di {{period}}: spesi {{spent}} su {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget superato',
@@ -2091,7 +2117,8 @@ const it: TranslationMap = {
   },
   'budget.warning': {
     title: 'Avviso budget',
-    message: 'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite di {{period}}: spesi {{spent}} su {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}» non arriverà in tempo a questo ritmo',
@@ -2194,7 +2221,7 @@ const sk: TranslationMap = {
   },
   'import.committed': {
     title: 'Import dokončený',
-    message: '{{actorName}} importoval(a) {{transactionCount}} transakcií',
+    message: '{{actorName}} dokončil(a) import. Pridané transakcie: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategória vytvorená',
@@ -2262,7 +2289,8 @@ const sk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Rozpočet prekročený',
-    message: 'Rozpočet "{{budgetName}}" prekročil limit ({{percentUsed}}%)',
+    message:
+      'Rozpočet "{{budgetName}}" prekročil limit za {{period}}: minuté {{spent}} z {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Rozpočet bol prekročený',
@@ -2270,7 +2298,8 @@ const sk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozornenie na rozpočet',
-    message: 'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu za {{period}}: minuté {{spent}} z {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ týmto tempom termín nestihne',
@@ -2372,7 +2401,7 @@ const ja: TranslationMap = {
   },
   'import.committed': {
     title: 'インポート完了',
-    message: '{{actorName}} が {{transactionCount}} 件の取引をインポートしました',
+    message: '{{actorName}} がインポートを完了しました。追加された取引: {{transactionCount}}',
   },
   'category.created': {
     title: 'カテゴリが作成されました',
@@ -2443,7 +2472,8 @@ const ja: TranslationMap = {
   },
   'budget.exceeded': {
     title: '予算超過',
-    message: '予算 "{{budgetName}}" が上限を超えました ({{percentUsed}}%)',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の上限を超えました: {{limit}} のうち {{spent}} を使用 ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: '予算を超えていました',
@@ -2451,7 +2481,8 @@ const ja: TranslationMap = {
   },
   'budget.warning': {
     title: '予算警告',
-    message: '予算 "{{budgetName}}" が上限の {{percentUsed}}% に達しました',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の上限の {{percentUsed}}% に達しました: {{limit}} のうち {{spent}} を使用',
   },
   'goal.behind': {
     title: '「{{goal}}」：このペースでは期日に間に合いません',
@@ -2552,7 +2583,7 @@ const ko: TranslationMap = {
   },
   'import.committed': {
     title: '가져오기 완료',
-    message: '{{actorName}}님이 {{transactionCount}}건의 거래를 가져왔습니다',
+    message: '{{actorName}}님이 가져오기를 마쳤습니다. 추가된 거래: {{transactionCount}}',
   },
   'category.created': {
     title: '카테고리 생성됨',
@@ -2619,7 +2650,8 @@ const ko: TranslationMap = {
   },
   'budget.exceeded': {
     title: '예산 초과',
-    message: '예산 "{{budgetName}}"이(가) 한도를 초과했습니다 ({{percentUsed}}%)',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 한도를 초과했습니다: {{limit}} 중 {{spent}} 지출 ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: '예산을 초과했습니다',
@@ -2627,7 +2659,8 @@ const ko: TranslationMap = {
   },
   'budget.warning': {
     title: '예산 경고',
-    message: '예산 "{{budgetName}}"이(가) 한도의 {{percentUsed}}%에 도달했습니다',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 한도의 {{percentUsed}}%에 도달했습니다: {{limit}} 중 {{spent}} 지출',
   },
   'goal.behind': {
     title: '‘{{goal}}’: 이 속도로는 기한을 맞출 수 없습니다',
@@ -2724,7 +2757,7 @@ const hi: TranslationMap = {
   },
   'import.committed': {
     title: 'आयात पूर्ण',
-    message: '{{actorName}} ने {{transactionCount}} लेनदेन आयात किए',
+    message: '{{actorName}} ने एक आयात पूरा किया। जोड़े गए लेनदेन: {{transactionCount}}',
   },
   'category.created': {
     title: 'श्रेणी बनाई गई',
@@ -2785,7 +2818,8 @@ const hi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'बजट पार',
-    message: 'बजट "{{budgetName}}" ने सीमा पार कर ली ({{percentUsed}}%)',
+    message:
+      'बजट "{{budgetName}}" ने {{period}} की सीमा पार कर ली: {{limit}} में से {{spent}} खर्च ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'बजट पार हो गया था',
@@ -2793,7 +2827,8 @@ const hi: TranslationMap = {
   },
   'budget.warning': {
     title: 'बजट चेतावनी',
-    message: 'बजट "{{budgetName}}" सीमा के {{percentUsed}}% तक पहुंच गया',
+    message:
+      'बजट "{{budgetName}}" {{period}} की सीमा के {{percentUsed}}% तक पहुंच गया: {{limit}} में से {{spent}} खर्च',
   },
   'goal.behind': {
     title: '“{{goal}}” इस गति से तारीख तक पूरा नहीं होगा',
@@ -2894,7 +2929,8 @@ const nl: TranslationMap = {
   },
   'import.committed': {
     title: 'Import voltooid',
-    message: '{{actorName}} heeft {{transactionCount}} transacties geïmporteerd',
+    message:
+      '{{actorName}} heeft een import afgerond. Toegevoegde transacties: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categorie aangemaakt',
@@ -2968,7 +3004,8 @@ const nl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget overschreden',
-    message: 'Budget "{{budgetName}}" heeft de limiet overschreden ({{percentUsed}}%)',
+    message:
+      'Budget "{{budgetName}}" heeft de limiet voor {{period}} overschreden: {{spent}} van {{limit}} uitgegeven ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget overschreden',
@@ -2976,7 +3013,8 @@ const nl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetwaarschuwing',
-    message: 'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet bereikt',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet voor {{period}} bereikt: {{spent}} van {{limit}} uitgegeven',
   },
   'goal.behind': {
     title: '“{{goal}}” haalt in dit tempo de datum niet',
@@ -3079,7 +3117,7 @@ const sv: TranslationMap = {
   },
   'import.committed': {
     title: 'Import slutförd',
-    message: '{{actorName}} importerade {{transactionCount}} transaktioner',
+    message: '{{actorName}} slutförde en import. Tillagda transaktioner: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori skapad',
@@ -3147,7 +3185,8 @@ const sv: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget överskriden',
-    message: 'Budgeten "{{budgetName}}" har överskridit sin gräns ({{percentUsed}}%)',
+    message:
+      'Budgeten "{{budgetName}}" har överskridit gränsen för {{period}}: {{spent}} av {{limit}} spenderat ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budgeten överskreds',
@@ -3155,7 +3194,8 @@ const sv: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetvarning',
-    message: 'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av sin gräns',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av gränsen för {{period}}: {{spent}} av {{limit}} spenderat',
   },
   'goal.behind': {
     title: '”{{goal}}” hinner inte till sitt datum i den här takten',
@@ -3258,7 +3298,7 @@ const vi: TranslationMap = {
   },
   'import.committed': {
     title: 'Nhập hoàn tất',
-    message: '{{actorName}} đã nhập {{transactionCount}} giao dịch',
+    message: '{{actorName}} đã hoàn tất một lần nhập. Giao dịch được thêm: {{transactionCount}}',
   },
   'category.created': {
     title: 'Danh mục đã tạo',
@@ -3326,7 +3366,8 @@ const vi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Vượt ngân sách',
-    message: 'Ngân sách "{{budgetName}}" đã vượt giới hạn ({{percentUsed}}%)',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt giới hạn {{period}}: đã chi {{spent}} trên {{limit}} ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Ngân sách đã bị vượt',
@@ -3334,7 +3375,8 @@ const vi: TranslationMap = {
   },
   'budget.warning': {
     title: 'Cảnh báo ngân sách',
-    message: 'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn {{period}}: đã chi {{spent}} trên {{limit}}',
   },
   'goal.behind': {
     title: '“{{goal}}” sẽ không kịp hạn với nhịp này',
@@ -3436,7 +3478,7 @@ const id: TranslationMap = {
   },
   'import.committed': {
     title: 'Impor selesai',
-    message: '{{actorName}} mengimpor {{transactionCount}} transaksi',
+    message: '{{actorName}} menyelesaikan impor. Transaksi yang ditambahkan: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori dibuat',
@@ -3501,7 +3543,8 @@ const id: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Anggaran terlampaui',
-    message: 'Anggaran "{{budgetName}}" telah melampaui batas ({{percentUsed}}%)',
+    message:
+      'Anggaran "{{budgetName}}" telah melampaui batas {{period}}: {{spent}} dari {{limit}} terpakai ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Anggaran terlampaui',
@@ -3509,7 +3552,8 @@ const id: TranslationMap = {
   },
   'budget.warning': {
     title: 'Peringatan anggaran',
-    message: 'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas {{period}}: {{spent}} dari {{limit}} terpakai',
   },
   'goal.behind': {
     title: '“{{goal}}” tidak akan tercapai tepat waktu dengan laju ini',
@@ -3611,7 +3655,7 @@ const da: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fuldført',
-    message: '{{actorName}} importerede {{transactionCount}} posteringer',
+    message: '{{actorName}} afsluttede en import. Tilføjede posteringer: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oprettet',
@@ -3688,7 +3732,8 @@ const da: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget overskredet',
-    message: 'Budgettet "{{budgetName}}" har overskredet sin grænse ({{percentUsed}} %)',
+    message:
+      'Budgettet "{{budgetName}}" har overskredet grænsen for {{period}}: {{spent}} af {{limit}} brugt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budgettet blev overskredet',
@@ -3696,7 +3741,8 @@ const da: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budgetadvarsel',
-    message: 'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af sin grænse',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af grænsen for {{period}}: {{spent}} af {{limit}} brugt',
   },
   'goal.behind': {
     title: '„{{goal}}“ når ikke sin dato i dette tempo',
@@ -3799,7 +3845,7 @@ const nb: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fullført',
-    message: '{{actorName}} importerte {{transactionCount}} transaksjoner',
+    message: '{{actorName}} fullførte en import. Transaksjoner lagt til: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori opprettet',
@@ -3876,7 +3922,8 @@ const nb: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budsjett overskredet',
-    message: 'Budsjettet "{{budgetName}}" har overskredet grensen ({{percentUsed}} %)',
+    message:
+      'Budsjettet "{{budgetName}}" har overskredet grensen for {{period}}: {{spent}} av {{limit}} brukt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budsjettet ble overskredet',
@@ -3884,7 +3931,8 @@ const nb: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budsjettvarsel',
-    message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen for {{period}}: {{spent}} av {{limit}} brukt',
   },
   'goal.behind': {
     title: '«{{goal}}» rekker ikke datoen i dette tempoet',
@@ -3987,7 +4035,7 @@ const nn: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fullført',
-    message: '{{actorName}} importerte {{transactionCount}} transaksjonar',
+    message: '{{actorName}} fullførte ein import. Transaksjonar lagde til: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oppretta',
@@ -4064,7 +4112,8 @@ const nn: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budsjett overskride',
-    message: 'Budsjettet "{{budgetName}}" har overskride grensa ({{percentUsed}} %)',
+    message:
+      'Budsjettet "{{budgetName}}" har overskride grensa for {{period}}: {{spent}} av {{limit}} brukt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budsjettet vart overskride',
@@ -4072,7 +4121,8 @@ const nn: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budsjettåtvaring',
-    message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa for {{period}}: {{spent}} av {{limit}} brukt',
   },
   'goal.behind': {
     title: '«{{goal}}» rekk ikkje datoen i dette tempoet',
@@ -4175,7 +4225,7 @@ const fi: TranslationMap = {
   },
   'import.committed': {
     title: 'Tuonti valmis',
-    message: '{{actorName}} toi {{transactionCount}} tapahtumaa',
+    message: '{{actorName}} sai tuonnin valmiiksi. Lisätyt tapahtumat: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoria luotu',
@@ -4252,7 +4302,8 @@ const fi: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budjetti ylitetty',
-    message: 'Budjetti "{{budgetName}}" on ylittänyt rajansa ({{percentUsed}} %)',
+    message:
+      'Budjetti "{{budgetName}}" on ylittänyt rajansa ajalta {{period}}: käytetty {{spent}} / {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budjetti ylittyi',
@@ -4260,7 +4311,8 @@ const fi: TranslationMap = {
   },
   'budget.warning': {
     title: 'Budjettivaroitus',
-    message: 'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan ajalta {{period}}: käytetty {{spent}} / {{limit}}',
   },
   'goal.behind': {
     title: '”{{goal}}” ei ehdi määräpäiväänsä tällä tahdilla',
@@ -4363,7 +4415,7 @@ const is: TranslationMap = {
   },
   'import.committed': {
     title: 'Innflutningi lokið',
-    message: '{{actorName}} flutti inn {{transactionCount}} færslur',
+    message: '{{actorName}} lauk innflutningi. Færslum bætt við: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoría búin til',
@@ -4440,7 +4492,8 @@ const is: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Fjárhagsáætlun yfirfarin',
-    message: 'Fjárhagsáætlunin "{{budgetName}}" hefur farið yfir markið ({{percentUsed}} %)',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur farið yfir markið fyrir {{period}}: {{spent}} af {{limit}} eytt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Farið var yfir fjárhagsáætlun',
@@ -4449,7 +4502,8 @@ const is: TranslationMap = {
   },
   'budget.warning': {
     title: 'Viðvörun fjárhagsáætlunar',
-    message: 'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu fyrir {{period}}: {{spent}} af {{limit}} eytt',
   },
   'goal.behind': {
     title: '„{{goal}}“ nær ekki dagsetningunni á þessum hraða',
@@ -4552,7 +4606,8 @@ const fo: TranslationMap = {
   },
   'import.committed': {
     title: 'Innflutningur fullfíggjaður',
-    message: '{{actorName}} flutti {{transactionCount}} posteringar inn',
+    message:
+      '{{actorName}} gjørdi eina innflyting lidna. Posteringar lagdar afturat: {{transactionCount}}',
   },
   'category.created': {
     title: 'Bólkur stovnaður',
@@ -4629,7 +4684,8 @@ const fo: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Fíggjarætlan yvirstigin',
-    message: 'Fíggjarætlanin "{{budgetName}}" hevur fart yvir markið ({{percentUsed}} %)',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur fart yvir markið fyri {{period}}: {{spent}} av {{limit}} brúkt ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Fíggjarætlanin fór yvir',
@@ -4637,7 +4693,8 @@ const fo: TranslationMap = {
   },
   'budget.warning': {
     title: 'Ávaring um fíggjarætlan',
-    message: 'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum fyri {{period}}: {{spent}} av {{limit}} brúkt',
   },
   'goal.behind': {
     title: '„{{goal}}“ røkkur ikki dagfestingini við hesi ferð',
@@ -4740,7 +4797,7 @@ const cs: TranslationMap = {
   },
   'import.committed': {
     title: 'Import dokončen',
-    message: '{{actorName}} naimportoval {{transactionCount}} transakcí',
+    message: '{{actorName}} dokončil import. Přidané transakce: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorie vytvořena',
@@ -4817,7 +4874,8 @@ const cs: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Rozpočet překročen',
-    message: 'Rozpočet "{{budgetName}}" překročil svůj limit ({{percentUsed}} %)',
+    message:
+      'Rozpočet "{{budgetName}}" překročil limit za {{period}}: utraceno {{spent}} z {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Rozpočet byl překročen',
@@ -4825,7 +4883,8 @@ const cs: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozornění rozpočtu',
-    message: 'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % svého limitu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % limitu za {{period}}: utraceno {{spent}} z {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ tímto tempem termín nestihne',
@@ -4927,7 +4986,7 @@ const bg: TranslationMap = {
   },
   'import.committed': {
     title: 'Импортът е завършен',
-    message: '{{actorName}} импортира {{transactionCount}} транзакции',
+    message: '{{actorName}} завърши импорт. Добавени транзакции: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорията е създадена',
@@ -5004,7 +5063,8 @@ const bg: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджетът е надвишен',
-    message: 'Бюджетът "{{budgetName}}" надвиши лимита си ({{percentUsed}} %)',
+    message:
+      'Бюджетът "{{budgetName}}" надвиши лимита си за {{period}}: похарчени {{spent}} от {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Бюджетът беше надвишен',
@@ -5012,7 +5072,8 @@ const bg: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупреждение за бюджет',
-    message: 'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си за {{period}}: похарчени {{spent}} от {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“: с това темпо няма да успее навреме',
@@ -5115,7 +5176,7 @@ const hr: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je dovršen',
-    message: '{{actorName}} je uvezao {{transactionCount}} transakcija',
+    message: '{{actorName}} je dovršio uvoz. Dodane transakcije: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je napravljena',
@@ -5192,7 +5253,8 @@ const hr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Proračun je prekoračen',
-    message: 'Proračun "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
+    message:
+      'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}}: potrošeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Proračun je bio prekoračen',
@@ -5201,7 +5263,8 @@ const hr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozorenje proračuna',
-    message: 'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % svojeg ograničenja',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
@@ -5303,7 +5366,7 @@ const sr: TranslationMap = {
   },
   'import.committed': {
     title: 'Увоз је завршен',
-    message: '{{actorName}} је увезао {{transactionCount}} трансакција',
+    message: '{{actorName}} је завршио увоз. Додате трансакције: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорија је направљена',
@@ -5380,7 +5443,8 @@ const sr: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Буџет је прекорачен',
-    message: 'Буџет "{{budgetName}}" прекорачио је своје ограничење ({{percentUsed}} %)',
+    message:
+      'Буџет "{{budgetName}}" прекорачио је ограничење за {{period}}: потрошено {{spent}} од {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Буџет је био прекорачен',
@@ -5388,7 +5452,8 @@ const sr: TranslationMap = {
   },
   'budget.warning': {
     title: 'Упозорење буџета',
-    message: 'Буџет "{{budgetName}}" достигао је {{percentUsed}} % свог ограничења',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % ограничења за {{period}}: потрошено {{spent}} од {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ овим темпом неће стићи на време',
@@ -5491,7 +5556,7 @@ const sl: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je končan',
-    message: '{{actorName}} je uvozil {{transactionCount}} transakcij',
+    message: '{{actorName}} je dokončal uvoz. Dodane transakcije: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je ustvarjena',
@@ -5568,7 +5633,8 @@ const sl: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Proračun je presežen',
-    message: 'Proračun "{{budgetName}}" je presegel svojo omejitev ({{percentUsed}} %)',
+    message:
+      'Proračun "{{budgetName}}" je presegel omejitev za {{period}}: porabljeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Proračun je bil presežen',
@@ -5576,7 +5642,8 @@ const sl: TranslationMap = {
   },
   'budget.warning': {
     title: 'Opozorilo proračuna',
-    message: 'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % svoje omejitve',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % omejitve za {{period}}: porabljeno {{spent}} od {{limit}}',
   },
   'goal.behind': {
     title: '»{{goal}}« v tem tempu ne bo pravočasno dosežen',
@@ -5678,7 +5745,7 @@ const mk: TranslationMap = {
   },
   'import.committed': {
     title: 'Увозот е завршен',
-    message: '{{actorName}} увезе {{transactionCount}} трансакции',
+    message: '{{actorName}} заврши увоз. Додадени трансакции: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категоријата е создадена',
@@ -5755,7 +5822,8 @@ const mk: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Буџетот е пречекорен',
-    message: 'Буџетот "{{budgetName}}" го пречекори својот лимит ({{percentUsed}} %)',
+    message:
+      'Буџетот "{{budgetName}}" го пречекори лимитот за {{period}}: потрошени {{spent}} од {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Буџетот беше пречекорен',
@@ -5763,7 +5831,8 @@ const mk: TranslationMap = {
   },
   'budget.warning': {
     title: 'Предупредување за буџет',
-    message: 'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од својот лимит',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од лимитот за {{period}}: потрошени {{spent}} од {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ со ова темпо нема да стигне навреме',
@@ -5866,7 +5935,7 @@ const be: TranslationMap = {
   },
   'import.committed': {
     title: 'Імпарт завершаны',
-    message: '{{actorName}} імпартаваў {{transactionCount}} транзакцый',
+    message: '{{actorName}} завяршыў імпарт. Дададзена транзакцый: {{transactionCount}}',
   },
   'category.created': {
     title: 'Катэгорыя створана',
@@ -5943,7 +6012,8 @@ const be: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Бюджэт перавышаны',
-    message: 'Бюджэт «{{budgetName}}» перавысіў свой ліміт ({{percentUsed}} %)',
+    message:
+      'Бюджэт «{{budgetName}}» перавысіў ліміт за {{period}}: выдаткавана {{spent}} з {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Бюджэт быў перавышаны',
@@ -5951,7 +6021,8 @@ const be: TranslationMap = {
   },
   'budget.warning': {
     title: 'Папярэджанне па бюджэце',
-    message: 'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % свайго ліміту',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % ліміту за {{period}}: выдаткавана {{spent}} з {{limit}}',
   },
   'goal.behind': {
     title: '«{{goal}}»: у такім тэмпе да тэрміну не паспець',
@@ -6053,7 +6124,7 @@ const bs: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je završen',
-    message: '{{actorName}} je uvezao {{transactionCount}} transakcija',
+    message: '{{actorName}} je završio uvoz. Dodane transakcije: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je napravljena',
@@ -6130,7 +6201,8 @@ const bs: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budžet je prekoračen',
-    message: 'Budžet "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
+    message:
+      'Budžet "{{budgetName}}" prekoračio je ograničenje za {{period}}: potrošeno {{spent}} od {{limit}} ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budžet je bio prekoračen',
@@ -6138,7 +6210,8 @@ const bs: TranslationMap = {
   },
   'budget.warning': {
     title: 'Upozorenje budžeta',
-    message: 'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % svog ograničenja',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
   },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
@@ -6240,7 +6313,7 @@ const hsb: TranslationMap = {
   },
   'import.committed': {
     title: 'Import je dokónčeny',
-    message: '{{actorName}} je {{transactionCount}} transakcijow importował',
+    message: '{{actorName}} je import dokónčił. Přidate transakcije: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je załožena',
@@ -6317,7 +6390,8 @@ const hsb: TranslationMap = {
   },
   'budget.exceeded': {
     title: 'Budget je překročeny',
-    message: 'Budget "{{budgetName}}" je swój limit překročił ({{percentUsed}} %)',
+    message:
+      'Budget "{{budgetName}}" je swój limit za {{period}} překročił: {{spent}} z {{limit}} wudate ({{percentUsed}} %)',
   },
   'budget.exceeded.past': {
     title: 'Budget bu překročeny',
@@ -6325,7 +6399,8 @@ const hsb: TranslationMap = {
   },
   'budget.warning': {
     title: 'Warnowanje budgeta',
-    message: 'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita docpěł',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita za {{period}} docpěł: {{spent}} z {{limit}} wudate',
   },
   'goal.behind': {
     title: '„{{goal}}“ w tutym tempje termin njedocpěje',

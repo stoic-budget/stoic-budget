@@ -108,6 +108,8 @@ export const ACCOUNTS_ERRORS = {
     'File content is not a recognised statement format (OFX/QFX, QIF, camt.053 or MT940)',
   FILE_SIGNATURE_MISMATCH: 'File content does not match its declared type ({{mimetype}})',
   FILE_RECEIPT_TYPE_UNSUPPORTED: 'Only image, PDF and e-invoice XML receipt files are supported',
+  FILE_HEIC_UNSUPPORTED:
+    "HEIC photos can't be read yet. Save the photo as JPEG or PNG and upload it again",
   FILE_CONTENT_UNAVAILABLE: 'File content is unavailable',
   FILE_PUBLIC_UPLOAD_TYPE_UNSUPPORTED: 'Unsupported public upload type',
   FILE_AVATAR_TYPE_UNSUPPORTED: 'Unsupported avatar type: {{mimetype}}',

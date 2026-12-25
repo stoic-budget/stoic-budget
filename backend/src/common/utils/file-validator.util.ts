@@ -9,6 +9,7 @@ import {
 } from '../../modules/parsing/parsers/statement-formats.util';
 import { appError } from '../errors/app-error';
 import { looksLikeCsvText } from './csv-text-sniff.util';
+import { isHeic } from './heic-file.util';
 import { resolveUploadsDir, resolveInUploadsDir as resolveUploadsPath } from './uploads.util';
 
 // Multer's diskStorage (see config/multer.config.ts) always writes to this
@@ -267,6 +268,11 @@ export function validateFile(
   // Text with no signature to check, whatever type the browser gave it.
   if (isCsvUnderOtherMime(file)) {
     return;
+  }
+
+  // A phone photo: say what to do with it, not list the statement formats it is not.
+  if (isHeic(file)) {
+    throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
   }
 
   const allowedTypes = Object.values(AllowedFileType);

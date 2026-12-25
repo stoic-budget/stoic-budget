@@ -656,6 +656,15 @@ describe('BudgetsService', () => {
         expect.objectContaining({
           messageKey: 'budget.exceeded',
           meta: expect.objectContaining({ periodStart: '2026-05-01' }),
+          // How much of how much, in the budget's currency, and for which month.
+          messageParams: expect.objectContaining({
+            spent: { kind: 'money', amount: 150, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
+            period: {
+              kind: 'periods',
+              items: [{ start: '2026-05-01', end: '2026-05-31', days: false }],
+            },
+          }),
         }),
       );
       expect(manager.query).not.toHaveBeenCalled();

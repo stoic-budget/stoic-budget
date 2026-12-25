@@ -20,12 +20,15 @@ export interface BudgetAlertDeps {
 interface Measured {
   spentAmount: number | null;
   percentUsed: number | null;
+  /** What `percentUsed` is a share of: the limit, plus any carry. Absent from callers that do not know it. */
+  availableAmount?: number | null;
 }
 
 /** A figure the alert can be judged on: with a row that has no rate, nothing is claimed or sent. */
 interface KnownMeasured {
   spentAmount: number;
   percentUsed: number;
+  availableAmount?: number | null;
 }
 
 function isKnown(measured: Measured): measured is KnownMeasured {
@@ -71,10 +74,31 @@ export async function alertCurrentPeriod(
   const measured = measuredFigure;
   const { workspaceId } = budget;
   const percentUsed = Math.round(measured.percentUsed);
+  const money = (amount: number | string) => ({
+    kind: 'money' as const,
+    amount,
+    currency: budget.currency,
+  });
   const common = {
     workspaceId,
     category: NotificationCategory.WORKSPACE_ACTIVITY,
-    messageParams: { budgetName: budget.name, percentUsed },
+    // How much of how much, in which currency, and for which period: a percentage alone says none of it.
+    messageParams: {
+      budgetName: budget.name,
+      percentUsed,
+      spent: money(measured.spentAmount),
+      limit: money(measured.availableAmount ?? budget.limitAmount),
+      period: {
+        kind: 'periods' as const,
+        items: [
+          {
+            start: localDay(period.start),
+            end: localDay(period.end),
+            days: budget.periodType === BudgetPeriodType.WEEKLY,
+          },
+        ],
+      },
+    },
     entityType: 'budget',
     entityId: budget.id,
     meta: alertMeta(budget, measured, period),

@@ -1135,7 +1135,7 @@ describe('ReceiptDocumentPage', () => {
 
     expect(document.body.textContent).toContain('Confirm export');
     expect(document.body.textContent).toContain(
-      'Are you sure you want to export this statement to a custom table?',
+      'Are you sure you want to export this receipt to a custom table?',
     );
     expect(apiMocks.mockApiPost).not.toHaveBeenCalled();
 

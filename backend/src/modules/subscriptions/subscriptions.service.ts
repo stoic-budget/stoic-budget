@@ -111,6 +111,7 @@ import {
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
 import { chargeDayReached, chargingSoon } from './subscription-sweep';
 import { ownCurrency, summaryConverter } from './summary-currency';
+import { upcomingChargesParam } from './upcoming-charges-param';
 
 const DEFAULT_CALENDAR_MONTHS = 6;
 /** How far back a bank row can still be picked as a payment. */
@@ -992,12 +993,7 @@ export class SubscriptionsService {
         category: NotificationCategory.WORKSPACE_ACTIVITY,
         severity: NotificationSeverity.INFO,
         messageKey: subs.length === 1 ? 'subscription.upcoming.one' : 'subscription.upcoming',
-        messageParams: {
-          charges: {
-            kind: 'charges',
-            items: charges.map(c => ({ name: c.vendor, amount: c.amount, currency: c.currency })),
-          },
-        },
+        messageParams: { charges: upcomingChargesParam(charges) },
         entityType: 'subscription',
         entityId: subs[0].id,
         meta: { subscriptions: charges },

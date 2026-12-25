@@ -12,7 +12,6 @@ import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
-import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { useReceiptActions } from './hooks/useReceiptActions';
 import { useReceiptAutosave } from './hooks/useReceiptAutosave';
@@ -23,7 +22,7 @@ import { ReceiptHeaderActions } from './ReceiptHeaderActions';
 import { ReceiptLoadError } from './ReceiptLoadError';
 import { ReceiptPageSkeleton } from './ReceiptPageSkeleton';
 import { ReceiptPreviewContent } from './ReceiptPreviewContent';
-import { buildReceiptDisplayTitle } from './receipt-form';
+import { buildReceiptDisplayTitle, receiptOriginLine } from './receipt-form';
 
 export default function ReceiptDocumentPage() {
   const params = useParams<{ id: string }>();
@@ -115,17 +114,28 @@ export default function ReceiptDocumentPage() {
                   fontWeight: 500,
                   letterSpacing: '-0.02em',
                   color: c.ink900,
+                  overflowWrap: 'anywhere',
                 }}
               >
                 {displayTitle}
               </Typography>
               {displayTitle !== receipt.subject && (
-                <Typography style={{ marginTop: 4, fontSize: 12, color: c.ink500 }}>
+                // A long file name ends in "…" instead of being cut at the screen's edge.
+                <Typography
+                  noWrap
+                  title={receipt.subject}
+                  style={{ marginTop: 4, fontSize: 12, color: c.ink500 }}
+                >
                   {receipt.subject}
                 </Typography>
               )}
               <Typography style={{ marginTop: 4, fontSize: 13, color: c.ink700 }}>
-                {receipt.source} · {formatStoredDate(receipt.receivedAt)}
+                {receiptOriginLine(receipt, {
+                  upload: t.sourceUpload.value,
+                  telegram: t.sourceTelegram.value,
+                  email: t.sourceEmail.value,
+                  peppol: t.sourcePeppol.value,
+                })}
               </Typography>
             </Box>
           </Box>

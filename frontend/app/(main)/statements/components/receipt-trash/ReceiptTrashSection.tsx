@@ -8,19 +8,12 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage, translateErrorCode } from '@/app/lib/api-error';
 import { formatMoney } from '@/app/lib/format-money';
 import { resolveLocaleTag } from '@/app/lib/user-format';
-import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { RECEIPT_TRASH_PAGE_SIZE, useReceiptTrash } from '../../hooks/useReceiptTrash';
 import { TrashActionsRow } from '../TrashActionsRow';
 import { ReceiptTrashRow } from './ReceiptTrashRow';
 import { type RestoreNoticeLabels, restoreNotice } from './restore-notice';
-
-const DATE_TIME = {
-  year: 'numeric',
-  month: 'short',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-} as const;
+import { formatTrashTime } from './trash-time';
 
 const text = (node: unknown): string =>
   typeof node === 'string' ? node : String((node as { value?: unknown })?.value ?? node);
@@ -56,7 +49,7 @@ export function ReceiptTrashSection() {
     statementBack: text(t.statementBack),
     possibleDuplicate: text(t.possibleDuplicate),
   };
-  const when = (iso: string) => formatStoredDateWithOptions(new Date(iso), DATE_TIME, localeCode);
+  const when = (iso: string) => formatTrashTime(iso, localeCode);
 
   const run = async (work: () => Promise<void>, failure: string) => {
     setBusy(true);
@@ -175,7 +168,7 @@ export function ReceiptTrashSection() {
                   ? formatMoney(receipt.amount, receipt.currency, locale)
                   : ''
               }
-              dateLabel={receipt.date ?? ''}
+              dateLabel={receipt.date ? formatStoredDate(receipt.date, localeCode) : ''}
               deletedAtLabel={when(receipt.deletedAt)}
               purgesAtLabel={when(receipt.purgesAt)}
               deletedAtCaption={text(trash.listHeader.deletedAt)}
