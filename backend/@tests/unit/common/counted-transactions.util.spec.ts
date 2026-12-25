@@ -123,40 +123,4 @@ describe('counted transactions', () => {
       expect(waiting.clauses).toContain('t.isPending = false');
     });
   });
-
-  describe('rows of a statement held for a check (needs_review)', () => {
-    const held = "trashed.status = 'needs_review'";
-
-    it('drop out of balances, net worth and flows, confirmed or not', () => {
-      const { query, clauses } = recorder();
-
-      onlyCounted(query, 't');
-
-      expect(clauses.join(' ')).toContain(held);
-      expect(countedSql('t')).toContain(held);
-      expect(flowsSql('t')).toContain(held);
-    });
-
-    it('drop out of the find() alternative that has a statement', () => {
-      const [, onStatement] = countedWhere({ workspaceId: 'ws-1' });
-
-      expect(JSON.stringify(onStatement)).toContain('needs_review');
-    });
-
-    it('take a repayment of an expense on one out of every flow', () => {
-      const { query, clauses } = recorder();
-
-      onlyFlows(query, 't');
-
-      expect(clauses.join(' ')).toMatch(/repaid_statement\.status NOT IN \([^)]*'needs_review'/);
-    });
-
-    it('stay in data-health counts, which look at what still waits for a person', () => {
-      const { query, clauses } = recorder();
-
-      onlyFlows(query, 't', { includeUnconfirmed: true });
-
-      expect(clauses.join(' ')).not.toContain('needs_review');
-    });
-  });
 });

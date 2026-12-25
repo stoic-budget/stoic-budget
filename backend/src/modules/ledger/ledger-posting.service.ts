@@ -42,7 +42,7 @@ import type {
   PostingOutcome,
 } from './ledger-posting.types';
 import { statementAccountId } from './ledger-statement-account';
-import { cashHomeOf, earliestBankStatements, leftOutSkip, mirrorsAStatement } from './moved-rows';
+import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
   | 'LEDGER_DISABLED'
@@ -742,7 +742,7 @@ export class LedgerPostingService {
     baseCurrency: string,
   ): Promise<EntryPlan | { skip: NotBooked }> {
     const facts = await postingFactsOf(this.transactionRepository, tx);
-    const early = skipReason(facts) ?? (await leftOutSkip(this.transactionRepository, tx));
+    const early = skipReason(facts) ?? (await interestSkip(this.transactionRepository, tx));
     if (early) {
       return { skip: early };
     }

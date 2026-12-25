@@ -12,11 +12,11 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
  * switched off is ready, as it has one. The rule rowAwaitingCategorySql states for
  * every count. Pending rows wait for the bank.
  *
- * A statement held for a check (`needs_review`: balance off or possibly
- * misread) confirms nothing: its rows count nowhere until someone confirms the
- * discrepancy on its page (`onlyCounted`), so a bulk confirm would only look
- * like progress. All its waiting rows are reported as `held`, and none as
- * `uncategorized`, so the answer names the one thing to do first.
+ * A statement held as possibly misread (`needs_review`) confirms nothing: its
+ * page promises the rows stay out of every figure until someone confirms the
+ * discrepancy there, and they stay out only while unconfirmed (`onlyCounted`).
+ * All its waiting rows are reported as `held`, and none as `uncategorized`,
+ * so the answer names the one thing to do first.
  */
 export async function statementRowsToApprove(
   transactions: Repository<Transaction>,
