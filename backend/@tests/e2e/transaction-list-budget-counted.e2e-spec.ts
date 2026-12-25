@@ -225,7 +225,7 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
 
   it('names every budget whose figure counts a subcategory row, nearest first', async () => {
     const food = await category('Groceries and more');
-    const bakery = await category('Bakery', food);
+    const bakery = await category('Patisserie', food);
     const foodBudget = await budget('Food monthly', food);
     const bakeryBudget = await budget('Bakery monthly', bakery);
     const bread = await book(bakery, 33, 'ACME Bakery - Rye loaf');
