@@ -3,6 +3,7 @@ import { Transaction, TransactionType } from '../../src/entities/transaction.ent
 import type { BankSyncAccountSetting } from '../../src/modules/bank-sync/bank-sync.config';
 import { BankSyncPendingService } from '../../src/modules/bank-sync/bank-sync-pending.service';
 import { removeImportBatch } from '../../src/modules/entity-imports/helpers/import-undo';
+import { approveScanReceipt } from '../../src/modules/review-inbox/scan-receipt-close';
 import { clearRowsForReread } from '../../src/modules/statements/reread-rows';
 import { type ContractApp, startContractApp } from './helpers/contract-app';
 import { deleteUserByEmail, registerAccount } from './helpers/e2e-app';
@@ -90,22 +91,32 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     return { out, into, feeId: feeRow.rowId, receiptId };
   }
   /** Runs `step` in a transaction of its own that holds `receiptId` locked, as an approve does. */
-  async function asApprove(receiptId: string, step: (query: QueryFn) => Promise<void>) {
+  const asApprove = (receiptId: string, step: (query: QueryFn) => Promise<void>) =>
+    holding('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId], step);
+  /** Runs `step` in a transaction of its own that first takes the lock `lockSql` asks for. */
+  async function holding(lockSql: string, params: unknown[], step: (query: QueryFn) => Promise<void>) {
     const runner = ctx.dataSource.createQueryRunner();
     await runner.connect();
     await runner.startTransaction();
-    await runner.query('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId]);
+    await runner.query(lockSql, params);
     const [{ pid }] = await runner.query('SELECT pg_backend_pid() AS pid');
     return {
       query: runner.query.bind(runner) as QueryFn,
-      /** Waits until another connection waits on this one's locks (up to 10 s). */
-      async waited() {
+      /**
+       * Waits (up to 10 s) until `count` connections wait on this one: on its
+       * locks, or on one that itself waits on its locks.
+       */
+      async waited(count = 1) {
         for (let tries = 0; tries < 100; tries += 1) {
-          const [blocked] = await ctx.dataSource.query(
-            'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+          const [{ n }] = await ctx.dataSource.query(
+            `SELECT count(*)::int AS n FROM pg_stat_activity a
+              WHERE $1 = ANY(pg_blocking_pids(a.pid))
+                 OR EXISTS (SELECT 1 FROM pg_stat_activity b
+                             WHERE $1 = ANY(pg_blocking_pids(b.pid))
+                               AND b.pid = ANY(pg_blocking_pids(a.pid)))`,
             [pid],
           );
-          if (blocked) return;
+          if (n >= count) return;
           await pause(100);
         }
       },
@@ -567,5 +578,97 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     expect(res.status).toBe(409);
     expect(JSON.stringify(res.body)).toContain('RECEIPT_MATCH_REMOVED');
     expect(await receiptOf(receiptId)).toEqual({ transaction_id: null, status: 'reviewed' });
+    // Approving again works the match out anew: nothing fits now, so it books the expense.
+    await call('post', `/receipts/${receiptId}/approve`, {}).expect(201);
+    const after = await receiptOf(receiptId);
+    expect(after.status).toBe('approved');
+    expect(after.transaction_id).not.toBeNull();
+    expect(after.transaction_id).not.toBe(rowId);
+  });
+
+  it('Approve with no row picked, when the stored match names a row that no longer exists, attaches to the row that fits now', async () => {
+    const ghost = '00000000-0000-4000-8000-000000000001';
+    const { rowId } = await rowOnStatement(72, '2026-08-01');
+    const receiptId = await receipt(72, '2026-08-01', {
+      metadata: {
+        transactionMatch: {
+          kind: 'single',
+          transactionIds: [ghost],
+          confidence: 0.9,
+          computedAt: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+
+    const res = await call('post', `/receipts/${receiptId}/approve`, {}).expect(201);
+
+    expect(res.body).toMatchObject({ attached: true });
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: rowId, status: 'approved' });
+  });
+
+  it('unsplitting while a part with a receipt is deleted queues, with no deadlock', async () => {
+    const date = '2026-08-02';
+    const { rowId } = await rowOnStatement(100, date);
+    const split = await call('post', `/transactions/${rowId}/split`, {
+      parts: [{ amount: 60 }, { amount: 40 }],
+    }).expect(200);
+    const parts = split.body as Array<{ id: string; splitIndex: number }>;
+    const survivor = parts.find(part => part.splitIndex === 0)?.id as string;
+    const part = parts.find(part => part.splitIndex === 1)?.id as string;
+    const receiptId = await approvedOnto(part, 40, date);
+    // A copy of the part, held: unsplit repoints it, so both requests are in flight together.
+    const copy = (await rowOnStatement(41, date)).rowId;
+    await ctx.dataSource.query(
+      'UPDATE transactions SET is_duplicate = true, duplicate_of_id = $2 WHERE id = $1',
+      [copy, part],
+    );
+    const holder = await holding('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [copy], async () => {});
+    const unsplit = call('post', `/transactions/${survivor}/unsplit`).then(res => res);
+    await holder.waited(1);
+    const removal = call('delete', `/transactions/${part}`).then(res => res);
+    await holder.waited(2);
+    const errors: string[] = [];
+    await holder.finish(errors);
+    const [unsplitRes, deleteRes] = await Promise.all([unsplit, removal]);
+
+    expect(errors).toEqual([]);
+    expect(unsplitRes.status).toBeLessThan(300);
+    expect([204, 404]).toContain(deleteRes.status);
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: survivor, status: 'approved' });
+  });
+
+  it("Review's approve of a scan row, while the bank row its receipt matched is deleted, queues with no deadlock", async () => {
+    const date = '2026-08-03';
+    const bank = await rowOnStatement(73, date);
+    const scan = await rowOnStatement(73.5, date);
+    const receiptId = await receipt(73, date, {
+      metadata: { transactionMatch: { kind: 'single', transactionIds: [bank.rowId], confidence: 0.9 } },
+    });
+    const [stored] = await ctx.dataSource.query('SELECT id, metadata FROM receipts WHERE id = $1', [
+      receiptId,
+    ]);
+    // Holds the scan's row so both requests are in flight together.
+    const holder = await holding('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [scan.rowId], async () => {});
+    const closing = approveScanReceipt(
+      ctx.dataSource.manager,
+      ctx.owner.workspaceId,
+      stored,
+      scan.rowId,
+    ).then(
+      () => 'ok',
+      (error: Error) => error.message,
+    );
+    await holder.waited(1);
+    const removal = call('delete', `/transactions/${bank.rowId}`).then(res => res);
+    await holder.waited(2);
+    const errors: string[] = [];
+    await holder.finish(errors);
+    const [closed, deleted] = await Promise.all([closing, removal]);
+
+    expect(errors).toEqual([]);
+    expect(closed).toBe('ok');
+    expect(deleted.status).toBe(204);
+    expect(await rowExists(bank.rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
 });

@@ -27,12 +27,14 @@ export function attachTarget(
 /**
  * `attachTarget`, with the suggestion worked out now when none is stored: one a
  * delete took away (its row read or converted again, #1884) or never computed.
- * Otherwise an approve that names no row (Review's one-click Approve, bulk
- * approve, the MCP tool) would book a second expense beside the row the receipt
- * documents, as if the receipt page had never been opened. Only rows
- * `readableBy` may read are considered: with none, the approve books a new
- * expense. Runs in the approve's transaction, with the receipt locked; the
- * suggestion is saved with the receipt, and a failure fails the approve.
+ * A stored suggestion whose row no longer exists (one stored before deletes
+ * took suggestions away) counts as none. Otherwise an approve that names no row
+ * (Review's one-click Approve, bulk approve, the MCP tool) would book a second
+ * expense beside the row the receipt documents, as if the receipt page had
+ * never been opened, or be refused on every click. Only rows `readableBy` may
+ * read are considered: with none, the approve books a new expense. Runs in the
+ * approve's transaction, with the receipt locked; the suggestion is saved with
+ * the receipt, and a failure fails the approve.
  */
 export async function attachTargetNow(
   manager: EntityManager,
@@ -41,7 +43,16 @@ export async function attachTargetNow(
   scanTransaction: Pick<Transaction, 'id'> | null,
   readableBy: string | null,
 ): Promise<string | null> {
-  if (picked === undefined && !receipt.metadata?.transactionMatch?.transactionIds?.length) {
+  const stored = picked === undefined ? attachTarget(undefined, receipt, scanTransaction) : null;
+  const storedGone =
+    stored !== null &&
+    !(await manager.exists(Transaction, {
+      where: { id: stored, workspaceId: receipt.workspaceId },
+    }));
+  if (
+    picked === undefined &&
+    (storedGone || !receipt.metadata?.transactionMatch?.transactionIds?.length)
+  ) {
     const matches = new ReceiptMatchService(
       manager.getRepository(Transaction),
       manager.getRepository(Receipt),
@@ -57,7 +68,8 @@ export async function attachTargetNow(
  * finds it taken and is refused instead of attaching a second receipt. Another
  * member's private row is not found here either: its category is its owner's.
  * A match the person did not pick (no `attachTo` in the approve's options) that
- * a delete removed meanwhile says so, and that approving again books the receipt.
+ * a delete removed meanwhile, while this approve waited for its lock, says so;
+ * approving again works the match out anew and books the receipt.
  */
 export async function lockAttachTarget(
   manager: EntityManager,

@@ -378,11 +378,7 @@ describe('Transactions bulk delete (e2e)', () => {
             lockDeleteClosure(deleting.manager, owner.workspaceId, [parts[0].id]),
           ),
           holdThenRelease(unsplitting, () =>
-            lockSplitGroup(
-              unsplitting.manager.getRepository(Transaction),
-              owner.workspaceId,
-              groupId,
-            ),
+            lockSplitGroup(unsplitting.manager, owner.workspaceId, groupId),
           ),
         ]);
         for (const runner of runners) {

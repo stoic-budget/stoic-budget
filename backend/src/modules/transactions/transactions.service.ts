@@ -509,7 +509,7 @@ export class TransactionsService {
       // Lock the whole group in one ordered statement. A concurrent unsplit of the
       // same group, or a delete of one of its parts, queues here instead of
       // double-counting the total or deleting rows this one already folded in.
-      const parts = await lockSplitGroup(repo, workspaceId, splitGroupId);
+      const parts = await lockSplitGroup(manager, workspaceId, splitGroupId);
 
       // Empty means the group is gone — another request unsplit it while this one
       // waited for the lock. A single part is a group that lost its siblings some
