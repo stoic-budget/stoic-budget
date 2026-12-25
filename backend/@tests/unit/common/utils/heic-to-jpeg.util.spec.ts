@@ -3,11 +3,18 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import sharp from 'sharp';
+import { decodeHeic } from '@/common/utils/heic-decode.util';
 import {
   heicOriginalOf,
   jpegFromHeic,
   withHeicOriginals,
 } from '@/common/utils/heic-to-jpeg.util';
+
+// The real decoder, watched: which photos reach it, and how many at once.
+vi.mock('@/common/utils/heic-decode.util', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/common/utils/heic-decode.util')>();
+  return { ...actual, decodeHeic: vi.fn(actual.decodeHeic) };
+});
 
 // An invented 480×640 receipt ("ACME Store", "Wireless Buds 12.50"), encoded with heif-enc.
 const FIXTURE = path.join(__dirname, '../../../fixtures/images/acme-receipt.heic');
@@ -43,6 +50,7 @@ describe('jpegFromHeic', () => {
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
+    vi.mocked(decodeHeic).mockClear();
   });
 
   it('turns a HEIC photo into a JPEG beside it and keeps the photo as it was sent', async () => {
@@ -127,5 +135,53 @@ describe('jpegFromHeic', () => {
 
     expect(file).toEqual(converted);
     expect(fs.readdirSync(dir)).toHaveLength(2);
+  });
+
+  it('scales a photo wider than 4096 px down to 4096 on its long side', async () => {
+    const wide = fs.readFileSync(path.join(path.dirname(FIXTURE), 'black-5000x200.heic'));
+    const file = upload(dir, 'IMG_0006.HEIC', wide, 'image/heic');
+
+    await jpegFromHeic(file);
+
+    const { width, height } = await sharp(file.path).metadata();
+    expect({ width, height }).toEqual({ width: 4096, height: 164 });
+  });
+
+  it('refuses a grid over the limit by its real size, before the decoder sees it', async () => {
+    const grid = fs.readFileSync(path.join(path.dirname(FIXTURE), 'black-grid-8192.heic'));
+    const file = upload(dir, 'IMG_0007.HEIC', grid, 'image/heic');
+
+    const refusal = await jpegFromHeic(file).catch((error: unknown) => error);
+
+    expect(refusal).toMatchObject({ response: { params: { megapixels: 67.1, limit: 25 } } });
+    expect(decodeHeic).not.toHaveBeenCalled();
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('refuses a grid whose header says 1000 × 1000 over an 8192 × 8192 canvas, decoding nothing', async () => {
+    const lie = fs.readFileSync(path.join(path.dirname(FIXTURE), 'black-grid-8192-header-1000.heic'));
+    const file = upload(dir, 'IMG_0008.HEIC', lie, 'image/heic');
+
+    await expect(jpegFromHeic(file)).rejects.toEqual(refusedWith('FILE_HEIC_UNSUPPORTED'));
+    expect(decodeHeic).not.toHaveBeenCalled();
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('turns one photo at a time, from reading it to the finished JPEG', async () => {
+    const files = [1, 2, 3].map(n => upload(dir, `IMG_01${n}.HEIC`, fixtureBytes, 'image/heic'));
+    const finishedWhenDecodeStarted: number[] = [];
+    vi.mocked(decodeHeic).mockImplementation(async (...args) => {
+      finishedWhenDecodeStarted.push(files.filter(f => f.mimetype === 'image/jpeg').length);
+      const actual = await vi.importActual<typeof import('@/common/utils/heic-decode.util')>(
+        '@/common/utils/heic-decode.util',
+      );
+      return actual.decodeHeic(...args);
+    });
+
+    await Promise.all(files.map(file => jpegFromHeic(file)));
+
+    // Each decode starts only once the photo before it is a JPEG on disk.
+    expect(finishedWhenDecodeStarted).toEqual([0, 1, 2]);
+    vi.mocked(decodeHeic).mockReset();
   });
 });

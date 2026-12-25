@@ -1,3 +1,6 @@
+import { renameSync } from 'node:fs';
+import * as path from 'node:path';
+
 /** The `ftyp` brands of a HEIC/HEIF still image or sequence: the ones the decoder accepts. */
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']);
 
@@ -31,4 +34,47 @@ export const heicKind = (
 ): 'heic' | 'labelled' | null => {
   if (isHeicSignature(signature)) return 'heic';
   return labelledHeic(file) ? 'labelled' : null;
+};
+
+/** The image a file's first bytes are, among those a "HEIC" from a phone or a converter turns out to be. */
+const imageTypeOf = (signature: Buffer | null): { mimetype: string; extension: string } | null => {
+  if (!signature) return null;
+  if (signature.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
+    return { mimetype: 'image/jpeg', extension: '.jpg' };
+  }
+  if (signature.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) {
+    return { mimetype: 'image/png', extension: '.png' };
+  }
+  const riff = signature.subarray(0, 4).toString('latin1') === 'RIFF';
+  return riff && signature.subarray(8, 12).toString('latin1') === 'WEBP'
+    ? { mimetype: 'image/webp', extension: '.webp' }
+    : null;
+};
+
+const withExtension = (name: string, extension: string): string =>
+  `${name.replace(/\.hei[cf]$/i, '')}${extension}`;
+
+/**
+ * `heicKind`, after taking a photo for what its bytes are: a JPEG, PNG or WebP
+ * named or typed HEIC (a JPEG renamed IMG_0001.HEIC arrives as image/heic) is
+ * retyped to that image and read as one, not refused as a HEIC it is not. Its
+ * stored file is renamed to match, since OCR and copies go by the extension.
+ * `signature` is only read from files inside the uploads directory.
+ */
+export const heicKindByBytes = (
+  file: Pick<Express.Multer.File, 'mimetype' | 'originalname' | 'path' | 'filename'>,
+  signature: Buffer | null,
+): 'heic' | 'labelled' | null => {
+  const kind = heicKind(file, signature);
+  const actual = kind === 'labelled' ? imageTypeOf(signature) : null;
+  if (!actual) return kind;
+  file.mimetype = actual.mimetype;
+  file.originalname = withExtension(file.originalname || 'photo', actual.extension);
+  if (file.path && /\.hei[cf]$/i.test(file.path)) {
+    const renamed = withExtension(file.path, actual.extension);
+    renameSync(file.path, renamed);
+    file.path = renamed;
+    file.filename = path.basename(renamed);
+  }
+  return null;
 };

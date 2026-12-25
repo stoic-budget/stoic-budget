@@ -9,7 +9,7 @@ import {
 } from '../../modules/parsing/parsers/statement-formats.util';
 import { appError } from '../errors/app-error';
 import { looksLikeCsvText } from './csv-text-sniff.util';
-import { heicKind } from './heic-file.util';
+import { heicKindByBytes } from './heic-file.util';
 import { resolveUploadsDir, resolveInUploadsDir as resolveUploadsPath } from './uploads.util';
 
 // Multer's diskStorage (see config/multer.config.ts) always writes to this
@@ -272,7 +272,7 @@ export function validateFile(
 
   // A phone photo: a receipt route turns it into a JPEG (jpegFromHeic); elsewhere it
   // meets the type check below. Only a "HEIC" whose bytes are none is unreadable.
-  const heic = heicKind(file, file.path ? readSignature(file.path) : null);
+  const heic = heicKindByBytes(file, file.path ? readSignature(file.path) : null);
   if (heic === 'heic' && options.allowHeic) return;
   if (heic === 'labelled') throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
 

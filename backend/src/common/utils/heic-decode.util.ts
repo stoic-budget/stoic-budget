@@ -1,5 +1,4 @@
 import { Worker } from 'node:worker_threads';
-import { Semaphore } from './semaphore.util';
 
 /** What decoding a HEIC photo gave: its RGBA pixels, its size when over the limit, or nothing readable. */
 export type HeicDecoded =
@@ -7,7 +6,7 @@ export type HeicDecoded =
   | { kind: 'too-large'; width: number; height: number }
   | { kind: 'unreadable' };
 
-// A stuck decode would hold the only slot below; no photo takes this long.
+// A stuck decode would hold the only HEIC slot; no photo takes this long.
 const DECODE_TIMEOUT_MS = 60_000;
 
 // Runs inside the worker. libheif-js logs decode failures with console.log, so
@@ -33,35 +32,29 @@ const decode = require(workerData.decoder);
 })().catch(() => parentPort.postMessage({ kind: 'unreadable' }));
 `;
 
-// One photo at a time: decoding holds the whole picture as RGBA (about 100 MB
-// at 24 megapixels) plus the decoder's own buffers, on a server that may have 1 GB.
-const decodeSlot = new Semaphore(1);
-
 /**
  * Decodes a HEIC/HEIF photo in a worker thread that is ended afterwards: the
  * decoder is WebAssembly, whose memory only grows, so a worker hands it back
- * to the system. The size is read from the header before any pixel is decoded.
+ * to the system. It answers once the worker has ended, so the caller's slot
+ * covers the decoder's memory until it is gone. The caller keeps to one photo
+ * at a time (see `jpegFromHeic`).
  */
 export function decodeHeic(buffer: Buffer, maxPixels: number): Promise<HeicDecoded> {
-  return decodeSlot.use(
-    () =>
-      new Promise<HeicDecoded>(resolve => {
-        const worker = new Worker(WORKER_SOURCE, {
-          eval: true,
-          workerData: { buffer, maxPixels, decoder: require.resolve('heic-decode') },
-        });
-        let settled = false;
-        const settle = (result: HeicDecoded) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve(result);
-          void worker.terminate();
-        };
-        const timer = setTimeout(() => settle({ kind: 'unreadable' }), DECODE_TIMEOUT_MS);
-        worker.once('message', (result: HeicDecoded) => settle(result));
-        worker.once('error', () => settle({ kind: 'unreadable' }));
-        worker.once('exit', () => settle({ kind: 'unreadable' }));
-      }),
-  );
+  return new Promise<HeicDecoded>(resolve => {
+    const worker = new Worker(WORKER_SOURCE, {
+      eval: true,
+      workerData: { buffer, maxPixels, decoder: require.resolve('heic-decode') },
+    });
+    let settled = false;
+    const settle = (result: HeicDecoded) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      void worker.terminate().finally(() => resolve(result));
+    };
+    const timer = setTimeout(() => settle({ kind: 'unreadable' }), DECODE_TIMEOUT_MS);
+    worker.once('message', (result: HeicDecoded) => settle(result));
+    worker.once('error', () => settle({ kind: 'unreadable' }));
+    worker.once('exit', () => settle({ kind: 'unreadable' }));
+  });
 }

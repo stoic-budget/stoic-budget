@@ -10,7 +10,11 @@ import { appError } from '../../common/errors/app-error';
 import { calculateFileHash } from '../../common/utils/file-hash.util';
 import { resolveFileType, validateFile } from '../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
-import { jpegFromHeic, removeHeicOriginals } from '../../common/utils/heic-to-jpeg.util';
+import {
+  jpegFromHeic,
+  prepareAllOrNone,
+  removeHeicOriginals,
+} from '../../common/utils/heic-to-jpeg.util';
 import { storedDecimal } from '../../common/utils/money.util';
 import { readUploadedFile, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { CreateManualExpenseBody } from '../../contracts';
@@ -99,10 +103,11 @@ export class ManualExpenseService {
     // explicit type check rather than truthiness keeps that guarantee from
     // ever being taken on faith for this parameter.
     const normalizedFiles = Array.isArray(files) ? files : [];
-    for (const file of normalizedFiles) {
+    // A file refused takes the whole request with it, the files before it included.
+    await prepareAllOrNone(normalizedFiles, async file => {
       validateFile(file, { allowHeic: true });
       await jpegFromHeic(file);
-    }
+    });
     // An expense keeps one file: a HEIC photo is kept as the JPEG made from it.
     await removeHeicOriginals(normalizedFiles);
 

@@ -4,6 +4,7 @@ import type { Statement } from '@/entities/statement.entity';
 import type { User } from '@/entities/user.entity';
 import type { ParserFactoryService } from '@/modules/parsing/services/parser-factory.service';
 import type { ReceiptStatementService } from '@/modules/statements/services/receipt-statement.service';
+import { unlinkAll } from '@/common/utils/file-validator.util';
 import { ScanUploadService } from '@/modules/statements/services/scan-upload.service';
 import type { StatementsService } from '@/modules/statements/statements.service';
 
@@ -76,6 +77,32 @@ describe('ScanUploadService', () => {
     expect(statementRepository.findOne).toHaveBeenCalledWith({
       where: { id: 'old', workspaceId: 'ws-1' },
     });
+  });
+
+  it('keeps only the JPEG for a statement photographed in HEIC, and both files for a receipt', async () => {
+    // Already turned into JPEGs (jpegFromHeic leaves those alone); the HEIC behind each is noted.
+    const converted = (name: string) =>
+      Object.assign(file(`${name}.jpg`), {
+        mimetype: 'image/jpeg',
+        heicOriginal: {
+          path: `/uploads/${name}.heic`,
+          filename: `${name}.heic`,
+          originalname: `${name}.HEIC`,
+          mimetype: 'image/heic',
+          size: 10,
+        },
+      });
+    const statement = converted('statement-photo');
+    const receipt = converted('receipt-photo');
+    isBankStatementScan.mockImplementation(async (f: Express.Multer.File) => f === statement);
+    statementsService.create.mockResolvedValue({ id: 'parsed' });
+    statementRepository.findOne.mockResolvedValue(null);
+    receiptStatementService.createFromReceiptScan.mockResolvedValue([{ id: 'receipt' }]);
+
+    await service.upload({ user, workspaceId: 'ws-1', files: [statement, receipt] });
+
+    const removed = vi.mocked(unlinkAll).mock.calls.flatMap(([files]) => files.map(f => f.path));
+    expect(removed).toEqual(['/uploads/statement-photo.heic']);
   });
 
   it('says which receipt was filed before, and only that one', async () => {

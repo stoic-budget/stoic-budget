@@ -5,6 +5,7 @@ import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 import { appError } from '../errors/app-error';
 import { unlinkAll } from './file-validator.util';
+import { heicCanvas } from './heic-canvas.util';
 import { decodeHeic } from './heic-decode.util';
 import { heicKind } from './heic-file.util';
 
@@ -38,6 +39,23 @@ export const withHeicOriginals = (files: Express.Multer.File[]): Express.Multer.
 export const removeHeicOriginals = (files: Express.Multer.File[]): Promise<void> =>
   unlinkAll(withHeicOriginals(files).filter(file => !files.includes(file)));
 
+/**
+ * Checks and converts every file of one request with `prepare`. When one is
+ * refused, the whole request goes: every file sent, the JPEGs made from HEIC
+ * photos and the photos behind them, so a refused upload leaves nothing on disk.
+ */
+export async function prepareAllOrNone(
+  files: Express.Multer.File[],
+  prepare: (file: Express.Multer.File) => Promise<void> | void,
+): Promise<void> {
+  try {
+    for (const file of files) await prepare(file);
+  } catch (error) {
+    await unlinkAll(withHeicOriginals(files));
+    throw error;
+  }
+}
+
 async function readHeader(filePath: string): Promise<Buffer | null> {
   const handle = await fs.open(filePath, 'r').catch(() => null);
   if (!handle) return null;
@@ -69,18 +87,42 @@ export async function jpegFromHeic(
 ): Promise<void> {
   if (heicOriginalOf(file) || !file.path) return;
   if (heicKind(file, await readHeader(file.path)) !== 'heic') return;
+  await oneHeicAtATime(() => convert(file, maxMegapixels));
+}
 
+/**
+ * One photo at a time, from reading the file to the last byte of the JPEG:
+ * the file, its RGBA pixels (about 100 MB at 24 megapixels), the decoder's
+ * buffers and the encoder's all belong to one photo, on a server that may have
+ * 1 GB. A queue in arrival order; a photo waiting holds nothing but its request.
+ */
+let heicQueue: Promise<unknown> = Promise.resolve();
+function oneHeicAtATime<T>(job: () => Promise<T>): Promise<T> {
+  const run = heicQueue.then(job, job);
+  heicQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function convert(file: Express.Multer.File, maxMegapixels: number): Promise<void> {
   const original = await fs.readFile(file.path);
-  const decoded = await decodeHeic(original, maxMegapixels * 1_000_000);
-  if (decoded.kind === 'too-large') {
-    const megapixels = Math.round((decoded.width * decoded.height) / 100_000) / 10;
+  // Sized from the file's own boxes before the decoder sees it: a header can lie.
+  const canvas = heicCanvas(original);
+  if (canvas.kind !== 'size') {
+    return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
+  }
+  const tooLarge = (width: number, height: number) => {
+    const megapixels = Math.round((width * height) / 100_000) / 10;
     return refuse(
       file.path,
       new BadRequestException(
         appError('FILE_HEIC_TOO_LARGE', { megapixels, limit: maxMegapixels }),
       ),
     );
-  }
+  };
+  const maxPixels = maxMegapixels * 1_000_000;
+  if (canvas.width * canvas.height > maxPixels) return tooLarge(canvas.width, canvas.height);
+  const decoded = await decodeHeic(original, maxPixels);
+  if (decoded.kind === 'too-large') return tooLarge(decoded.width, decoded.height);
   if (decoded.kind !== 'image') {
     return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
   }

@@ -125,10 +125,37 @@ describe('validateFile', () => {
       expect([file.path, file.mimetype]).toEqual([jpegPath, 'image/jpeg']);
     });
 
+    it('is a JPEG, PNG or WebP whenever its bytes are one, whatever type or name it came with', async () => {
+      const images = {
+        'image/jpeg': Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]),
+        'image/png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]),
+        'image/webp': Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1'),
+      };
+      for (const [actual, bytes] of Object.entries(images)) {
+        // A browser types a renamed file by its extension; some send no type at all.
+        for (const mimetype of ['image/heic', 'image/heif', '', 'application/octet-stream']) {
+          const file = makeFile({
+            mimetype,
+            originalname: 'IMG_0001.HEIC',
+            path: writeFile(`${randomUUID()}.heic`, bytes),
+          });
+          expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
+          expect(file.mimetype, `${actual} sent as "${mimetype}"`).toBe(actual);
+          // Stored and named as what it is: OCR and copies go by the extension.
+          const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[actual];
+          expect(path.extname(file.path)).toBe(extension);
+          expect(fs.existsSync(file.path)).toBe(true);
+          expect(file.originalname).toBe(`IMG_0001${extension}`);
+          await jpegFromHeic(file);
+          expect(() => assertReceiptFileSupported(file)).not.toThrow();
+        }
+      }
+    });
+
     it('is refused when only its type or name says HEIC, not its bytes', () => {
-      const pngPath = writeFile('not-heic.heic', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]));
+      const gifPath = writeFile('not-heic.heic', Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1'));
       expect(() =>
-        validateFile(makeFile({ mimetype: 'image/heic', originalname: 'a.HEIC', path: pngPath }), {
+        validateFile(makeFile({ mimetype: 'image/heic', originalname: 'a.HEIC', path: gifPath }), {
           allowHeic: true,
         }),
       ).toThrow(heicCode);
