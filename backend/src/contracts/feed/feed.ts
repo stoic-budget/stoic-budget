@@ -95,7 +95,8 @@ export type ReviewApproved = Wire<typeof ReviewApproved>;
 
 /**
  * `POST /review-inbox/statements/:id/approve`: rows left without a category stay in review, and
- * `held` counts the rows of a statement held as possibly misread, none of which is confirmed.
+ * `held` counts the rows of a statement held for a check (balance off or possibly misread),
+ * none of which is confirmed.
  */
 export const StatementApproved = Schema.Struct({
   approved: Schema.Number,

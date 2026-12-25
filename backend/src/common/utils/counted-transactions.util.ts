@@ -1,12 +1,16 @@
-import { IsNull, Raw } from 'typeorm';
+import { IsNull, Not, Raw } from 'typeorm';
+import { StatementStatus } from '../../entities/statement.entity';
 
 /**
  * Which transactions count in any number Seneca shows (balances, totals,
  * budgets, goals, forecasts, reports, tax, insights): rows a person confirmed
  * (an imported, synced or scanned row waits in Review until approved), that
- * are not suspected duplicates, are not on a statement in the trash, and are
- * not a bank-sync row the bank still holds as pending (`isPending`: shown in
- * the list, but no money has moved yet, so no balance, total or queue has it).
+ * are not suspected duplicates, are not on a statement in the trash or one held
+ * as possibly misread (`needs_review`: its page promises the rows stay out until
+ * the discrepancy is confirmed, so a row confirmed on it waits for that too),
+ * and are not a bank-sync row the bank still holds as pending (`isPending`:
+ * shown in the list, but no money has moved yet, so no balance, total or queue
+ * has it).
  *
  * Interest split off a loan payment (loans/loan-interest-row) has no statement
  * of its own: it counts only while its payment does, whatever takes the
@@ -23,6 +27,13 @@ import { IsNull, Raw } from 'typeorm';
  * be found (and audited) by searching for this file's names.
  */
 
+/**
+ * A statement (alias `trashed`) whose rows count nowhere, confirmed or not: in
+ * the trash, or held as possibly misread until its discrepancy is confirmed.
+ * Checked inside the one subquery the trash already needed, so it costs nothing more.
+ */
+const LEFT_OUT_STATEMENT = `(trashed.deleted_at IS NOT NULL OR trashed.status = '${StatementStatus.NEEDS_REVIEW}')`;
+
 /** For query builders, by property path: `onlyCounted(query, 't')`. */
 export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, alias: string): T {
   return query
@@ -30,7 +41,7 @@ export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, 
     .andWhere(`${alias}.isDuplicate = false`)
     .andWhere(`${alias}.isPending = false`)
     .andWhere(
-      `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
+      `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND ${LEFT_OUT_STATEMENT}) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
     );
 }
 
@@ -41,13 +52,13 @@ export function countedSql(alias: string): string {
 
 /** The row's own checks, without the one an interest row adds for its payment. */
 function rowCountedSql(alias: string): string {
-  return `(${alias}.is_verified = true AND ${alias}.is_duplicate = false AND ${alias}.is_pending = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statement_id AND trashed.deleted_at IS NOT NULL))`;
+  return `(${alias}.is_verified = true AND ${alias}.is_duplicate = false AND ${alias}.is_pending = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statement_id AND ${LEFT_OUT_STATEMENT}))`;
 }
 
 /**
  * For `find()` options: `where: countedWhere({ workspaceId })`. Two
  * alternatives, since "no statement, or a statement not in the trash" needs
- * an OR: rows without a statement, and rows whose statement is not trashed.
+ * an OR: rows without a statement, and rows whose statement is neither trashed nor held.
  */
 export function countedWhere<W extends object>(where: W) {
   const base = {
@@ -60,7 +71,7 @@ export function countedWhere<W extends object>(where: W) {
   };
   return [
     { ...base, statementId: IsNull() },
-    { ...base, statement: { deletedAt: IsNull() } },
+    { ...base, statement: { deletedAt: IsNull(), status: Not(StatementStatus.NEEDS_REVIEW) } },
   ];
 }
 
@@ -100,7 +111,8 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
   }: {
     /**
      * Data-health counts look at what still waits too: everything but the
-     * confirmation check. A pending row does not wait for anyone, so it stays out.
+     * confirmation check, and a held statement's rows, which wait for a person
+     * as well. A pending row does not wait for anyone, so it stays out.
      */
     includeUnconfirmed?: boolean;
     /** A balance keeps rows left out of budgets: the money still moved. */
@@ -150,7 +162,8 @@ const BY_COLUMN = {
 /**
  * A repayment (`reimbursement_of_id`) counts only while the expense it pays back
  * does: the expense is income or spending's (`flowsSql`; `includeExcluded` and
- * `includeUnconfirmed` as the caller asks) and not a leg of a transfer. Paying back a crypto loan
+ * `includeUnconfirmed` as the caller asks: a data-health count keeps an expense
+ * on a held statement, which still waits for a person) and not a leg of a transfer. Paying back a crypto loan
  * nobody counts, or a purchase left out of budgets, moves no figure either.
  * Built as `whilePaymentCounts` is: the list of repaid expenses that do not
  * count is made once per query over the few linked rows (a partial index), and
@@ -169,7 +182,7 @@ export function repaidExpenseCountsSql(
   const e = 'repaid_expense';
   const counts = [
     `${includeUnconfirmed ? '' : `${e}.is_verified = true AND `}${e}.is_duplicate = false AND ${e}.is_pending = false`,
-    `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES})))`,
+    `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES}${includeUnconfirmed ? '' : `, '${StatementStatus.NEEDS_REVIEW}'`})))`,
     ...(includeExcluded ? [] : [`${e}.excluded_from_budgets = false`]),
     `${e}.transfer_pair_id IS NULL`,
     `(${e}.crypto_wallet_id IS NULL OR ${e}.counts_as_flow = true OR repaid_payment.transaction_id IS NOT NULL OR repaid_bill.id IS NOT NULL)`,

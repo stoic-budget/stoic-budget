@@ -633,6 +633,11 @@ describe('Import in place of an unreadable statement (e2e)', () => {
     await restore(old);
     expect(await counted()).toEqual([`${next}:${BUDS[1]}`]);
     await approve(old);
+    // The old reading is still held for a check: confirmed rows on it count once that is done.
+    expect(await counted()).toEqual([`${next}:${BUDS[1]}`]);
+    await as(owner, request(server()).post(`/statements/${old}/confirm-balance`)).expect(
+      res => expect(res.status).toBeLessThan(300),
+    );
     expect(await counted()).toEqual([`${next}:${BUDS[1]}`, `${old}:${COFFEE[1]}`].sort());
   });
 

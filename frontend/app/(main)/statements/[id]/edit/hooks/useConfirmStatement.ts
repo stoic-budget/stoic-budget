@@ -25,7 +25,7 @@ export function uncategorizedRows(
   });
 }
 
-/** "1 row not confirmed: the statement may have been misread…", in the reader's plural form. */
+/** "1 row not confirmed: this statement is waiting for your check…", in the reader's plural form. */
 function heldRows(locale: string, count: number, texts: Record<string, Text>): string {
   return plural(locale, count, {
     one: texts.confirmAllHeldOne.value,
@@ -37,8 +37,8 @@ function heldRows(locale: string, count: number, texts: Record<string, Text>): s
 /**
  * Confirms every categorised row of the statement in one go (Review would ask
  * row by row). Rows without a category stay unconfirmed and are reported, and
- * so is every row of a statement held as possibly misread: it stays out of the
- * figures until its discrepancy is confirmed on its page.
+ * so is every row of a statement held for a check (balance off or possibly
+ * misread): it stays out of the figures until its discrepancy is confirmed on its page.
  */
 export function useConfirmStatement(
   statementId: string,

@@ -598,7 +598,7 @@ describe('one rule for income and spending (real Postgres)', () => {
       return plan[0].Plan['Total Cost'] as number;
     };
     const ownChecks =
-      't.is_verified = true AND t.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = t.statement_id AND trashed.deleted_at IS NOT NULL)';
+      "t.is_verified = true AND t.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = t.statement_id AND (trashed.deleted_at IS NOT NULL OR trashed.status = 'needs_review'))";
     // A list built once (about a hundred) and a hash probe per row; a lookup per
     // row of the year's 20 000 costs well over a thousand.
     expect((await cost(countedSql('t'))) - (await cost(ownChecks))).toBeLessThan(600);

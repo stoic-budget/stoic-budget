@@ -15,9 +15,9 @@ vi.mock('@/app/i18n', () => ({
       confirmAllUncategorizedOne: { value: '{{count}} row still needs a category' },
       confirmAllUncategorizedFew: { value: '{{count}} rows still need a category' },
       confirmAllUncategorizedMany: { value: '{{count}} rows still need a category' },
-      confirmAllHeldOne: { value: '{{count}} row not confirmed: the statement may have been misread' },
-      confirmAllHeldFew: { value: '{{count}} rows not confirmed: the statement may have been misread' },
-      confirmAllHeldMany: { value: '{{count}} rows not confirmed: the statement may have been misread' },
+      confirmAllHeldOne: { value: '{{count}} row not confirmed: this statement is waiting for your check' },
+      confirmAllHeldFew: { value: '{{count}} rows not confirmed: this statement is waiting for your check' },
+      confirmAllHeldMany: { value: '{{count}} rows not confirmed: this statement is waiting for your check' },
     },
   }),
 }));
@@ -67,12 +67,12 @@ describe('useConfirmStatement', () => {
     expect(toast.success).toHaveBeenCalledWith('Confirmed 0 rows');
   });
 
-  it('names the rows a statement held as misread kept back, and claims no confirmation', async () => {
+  it('names the rows a held statement kept back, and claims no confirmation', async () => {
     await confirm({ approved: 0, uncategorized: 0, held: 3 });
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(
-      '3 rows not confirmed: the statement may have been misread',
+      '3 rows not confirmed: this statement is waiting for your check',
     );
   });
 });

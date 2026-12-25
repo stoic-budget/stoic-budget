@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { Statement } from '../../entities/statement.entity';
+import { Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { statementCashKey } from './ledger-accounts.service';
 import type { SkipReason } from './ledger-posting.rules';
@@ -103,26 +103,37 @@ export async function mirrorsAStatement(
 }
 
 /**
- * Why interest split off a loan payment (loans/loan-interest-row) is not
- * booked: it has no statement of its own and counts only while its payment
- * does (`countedSql`), so a payment in Review, flagged a duplicate or on a
- * statement in the trash keeps its interest out of the ledger too. Null for
- * every other row, and for interest whose payment counts.
+ * Why a row the posting rules would book is left out anyway, or null:
+ * - it sits on a statement held as possibly misread (`needs_review`): its rows
+ *   count nowhere until the discrepancy is confirmed (`countedSql`), confirmed
+ *   or not, and the ledger keeps them out too until then;
+ * - it is interest split off a loan payment (loans/loan-interest-row), which has
+ *   no statement of its own and counts only while its payment does, so a payment
+ *   in Review, flagged a duplicate, or on a statement in the trash or held keeps
+ *   its interest out of the ledger too.
  */
-export async function interestSkip(
+export async function leftOutSkip(
   transactions: Repository<Transaction>,
-  tx: Pick<Transaction, 'workspaceId' | 'loanInterestOfId'>,
-): Promise<SkipReason | 'statement_deleted' | null> {
+  tx: Pick<Transaction, 'workspaceId' | 'loanInterestOfId' | 'statementId'>,
+): Promise<SkipReason | 'statement_deleted' | 'statement_held' | null> {
+  if (tx.statementId && (await statementHeld(transactions, tx.workspaceId, tx.statementId))) {
+    return 'statement_held';
+  }
   if (!tx.loanInterestOfId) {
     return null;
   }
-  const [payment]: Array<{ is_duplicate: boolean; is_verified: boolean; trashed: boolean }> =
-    await transactions.query(
-      `SELECT p."is_duplicate", p."is_verified", (s."deleted_at" IS NOT NULL) AS "trashed"
-         FROM "transactions" p LEFT JOIN "statements" s ON s."id" = p."statement_id"
-        WHERE p."id" = $1 AND p."workspace_id" = $2`,
-      [tx.loanInterestOfId, tx.workspaceId],
-    );
+  const [payment]: Array<{
+    is_duplicate: boolean;
+    is_verified: boolean;
+    trashed: boolean;
+    held: boolean;
+  }> = await transactions.query(
+    `SELECT p."is_duplicate", p."is_verified", (s."deleted_at" IS NOT NULL) AS "trashed",
+            coalesce(s."status" = $3, false) AS "held"
+       FROM "transactions" p LEFT JOIN "statements" s ON s."id" = p."statement_id"
+      WHERE p."id" = $1 AND p."workspace_id" = $2`,
+    [tx.loanInterestOfId, tx.workspaceId, StatementStatus.NEEDS_REVIEW],
+  );
   if (!payment) {
     return null;
   }
@@ -132,7 +143,23 @@ export async function interestSkip(
   if (!payment.is_verified) {
     return 'unconfirmed';
   }
+  if (payment.held) {
+    return 'statement_held';
+  }
   return payment.trashed ? 'statement_deleted' : null;
+}
+
+/** The statement is held as possibly misread until someone confirms its discrepancy. */
+async function statementHeld(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  statementId: string,
+): Promise<boolean> {
+  const rows: unknown[] = await transactions.query(
+    'SELECT 1 FROM "statements" WHERE "id" = $1 AND "workspace_id" = $2 AND "status" = $3',
+    [statementId, workspaceId, StatementStatus.NEEDS_REVIEW],
+  );
+  return rows.length > 0;
 }
 
 /**

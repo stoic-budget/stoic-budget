@@ -10,11 +10,13 @@ export type PostingOutcome =
  * Why a source is not booked. Beyond the rules' own reasons: a statement in
  * the trash hides its transactions everywhere else in the app (lists and
  * reports filter them out), so the ledger leaves them out too until the
- * statement is restored.
+ * statement is restored; and a statement held as possibly misread counts
+ * nowhere until its discrepancy is confirmed.
  */
 export type NotBooked =
   | SkipReason
   | 'statement_deleted'
+  | 'statement_held'
   | 'no_balance_start'
   | 'wallet_backed_by_statement';
 
