@@ -95,6 +95,25 @@ describe('PayPeriodService', () => {
     expect(clauses).toContain('t.is_private = false');
   });
 
+  it('reads a salary of the 1st booked early on month ends as the 1st (#1921)', async () => {
+    // The 1st paid on the last business day before it when it was a weekend or New Year.
+    const paydays = ['2025-12-01', '2025-12-31', '2026-01-30', '2026-02-27', '2026-04-01', '2026-05-01'];
+    const { service } = createService({
+      settings: { monthStart: { kind: 'salary' } },
+      income: paydays.map(transactionDate => ({
+        counterpartyName: 'ACME Payroll',
+        amount: '3000.00',
+        transactionDate,
+      })),
+    });
+    const answer = await service.describe(WORKSPACE_ID, new Date(2026, 4, 5));
+    expect(answer.salary?.dayOfMonth).toBe(1);
+    expect(answer.current).toEqual({ month: '2026-05', from: '2026-05-01', to: '2026-05-31' });
+    // A month whose salary came early starts on the day it came.
+    const january = await service.describe(WORKSPACE_ID, new Date(2026, 0, 5));
+    expect(january.current).toEqual({ month: '2026-01', from: '2025-12-31', to: '2026-01-29' });
+  });
+
   it('falls back to the 1st when no salary is found', async () => {
     const { service } = createService({
       settings: { monthStart: { kind: 'salary' } },

@@ -157,9 +157,23 @@ export class PayPeriodService {
   }
 }
 
-/** The usual day of the month of a set of paydays; one booked early or late moves it little. */
+/**
+ * The usual day of the month of a set of paydays; one booked early or late moves it little.
+ * The days go round the month: a salary of the 1st booked on the 30th or 31st (the 1st was
+ * a weekend) is a day early, not a month, so the days are read from their widest gap.
+ */
 function medianDay(paydays: string[]): number {
-  const days = paydays.map(day => Number(day.slice(8, 10))).sort((a, b) => a - b);
+  const sorted = paydays.map(day => Number(day.slice(8, 10))).sort((a, b) => a - b);
+  let cut = 0;
+  let widest = sorted[0] + 31 - sorted[sorted.length - 1];
+  for (let index = 1; index < sorted.length; index += 1) {
+    if (sorted[index] - sorted[index - 1] > widest) {
+      widest = sorted[index] - sorted[index - 1];
+      cut = index;
+    }
+  }
+  const days = [...sorted.slice(cut), ...sorted.slice(0, cut).map(day => day + 31)];
   const middle = Math.floor(days.length / 2);
-  return days.length % 2 ? days[middle] : Math.round((days[middle - 1] + days[middle]) / 2);
+  const median = days.length % 2 ? days[middle] : Math.round((days[middle - 1] + days[middle]) / 2);
+  return median > 31 ? median - 31 : median;
 }
