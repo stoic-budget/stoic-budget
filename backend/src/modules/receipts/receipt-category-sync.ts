@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, IsNull } from 'typeorm';
 import { Category } from '../../entities/category.entity';
 import type { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -80,9 +80,10 @@ export async function syncStatementCategory(
   // filed under the fallback category picked at conversion time. Statements
   // parsed from a bank file carry unrelated transactions and are left alone.
   if (statement.parsingDetails?.detectedBy === 'receipt-scan') {
-    // Rows on a filed tax return keep the category they were filed under.
+    // Rows on a filed tax return keep the category they were filed under, and
+    // the parts of a row split by items keep each its own (#686).
     await manager.getRepository(Transaction).update(
-      { statementId: statement.id, workspaceId, taxLocked: false },
+      { statementId: statement.id, workspaceId, taxLocked: false, splitGroupId: IsNull() },
       {
         categoryId: category.id,
         categorySource: receipt.parsedData?.categorySource ?? null,
