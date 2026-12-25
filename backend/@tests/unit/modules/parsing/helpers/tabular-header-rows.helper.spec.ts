@@ -13,7 +13,7 @@ const expectUnchanged = (rows: string[][]) => {
 const ISSUE_PARENT = ['Booking date', 'Description', 'Amount (EUR)', ''];
 
 describe('joinTwoRowHeader (#1772)', () => {
-  it('reads a merged "Amount" over Debit | Credit as Debit and Credit, keeping the upper row', () => {
+  it('splits a merged "Amount" into Debit and Credit, keeping the upper row', () => {
     const rows = [ISSUE_PARENT, ['', '', 'Debit', 'Credit'], ['02.03.2026', 'ACME Store', '41.00', '']];
 
     const joined = joinTwoRowHeader(rows, mapColumns);
@@ -23,116 +23,132 @@ describe('joinTwoRowHeader (#1772)', () => {
     expect(joined[2]).toEqual(rows[2]);
   });
 
-  it('reads a merged parent over Date | Time as its own sub-labels', () => {
+  it.each([
+    [['Money out', 'Money in']],
+    [['Debit amount', 'Credit amount']],
+    [['Withdrawals', 'Deposits']],
+    [['Credit (EUR)', 'Debit (EUR)']],
+    [['Debe', 'Haber']],
+    [['Дебет', 'Кредит']],
+  ])('splits a merged money heading into %j', parts => {
+    const rows = [ISSUE_PARENT, ['', '', ...parts]];
+
+    expect(joinTwoRowHeader(rows, mapColumns)[1]).toEqual(['Booking date', 'Description', ...parts]);
+  });
+
+  it('splits a merged date heading into Date and Time', () => {
     const rows = [
-      ['Transaction', '', 'Description', 'Amount'],
+      ['Booking date', '', 'Description', 'Amount'],
       ['Date', 'Time', '', ''],
-      ['02.03.2026', '09:15', 'Example Cafe', '-13.50'],
     ];
 
-    // "Transaction Time" would read as the purpose and take it from Description.
     expect(joinTwoRowHeader(rows, mapColumns)[1]).toEqual(['Date', 'Time', 'Description', 'Amount']);
   });
 
-  it('keeps the upper row\'s heading when the lower row alone already finds the table', () => {
-    const rows = [
-      ['Transaction', '', 'Description', 'Amount (EUR)', ''],
-      ['Date', 'Time', '', 'Debit', 'Credit'],
-    ];
+  it('reads a title row above a genuine two-row header', () => {
+    const rows = [['ACME Bank', '', '', ''], ISSUE_PARENT, ['', '', 'Debit', 'Credit']];
 
-    expect(joinTwoRowHeader(rows, mapColumns)[1]).toEqual([
-      'Date',
-      'Time',
+    expect(joinTwoRowHeader(rows, mapColumns)[2]).toEqual([
+      'Booking date',
       'Description',
       'Debit',
       'Credit',
     ]);
   });
 
-  it('leaves a pair alone when the sub-labels would lose what the parent named', () => {
-    // "Datum" names the date column; "Buchung | Valuta" alone name nothing.
+  it.each([
+    ['text, not parts', ['', '', 'Direct debit', 'Cash deposit']],
+    ['one side twice', ['', '', 'Debit', 'Withdrawal']],
+    ['a part and a word', ['', '', 'Deposit', 'Bank']],
+    ['words the guesser does not know', ['', '', 'Out', 'In']],
+  ])('leaves a money heading alone over %s', (_case, lower) => {
+    expectUnchanged([ISSUE_PARENT, lower]);
+  });
+
+  it('leaves a money heading alone over more cells than its two parts', () => {
     expectUnchanged([
-      ['Description', 'Datum', '', 'Amount'],
-      ['', 'Buchung', 'Valuta', ''],
+      ['Date', 'Amount', '', ''],
+      ['', 'Debit', 'Credit', 'Fee'],
     ]);
   });
 
-  it('leaves a pair alone when joining names no more columns than the upper row', () => {
+  it('leaves a date heading alone over words that are no date or time', () => {
+    // "Datum" over "Buchung | Valuta": the parts are no date words.
+    expectUnchanged([
+      ['Datum', '', 'Description', 'Amount'],
+      ['Buchung', 'Valuta', '', ''],
+    ]);
+    // The same where another column still names the date.
+    expectUnchanged([
+      ['Date', 'Value date', '', 'Amount'],
+      ['', 'Booking', 'Value', ''],
+    ]);
+  });
+
+  it('leaves the whole pair alone when one spanning heading is not split into its parts', () => {
+    // "Currency" is no date part, though Debit | Credit would split "Amount (EUR)".
+    expectUnchanged([
+      ['Booking date', '', 'Description', 'Amount (EUR)', ''],
+      ['Date', 'Currency', '', 'Debit', 'Credit'],
+    ]);
+  });
+
+  it('leaves a split alone that still finds no table', () => {
+    expectUnchanged([
+      ['Description', 'Amount (EUR)', ''],
+      ['', 'Debit', 'Credit'],
+    ]);
+  });
+
+  it('leaves a heading that is neither money nor a date alone', () => {
+    expectUnchanged([
+      ['Transaction', '', 'Description', 'Amount'],
+      ['Date', 'Time', '', ''],
+    ]);
+  });
+
+  it('leaves a stray word above a header alone, over the header\'s blank cell', () => {
+    expectUnchanged([
+      ['Statement', '', '', 'Deposit'],
+      ['Date', 'Description', 'Amount', ''],
+    ]);
+    expectUnchanged([
+      ['Deposit', 'Savings', '', ''],
+      ['', 'Date', 'Description', 'Amount'],
+    ]);
+  });
+
+  it('leaves a lower cell alone that is no heading of its own', () => {
     expectUnchanged([
       ['Date', 'Description', 'Amount', ''],
-      ['', '', 'Betrag', 'Note'],
+      ['', 'Groceries', 'Debit', 'Credit'],
     ]);
   });
 
-  it('leaves a lower row alone when the upper row adds no column to it', () => {
-    // "Notes" fills the blank, but names nothing the lower row did not already.
+  it('lends no title word to a blank lower cell', () => {
+    // "Account" over a blank cell is a title, not a heading merged down.
     expectUnchanged([
-      ['Transaction', '', 'Notes', 'Amount (EUR)', ''],
-      ['Date', 'Time', '', 'Debit', 'Credit'],
-    ]);
-  });
-
-  it('leaves a lower label alone under a heading of its own', () => {
-    // Each label names one column, but "Card transactions" sits under Description, unmerged.
-    expectUnchanged([
-      ['Date', 'Description', 'Amount', ''],
-      ['', 'Card transactions', 'Direct debit', 'Bank'],
-    ]);
-  });
-
-  it('leaves a word under a blank top cell alone when nothing is merged', () => {
-    expectUnchanged([
-      ['', 'Description', 'Amount'],
-      ['Date', '', ''],
-    ]);
-  });
-
-  it('leaves a lower row with a figure in it alone', () => {
-    expectUnchanged([ISSUE_PARENT, ['', '', 'Debit', 'Credit 2']]);
-  });
-
-  it('leaves an upper row with a figure in it alone', () => {
-    expectUnchanged([
-      ['Booking date', 'Description', 'Amount 2026', ''],
+      ['Account', 'Date', 'Amount', ''],
       ['', '', 'Debit', 'Credit'],
     ]);
   });
 
-  it('leaves a single-row header and the text line under it alone', () => {
+  it('stops at the first transaction row', () => {
+    // An unknown money heading ("Kwota") finds no table; the scan still stops at the data.
     expectUnchanged([
-      ['Date', 'Description', 'Amount', ''],
-      ['', 'Opening balance', '', ''],
+      ['Data operacji', 'Opis', 'Kwota', ''],
       ['02.03.2026', 'ACME Store', '-41.00', ''],
+      ISSUE_PARENT,
+      ['', '', 'Debit', 'Credit'],
     ]);
   });
 
-  it('leaves a title above a full header alone', () => {
+  it('stops after the table\'s own header', () => {
     expectUnchanged([
-      ['ACME Bank', '', 'Statement', ''],
-      ['Date', 'Description', 'Debit', 'Credit'],
-      ['02.03.2026', 'ACME Store', '41.00', ''],
-    ]);
-  });
-
-  it('leaves a wordy line under the header alone: it is data, not sub-labels', () => {
-    // A lower label under a heading of its own, and one that names several columns.
-    expectUnchanged([
-      ['Date', 'Description', 'Amount', ''],
-      ['', 'Card transactions', 'Direct debit account', 'Bank'],
-    ]);
-    expectUnchanged([
-      ['Date', 'Details', '', 'Amount'],
-      ['', 'Bank account transfer details', 'Deposit', ''],
-    ]);
-  });
-
-  it('looks no further than the table\'s own header', () => {
-    // A two-row shape under the header is a wrapped transaction line.
-    expectUnchanged([
-      ['Date', 'Description', 'Amount (EUR)', '', 'Type'],
-      ['02.03.2026', 'ACME Store', '-41.00', '', 'Card'],
-      ['Booking date', 'Description', 'Amount (EUR)', '', ''],
-      ['', '', 'Debit', 'Credit', ''],
+      ['Date', 'Description', 'Amount (EUR)', ''],
+      ['', 'Opening balance', '', ''],
+      ISSUE_PARENT,
+      ['', '', 'Debit', 'Credit'],
     ]);
   });
 });
