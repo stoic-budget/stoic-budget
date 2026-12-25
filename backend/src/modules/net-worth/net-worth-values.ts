@@ -1,11 +1,12 @@
 import type { BalanceAccount, BalanceSnapshot } from '../../entities';
+import type { LinkedWalletDebt } from '../balance/property/balance-property.service';
 import { depreciatedValue } from '../balance/property/property-math';
 import { isoDate, latestOnOrBefore } from '../balance/snapshot-series';
 import {
   type CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { type ComputedLines, computedValue } from './computed-lines';
+import { type ComputedLines, computedCurrencyCodes, computedValue } from './computed-lines';
 import { toNumber } from './net-worth-math';
 
 type Snapshot = Pick<BalanceSnapshot, 'accountId' | 'snapshotDate' | 'amount' | 'currency'>;
@@ -80,4 +81,23 @@ export function valueReaders(input: {
   };
 
   return { valuation, valueAt, nativeAt };
+}
+
+/**
+ * Every currency the page converts, so each has its rate curve loaded: the lines' own, and the
+ * money paid in and the loans on properties, which would otherwise read as having no rate.
+ */
+export function currenciesToRate(
+  currency: string,
+  snapshots: Snapshot[],
+  computed: { lines: ComputedLines },
+  contributions: Map<string, Map<string, number>>,
+  walletDebts: Map<string, LinkedWalletDebt>,
+): string[] {
+  return [
+    ...snapshots.map(snapshot => normalizeCurrencyCode(snapshot.currency || currency)),
+    ...computedCurrencyCodes(computed.lines),
+    ...[...contributions.values()].flatMap(paidIn => [...paidIn.keys()]),
+    ...[...walletDebts.values()].flatMap(debt => [...(debt.owed?.keys() ?? [])]),
+  ];
 }

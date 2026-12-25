@@ -48,10 +48,15 @@ export function buildAttribution(input: {
   valueAt: (accountId: string, code: string, date: string) => number | null;
   locale?: string;
 }): NetWorthAttribution {
-  const { contributions, leaves, nativeAt, converter, from, to, change, valueAt, locale } = input;
+  const { contributions, leaves, nativeAt, from, to, change, valueAt, locale } = input;
+  // Gaps of its own: what the split leaves out is named beside the split, not the total.
+  const converter = input.converter.withOwnGaps();
   let splitUnknown = change === null;
 
-  const rate = (code: string, date: string): number => converter.convert(1, code, date);
+  // A rate looked up for its own sake names no gap: a line that held 0 of a currency lost nothing.
+  // An amount without one is named where it is converted (the line's value, `paid` below).
+  const rate = (code: string, date: string): number =>
+    converter.hasRate(code, date) ? converter.convert(1, code, date) : 0;
   const byAccount: NetWorthAttributionRow[] = [];
   let money = 0;
   let revaluation = 0;
@@ -92,7 +97,9 @@ export function buildAttribution(input: {
       const paid = paidIn.get(code) ?? 0;
       // What was paid in without a rate is part of the split, not of the line's value.
       splitUnknown ||= paid !== 0 && !(opened > 0 || closed > 0);
-      contributed += paid * (opened > 0 ? opened : closed);
+      // Without a rate at either end, the gap is named from the window's start: a rate set there
+      // reaches every later day.
+      contributed += converter.convert(paid, code, opened > 0 || closed === 0 ? from : to);
     }
 
     // Cash and card or loan debts move with the user's own rows: all of it is money moved.
@@ -129,7 +136,11 @@ export function buildAttribution(input: {
 
   if (change === null || splitUnknown) {
     const kinds = ['money', 'revaluation', 'fx'] as const;
-    return { byAccount: rows, byKind: kinds.map(kind => ({ kind, amount: null })) };
+    return {
+      byAccount: rows,
+      byKind: kinds.map(kind => ({ kind, amount: null })),
+      missing: converter.missingFrom,
+    };
   }
 
   const movedTotal = roundToScale(money);
@@ -140,7 +151,7 @@ export function buildAttribution(input: {
     { kind: 'fx' as const, amount: roundToScale(change - movedTotal - revaluedTotal) },
   ].filter(row => row.amount !== 0);
 
-  return { byAccount: rows, byKind };
+  return { byAccount: rows, byKind, missing: converter.missingFrom };
 }
 
 /**
@@ -171,7 +182,9 @@ export async function buildSavings(input: {
   /** Ids of the accounts set not to count in net worth. */
   leftOut: readonly string[];
 }): Promise<NetWorthSavings> {
-  const { transactionRepository, workspaceId, converter, from, to, kept, leftOut } = input;
+  const { transactionRepository, workspaceId, from, to, kept, leftOut } = input;
+  // Gaps of its own: income left out is named beside the savings line, not the total.
+  const converter = input.converter.withOwnGaps();
   // Income a person confirmed, the same rows the cash line counts.
   const rows = await onlyCounted(
     transactionRepository
@@ -227,6 +240,7 @@ export async function buildSavings(input: {
   return {
     income: rounded,
     kept,
+    missing: converter.missingFrom,
     rate:
       rounded !== null && rounded > 0 && kept !== null
         ? roundToScale((kept / rounded) * 100)

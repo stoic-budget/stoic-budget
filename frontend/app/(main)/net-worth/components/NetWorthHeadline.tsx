@@ -18,6 +18,7 @@ import { LeftOutAccountsNote } from './LeftOutAccountsNote';
 import { NetWorthChart } from './NetWorthChart';
 import { NoRateNote } from './NoRateNote';
 import { cardSx, WholeMoney } from './net-worth-ui';
+import { RateGapNote } from './RateGapNote';
 import { UnpricedHoldingsNote } from './UnpricedHoldingsNote';
 
 interface NetWorthHeadlineProps {
@@ -65,7 +66,6 @@ export function NetWorthHeadline({
   // Money is printed in whole units, so a move below half of one is no move.
   const unchanged = change === null || (inMetal ? change : Math.round(change)) === 0;
   const hasData = data.assetsTotal !== 0 || data.liabilitiesTotal !== 0;
-  const unknown = data.current === null || data.series.some(point => point.value === null);
   // The next round number, and when this window's pace would reach it.
   const milestone =
     inMetal || data.current === null || data.change === null
@@ -146,6 +146,11 @@ export function NetWorthHeadline({
           )}
         </Typography>
       )}
+      {/* The high is taken over the whole history: a day before the window without a rate
+          leaves it unknown, and says so rather than vanishing. */}
+      {display.allTimeHigh && !inMetal && !data.allTimeHigh && (
+        <RateGapNote template={t.allTimeHighUnknown.value} gaps={data.allTimeHighMissing} />
+      )}
       {milestone && (
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
           {fillTemplateNodes(t.milestoneRemaining.value, {
@@ -162,18 +167,9 @@ export function NetWorthHeadline({
 
       <LeftOutAccountsNote count={data.accountsLeftOut} />
 
-      {/* A dash or a gap on the page names its currencies in full. With every figure
-          known (a rate carried back) the count is enough and the codes wait in the tooltip. */}
-      {unknown && <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />}
-      {!unknown && data.missingRates.length > 0 && (
-        <Typography
-          variant="body2"
-          title={`${t.missingRates.value}: ${data.missingRates.join(', ')}`}
-          sx={{ color: 'text.secondary', mt: 0.5, width: 'fit-content', cursor: 'help' }}
-        >
-          {t.missingRatesCount.value.replace('{{count}}', String(data.missingRates.length))}
-        </Typography>
-      )}
+      {/* Only an amount really left out for want of a rate is named, in words and with the
+          day to rate: one read at a nearby day's rate was counted and names nothing. */}
+      <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />
       <UnpricedHoldingsNote />
       <NoRateNote />
 
@@ -193,6 +189,26 @@ export function NetWorthHeadline({
               net: t.title.value,
             }}
           />
+          {/* Days before a currency's first stored rate are valued at it: counted, but at a
+              rate of a later day, which the chart says next to itself. */}
+          {data.firstQuoteCarried.map(carried => (
+            <Typography
+              key={carried.currency}
+              variant="body2"
+              sx={{ color: 'text.secondary', mt: 0.5 }}
+            >
+              {t.firstRateCarried.value
+                .replace('{{currency}}', carried.currency)
+                .replace(
+                  '{{date}}',
+                  formatStoredDateWithOptions(
+                    `${carried.firstQuote}T00:00:00`,
+                    { day: 'numeric', month: 'long', year: 'numeric' },
+                    locale,
+                  ),
+                )}
+            </Typography>
+          ))}
           {footer && <Box sx={{ mt: 1.5, overflowX: 'auto' }}>{footer}</Box>}
           {figures && (
             <Box sx={{ mt: 3, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>

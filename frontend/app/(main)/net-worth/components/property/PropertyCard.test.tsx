@@ -22,7 +22,7 @@ const flat: PropertyLine = {
   valuedOn: '2026-10-01',
   depreciationRate: null,
   attributes: { area: 72, areaUnit: 'm2', address: '1 Example Street' },
-  debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 200_000 },
+  debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 200_000, missing: [] },
   equity: 100_000,
   ltv: 0.6667,
 };
@@ -62,6 +62,26 @@ describe('PropertyCard', () => {
     expect(screen.getByText('$100,000')).toBeInTheDocument();
     expect(screen.getByText('66.7%')).toBeInTheDocument();
     expect(screen.queryByText('Estimated')).not.toBeInTheDocument();
+  });
+
+  it('says beside the property why a loan without a rate leaves the debt unknown (#1790)', () => {
+    const unrated: PropertyLine = {
+      ...flat,
+      debt: {
+        kind: 'wallet',
+        id: 'loan-1',
+        name: 'ACME Bank - Mortgage',
+        amount: null,
+        missing: [{ currency: 'XTS', firstDay: '2026-10-01' }],
+      },
+      equity: null,
+      ltv: null,
+    };
+
+    render(<PropertyCard properties={[unrated]} currency="USD" locale="en" />);
+
+    expect(screen.getByText(/Owed: —, no exchange rate for XTS/)).toBeInTheDocument();
+    expect(screen.getByRole('link')).toBeInTheDocument();
   });
 
   it('marks a depreciated value as an estimate', () => {

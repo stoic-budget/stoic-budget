@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * Real estate and vehicles are lines of the balance sheet: the lines under the
@@ -74,6 +74,11 @@ export const PropertyLine = Schema.Struct({
       name: Schema.String,
       /** What is still owed; never below zero. */
       amount: Schema.NullOr(Schema.Number),
+      /**
+       * Currencies a linked loan's debt had no rate for, which leave `amount` null. A sheet
+       * line's gap is one of the total's, named in the response's `missing`.
+       */
+      missing: Schema.Array(MissingRate),
     }),
   ),
   equity: Schema.NullOr(Schema.Number),

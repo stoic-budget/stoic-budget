@@ -83,6 +83,8 @@ export const NetWorthAttribution = Schema.Struct({
   byKind: Schema.Array(
     Schema.Struct({ kind: NetWorthChangeKind, amount: Schema.NullOr(Schema.Number) }),
   ),
+  /** Currencies a contribution had no rate for: the kinds are then null, as the split is unknown. */
+  missing: Schema.Array(MissingRate),
 });
 export type NetWorthAttribution = Wire<typeof NetWorthAttribution>;
 
@@ -94,6 +96,8 @@ export const NetWorthSavings = Schema.Struct({
   income: Schema.NullOr(Schema.Number),
   kept: Schema.NullOr(Schema.Number),
   rate: Schema.NullOr(Schema.Number),
+  /** Currencies income had no rate for: `income` and `rate` are then null. */
+  missing: Schema.Array(MissingRate),
 });
 export type NetWorthSavings = Wire<typeof NetWorthSavings>;
 
@@ -170,10 +174,19 @@ export const NetWorthResponse = Schema.Struct({
   /** Share of assets sitting in medium or high risk. */
   riskyPercent: Schema.NullOr(Schema.Number),
   assetLines: Schema.Array(NetWorthAssetLine),
-  /** Currencies left out of the figures because no rate to `currency` was found. */
+  /**
+   * Currencies an amount from `from` on was left out of the headline figures for (current,
+   * change, the chart), because no rate to `currency` was found. A balance before its currency's
+   * first quote is valued at that quote, so counted: see `firstQuoteCarried`. The savings line and
+   * the split of the change name their own in `savings.missing` and `attribution.missing`.
+   */
   missingRates: Schema.Array(Schema.String),
-  /** Those that blank a figure, each with the first day a rate is missing from. */
+  /** Each of those, with the first day a rate is missing from. */
   missing: Schema.Array(MissingRate),
+  /** Gaps before `from`: they leave the all-time high, taken over the whole history, unknown. */
+  allTimeHighMissing: Schema.Array(MissingRate),
+  /** Currencies valued on a day in the window at a first quote stored later, and that quote's day. */
+  firstQuoteCarried: Schema.Array(Schema.Struct({ currency: Schema.String, firstQuote: DateOnly })),
   /** The account ids left out, echoed back so the page can show what is hidden. */
   excluded: Schema.Array(Schema.String),
   /** Active accounts set not to count in net worth: left out of every figure here. */
