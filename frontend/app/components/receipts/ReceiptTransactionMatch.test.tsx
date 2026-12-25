@@ -158,7 +158,7 @@ describe('ReceiptTransactionMatch attach', () => {
       metadata: { transactionMatch: { kind: 'single', transactionIds: ['bank-row'], score: 1 } },
     } as unknown as ReceiptRecord;
     api.transactionMatches.mockResolvedValue({
-      suggestion: null,
+      suggestion: draft.metadata?.transactionMatch,
       data: [
         {
           id: 'bank-row',
@@ -273,5 +273,34 @@ describe('ReceiptTransactionMatch picking a bank row by hand (#1795)', () => {
 
     expect(await screen.findByText('£4.00')).toBeTruthy();
     expect(screen.getByText(chipLabel(/Food: \$38\.10/))).toBeTruthy();
+  });
+
+  it('offers the rows by hand when the stored match is gone by the time the page asks', async () => {
+    const stale = {
+      ...unmatched,
+      metadata: { transactionMatch: { kind: 'single', transactionIds: ['taken-row'], score: 1 } },
+    } as unknown as ReceiptRecord;
+    api.transactionMatches.mockResolvedValue({ suggestion: null, data: [usdRow] });
+    renderUnmatched(vi.fn(async () => undefined), stale);
+
+    expect(await screen.findByText('Is this receipt already a bank transaction?')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve & attach' })).toBeNull();
+  });
+
+  it('shows the lines of a receipt with no currency in the workspace currency', async () => {
+    api.splitSuggestion.mockResolvedValue(suggestion({ currency: 'USD', total: 38.1 }));
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, parsedData: { ...receipt.parsedData, currency: '' } }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Split by line items' }));
+
+    expect(await screen.findByText('£4.00')).toBeTruthy();
   });
 });

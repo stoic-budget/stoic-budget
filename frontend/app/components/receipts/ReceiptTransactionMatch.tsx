@@ -8,12 +8,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient, {
   type ReceiptRecord,
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
+import { rowCurrency } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
@@ -50,6 +52,7 @@ export function ReceiptTransactionMatch({
   const t = useIntlayer('receiptDocumentPage');
   const payeeName = usePayeeName();
   const { locale: appLocale } = useLocale();
+  const { workspaceCurrency } = useCurrencyDisplay();
   const [suggestion, setSuggestion] = useState<ReceiptSplitSuggestion | null>(null);
   // The suggestion's lines as the user corrects them.
   const [items, setItems] = useState<ReceiptSplitSuggestion['items']>([]);
@@ -61,21 +64,7 @@ export function ReceiptTransactionMatch({
   const [busy, setBusy] = useState(false);
   const approved = receipt.status === 'approved' && Boolean(receipt.transactionId);
   const parsed = receipt.parsedData;
-  const stored = receipt.metadata?.transactionMatch ?? null;
-  // A corrected amount, date or payee asks the server again.
-  const refreshKey = [
-    stored?.computedAt,
-    parsed?.amount,
-    parsed?.currency,
-    parsed?.date,
-    parsed?.vendor,
-  ].join('|');
-  const nearby = useReceiptMatchCandidates(receipt.id, !approved, refreshKey);
-  // The server re-runs the suggestion on that read: a bank row imported since may match now.
-  const match = stored ?? nearby.suggestion;
-  const candidates = match
-    ? nearby.candidates.filter(row => match.transactionIds.includes(row.id))
-    : [];
+  const { match, candidates, nearby, loaded } = useReceiptMatchCandidates(receipt, !approved);
   const lineItems = (parsed?.lineItems ?? []).filter(item => item.amount > 0);
   const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
 
@@ -140,11 +129,11 @@ export function ReceiptTransactionMatch({
   if (!(approved || match)) {
     // Without an amount and a date the server looks for nothing: there is nothing to say.
     const total = Number(parsed?.amount);
-    if (!(nearby.loaded && total > 0 && parsed?.date)) return null;
+    if (!(loaded && total > 0 && parsed?.date)) return null;
     return (
       <ReceiptRowPicker
         total={{ amount: total, currency: parsed?.currency }}
-        candidates={nearby.candidates}
+        candidates={nearby}
         saving={saving}
         onPick={transactionId => void onApprove({ transactionId })}
       />
@@ -258,7 +247,11 @@ export function ReceiptTransactionMatch({
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
                     {/* A line is the receipt's figure, in the receipt's currency; the parts are the bank row's. */}
-                    {formatMoney(item.amount, parsed?.currency || suggestion.currency, locale)}
+                    {formatMoney(
+                      item.amount,
+                      rowCurrency(parsed?.currency, workspaceCurrency),
+                      locale,
+                    )}
                   </Typography>
                   <CategoryPickerField
                     size="small"
