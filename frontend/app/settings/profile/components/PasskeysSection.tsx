@@ -21,6 +21,8 @@ type Props = {
   tx: Tx;
   passkeys: UsePasskeysReturn;
   formatPreferences: UserFormatPreferences;
+  /** The profile's zone; empty is "Auto", the device's. Times are read on it and name it. */
+  timeZone: string | null | undefined;
 };
 
 /** Name and password, then the browser's own prompt creates the key. */
@@ -72,7 +74,7 @@ function AddPasskeyForm({ tx, passkeys }: Pick<Props, 'tx' | 'passkeys'>) {
   );
 }
 
-export function PasskeysSection({ tx, passkeys, formatPreferences }: Props) {
+export function PasskeysSection({ tx, passkeys, formatPreferences, timeZone }: Props) {
   const t = useIntlayer('settingsPasskeysSection');
   const { loading, loadFailed, supported, busy, message, error } = passkeys;
 
@@ -95,6 +97,7 @@ export function PasskeysSection({ tx, passkeys, formatPreferences }: Props) {
                 tx={tx}
                 busy={busy}
                 formatPreferences={formatPreferences}
+                timeZone={timeZone}
                 onRename={(name, password) => passkeys.rename({ id: passkey.id, name, password })}
                 onRemove={password => passkeys.remove({ id: passkey.id, password })}
               />

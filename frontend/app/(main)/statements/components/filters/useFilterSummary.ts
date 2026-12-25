@@ -2,7 +2,8 @@
 
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
-import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
+import { formatDateWithOptions } from '@/app/lib/user-format';
+import { useUserFormat } from '@/app/lib/user-format-store';
 import { type FilterSpan, summarizeFilters } from './filter-summary';
 
 const LONG_DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
@@ -19,6 +20,9 @@ export function useFilterSummary(): (
 ) => string {
   const t = useIntlayer('transactionsPageTitle');
   const { locale } = useLocale();
+  // The stored format arrives after the first render, as on the server, so a heading
+  // drawn there hydrates as it is and then follows the setting (and its changes).
+  const { preferences } = useUserFormat();
   const tx = (key: string): string => resolveLabel(getNestedValue(t, [key]));
   const templates = {
     between: tx('between'),
@@ -35,7 +39,7 @@ export function useFilterSummary(): (
       span,
       extras,
       { ...templates, subjectAll: all, subjectSome: some },
-      date => formatStoredDateWithOptions(date, LONG_DATE, locale),
+      date => formatDateWithOptions(date, { ...preferences, locale }, LONG_DATE),
     );
   };
 }
