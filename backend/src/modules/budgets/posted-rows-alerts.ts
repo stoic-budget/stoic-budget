@@ -15,6 +15,7 @@ import { type HistoryRequest, measurePeriods, type PeriodFigure } from './budget
 import {
   clampToWindow,
   computePeriodRange,
+  createdDay,
   localDay,
   parseDateOnly,
   previousPeriods,
@@ -69,11 +70,12 @@ export async function alertForPostedRows(
       .map(row => parseDateOnly(row.transactionDate));
     if (days.length === 0) continue;
     const current = range(budget, now);
+    const created = await createdDay(deps.budgets, budget, new Date(0));
     const past = new Map<string, Range>();
     for (const day of days) {
       const period = range(budget, day);
       // Nobody planned against a budget that did not exist yet.
-      const existed = !budget.createdAt || dayAfter(period.end) > new Date(budget.createdAt);
+      const existed = dayAfter(period.end) > created;
       if (period.end < current.start && existed && clampToWindow(period, budget)) {
         past.set(localDay(period.start), period);
       }
@@ -88,7 +90,7 @@ export async function alertForPostedRows(
         ? budget.startsOn
           ? parseDateOnly(budget.startsOn)
           : budget.createdAt
-            ? new Date(budget.createdAt)
+            ? created
             : earliest
         : earliest;
     const periods = previousPeriods(

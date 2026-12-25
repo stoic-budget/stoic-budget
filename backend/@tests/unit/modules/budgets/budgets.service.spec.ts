@@ -579,6 +579,27 @@ describe('BudgetsService', () => {
       expect(budgetRepository.update).toHaveBeenCalledTimes(2);
     });
 
+    it('says nothing of the month before a budget created early on the 1st in Tokyo (#2038)', async () => {
+      // 01:00 on 1 April in Tokyo is still 31 March in UTC: March was never the budget's.
+      budgetRepository.find.mockResolvedValue([
+        budget({ workspaceId: 'workspace-tokyo', createdAt: new Date('2026-03-31T16:00:00.000Z') }),
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      Object.assign(manager, {
+        getRepository: () => ({
+          findOne: vi.fn(async () => ({ id: 'workspace-tokyo', settings: { timeZone: 'Asia/Tokyo' } })),
+        }),
+      });
+
+      try {
+        await service.checkBudgetAlerts('workspace-tokyo', undefined, [new Date(2026, 2, 20), april]);
+
+        expect(pastNotices().map(payload => payload.meta.periodStarts)).toEqual([['2026-04-01']]);
+      } finally {
+        Reflect.deleteProperty(manager, 'getRepository');
+      }
+    });
+
     it('names every month a bulk confirm pushed over in one notice per budget', async () => {
       budgetRepository.find.mockResolvedValue([budget()]);
       transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
@@ -789,6 +810,42 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
         start: new Date(2026, 1, 1),
       });
+    });
+
+    it('starts the carry on the day the budget was created in the workspace zone (#2038)', async () => {
+      // 01:00 on 1 May in Tokyo is still 30 April in UTC: April was never the budget's.
+      const createdAt = new Date('2026-04-30T16:00:00.000Z');
+      const inTokyo = {
+        ...budgetRepository,
+        manager: {
+          getRepository: () => ({
+            findOne: vi.fn(async () => ({ id: 'workspace-1', settings: { timeZone: 'Asia/Tokyo' } })),
+          }),
+        },
+      };
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, createdAt }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockReturnValue({
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue([]),
+      });
+      const service = new BudgetsService(
+        inTokyo as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+      );
+
+      const [budget] = await service.findAll('workspace-1');
+
+      expect(budget.carriedAmount).toBe(0);
+      expect(budget.availableAmount).toBe(100);
     });
 
     it.each([
