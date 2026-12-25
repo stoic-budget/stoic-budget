@@ -14,8 +14,8 @@ import {
 } from './helpers/e2e-app';
 
 /**
- * A handover against the writes that can meet it: a removal, an account deletion, a
- * locale edit. Whichever comes first wins whole; the workspace always keeps exactly
+ * A handover against the writes that can meet it: a removal, a role change, an account
+ * deletion, a locale edit. Whichever comes first wins whole; the workspace always keeps exactly
  * one owner row, the one `owner_id` names (#1877).
  */
 describe('Handing a workspace over while its members change (e2e)', () => {
@@ -181,8 +181,8 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     const heir = await account('Member Eight');
     await join(owner.workspaceId, heir);
 
-    // The statements of forgetDeletedAccount's transaction, in its order; the handover
-    // starts after the first one, while the member row is already taken.
+    // The two statements of forgetDeletedAccount's transaction a handover meets, in its
+    // order; the handover starts after the first, while the member row is taken.
     const deletion = dataSource.createQueryRunner();
     await deletion.connect();
     let handedOver: request.Response;
@@ -220,6 +220,9 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     await as(heir, heir.workspaceId, request(app.getHttpServer()).delete(`/workspaces/${heir.workspaceId}`)).expect(
       200,
     );
+    // That left them without a home workspace, and a deletion logs its entry only in
+    // one: point it at the shared workspace, so an entry written too early would show.
+    await dataSource.query('UPDATE users SET workspace_id = $2 WHERE id = $1', [heir.userId, owner.workspaceId]);
     // Something the heir did, signed with their address: a deletion would redact it.
     const [{ id: traceId }] = await dataSource.query(
       `INSERT INTO audit_events (actor_type, actor_id, actor_label, entity_type, entity_id, action)

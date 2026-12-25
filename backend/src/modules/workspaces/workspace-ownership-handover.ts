@@ -5,8 +5,8 @@ import { resetWorkspaceZoneCache } from '../../common/utils/workspace-time-zone.
 import { User, Workspace, WorkspaceMember, WorkspaceRole } from '../../entities';
 
 /**
- * Two handovers wait for each other, and a removal waits for a handover, on this
- * lock of the workspace row. FOR NO KEY UPDATE, not FOR UPDATE: rows that point at
+ * Two handovers wait for each other, and a removal or a role change waits for a
+ * handover, on this lock of the workspace row. FOR NO KEY UPDATE, not FOR UPDATE: rows that point at
  * the workspace (FOR KEY SHARE) can still be written meanwhile.
  */
 const ROW_LOCK = { mode: 'for_no_key_update' } as const;
