@@ -13,7 +13,8 @@ import { IsNull, Raw } from 'typeorm';
  * payment out (Review, a duplicate flag, its statement in the trash or still
  * being read). Written so that it costs every other row next to nothing (see
  * `whilePaymentCounts`). A fee booked beside a transfer (`transferFeeOfId`,
- * transactions/helpers/transfer-fee) goes with the leg that was sent the same way.
+ * transactions/helpers/transfer-fee) goes with the leg that was sent the same way,
+ * and a mirror leg "transfer to account" booked with the payment it mirrors.
  *
  * Transfers between the user's own accounts are NOT excluded here: a wallet
  * balance needs them, an income/expense figure does not, so each caller that
@@ -31,12 +32,13 @@ export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, 
     .andWhere(`${alias}.isPending = false`)
     .andWhere(
       `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
-    );
+    )
+    .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`, `${alias}.id`, rowCountedSql));
 }
 
 /** For raw SQL over the `transactions` table, by column name: `AND ${countedSql('t')}`. */
 export function countedSql(alias: string): string {
-  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)})`;
+  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)} AND ${mirroredLegCountsSql(alias)})`;
 }
 
 /** The row's own checks, without the one an interest row adds for its payment. */
@@ -57,6 +59,14 @@ export function countedWhere<W extends object>(where: W) {
     isPending: false,
     loanInterestOfId: Raw(column => whilePaymentCounts(column, rowCountedSql)),
     transferFeeOfId: Raw(column => whilePaymentCounts(column, rowCountedSql, 'transfer_fee_of_id')),
+    // A caller that already keeps transfers out has no mirror to check.
+    ...('transferPairId' in where
+      ? {}
+      : {
+          transferPairId: Raw(column =>
+            whileMirroredLegCounts(column, idBeside(column), rowCountedSql),
+          ),
+        }),
   };
   return [
     { ...base, statementId: IsNull() },
@@ -107,18 +117,16 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
     includeExcluded?: boolean;
   } = {},
 ): T {
+  const confirmedOrNot = (row: string) =>
+    `${row}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${row}.statement_id AND trashed.deleted_at IS NOT NULL)`;
   const counted = includeUnconfirmed
     ? query
         .andWhere(`${alias}.isDuplicate = false`)
         .andWhere(`${alias}.isPending = false`)
         .andWhere(
-          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(
-            alias,
-            payment =>
-              `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
-            BY_PROPERTY,
-          )}`,
+          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, confirmedOrNot, BY_PROPERTY)}`,
         )
+        .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`, `${alias}.id`, confirmedOrNot))
     : onlyCounted(query, alias);
   const read = counted.andWhere(
     `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whileLinkedCount(alias, readSql, BY_PROPERTY)}`,
@@ -202,6 +210,45 @@ function whilePaymentCounts(
   // spent more time compiling the query than reading it.
   return `(${link} IS NULL OR ${link} NOT IN (SELECT interest_payment.id FROM transactions interest_link JOIN transactions interest_payment ON interest_payment.id = interest_link.${linkColumn} WHERE interest_link.${linkColumn} IS NOT NULL AND NOT (${paymentCheck('interest_payment')})))`;
 }
+
+/**
+ * True for every row but a mirror ("transfer to account" booked the other leg where that account
+ * had none, `transfer_pair_source = 'mirror'`), and for a mirror while the payment it mirrors
+ * still counts somewhere: its leg does, or, when the leg is set aside as a duplicate, a row
+ * reached through `duplicate_of_id` passes `rowCheck`. With no such row the money never left, so
+ * it never arrived either. Confirming follows by a trigger.
+ *
+ * The way there can take three steps (`setAsideRows`): a copy in the trash points at the row that
+ * stood in for the first upload, that one, trashed in turn, at the first upload's row, and that
+ * one at the copy standing in now. Joined rather than walked by a recursive query, which Postgres
+ * prices at a hundred lookups per leg.
+ *
+ * Listed once per query from the few set-aside legs (`IDX_transactions_duplicate`), as
+ * `whilePaymentCounts` does, by the mirror's own id: a pair id can repeat in another workspace
+ * (a restored backup keeps it), so it never picks the row.
+ */
+function whileMirroredLegCounts(
+  pair: string,
+  id: string,
+  rowCheck: (alias: string) => string,
+): string {
+  const steps = ['leads_to_1', 'leads_to_2', 'leads_to_3'];
+  const joins = steps.map(
+    (step, index) =>
+      `LEFT JOIN transactions ${step} ON ${step}.id = ${steps[index - 1] ?? 'set_aside_leg'}.duplicate_of_id`,
+  );
+  const noneCounts = steps.map(step => `(${rowCheck(step)}) IS NOT TRUE`);
+  return `(${pair} IS NULL OR ${id} NOT IN (SELECT mirror_row.id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id ${joins.join(' ')} WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.transfer_pair_id IS NOT NULL AND mirror_row.transfer_pair_source = 'mirror' AND ${noneCounts.join(' AND ')}))`;
+}
+
+/** The same for raw SQL by column name: the ledger books a mirror by it (ledger/moved-rows). */
+export function mirroredLegCountsSql(alias: string): string {
+  return whileMirroredLegCounts(`${alias}.transfer_pair_id`, `${alias}.id`, rowCountedSql);
+}
+
+/** The row's id column, from the pair column TypeORM hands a `Raw` (as goals' `transactionColumn`). */
+const idBeside = (pairColumn: string): string =>
+  `"${pairColumn.split('.')[0].replace(/"/g, '')}"."id"`;
 
 /** Where a row's two links live: by property path for query builders, by column for raw SQL. */
 const BY_PROPERTY = { interest: 'loanInterestOfId', fee: 'transferFeeOfId' };
