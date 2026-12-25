@@ -11,7 +11,8 @@ import { LoanTerms } from '../../entities/loan-terms.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
-import { buildSchedule } from '../loans/engine/loan-plan';
+import type { Wallet } from '../../entities/wallet.entity';
+import { buildSchedule, type LoanPlanInput, type ScheduleRow } from '../loans/engine/loan-plan';
 import { planInputOf } from '../loans/loan-plan-input';
 import { amountsByDate } from '../loans/loan-reminder-series';
 import {
@@ -109,23 +110,43 @@ export interface SeriesToProject {
 export interface LoanSchedule {
   amounts: Map<string, number>;
   interest: Map<string, number>;
+  rows: ScheduleRow[];
+  paymentDay: number;
+  /** The terms as the engine takes them, to work out what is left from the real balance. */
+  input: LoanPlanInput;
+  /** The loan account; null when it is not loaded. */
+  wallet: Wallet | null;
 }
 
-/** The schedules of these loan accounts that still have terms, read in one query. */
+/**
+ * The schedules of these loan accounts that still have terms, read in one
+ * query; with `walletIds` null, of every loan of the workspace.
+ */
 export async function loanSchedules(
   manager: EntityManager,
   workspaceId: string,
-  walletIds: readonly string[],
+  walletIds: readonly string[] | null,
 ): Promise<Map<string, LoanSchedule>> {
-  if (walletIds.length === 0) return new Map();
-  const terms = await manager
-    .getRepository(LoanTerms)
-    .find({ where: { workspaceId, walletId: In([...walletIds]) }, relations: { wallet: true } });
+  if (walletIds?.length === 0) return new Map();
+  const where = walletIds ? { workspaceId, walletId: In([...walletIds]) } : { workspaceId };
+  const terms = await manager.getRepository(LoanTerms).find({ where, relations: { wallet: true } });
   return new Map(
     terms.map(loan => {
-      const rows = buildSchedule(planInputOf(loan, loan.wallet?.currency)).rows;
+      const currency = loan.wallet?.currency;
+      const input = planInputOf(loan, currency);
+      const rows = buildSchedule(input).rows;
       const interest = new Map(rows.map(row => [row.date, row.interest]));
-      return [loan.walletId, { amounts: amountsByDate(rows, loan.wallet?.currency), interest }];
+      return [
+        loan.walletId,
+        {
+          amounts: amountsByDate(rows, currency),
+          interest,
+          rows,
+          paymentDay: loan.paymentDay,
+          input,
+          wallet: loan.wallet ?? null,
+        },
+      ];
     }),
   );
 }

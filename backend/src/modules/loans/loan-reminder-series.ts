@@ -16,6 +16,9 @@ export const UNTOUCHED_SQL = `p."status" IN ('to_pay', 'scheduled', 'overdue')
   AND NOT EXISTS (SELECT 1 FROM "payable_payments" pp WHERE pp."payable_id" = p."id")
   AND NOT EXISTS (SELECT 1 FROM "payable_tags" pt WHERE pt."payable_id" = p."id")`;
 
+/** Leaves alone a bill the person deleted, added to `UNTOUCHED_SQL` when the reminders stop. */
+const KEEP_DELETED_SQL = ' AND p."deleted_at" IS NULL';
+
 /**
  * The rule that puts a bill on every payment date of the schedule: monthly on
  * the payment day from the first payment, as many as there are payments. The
@@ -64,6 +67,9 @@ export function lockLoan(manager: EntityManager, workspaceId: string, walletId: 
 /**
  * Stops every bill series of the loan but `keep` and removes their untouched
  * occurrences; with `keep` null, all of them. Holds the loan lock already.
+ * When all of them end (the reminders stop), a bill the person deleted stays
+ * deleted: it holds its day, and the payments the schedule projects without
+ * reminders leave that day out (#1812).
  */
 export async function endOtherSeries(
   manager: EntityManager,
@@ -77,6 +83,7 @@ export async function endOtherSeries(
         AND ($3::uuid IS NULL OR "series_id" <> $3::uuid)`,
     [workspaceId, walletId, keep],
   );
+  const keepDeleted = keep === null ? KEEP_DELETED_SQL : '';
   for (const { series_id: seriesId } of series) {
     await lockSeries(manager, workspaceId, seriesId);
     await manager.query(
@@ -86,29 +93,32 @@ export async function endOtherSeries(
     );
     await manager.query(
       `DELETE FROM "payables" p
-        WHERE p."workspace_id" = $1 AND p."series_id" = $2 AND ${UNTOUCHED_SQL}`,
+        WHERE p."workspace_id" = $1 AND p."series_id" = $2 AND ${UNTOUCHED_SQL}${keepDeleted}`,
       [workspaceId, seriesId],
     );
   }
   // Bills of the loan outside any series (none are made so) go with the rest when all end.
-  if (keep === null) await deleteUntouched(manager, workspaceId, walletId, null);
+  if (keep === null) await deleteUntouched(manager, workspaceId, walletId, null, true);
 }
 
 /**
  * Removes the untouched occurrences of a loan's bills, all of them or those
  * not on one of `keepDates` (a payment date that moved). Removed for good, not
  * soft-deleted: a deleted occurrence holds its day in the series, and the
- * schedule may put a payment on that day again.
+ * schedule may put a payment on that day again. With `keepDeleted` the ones
+ * the person deleted stay as they are.
  */
 export async function deleteUntouched(
   manager: EntityManager,
   workspaceId: string,
   walletId: string,
   keepDates: readonly string[] | null,
+  keepDeleted = false,
 ): Promise<void> {
   await manager.query(
     `DELETE FROM "payables" p
       WHERE p."workspace_id" = $1 AND p."loan_wallet_id" = $2 AND ${UNTOUCHED_SQL}
+        ${keepDeleted ? KEEP_DELETED_SQL : ''}
         AND ($3::date[] IS NULL OR p."occurrence_date" IS NULL
              OR NOT (p."occurrence_date" = ANY($3::date[])))`,
     [workspaceId, walletId, keepDates],
