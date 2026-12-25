@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Payee } from '@/app/lib/contracts';
 import { PayeeLogoDialog } from './PayeeLogoDialog';
 
-const api = vi.hoisted(() => ({ put: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 vi.mock('@/app/lib/api', () => ({ default: api, apiBaseUrl: 'http://api.example.com/api/v1' }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'w-1' }));
 
@@ -45,6 +45,7 @@ const pick = (file: File) =>
 
 describe('PayeeLogoDialog', () => {
   beforeEach(() => {
+    api.get.mockReset().mockResolvedValue({ data: { enabled: false } });
     api.put.mockReset().mockResolvedValue({ data: none });
     api.delete.mockReset().mockResolvedValue({ data: none });
   });
@@ -114,6 +115,21 @@ describe('PayeeLogoDialog', () => {
     fireEvent.click(screen.getByText(/remove|убрать/i));
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/payees/p-1/logo'));
+  });
+
+  it('says website icons are off when the server does not fetch them', async () => {
+    open();
+
+    expect(await screen.findByText(/off on this server|выключены/i)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/vendor-icons', expect.anything());
+  });
+
+  it('says who loads the icon when the server fetches them', async () => {
+    api.get.mockResolvedValue({ data: { enabled: true } });
+    open();
+
+    expect(await screen.findByText(/sees the site's address|увидит адрес/i)).toBeInTheDocument();
+    expect(screen.queryByText(/off on this server|выключены/i)).toBeNull();
   });
 
   it('offers no removal without a picture', () => {

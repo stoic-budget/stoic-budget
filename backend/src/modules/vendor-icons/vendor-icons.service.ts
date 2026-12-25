@@ -6,6 +6,7 @@ import { Effect } from 'effect';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { contentTypeOf, getWith } from '../../common/effect/http-json';
 import { isValidVendorDomain } from './vendor-domain.util';
+import { websiteIconsEnabled } from './website-icons.config';
 
 export type VendorIconResult =
   | { status: 'ok'; body: Buffer; contentType: string }
@@ -39,7 +40,8 @@ const ALLOWED_CONTENT_TYPES = new Set([
  * Going through the API rather than letting the browser hit the icon host keeps
  * the CSP at `img-src 'self'` and hides the reader's IP. The vendor domains
  * themselves are still visible to the icon provider — that is the cost of not
- * bundling a logo for every company in the world.
+ * bundling a logo for every company in the world, and why it stays off until
+ * the server's administrator turns it on (WEBSITE_ICONS_ENABLED).
  */
 @Injectable()
 export class VendorIconsService {
@@ -52,6 +54,12 @@ export class VendorIconsService {
   ) {}
 
   async fetchIcon(rawDomain: string): Promise<VendorIconResult> {
+    // Off means no website icons at all, cached ones included: the same screen
+    // whether an icon was fetched before the switch was turned off or not.
+    // 'missing' answers 404, which is what makes the client show the initial.
+    if (!websiteIconsEnabled()) {
+      return { status: 'missing' };
+    }
     const domain = rawDomain.trim().toLowerCase();
     // Validated before any egress: the domain only ever becomes a path segment
     // on a fixed host, never a host of its own.

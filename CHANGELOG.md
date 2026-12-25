@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Website icons are off unless the administrator turns them on.** After this upgrade an existing server stops showing the website icons of payees and subscriptions: they show an uploaded logo, a brand mark the app ships, or their first letter, and transactions fall back to their category or item icon. To get the icons back, add `WEBSITE_ICONS_ENABLED=true` to `.env` and recreate the backend container (`docker compose up -d`); the server then asks DuckDuckGo for them, which sees each site's address.
 - **Trash is in the menu**, the last item of the Transactions group in the sidebar and in the phone menu, instead of Settings → Advanced. The delete dialog on Statements now says that deleted documents can be restored from there.
 - **The Type filter on Statements no longer offers Expense, Expense Report, Chat, Trip and Task**, which no document ever had. A saved filter with one of them shows every type.
 - **A row or receipt with no currency code is in the workspace currency everywhere.** Duplicating a row, the transactions table and the row drawer, a receipt's form, and rounding an edited row used the app's default currency (USD), or two decimals, in a workspace of another currency.
