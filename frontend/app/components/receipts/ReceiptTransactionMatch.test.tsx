@@ -19,6 +19,10 @@ vi.mock('@/app/lib/api', () => ({
   },
 }));
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ workspaceCurrency: 'GBP' }),
+}));
+
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock('@/app/i18n', async () => ({
@@ -180,5 +184,94 @@ describe('ReceiptTransactionMatch attach', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve & attach' }));
 
     expect(onApprove).toHaveBeenCalledWith({ transactionId: 'bank-row' });
+  });
+});
+
+describe('ReceiptTransactionMatch picking a bank row by hand (#1795)', () => {
+  const SHOP = 'ACME Store London';
+  const RECEIPT_TOTAL = 30;
+  const usdRow = {
+    id: 'shop-usd',
+    transactionDate: '2026-11-22',
+    counterpartyName: SHOP,
+    amount: 38.1,
+    currency: 'USD',
+    score: 0,
+    daysApart: 0,
+  };
+  const tipRow = { ...usdRow, id: 'shop-tip', amount: RECEIPT_TOTAL + 6, currency: 'GBP' };
+  const unmatched = {
+    id: 'r3',
+    status: 'draft',
+    transactionId: null,
+    parsedData: { amount: RECEIPT_TOTAL, currency: 'GBP', date: '2026-11-22', vendor: SHOP },
+    metadata: { transactionMatch: null },
+  } as unknown as ReceiptRecord;
+
+  const renderUnmatched = (onApprove = vi.fn(async () => undefined), draft = unmatched) =>
+    render(
+      <ReceiptTransactionMatch
+        receipt={draft}
+        categories={categories}
+        saving={false}
+        onApprove={onApprove}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('lists the rows near the date, says how each differs, and attaches the one picked', async () => {
+    api.transactionMatches.mockResolvedValue({ suggestion: null, data: [usdRow, tipRow] });
+    const onApprove = vi.fn(async () => undefined);
+    renderUnmatched(onApprove);
+
+    expect(await screen.findByText('Is this receipt already a bank transaction?')).toBeTruthy();
+    expect(screen.getByText(/it keeps its own amount, and that amount is what counts/)).toBeTruthy();
+    expect(screen.getByText('Another currency than the receipt (£30.00)')).toBeTruthy();
+    expect(screen.getByText('£6.00 more than the receipt')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /\$38\.10/ }));
+
+    expect(onApprove).toHaveBeenCalledWith({ transactionId: usdRow.id });
+  });
+
+  it('says in words that no bank row is near, and offers none', async () => {
+    api.transactionMatches.mockResolvedValue({ suggestion: null, data: [] });
+    renderUnmatched();
+
+    expect(await screen.findByText(/No bank transaction within 7 days/)).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('says nothing for a receipt without an amount: the server looks for no row', async () => {
+    api.transactionMatches.mockResolvedValue({ suggestion: null, data: [] });
+    const { container } = renderUnmatched(vi.fn(async () => undefined), {
+      ...unmatched,
+      parsedData: { date: '2026-11-22' },
+    } as unknown as ReceiptRecord);
+
+    await waitFor(() => expect(api.transactionMatches).toHaveBeenCalled());
+    expect(container.textContent).toBe('');
+  });
+
+  it('shows a receipt line in the receipt currency when the bank row is in another', async () => {
+    api.splitSuggestion.mockResolvedValue(suggestion({ currency: 'USD', total: 38.1 }));
+    render(
+      <ReceiptTransactionMatch
+        receipt={{ ...receipt, parsedData: { ...receipt.parsedData, currency: 'GBP' } }}
+        categories={categories}
+        saving={false}
+        onApprove={vi.fn(async () => undefined)}
+        onChanged={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Split by line items' }));
+
+    expect(await screen.findByText('£4.00')).toBeTruthy();
+    expect(screen.getByText(chipLabel(/Food: \$38\.10/))).toBeTruthy();
   });
 });

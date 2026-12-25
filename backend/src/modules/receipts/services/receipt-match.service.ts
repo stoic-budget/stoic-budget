@@ -13,10 +13,14 @@ import {
   matchPrepaidReceipt,
   matchReceiptOrAmountDue,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
+  RECEIPT_SAME_PAYEE_SIMILARITY,
   type ReceiptMatchInput,
   type ReceiptTransactionMatch,
   type ScoredCandidate,
+  sameCurrency,
+  sameDirection,
   scoreCandidatesOrAmountDue,
+  vendorSimilarity,
 } from './receipt-transaction-match';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,9 +162,14 @@ export class ReceiptMatchService {
       PICKER_WINDOW_DAYS,
     );
     const seen = new Set(scored.map(entry => entry.candidate.id));
-    // Amount mismatches (a tip, a fee) still deserve a place at the bottom of the list.
+    // Rows the amount does not match still deserve a place below: the bank charged another
+    // currency, or a tip or a fee was added (#1795). The same payee goes first, then the
+    // nearest amount in the receipt's currency (another currency's figure is not comparable),
+    // then the nearest date. A row of the other direction is another payment.
+    const amountGap = (row: MatchCandidate): number =>
+      sameCurrency(input, row) ? Math.abs(row.amount - input.amount) : Number.MAX_VALUE;
     const loose = rows
-      .filter(row => !seen.has(row.id))
+      .filter(row => !seen.has(row.id) && sameDirection(input, row))
       .map(row => ({
         candidate: row,
         score: 0,
@@ -168,11 +177,14 @@ export class ReceiptMatchService {
           Math.abs(
             new Date(row.transactionDate).getTime() - new Date(input.date as string).getTime(),
           ) / DAY_MS,
-        vendorSimilarity: 0,
+        vendorSimilarity: vendorSimilarity(input.vendor, row),
       }))
       .sort(
         (a, b) =>
-          Math.abs(a.candidate.amount - input.amount) - Math.abs(b.candidate.amount - input.amount),
+          Number(b.vendorSimilarity >= RECEIPT_SAME_PAYEE_SIMILARITY) -
+            Number(a.vendorSimilarity >= RECEIPT_SAME_PAYEE_SIMILARITY) ||
+          amountGap(a.candidate) - amountGap(b.candidate) ||
+          a.daysApart - b.daysApart,
       );
     return [...scored, ...loose].slice(0, PICKER_LIMIT);
   }

@@ -71,3 +71,69 @@ describe('ReceiptMatchService.suggest for a prepaid e-invoice', () => {
     expect(picked[0]?.score).toBeGreaterThan(0);
   });
 });
+
+describe('ReceiptMatchService.candidates for a receipt the amount does not match (#1795)', () => {
+  const RECEIPT_TOTAL = 30;
+  const SHOP = 'ACME Store London';
+
+  type Row = { id: string; amount: number; currency: string; name: string; type?: string };
+
+  function pickerWith(rows: Row[]) {
+    const query: Record<string, unknown> = {};
+    for (const name of ['leftJoin', 'where', 'andWhere']) {
+      query[name] = vi.fn().mockReturnValue(query);
+    }
+    query.getMany = vi.fn().mockResolvedValue(
+      rows.map(row => ({
+        id: row.id,
+        amount: row.amount,
+        currency: row.currency,
+        transactionDate: new Date('2026-11-22'),
+        counterpartyName: row.name,
+        vendorNormalized: null,
+        transactionType: row.type ?? 'expense',
+      })),
+    );
+    const transactions = { createQueryBuilder: vi.fn().mockReturnValue(query) };
+    return new ReceiptMatchService(transactions as never, {} as never);
+  }
+
+  const receipt = {
+    id: 'receipt-1',
+    workspaceId: 'workspace-1',
+    statementId: null,
+    parsedData: {
+      amount: RECEIPT_TOTAL,
+      currency: 'GBP',
+      date: '2026-11-22',
+      vendor: SHOP,
+      transactionType: 'expense',
+    },
+  } as unknown as Receipt;
+
+  // A busy week: more rows near the receipt's figure (none within the matcher's 1%) than the picker shows.
+  const busyWeek: Row[] = Array.from({ length: 12 }, (_, index) => ({
+    id: `other-${index}`,
+    amount: RECEIPT_TOTAL + (index % 2 === 0 ? 1 : -1) * (1 + index * 0.25),
+    currency: index % 3 === 0 ? 'USD' : 'GBP',
+    name: `Example Cafe ${index}`,
+  }));
+
+  it('offers the same payee charged in another currency first, even in a busy week', async () => {
+    const usdRow = { id: 'shop-usd', amount: 38.1, currency: 'USD', name: SHOP };
+    const picked = await pickerWith([...busyWeek, usdRow]).candidates(receipt, null);
+    expect(picked[0]?.candidate.id).toBe(usdRow.id);
+  });
+
+  it('offers the same payee with a tip added ahead of other payees', async () => {
+    const tipRow = { id: 'shop-tip', amount: RECEIPT_TOTAL + 6, currency: 'GBP', name: SHOP };
+    const picked = await pickerWith([...busyWeek, tipRow]).candidates(receipt, null);
+    expect(picked[0]?.candidate.id).toBe(tipRow.id);
+  });
+
+  it('never offers money coming in for an expense receipt', async () => {
+    const refund = { id: 'shop-refund', amount: 38.1, currency: 'USD', name: SHOP, type: 'income' };
+    const picked = await pickerWith([refund]).candidates(receipt, null);
+    expect(picked.map(entry => entry.candidate.id)).not.toContain(refund.id);
+  });
+});

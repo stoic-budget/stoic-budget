@@ -10,7 +10,6 @@ import { CategoryPickerField } from '@/app/components/categories/CategoryPickerF
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient, {
-  type ReceiptMatchCandidate,
   type ReceiptRecord,
   type ReceiptSplitSuggestion,
   receiptsApi,
@@ -21,6 +20,8 @@ import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
+import { useReceiptMatchCandidates } from './hooks/useReceiptMatchCandidates';
+import { ReceiptRowPicker } from './ReceiptRowPicker';
 import type { ReceiptCategoryOption } from './receipt-types';
 
 interface Props {
@@ -49,7 +50,6 @@ export function ReceiptTransactionMatch({
   const t = useIntlayer('receiptDocumentPage');
   const payeeName = usePayeeName();
   const { locale: appLocale } = useLocale();
-  const [candidates, setCandidates] = useState<ReceiptMatchCandidate[]>([]);
   const [suggestion, setSuggestion] = useState<ReceiptSplitSuggestion | null>(null);
   // The suggestion's lines as the user corrects them.
   const [items, setItems] = useState<ReceiptSplitSuggestion['items']>([]);
@@ -59,27 +59,25 @@ export function ReceiptTransactionMatch({
     setSplit(Boolean(receipt.transactionSplit));
   }, [receipt.transactionSplit]);
   const [busy, setBusy] = useState(false);
-  const match = receipt.metadata?.transactionMatch ?? null;
   const approved = receipt.status === 'approved' && Boolean(receipt.transactionId);
-  const lineItems = (receipt.parsedData?.lineItems ?? []).filter(item => item.amount > 0);
+  const parsed = receipt.parsedData;
+  const stored = receipt.metadata?.transactionMatch ?? null;
+  // A corrected amount, date or payee asks the server again.
+  const refreshKey = [
+    stored?.computedAt,
+    parsed?.amount,
+    parsed?.currency,
+    parsed?.date,
+    parsed?.vendor,
+  ].join('|');
+  const nearby = useReceiptMatchCandidates(receipt.id, !approved, refreshKey);
+  // The server re-runs the suggestion on that read: a bank row imported since may match now.
+  const match = stored ?? nearby.suggestion;
+  const candidates = match
+    ? nearby.candidates.filter(row => match.transactionIds.includes(row.id))
+    : [];
+  const lineItems = (parsed?.lineItems ?? []).filter(item => item.amount > 0);
   const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
-
-  useEffect(() => {
-    if (approved || !match) {
-      setCandidates([]);
-      return;
-    }
-    let active = true;
-    receiptsApi
-      .transactionMatches(receipt.id)
-      .then(result => {
-        if (active) setCandidates(result.data.filter(row => match.transactionIds.includes(row.id)));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [receipt.id, approved, match]);
 
   const parts = useMemo(() => previewParts(items, suggestion), [items, suggestion]);
   const categoryName = (id: string | null): string => {
@@ -139,7 +137,19 @@ export function ReceiptTransactionMatch({
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 
-  if (!(approved || match)) return null;
+  if (!(approved || match)) {
+    // Without an amount and a date the server looks for nothing: there is nothing to say.
+    const total = Number(parsed?.amount);
+    if (!(nearby.loaded && total > 0 && parsed?.date)) return null;
+    return (
+      <ReceiptRowPicker
+        total={{ amount: total, currency: parsed?.currency }}
+        candidates={nearby.candidates}
+        saving={saving}
+        onPick={transactionId => void onApprove({ transactionId })}
+      />
+    );
+  }
   if (approved && lineItems.length < 2) return null;
 
   return (
@@ -247,7 +257,8 @@ export function ReceiptTransactionMatch({
                     className={PRIVATE_CLASS}
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {formatMoney(item.amount, suggestion.currency, locale)}
+                    {/* A line is the receipt's figure, in the receipt's currency; the parts are the bank row's. */}
+                    {formatMoney(item.amount, parsed?.currency || suggestion.currency, locale)}
                   </Typography>
                   <CategoryPickerField
                     size="small"
