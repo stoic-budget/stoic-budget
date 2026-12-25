@@ -153,13 +153,22 @@ export class PayPeriodService {
       .filter(row => (row.counterpartyName ?? '').trim().toLowerCase() === payer)
       .map(row => row.transactionDate)
       .sort();
-    return { dayOfMonth: medianDay(paydays), paydays };
+    return { dayOfMonth: medianDay(paydays, salary.dayOfMonth as number), paydays };
   }
 }
 
-/** The usual day of the month of a set of paydays; one booked early or late moves it little. */
-function medianDay(paydays: string[]): number {
-  const days = paydays.map(day => Number(day.slice(8, 10))).sort((a, b) => a - b);
+/**
+ * The usual day of the month of a set of paydays; one booked early or late moves it little.
+ * Counted around `near` (the latest payday's day), so a payday across the month's turn
+ * from it (the 1st's salary paid on Friday the 30th) is a day or two off, not a month.
+ */
+function medianDay(paydays: string[], near: number): number {
+  const days = paydays
+    .map(day => Number(day.slice(8, 10)))
+    .map(day => (day - near > 15 ? day - 31 : near - day > 15 ? day + 31 : day))
+    .sort((a, b) => a - b);
   const middle = Math.floor(days.length / 2);
-  return days.length % 2 ? days[middle] : Math.round((days[middle - 1] + days[middle]) / 2);
+  const median = days.length % 2 ? days[middle] : Math.round((days[middle - 1] + days[middle]) / 2);
+  // Before the 1st is the month's end (31 stands for it); past the 31st, the next month's start.
+  return median < 1 ? median + 31 : median > 31 ? median - 31 : median;
 }
