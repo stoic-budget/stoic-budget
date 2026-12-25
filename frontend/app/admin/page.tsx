@@ -14,6 +14,7 @@ import { AuditFilterBar } from '../audit/components/AuditFilterBar';
 import { AuditTimeline, AuditTimelineSkeleton } from '../audit/components/AuditTimeline';
 import { getErrorMessage } from '../audit/helpers/audit-helpers';
 import { useAuditLoader } from '../audit/hooks/useAuditLoader';
+import { useCanRollback } from '../audit/hooks/useCanRollback';
 import { assertRollbackSucceeded } from '../audit/utils/rollback-result';
 import { AdminHeader } from './components/AdminGroup';
 import { AdminStatusRows } from './components/AdminStatusRows';
@@ -27,6 +28,8 @@ export default function AdminPage() {
   const t = useIntlayer('adminPage');
   const { user } = useAuth();
   const loader = useAuditLoader();
+  // Rollback is the workspace owner's and admins', whatever the account role (#1774).
+  const canRollback = useCanRollback();
 
   const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -100,7 +103,7 @@ export default function AdminPage() {
         event={selectedEvent}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onRollback={handleDirectRollback}
+        onRollback={canRollback ? handleDirectRollback : undefined}
         rollbackLoading={rollbackLoading}
       />
     </Container>

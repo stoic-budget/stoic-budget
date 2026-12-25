@@ -88,7 +88,7 @@ export const ACCOUNTS_ERRORS = {
   WORKSPACE_REF_NOT_FOUND: 'Referenced record not found in this workspace',
   WORKSPACE_BACKGROUND_UNAVAILABLE: 'That picture is no longer available',
   // ── audit ───────────────────────────────────────────────────────────────
-  AUDIT_ROLLBACK_ADMIN_ONLY: 'Only admins can rollback audit events',
+  AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY: 'Only the workspace owner or an admin can roll back changes',
   AUDIT_ENTITY_ID_REQUIRED: 'Audit event requires entityId',
   AUDIT_WORKSPACE_NOT_FOUND: 'Workspace not found for audit event',
   AUDIT_EVENT_NOT_FOUND: 'Audit event not found',

@@ -75,9 +75,8 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get<DataSource>(DataSource);
 
+    // The workspace's owner rolls back, with the plain account role (#1774).
     owner = await registerAccount(app, email, 'Member One');
-    // Undo from the activity log is for admins.
-    await dataSource.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [owner.userId]);
     categories = (await as(request(server()).get('/categories?type=expense')).expect(200)).body;
 
     partner = await registerAccount(app, partnerEmail, 'Member Two');

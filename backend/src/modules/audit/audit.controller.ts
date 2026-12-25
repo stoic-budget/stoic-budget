@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import { Schema } from 'effect';
 import { DataSource } from 'typeorm';
-import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
+import {
+  CurrentWorkspaceRole,
+  WorkspaceId,
+  WorkspaceMemberId,
+} from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
@@ -34,7 +38,8 @@ import {
   WorkspaceActivityQuery,
 } from '../../contracts/requests/audit';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
-import { type User, UserRole } from '../../entities/user.entity';
+import type { User } from '../../entities/user.entity';
+import { WorkspaceRole } from '../../entities/workspace-member.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { periodDaysOfKey } from '../pay-period/pay-period-dates';
@@ -125,22 +130,29 @@ export class AuditController {
     return this.auditService.findEventById(id, workspaceId);
   }
 
+  /**
+   * Undo of one entry, by the workspace's owner or an admin: the role they hold
+   * here, not the server-wide one. No permission is declared, so a scoped API key
+   * (whose `audit_view` is a read scope) cannot reach this write.
+   */
   @Post(':id/rollback')
-  @WorkspaceAuth(Permission.AUDIT_VIEW)
+  @WorkspaceAuth()
   @SchemaResponse(AuditRollbackResult)
   async rollback(
     @SchemaParams(AuditEventParams) { id }: AuditEventParams,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
+    @CurrentWorkspaceRole() role: WorkspaceRole | null,
   ) {
-    if (user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(appError('AUDIT_ROLLBACK_ADMIN_ONLY'));
+    if (role !== WorkspaceRole.OWNER && role !== WorkspaceRole.ADMIN) {
+      throw new ForbiddenException(appError('AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY'));
     }
     // Undoing a change to another member's private row is a write to it: not found.
     const rows: Array<{ entity_id: string }> = await this.dataSource.query(
-      `SELECT entity_id FROM audit_events WHERE id = $1 AND entity_type = 'transaction'`,
-      [id],
+      `SELECT entity_id FROM audit_events
+        WHERE id = $1 AND workspace_id = $2 AND entity_type = 'transaction'`,
+      [id, workspaceId],
     );
     const rowIds = rows.map(row => row.entity_id);
     await assertWritableRows(this.dataSource.manager, workspaceId, rowIds, selfMemberId);
