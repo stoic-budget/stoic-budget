@@ -934,12 +934,10 @@ export class StatementProcessingService {
       } as Transaction;
 
       // The file's own category where no rule decided one; none when the user picks by hand.
-      const classification = await this.rowHints.classify(
-        tempTransaction,
-        userId,
-        parsed,
-        manualCategorySelectionRequired,
-      );
+      const classification = await this.rowHints.classify(tempTransaction, userId, parsed, {
+        manualSelection: manualCategorySelectionRequired,
+        branchId: statement.parsingDetails?.uploadBranchId,
+      });
 
       const taxDetected = extractTaxFromPurpose(paymentPurpose).taxMentioned;
 
