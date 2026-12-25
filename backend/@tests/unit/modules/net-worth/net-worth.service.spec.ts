@@ -1,6 +1,7 @@
 import { BalanceAccountType, CapitalRole, RiskLevel } from '@/entities/balance-account.entity';
 import { NetWorthService } from '@/modules/net-worth/net-worth.service';
 import { NET_WORTH_SCOPE } from '@/modules/balance/balance-cash-series';
+import { PERSONAL_BALANCE_ACCOUNTS } from '@/modules/balance/balance-personal-accounts';
 
 const WORKSPACE_ID = 'workspace-1';
 
@@ -266,6 +267,27 @@ describe('NetWorthService', () => {
 
     expect(result.liabilitiesTotal).toBe(120);
     expect(result.current).toBe(380);
+  });
+
+  it('counts the cards and loans of a household seeded with its own chart (#2061)', async () => {
+    // A new household workspace starts from the household chart, not the company one.
+    const { service } = createService({
+      accounts: PERSONAL_BALANCE_ACCOUNTS.map(definition => ({
+        id: `acc-${definition.code}`,
+        code: definition.code,
+        name: definition.name,
+        accountType: definition.accountType,
+        parentId: definition.parentCode ? `acc-${definition.parentCode}` : null,
+        position: definition.position,
+      })),
+      cash: { KZT: 1000 },
+      debts: { KZT: 500 },
+    });
+
+    const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+    expect(result.liabilitiesTotal).toBe(500);
+    expect(result.current).toBe(500);
   });
 
   it('holds an account at its last entered value until the next one', async () => {
