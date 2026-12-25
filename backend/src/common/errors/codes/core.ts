@@ -17,6 +17,9 @@ export const CORE_ERRORS = {
   WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS_AND_OWNER:
     'Only the owner can manage administrators and ownership',
   WORKSPACE_ONLY_OWNER_CAN_TRANSFER: 'Only the current owner can transfer ownership',
+  // Two handovers at once: the other one won (#1877).
+  WORKSPACE_OWNERSHIP_ALREADY_TRANSFERRED:
+    'Ownership has already been handed over. Reload the page to see who owns it now.',
   WORKSPACE_ADMIN_REQUIRED_TO_INVITE: 'Only the owner or an administrator can invite members',
   WORKSPACE_ADMIN_REQUIRED_TO_EDIT_SETTINGS:
     'Only the owner or an administrator can change settings',

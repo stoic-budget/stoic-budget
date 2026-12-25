@@ -58,6 +58,7 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import { handOverOwnership } from './workspace-ownership-handover';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -424,28 +425,20 @@ export class WorkspacesService {
         throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_TRANSFER'));
       }
 
-      const currentOwnerMembership = await this.workspaceMemberRepository.findOne({
-        where: { workspaceId, userId: workspace.ownerId },
-      });
+      const handover = await handOverOwnership(
+        this.workspaceRepository.manager,
+        workspaceId,
+        requestingUserId,
+        member.userId,
+      );
+      await this.auditRoleChange(
+        workspaceId,
+        requestingUserId,
+        handover.heir,
+        handover.previousRole,
+      );
 
-      if (!currentOwnerMembership) {
-        throw new NotFoundException(appError('WORKSPACE_OWNER_NOT_FOUND'));
-      }
-
-      currentOwnerMembership.role = WorkspaceRole.ADMIN;
-      member.role = WorkspaceRole.OWNER;
-      member.permissions = null;
-
-      workspace.ownerId = member.userId;
-
-      // All three or none: a half-done handover left the workspace without its owner (#1855).
-      await this.workspaceRepository.manager.transaction(async tx => {
-        for (const row of [workspace, currentOwnerMembership, member]) await tx.save(row);
-      });
-
-      await this.auditRoleChange(workspaceId, requestingUserId, member, previousRole);
-
-      return { message: 'Workspace ownership transferred', role: member.role };
+      return { message: 'Workspace ownership transferred', role: handover.heir.role };
     }
 
     member.role = role;
