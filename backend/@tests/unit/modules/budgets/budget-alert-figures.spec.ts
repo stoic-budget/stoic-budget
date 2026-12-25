@@ -1,6 +1,6 @@
 import type { Budget } from '@/entities/budget.entity';
 import { measuredFromFigure } from '@/modules/budgets/budget-alert-figures';
-import { alertCurrentPeriod } from '@/modules/budgets/budget-alerts';
+import { alertCurrentPeriod, alertPastPeriods } from '@/modules/budgets/budget-alerts';
 import {
   NOTIFICATION_TRANSLATIONS,
   renderNotification,
@@ -114,11 +114,16 @@ describe('budget alert figures', () => {
       ['budget.warning.carried_in', ['260', '250', '200', '50', '104']],
       ['budget.warning.overspent_in', ['260', '250', '200', '50', '104']],
       ['budget.exceeded.nothing_left', ['260', '200', '50']],
+      // Several past periods in one notice: named by period, no figure left half-printed.
+      ['budget.exceeded.past', []],
     ] as const;
     for (const locale of Object.keys(NOTIFICATION_TRANSLATIONS)) {
       for (const [key, figures] of keys) {
-        const { message } = renderNotification(locale, key, params, now);
-        expect(message, `${locale} ${key}`).not.toMatch(/[{}]/);
+        // The past notice is sent with its name and periods only.
+        const sent =
+          key === 'budget.exceeded.past' ? { budgetName: params.budgetName, period: params.period } : params;
+        const { message } = renderNotification(locale, key, sent, now);
+        expect(message, `${locale} ${key}`).not.toMatch(/[{}]|\(\s*%?\s*\)/);
         for (const figure of figures) expect(message, `${locale} ${key}`).toContain(figure);
       }
     }
@@ -143,3 +148,30 @@ describe('measuredFromFigure', () => {
     ).toBeNull();
   });
 });
+
+describe('a past period pushed over its limit', () => {
+  it('names the limit and the carry apart too, when it is the one period told', async () => {
+    const create = vi.fn();
+    const november = { start: new Date(2026, 10, 1), end: new Date(2026, 10, 30) };
+    const query = vi.fn(async (sql: string) =>
+      sql.includes('INSERT INTO budget_period_alerts') ? [{ period_start: '2026-11-01' }] : [],
+    );
+    await alertPastPeriods(
+      { budgets: { manager: { query } } as never, notifications: { createForWorkspaceMembers: create } as never },
+      budget,
+      [
+        {
+          period: november,
+          measured: { spentAmount: 260, percentUsed: 104, availableAmount: 250, carriedAmount: 50 },
+        },
+      ],
+    );
+
+    const [payload] = create.mock.calls[0];
+    expect(payload.messageKey).toBe('budget.exceeded.carried_in');
+    expect(renderNotification('en', payload.messageKey, payload.messageParams, now).message).toBe(
+      'Budget "Example Groceries" is over for November: €260.00 spent of €250.00 available, 104% (€200.00 limit + €50.00 carried over from earlier periods)',
+    );
+  });
+});
+

@@ -191,23 +191,36 @@ async function notifyPastPeriods(
 ): Promise<void> {
   if (fresh.length === 0) return;
   const days = (period: Period) => ({ start: localDay(period.start), end: localDay(period.end) });
+  // "April", "Q3", "2025"; a week reads as its days, not as its month.
+  const period = {
+    kind: 'periods' as const,
+    items: fresh.map(({ period }) => ({
+      ...days(period),
+      days: budget.periodType === BudgetPeriodType.WEEKLY,
+    })),
+  };
+  // One period names its amounts as an alert at the time would have. Several in one
+  // notice (a bulk confirm) are named by period: each has its own spending and limit,
+  // which one sentence cannot hold apart. The budget's page has them.
+  const [only] = fresh;
+  const figures =
+    fresh.length === 1
+      ? alertFigures(budget.currency, only.measured, Number(budget.limitAmount))
+      : null;
   await deps.notifications.createForWorkspaceMembers({
     workspaceId: budget.workspaceId,
     type: NotificationType.BUDGET_EXCEEDED,
     category: NotificationCategory.WORKSPACE_ACTIVITY,
     severity: NotificationSeverity.ERROR,
-    messageKey: 'budget.exceeded.past',
-    messageParams: {
-      budgetName: budget.name,
-      // "April", "Q3", "2025"; a week reads as its days, not as its month.
-      period: {
-        kind: 'periods',
-        items: fresh.map(({ period }) => ({
-          ...days(period),
-          days: budget.periodType === BudgetPeriodType.WEEKLY,
-        })),
-      },
-    },
+    messageKey: figures ? EXCEEDED_KEYS[figures.variant] : 'budget.exceeded.past',
+    messageParams: figures
+      ? {
+          budgetName: budget.name,
+          percentUsed: Math.round(only.measured.percentUsed),
+          ...figures.params,
+          period,
+        }
+      : { budgetName: budget.name, period },
     entityType: 'budget',
     entityId: budget.id,
     meta: {

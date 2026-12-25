@@ -527,7 +527,7 @@ describe('BudgetsService', () => {
     const pastNotices = () =>
       notificationsService.createForWorkspaceMembers.mock.calls
         .map(([payload]) => payload)
-        .filter(payload => payload.messageKey === 'budget.exceeded.past');
+        .filter(payload => Array.isArray(payload.meta?.periodStarts));
 
     beforeEach(() => {
       sent = [];
@@ -555,7 +555,7 @@ describe('BudgetsService', () => {
       vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-05-08T12:00:00.000Z'));
     });
 
-    it("warns about last month's overspend, naming that month", async () => {
+    it("warns about last month's overspend, naming that month and how much of how much", async () => {
       budgetRepository.find.mockResolvedValue([budget()]);
       transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
 
@@ -564,8 +564,12 @@ describe('BudgetsService', () => {
       expect(pastNotices()).toEqual([
         expect.objectContaining({
           type: 'budget.exceeded',
+          messageKey: 'budget.exceeded',
           messageParams: {
             budgetName: 'Groceries',
+            percentUsed: 150,
+            spent: { kind: 'money', amount: 150, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
             period: { kind: 'periods', items: [{ start: '2026-04-01', end: '2026-04-30', days: false }] },
           },
           entityId: 'budget-1',
@@ -592,6 +596,9 @@ describe('BudgetsService', () => {
 
       expect(pastNotices()).toHaveLength(1);
       expect(pastNotices()[0].meta.periodStarts).toEqual(['2026-02-01', '2026-03-01', '2026-04-01']);
+      // Three periods, each with its own figures: named by period, no single amount.
+      expect(pastNotices()[0].messageKey).toBe('budget.exceeded.past');
+      expect(Object.keys(pastNotices()[0].messageParams)).toEqual(['budgetName', 'period']);
     });
 
     it('leaves out a month told before: claimed by a past notice, or told while it was current', async () => {

@@ -766,8 +766,7 @@ const de: TranslationMap = {
   },
   'budget.exceeded.past': {
     title: 'Budget wurde überschritten',
-    message:
-      'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten ({{percentUsed}}%)',
+    message: 'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten',
   },
   'budget.warning': {
     title: 'Budget-Warnung',
@@ -5102,8 +5101,7 @@ const is: TranslationMap = {
   },
   'budget.exceeded.past': {
     title: 'Farið var yfir fjárhagsáætlun',
-    message:
-      'Fjárhagsáætlunin "{{budgetName}}" fór yfir markið fyrir {{period}} ({{percentUsed}} %)',
+    message: 'Fjárhagsáætlunin "{{budgetName}}" fór yfir markið fyrir {{period}}',
   },
   'budget.warning': {
     title: 'Viðvörun fjárhagsáætlunar',
@@ -5963,8 +5961,7 @@ const hr: TranslationMap = {
   },
   'budget.exceeded.past': {
     title: 'Proračun je bio prekoračen',
-    message:
-      'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}} ({{percentUsed}} %)',
+    message: 'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}}',
   },
   'budget.warning': {
     title: 'Upozorenje proračuna',
