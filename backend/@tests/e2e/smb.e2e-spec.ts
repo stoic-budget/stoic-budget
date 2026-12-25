@@ -227,6 +227,11 @@ describe('Small-business pack (e2e)', () => {
       await as(owner, request(server()).post('/exchange-rates/manual'))
         .send({ from: 'MNT', to: 'USD', rate, date: rateDate })
         .expect(201);
+      const owed = (body: { ageing: Array<{ direction: string; total: number }> }) =>
+        body.ageing.find(row => row.direction === 'receivable')?.total ?? 0;
+      const before = owed(
+        (await as(owner, request(server()).get('/reconciliation/ageing')).expect(200)).body,
+      );
       await as(owner, request(server()).post('/payables'))
         .send({
           vendor: 'ACME Client',
@@ -244,8 +249,8 @@ describe('Small-business pack (e2e)', () => {
         expect(body.convertedRates).toEqual([
           { currency: 'MNT', rate: expect.closeTo(rate, 8), rateDate },
         ]);
-        const owed = body.ageing.find((row: { direction: string }) => row.direction === 'receivable');
-        expect(owed.total).toBeCloseTo(1_000_000 * rate);
+        // Other tests left receivables here: only this bill's share is checked.
+        expect(owed(body) - before).toBeCloseTo(1_000_000 * rate);
       }
     } finally {
       vi.restoreAllMocks();
