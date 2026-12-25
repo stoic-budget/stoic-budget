@@ -8,6 +8,7 @@ import {
 } from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { deletePromotingCopies } from '../helpers/promote-copies';
+import { sendBackBeforeDirectDelete } from '../helpers/rows-deleted-directly';
 import { dropTransferFees } from '../helpers/transfer-fee';
 import { pairKey } from './transfer-pairing.matcher';
 
@@ -49,6 +50,8 @@ export async function unlinkAndRemember(
     if (mirror) {
       // A mirror on a filed return stays, and so does its pair.
       await assertRowsRemovable(em.getRepository(Transaction), { workspaceId, id: mirror.id });
+      // While it is still paired: a receipt approved onto it goes back to Review (#1884).
+      await sendBackBeforeDirectDelete(em, workspaceId, [mirror.id]);
     }
     await dropTransferFees(em, workspaceId, [transferPairId]);
     await em.update(

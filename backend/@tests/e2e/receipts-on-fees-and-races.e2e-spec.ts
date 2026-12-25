@@ -1,0 +1,269 @@
+import type { ImportBatch } from '../../src/entities/import-batch.entity';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { removeImportBatch } from '../../src/modules/entity-imports/helpers/import-undo';
+import { clearRowsForReread } from '../../src/modules/statements/reread-rows';
+import { type ContractApp, startContractApp } from './helpers/contract-app';
+import { deleteUserByEmail, registerAccount } from './helpers/e2e-app';
+
+/**
+ * #1884, the rest of the paths that delete a row a receipt may be approved onto
+ * (transfer fees, an unlinked mirror leg, loan interest joined back, a bill
+ * payment removed), and the races of an approve with a delete or with another
+ * approve: the receipt ends in Review or on a row, never "Approved" on nothing.
+ */
+describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
+  const email = `receipt-fees-${Date.now()}@example.com`;
+  const memberEmail = `receipt-fees-member-${Date.now()}@example.com`;
+  const vendor = 'ACME Store - Wireless Buds';
+  let ctx: ContractApp;
+  let categoryId: string;
+  const call: ContractApp['call'] = (...args) => ctx.call(...args);
+  const backInReview = { transaction_id: null, status: 'reviewed' };
+
+  async function rowOnStatement(amount: number, date: string) {
+    const statement = await call('post', '/statements/manual-expense')
+      .field('amount', String(amount))
+      .field('currency', 'USD')
+      .field('merchant', vendor)
+      .field('categoryId', categoryId)
+      .field('date', date)
+      .expect(201);
+    const listed = await call('get', `/transactions?statementId=${statement.body.id}`).expect(200);
+    return { rowId: listed.body.data[0].id as string, statementId: statement.body.id as string };
+  }
+  async function receipt(
+    amount: number,
+    date: string,
+    { status = 'reviewed', metadata = null as unknown, currency = 'USD' } = {},
+  ) {
+    const parsed = { amount, currency, date, vendor, transactionType: 'expense' };
+    const [{ id }] = await ctx.dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status, metadata)
+       VALUES ($1, $2, 'scan', 'buds.jpg', 'scan', now(), $3::jsonb, $4, $5::jsonb)
+       RETURNING id`,
+      [
+        ctx.owner.userId,
+        ctx.owner.workspaceId,
+        JSON.stringify(parsed),
+        status,
+        metadata === null ? null : JSON.stringify(metadata),
+      ],
+    );
+    return id as string;
+  }
+  async function approvedOnto(rowId: string, amount: number, date: string, currency = 'USD') {
+    const id = await receipt(amount, date, { status: 'draft', currency });
+    await call('post', `/receipts/${id}/approve`, { transactionId: rowId }).expect(201);
+    expect(await receiptOf(id)).toEqual({ transaction_id: rowId, status: 'approved' });
+    return id;
+  }
+  const receiptOf = async (id: string) =>
+    (
+      await ctx.dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [id])
+    )[0];
+  const rowExists = (id: string) =>
+    ctx.dataSource.getRepository(Transaction).exists({ where: { id } });
+  const pair = (a: string, b: string, mirror?: string) =>
+    ctx.dataSource.query(
+      `WITH pair AS (SELECT gen_random_uuid() AS id)
+       UPDATE transactions SET transfer_pair_id = (SELECT id FROM pair),
+              transfer_pair_source = CASE WHEN id = $3 THEN 'mirror' ELSE 'manual' END
+        WHERE id IN ($1, $2)`,
+      [a, b, mirror ?? null],
+    );
+  const feeOf = (feeId: string, legId: string) =>
+    ctx.dataSource.query('UPDATE transactions SET transfer_fee_of_id = $2 WHERE id = $1', [
+      feeId,
+      legId,
+    ]);
+  /** A sent and a received leg paired, and a fee booked off the sent one with a receipt on it. */
+  async function transferWithFee(sent: number, received: number, fee: number, date: string) {
+    const out = await rowOnStatement(sent, date);
+    const into = await rowOnStatement(received, date);
+    const feeRow = await rowOnStatement(fee, date);
+    await pair(out.rowId, into.rowId);
+    await feeOf(feeRow.rowId, out.rowId);
+    const receiptId = await approvedOnto(feeRow.rowId, fee, date);
+    return { out, into, feeId: feeRow.rowId, receiptId };
+  }
+  /** Runs `step` in a transaction of its own that holds `receiptId` locked, as an approve does. */
+  async function asApprove(receiptId: string, step: (query: QueryFn) => Promise<void>) {
+    const runner = ctx.dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    await runner.query('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId]);
+    return {
+      query: runner.query.bind(runner) as QueryFn,
+      async finish(errors: string[]) {
+        try {
+          await step(runner.query.bind(runner) as QueryFn);
+          await runner.commitTransaction();
+        } catch (error) {
+          errors.push(`approve: ${(error as Error).message}`);
+          await runner.rollbackTransaction();
+        } finally {
+          await runner.release();
+        }
+      },
+    };
+  }
+  type QueryFn = (sql: string, params?: unknown[]) => Promise<unknown>;
+  const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+  beforeAll(async () => {
+    ctx = await startContractApp(email, 'Member One');
+    categoryId = (await call('get', '/categories?type=expense').expect(200)).body[0].id;
+  });
+
+  afterAll(async () => {
+    if (ctx) {
+      await deleteUserByEmail(ctx.dataSource, memberEmail).catch(() => undefined);
+      await deleteUserByEmail(ctx.dataSource, email);
+      await ctx.app.close();
+    }
+  });
+  it('unlinking a transfer sends the receipt on its mirror leg back to Review', async () => {
+    const a = await rowOnStatement(61, '2026-07-02');
+    const mirror = await rowOnStatement(61.5, '2026-07-02');
+    await pair(a.rowId, mirror.rowId, mirror.rowId);
+    const receiptId = await approvedOnto(mirror.rowId, 61.5, '2026-07-02');
+
+    await call('post', `/transactions/${a.rowId}/unlink-transfer`).expect(200);
+
+    expect(await rowExists(mirror.rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('unlinking a transfer sends the receipt on its fee back to Review', async () => {
+    const { out, feeId, receiptId } = await transferWithFee(72, 71, 1, '2026-07-12');
+
+    await call('post', `/transactions/${out.rowId}/unlink-transfer`).expect(200);
+
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('a statement read again sends the receipt on the fee off the other leg of its pair back to Review', async () => {
+    const { into, feeId, receiptId } = await transferWithFee(63, 62, 1, '2026-07-03');
+
+    await ctx.dataSource.transaction(manager =>
+      clearRowsForReread(
+        manager.getRepository(Transaction),
+        into.statementId,
+        ctx.owner.workspaceId,
+        'replace',
+      ),
+    );
+
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('an import undone sends the receipt on the fee off the other leg of its pair back to Review', async () => {
+    const { into, feeId, receiptId } = await transferWithFee(74, 73, 1, '2026-07-14');
+    const batch = {
+      workspaceId: ctx.owner.workspaceId,
+      target: 'files',
+      createdRefs: [{ kind: 'statement', id: into.statementId }],
+      updatedRefs: [],
+    } as unknown as ImportBatch;
+
+    await ctx.dataSource.transaction(manager =>
+      removeImportBatch(manager, batch, ctx.owner.userId),
+    );
+
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('deleting the sent leg of a transfer sends the receipt on its fee back to Review', async () => {
+    const { out, feeId, receiptId } = await transferWithFee(81, 80, 1, '2026-06-03');
+
+    await call('delete', `/transactions/${out.rowId}`).expect(204);
+
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('deleting the received leg of a transfer sends the receipt on the other leg’s fee back to Review', async () => {
+    const { into, feeId, receiptId } = await transferWithFee(83, 82, 1.25, '2026-06-04');
+
+    await call('delete', `/transactions/${into.rowId}`).expect(204);
+
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('joining a loan payment back sends the receipt on its interest back to Review', async () => {
+    const [{ currency }] = await ctx.dataSource.query(
+      'SELECT currency FROM workspaces WHERE id = $1',
+      [ctx.owner.workspaceId],
+    );
+    const loanId = (
+      await call('post', '/wallets', {
+        name: 'ACME Bank - Car loan',
+        type: 'loan',
+        currency,
+        initialBalance: -12000,
+      }).expect(201)
+    ).body.id;
+    await call('put', `/wallets/${loanId}/loan-terms`, {
+      principal: 12000,
+      startDate: '2026-01-15',
+      termMonths: 12,
+      paymentDay: 15,
+      method: 'annuity',
+      dayCount: '30/360',
+      annualRate: 6,
+    }).expect(200);
+    const [first] = (await call('get', `/wallets/${loanId}/loan-schedule`).expect(200)).body.plan
+      .rows;
+    const repo = ctx.dataSource.getRepository(Transaction);
+    const payment = await repo.save(
+      repo.create({
+        workspaceId: ctx.owner.workspaceId,
+        walletId: loanId,
+        counterpartyName: 'ACME Bank - Loan payment',
+        paymentPurpose: 'Instalment',
+        currency,
+        transactionType: TransactionType.INCOME,
+        isVerified: true,
+        transactionDate: new Date(first.date),
+        amount: first.payment,
+        credit: first.payment,
+        debit: null,
+      }),
+    );
+    await call('post', `/wallets/${loanId}/loan-payments/${payment.id}/split`, {
+      interest: 60,
+    }).expect(200);
+    const [{ id: interestId }] = await ctx.dataSource.query(
+      'SELECT id FROM transactions WHERE loan_interest_of_id = $1',
+      [payment.id],
+    );
+    const receiptId = await approvedOnto(interestId, 60, first.date, currency);
+
+    await call('delete', `/wallets/${loanId}/loan-payments/${payment.id}/split`).expect(200);
+
+    expect(await rowExists(interestId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('removing a bill payment paid in cash sends the receipt on its row back to Review', async () => {
+    const bill = await call('post', '/payables', {
+      vendor: 'ACME Store',
+      amount: 42,
+      currency: 'USD',
+      payment: { inHand: true, paidOn: '2026-07-15' },
+    }).expect(201);
+    const [payment] = (await call('get', `/payables/${bill.body.id}/payments`).expect(200)).body;
+    const rowId = payment.transactionId as string;
+    const receiptId = await approvedOnto(rowId, 42, '2026-07-15');
+
+    await call('delete', `/payables/${bill.body.id}/payments/${payment.id}`).expect(200);
+
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+});

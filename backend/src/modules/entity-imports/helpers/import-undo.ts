@@ -10,6 +10,7 @@ import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
+import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
 /** The import batch target of an import from another budgeting app. */
@@ -34,7 +35,7 @@ export async function removeImportBatch(
   const statements = byKind('statement');
   if (statements.length) {
     const rows = await manager.getRepository(Transaction).find({
-      select: { id: true },
+      select: { id: true, transferPairId: true },
       where: { workspaceId, statementId: In(statements) },
     });
     // Receipts approved onto the rows go back to Review, not "Approved" on nothing.
@@ -45,15 +46,9 @@ export async function removeImportBatch(
     );
     // A leg left behind (a row of another import or statement this batch paired) is no transfer
     // any more. A mirror leg stays paired: the database deletes it with its row.
-    await manager.query(
-      `DELETE FROM transactions
-        WHERE workspace_id = $1
-          AND transfer_fee_of_id IN (SELECT id FROM transactions
-                                      WHERE workspace_id = $1 AND transfer_pair_id IN (
-                                        SELECT transfer_pair_id FROM transactions
-                                         WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[])))`,
-      [workspaceId, statements],
-    );
+    await dropTransferFees(manager, workspaceId, [
+      ...new Set(rows.flatMap(row => (row.transferPairId ? [row.transferPairId] : []))),
+    ]);
     await manager.query(
       `UPDATE transactions SET transfer_pair_id = NULL, transfer_pair_source = NULL
         WHERE workspace_id = $1 AND (statement_id IS NULL OR statement_id <> ALL($2::uuid[]))

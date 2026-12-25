@@ -21,6 +21,7 @@ import type { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ensureCanEditStatements } from '../statements/statement-access';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { assertMayReshape, memberIdOf } from '../transactions/helpers/split-guards';
 import type { LoanPlanInput } from './engine/loan-plan';
 import { buildInterestRow } from './loan-interest-row';
@@ -123,7 +124,11 @@ export class LoanPaymentSplitService {
       if (interest.rows.some(row => row.taxLocked)) {
         throw new BadRequestException(appError('TRANSACTION_UNSPLIT_TAX_LOCKED'));
       }
-      await repo.delete({ workspaceId, id: In(interest.rows.map(row => row.id)) });
+      const gone = interest.rows.map(row => row.id);
+      // A receipt approved onto the interest goes back to Review (#1884). Its approve
+      // locks that receipt and the interest row, never the payment held above.
+      await sendBackBeforeDirectDelete(manager, workspaceId, gone);
+      await repo.delete({ workspaceId, id: In(gone) });
       return interest;
     });
     if (removed) {
