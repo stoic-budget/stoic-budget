@@ -115,7 +115,7 @@ describe('EnableBankingProvider linking', () => {
     await provider.beginLink(secrets, {
       institution: 'Nordea',
       country: 'fi',
-      redirectUrl: 'https://lumio.example/callback',
+      redirectUrl: 'https://stoic-budget.example/callback',
       state: 'state-1',
       maxConsentValiditySeconds: 60 * 60 * 24 * 10,
     });
@@ -128,7 +128,7 @@ describe('EnableBankingProvider linking', () => {
     await provider.beginLink(secrets, {
       institution: 'Nordea',
       country: 'FI',
-      redirectUrl: 'https://lumio.example/callback',
+      redirectUrl: 'https://stoic-budget.example/callback',
       state: 'state-2',
       maxConsentValiditySeconds: 60 * 60 * 24 * 400,
     });
