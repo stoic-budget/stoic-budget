@@ -65,7 +65,10 @@ export async function undoTransactionDelete(
       await refuseGoneReferences(tx, workspaceId, before);
       const links = recordedLinks(event.meta);
       await restoreDeletedTransaction(tx, workspaceId, before, links, auditWriter, actor);
-      await tx.query('UPDATE audit_events SET is_undoable = false WHERE id = $1', [event.id]);
+      await tx.query(
+        'UPDATE audit_events SET is_undoable = false WHERE id = $1 AND workspace_id = $2',
+        [event.id, workspaceId],
+      );
     });
     return { success: true, message: 'Delete rolled back' };
   } catch (error) {
