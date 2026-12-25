@@ -326,7 +326,7 @@ export function InvoicesListView(): React.JSX.Element {
                               {t.actions.send.value}
                             </Button>
                           )}
-                          {(invoice.status === 'draft' || invoice.status === 'sent') && (
+                          {!(invoice.amountPaid || ['paid', 'void'].includes(invoice.status)) && (
                             <Button
                               size="sm"
                               variant="ghost"

@@ -350,7 +350,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
               {t.actions.sendReminder.value}
             </Button>
           )}
-          {(invoice?.status === 'draft' || invoice?.status === 'sent') && (
+          {invoice && !invoice.amountPaid && !['paid', 'void'].includes(invoice.status) && (
             <Button variant="outline" disabled={acting} onClick={() => void handleVoid()}>
               {t.actions.void.value}
             </Button>

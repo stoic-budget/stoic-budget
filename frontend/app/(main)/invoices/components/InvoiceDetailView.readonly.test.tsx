@@ -77,6 +77,34 @@ describe('InvoiceDetailView, what can be changed and what it is called', () => {
     expect(await screen.findByRole('heading', { name: 'newTitle' })).toBeInTheDocument();
   });
 
+  // Overdue from the day after its due date (#1753): until money comes in it can still be withdrawn.
+  it('offers Void on an overdue invoice nothing has been paid on', async () => {
+    api.getOne.mockResolvedValue({
+      ...base,
+      status: 'overdue',
+      invoiceNumber: 'INV-0008',
+      payableId: 'payable-1',
+      amountPaid: 0,
+    });
+    render(<InvoiceDetailView invoiceId="inv-1" />);
+
+    expect(await screen.findByRole('button', { name: 'void' })).toBeInTheDocument();
+  });
+
+  it('offers no Void once part of an overdue invoice is paid', async () => {
+    api.getOne.mockResolvedValue({
+      ...base,
+      status: 'overdue',
+      invoiceNumber: 'INV-0009',
+      payableId: 'payable-1',
+      amountPaid: 40,
+    });
+    render(<InvoiceDetailView invoiceId="inv-1" />);
+
+    expect(await screen.findByRole('button', { name: 'recordPayment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'void' })).toBeNull();
+  });
+
   it('names an invoice that failed to load by the section, not as a draft', async () => {
     // Not found, as the API answers it.
     api.getOne.mockImplementation(() => Promise.reject({ response: { status: 404 } }));
