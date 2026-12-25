@@ -254,6 +254,14 @@ describe('categorising from what this payee was filed as before', () => {
     expect(where).toContain('transaction.splitGroupId IS NULL');
   });
 
+  it("never learns from a private row: its Private category is no fact about the payee (#1948)", async () => {
+    await build(['groceries']);
+
+    await classify('REWE SAGT DANKE 6334');
+
+    expect(query.conditions).toContain('transaction.isPrivate = false');
+  });
+
   it('has no history for a descriptor this workspace has never seen', async () => {
     await build(['groceries', 'groceries', 'groceries']);
 
