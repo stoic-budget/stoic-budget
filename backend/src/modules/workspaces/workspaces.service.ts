@@ -10,11 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { render } from '@react-email/render';
-import nodemailer from 'nodemailer';
-import * as React from 'react';
 import { In, type Repository } from 'typeorm';
-import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
@@ -27,10 +23,6 @@ import {
 import { mergeSettingsPatch } from '../../common/utils/workspace-settings-patch.util';
 import type { CreateWorkspaceBody, InviteMemberBody, UpdateWorkspaceBody } from '../../contracts';
 import {
-  invitationRoleKey,
-  renderInvitation,
-} from '../../emails/workspace-invitation.translations';
-import {
   Integration,
   User,
   Workspace,
@@ -42,10 +34,7 @@ import {
 } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { VatStatus, WorkspaceKind } from '../../entities/workspace.entity';
-import {
-  ApplicationSettingsService,
-  smtpConnectTarget,
-} from '../application-settings/application-settings.service';
+import { ApplicationSettingsService } from '../application-settings/application-settings.service';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { BalanceService } from '../balance/balance.service';
@@ -58,6 +47,11 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import {
+  type InvitationMail,
+  type InvitationMailParams,
+  InvitationMailService,
+} from './invitation-mail.service';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -85,6 +79,8 @@ export class WorkspacesService {
     private readonly applicationSettingsService?: ApplicationSettingsService,
     @Optional()
     private readonly taxSettingsService?: WorkspaceTaxSettingsService,
+    @Optional()
+    private readonly invitationMail?: InvitationMailService,
   ) {}
 
   private async resolveActorName(userId: string): Promise<string> {
@@ -635,7 +631,7 @@ export class WorkspacesService {
         workspaceId,
         requestAppOrigin,
       );
-      await this.sendInvitationEmail({
+      const mail = await this.sendInvitationEmail({
         workspaceId,
         email,
         workspaceName: workspace.name,
@@ -653,7 +649,7 @@ export class WorkspacesService {
         role,
       } satisfies MemberInvitedEvent);
 
-      return { invitation: updated, invitationLink };
+      return { invitation: updated, invitationLink, mail, renewed: true };
     }
 
     const invitation = this.invitationRepository.create({
@@ -674,7 +670,7 @@ export class WorkspacesService {
       workspaceId,
       requestAppOrigin,
     );
-    await this.sendInvitationEmail({
+    const mail = await this.sendInvitationEmail({
       workspaceId,
       email,
       workspaceName: workspace.name,
@@ -692,7 +688,7 @@ export class WorkspacesService {
       role,
     } satisfies MemberInvitedEvent);
 
-    return { invitation: savedInvitation, invitationLink };
+    return { invitation: savedInvitation, invitationLink, mail, renewed: false };
   }
 
   async inviteMemberLegacy(currentUser: User, dto: InviteMemberBody, requestAppOrigin?: string) {
@@ -1324,92 +1320,8 @@ export class WorkspacesService {
     };
   }
 
-  private async sendInvitationEmail(params: {
-    /** The workspace invited to; its SMTP server sends the mail. */
-    workspaceId: string;
-    email: string;
-    workspaceName: string;
-    invitationLink: string;
-    invitedBy?: string | null;
-    role?: WorkspaceRole | null;
-    user?: User;
-  }) {
-    const smtp = await this.applicationSettingsService?.getSmtpSettings(params.workspaceId);
-    // The invitee usually has no account yet, so the inviter's locale is the
-    // only signal we have for which language to write in.
-    const locale = params.user?.locale ?? 'en';
-    const smtpHost = smtp?.host || process.env.SMTP_HOST;
-    const smtpPort = smtp?.port || Number.parseInt(process.env.SMTP_PORT || '587', 10);
-    const smtpFrom = smtp?.from || process.env.SMTP_FROM;
-
-    if (!(smtpHost && smtpFrom)) {
-      console.warn(
-        `[Workspaces] SMTP is not configured (SMTP_HOST and SMTP_FROM are required); invitation link for ${params.email}: ${params.invitationLink}`,
-      );
-      return;
-    }
-
-    const { WorkspaceInvitationEmail, workspaceInvitationEmailText } = await import(
-      '../../emails/workspace-invitation.email'
-    );
-
-    const emailReact = React.createElement(WorkspaceInvitationEmail, {
-      workspaceName: params.workspaceName,
-      invitationLink: params.invitationLink,
-      invitedBy: params.invitedBy,
-      roleLabel: params.role ? renderInvitation(locale, invitationRoleKey(params.role)) : null,
-      locale,
-    });
-
-    try {
-      // Inside the try: a host that no longer resolves publicly is a failed mail.
-      const transporter = nodemailer.createTransport({
-        ...(await smtpConnectTarget(smtp, smtpHost)),
-        port: Number.isFinite(smtpPort) ? smtpPort : 587,
-        secure: smtp?.secure ?? process.env.SMTP_SECURE === 'true',
-        auth:
-          (smtp?.user && smtp?.pass) || (process.env.SMTP_USER && process.env.SMTP_PASS)
-            ? {
-                user: smtp?.user || process.env.SMTP_USER,
-                pass: smtp?.pass || process.env.SMTP_PASS,
-              }
-            : undefined,
-      });
-      const html = await render(emailReact);
-      const timeoutMs =
-        smtp?.timeoutMs || Number.parseInt(process.env.SMTP_TIMEOUT_MS || '10000', 10);
-
-      await attemptWithRetry(
-        () =>
-          transporter.sendMail({
-            from: smtpFrom,
-            to: params.email,
-            subject: renderInvitation(locale, 'subject', { workspace: params.workspaceName }),
-            html,
-            text: workspaceInvitationEmailText({
-              workspaceName: params.workspaceName,
-              invitationLink: params.invitationLink,
-              invitedBy: params.invitedBy,
-              roleLabel: params.role
-                ? renderInvitation(locale, invitationRoleKey(params.role))
-                : null,
-              locale,
-            }),
-            replyTo: smtp?.replyTo || process.env.SMTP_REPLY_TO || undefined,
-          }),
-        {
-          timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : 10000,
-          timeoutMessage: 'SMTP request timed out',
-          retries: 1,
-          baseDelayMs: 300,
-          maxDelayMs: 2000,
-        },
-      );
-    } catch (error) {
-      console.warn(
-        '[Workspaces] Failed to send the invitation email over SMTP:',
-        (error as Error)?.message,
-      );
-    }
+  /** Whether the invitation e-mail went out; the invitation stands either way (#1887). */
+  private sendInvitationEmail(params: InvitationMailParams): Promise<InvitationMail> {
+    return this.invitationMail?.send(params) ?? Promise.resolve('no-mail-server');
   }
 }

@@ -6,8 +6,10 @@ import { AuditModule } from '../audit/audit.module';
 import { BackupsModule } from '../backups/backups.module';
 import { BalanceModule } from '../balance/balance.module';
 import { CategoriesModule } from '../categories/categories.module';
+import { MailerModule } from '../mailer/mailer.module';
 import { TaxModule } from '../tax/tax.module';
 import { DemoWorkspaceService } from './demo-workspace/demo-workspace.service';
+import { InvitationMailService } from './invitation-mail.service';
 import { LastWorkspaceSubscriber } from './last-workspace.subscriber';
 import { WorkspaceBackgroundsController } from './workspace-backgrounds.controller';
 import { WorkspaceBackgroundsService } from './workspace-backgrounds.service';
@@ -25,10 +27,12 @@ import { WorkspacesService } from './workspaces.service';
     BackupsModule,
     BalanceModule,
     CategoriesModule,
+    MailerModule,
     TaxModule,
   ],
   providers: [
     WorkspacesService,
+    InvitationMailService,
     WorkspaceBackgroundsService,
     WorkspaceMemberLocaleService,
     DemoWorkspaceService,
