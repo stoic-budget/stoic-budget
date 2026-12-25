@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { hasPermissions, type PermissionSubject } from '../../../common/authz/request-permissions';
+import { Permission } from '../../../common/enums/permissions.enum';
 import type { ListedRowBudget } from '../../../contracts';
 import { Budget } from '../../../entities/budget.entity';
 import { Category } from '../../../entities/category.entity';
@@ -13,10 +15,10 @@ type Governing = Pick<Budget, 'id' | 'name' | 'categoryId' | 'startsOn' | 'endsO
 
 /**
  * Where each listed row stands with the budgets, as their spent figures count
- * it: the budgets on its nearest budgeted category that cover its day (as
- * `allocateWithinLimit` picks them; a budget's own figure takes in every
- * category under its one), and whether the shared rule counts the row now,
- * never as it stands, or once a waiting state clears.
+ * it: every budget on its category or a category above it whose window holds
+ * its day (a budget's figure takes in every category under its one), nearest
+ * first; and whether the shared rule counts the row now, never as it stands, or
+ * once a waiting state clears. Budget names are for callers who may read budgets.
  */
 @Injectable()
 export class ListedRowBudgetsService {
@@ -32,9 +34,11 @@ export class ListedRowBudgetsService {
   async withBudgets<T extends ListedFacts>(
     workspaceId: string,
     rows: T[],
+    subject: PermissionSubject,
   ): Promise<Array<T & { budget: ListedRowBudget | null }>> {
+    // A key scoped to transactions alone learns nothing about budgets through the list.
     const budgets =
-      rows.length > 0
+      rows.length > 0 && hasPermissions([Permission.BUDGET_VIEW], subject)
         ? await this.budgets.find({
             where: { workspaceId },
             select: { id: true, name: true, categoryId: true, startsOn: true, endsOn: true },
@@ -75,21 +79,23 @@ export class ListedRowBudgetsService {
   }
 }
 
-/** The budgets on the row's nearest budgeted category whose window holds its day. */
+/** Every budget up the row's category chain whose window holds its day, nearest category first. */
 function governingBudgets(
   row: ListedFacts,
   byCategory: ReadonlyMap<string, Governing[]>,
   parentOf: ReadonlyMap<string, string | null>,
 ): Governing[] {
   const day = parseDateOnly(row.transactionDate);
+  const found: Governing[] = [];
   let current = row.categoryId;
   // Bounded like the budgets' own subtree walk (`categoryIdsFor`): a deeper tree is a mistake.
   for (let depth = 0; current && depth < 6; depth++) {
-    const here = (byCategory.get(current) ?? []).filter(budget =>
-      overlapsWindow({ start: day, end: day }, budget),
+    found.push(
+      ...(byCategory.get(current) ?? []).filter(budget =>
+        overlapsWindow({ start: day, end: day }, budget),
+      ),
     );
-    if (here.length > 0) return here;
     current = parentOf.get(current) ?? null;
   }
-  return [];
+  return found;
 }

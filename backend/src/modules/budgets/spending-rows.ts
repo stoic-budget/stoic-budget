@@ -35,9 +35,11 @@ export function countsInBudgetSql(alias: string): string {
  * The part of `countsInBudgetSql` no waiting clears (`lastingFlowSql`): a row
  * that fails it is out of budgets for good, as it stands; one that passes it
  * but not `countsInBudgetSql` will count once it is confirmed, booked or read.
+ * A copy someone confirmed as one (`resolveDuplicate`: flagged and confirmed)
+ * is out; a suspected copy still waits in Review.
  */
 export function lastingInBudgetSql(alias: string): string {
-  return `(${spendingSideSql(alias)} AND ${alias}.transfer_pair_id IS NULL AND ${lastingFlowSql(alias)})`;
+  return `(${spendingSideSql(alias)} AND ${alias}.transfer_pair_id IS NULL AND NOT (${alias}.is_duplicate = true AND ${alias}.is_verified = true) AND ${lastingFlowSql(alias)})`;
 }
 
 /**

@@ -2,6 +2,11 @@ import { decodeBody, rejectedFields } from '../../../helpers/schema-body';
 import { SplitTransactionBody } from '@/contracts';
 import { TransactionsController } from '@/modules/transactions/transactions.controller';
 
+/** The rows as they came: where they stand with the budgets is the service's own spec. */
+const rowBudgets = () => ({
+  withBudgets: vi.fn(async (_workspaceId: string, rows: unknown[]) => rows),
+});
+
 describe('TransactionsController', () => {
   it('parses query params in findAll', async () => {
     const transactionsService = {
@@ -11,7 +16,15 @@ describe('TransactionsController', () => {
       bulkUpdate: vi.fn(),
       remove: vi.fn(),
     };
-    const controller = new TransactionsController(transactionsService as any, {} as any);
+    const budgets = rowBudgets();
+    const controller = new TransactionsController(
+      transactionsService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      budgets as any,
+    );
+    const request = { apiKey: { scopes: ['transaction.view'] } };
 
     const res = await controller.findAll(
       { id: 'u1' } as any,
@@ -26,9 +39,15 @@ describe('TransactionsController', () => {
         page: 2,
         limit: 10,
       },
+      request as any,
     );
 
     expect(res).toEqual({ data: [], items: [], total: 0, page: 2, limit: 10 });
+    // The caller's key and account decide whether budget names come with the rows.
+    expect(budgets.withBudgets).toHaveBeenCalledWith('ws-1', [], {
+      apiKey: { scopes: ['transaction.view'] },
+      user: { id: 'u1' },
+    });
     expect(transactionsService.findAll).toHaveBeenCalledWith(
       'ws-1',
       {
@@ -58,13 +77,20 @@ describe('TransactionsController', () => {
       bulkUpdate: vi.fn(),
       remove: vi.fn(),
     };
-    const controller = new TransactionsController(transactionsService as any, {} as any);
+    const controller = new TransactionsController(
+      transactionsService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      rowBudgets() as any,
+    );
 
     await controller.findAll(
       { id: 'u1' } as any,
       'ws-1',
       'member-self',
       { owner: owner as 'me' | 'shared' | undefined },
+      {} as any,
     );
 
     expect(transactionsService.findAll).toHaveBeenCalledWith(

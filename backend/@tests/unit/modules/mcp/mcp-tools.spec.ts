@@ -75,7 +75,7 @@ describe('transaction tools', () => {
 
     const result = await tool(tools, 'list_transactions').run(ctx, {});
 
-    expect(rowBudgets.withBudgets).toHaveBeenCalledWith('ws-1', [{ id: 'tx-1' }]);
+    expect(rowBudgets.withBudgets).toHaveBeenCalledWith('ws-1', [{ id: 'tx-1' }], ctx.subject);
     expect(result).toEqual({ data: [{ id: 'tx-1', budget: { state: 'out' } }], total: 1, page: 1, limit: 50 });
   });
 

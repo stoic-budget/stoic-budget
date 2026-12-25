@@ -145,12 +145,18 @@ export function flowsSql(alias: string): string {
 
 /**
  * The part of `flowsSql` no waiting clears: left out of budgets, crypto nobody
- * counts, a repayment of an expense that is out for good. A row that passes it
- * but not `flowsSql` waits (to be confirmed, booked by the bank, read, or for a
- * row it hangs on) and will count once that clears.
+ * counts, a statement whose reading failed (the row's own, or the one its sent
+ * leg, loan payment or repaid expense is on), a repayment of an expense that is
+ * out for good. A row that passes it but not `flowsSql` waits (to be confirmed,
+ * booked by the bank, read, or for a row it hangs on) and counts once that clears.
  */
 export function lastingFlowSql(alias: string): string {
-  return `(${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias, { lastingOnly: true })})`;
+  return `(${alias}.excluded_from_budgets = false AND ${notFailedSql(alias)} AND ${whileLinkedCount(alias, notFailedSql, LINKS_BY_COLUMN)} AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias, { lastingOnly: true })})`;
+}
+
+/** Raw SQL: the row (by column name) is not on a statement whose reading failed. */
+function notFailedSql(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM statements failed WHERE failed.id = ${alias}.statement_id AND failed.status = 'error')`;
 }
 
 const BY_COLUMN = {
@@ -181,13 +187,15 @@ export function repaidExpenseCountsSql(
   }: { includeExcluded?: boolean; includeUnconfirmed?: boolean; lastingOnly?: boolean } = {},
 ): string {
   const e = 'repaid_expense';
-  // `lastingOnly` skips what waiting clears: the expense's confirmation, bank hold, copy flag, statement.
+  // `lastingOnly` skips what waiting clears: the expense's confirmation, bank hold, copy flag, a statement still read.
   const waiting = [
     `${includeUnconfirmed ? '' : `${e}.is_verified = true AND `}${e}.is_duplicate = false AND ${e}.is_pending = false`,
     `(repaid_statement.id IS NULL OR (repaid_statement.deleted_at IS NULL AND repaid_statement.status NOT IN (${UNREAD_STATEMENT_STATUSES})))`,
   ];
   const counts = [
-    ...(lastingOnly ? [] : waiting),
+    ...(lastingOnly
+      ? [`(repaid_statement.id IS NULL OR repaid_statement.status <> 'error')`]
+      : waiting),
     ...(includeExcluded ? [] : [`${e}.excluded_from_budgets = false`]),
     `${e}.transfer_pair_id IS NULL`,
     `(${e}.crypto_wallet_id IS NULL OR ${e}.counts_as_flow = true OR repaid_payment.transaction_id IS NOT NULL OR repaid_bill.id IS NOT NULL)`,

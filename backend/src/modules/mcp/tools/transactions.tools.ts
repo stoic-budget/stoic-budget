@@ -84,7 +84,10 @@ export function transactionTools(
           ctx.memberId,
         );
         // Where each row stands with the budgets, as the app's Budget column shows it.
-        return { ...page, data: await rowBudgets.withBudgets(ctx.workspaceId, page.data) };
+        return {
+          ...page,
+          data: await rowBudgets.withBudgets(ctx.workspaceId, page.data, ctx.subject),
+        };
       },
     }),
     defineTool({

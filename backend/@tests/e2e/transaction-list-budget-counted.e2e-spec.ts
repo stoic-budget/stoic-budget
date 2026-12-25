@@ -49,6 +49,13 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
   const setRow = (id: string, assignments: string) =>
     dataSource.query(`UPDATE transactions SET ${assignments} WHERE id = $1`, [id]);
 
+  /** Puts the row's statement in a reading state: `processing` (still read) or `error` (failed). */
+  const setStatementOf = (id: string, status: 'processing' | 'error') =>
+    dataSource.query(
+      'UPDATE statements SET status = $2 WHERE id = (SELECT statement_id FROM transactions WHERE id = $1)',
+      [id, status],
+    );
+
   async function category(name: string, parentId?: string): Promise<string> {
     const created = await as(request(server()).post('/categories'))
       .send({ name: `${name} ${stamp}`, type: 'expense', ...(parentId ? { parentId } : {}) })
@@ -173,6 +180,88 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
     for (const id of Object.values(waitingIds)) {
       expect(after.get(id)).toEqual({ state: 'counted', budgets: [{ id: budgetId, name: 'Travel monthly' }] });
     }
+  });
+
+  it('says "Not in budgets" for a row on a failed statement, or tied to a row on one', async () => {
+    const tools = await category('Tools');
+    await budget('Tools monthly', tools);
+
+    const onFailed = await book(tools, 13, 'ACME Tools - Unreadable');
+    await setStatementOf(onFailed, 'error');
+    const leg = await book(tools, 300, 'Sent leg on a failed file');
+    const fee = await book(tools, 3, 'Fee of that leg');
+    await setRow(fee, `transfer_fee_of_id = '${leg}'`);
+    await setStatementOf(leg, 'error');
+    const expense = await book(tools, 50, 'ACME Tools - Drill on a failed file');
+    const repaid = await book(tools, 20, 'ACME Tools - Drill paid back');
+    await setRow(repaid, `transaction_type = 'income', debit = 0, credit = 20, reimbursement_of_id = '${expense}'`);
+    await setStatementOf(expense, 'error');
+
+    const rows = await budgetOf();
+
+    expect({ onFailed: rows.get(onFailed), fee: rows.get(fee), repaid: rows.get(repaid) }).toEqual({
+      onFailed: { state: 'out' },
+      fee: { state: 'out' },
+      repaid: { state: 'out' },
+    });
+  });
+
+  it('says "later" for a suspected copy and "Not in budgets" for one confirmed as a copy', async () => {
+    const garden = await category('Garden');
+    await budget('Garden monthly', garden);
+    const original = await book(garden, 30, 'ACME Garden - Seeds');
+    const suspected = await book(garden, 30, 'ACME Garden - Seeds, again');
+    await setRow(suspected, `is_duplicate = true, is_verified = false, duplicate_of_id = '${original}'`);
+    const confirmed = await book(garden, 30, 'ACME Garden - Seeds, third time');
+    await setRow(confirmed, `is_duplicate = true, is_verified = true, duplicate_of_id = '${original}'`);
+
+    const rows = await budgetOf();
+
+    expect({ suspected: rows.get(suspected), confirmed: rows.get(confirmed) }).toEqual({
+      suspected: { state: 'later' },
+      confirmed: { state: 'out' },
+    });
+  });
+
+  it('names every budget whose figure counts a subcategory row, nearest first', async () => {
+    const food = await category('Groceries and more');
+    const bakery = await category('Bakery', food);
+    const foodBudget = await budget('Food monthly', food);
+    const bakeryBudget = await budget('Bakery monthly', bakery);
+    const bread = await book(bakery, 33, 'ACME Bakery - Rye loaf');
+
+    expect((await budgetOf()).get(bread)).toEqual({
+      state: 'counted',
+      budgets: [
+        { id: bakeryBudget, name: 'Bakery monthly' },
+        { id: foodBudget, name: 'Food monthly' },
+      ],
+    });
+    expect(await spent(bakeryBudget)).toBe(33);
+    expect(await spent(foodBudget)).toBe(33);
+  });
+
+  it('names no budget to a key that may read transactions but not budgets', async () => {
+    const secret = await category('Relocation');
+    await budget('Secret plan for the move', secret);
+    await book(secret, 12, 'ACME Movers - Box');
+    // Creating API keys is an admin's; the key's scope still narrows what it reads.
+    await dataSource.query("UPDATE users SET role = 'admin' WHERE email = $1", [email]);
+    const key = (
+      await as(request(server()).post('/api-keys'))
+        .send({ name: 'Transactions only', scopes: ['transaction.view'] })
+        .expect(201)
+    ).body.key;
+
+    await request(server()).get('/budgets').set('x-api-key', key).expect(403);
+    const list = await request(server())
+      .get('/transactions')
+      .set('x-api-key', key)
+      .query({ limit: 200 })
+      .expect(200);
+
+    expect(list.body.data.length).toBeGreaterThan(0);
+    expect(list.body.data.every((row: { budget: RowBudget }) => row.budget === null)).toBe(true);
   });
 
   it("names the parent's budget for a subcategory row, as the parent's figure counts it", async () => {
