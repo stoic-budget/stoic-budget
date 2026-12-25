@@ -26,7 +26,7 @@ must be public (no private or loopback addresses). Every body has `event`, `work
 
 | Event | When | Fields |
 |---|---|---|
-| `transaction.created` | One transaction was added: a manual expense, a receipt scan, an approved receipt booked as new, a bill paid in cash, a row recovered from a statement's warnings | `transactionId`, `amount`, `currency`, `transactionDate` (YYYY-MM-DD), `counterpartyName`, `transactionType`, `source`, `statementId`, `categoryId` |
+| `transaction.created` | One transaction was added: a manual expense, a receipt scan, an approved receipt booked as new, a bill paid in cash, a row recovered from a statement's warnings | `transactionId`, `amount`, `currency`, `transactionDate` (YYYY-MM-DD), `counterpartyName` (`—` for a row its owner keeps private), `transactionType`, `source`, `statementId`, `categoryId` |
 | `transactions.imported` | A batch arrived: a statement or import was committed, a custom table became a statement, an entity import ran, a crypto wallet synced or its CSV was imported | `source`, `statementId`, `count`, `transactionIds` (at most 500), `truncated` |
 | `statement.uploaded` | A statement file was uploaded | `statementId`, `statementName`, `bankName` |
 | `statement.processed` | Its transactions were committed | `statementId`, `transactionCount` |
