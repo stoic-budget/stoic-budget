@@ -332,8 +332,9 @@ describe('Activity log rollback: which entries it offers (e2e)', () => {
     expect(
       deep.page.body.data.some((event: { canRollBack: boolean }) => event.canRollBack),
     ).toBe(false);
-    // Generous bounds: before the trail was bounded, these took 10 s and more.
-    expect(newest.ms).toBeLessThan(3000);
-    expect(deep.ms).toBeLessThan(3000);
+    // Generous bounds for a loaded machine: before the trail was bounded these
+    // took 19 s and 11 s; now about 0.4 s and 1.5 s.
+    expect(newest.ms).toBeLessThan(5000);
+    expect(deep.ms).toBeLessThan(5000);
   });
 });
