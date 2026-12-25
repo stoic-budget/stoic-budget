@@ -288,6 +288,50 @@ describe('parseBankSms', () => {
     });
 
     it.each([
+      `Отмена покупки 350р ${SHOP}. Баланс 1200р`,
+      `Покупка 350р ${SHOP} отменена. Баланс 1200р`,
+      `Отмена операции: покупка 350р ${SHOP}`,
+      `Операция отменена: покупка 350р ${SHOP}`,
+      `Отмена оплаты 350.00 RUB ${SHOP}. Карта *${TAIL}`,
+    ])('reads a cancelled card charge as money back, the payee without the cancellation: %s (#1667)', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', direction: 'credit', merchant: SHOP });
+    });
+
+    it.each([
+      'Отмена списания 350р. Баланс 1200р',
+      `Списание 350р ${SHOP} отменено`,
+      'Отменено списание 350р',
+      'Отмена операции списания 350р',
+      `Покупка 350р ${SHOP} была отменена`,
+      `Отмена: покупка 350р ${SHOP}`,
+    ])('reads a cancelled debit in other words as money back: %s (#1667)', text => {
+      expect(read(text)).toMatchObject({ amount: 350, direction: 'credit' });
+    });
+
+    it('names no payee when the cancellation follows the amount', () => {
+      expect(read('Списание 350р отменено').merchant).toBeNull();
+    });
+
+    it('skips a payment cancelled for lack of money', () => {
+      expect(parseBankSms(`Платёж 5000р ${PERSON} отменён: недостаточно средств`, RECEIVED)).toEqual({
+        ignored: 'failed',
+      });
+    });
+
+    it.each([
+      [`Покупка 350р ${SHOP} не отменена`, 'debit'],
+      [`Покупка 350р ${SHOP}. Отмена возможна в течение 1 часа`, 'debit'],
+      [`Оплата 350р ${SHOP}, подписка отменена`, 'debit'],
+      [`Покупка 350р ${SHOP} подписка отменена`, 'debit'],
+      [`Покупка 350р ${SHOP} заказ №12345 отменен`, 'debit'],
+      [`Покупка 350р ${SHOP} не была отменена`, 'debit'],
+      [`Отмена покупки 350р ${SHOP} невозможна`, null],
+      [`Отмена автоплатежа 500р ${SHOP}`, null],
+    ])('reads no money back from a charge not cancelled, an offer to cancel or another cancelled thing: %s', (text, direction) => {
+      expect(read(text).direction).toBe(direction);
+    });
+
+    it.each([
       [`Сатып алу 5 000 ₸ ${SHOP}`, 'debit'],
       [`Сіз ${PERSON}-ге 5 000 ₸ аудардыңыз`, 'debit'],
       ['Толықтыру 5 000 ₸', 'credit'],
