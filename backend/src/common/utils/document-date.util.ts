@@ -120,6 +120,9 @@ function monthOf(word: string): number {
   return MONTH_BY_WORD.get(word.toLowerCase().replace(/\.$/, '')) ?? 0;
 }
 
+/** Whether a word is a month name or abbreviation as dates print it ("Mar", "марта"). */
+export const isMonthWord = (word: string): boolean => monthOf(word) > 0;
+
 function utcDate(year: number, month: number, day: number): Date | undefined {
   if (year <= 1900 || year >= 2100) {
     return undefined;

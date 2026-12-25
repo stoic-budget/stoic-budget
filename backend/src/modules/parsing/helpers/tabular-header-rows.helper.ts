@@ -1,3 +1,4 @@
+import { isMonthWord } from '../../../common/utils/document-date.util';
 import { isBalanceLabel, isTotalsLabel } from './statement-balances.helper';
 import { tabularAmount } from './tabular-amount.helper';
 
@@ -13,20 +14,35 @@ const findsTable = (mapping: ColumnMapping) =>
 /** A date written in figures ("02.03.2026", "2026-03-02 10:15"): no money figure. */
 const DATE_SHAPED = /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}(?:[\sT]\d{1,2}:\d{2}(?::\d{2})?)?$/;
 
-/** A date with the month in words: "02 Mar 2026", "02-Mar-26", "Mar 2, 2026". */
-const WORD_MONTH_DATE =
-  /^\d{1,2}[\s./-]*\p{L}{3,9}\.?[\s./-]*\d{2,4}$|^\p{L}{3,9}\.?\s+\d{1,2},?\s+\d{4}$/u;
+/**
+ * A date with the month in words, the word a real month name or abbreviation:
+ * "02 Mar 2026", "02-Mar-26", "Mar 2, 2026", "3 марта 2026". "Card 12 3456" is none.
+ */
+const WORD_MONTH_DATES = [
+  /^\d{1,2}[\s./-]*(\p{L}{3,12})\.?[\s./-]*\d{2,4}$/u,
+  /^(\p{L}{3,12})\.?\s+\d{1,2},?\s+\d{4}$/u,
+];
+
+/** Text that is a date, in figures or with the month in words. */
+const isDateText = (value: string) =>
+  DATE_SHAPED.test(value.trim()) ||
+  WORD_MONTH_DATES.some(pattern => {
+    const month = pattern.exec(value.trim())?.[1];
+    return month !== undefined && isMonthWord(month);
+  });
 
 /** A cell holding a date: a date, an XLSX serial day, or a date written out. */
 const isDateCell = (cell: unknown) =>
   cell instanceof Date ||
   (typeof cell === 'number' && cell >= 15000 && cell <= 80000) ||
-  (typeof cell === 'string' &&
-    (DATE_SHAPED.test(cell.trim()) || WORD_MONTH_DATE.test(cell.trim())));
+  (typeof cell === 'string' && isDateText(cell));
 
-/** A money figure in a cell, or null: "41.00", "-1 200,50", 13.5. A date is none. */
+/**
+ * A money figure in a cell, or null: "41.00", "-1 200,50", 13.5. A date is
+ * none, though a number stays a figure even where it could be an XLSX day.
+ */
 const figureOf = (cell: unknown): number | null =>
-  cell instanceof Date || (typeof cell === 'string' && DATE_SHAPED.test(cell.trim()))
+  cell instanceof Date || (typeof cell === 'string' && isDateText(cell))
     ? null
     : tabularAmount(cell);
 

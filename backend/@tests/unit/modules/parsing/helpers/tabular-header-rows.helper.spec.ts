@@ -259,6 +259,9 @@ describe('joinTwoRowHeader (#1772)', () => {
     // A date under Credit on rows of its own: "01.03.2026" is no figure.
     ['dates under Credit', [['41.00', ''], ['', '01.03.2026'], ['13.50', ''], ['', '02.03.2026']]],
     ['a date and time under Credit', [['41.00', ''], ['', '2026-03-02 10:15']]],
+    ['dates in words under Credit', [['41.00', ''], ['', '01 Mar 2026'], ['13.50', ''], ['', '02 Mar 2026']]],
+    ['month-first dates under Credit', [['41.00', ''], ['', 'Mar 1, 2026'], ['13.50', '']]],
+    ['short-year dates under Credit', [['41.00', ''], ['', '01-Mar-26'], ['13.50', '']]],
     // Two rows of five with both sides: more than a quarter.
     ['both sides in two rows of five', [['41.00', ''], ['', '16.00'], ['13.50', '2.00'], ['', '2100.00'], ['810.00', '5.00']]],
     // A word under Debit far below the first rows: every row is read.
@@ -308,14 +311,38 @@ describe('joinTwoRowHeader (#1772)', () => {
     expect(join(rows).rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
   });
 
-  it('reads dates written with a month name', () => {
+  it('passes over a dated totals row with both sides among three rows', () => {
     const rows = [
       ...SPLIT,
-      ['02 Mar 2026', 'ACME Store', '41.00', ''],
-      ['Mar 3, 2026', 'Salary', '', '2100.00'],
+      ...rowsOf([['41.00', ''], ['', '2100.00']]),
+      ['Total', '31.03.2026', '41.00', '2100.00'],
     ];
 
     expect(join(rows).rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
+  });
+
+  it.each([
+    ['02 Mar 2026', '03 Mar 2026'],
+    ['Mar 2, 2026', 'Mar 3, 2026'],
+    ['02-Mar-26', '03-Mar-26'],
+    ['2 марта 2026', '3 марта 2026'],
+  ])('reads dates written with a month name ("%s")', (first, second) => {
+    const rows = [
+      ...SPLIT,
+      [first, 'ACME Store', '41.00', ''],
+      [second, 'Salary', '', '2100.00'],
+    ];
+
+    expect(join(rows).rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
+  });
+
+  it('reads no date in words that name no month', () => {
+    // "Unit 5, 2026" and "Order 12 2026" have a date's shape but no month: no row is dated.
+    expectSame([
+      ...SPLIT,
+      ['Unit 5, 2026', 'ACME Store', '41.00', ''],
+      ['Order 12 2026', 'Salary', '', '2100.00'],
+    ]);
   });
 
   it('splits two money headings when one pair is empty in every row', () => {

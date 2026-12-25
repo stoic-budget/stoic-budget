@@ -310,6 +310,20 @@ describe('a header in two rows (#1772)', () => {
     expect([csvTwo.dataLines, xlsxTwo.dataLines]).toEqual([5, 5]);
   });
 
+  it('leaves Debit | Credit alone over dates written in words under Credit', async () => {
+    const rows = [
+      ...TWO_ROW_HEADER,
+      ['02.03.2026', 'ACME Store purchase', 41, ''],
+      ['03.03.2026', 'Salary', '', '03 Mar 2026'],
+      ['04.03.2026', 'Example Cafe', 13.5, ''],
+    ];
+    for (const parsed of await both('words-under-credit', rows)) {
+      // The sub-header still counts as a line, and no date is booked as money.
+      expect(parsed.dataLines).toBe(4);
+      expect(parsed.transactions.every(t => (t.credit ?? 0) < 100 && (t.debit ?? 0) < 100)).toBe(true);
+    }
+  });
+
   it('reads a month with only debits as its one-row twin', async () => {
     const debits = ROWS.filter(([, , debit]) => debit !== '');
     const [csvTwo, xlsxTwo] = await both('debits-only', [...TWO_ROW_HEADER, ...debits]);
