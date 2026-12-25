@@ -1,5 +1,7 @@
 import type { ImportBatch } from '../../src/entities/import-batch.entity';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import type { BankSyncAccountSetting } from '../../src/modules/bank-sync/bank-sync.config';
+import { BankSyncPendingService } from '../../src/modules/bank-sync/bank-sync-pending.service';
 import { removeImportBatch } from '../../src/modules/entity-imports/helpers/import-undo';
 import { clearRowsForReread } from '../../src/modules/statements/reread-rows';
 import { type ContractApp, startContractApp } from './helpers/contract-app';
@@ -391,4 +393,152 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
+
+  /** A pair with a fee booked off its sent leg, and an approve holding a fresh receipt and the fee. */
+  async function feeBeingApproved(sent: number, fee: number, date: string, paired = true) {
+    const out = await rowOnStatement(sent, date);
+    const into = await rowOnStatement(sent - fee, date);
+    const feeRow = await rowOnStatement(fee, date);
+    if (paired) await pair(out.rowId, into.rowId);
+    await feeOf(feeRow.rowId, out.rowId);
+    const receiptId = await receipt(fee, date);
+    const approving = await asApprove(receiptId, async query => {
+      await query(
+        `UPDATE receipts SET status = 'approved', transaction_id = $2, created_transaction = false
+          WHERE id = $1`,
+        [receiptId, feeRow.rowId],
+      );
+    });
+    await approving.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [feeRow.rowId]);
+    return { out, into, feeId: feeRow.rowId, receiptId, approving };
+  }
+
+  for (const leg of ['sent', 'received'] as const) {
+    it(`deleting the ${leg} leg while a receipt is being approved onto the pair's fee sends it back to Review`, async () => {
+      const day = leg === 'sent' ? '2026-05-03' : '2026-05-13';
+      const { out, into, feeId, receiptId, approving } = await feeBeingApproved(
+        leg === 'sent' ? 91 : 111,
+        leg === 'sent' ? 1 : 1.5,
+        day,
+      );
+      const errors: string[] = [];
+      const deleting = call('delete', `/transactions/${leg === 'sent' ? out.rowId : into.rowId}`).then(
+        res => res,
+      );
+      await approving.waited();
+      await approving.finish(errors);
+      const res = await deleting;
+
+      expect(errors).toEqual([]);
+      expect(res.status).toBe(204);
+      expect(await rowExists(feeId)).toBe(false);
+      expect(await receiptOf(receiptId)).toEqual(backInReview);
+    });
+  }
+
+  it('deleting a row while a receipt is being approved onto a fee booked off it sends it back to Review', async () => {
+    const { out, feeId, receiptId, approving } = await feeBeingApproved(97, 1, '2026-05-06', false);
+    const errors: string[] = [];
+    const deleting = call('delete', `/transactions/${out.rowId}`).then(res => res);
+    await approving.waited();
+    await approving.finish(errors);
+    const res = await deleting;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(204);
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('unlinking a transfer while a receipt is being approved onto its fee sends it back to Review', async () => {
+    const { out, feeId, receiptId, approving } = await feeBeingApproved(93, 1, '2026-05-04');
+    const errors: string[] = [];
+    const unlinking = call('post', `/transactions/${out.rowId}/unlink-transfer`).then(res => res);
+    await approving.waited();
+    await approving.finish(errors);
+    const res = await unlinking;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('a statement deleted for good while the receipt suggesting its row is approved waits, with no deadlock', async () => {
+    const { rowId, statementId } = await rowOnStatement(68, '2026-07-08');
+    const receiptId = await receipt(68, '2026-07-08', {
+      metadata: { transactionMatch: { transactionIds: [rowId] } },
+    });
+    // The approve holds the receipt; the row lock comes after the delete has started.
+    const approving = await asApprove(receiptId, async query => {
+      await query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [rowId]);
+      await query(`UPDATE receipts SET status = 'approved', transaction_id = $2 WHERE id = $1`, [
+        receiptId,
+        rowId,
+      ]);
+    });
+    const errors: string[] = [];
+    const deleting = call('delete', `/statements/${statementId}?permanent=true`).then(res => res);
+    await approving.waited();
+    await approving.finish(errors);
+    const res = await deleting;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(204);
+    expect(await rowExists(rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('a bank sync refreshing one pending row and removing another waits for an approve, with no deadlock', async () => {
+    const kept = await rowOnStatement(48, '2026-12-05');
+    const removed = await rowOnStatement(49, '2026-11-01');
+    for (const [rowId, key] of [
+      [kept.rowId, 'ACT-Z:AUTH-X'],
+      [removed.rowId, 'ACT-Z:AUTH-Y'],
+    ]) {
+      await ctx.dataSource.query(
+        'UPDATE transactions SET is_pending = true, document_number = $2 WHERE id = $1',
+        [rowId, key],
+      );
+    }
+    // Suggested the row the sync removes, approved onto the one it refreshes.
+    const receiptId = await receipt(49, '2026-11-01', {
+      metadata: { transactionMatch: { transactionIds: [removed.rowId] } },
+    });
+    const approving = await asApprove(receiptId, async query => {
+      await query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [kept.rowId]);
+      await query(`UPDATE receipts SET status = 'approved', transaction_id = $2 WHERE id = $1`, [
+        receiptId,
+        kept.rowId,
+      ]);
+    });
+    const account = { id: 'ACT-Z', name: 'Checking', org: 'Demo Bank', currency: 'USD' };
+    const errors: string[] = [];
+    const syncing = ctx.app
+      .get(BankSyncPendingService)
+      .settle(
+        ctx.owner.workspaceId,
+        account as BankSyncAccountSetting,
+        [
+          {
+            id: 'AUTH-X',
+            posted: new Date('2026-12-05T00:00:00Z'),
+            amount: -48.5,
+            description: vendor,
+            pending: true,
+          } as never,
+        ],
+        'USD',
+        new Date('2026-12-07T12:00:00Z'),
+      )
+      .catch((error: Error) => errors.push(`sync: ${error.message}`));
+    await approving.waited();
+    await approving.finish(errors);
+    await syncing;
+
+    expect(errors).toEqual([]);
+    expect(await rowExists(removed.rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: kept.rowId, status: 'approved' });
+  });
+
 });

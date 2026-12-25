@@ -15,6 +15,7 @@ import { IntelligentDeduplicationService } from '../parsing/services/intelligent
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import {
   lockForDirectDelete,
+  lockReceiptsForDelete,
   sendBackBeforeDirectDelete,
 } from '../transactions/helpers/rows-deleted-directly';
 import { settleSmsCopies } from '../transactions/helpers/sms-copies';
@@ -104,6 +105,9 @@ export class BankSyncPendingService {
 
     const byId = new Map(stored.map(row => [row.id, row]));
     await this.transactionRepository.manager.transaction(async manager => {
+      // The receipts of the rows to remove before any row is written: an approve
+      // locks its receipt and then a row, so this never waits on one in a circle.
+      await lockReceiptsForDelete(manager, workspaceId, plan.remove);
       for (const { storedId, row } of plan.refresh) {
         await manager.update(
           Transaction,

@@ -353,11 +353,20 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     await approve.startTransaction();
     const errors: string[] = [];
     await approve.query('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId]);
+    const [{ pid }] = await approve.query('SELECT pg_backend_pid() AS pid');
     const syncing = ctx.app
       .get(BankSyncPendingService)
       .settle(ws, account as BankSyncAccountSetting, [], 'USD', new Date('2026-12-07T12:00:00Z'))
       .catch((error: Error) => errors.push(`sync: ${error.message}`));
-    await new Promise(resolve => setTimeout(resolve, 400));
+    // Until the sync waits on the receipt this approve holds.
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [blocked] = await ctx.dataSource.query(
+        'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+        [pid],
+      );
+      if (blocked) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     try {
       await approve.query('UPDATE transactions SET is_verified = true WHERE id = $1', [rowId]);
       await approve.query(

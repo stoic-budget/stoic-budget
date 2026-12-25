@@ -84,13 +84,25 @@ export async function lockForDirectDelete(
   ids: readonly string[],
 ): Promise<string[]> {
   const { rows, locked } = await lockReceiptsForDelete(manager, workspaceId, ids);
-  if (locked.length === 0) return [];
+  await lockRows(manager, workspaceId, locked);
+  return rows;
+}
+
+/**
+ * Locks these rows in id order. After the receipts (`lockReceiptsForDelete`): an
+ * approve attaching to one of them is waited for, so the send-back sees it.
+ */
+export async function lockRows(
+  manager: EntityManager,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
   await manager.query(
     `SELECT id FROM transactions WHERE workspace_id = $1 AND id = ANY($2::uuid[])
       ORDER BY id FOR UPDATE`,
-    [workspaceId, locked],
+    [workspaceId, ids],
   );
-  return rows;
 }
 
 /**

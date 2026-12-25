@@ -24,7 +24,7 @@ import { recountStatementTotals } from '../../statements/helpers/statement-total
 import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
 import { keepReceiptsOnSplit, sendReceiptsBackToReview } from '../helpers/receipts-on-deleted-rows';
 import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
-import { lockReceiptsForDelete } from '../helpers/rows-deleted-directly';
+import { lockReceiptsForDelete, lockRows } from '../helpers/rows-deleted-directly';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
@@ -219,8 +219,14 @@ export class TransactionDeleteService {
     // other's partners queue too: the whole closure is locked in id order.
     // The receipts first, as an approve takes them: one approving a receipt on
     // these rows meanwhile is waited for, not deadlocked, and seen approved.
-    const { rows: going } = await lockReceiptsForDelete(manager, workspaceId, ids);
+    const { rows: going, locked } = await lockReceiptsForDelete(manager, workspaceId, ids);
     const closure = await lockDeleteClosure(manager, workspaceId, ids);
+    // The fees of the pairs and what cascades with the rows, as an approve onto one would.
+    await lockRows(
+      manager,
+      workspaceId,
+      locked.filter(id => !closure.some(row => row.id === id)),
+    );
     const targets = closure.filter(row => ids.includes(row.id));
     if (targets.length !== ids.length) {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));

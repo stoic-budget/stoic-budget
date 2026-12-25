@@ -4,6 +4,7 @@ import { Category } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { absAmount } from '../services/transfer-pairing.matcher';
 import { sendReceiptsBackToReview } from './receipts-on-deleted-rows';
+import { lockForDirectDelete } from './rows-deleted-directly';
 
 /** A fee over this share of the sent amount is not a fee: those two rows are not one transfer. */
 export const TRANSFER_FEE_MAX_SHARE = 0.05;
@@ -29,8 +30,10 @@ export function feeBetween(
  * Deletes the fees booked beside these transfers; call before their legs are
  * separated. A receipt approved onto one of the fees goes back to Review first
  * (#1884), as on any row deleted: the foreign key would leave it "Approved" on
- * nothing. A caller that holds row locks already locks the receipts before
- * them (`lockReceiptsForDelete`), so this never waits on an approve in a circle.
+ * nothing. The fees' receipts and then the fees are locked before that, so an
+ * approve attaching to a fee meanwhile is waited for and seen. A caller that
+ * holds row locks already took those receipts first (`lockReceiptsForDelete`),
+ * so this never waits on an approve in a circle.
  */
 export async function dropTransferFees(
   manager: EntityManager,
@@ -48,6 +51,7 @@ export async function dropTransferFees(
   );
   if (fees.length === 0) return;
   const ids = fees.map(fee => fee.id);
+  await lockForDirectDelete(manager, workspaceId, ids);
   await sendReceiptsBackToReview(manager, workspaceId, ids);
   await manager.query('DELETE FROM transactions WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
     workspaceId,
