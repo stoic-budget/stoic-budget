@@ -23,9 +23,9 @@ import {
   money,
   pct,
   share,
-  streakWhere,
   sumTotals,
   unbudgetedSignal,
+  unusedBudgets,
   virtueUnderPlan,
 } from './plan-basis';
 import { judgeable, streak, withinPlan } from './plan-streak';
@@ -117,7 +117,7 @@ export function collectSignals(context: StoicContext): StoicSignal[] {
       : []),
     ...(reference && judgeable(months[0]) ? planPraise(months[0], months, now) : []),
     ...paceSignals(balance.months[0], now, nameOf),
-    ...unusedBudgets(balance.months, nameOf),
+    ...unusedBudgets(balance, nameOf),
     ...necessityTrend(balance.months),
     ...(context.behavior && reference
       ? behaviorSignals(context.behavior, reference, classOf, nameOf, now)
@@ -362,35 +362,6 @@ function paceSignals(
           // About the running month, whichever month the rest of the advice judges.
           data: { categoryId: runningOut.categoryId, month: current.month },
           subject: runningOut.categoryId,
-        },
-      ]
-    : [];
-}
-
-/** A budget that has had a limit and no spending for two finished months or more. */
-function unusedBudgets(months: StoicMonth[], nameOf: Map<string, string>): StoicSignal[] {
-  const closed = months.filter(month => month.monthsAgo > 0);
-  const idle = Object.keys(closed[0]?.limitByCategory ?? {})
-    .map(categoryId => ({
-      categoryId,
-      months: streakWhere(
-        closed,
-        month =>
-          categoryId in month.limitByCategory && (month.spentByCategory[categoryId] ?? 0) === 0,
-      ),
-    }))
-    .filter(item => item.months >= 2)
-    .sort((a, b) => b.months - a.months)[0];
-
-  return idle
-    ? [
-        {
-          key: 'stoic.budget_unused',
-          type: InsightType.STOIC_PLAN,
-          priority: 20,
-          params: { category: nameOf.get(idle.categoryId) ?? '', months: idle.months },
-          data: { categoryId: idle.categoryId },
-          subject: idle.categoryId,
         },
       ]
     : [];

@@ -284,6 +284,27 @@ describe('Stoic signals — plan against reality', () => {
     ).toEqual({ category: 'Restaurants', months: 2 });
   });
 
+  it('does not call a parent budget unused while its subcategory spends from it (#1907)', () => {
+    const spentInChild = { limitByCategory: { food: 400 }, spentByCategory: { groceries: 350 } };
+    const categories = [
+      category({ id: 'food', name: 'Food', stoicClass: StoicClass.NECESSITY }),
+      category({ id: 'groceries', parentId: 'food', stoicClass: StoicClass.NECESSITY }),
+    ];
+    const months = [0, 1, 2, 3].map(index => month(index, onPlan, spentInChild));
+    expect(keys({ balance: balance(months, categories) })).not.toContain('stoic.budget_unused');
+  });
+
+  it('still calls a budget unused when only its parent or a sibling spends (#1907)', () => {
+    const spentElsewhere = { limitByCategory: { groceries: 400 }, spentByCategory: { food: 200, dining: 150 } };
+    const categories = [
+      category({ id: 'food', name: 'Food', stoicClass: StoicClass.NECESSITY }),
+      category({ id: 'groceries', name: 'Groceries', parentId: 'food', stoicClass: StoicClass.NECESSITY }),
+      category({ id: 'dining', parentId: 'food', stoicClass: StoicClass.NECESSITY }),
+    ];
+    const months = [0, 1, 2, 3].map(index => month(index, onPlan, spentElsewhere));
+    expect(keys({ balance: balance(months, categories) })).toContain('stoic.budget_unused');
+  });
+
   it('tells necessities creeping up from necessities holding steady', () => {
     const withNecessity = (values: number[]) =>
       balance([
