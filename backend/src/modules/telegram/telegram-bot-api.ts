@@ -4,6 +4,13 @@ import type { Permission } from '../../common/enums/permissions.enum';
 import type { User } from '../../entities/user.entity';
 import type { TelegramCallbackQuery } from './telegram-update.schema';
 
+/** A linked sender allowed to act, with the language they read its workspace in. */
+export interface TelegramSender {
+  user: User;
+  workspaceId: string;
+  locale: string;
+}
+
 /**
  * Answers a button tap. `resolveSender` checks the tapping chat is linked and
  * may do `permission` in its workspace (and tells the chat when not); `ack`
@@ -12,7 +19,7 @@ import type { TelegramCallbackQuery } from './telegram-update.schema';
 export type TelegramButtonHandler = (
   query: TelegramCallbackQuery,
   chatId: string,
-  resolveSender: (permission: Permission) => Promise<{ user: User; workspaceId: string } | null>,
+  resolveSender: (permission: Permission) => Promise<TelegramSender | null>,
   ack: (text?: string) => Promise<void>,
 ) => Promise<void>;
 

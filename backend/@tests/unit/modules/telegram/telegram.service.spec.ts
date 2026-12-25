@@ -2,6 +2,8 @@ import { InsightCategory, InsightSeverity, InsightType } from '@/entities/insigh
 import { ReportStatus } from '@/entities/telegram-report.entity';
 import type { User } from '@/entities/user.entity';
 import { TelegramService } from '@/modules/telegram/telegram.service';
+import { formatDailyReportMessage, formatGoalsReply } from '@/modules/telegram/telegram-report-messages';
+import { renderTelegramMessage } from '@/modules/telegram/telegram-translations';
 import { APP_NAME } from '../../../../src/common/brand';
 
 function createConfigMock() {
@@ -82,6 +84,8 @@ function createService(options: {
   netWorth?: unknown;
   /** Whether the user is still a member of the workspace the bot serves. */
   member?: boolean;
+  /** The language the user picked in the app for that workspace. */
+  memberLocale?: string;
   /** What a Connect link code resolves to; null for an unknown or used code. */
   linkClaim?: { userId: string; workspaceId: string; botId: string } | null;
   /** The bot token saved in the settings of the workspace the chat is connected in. */
@@ -99,7 +103,9 @@ function createService(options: {
   } as any;
   const statementsService = { create: vi.fn() } as any;
   const workspaceMemberRepository = {
-    findOne: vi.fn(async () => (options.member === false ? null : { role: 'owner' })),
+    findOne: vi.fn(async () =>
+      options.member === false ? null : { role: 'owner', locale: options.memberLocale ?? null },
+    ),
   } as any;
 
   const applicationSettingsService = {
@@ -214,6 +220,66 @@ describe('TelegramService locale resolution', () => {
 
     expect(calls[0].text).toContain('/goals — progress on your savings goals');
     expect(calls[1].text).toBe('Unknown command. Use /help to see the list of commands.');
+  });
+
+  it("answers in the language picked in the app for the chat's workspace, over the account's (#1780)", async () => {
+    const calls = mockFetchOk();
+    const { service } = createService({
+      users: [user({ locale: 'en', telegramId: 'tg-9' })],
+      memberLocale: 'de',
+    });
+
+    await service.handleUpdate({
+      message: { chat: { id: 'chat-1' }, text: '/nonsense', from: { id: 'tg-9', language_code: 'fr' } },
+    });
+
+    expect(calls[0].text).toBe(renderTelegramMessage('de', 'unknown_command'));
+  });
+});
+
+/**
+ * Every way the bot writes to a linked chat speaks the language picked in the
+ * app for the chat's workspace (`de`), not the account's (`en`) (#1780).
+ */
+describe("TelegramService replies in the chat's workspace language", () => {
+  const linked = () => user({ locale: 'en', telegramId: 'tg-9', telegramWorkspaceId: 'ws-open' });
+
+  it('a command checked for permission (/goals)', async () => {
+    const calls = mockFetchOk();
+    const { service } = createService({ users: [linked()], goals: [], memberLocale: 'de' });
+
+    await service.handleUpdate({ message: { chat: { id: 'chat-1' }, text: '/goals', from: { id: 'tg-9' } } });
+
+    expect(calls[0].text).toBe(formatGoalsReply('de', []));
+  });
+
+  it('a reply refused for lack of permission (send)', async () => {
+    const calls = mockFetchOk();
+    const { service, workspaceMemberRepository } = createService({ users: [linked()] });
+    workspaceMemberRepository.findOne.mockResolvedValue({ role: 'viewer', locale: 'de' });
+
+    await service.handleUpdate({
+      message: { chat: { id: 'chat-1' }, from: { id: 'tg-9' }, document: { file_id: 'f-1', file_name: 'march.pdf', mime_type: 'application/pdf' } },
+    });
+
+    expect(calls[0].text).toBe(renderTelegramMessage('de', 'document_failed'));
+  });
+
+  it('the daily report', async () => {
+    const calls = mockFetchOk();
+    const { service, reportsService } = createService({ users: [linked()], memberLocale: 'de' });
+    const report = {
+      date: '2026-09-01',
+      income: { totalAmount: 0, transactionCount: 0, topCounterparties: [] },
+      expense: { totalAmount: 0, transactionCount: 0, topCategories: [] },
+      summary: { startBalance: 0, endBalance: 0, difference: 0 },
+      missingRates: [],
+    };
+    reportsService.generateDailyReport.mockResolvedValue(report);
+
+    await service.sendReport(linked(), { reportType: 'daily' as any, date: '2026-09-01' }, 'ws-open');
+
+    expect(calls[0].text).toBe(formatDailyReportMessage('de', '2026-09-01', report as any));
   });
 });
 
@@ -380,7 +446,7 @@ describe('TelegramService.pushInsightDigest', () => {
         title: 'Too much capital at risk',
         message: '35% of assets sit in medium or high risk — above the 20% limit',
       } as any,
-    ]);
+    ], 'en');
 
     expect(calls).toHaveLength(1);
     expect(calls[0].text).toContain(`New ${APP_NAME} alert`);
@@ -393,7 +459,7 @@ describe('TelegramService.pushInsightDigest', () => {
 
     await service.pushInsightDigest(user({ telegramChatId: undefined as unknown as string }), [
       { title: 'x', message: 'y', severity: InsightSeverity.WARN } as any,
-    ]);
+    ], 'en');
 
     expect(calls).toHaveLength(0);
   });
@@ -470,6 +536,30 @@ describe('TelegramService Connect link', () => {
     expect(calls[0].url).toContain('/bot123:secret/sendMessage');
   });
 
+  it('confirms in the language picked in the app for the workspace just linked (#1780)', async () => {
+    const calls = mockFetchOk();
+    const { service, userRepository } = createService({ linkClaim: claim, memberLocale: 'de' });
+    userRepository.findOne.mockResolvedValue(user({ locale: 'en', telegramId: null, telegramChatId: null }));
+
+    await service.handleUpdate(start('code-1', 'fr'), '123:secret');
+
+    expect(calls[0].text).toBe(renderTelegramMessage('de', 'connected'));
+  });
+
+  it('keeps the link when the workspace just linked has Telegram switched off', async () => {
+    const calls = mockFetchOk();
+    const { service, userRepository } = createService({ linkClaim: claim, paused: true });
+    userRepository.findOne.mockResolvedValue(user({ locale: 'en', telegramId: null, telegramChatId: null }));
+
+    await expect(service.handleUpdate(start('code-1'), '123:secret')).resolves.toBeUndefined();
+
+    expect(userRepository.update).toHaveBeenCalledWith(
+      { id: 'user-1' },
+      { telegramId: '777', telegramChatId: '555', telegramWorkspaceId: 'ws-open' },
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('takes the chat away from any account it was connected to before', async () => {
     mockFetchOk();
     const { service, userRepository } = createService({ linkClaim: claim });
@@ -521,7 +611,7 @@ describe('TelegramService bot choice', () => {
     const { service, applicationSettingsService } = createService({ workspaceBotToken: '456:ws' });
     const connected = user({ telegramWorkspaceId: 'ws-open' });
 
-    await service.pushInsightDigest(connected, [{ title: 't', message: 'm' } as any]);
+    await service.pushInsightDigest(connected, [{ title: 't', message: 'm' } as any], 'en');
 
     expect(applicationSettingsService.getTelegramSettings).toHaveBeenCalledWith(connected, 'ws-open');
     expect(calls[0].url).toContain('/bot456:ws/sendMessage');
@@ -532,7 +622,7 @@ describe('TelegramService bot choice', () => {
     const { service } = createService({ workspaceBotToken: '456:ws', paused: true });
     const connected = user({ telegramWorkspaceId: 'ws-open' });
 
-    await service.pushInsightDigest(connected, [{ title: 't', message: 'm' } as any]);
+    await service.pushInsightDigest(connected, [{ title: 't', message: 'm' } as any], 'en');
 
     expect(calls).toEqual([]);
     expect(await service.isEnabled(connected)).toBe(false);
@@ -542,7 +632,7 @@ describe('TelegramService bot choice', () => {
     const calls = mockFetchOk();
     const { service } = createService();
 
-    await service.pushInsightDigest(user(), [{ title: 't', message: 'm' } as any]);
+    await service.pushInsightDigest(user(), [{ title: 't', message: 'm' } as any], 'en');
 
     expect(calls[0].url).toContain('/bottest-bot-token/sendMessage');
   });
