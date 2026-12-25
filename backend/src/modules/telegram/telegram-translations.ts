@@ -17,6 +17,8 @@ export type TelegramMessageKey =
   | 'receipt_photo_done'
   | 'receipt_photo_unreadable'
   | 'receipt_photo_failed'
+  | 'receipt_heic_unreadable'
+  | 'receipt_heic_too_large'
   | 'expense_text_done'
   | 'expense_text_unparsed'
   | 'expense_text_ambiguous'
@@ -85,6 +87,10 @@ const ru: TranslationMap = {
   receipt_photo_unreadable: '🧾 Чек сохранён, но сумму прочитать не удалось. Он ждёт в разборе.',
   receipt_photo_failed:
     'Не удалось обработать фото. Попробуйте ещё раз или загрузите через веб-приложение.',
+  receipt_heic_unreadable:
+    'Не удалось прочитать это фото HEIC. Сохраните его как JPEG и отправьте снова.',
+  receipt_heic_too_large:
+    'Это фото — {{megapixels}} Мп, а фото HEIC читаются до {{limit}} Мп. Отправьте его с меньшим разрешением или как JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорию можно выбрать в разборе.',
   expense_text_unparsed: 'Не понял сумму. Напишите, например: «кофе 4.50» или «такси 1500 тг».',
@@ -160,6 +166,9 @@ const en: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Receipt saved, but the amount could not be read. It is waiting in the review inbox.',
   receipt_photo_failed: 'Could not process the photo. Try again or upload it through the web app.',
+  receipt_heic_unreadable: "Couldn't read this HEIC photo. Save it as JPEG and send it again.",
+  receipt_heic_too_large:
+    'This photo is {{megapixels}} megapixels; HEIC photos up to {{limit}} megapixels can be read. Send it at a lower resolution or as JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} recorded. Pick a category in the review inbox.',
   expense_text_unparsed:
@@ -235,6 +244,10 @@ const kk: TranslationMap = {
   receipt_photo_unreadable: '🧾 Чек сақталды, бірақ сома оқылмады. Ол қарауда күтіп тұр.',
   receipt_photo_failed:
     'Фотоны өңдеу мүмкін болмады. Қайталап көріңіз немесе веб-қосымша арқылы жүктеңіз.',
+  receipt_heic_unreadable:
+    'Бұл HEIC фотосын оқу мүмкін болмады. Оны JPEG ретінде сақтап, қайта жіберіңіз.',
+  receipt_heic_too_large:
+    'Бұл фото {{megapixels}} Мп, ал HEIC фотолары {{limit}} Мп-ге дейін оқылады. Оны төменірек ажыратымдылықпен немесе JPEG ретінде жіберіңіз.',
   expense_text_done: '✅ {{merchant}} — {{amount}} {{currency}} жазылды. Санатты қарауда таңдаңыз.',
   expense_text_unparsed: 'Соманы таба алмадым. Мысалы: «кофе 4.50» немесе «такси 1500 тг».',
   expense_text_ambiguous:
@@ -309,6 +322,10 @@ const de: TranslationMap = {
     '🧾 Beleg gespeichert, aber der Betrag war nicht lesbar. Er wartet im Prüf-Posteingang.',
   receipt_photo_failed:
     'Das Foto konnte nicht verarbeitet werden. Bitte erneut versuchen oder über die Web-App hochladen.',
+  receipt_heic_unreadable:
+    'Dieses HEIC-Foto konnte nicht gelesen werden. Speichern Sie es als JPEG und senden Sie es erneut.',
+  receipt_heic_too_large:
+    'Dieses Foto hat {{megapixels}} Megapixel; HEIC-Fotos werden bis {{limit}} Megapixel gelesen. Senden Sie es mit geringerer Auflösung oder als JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} erfasst. Die Kategorie wählen Sie im Prüf-Posteingang.',
   expense_text_unparsed:
@@ -388,6 +405,10 @@ const fr: TranslationMap = {
     '🧾 Reçu enregistré, mais le montant est illisible. Il attend dans la boîte de revue.',
   receipt_photo_failed:
     'Impossible de traiter la photo. Réessayez ou importez-la via l’application web.',
+  receipt_heic_unreadable:
+    'Impossible de lire cette photo HEIC. Enregistrez-la en JPEG et renvoyez-la.',
+  receipt_heic_too_large:
+    "Cette photo fait {{megapixels}} mégapixels ; les photos HEIC sont lues jusqu'à {{limit}} mégapixels. Envoyez-la en résolution plus basse ou en JPEG.",
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} enregistré. Choisissez la catégorie dans la boîte de revue.',
   expense_text_unparsed: 'Je n’ai pas trouvé de montant. Essayez « café 4.50 » ou « taxi 15 EUR ».',
@@ -465,6 +486,9 @@ const es: TranslationMap = {
     '🧾 Recibo guardado, pero no se pudo leer el importe. Espera en la bandeja de revisión.',
   receipt_photo_failed:
     'No se pudo procesar la foto. Inténtalo de nuevo o súbela desde la app web.',
+  receipt_heic_unreadable: 'No se pudo leer esta foto HEIC. Guárdala como JPEG y envíala de nuevo.',
+  receipt_heic_too_large:
+    'Esta foto tiene {{megapixels}} megapíxeles; las fotos HEIC se leen hasta {{limit}} megapíxeles. Envíala con menos resolución o como JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrado. Elige la categoría en la bandeja de revisión.',
   expense_text_unparsed: 'No encontré un importe. Prueba con «café 4.50» o «taxi 15 EUR».',
@@ -541,6 +565,10 @@ const pt: TranslationMap = {
     '🧾 Recibo guardado, mas não foi possível ler o valor. Aguarda na caixa de revisão.',
   receipt_photo_failed:
     'Não foi possível processar a foto. Tente novamente ou carregue pela app web.',
+  receipt_heic_unreadable:
+    'Não foi possível ler esta foto HEIC. Salve-a como JPEG e envie novamente.',
+  receipt_heic_too_large:
+    'Esta foto tem {{megapixels}} megapixels; fotos HEIC são lidas até {{limit}} megapixels. Envie-a com resolução menor ou como JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registado. Escolha a categoria na caixa de revisão.',
   expense_text_unparsed: 'Não encontrei um valor. Tente «café 4.50» ou «táxi 15 EUR».',
@@ -618,6 +646,9 @@ const tr: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Fiş kaydedildi ama tutar okunamadı. İnceleme gelen kutusunda bekliyor.',
   receipt_photo_failed: 'Fotoğraf işlenemedi. Tekrar deneyin veya web uygulamasından yükleyin.',
+  receipt_heic_unreadable: 'Bu HEIC fotoğrafı okunamadı. JPEG olarak kaydedip yeniden gönderin.',
+  receipt_heic_too_large:
+    'Bu fotoğraf {{megapixels}} megapiksel; HEIC fotoğraflar en fazla {{limit}} megapiksele kadar okunabiliyor. Daha düşük çözünürlükte veya JPEG olarak gönderin.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kaydedildi. Kategoriyi inceleme gelen kutusunda seçin.',
   expense_text_unparsed: 'Tutar bulamadım. Örneğin “kahve 4.50” veya “taksi 15 EUR” yazın.',
@@ -692,6 +723,10 @@ const uk: TranslationMap = {
   receipt_photo_unreadable: '🧾 Чек збережено, але суму прочитати не вдалося. Він чекає в розборі.',
   receipt_photo_failed:
     'Не вдалося обробити фото. Спробуйте ще раз або завантажте через вебзастосунок.',
+  receipt_heic_unreadable:
+    'Не вдалося прочитати це фото HEIC. Збережіть його як JPEG і надішліть знову.',
+  receipt_heic_too_large:
+    'Це фото — {{megapixels}} Мп, а фото HEIC читаються до {{limit}} Мп. Надішліть його з меншою роздільністю або як JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорію можна вибрати в розборі.',
   expense_text_unparsed: 'Не зрозумів суму. Напишіть, наприклад: «кава 4.50» або «таксі 15 EUR».',
@@ -764,6 +799,9 @@ const zh: TranslationMap = {
     '🧾 {{vendor}} — {{amount}} {{currency}}。收据已进入审核收件箱（状态：{{status}}）。',
   receipt_photo_unreadable: '🧾 收据已保存，但无法读取金额。它在审核收件箱中等待。',
   receipt_photo_failed: '无法处理照片。请重试或通过网页应用上传。',
+  receipt_heic_unreadable: '无法读取这张 HEIC 照片。请另存为 JPEG 后重新发送。',
+  receipt_heic_too_large:
+    '这张照片为 {{megapixels}} 百万像素，HEIC 照片最多可读取 {{limit}} 百万像素。请以较低分辨率或 JPEG 格式发送。',
   expense_text_done: '✅ 已记录 {{merchant}} — {{amount}} {{currency}}。请在审核收件箱中选择类别。',
   expense_text_unparsed: '没有找到金额。试试“咖啡 4.50”或“出租车 15 EUR”。',
   expense_text_ambiguous:
@@ -835,6 +873,10 @@ const pl: TranslationMap = {
     '🧾 Paragon zapisany, ale nie udało się odczytać kwoty. Czeka w skrzynce przeglądu.',
   receipt_photo_failed:
     'Nie udało się przetworzyć zdjęcia. Spróbuj ponownie lub prześlij przez aplikację web.',
+  receipt_heic_unreadable:
+    'Nie udało się odczytać tego zdjęcia HEIC. Zapisz je jako JPEG i wyślij ponownie.',
+  receipt_heic_too_large:
+    'To zdjęcie ma {{megapixels}} Mpx; zdjęcia HEIC są odczytywane do {{limit}} Mpx. Wyślij je w niższej rozdzielczości lub jako JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Kategorię wybierz w skrzynce przeglądu.',
   expense_text_unparsed: 'Nie znalazłem kwoty. Spróbuj np. „kawa 4.50” lub „taxi 15 EUR”.',
@@ -910,6 +952,10 @@ const it: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Scontrino salvato, ma l’importo non è leggibile. Attende nella posta di revisione.',
   receipt_photo_failed: 'Impossibile elaborare la foto. Riprova o caricala dall’app web.',
+  receipt_heic_unreadable:
+    'Impossibile leggere questa foto HEIC. Salvala come JPEG e inviala di nuovo.',
+  receipt_heic_too_large:
+    'Questa foto ha {{megapixels}} megapixel; le foto HEIC si leggono fino a {{limit}} megapixel. Inviala a una risoluzione più bassa o come JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrato. Scegli la categoria nella posta di revisione.',
   expense_text_unparsed: 'Non ho trovato un importo. Prova con “caffè 4.50” o “taxi 15 EUR”.',
@@ -987,6 +1033,10 @@ const sk: TranslationMap = {
     '🧾 Účtenka uložená, ale sumu sa nepodarilo prečítať. Čaká v schránke na kontrolu.',
   receipt_photo_failed:
     'Fotku sa nepodarilo spracovať. Skúste znova alebo ju nahrajte cez webovú aplikáciu.',
+  receipt_heic_unreadable:
+    'Túto fotku HEIC sa nepodarilo prečítať. Uložte ju ako JPEG a pošlite znova.',
+  receipt_heic_too_large:
+    'Táto fotka má {{megapixels}} Mpx; fotky HEIC sa čítajú do {{limit}} Mpx. Pošlite ju v nižšom rozlíšení alebo ako JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapísané. Kategóriu vyberte v schránke na kontrolu.',
   expense_text_unparsed: 'Nenašiel som sumu. Skúste napr. „káva 4.50“ alebo „taxi 15 EUR“.',
@@ -1062,6 +1112,10 @@ const ja: TranslationMap = {
     '🧾 レシートは保存しましたが金額を読み取れませんでした。確認用受信箱で待機中です。',
   receipt_photo_failed:
     '写真を処理できませんでした。もう一度試すか、Web アプリからアップロードしてください。',
+  receipt_heic_unreadable:
+    'この HEIC 写真を読み取れませんでした。JPEG で保存して、もう一度送ってください。',
+  receipt_heic_too_large:
+    'この写真は {{megapixels}} メガピクセルです。HEIC 写真は {{limit}} メガピクセルまで読み取れます。解像度を下げるか JPEG で送ってください。',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} を記録しました。カテゴリは確認用受信箱で選べます。',
   expense_text_unparsed:
@@ -1138,6 +1192,9 @@ const ko: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 영수증은 저장했지만 금액을 읽지 못했습니다. 검토함에서 기다리고 있습니다.',
   receipt_photo_failed: '사진을 처리할 수 없습니다. 다시 시도하거나 웹 앱에서 업로드하세요.',
+  receipt_heic_unreadable: '이 HEIC 사진을 읽을 수 없습니다. JPEG로 저장한 뒤 다시 보내 주세요.',
+  receipt_heic_too_large:
+    '이 사진은 {{megapixels}}메가픽셀입니다. HEIC 사진은 {{limit}}메가픽셀까지 읽을 수 있습니다. 더 낮은 해상도나 JPEG로 보내 주세요.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} 기록됨. 카테고리는 검토함에서 선택하세요.',
   expense_text_unparsed: '금액을 찾지 못했습니다. “커피 4.50” 또는 “택시 15 EUR”처럼 보내 보세요.',
@@ -1210,6 +1267,9 @@ const hi: TranslationMap = {
     '🧾 {{vendor}} — {{amount}} {{currency}}। रसीद समीक्षा इनबॉक्स में प्रतीक्षा कर रही है (स्थिति: {{status}})।',
   receipt_photo_unreadable: '🧾 रसीद सहेजी गई, पर राशि नहीं पढ़ी जा सकी। यह समीक्षा इनबॉक्स में है।',
   receipt_photo_failed: 'फ़ोटो संसाधित नहीं हो सकी। फिर कोशिश करें या वेब ऐप से अपलोड करें।',
+  receipt_heic_unreadable: 'यह HEIC फ़ोटो पढ़ी नहीं जा सकी। इसे JPEG के रूप में सहेजें और फिर से भेजें।',
+  receipt_heic_too_large:
+    'यह फ़ोटो {{megapixels}} मेगापिक्सेल की है; HEIC फ़ोटो {{limit}} मेगापिक्सेल तक पढ़ी जा सकती हैं। इसे कम रिज़ॉल्यूशन पर या JPEG के रूप में भेजें।',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} दर्ज किया गया। श्रेणी समीक्षा इनबॉक्स में चुनें।',
   expense_text_unparsed: 'राशि नहीं मिली। जैसे “coffee 4.50” या “taxi 15 EUR” लिखें।',
@@ -1282,6 +1342,10 @@ const nl: TranslationMap = {
     '🧾 Bon opgeslagen, maar het bedrag was niet leesbaar. Hij wacht in het beoordelingspostvak.',
   receipt_photo_failed:
     'De foto kon niet worden verwerkt. Probeer het opnieuw of upload via de web-app.',
+  receipt_heic_unreadable:
+    'Deze HEIC-foto kon niet worden gelezen. Sla hem op als JPEG en stuur hem opnieuw.',
+  receipt_heic_too_large:
+    "Deze foto is {{megapixels}} megapixel; HEIC-foto's worden gelezen tot {{limit}} megapixel. Stuur hem met een lagere resolutie of als JPEG.",
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} vastgelegd. Kies een categorie in het beoordelingspostvak.',
   expense_text_unparsed: 'Ik vond geen bedrag. Probeer “koffie 4.50” of “taxi 15 EUR”.',
@@ -1358,6 +1422,10 @@ const sv: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Kvittot sparades men beloppet gick inte att läsa. Det väntar i granskningsinkorgen.',
   receipt_photo_failed: 'Fotot kunde inte behandlas. Försök igen eller ladda upp via webbappen.',
+  receipt_heic_unreadable:
+    'Det gick inte att läsa det här HEIC-fotot. Spara det som JPEG och skicka det igen.',
+  receipt_heic_too_large:
+    'Det här fotot är {{megapixels}} megapixel; HEIC-foton läses upp till {{limit}} megapixel. Skicka det med lägre upplösning eller som JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrerat. Välj kategori i granskningsinkorgen.',
   expense_text_unparsed: 'Jag hittade inget belopp. Prova ”kaffe 4.50” eller ”taxi 15 EUR”.',
@@ -1434,6 +1502,9 @@ const vi: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Đã lưu hóa đơn nhưng không đọc được số tiền. Nó đang chờ trong hộp thư xem xét.',
   receipt_photo_failed: 'Không xử lý được ảnh. Thử lại hoặc tải lên qua ứng dụng web.',
+  receipt_heic_unreadable: 'Không đọc được ảnh HEIC này. Hãy lưu dưới dạng JPEG rồi gửi lại.',
+  receipt_heic_too_large:
+    'Ảnh này có {{megapixels}} megapixel; ảnh HEIC chỉ đọc được tối đa {{limit}} megapixel. Hãy gửi ở độ phân giải thấp hơn hoặc dưới dạng JPEG.',
   expense_text_done:
     '✅ Đã ghi {{merchant}} — {{amount}} {{currency}}. Chọn danh mục trong hộp thư xem xét.',
   expense_text_unparsed: 'Không tìm thấy số tiền. Thử “cà phê 4.50” hoặc “taxi 15 EUR”.',
@@ -1507,6 +1578,9 @@ const id: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Struk disimpan, tetapi jumlahnya tidak terbaca. Menunggu di kotak masuk peninjauan.',
   receipt_photo_failed: 'Foto tidak dapat diproses. Coba lagi atau unggah lewat aplikasi web.',
+  receipt_heic_unreadable: 'Foto HEIC ini tidak bisa dibaca. Simpan sebagai JPEG lalu kirim lagi.',
+  receipt_heic_too_large:
+    'Foto ini {{megapixels}} megapiksel; foto HEIC bisa dibaca hingga {{limit}} megapiksel. Kirim dengan resolusi lebih rendah atau sebagai JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} dicatat. Pilih kategori di kotak masuk peninjauan.',
   expense_text_unparsed: 'Jumlah tidak ditemukan. Coba “kopi 4.50” atau “taksi 15 EUR”.',
@@ -1622,6 +1696,9 @@ const da: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Kvitteringen er gemt, men beløbet kunne ikke læses. Den venter i gennemgangsindbakken.',
   receipt_photo_failed: 'Fotoet kunne ikke behandles. Prøv igen, eller upload det i webappen.',
+  receipt_heic_unreadable: 'Dette HEIC-foto kunne ikke læses. Gem det som JPEG, og send det igen.',
+  receipt_heic_too_large:
+    'Dette foto er på {{megapixels}} megapixel; HEIC-fotos kan læses op til {{limit}} megapixel. Send det i lavere opløsning eller som JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registreret. Vælg en kategori i gennemgangsindbakken.',
   expense_text_unparsed: 'Jeg kunne ikke finde et beløb. Prøv fx “kaffe 4.50” eller “taxa 15 EUR”.',
@@ -1696,6 +1773,10 @@ const nb: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Kvitteringen er lagret, men beløpet kunne ikke leses. Den venter i gjennomgangsinnboksen.',
   receipt_photo_failed: 'Kunne ikke behandle bildet. Prøv igjen eller last det opp i webappen.',
+  receipt_heic_unreadable:
+    'Dette HEIC-bildet kunne ikke leses. Lagre det som JPEG og send det på nytt.',
+  receipt_heic_too_large:
+    'Dette bildet er {{megapixels}} megapiksler; HEIC-bilder leses opptil {{limit}} megapiksler. Send det med lavere oppløsning eller som JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Velg en kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
@@ -1772,6 +1853,10 @@ const nn: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Kvitteringa er lagra, men beløpet kunne ikkje lesast. Ho ventar i gjennomgangsinnboksen.',
   receipt_photo_failed: 'Kunne ikkje handsame biletet. Prøv igjen eller last det opp i nettappen.',
+  receipt_heic_unreadable:
+    'Dette HEIC-biletet kunne ikkje lesast. Lagra det som JPEG og send det på nytt.',
+  receipt_heic_too_large:
+    'Dette biletet er {{megapixels}} megapikslar; HEIC-bilete blir lesne opp til {{limit}} megapikslar. Send det med lågare oppløysing eller som JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Vel ein kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
@@ -1849,6 +1934,10 @@ const fi: TranslationMap = {
     '🧾 Kuitti tallennettiin, mutta summaa ei saatu luettua. Se odottaa tarkistuslaatikossa.',
   receipt_photo_failed:
     'Kuvaa ei voitu käsitellä. Yritä uudelleen tai lataa se verkkosovelluksessa.',
+  receipt_heic_unreadable:
+    'Tätä HEIC-kuvaa ei voitu lukea. Tallenna se JPEG-muodossa ja lähetä uudelleen.',
+  receipt_heic_too_large:
+    'Tämä kuva on {{megapixels}} megapikseliä; HEIC-kuvat luetaan {{limit}} megapikseliin asti. Lähetä se pienemmällä tarkkuudella tai JPEG-muodossa.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kirjattu. Valitse luokka tarkistuslaatikossa.',
   expense_text_unparsed: 'En löytänyt summaa. Kokeile esimerkiksi “kahvi 4.50” tai “taksi 15 EUR”.',
@@ -1924,6 +2013,10 @@ const is: TranslationMap = {
     '🧾 Kvittunin var vistuð en ekki tókst að lesa upphæðina. Hún bíður í yfirferðarhólfinu.',
   receipt_photo_failed:
     'Ekki tókst að vinna úr myndinni. Reyndu aftur eða hlaðaðu henni upp í vefforritinu.',
+  receipt_heic_unreadable:
+    'Ekki tókst að lesa þessa HEIC-mynd. Vistaðu hana sem JPEG og sendu hana aftur.',
+  receipt_heic_too_large:
+    'Þessi mynd er {{megapixels}} megapixlar; HEIC-myndir eru lesnar upp að {{limit}} megapixlum. Sendu hana í minni upplausn eða sem JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skráð. Veldu flokk í yfirferðarhólfinu.',
   expense_text_unparsed: 'Ég fann enga upphæð. Prófaðu t.d. „kaffi 4.50“ eða „leigubíll 15 EUR“.',
@@ -1998,6 +2091,10 @@ const fo: TranslationMap = {
   receipt_photo_unreadable:
     '🧾 Kvittanin er goymd, men upphæddin kundi ikki lesast. Hon bíðar í eftirkanningarinnbakkanum.',
   receipt_photo_failed: 'Myndin kundi ikki viðgerast. Royn aftur ella legg hana upp í vevappini.',
+  receipt_heic_unreadable:
+    'Hendan HEIC-myndin kundi ikki lesast. Goym hana sum JPEG og send hana aftur.',
+  receipt_heic_too_large:
+    'Hendan myndin er {{megapixels}} megapixlar; HEIC-myndir verða lisnar upp til {{limit}} megapixlar. Send hana við lægri upploysn ella sum JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skrásett. Vel ein bólk í eftirkanningarinnbakkanum.',
   expense_text_unparsed: 'Eg fann onga upphædd. Royn t.d. “kaffi 4.50” ella “taksi 15 EUR”.',
@@ -2075,6 +2172,10 @@ const cs: TranslationMap = {
     '🧾 Účtenka je uložená, ale částku se nepodařilo přečíst. Čeká ve schránce ke kontrole.',
   receipt_photo_failed:
     'Fotku se nepodařilo zpracovat. Zkuste to znovu nebo ji nahrajte ve webové aplikaci.',
+  receipt_heic_unreadable:
+    'Tuto fotku HEIC se nepodařilo přečíst. Uložte ji jako JPEG a pošlete znovu.',
+  receipt_heic_too_large:
+    'Tato fotka má {{megapixels}} Mpx; fotky HEIC se čtou do {{limit}} Mpx. Pošlete ji v nižším rozlišení nebo jako JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zaznamenáno. Kategorii vyberte ve schránce ke kontrole.',
   expense_text_unparsed: 'Nenašel jsem částku. Zkuste třeba „káva 4.50“ nebo „taxi 15 EUR“.',
@@ -2150,6 +2251,10 @@ const bg: TranslationMap = {
     '🧾 Бележката е запазена, но сумата не можа да бъде прочетена. Тя чака в кутията за преглед.',
   receipt_photo_failed:
     'Снимката не можа да бъде обработена. Опитайте отново или я качете в уеб приложението.',
+  receipt_heic_unreadable:
+    'Тази снимка в HEIC не можа да бъде прочетена. Запазете я като JPEG и я изпратете отново.',
+  receipt_heic_too_large:
+    'Тази снимка е {{megapixels}} мегапиксела; снимки в HEIC се четат до {{limit}} мегапиксела. Изпратете я с по-ниска резолюция или като JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Изберете категория в кутията за преглед.',
   expense_text_unparsed: 'Не намерих сума. Опитайте например „кафе 4.50“ или „такси 15 EUR“.',
@@ -2227,6 +2332,10 @@ const hr: TranslationMap = {
     '🧾 Račun je spremljen, ali iznos nije bilo moguće pročitati. Čeka u sandučiću za pregled.',
   receipt_photo_failed:
     'Fotografiju nije bilo moguće obraditi. Pokušajte ponovno ili je učitajte u web-aplikaciji.',
+  receipt_heic_unreadable:
+    'Ova HEIC fotografija nije se mogla pročitati. Spremite je kao JPEG i pošaljite ponovno.',
+  receipt_heic_too_large:
+    'Ova fotografija ima {{megapixels}} megapiksela; HEIC fotografije čitaju se do {{limit}} megapiksela. Pošaljite je u nižoj razlučivosti ili kao JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučiću za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kava 4.50” ili „taksi 15 EUR”.',
@@ -2302,6 +2411,10 @@ const sr: TranslationMap = {
     '🧾 Рачун је сачуван, али износ није могао да се прочита. Чека у сандучету за преглед.',
   receipt_photo_failed:
     'Фотографија није могла да се обради. Покушајте поново или је отпремите у веб апликацији.',
+  receipt_heic_unreadable:
+    'Ова HEIC фотографија није могла да се прочита. Сачувајте је као JPEG и пошаљите поново.',
+  receipt_heic_too_large:
+    'Ова фотографија има {{megapixels}} мегапиксела; HEIC фотографије се читају до {{limit}} мегапиксела. Пошаљите је у нижој резолуцији или као JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} забележено. Изаберите категорију у сандучету за преглед.',
   expense_text_unparsed: 'Нисам пронашао износ. Покушајте нпр. „кафа 4.50” или „такси 15 EUR”.',
@@ -2378,6 +2491,10 @@ const sl: TranslationMap = {
     '🧾 Račun je shranjen, vendar zneska ni bilo mogoče prebrati. Čaka v nabiralniku za pregled.',
   receipt_photo_failed:
     'Fotografije ni bilo mogoče obdelati. Poskusite znova ali jo naložite v spletni aplikaciji.',
+  receipt_heic_unreadable:
+    'Te fotografije HEIC ni bilo mogoče prebrati. Shranite jo kot JPEG in jo pošljite znova.',
+  receipt_heic_too_large:
+    'Ta fotografija ima {{megapixels}} milijonov slikovnih pik; fotografije HEIC se preberejo do {{limit}} milijonov. Pošljite jo v nižji ločljivosti ali kot JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabeleženo. Izberite kategorijo v nabiralniku za pregled.',
   expense_text_unparsed: 'Zneska nisem našel. Poskusite npr. »kava 4.50« ali »taksi 15 EUR«.',
@@ -2454,6 +2571,10 @@ const mk: TranslationMap = {
     '🧾 Сметката е зачувана, но износот не можеше да се прочита. Чека во сандачето за преглед.',
   receipt_photo_failed:
     'Фотографијата не можеше да се обработи. Обидете се повторно или прикачете ја во веб-апликацијата.',
+  receipt_heic_unreadable:
+    'Оваа HEIC фотографија не можеше да се прочита. Зачувајте ја како JPEG и испратете ја повторно.',
+  receipt_heic_too_large:
+    'Оваа фотографија има {{megapixels}} мегапиксели; HEIC фотографиите се читаат до {{limit}} мегапиксели. Испратете ја со помала резолуција или како JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} евидентирано. Изберете категорија во сандачето за преглед.',
   expense_text_unparsed: 'Не најдов износ. Обидете се на пр. „кафе 4.50“ или „такси 15 EUR“.',
@@ -2530,6 +2651,10 @@ const be: TranslationMap = {
     '🧾 Чэк захаваны, але суму не ўдалося прачытаць. Ён чакае ў скрыні праверкі.',
   receipt_photo_failed:
     'Не ўдалося апрацаваць фота. Паспрабуйце яшчэ раз або загрузіце яго ў вэб-праграме.',
+  receipt_heic_unreadable:
+    'Не ўдалося прачытаць гэта фота HEIC. Захавайце яго як JPEG і дашліце зноў.',
+  receipt_heic_too_large:
+    'Гэта фота — {{megapixels}} Мп, а фота HEIC чытаюцца да {{limit}} Мп. Дашліце яго з меншай раздзяляльнасцю або як JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} запісана. Выберыце катэгорыю ў скрыні праверкі.',
   expense_text_unparsed:
@@ -2606,6 +2731,10 @@ const bs: TranslationMap = {
     '🧾 Račun je sačuvan, ali iznos nije bilo moguće pročitati. Čeka u sandučetu za pregled.',
   receipt_photo_failed:
     'Fotografiju nije bilo moguće obraditi. Pokušajte ponovo ili je učitajte u web aplikaciji.',
+  receipt_heic_unreadable:
+    'Ova HEIC fotografija se nije mogla pročitati. Sačuvajte je kao JPEG i pošaljite ponovo.',
+  receipt_heic_too_large:
+    'Ova fotografija ima {{megapixels}} megapiksela; HEIC fotografije se čitaju do {{limit}} megapiksela. Pošaljite je u nižoj rezoluciji ili kao JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučetu za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kafa 4.50” ili „taksi 15 EUR”.',
@@ -2680,6 +2809,10 @@ const hsb: TranslationMap = {
     '🧾 Kwitowanka je składowana, ale sumy njeje so dało čitać. Čaka w kašćiku za přepruwowanje.',
   receipt_photo_failed:
     'Foto njeda so předźěłać. Spytajće hišće raz abo nahrajće jo we webowej aplikaciji.',
+  receipt_heic_unreadable:
+    'Tute HEIC-foto njeda so čitać. Składujće je jako JPEG a pósćelće je znowa.',
+  receipt_heic_too_large:
+    'Tute foto ma {{megapixels}} megapikselow; HEIC-fota so hač do {{limit}} megapikselow čitaja. Pósćelće je z niši rozeznawanjom abo jako JPEG.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Wubjerće kategoriju w kašćiku za přepruwowanje.',
   expense_text_unparsed: 'Njejsym sumu namakał. Spytajće na př. „kofej 4.50“ abo „taksi 15 EUR“.',

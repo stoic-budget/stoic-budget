@@ -109,7 +109,9 @@ export const ACCOUNTS_ERRORS = {
   FILE_SIGNATURE_MISMATCH: 'File content does not match its declared type ({{mimetype}})',
   FILE_RECEIPT_TYPE_UNSUPPORTED: 'Only image, PDF and e-invoice XML receipt files are supported',
   FILE_HEIC_UNSUPPORTED:
-    "HEIC photos can't be read yet. Save the photo as JPEG or PNG and upload it again",
+    "This HEIC photo couldn't be read. Save it as JPEG or PNG and upload it again",
+  FILE_HEIC_TOO_LARGE:
+    'This photo is {{megapixels}} megapixels; HEIC photos up to {{limit}} megapixels can be read. Take it at a lower resolution or save it as JPEG, then upload it again',
   FILE_CONTENT_UNAVAILABLE: 'File content is unavailable',
   FILE_PUBLIC_UPLOAD_TYPE_UNSUPPORTED: 'Unsupported public upload type',
   FILE_AVATAR_TYPE_UNSUPPORTED: 'Unsupported avatar type: {{mimetype}}',

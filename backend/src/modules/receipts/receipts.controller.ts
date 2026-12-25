@@ -27,6 +27,7 @@ import { appError } from '../../common/errors/app-error';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
 import { assertReceiptFileSupported, validateFile } from '../../common/utils/file-validator.util';
+import { jpegFromHeic } from '../../common/utils/heic-to-jpeg.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ApplyReceiptSplitBody,
@@ -85,10 +86,11 @@ export class ReceiptsController {
       throw new BadRequestException(appError('UPLOAD_NO_FILES'));
     }
 
-    files.forEach(file => {
-      validateFile(file, { allowEInvoiceXml: true });
+    for (const file of files) {
+      validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+      await jpegFromHeic(file);
       assertReceiptFileSupported(file);
-    });
+    }
 
     const receipts = await Promise.all(
       files.map(file =>
@@ -120,7 +122,8 @@ export class ReceiptsController {
       throw new BadRequestException(appError('UPLOAD_NO_FILE'));
     }
 
-    validateFile(file, { allowEInvoiceXml: true });
+    validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+    await jpegFromHeic(file);
     assertReceiptFileSupported(file);
 
     return this.receiptsService.createFromScan({

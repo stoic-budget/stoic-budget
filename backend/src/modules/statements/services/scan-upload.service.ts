@@ -8,6 +8,7 @@ import {
   unlinkAll,
   validateFiles,
 } from '../../../common/utils/file-validator.util';
+import { jpegFromHeic, withHeicOriginals } from '../../../common/utils/heic-to-jpeg.util';
 import { Statement } from '../../../entities/statement.entity';
 import type { User } from '../../../entities/user.entity';
 import { rejectBrokerReports } from '../../entity-imports/broker/broker-statement';
@@ -45,6 +46,8 @@ export class ScanUploadService {
     // A broker's report: no statement, no receipt, but trades (Investments).
     await rejectBrokerReports(files);
     try {
+      // A HEIC photo is read as the JPEG made from it, statement or receipt alike.
+      for (const file of files) await jpegFromHeic(file);
       isStatement = await Promise.all(
         files.map(file => isBankStatementScan(file, this.parserFactory)),
       );
@@ -56,7 +59,7 @@ export class ScanUploadService {
         }
       }
     } catch (error) {
-      await unlinkAll(files);
+      await unlinkAll(withHeicOriginals(files));
       throw error;
     }
 
@@ -66,6 +69,8 @@ export class ScanUploadService {
         results.push(
           await this.uploadStatement(params.user, params.workspaceId, file, onAlreadyFiled),
         );
+        // A statement keeps one file, the JPEG it was read from; the HEIC behind it goes.
+        await unlinkAll(withHeicOriginals([file]).slice(1));
       } else {
         // Looked up first: the scan hands the earlier document back without saying so.
         const filed = await this.statementRepository.findOne({
@@ -77,6 +82,8 @@ export class ScanUploadService {
         });
         if (filed) {
           onAlreadyFiled?.(filed.id);
+          // The receipt scan drops the copy it was sent; the HEIC behind it goes too.
+          await unlinkAll(withHeicOriginals([file]).slice(1));
         }
         results.push(
           ...(await this.receiptStatementService.createFromReceiptScan({

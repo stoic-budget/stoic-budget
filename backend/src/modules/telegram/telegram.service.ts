@@ -30,6 +30,7 @@ import { NetWorthService } from '../net-worth/net-worth.service';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
+import { receiptPhotoFailureReply } from './receipt-photo-failure';
 import { localDay } from './report-period';
 import { sendEach } from './send-each';
 import { callBotApi, type TelegramButtonHandler } from './telegram-bot-api';
@@ -744,9 +745,7 @@ export class TelegramService {
         ],
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Failed to handle Telegram receipt image: ${message}`);
-      await this.sendMessage(chatId, renderTelegramMessage(locale, 'receipt_photo_failed'), user);
+      await this.sendMessage(chatId, receiptPhotoFailureReply(locale, error, this.logger), user);
     }
   }
 

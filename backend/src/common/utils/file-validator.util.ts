@@ -9,7 +9,7 @@ import {
 } from '../../modules/parsing/parsers/statement-formats.util';
 import { appError } from '../errors/app-error';
 import { looksLikeCsvText } from './csv-text-sniff.util';
-import { isHeic } from './heic-file.util';
+import { heicKind } from './heic-file.util';
 import { resolveUploadsDir, resolveInUploadsDir as resolveUploadsPath } from './uploads.util';
 
 // Multer's diskStorage (see config/multer.config.ts) always writes to this
@@ -252,7 +252,7 @@ export function isEInvoiceXml(file: { path?: string | null }): boolean {
 
 export function validateFile(
   file: Express.Multer.File,
-  options: { allowEInvoiceXml?: boolean } = {},
+  options: { allowEInvoiceXml?: boolean; allowHeic?: boolean } = {},
 ): void {
   // An empty file is no document of any kind: refused here, not read as one with no rows.
   if (!file || file.size === 0) {
@@ -270,10 +270,11 @@ export function validateFile(
     return;
   }
 
-  // A phone photo: say what to do with it, not list the statement formats it is not.
-  if (isHeic(file)) {
-    throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
-  }
+  // A phone photo: a receipt route turns it into a JPEG (jpegFromHeic); elsewhere,
+  // or when its bytes are no HEIC, say what to do, not list the formats it is not.
+  const heic = heicKind(file, file.path ? readSignature(file.path) : null);
+  if (heic === 'heic' && options.allowHeic) return;
+  if (heic) throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
 
   const allowedTypes = Object.values(AllowedFileType);
   if (!allowedTypes.includes(file.mimetype as AllowedFileType)) {

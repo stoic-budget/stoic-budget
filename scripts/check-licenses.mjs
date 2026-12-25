@@ -31,6 +31,9 @@ export const ALLOWED = new Set([
   'MPL-2.0',
   // the libvips binary inside sharp
   'LGPL-3.0-or-later',
+  // libheif-js (via heic-decode), the HEIC decoder that reads iPhone receipt photos;
+  // approved by the maintainer on 2026-12-25
+  'LGPL-3.0',
   // argparse, a js-yaml dependency
   'Python-2.0',
   'PSF-2.0',
