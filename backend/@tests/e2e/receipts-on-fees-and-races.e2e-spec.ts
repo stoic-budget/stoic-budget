@@ -541,4 +541,31 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     expect(await receiptOf(receiptId)).toEqual({ transaction_id: kept.rowId, status: 'approved' });
   });
 
+  it('Approve with no row picked, when the row it matched is deleted meanwhile, says so and leaves the receipt in Review', async () => {
+    const { rowId } = await rowOnStatement(69, '2026-07-09');
+    const receiptId = await receipt(69, '2026-07-09');
+    // A delete holding the row the approve is about to attach to.
+    const runner = ctx.dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    await runner.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [rowId]);
+    const [{ pid }] = await runner.query('SELECT pg_backend_pid() AS pid');
+    const approve = call('post', `/receipts/${receiptId}/approve`, {}).then(res => res);
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [blocked] = await ctx.dataSource.query(
+        'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+        [pid],
+      );
+      if (blocked) break;
+      await pause(100);
+    }
+    await runner.query('DELETE FROM transactions WHERE id = $1', [rowId]);
+    await runner.commitTransaction();
+    await runner.release();
+    const res = await approve;
+
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain('RECEIPT_MATCH_REMOVED');
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: null, status: 'reviewed' });
+  });
 });

@@ -56,18 +56,25 @@ export async function attachTargetNow(
  * every path takes them): a second approve aiming at the same row waits, then
  * finds it taken and is refused instead of attaching a second receipt. Another
  * member's private row is not found here either: its category is its owner's.
+ * A match the person did not pick (no `attachTo` in the approve's options) that
+ * a delete removed meanwhile says so, and that approving again books the receipt.
  */
 export async function lockAttachTarget(
   manager: EntityManager,
   attachTo: string,
   receipt: Pick<Receipt, 'id' | 'workspaceId'>,
-  viewerMemberId: string | null,
+  options: { attachTo?: string | null; viewerMemberId?: string | null },
 ): Promise<Transaction> {
   const { workspaceId } = receipt;
+  const picked = options.attachTo !== undefined;
+  const viewerMemberId = options.viewerMemberId ?? null;
   const target = await manager.getRepository(Transaction).findOne({
     where: { id: attachTo, workspaceId },
     lock: { mode: 'pessimistic_write' },
   });
+  if (!(target || picked)) {
+    throw new ConflictException(appError('RECEIPT_MATCH_REMOVED'));
+  }
   if (!(target && canReadPrivate(target, viewerMemberId))) {
     throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
   }

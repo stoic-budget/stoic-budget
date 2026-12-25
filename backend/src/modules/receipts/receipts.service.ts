@@ -574,7 +574,7 @@ export class ReceiptsService {
         viewer,
       );
       if (attachTo) {
-        const target = await lockAttachTarget(manager, attachTo, receipt, viewer);
+        const target = await lockAttachTarget(manager, attachTo, receipt, options);
         // The bank row is the real payment; the transaction the scan booked
         // would count it twice. Flagged, not deleted, like any duplicate.
         // Flagging the scan row as a duplicate would take it out of a return it
