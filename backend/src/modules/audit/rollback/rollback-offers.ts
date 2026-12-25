@@ -77,9 +77,11 @@ function bulkAnnotateUndoable(event: AuditEvent, row: Transaction, now: RowsNow)
 function transactionOffer(event: AuditEvent, asker: Asker, now: RowsNow): boolean {
   const row = now.rows.get(event.entityId);
   if (event.action === AuditAction.DELETE) {
-    // Back already, or another member's private row (not found, as everywhere else).
+    // Nothing to put back from, back already, or another member's private row
+    // (not found, as everywhere else).
     const before = record(record(event.diff)?.before);
-    return !(row || (before?.isPrivate === true && before.ownerMemberId !== asker.selfMemberId));
+    if (!before || row) return false;
+    return !(before.isPrivate === true && before.ownerMemberId !== asker.selfMemberId);
   }
   if (!(row && canReadPrivate(row, asker.selfMemberId))) return false;
   if (event.action !== AuditAction.UPDATE) return asker.serverAdmin;

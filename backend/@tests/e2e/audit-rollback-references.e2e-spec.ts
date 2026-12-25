@@ -202,6 +202,9 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     const row = await book('ACME Store - No snapshot');
     const eventId = await deleteRow(row.id);
     await dataSource.query(`UPDATE audit_events SET diff = NULL WHERE id = $1`, [eventId]);
+    const page = await as(request(server()).get('/audit-events?limit=200')).expect(200);
+    const listed = page.body.data.find((event: { id: string }) => event.id === eventId);
+    expect(listed.canRollBack).toBe(false);
 
     const refused = await rollback(eventId).expect(422);
 
