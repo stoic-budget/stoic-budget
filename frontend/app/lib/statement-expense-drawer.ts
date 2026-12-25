@@ -11,9 +11,11 @@ export const ALWAYS_ALLOW_STATEMENT_DUPLICATES = true;
 /**
  * What the scan takes: receipts and invoices (photos, PDF, e-invoice XML) and
  * bank statements (PDF, spreadsheets, bank export formats). The server tells
- * a statement from a receipt.
+ * a statement from a receipt. iPhone photos are named, since some systems
+ * hand a HEIC over with no type.
  */
-export const SCAN_FILE_ACCEPT = 'image/*,.pdf,.xml,.csv,.xlsx,.xls,.ofx,.qfx,.qif,.mt940,.sta,.940';
+export const SCAN_FILE_ACCEPT =
+  'image/*,.heic,.heif,.pdf,.xml,.csv,.xlsx,.xls,.ofx,.qfx,.qif,.mt940,.sta,.940';
 
 /** A dropped file the scan takes; browsers leave the type of bank exports empty, so the name decides. */
 export function isScanFile(file: { name: string; type: string }): boolean {
