@@ -1,6 +1,7 @@
-import { flowsSql } from '@/common/utils/counted-transactions.util';
+import { flowsSql, spendingSideSql } from '@/common/utils/counted-transactions.util';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import { StoicClass } from '@/entities/category.entity';
+import { countsInBudgetSql } from '@/modules/budgets/spending-rows';
 import { StoicLedgerService } from '@/modules/budgets/stoic/stoic-ledger.service';
 
 type SpendingRow = { categoryId: string; month: string; total: string; currency?: string };
@@ -164,8 +165,14 @@ describe('StoicLedgerService', () => {
     expect(transactions.qb.where).toHaveBeenCalledWith('t.workspace_id = :workspaceId', {
       workspaceId: 'ws-1',
     });
-    expect(transactions.qb.andWhere).toHaveBeenCalledWith('t.is_duplicate = false');
-    expect(transactions.qb.andWhere).toHaveBeenCalledWith(flowsSql('t'));
+    expect(transactions.qb.andWhere).toHaveBeenCalledWith(countsInBudgetSql('t'));
+  });
+
+  it('counts by the rule the budget cards use: the same four checks it wrote inline before', () => {
+    // Spending side, no duplicate, no transfer leg, a flow: only joined by AND, so the same rows.
+    expect(countsInBudgetSql('t')).toBe(
+      `(${spendingSideSql('t')} AND t.is_duplicate = false AND t.transfer_pair_id IS NULL AND ${flowsSql('t')})`,
+    );
   });
 
   it('converts spending and limits into the workspace currency', async () => {

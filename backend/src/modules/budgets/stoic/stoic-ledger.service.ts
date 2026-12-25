@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import {
-  flowsSql,
-  netFlowAmountSql,
-  spendingSideSql,
-} from '../../../common/utils/counted-transactions.util';
+import { netFlowAmountSql } from '../../../common/utils/counted-transactions.util';
 import { roundOrNull } from '../../../common/utils/money.util';
 import { clockDate } from '../../../common/utils/workspace-clock.util';
 import { Budget } from '../../../entities/budget.entity';
@@ -34,6 +30,7 @@ import {
   overlapsWindow,
   toMonthKey,
 } from '../budget-period.util';
+import { countsInBudgetSql } from '../spending-rows';
 import { suggestHelpsOthers, suggestStoicClass } from './stoic-classifier';
 
 export const STOIC_CLASSES: readonly StoicClass[] = [
@@ -329,13 +326,10 @@ export class StoicLedgerService {
       .addSelect(netFlowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere(spendingSideSql('t'))
+      .andWhere(countsInBudgetSql('t'))
       .andWhere('t.category_id IS NOT NULL')
       .andWhere('t.transaction_date >= :start', { start })
       .andWhere('t.transaction_date <= :end', { end })
-      .andWhere('t.is_duplicate = false')
-      .andWhere('t.transfer_pair_id IS NULL')
-      .andWhere(flowsSql('t'))
       .groupBy('t.category_id')
       .addGroupBy("to_char(t.transaction_date, 'YYYY-MM')")
       .addGroupBy('t.currency')

@@ -56,6 +56,12 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
       [id, status],
     );
 
+  /** Moves the row's statement to the trash, as the documents list does. */
+  async function trashStatementOf(id: string): Promise<void> {
+    const [row] = await dataSource.query('SELECT statement_id FROM transactions WHERE id = $1', [id]);
+    await as(request(server()).delete(`/statements/${row.statement_id}`)).expect(204);
+  }
+
   async function category(name: string, parentId?: string): Promise<string> {
     const created = await as(request(server()).post('/categories'))
       .send({ name: `${name} ${stamp}`, type: 'expense', ...(parentId ? { parentId } : {}) })
@@ -221,6 +227,90 @@ describe('Transaction list: where a row stands with the budgets (e2e)', () => {
       suspected: { state: 'later' },
       confirmed: { state: 'out' },
     });
+  });
+
+  it('says "Not in budgets" for a refund or fee whose row is a confirmed copy', async () => {
+    const paint = await category('Paint');
+    const budgetId = await budget('Paint monthly', paint);
+
+    const expense = await book(paint, 50, 'ACME Paint - Roller, a copy');
+    const refund = await book(paint, 20, 'ACME Paint - Roller paid back');
+    await setRow(refund, `transaction_type = 'income', debit = 0, credit = 20, reimbursement_of_id = '${expense}'`);
+    await setRow(expense, 'is_duplicate = true, is_verified = true');
+    const leg = await book(paint, 300, 'Sent leg, a copy');
+    const fee = await book(paint, 3, 'Fee of that copy');
+    await setRow(fee, `transfer_fee_of_id = '${leg}'`);
+    await setRow(leg, 'is_duplicate = true, is_verified = true');
+    // A fee of a leg that is only suspected waits with it.
+    const suspectedLeg = await book(paint, 200, 'Sent leg, maybe a copy');
+    const suspectedFee = await book(paint, 2, 'Fee of the maybe-copy');
+    await setRow(suspectedFee, `transfer_fee_of_id = '${suspectedLeg}'`);
+    await setRow(suspectedLeg, 'is_duplicate = true, is_verified = false');
+
+    const rows = await budgetOf();
+
+    expect({
+      refund: rows.get(refund),
+      fee: rows.get(fee),
+      suspectedFee: rows.get(suspectedFee),
+    }).toEqual({
+      refund: { state: 'out' },
+      fee: { state: 'out' },
+      suspectedFee: { state: 'later' },
+    });
+    expect(await spent(budgetId)).toBe(0);
+  });
+
+  it('says "Not in budgets" for a copy merged by hand, which Review never asks about', async () => {
+    const hoses = await category('Hoses');
+    const budgetId = await budget('Hoses monthly', hoses);
+    const keep = await book(hoses, 40, 'ACME Garden - Hose');
+    const copy = await book(hoses, 40, 'ACME Garden - Hose, copy');
+    await setRow(copy, 'is_verified = false');
+    const fee = await book(hoses, 1, 'Fee of the copy');
+    await setRow(fee, `transfer_fee_of_id = '${copy}'`);
+
+    await as(request(server()).post('/transactions/duplicates/merge'))
+      .send({ transactionIds: [keep, copy] })
+      .expect(200);
+    const [flags] = await dataSource.query(
+      'SELECT is_duplicate, is_verified, duplicate_match_type FROM transactions WHERE id = $1',
+      [copy],
+    );
+    const rows = await budgetOf();
+
+    expect(flags).toEqual({ is_duplicate: true, is_verified: false, duplicate_match_type: 'manual' });
+    expect({ keep: rows.get(keep), copy: rows.get(copy), fee: rows.get(fee) }).toEqual({
+      keep: { state: 'counted', budgets: [{ id: budgetId, name: 'Hoses monthly' }] },
+      copy: { state: 'out' },
+      fee: { state: 'out' },
+    });
+  });
+
+  it('says "Not in budgets" for a fee or refund whose row is on a statement in the trash', async () => {
+    const tiles = await category('Tiles');
+    await budget('Tiles monthly', tiles);
+    const leg = await book(tiles, 200, 'Sent leg, file in the trash');
+    const fee = await book(tiles, 2, 'Fee of the trashed leg');
+    await setRow(fee, `transfer_fee_of_id = '${leg}'`);
+    const expense = await book(tiles, 60, 'ACME Tiles - Grout, file in the trash');
+    const refund = await book(tiles, 15, 'ACME Tiles - Grout paid back');
+    await setRow(refund, `transaction_type = 'income', debit = 0, credit = 15, reimbursement_of_id = '${expense}'`);
+    // Not confirmed: the trash sets a statement's rows aside as copies, and a
+    // confirmed one would read out as a settled copy whatever the trash check did.
+    await setRow(leg, 'is_verified = false');
+    await setRow(expense, 'is_verified = false');
+    await trashStatementOf(leg);
+    await trashStatementOf(expense);
+
+    const rows = await budgetOf();
+
+    expect({
+      leg: rows.has(leg),
+      expense: rows.has(expense),
+      fee: rows.get(fee),
+      refund: rows.get(refund),
+    }).toEqual({ leg: false, expense: false, fee: { state: 'out' }, refund: { state: 'out' } });
   });
 
   it('names every budget whose figure counts a subcategory row, nearest first', async () => {
