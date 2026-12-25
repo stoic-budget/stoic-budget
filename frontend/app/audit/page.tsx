@@ -12,12 +12,15 @@ import { AuditRollbackModal } from './components/AuditRollbackModal';
 import { AuditTimeline, AuditTimelineSkeleton } from './components/AuditTimeline';
 import { useAuditLoader } from './hooks/useAuditLoader';
 import { useAuditRollback } from './hooks/useAuditRollback';
+import { useCanRollback } from './hooks/useCanRollback';
 
 export default function AuditPage() {
   const t = useIntlayer('auditUi');
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   const loader = useAuditLoader();
+  // Rollback is offered only where the API lets this person roll back (#1774).
+  const canRollback = useCanRollback();
   const [selectedEvent, setSelectedEvent] = useState<import('@/lib/api/audit').AuditEvent | null>(
     null,
   );
@@ -107,6 +110,7 @@ export default function AuditPage() {
             events={loader.events}
             onSelect={onSelectEvent}
             onRollback={rollback.handleRollback}
+            canRollback={canRollback}
             page={loader.page}
             limit={loader.limit}
             total={loader.total}
@@ -120,7 +124,9 @@ export default function AuditPage() {
         event={selectedEvent}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onRollback={rollback.handleRollback}
+        onRollback={
+          selectedEvent && canRollback(selectedEvent) ? rollback.handleRollback : undefined
+        }
       />
 
       {/* Rollback confirm modal */}

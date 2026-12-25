@@ -10,6 +10,7 @@ import type { AuditEvent } from '@/lib/api/audit';
 import { tokens } from '@/lib/theme-tokens';
 import { formatAuditEvent } from '../utils/formatAuditEvent';
 import { relativeTime } from '../utils/relativeTime';
+import { RollbackDeleteNote } from './RollbackDeleteNote';
 
 interface AuditEventModalProps {
   event: AuditEvent | null;
@@ -143,7 +144,8 @@ export function AuditEventModal({
           </div>
         )}
 
-        {event.isUndoable && (
+        {event.isUndoable && onRollback && <RollbackDeleteNote event={event} />}
+        {event.isUndoable && onRollback && (
           <p
             style={{
               marginTop: 8,

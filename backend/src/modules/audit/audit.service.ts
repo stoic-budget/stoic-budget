@@ -31,6 +31,7 @@ import type {
   RollbackResult,
 } from './interfaces/audit-event.interface';
 import { RollbackService } from './rollback/rollback.service';
+import { rollbackFailed } from './rollback/undo-transaction-delete';
 import { rollbackDeleteWithin } from './rollback-delete-within';
 import { queryWorkspaceActivity, type WorkspaceActivityEntry } from './workspace-activity';
 
@@ -292,15 +293,12 @@ export class AuditService {
     return qb.getMany();
   }
 
-  async rollback(eventId: string, userId: string, workspaceId?: string): Promise<RollbackResult> {
-    const event = await this.auditEventRepository.findOne({ where: { id: eventId } });
+  async rollback(eventId: string, userId: string, workspaceId: string): Promise<RollbackResult> {
+    // Another workspace's entry, or one outside any workspace, is not found here.
+    const event = await this.auditEventRepository.findOne({ where: { id: eventId, workspaceId } });
 
     if (!event) {
       throw new NotFoundException(appError('AUDIT_EVENT_NOT_FOUND'));
-    }
-
-    if (workspaceId && event.workspaceId && event.workspaceId !== workspaceId) {
-      throw new BadRequestException(appError('AUDIT_EVENT_OUT_OF_SCOPE'));
     }
 
     if (!event.isUndoable) {
@@ -310,7 +308,8 @@ export class AuditService {
     const rollbackResult = await this.rollbackService.rollback(event, userId);
 
     if (!rollbackResult.success) {
-      return rollbackResult;
+      // Nothing to put back from (no snapshot, an unknown kind): plain words, logged.
+      throw rollbackFailed(this.logger, new Error(rollbackResult.message));
     }
 
     // Listeners bring derived state up to date (a table's formulas and cache).

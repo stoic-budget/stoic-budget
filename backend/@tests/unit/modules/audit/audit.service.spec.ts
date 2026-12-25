@@ -12,7 +12,7 @@ import { AuditDescriptionService } from '@/modules/audit/description/audit-descr
 import { AuditService } from '@/modules/audit/audit.service';
 import type { RollbackService } from '@/modules/audit/rollback/rollback.service';
 import { periodDaysOfKey } from '@/modules/pay-period/pay-period-dates';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 
 function createRepoMock<T>() {
@@ -313,7 +313,7 @@ describe('AuditService', () => {
   it('rollback creates rollback audit event on success', async () => {
     const event = {
       id: 'evt-1',
-      workspaceId: null,
+      workspaceId: 'ws-1',
       isUndoable: true,
       entityType: EntityType.TRANSACTION,
       entityId: 't1',
@@ -324,10 +324,14 @@ describe('AuditService', () => {
     auditEventRepository.findOne = vi.fn(async () => event);
     auditEventRepository.save = vi.fn(async (data: any) => ({ id: 'rollback-1', ...data }));
     userRepository.findOne = vi.fn(async () => ({ id: 'u1', email: 'user@example.com' }));
+    workspaceRepository.findOne = vi.fn(async () => ({ id: 'ws-1' }));
     rollbackService.rollback = vi.fn().mockResolvedValue({ success: true, message: 'ok' });
 
-    const result = await service.rollback('evt-1', 'u1');
+    const result = await service.rollback('evt-1', 'u1', 'ws-1');
 
+    expect(auditEventRepository.findOne).toHaveBeenCalledWith({
+      where: { id: 'evt-1', workspaceId: 'ws-1' },
+    });
     expect(rollbackService.rollback).toHaveBeenCalledWith(event, 'u1');
     expect(auditEventRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -336,5 +340,12 @@ describe('AuditService', () => {
       }),
     );
     expect(result.success).toBe(true);
+  });
+
+  it("rollback answers not found for another workspace's entry", async () => {
+    auditEventRepository.findOne = vi.fn(async () => null);
+
+    await expect(service.rollback('evt-1', 'u1', 'ws-2')).rejects.toThrow(NotFoundException);
+    expect(rollbackService.rollback).not.toHaveBeenCalled();
   });
 });

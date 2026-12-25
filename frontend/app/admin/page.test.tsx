@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParserHealth } from '@/app/lib/contracts';
 import { systemHealth } from '@/app/test/fixtures/contracts';
+import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 
 const fetchAuditEvents = vi.hoisted(() => vi.fn());
 const apiQueryDecoded = vi.hoisted(() => vi.fn());
@@ -33,15 +34,16 @@ const auditEvent: AuditEvent = {
   entityType: 'transaction',
   entityId: 'txn-123',
   action: 'update',
-  description: 'Changed the transaction amount',
+  description: 'Changed the transaction comment',
   diff: {
-    before: { amount: 10 },
-    after: { amount: 20 },
+    before: { comments: null },
+    after: { comments: 'Gift for Member Two' },
   },
-  meta: null,
+  meta: { updatedFields: ['comments'] },
   batchId: null,
-  severity: 'warn',
+  severity: 'info',
   isUndoable: true,
+  canRollBack: true,
 };
 
 const parserHealth: ParserHealth = {
@@ -61,20 +63,44 @@ const parserHealth: ParserHealth = {
 
 const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
 
-const renderPage = async () => {
+const renderPage = async (memberRole?: string) => {
   const container = document.createElement('div');
+  document.body.appendChild(container);
   const root = createRoot(container);
+  const workspace = memberRole ? ({ kind: 'standard', memberRole } as Workspace) : null;
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AdminPage />
+        <WorkspaceDataContext.Provider
+          value={{ currentWorkspace: workspace, workspaces: [], loading: false, error: null }}
+        >
+          <AdminPage />
+        </WorkspaceDataContext.Provider>
       </QueryClientProvider>,
     );
   });
   await act(async () => {
     await flushPromises();
   });
-  return { container, unmount: () => act(() => root.unmount()) };
+  return {
+    container,
+    unmount: () => {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+};
+
+/** Opens the event window of the first row and answers whether it offers a rollback. */
+const offersRollback = async (container: HTMLElement): Promise<boolean> => {
+  const row = container.querySelector<HTMLButtonElement>('.audit-timeline-card .audit-body');
+  await act(async () => {
+    row?.click();
+    await flushPromises();
+  });
+  return [...document.body.querySelectorAll('button')].some(
+    button => button.textContent?.trim() === 'Rollback',
+  );
 };
 
 describe('AdminPage', () => {
@@ -143,4 +169,27 @@ describe('AdminPage', () => {
     await unmount();
   });
 
+  // #1774: the event window offers a rollback exactly where the API says it works.
+  it('offers a rollback of a comment edit the API allows', async () => {
+    fetchAuditEvents.mockResolvedValue({ data: [auditEvent], total: 1, page: 1, limit: 50 });
+    const { container, unmount } = await renderPage('owner');
+
+    expect(await offersRollback(container)).toBe(true);
+    unmount();
+  });
+
+  it('offers no rollback of an amount edit, which the API refuses', async () => {
+    const amountEdit = {
+      ...auditEvent,
+      description: 'Changed the transaction amount',
+      diff: { before: { amount: '10.00' }, after: { amount: '20.00' } },
+      meta: { updatedFields: ['amount'] },
+      canRollBack: false,
+    };
+    fetchAuditEvents.mockResolvedValue({ data: [amountEdit], total: 1, page: 1, limit: 50 });
+    const { container, unmount } = await renderPage('owner');
+
+    expect(await offersRollback(container)).toBe(false);
+    unmount();
+  });
 });

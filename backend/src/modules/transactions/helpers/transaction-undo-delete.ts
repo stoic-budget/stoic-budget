@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { type DeepPartial, type EntityManager, In } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
@@ -67,6 +68,8 @@ export async function restoreDeletedTransaction(
           ).map(found => found.id),
     );
     await lockStatements(tx, workspaceId, [row.statementId]);
+    // Read again under the lock: a move to the trash may have committed since the first look.
+    await refuseTrashedStatement(tx, workspaceId, row.statementId);
 
     assertMirrorHasPartner(row, links, present);
 
@@ -100,7 +103,10 @@ export async function restoreDeletedTransaction(
           )
         )[0] as Array<{ id: string }>)
       : [];
-    const saved = await repo.save(row);
+    // Inserted, never saved: `save` finds a row by its id alone, so an id that
+    // exists (in any workspace) fails here instead of being written over.
+    await repo.insert(row as QueryDeepPartialEntity<Transaction>);
+    const saved = row;
     await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
     // The delete put its repayments back under their own category; linked again, they follow it.
@@ -117,6 +123,22 @@ export async function restoreDeletedTransaction(
     }
     await recountStatementTotals(tx, workspaceId, [saved.statementId]);
   });
+}
+
+/** A row put back into a statement in the trash would answer "rolled back" and stay out of sight. */
+async function refuseTrashedStatement(
+  manager: EntityManager,
+  workspaceId: string,
+  statementId: string | null,
+): Promise<void> {
+  if (!statementId) return;
+  const trashed = (await manager.query(
+    'SELECT 1 FROM statements WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NOT NULL',
+    [statementId, workspaceId],
+  )) as unknown[];
+  if (trashed.length > 0) {
+    throw new ConflictException(appError('AUDIT_ROLLBACK_STATEMENT_IN_TRASH'));
+  }
 }
 
 /** A mirror leg comes back only next to the row it mirrors. */
@@ -139,6 +161,7 @@ async function restoreMirrors(
 ): Promise<void> {
   const repo = manager.getRepository(Transaction);
   for (const mirror of links.mirrors) {
-    await repo.save(repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>));
+    const leg = repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>);
+    await repo.insert(leg as QueryDeepPartialEntity<Transaction>);
   }
 }

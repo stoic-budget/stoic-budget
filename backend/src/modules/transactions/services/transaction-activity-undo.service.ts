@@ -1,6 +1,12 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { appError } from '../../../common/errors/app-error';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { type AuditEvent, EntityType } from '../../../entities/audit-event.entity';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -9,7 +15,7 @@ import { AuditService } from '../../audit/audit.service';
 import { RollbackService } from '../../audit/rollback/rollback.service';
 import { withRowUndoLock } from '../helpers/row-undo-lock';
 import { currentTagIds, tagSetKey } from '../helpers/tag-set-restore';
-import { editUndoBody } from '../helpers/transaction-undo-update';
+import { editUndoBody, undoBodyRefusal } from '../helpers/transaction-undo-update';
 import { TransactionsService } from '../transactions.service';
 
 /**
@@ -64,6 +70,15 @@ export class TransactionActivityUndoService implements OnModuleInit {
       if (!body) {
         return false;
       }
+      // Refused in the rollback's words, not the edit form's ("assign it to yourself first").
+      const earlierOwner = body.ownerMemberId
+        ? await this.memberRepository.exists({ where: { id: body.ownerMemberId, workspaceId } })
+        : true;
+      const refusal = undoBodyRefusal(body, row, viewerMemberId, () => earlierOwner);
+      if (refusal === 'AUDIT_ROLLBACK_PRIVATE_NOT_YOURS') {
+        throw new ForbiddenException(appError(refusal));
+      }
+      if (refusal) throw new ConflictException(appError(refusal));
       await this.transactionsService.update(
         row.id,
         workspaceId,
