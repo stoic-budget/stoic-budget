@@ -140,6 +140,8 @@ export class MonthlyReportGenerator {
     const previousEndDate = new Date(year, month - 1, 0, 23, 59, 59, 999);
 
     const previousTransactions = await countedTransactions(this.transactionRepository, workspaceId)
+      // The category tells a refund from income (`isRefundRow`), as for the month itself.
+      .leftJoinAndSelect('transaction.category', 'category')
       .andWhere('transaction.transactionDate >= :start', { start: previousStartDate })
       .andWhere('transaction.transactionDate <= :end', { end: previousEndDate })
       .getMany();
