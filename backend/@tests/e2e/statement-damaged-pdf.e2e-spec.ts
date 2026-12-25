@@ -168,7 +168,7 @@ describe('A damaged PDF statement (e2e)', () => {
   });
 
   it('files a whole PDF nothing here opens as unreadable, not damaged, within seconds', async () => {
-    // Owner-locked, packed, startxref 7 bytes off: pdfminer and PDFium give up, pdf.js reads it.
+    // Owner-locked, packed, startxref 7 bytes off: pdfminer and PDFium give up; poppler 26 opens it.
     const name = 'statement-owner-locked-xref-shifted.pdf';
     await expect(extractTextFromPdf(path.join(FIXTURES, name))).rejects.toBeInstanceOf(
       PdfUnreadableError,
