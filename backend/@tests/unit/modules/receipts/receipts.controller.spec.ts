@@ -83,7 +83,16 @@ describe('ReceiptsController', () => {
         { provide: ReceiptsService, useValue: service },
         { provide: ReceiptLocationService, useValue: locationService },
         { provide: ReceiptStageService, useValue: {} },
-        { provide: ReceiptMatchService, useValue: { refresh: vi.fn(), candidates: vi.fn() } },
+        {
+          provide: ReceiptMatchService,
+          // Answers pass through as they are: who may read a suggestion is tested end to end.
+          useValue: {
+            refresh: vi.fn(),
+            candidates: vi.fn(),
+            seenBy: vi.fn(async (receipt: unknown) => receipt),
+            seenAllBy: vi.fn(async (receipts: unknown[]) => receipts),
+          },
+        },
         { provide: ReceiptSplitService, useValue: { suggest: vi.fn(), apply: vi.fn() } },
         { provide: ReceiptPlaceSuggestionService, useValue: placeSuggestionService },
         { provide: ReceiptDocumentsService, useValue: { isReadable: vi.fn().mockResolvedValue(true) } },

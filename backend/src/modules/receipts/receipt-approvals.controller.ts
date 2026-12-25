@@ -23,6 +23,7 @@ import type { User } from '../../entities';
 import { StatementStage } from '../../entities/statement.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ReceiptsService } from './receipts.service';
+import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptStageService } from './services/receipt-stage.service';
 
 /** Moving receipts through the review stages and booking them as transactions. */
@@ -31,6 +32,7 @@ export class ReceiptApprovalsController {
   constructor(
     private readonly receiptsService: ReceiptsService,
     private readonly receiptStageService: ReceiptStageService,
+    private readonly receiptMatchService: ReceiptMatchService,
   ) {}
 
   @Post('stage')
@@ -68,7 +70,10 @@ export class ReceiptApprovalsController {
     if (!result) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return result;
+    return {
+      ...result,
+      receipt: await this.receiptMatchService.seenBy(result.receipt, selfMemberId),
+    };
   }
 
   @Post('bulk-approve')

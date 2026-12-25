@@ -80,6 +80,7 @@ export class ReceiptsController {
     @SchemaBody(UploadReceiptBody) dto: UploadReceiptBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     if (!files?.length) {
       throw new BadRequestException(appError('UPLOAD_NO_FILES'));
@@ -102,7 +103,7 @@ export class ReceiptsController {
       ),
     );
 
-    return { receipts };
+    return { receipts: await this.receiptMatchService.seenAllBy(receipts, selfMemberId) };
   }
 
   @Post('scan')
@@ -115,6 +116,7 @@ export class ReceiptsController {
     @SchemaBody(UploadReceiptBody) dto: UploadReceiptBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     if (!file) {
       throw new BadRequestException(appError('UPLOAD_NO_FILE'));
@@ -123,13 +125,14 @@ export class ReceiptsController {
     validateFile(file, { allowEInvoiceXml: true });
     assertReceiptFileSupported(file);
 
-    return this.receiptsService.createFromScan({
+    const receipt = await this.receiptsService.createFromScan({
       userId: user.id,
       workspaceId,
       file,
       language: dto.language ?? undefined,
       captureLocation: toCaptureLocation(withoutNulls(dto)),
     });
+    return this.receiptMatchService.seenBy(receipt, selfMemberId);
   }
 
   // POST although it only reads: the body carries where the user is, and a
@@ -206,6 +209,7 @@ export class ReceiptsController {
     @WorkspaceId() workspaceId: string,
     @SchemaBody(UpdateReceiptBody) dto: UpdateReceiptBody,
     @CurrentUser() user: User,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     const receipt = await this.receiptsService.update(
       id,
@@ -216,7 +220,7 @@ export class ReceiptsController {
     if (!receipt) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return receipt;
+    return this.receiptMatchService.seenBy(receipt, selfMemberId);
   }
 
   @Get(':id/tax')

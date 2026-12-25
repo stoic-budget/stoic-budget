@@ -42,6 +42,21 @@ export async function hideUnreadableMatches(
   }
 }
 
+/**
+ * A copy of a receipt a write answers (an edit, a location, an upload, an
+ * approve), as `viewerMemberId` may read it. A copy, with the same class, so
+ * the stored row and anyone still holding it keep the uploader's suggestion.
+ */
+export async function receiptAsSeen<T extends Receipt>(
+  receipt: T,
+  transactions: Repository<Transaction>,
+  viewerMemberId: string | null,
+): Promise<T> {
+  const copy: T = Object.assign(Object.create(Object.getPrototypeOf(receipt)), receipt);
+  await hideUnreadableMatches([copy], transactions, receipt.workspaceId, viewerMemberId);
+  return copy;
+}
+
 /** Receipts as `viewerMemberId` reads them: the category looked up, no suggestion they may not read. */
 export async function receiptsAsSeen(
   receipts: Receipt[],

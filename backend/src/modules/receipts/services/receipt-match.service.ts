@@ -9,7 +9,7 @@ import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
-import { unreadableRowIds } from '../helpers/readable-match';
+import { receiptAsSeen, unreadableRowIds } from '../helpers/readable-match';
 import {
   type MatchCandidate,
   matchPrepaidReceipt,
@@ -254,6 +254,15 @@ export class ReceiptMatchService {
       viewerMemberId,
     );
     return hidden.size > 0 ? null : match;
+  }
+
+  /** The receipt a write answers, as `viewerMemberId` may read it (see `receiptAsSeen`). */
+  seenBy<T extends Receipt>(receipt: T, viewerMemberId: string | null): Promise<T> {
+    return receiptAsSeen(receipt, this.transactionRepository, viewerMemberId);
+  }
+
+  seenAllBy<T extends Receipt>(receipts: T[], viewerMemberId: string | null): Promise<T[]> {
+    return Promise.all(receipts.map(receipt => this.seenBy(receipt, viewerMemberId)));
   }
 
   /**

@@ -436,6 +436,39 @@ describe('Private transactions (e2e)', () => {
         expect(list.text).toContain(receiptId);
         expect(list.text).not.toContain(ids.gift);
       }
+      // Nor any write's answer to the partner. Upload and scan answer only the uploader, whose own
+      // suggestion never names a row they cannot read (checked below); they pass the same filter.
+      const writes = [
+        as(partner, request(server()).patch(`/receipts/${receiptId}`)).send({
+          parsedData: { vendor: 'Shop' },
+        }),
+        as(partner, request(server()).patch(`/receipts/${receiptId}/location`)).send({
+          latitude: 52.52,
+          longitude: 13.4,
+        }),
+        as(partner, request(server()).delete(`/receipts/${receiptId}/location`)),
+      ];
+      for (const write of writes) {
+        const answer = await write;
+        expect(answer.status).toBeLessThan(300);
+        expect(answer.text).toContain(receiptId);
+        expect(answer.text).not.toContain(ids.gift);
+      }
+      const stillStored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        receiptId,
+      ]);
+      expect(stillStored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
+      const approved = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({ transactionId: null })
+        .expect(201);
+      expect(approved.text).toContain(receiptId);
+      expect(approved.text).not.toContain(ids.gift);
+      // The expense that approve booked is the partner's test residue, not the household's.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [approved.body.transaction.id]);
 
       // A receipt the partner uploads never stores the owner's private row as its suggestion.
       const [{ id: partnersReceipt }] = await dataSource.query(
