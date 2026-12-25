@@ -89,6 +89,21 @@ describe('pdf-layout-table.helper', () => {
     },
   );
 
+  it.each([
+    [[['Betrag', 340], ['Soll', 373], ['/', 396], ['Haben', 403]]],
+    [[['Betrag', 340], ['Soll / Haben', 373]]],
+    [[['Soll', 340], ['/', 363], ['Haben', 370]]],
+    [[['Umsatz', 340], ['Soll / Haben', 373]]],
+  ] as [string, number][][][])(
+    'reads %j, the one heading of the money, as the amount column (#1769)',
+    amount => {
+      const columns = readHeaderRow(
+        row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ...amount, ['Saldo', 495]]),
+      );
+      expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'amount', 'balance']);
+    },
+  );
+
   it('takes a summary box of opening and closing balance around money in and out for no header', () => {
     const box = row(780, [
       ['Počáteční', 40],

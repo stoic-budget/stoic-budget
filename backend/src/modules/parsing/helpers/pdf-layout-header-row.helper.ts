@@ -174,6 +174,17 @@ function readHeadingColumns(
     }
     if (heading) {
       const last = items[index + heading.length - 1];
+      const before = columns[columns.length - 1];
+      // "Betrag Soll / Haben": a word space apart, the two are the amount's own heading.
+      if (
+        isMarker(heading.role, heading.phrase) &&
+        before?.role === 'amount' &&
+        !apart(items[index - 1], items[index])
+      ) {
+        before.x1 = last.x + last.width;
+        index += heading.length;
+        continue;
+      }
       columns.push({
         role: heading.role,
         x0: pendingX0 ?? items[index].x,
@@ -215,7 +226,18 @@ function readHeadingColumns(
     index += 1;
   }
 
+  // With no other column for money, "Soll / Haben" heads the signed amounts, not their markers.
+  if (!columns.some(column => ['debit', 'credit', 'amount'].includes(column.role))) {
+    return columns.map(column =>
+      isMarker(column.role, column.heading) ? { ...column, role: 'amount' } : column,
+    );
+  }
   return columns;
+}
+
+/** The "Soll / Haben" heading: by itself a column of S/H markers. */
+function isMarker(role: ColumnRole, heading?: string): boolean {
+  return role === 'other' && (heading === 'soll / haben' || heading === 'soll haben');
 }
 
 /** Words no heading knows open the header, set apart from the date heading after them. */

@@ -9,6 +9,7 @@ import {
   GERMAN,
   GERMAN_HEADINGS,
   germanLedgerPdf,
+  type OneColumn,
 } from '../../../../fixtures/parsing/german-ledger-pdf';
 
 // Found the way pdf-parser.util.spec finds it. CI's unit job has no pdfplumber, so this skips
@@ -28,10 +29,13 @@ suite('a PDF statement with German column headings (#1769)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'german-ledger-'));
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  const read = async (headings: string[], descriptions: string[]) => {
+  // The parser keeps a file's reading by its path: every PDF gets a name of its own.
+  let written = 0;
+  const read = async (headings: string[], descriptions: string[], amount?: OneColumn) => {
     process.env.PDF_PARSER_PYTHON = python;
-    const file = path.join(dir, `${headings[0]}-${descriptions[0].split(' ')[0]}.pdf`);
-    fs.writeFileSync(file, await germanLedgerPdf(headings, descriptions));
+    written += 1;
+    const file = path.join(dir, `ledger-${written}.pdf`);
+    fs.writeFileSync(file, await germanLedgerPdf(headings, descriptions, amount));
     const { metadata, transactions } = await new GenericPdfParser().parse(file);
     const rows = transactions.map(row => ({
       counterpartyName: row.counterpartyName,
@@ -63,5 +67,25 @@ suite('a PDF statement with German column headings (#1769)', () => {
     });
     // Payees and texts come out exactly as under English headings, none cut at the front.
     expect(rows).toEqual((await read(ENGLISH_HEADINGS, descriptions)).rows);
+  });
+
+  it.each<[string, OneColumn]>([
+    ['unsigned', (out, into) => out || into],
+    ['signed', (out, into) => (out ? `-${out}` : into)],
+    ['suffixed', (out, into) => (out ? `${out} S` : `${into} H`)],
+  ])('reads %s amounts under "Betrag Soll / Haben", never the balance', async (_, amount) => {
+    const { rows } = await read(
+      ['Buchungstag', 'Verwendungszweck', 'Betrag Soll / Haben', 'Saldo'],
+      GERMAN,
+      amount,
+    );
+
+    expect(rows.map(row => [row.debit, row.credit])).toEqual([
+      [1240.5, null],
+      [null, 3200],
+      [85.2, null],
+      [400, null],
+      [null, 19.99],
+    ]);
   });
 });
