@@ -143,7 +143,8 @@ export class SubscriptionAutoLinkSubscriber implements EntitySubscriberInterface
 
 /**
  * An expense of a known payee, with an amount. A pending row may never book:
- * it becomes a payment once posted (`linkPosted`), not before.
+ * it becomes a payment once posted (`linkPosted`), not before. A duplicate
+ * repeats a row already stored and counts nowhere, so it pays nothing.
  */
 function linkable(transaction: Transaction | undefined): transaction is Transaction {
   return Boolean(
@@ -151,6 +152,7 @@ function linkable(transaction: Transaction | undefined): transaction is Transact
       transaction.workspaceId &&
       transaction.payeeId &&
       !transaction.isPending &&
+      !transaction.isDuplicate &&
       transaction.transactionType === TransactionType.EXPENSE &&
       transaction.amount != null,
   );
