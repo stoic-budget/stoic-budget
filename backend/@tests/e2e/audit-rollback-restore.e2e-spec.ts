@@ -125,6 +125,13 @@ describe('Activity log rollback: what it may write (e2e)', () => {
       await as(request(server()).patch(`/workspaces/${ws}/members/${heir.userId}/role`), former, ws)
         .send({ role: 'owner' })
         .expect(200);
+      const offeredTo = async (account: E2eAccount) =>
+        (
+          await as(request(server()).get('/audit-events?limit=200'), account, ws).expect(200)
+        ).body.data.find((event: { id: string }) => event.id === renamed)?.canRollBack;
+      // Offered to the owner, not to the admin.
+      expect(await offeredTo(former)).toBe(false);
+      expect(await offeredTo(heir)).toBe(true);
 
       const refused = await rollback(renamed, former, ws).expect(403);
 

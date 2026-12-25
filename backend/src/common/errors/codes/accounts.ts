@@ -107,6 +107,10 @@ export const ACCOUNTS_ERRORS = {
   AUDIT_ROLLBACK_STATEMENT_IN_TRASH: 'Its statement is in the trash; restore the statement first',
   AUDIT_ROLLBACK_PARENT_GONE:
     "The transaction this fee or interest belonged to is gone, so it can't come back",
+  AUDIT_ROLLBACK_EARLIER_OWNER_LEFT:
+    "The person it belonged to before has left the workspace, so this change can't be rolled back",
+  AUDIT_ROLLBACK_PRIVATE_NOT_YOURS:
+    'Rolling this back would make the transaction private again, and only the person it belongs to can do that',
   AUDIT_ENTITY_ID_REQUIRED: 'Audit event requires entityId',
   AUDIT_WORKSPACE_NOT_FOUND: 'Workspace not found for audit event',
   AUDIT_EVENT_NOT_FOUND: 'Audit event not found',

@@ -194,6 +194,17 @@ describe('Activity log rollback by workspace role (e2e)', () => {
     expect(key.body.scopes).toContain('audit_view');
     const id = await book('ACME Store - Key', '10.00');
     const eventId = await deleteRow(id);
+    // The list offers it to the owner's session, not to the key that cannot press it.
+    const offered = (page: request.Response) =>
+      page.body.data.find((event: { id: string }) => event.id === eventId)?.canRollBack;
+    expect(offered(await as(request(server()).get('/audit-events?limit=200')).expect(200))).toBe(
+      true,
+    );
+    const listed = await request(server())
+      .get('/audit-events?limit=200')
+      .set('x-api-key', key.body.key)
+      .expect(200);
+    expect(offered(listed)).toBe(false);
 
     const refused = await request(server())
       .post(`/audit-events/${eventId}/rollback`)

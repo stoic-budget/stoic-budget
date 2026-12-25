@@ -219,10 +219,16 @@ describe('Activity log rollback: what a workspace owner may roll back (e2e)', ()
       }
     });
 
-    it('refuses rolling back a rename that a later one replaced', async () => {
+    it('refuses rolling back a rename that a later one replaced, and does not offer it', async () => {
       await rename('Example Pantry');
       const first = await latestWorkspaceChange();
       await rename('Example Cellar');
+      const second = await latestWorkspaceChange();
+      const page = await as(request(server()).get('/audit-events?limit=200')).expect(200);
+      const offered = (id: string) =>
+        page.body.data.find((event: { id: string }) => event.id === id)?.canRollBack;
+      expect(offered(first)).toBe(false);
+      expect(offered(second)).toBe(true);
 
       const refused = await rollback(first).expect(409);
 

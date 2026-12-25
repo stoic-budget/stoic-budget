@@ -1,4 +1,4 @@
-import { Controller, Get, Optional, Post, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Optional, Post, Req, UseInterceptors } from '@nestjs/common';
 import { Schema } from 'effect';
 import { DataSource } from 'typeorm';
 import {
@@ -13,6 +13,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
 import { StripKeysInterceptor } from '../../common/interceptors/strip-keys.interceptor';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { ACCOUNT_KEYS } from '../../common/utils/sensitive-keys.util';
 import {
   AuditEvent,
@@ -30,6 +31,7 @@ import {
 } from '../../contracts/requests/audit';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { type User, UserRole } from '../../entities/user.entity';
+import { WorkspaceKind } from '../../entities/workspace.entity';
 import type { WorkspaceRole } from '../../entities/workspace-member.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PayPeriodService } from '../pay-period/pay-period.service';
@@ -58,6 +60,7 @@ export class AuditController {
     @CurrentUser() user: User,
     @WorkspaceMemberId() selfMemberId: string | null,
     @CurrentWorkspaceRole() role: WorkspaceRole | null,
+    @Req() req: AuthenticatedRequest,
   ) {
     const page = await this.auditService.findEvents({
       ...query,
@@ -73,6 +76,11 @@ export class AuditController {
       role,
       selfMemberId,
       serverAdmin: user.role === UserRole.ADMIN,
+      workspace: req.workspace ?? null,
+      // The rollback route refuses a past version and a scoped key before it looks.
+      mayWrite:
+        req.workspace?.kind !== WorkspaceKind.VERSION &&
+        !(req.apiKey && req.apiKey.scopes !== null),
     };
     return { ...page, data: await withRollbackOffers(this.dataSource.manager, page.data, asker) };
   }

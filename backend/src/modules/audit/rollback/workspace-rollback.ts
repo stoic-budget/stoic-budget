@@ -105,6 +105,16 @@ export function writableWorkspaceFields(
   return { writable, before, after };
 }
 
+/** Every column the entry changed still holds what it left there: nothing changed it since. */
+export function holdsWhatItLeft(
+  workspace: Workspace | null,
+  writable: readonly string[],
+  after: Snapshot,
+): boolean {
+  const row = (workspace ?? {}) as unknown as Snapshot;
+  return Boolean(workspace) && writable.every(key => same(row[key], after[key]));
+}
+
 /**
  * Undoes one change to the workspace row (#1774), once:
  * - only the columns the entry changed, never those above;
@@ -132,8 +142,7 @@ export async function rollbackWorkspaceEntry(
       where: { id: workspaceId },
       lock: { mode: 'pessimistic_write' },
     });
-    const row = (current ?? {}) as unknown as Snapshot;
-    if (!current || writable.some(key => !same(row[key], after[key]))) {
+    if (!holdsWhatItLeft(current, writable, after)) {
       throw new ConflictException(appError('AUDIT_ROLLBACK_CHANGED_SINCE'));
     }
     const values = Object.fromEntries(writable.map(key => [key, before[key]]));
