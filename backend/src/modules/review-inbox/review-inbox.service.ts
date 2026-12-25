@@ -340,7 +340,7 @@ export class ReviewInboxService {
     }
     const { ready, uncategorized, held } = await statementRowsToApprove(
       this.transactionRepository,
-      workspaceId,
+      { workspaceId, viewerMemberId },
       statement,
     );
     const { approved } =

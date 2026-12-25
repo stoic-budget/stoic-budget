@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { isUncategorizedName } from '../categories/uncategorized-category';
@@ -17,11 +18,13 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
  * someone confirms the discrepancy there, and they stay out only while
  * unconfirmed (`onlyCounted`; no other path confirms them either, see
  * `held-statement.ts`). All its waiting rows are reported as `held`, and none
- * as `uncategorized`, so the answer names the one thing to do first.
+ * as `uncategorized`, so the answer names the one thing to do first; another
+ * member's private row is left out of `held`, as Review's own approval does
+ * (`heldRows`): it is theirs to confirm.
  */
 export async function statementRowsToApprove(
   transactions: Repository<Transaction>,
-  workspaceId: string,
+  { workspaceId, viewerMemberId }: { workspaceId: string; viewerMemberId: string | null },
   statement: { id: string; status: StatementStatus },
 ): Promise<{ ready: string[]; uncategorized: number; held: number }> {
   const statementId = statement.id;
@@ -32,6 +35,8 @@ export async function statementRowsToApprove(
       id: true,
       categoryId: true,
       transferPairId: true,
+      isPrivate: true,
+      ownerMemberId: true,
       category: { id: true, name: true },
     },
   });
@@ -41,7 +46,8 @@ export async function statementRowsToApprove(
     )
     .map(row => row.id);
   if (statement.status === StatementStatus.NEEDS_REVIEW) {
-    return { ready: [], uncategorized: 0, held: rows.length };
+    const held = rows.filter(row => canReadPrivate(row, viewerMemberId)).length;
+    return { ready: [], uncategorized: 0, held };
   }
   return { ready, uncategorized: rows.length - ready.length, held: 0 };
 }

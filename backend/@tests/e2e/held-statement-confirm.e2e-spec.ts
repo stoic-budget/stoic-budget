@@ -109,7 +109,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 0,
       held: 1,
       heldStatements: [{ id: statementId, name: 'bank.xlsx' }],
-      heldStatementsWithheld: 0,
+      heldStatementsInTrash: 0,
     };
     expect((await approve({ ids: [rowId] })).body).toEqual(answer);
     expect((await approve({ ids: [rowId], categoryId })).body).toEqual(answer);
@@ -200,7 +200,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     );
   });
 
-  it('another member’s private row on a held statement is theirs: not counted as held, and the file is not named', async () => {
+  it('another member’s private row on a held statement is theirs: not counted as held, and the file name is not shown', async () => {
     const fileName = 'member-one-private-bank.xlsx';
     const theirs = await heldRow(9, 119);
     const [shared] = await dataSource.query(
@@ -251,28 +251,40 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 0,
       held: 0,
       heldStatements: [],
-      heldStatementsWithheld: 0,
+      heldStatementsInTrash: 0,
     });
-    // The shared row waits for the hold; the statement holds a row Member Two may not read, so it is not named.
+    // The shared row waits for the hold. Member Two may open the statement, but its file
+    // name is Member One's to see: it comes with its id, for a link, and no name.
     expect(both.body).toEqual({
       approved: 0,
       held: 1,
-      heldStatements: [],
-      heldStatementsWithheld: 1,
+      heldStatements: [{ id: theirs.statementId, name: null }],
+      heldStatementsInTrash: 0,
     });
-    // With a row of a statement Member Two may open: that one is linked, the other only counted.
-    expect(mixed.body).toEqual({
-      approved: 0,
-      held: 2,
-      heldStatements: [{ id: open.statementId, name: 'bank.xlsx' }],
-      heldStatementsWithheld: 1,
-    });
+    // With a row of a statement whose name Member Two may read: both linked, one named.
+    expect(mixed.body).toMatchObject({ approved: 0, held: 2, heldStatementsInTrash: 0 });
+    expect(mixed.body.heldStatements).toHaveLength(2);
+    expect(mixed.body.heldStatements).toEqual(
+      expect.arrayContaining([
+        { id: theirs.statementId, name: null },
+        { id: open.statementId, name: 'bank.xlsx' },
+      ]),
+    );
     expect(JSON.stringify([privateOnly.body, both.body, mixed.body])).not.toContain('member-one');
+    // The whole-statement confirm counts the same rows: the shared one, not Member One's private one.
+    const wholeAs = (account: E2eAccount) =>
+      request(server())
+        .post(`/review-inbox/statements/${theirs.statementId}/approve`)
+        .set('Authorization', `Bearer ${account.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .expect(200);
+    expect((await wholeAs(partner)).body).toEqual({ approved: 0, uncategorized: 0, held: 1 });
+    expect((await wholeAs(owner)).body).toEqual({ approved: 0, uncategorized: 0, held: 2 });
     expect(byOwner.body).toEqual({
       approved: 0,
       held: 2,
       heldStatements: [{ id: theirs.statementId, name: fileName }],
-      heldStatementsWithheld: 0,
+      heldStatementsInTrash: 0,
     });
     expect((await stored(theirs.rowId)).is_verified).toBe(false);
     expect((await stored(shared.id)).is_verified).toBe(false);
@@ -296,7 +308,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 0,
       held: 1,
       heldStatements: [],
-      heldStatementsWithheld: 1,
+      heldStatementsInTrash: 1,
     });
     expect((await stored(rowId)).is_verified).toBe(false);
   });
@@ -354,7 +366,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 1,
       held: 1,
       heldStatements: [{ id: bank.statementId, name: 'bank.xlsx' }],
-      heldStatementsWithheld: 0,
+      heldStatementsInTrash: 0,
     });
     expect((await stored(bank.rowId)).is_verified).toBe(false);
     expect(await expenseIn(11)).toBe(0);
@@ -383,7 +395,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 1,
       held: 0,
       heldStatements: [],
-      heldStatementsWithheld: 0,
+      heldStatementsInTrash: 0,
     });
 
     expect(await expenseIn(6)).toBe(amount);

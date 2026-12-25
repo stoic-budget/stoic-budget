@@ -28,7 +28,7 @@ export async function approveRows(
   approved: number;
   held: number;
   heldStatements: HeldStatement[];
-  heldStatementsWithheld: number;
+  heldStatementsInTrash: number;
 }> {
   const { workspaceId, userId, viewerMemberId } = scope;
   const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids, viewerMemberId);
@@ -47,6 +47,6 @@ export async function approveRows(
     approved: confirmed.updated.length,
     held: all.ids.size,
     heldStatements: all.statements,
-    heldStatementsWithheld: all.withheld.size,
+    heldStatementsInTrash: all.trashed.size,
   };
 }

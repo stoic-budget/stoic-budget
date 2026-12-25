@@ -16,12 +16,17 @@ vi.mock('@/app/i18n', () => ({
       heldStatementsOne: { value: '{{count}} row not confirmed: their statements ({{statements}}) wait:' },
       heldStatementsFew: { value: '{{count}} rows not confirmed: their statements ({{statements}}) wait:' },
       heldStatementsMany: { value: '{{count}} rows not confirmed: their statements ({{statements}}) wait:' },
-      heldWithheldMoreOne: { value: 'and {{count}} more you can’t open' },
-      heldWithheldMoreFew: { value: 'and {{count}} more you can’t open' },
-      heldWithheldMoreMany: { value: 'and {{count}} more you can’t open' },
-      heldOnWithheldOne: { value: '{{count}} row not confirmed: on statements you can’t open ({{statements}}).' },
-      heldOnWithheldFew: { value: '{{count}} rows not confirmed: on statements you can’t open ({{statements}}).' },
-      heldOnWithheldMany: { value: '{{count}} rows not confirmed: on statements you can’t open ({{statements}}).' },
+      heldStatementHidden: { value: 'a statement with its name hidden' },
+      openHiddenStatement: { value: 'Open statement (its name is hidden)' },
+      heldRowsWaitingOne: { value: '{{count}} row not confirmed.' },
+      heldRowsWaitingFew: { value: '{{count}} rows not confirmed.' },
+      heldRowsWaitingMany: { value: '{{count}} rows not confirmed.' },
+      heldTrashOnlyOne: { value: 'The statement is in the trash: restore it.' },
+      heldTrashOnlyFew: { value: 'The statements ({{count}}) are in the trash: restore them.' },
+      heldTrashOnlyMany: { value: 'The statements ({{count}}) are in the trash: restore them.' },
+      heldTrashMoreOne: { value: 'and {{count}} in the trash: restore it' },
+      heldTrashMoreFew: { value: 'and {{count}} in the trash: restore them' },
+      heldTrashMoreMany: { value: 'and {{count}} in the trash: restore them' },
       openHeldStatement: { value: 'Open statement: {{name}}' },
       receiptRowHeld: { value: 'Receipt attached. The bank row stays unconfirmed.' },
     },
@@ -31,6 +36,7 @@ vi.mock('@/app/i18n', () => ({
 const statements = {
   card: { id: 'stmt-card', name: 'acme-card.csv' },
   bank: { id: 'stmt-bank', name: 'acme-bank.pdf' },
+  hidden: { id: 'stmt-hidden', name: null },
 };
 
 describe('useHeldToasts', () => {
@@ -73,21 +79,68 @@ describe('useHeldToasts', () => {
     });
   });
 
-  it('counts a statement the reader may not open with the ones it links, never as the linked one (#1770)', () => {
-    show({ approved: 0, held: 2, heldStatements: [statements.card], heldStatementsWithheld: 1 });
+  it('links a statement whose name another member keeps private, under a neutral label', () => {
+    show({ approved: 0, held: 2, heldStatements: [statements.hidden], heldStatementsInTrash: 0 });
 
     expect(heldToast()).toEqual({
-      text: '2 rows not confirmed: their statements (2) wait: acme-card.csv and 1 more you can’t open',
-      links: [['acme-card.csv', '/statements/stmt-card/edit']],
+      text: '2 rows not confirmed: this statement is waiting for your check. Open statement (its name is hidden)',
+      links: [['Open statement (its name is hidden)', '/statements/stmt-hidden/edit']],
     });
   });
 
-  it('says rows sit on statements the reader may not open, with no link', () => {
-    show({ approved: 0, held: 3, heldStatements: [], heldStatementsWithheld: 2 });
+  it('counts a statement with a hidden name with the named ones, and links it too', () => {
+    show({ approved: 0, held: 2, heldStatements: [statements.card, statements.hidden] });
 
     expect(heldToast()).toEqual({
-      text: '3 rows not confirmed: on statements you can’t open (2).',
+      text: '2 rows not confirmed: their statements (2) wait: acme-card.csv, a statement with its name hidden',
+      links: [
+        ['acme-card.csv', '/statements/stmt-card/edit'],
+        ['a statement with its name hidden', '/statements/stmt-hidden/edit'],
+      ],
+    });
+  });
+
+  it('says the one statement is in the trash, with no page to press anything on', () => {
+    show({ approved: 0, held: 2, heldStatements: [], heldStatementsInTrash: 1 });
+
+    expect(heldToast()).toEqual({
+      text: '2 rows not confirmed. The statement is in the trash: restore it.',
       links: [],
+    });
+  });
+
+  it('counts several statements in the trash', () => {
+    show({ approved: 0, held: 3, heldStatements: [], heldStatementsInTrash: 2 });
+
+    expect(heldToast()).toEqual({
+      text: '3 rows not confirmed. The statements (2) are in the trash: restore them.',
+      links: [],
+    });
+  });
+
+  it('links the statements that open and counts the one in the trash with them (#1770)', () => {
+    show({ approved: 0, held: 3, heldStatements: [statements.hidden], heldStatementsInTrash: 1 });
+
+    expect(heldToast()).toEqual({
+      text: '3 rows not confirmed: their statements (2) wait: a statement with its name hidden and 1 in the trash: restore it',
+      links: [['a statement with its name hidden', '/statements/stmt-hidden/edit']],
+    });
+  });
+
+  it('counts several in the trash beside several linked ones', () => {
+    show({
+      approved: 1,
+      held: 5,
+      heldStatements: [statements.card, statements.bank],
+      heldStatementsInTrash: 2,
+    });
+
+    expect(heldToast()).toEqual({
+      text: '5 rows not confirmed: their statements (4) wait: acme-card.csv, acme-bank.pdf and 2 in the trash: restore them',
+      links: [
+        ['acme-card.csv', '/statements/stmt-card/edit'],
+        ['acme-bank.pdf', '/statements/stmt-bank/edit'],
+      ],
     });
   });
 

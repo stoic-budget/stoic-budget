@@ -15,30 +15,34 @@ import { fileWithheld, withholdDescriptors } from '../../statements/document-vis
  * any confirmed row does, and the statement page names them.
  */
 
-/** A statement held for a check, as an answer names it: the page to open and its file. */
+/**
+ * A statement held for a check, as an answer names it: the page to open and its file,
+ * or null when the reader may open the statement but its file name is another
+ * member's to see (`withholdDescriptors`, as the statements list shows it).
+ */
 export interface HeldStatement {
   id: string;
-  name: string;
+  name: string | null;
 }
 
 /**
- * Rows left waiting because their statement is held, the statements that hold them which
- * the reader may open, and the ids of those the reader may not (`withheld`, never answered).
+ * Rows left waiting because their statement is held, the statements that hold them,
+ * and the ids of those in the trash (counted in the answer, not linked: no page to open).
  */
 export interface HeldRows {
   ids: Set<string>;
   statements: HeldStatement[];
-  withheld: Set<string>;
+  trashed: Set<string>;
 }
 
 /**
  * Of these rows, the ones still waiting in Review on a held statement, one in
  * the trash included (`statementHeld` reads it the same way). Another member's
- * private row is left out: it is not confirmed because it is theirs, not
- * because of the hold. A statement is named only when the viewer may read its
- * file (as the statements list withholds it) and it is not in the trash, where
- * it has no page to open; the others are counted as `withheld`, so the answer
- * can say how many there are without naming them.
+ * private row is left out: the reader is told nothing about it. In Review's own
+ * picks the edit skips it as theirs to confirm; a scan settling onto one does
+ * leave it waiting for the hold, but naming that would tell the reader about a
+ * row that is not theirs to see. A statement whose file the reader may not read
+ * is answered with its id and no name; one in the trash is only counted.
  */
 export async function heldRows(
   manager: EntityManager,
@@ -47,7 +51,7 @@ export async function heldRows(
   viewerMemberId: string | null,
 ): Promise<HeldRows> {
   if (ids.length === 0) {
-    return { ids: new Set(), statements: [], withheld: new Set() };
+    return { ids: new Set(), statements: [], trashed: new Set() };
   }
   const found = await manager.getRepository(Transaction).find({
     where: {
@@ -66,9 +70,9 @@ export async function heldRows(
   });
   const rows = found.filter(row => canReadPrivate(row, viewerMemberId));
   const statements = new Map<string, { id: string; fileName: string }>();
-  const withheld = new Set<string>();
+  const trashed = new Set<string>();
   for (const { statement } of rows) {
-    if (statement?.deletedAt) withheld.add(statement.id);
+    if (statement?.deletedAt) trashed.add(statement.id);
     else if (statement) {
       statements.set(statement.id, { id: statement.id, fileName: statement.fileName });
     }
@@ -79,13 +83,13 @@ export async function heldRows(
     [...statements.values()],
     viewerMemberId,
   );
-  for (const item of shown.filter(fileWithheld)) withheld.add(item.id);
   return {
     ids: new Set(rows.map(row => row.id)),
-    statements: shown
-      .filter(item => !fileWithheld(item))
-      .map(item => ({ id: item.id, name: item.fileName })),
-    withheld,
+    statements: shown.map(item => ({
+      id: item.id,
+      name: fileWithheld(item) ? null : item.fileName,
+    })),
+    trashed,
   };
 }
 
@@ -95,7 +99,7 @@ export function joinHeld(first: HeldRows, second: HeldRows): HeldRows {
   return {
     ids: new Set([...first.ids, ...second.ids]),
     statements: [...statements.values()],
-    withheld: new Set([...first.withheld, ...second.withheld]),
+    trashed: new Set([...first.trashed, ...second.trashed]),
   };
 }
 

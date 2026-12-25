@@ -8,15 +8,15 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { plural } from '@/app/lib/plural';
 
 type Text = { value: string };
-type HeldStatement = { id: string; name: string };
+type HeldStatement = { id: string; name: string | null };
 
 /** What confirming rows answers: how many were confirmed, and those a held statement kept. */
 export type ApprovalResult = {
   approved: number;
   held: number;
   heldStatements?: readonly HeldStatement[];
-  /** Statements among them the reader may not open: counted, never named. */
-  heldStatementsWithheld?: number;
+  /** Held statements in the trash: no page to open until restored, so counted, not linked. */
+  heldStatementsInTrash?: number;
 };
 
 /** Long enough to read the reason and follow a link. */
@@ -44,47 +44,52 @@ const forms = (texts: Record<string, Text>, key: string) => ({
 });
 
 /**
- * Why rows were not confirmed: one statement is named with a link to its page; several
- * are counted and each linked by its file name, so the reader knows where to press
- * "Confirm discrepancy". Statements the reader may not open count towards "several" and
- * are said as such ("and 1 more you can't open"), never named.
+ * Why rows were not confirmed, always naming where they are. A statement that may be
+ * opened is linked: by its file, or under a neutral label when another member keeps the
+ * file name private. One in the trash is counted, with what to do: restore it first.
  */
 export function heldMessage(
   locale: string,
-  { held, heldStatements = [], heldStatementsWithheld: withheld = 0 }: ApprovalResult,
+  { held, heldStatements = [], heldStatementsInTrash: trash = 0 }: ApprovalResult,
   texts: Record<string, Text>,
 ): ReactElement {
-  const total = String(heldStatements.length + withheld);
-  if (heldStatements.length + withheld < 2) {
-    const [statement] = heldStatements;
-    const open = statement && texts.openHeldStatement.value.replace('{{name}}', statement.name);
+  const linked = heldStatements.length;
+  const inTrash =
+    trash > 0
+      ? plural(locale, trash, forms(texts, linked ? 'heldTrashMore' : 'heldTrashOnly'))
+      : '';
+  if (linked === 0 && trash > 0) {
     return (
       <span>
-        {heldRows(locale, held, texts)} {statement ? statementLink(statement, open) : null}
+        {plural(locale, held, forms(texts, 'heldRowsWaiting'))} {inTrash}
       </span>
     );
   }
-  if (heldStatements.length === 0) {
+  if (linked + trash < 2) {
+    const [statement] = heldStatements;
+    const open = (name: string | null) =>
+      name === null
+        ? texts.openHiddenStatement.value
+        : texts.openHeldStatement.value.replace('{{name}}', name);
     return (
       <span>
-        {plural(locale, held, forms(texts, 'heldOnWithheld')).replace('{{statements}}', total)}
+        {heldRows(locale, held, texts)}{' '}
+        {statement ? statementLink(statement, open(statement.name)) : null}
       </span>
     );
   }
   const text = plural(locale, held, forms(texts, 'heldStatements')).replace(
     '{{statements}}',
-    total,
+    String(linked + trash),
   );
-  const more =
-    withheld > 0 ? ` ${plural(locale, withheld, forms(texts, 'heldWithheldMore'))}` : null;
   return (
     <span>
       {text}{' '}
       {heldStatements.flatMap((statement, index) => [
         index > 0 ? ', ' : null,
-        statementLink(statement, statement.name),
+        statementLink(statement, statement.name ?? texts.heldStatementHidden.value),
       ])}
-      {more}
+      {inTrash ? ` ${inTrash}` : null}
     </span>
   );
 }

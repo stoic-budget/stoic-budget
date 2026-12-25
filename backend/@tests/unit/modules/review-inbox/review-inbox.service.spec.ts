@@ -78,7 +78,7 @@ describe('ReviewInboxService', () => {
 
     const result = await service.approveTransactions('ws-1', 'u1', null, ['a', 'held'], 'cat-1');
 
-    expect(result).toEqual({ approved: 1, held: 1, heldStatements: [], heldStatementsWithheld: 0 });
+    expect(result).toEqual({ approved: 1, held: 1, heldStatements: [], heldStatementsInTrash: 0 });
     expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
       'ws-1',
       'u1',
@@ -95,7 +95,7 @@ describe('ReviewInboxService', () => {
 
     const result = await service.approveTransactions('ws-1', 'u1', 'member-1', ['a', 'b'], 'cat-1');
 
-    expect(result).toEqual({ approved: 2, held: 0, heldStatements: [], heldStatementsWithheld: 0 });
+    expect(result).toEqual({ approved: 2, held: 0, heldStatements: [], heldStatementsInTrash: 0 });
     // As the member who confirms: another member's private row is not theirs to confirm.
     expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
       'ws-1',
