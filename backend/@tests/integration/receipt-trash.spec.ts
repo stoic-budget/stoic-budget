@@ -20,14 +20,17 @@ import { DataSource, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
+  BankName,
   Category,
   CategoryType,
+  FileType,
   Goal,
   GoalContribution,
   Notification,
   Receipt,
   ReceiptSource,
   ReceiptStatus,
+  Statement,
   Tag,
   Transaction,
   TransactionType,
@@ -436,18 +439,97 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
         transactionDate: new Date('2026-08-03T00:00:00'),
       });
       const otherPayee = await booked({ categoryId: child, counterpartyName: 'ACME Mops' });
+      const later = await booked({
+        categoryId: child,
+        counterpartyName: 'ACME Soap',
+        transactionDate: new Date('2026-12-03T00:00:00'),
+      });
       // Picked on the receipt, but nothing booked: no chart counts it.
       const unbooked = await receipt({ parsedData: { categoryId: child } });
       const month = { transactionsFrom: '2026-11-01', transactionsTo: '2026-11-30' };
 
       expect(await list({ categoryId: parent })).toEqual(
-        [inMonth, earlier, otherPayee, unbooked].sort(),
+        [inMonth, earlier, otherPayee, later, unbooked].sort(),
       );
       expect(await list({ categoryId: parent, ...month })).toEqual([inMonth, otherPayee].sort());
       expect(await list({ categoryId: child, merchant: ' ACME SOAP ', ...month })).toEqual([
         inMonth,
       ]);
       expect(await list({ merchant: 'acme mops', ...month })).toEqual([otherPayee]);
+    });
+
+    it('receipt documents under a chart link: splits, scans and another workspace', async () => {
+      const documents = new ReceiptDocumentsService(
+        { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
+        receiptRepo,
+        dataSource.getRepository(Category),
+        txRepo,
+      );
+      const month = { transactionsFrom: '2026-11-01', transactionsTo: '2026-11-30' };
+      const list = async (filter: Record<string, unknown>) => {
+        const result = (await documents.list(workspaceId, {
+          includeInvalid: true,
+          includeLinkedScans: true,
+          limit: 100,
+          ...month,
+          ...filter,
+        } as never)) as { receipts: Array<{ id: string }> };
+        return result.receipts.map(item => item.id);
+      };
+      const scanStatement = async () =>
+        (
+          await dataSource.getRepository(Statement).save({
+            userId,
+            workspaceId,
+            fileName: 'scan.pdf',
+            filePath: 'scan.pdf',
+            fileType: FileType.PDF,
+            fileSize: 1,
+            fileHash: randomUUID(),
+            bankName: BankName.OTHER,
+            currency: 'EUR',
+          })
+        ).id;
+
+      // A split receipt still points at its first part only.
+      const second = (
+        await dataSource
+          .getRepository(Category)
+          .save({ workspaceId, name: 'Split part', type: CategoryType.EXPENSE })
+      ).id;
+      const splitGroupId = randomUUID();
+      const split = await receipt({ transactionId: await row({ splitGroupId }) });
+      await row({ splitGroupId, categoryId: second });
+      expect(await list({ categoryId: second })).toEqual([split]);
+
+      // A scan nobody attached elsewhere: its statement holds the expense.
+      const statementId = await scanStatement();
+      await row({ statementId, counterpartyName: 'ACME Kiosk' });
+      const scan = await receipt({ source: ReceiptSource.SCAN, statementId });
+      expect(await list({ merchant: 'acme kiosk' })).toEqual([scan]);
+
+      // A scan attached to a bank row: its own row is a discarded duplicate.
+      const replacedId = await scanStatement();
+      await row({ statementId: replacedId, counterpartyName: 'ACME Bakery', isDuplicate: true });
+      const bankRow = await row({
+        counterpartyName: 'ACME Bakery Ltd',
+        transactionDate: new Date('2026-12-01T00:00:00'),
+      });
+      await receipt({
+        source: ReceiptSource.SCAN,
+        statementId: replacedId,
+        transactionId: bankRow,
+      });
+      expect(await list({ merchant: 'acme bakery' })).toEqual([]);
+
+      // A receipt pointing at another workspace's row brings nothing in.
+      await receipt({
+        transactionId: await row({
+          workspaceId: otherWorkspaceId,
+          counterpartyName: 'ACME Foreign',
+        }),
+      });
+      expect(await list({ merchant: 'acme foreign' })).toEqual([]);
     });
 
     it('duplicate detection does not flag a trashed receipt as the original', async () => {

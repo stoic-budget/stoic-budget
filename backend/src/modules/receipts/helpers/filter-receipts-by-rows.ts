@@ -30,13 +30,19 @@ export async function filterReceiptsByRows(
       : null;
 
   if (merchant || transactionsFrom || transactionsTo) {
-    // The booked expense, or the rows of the statement a scan became.
+    // The booked expense with the other parts of its split, or the rows of the
+    // statement a scan became. A duplicate is in no chart: a scan attached to a
+    // bank row leaves its own row as one.
     const rows = repositories.transactions
       .createQueryBuilder('transaction')
       .select('1')
       .where('transaction.workspaceId = receipt.workspace_id')
+      .andWhere('transaction.isDuplicate = false')
       .andWhere(
-        '(transaction.id = receipt.transaction_id OR transaction.statementId = receipt.statement_id)',
+        `(transaction.id = receipt.transaction_id
+          OR transaction.statementId = receipt.statement_id
+          OR transaction.splitGroupId = (SELECT part.split_group_id FROM transactions part
+            WHERE part.id = receipt.transaction_id AND part.workspace_id = receipt.workspace_id))`,
       );
     applyRowMatch(rows, filter, categoryIds);
     receipts.andWhere(`EXISTS (${rows.getQuery()})`).setParameters(rows.getParameters());
