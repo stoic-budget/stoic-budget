@@ -135,7 +135,7 @@ describe('Review inbox (e2e)', () => {
     const res = await as(owner, request(server()).post('/review-inbox/transactions/approve'))
       .send({ ids: [pendingId, aiId], categoryId: categoryIds[1] })
       .expect(200);
-    expect(res.body).toEqual({ approved: 2, held: 0, heldStatements: [] });
+    expect(res.body).toEqual({ approved: 2, held: 0, heldStatements: [], heldStatementsWithheld: 0 });
 
     for (const id of [pendingId, aiId]) {
       const row = await transactions().findOneByOrFail({ id });
@@ -196,7 +196,7 @@ describe('Review inbox (e2e)', () => {
     const approve = await as(other, request(server()).post('/review-inbox/transactions/approve'))
       .send({ ids: [pendingId] })
       .expect(200);
-    expect(approve.body).toEqual({ approved: 0, held: 0, heldStatements: [] });
+    expect(approve.body).toEqual({ approved: 0, held: 0, heldStatements: [], heldStatementsWithheld: 0 });
   });
 
   it('validates the body', async () => {

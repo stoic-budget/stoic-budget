@@ -91,11 +91,14 @@ export type QuoteVote = Wire<typeof QuoteVote>;
  * `POST /review-inbox/transactions/approve`: `held` counts the rows left waiting because their
  * statement is held for a check ("Confirm discrepancy" on its page comes first), and
  * `heldStatements` names those statements (the file, and the id for a link to its page).
+ * `heldStatementsWithheld` counts the others among them, which the reader may not open
+ * (another member keeps the file private, or it is in the trash): no name, no id.
  */
 export const ReviewApproved = Schema.Struct({
   approved: Schema.Number,
   held: Schema.Number,
   heldStatements: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  heldStatementsWithheld: Schema.Number,
 });
 export type ReviewApproved = Wire<typeof ReviewApproved>;
 

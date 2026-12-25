@@ -15,6 +15,8 @@ export type ApprovalResult = {
   approved: number;
   held: number;
   heldStatements?: readonly HeldStatement[];
+  /** Statements among them the reader may not open: counted, never named. */
+  heldStatementsWithheld?: number;
 };
 
 /** Long enough to read the reason and follow a link. */
@@ -35,17 +37,25 @@ const statementLink = (statement: HeldStatement, label: string): ReactElement =>
   </Link>
 );
 
+const forms = (texts: Record<string, Text>, key: string) => ({
+  one: texts[`${key}One`].value,
+  few: texts[`${key}Few`].value,
+  many: texts[`${key}Many`].value,
+});
+
 /**
  * Why rows were not confirmed: one statement is named with a link to its page; several
  * are counted and each linked by its file name, so the reader knows where to press
- * "Confirm discrepancy".
+ * "Confirm discrepancy". Statements the reader may not open count towards "several" and
+ * are said as such ("and 1 more you can't open"), never named.
  */
 export function heldMessage(
   locale: string,
-  { held, heldStatements = [] }: ApprovalResult,
+  { held, heldStatements = [], heldStatementsWithheld: withheld = 0 }: ApprovalResult,
   texts: Record<string, Text>,
 ): ReactElement {
-  if (heldStatements.length < 2) {
+  const total = String(heldStatements.length + withheld);
+  if (heldStatements.length + withheld < 2) {
     const [statement] = heldStatements;
     const open = statement && texts.openHeldStatement.value.replace('{{name}}', statement.name);
     return (
@@ -54,11 +64,19 @@ export function heldMessage(
       </span>
     );
   }
-  const text = plural(locale, held, {
-    one: texts.heldStatementsOne.value,
-    few: texts.heldStatementsFew.value,
-    many: texts.heldStatementsMany.value,
-  }).replace('{{statements}}', String(heldStatements.length));
+  if (heldStatements.length === 0) {
+    return (
+      <span>
+        {plural(locale, held, forms(texts, 'heldOnWithheld')).replace('{{statements}}', total)}
+      </span>
+    );
+  }
+  const text = plural(locale, held, forms(texts, 'heldStatements')).replace(
+    '{{statements}}',
+    total,
+  );
+  const more =
+    withheld > 0 ? ` ${plural(locale, withheld, forms(texts, 'heldWithheldMore'))}` : null;
   return (
     <span>
       {text}{' '}
@@ -66,6 +84,7 @@ export function heldMessage(
         index > 0 ? ', ' : null,
         statementLink(statement, statement.name),
       ])}
+      {more}
     </span>
   );
 }

@@ -85,7 +85,7 @@ describe('DetailsDrawer', () => {
   beforeEach(() => {
     household.members = [];
     api.get.mockReset().mockResolvedValue({ data: [] });
-    api.post.mockReset().mockResolvedValue({ data: { approved: 1, held: 0, heldStatements: [] } });
+    api.post.mockReset().mockResolvedValue({ data: { approved: 1, held: 0, heldStatements: [], heldStatementsWithheld: 0 } });
     api.delete.mockReset().mockResolvedValue({ data: {} });
   });
 

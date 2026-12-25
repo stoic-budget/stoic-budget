@@ -105,7 +105,12 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
   it('Review leaves the row waiting, says how many it left, and keeps a picked category', async () => {
     const { statementId, rowId } = await heldRow(1, 101, { category: null });
 
-    const answer = { approved: 0, held: 1, heldStatements: [{ id: statementId, name: 'bank.xlsx' }] };
+    const answer = {
+      approved: 0,
+      held: 1,
+      heldStatements: [{ id: statementId, name: 'bank.xlsx' }],
+      heldStatementsWithheld: 0,
+    };
     expect((await approve({ ids: [rowId] })).body).toEqual(answer);
     expect((await approve({ ids: [rowId], categoryId })).body).toEqual(answer);
 
@@ -238,16 +243,36 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
 
     const privateOnly = await approveAs(partner, [theirs.rowId]);
     const both = await approveAs(partner, [theirs.rowId, shared.id]);
+    const open = await heldRow(9, 1191);
+    const mixed = await approveAs(partner, [shared.id, open.rowId]);
     const byOwner = await approveAs(owner, [theirs.rowId, shared.id]);
 
-    expect(privateOnly.body).toEqual({ approved: 0, held: 0, heldStatements: [] });
+    expect(privateOnly.body).toEqual({
+      approved: 0,
+      held: 0,
+      heldStatements: [],
+      heldStatementsWithheld: 0,
+    });
     // The shared row waits for the hold; the statement holds a row Member Two may not read, so it is not named.
-    expect(both.body).toEqual({ approved: 0, held: 1, heldStatements: [] });
-    expect(JSON.stringify([privateOnly.body, both.body])).not.toContain('member-one');
+    expect(both.body).toEqual({
+      approved: 0,
+      held: 1,
+      heldStatements: [],
+      heldStatementsWithheld: 1,
+    });
+    // With a row of a statement Member Two may open: that one is linked, the other only counted.
+    expect(mixed.body).toEqual({
+      approved: 0,
+      held: 2,
+      heldStatements: [{ id: open.statementId, name: 'bank.xlsx' }],
+      heldStatementsWithheld: 1,
+    });
+    expect(JSON.stringify([privateOnly.body, both.body, mixed.body])).not.toContain('member-one');
     expect(byOwner.body).toEqual({
       approved: 0,
       held: 2,
       heldStatements: [{ id: theirs.statementId, name: fileName }],
+      heldStatementsWithheld: 0,
     });
     expect((await stored(theirs.rowId)).is_verified).toBe(false);
     expect((await stored(shared.id)).is_verified).toBe(false);
@@ -267,7 +292,12 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
 
     expect(row).toEqual({ is_verified: false, comments: 'Wireless Buds' });
     // In the trash it has no page to open: counted, not named.
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 0, held: 1, heldStatements: [] });
+    expect((await approve({ ids: [rowId] })).body).toEqual({
+      approved: 0,
+      held: 1,
+      heldStatements: [],
+      heldStatementsWithheld: 1,
+    });
     expect((await stored(rowId)).is_verified).toBe(false);
   });
 
@@ -324,6 +354,7 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
       approved: 1,
       held: 1,
       heldStatements: [{ id: bank.statementId, name: 'bank.xlsx' }],
+      heldStatementsWithheld: 0,
     });
     expect((await stored(bank.rowId)).is_verified).toBe(false);
     expect(await expenseIn(11)).toBe(0);
@@ -348,7 +379,12 @@ describe('Confirming rows of a statement held for a check (e2e)', () => {
     const { statementId, rowId } = await heldRow(6, amount);
 
     await as(request(server()).post(`/statements/${statementId}/confirm-balance`)).expect(201);
-    expect((await approve({ ids: [rowId] })).body).toEqual({ approved: 1, held: 0, heldStatements: [] });
+    expect((await approve({ ids: [rowId] })).body).toEqual({
+      approved: 1,
+      held: 0,
+      heldStatements: [],
+      heldStatementsWithheld: 0,
+    });
 
     expect(await expenseIn(6)).toBe(amount);
   });

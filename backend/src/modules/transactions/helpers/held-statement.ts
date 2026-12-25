@@ -21,10 +21,14 @@ export interface HeldStatement {
   name: string;
 }
 
-/** Rows left waiting because their statement is held, and the statements that hold them. */
+/**
+ * Rows left waiting because their statement is held, the statements that hold them which
+ * the reader may open, and the ids of those the reader may not (`withheld`, never answered).
+ */
 export interface HeldRows {
   ids: Set<string>;
   statements: HeldStatement[];
+  withheld: Set<string>;
 }
 
 /**
@@ -33,7 +37,8 @@ export interface HeldRows {
  * private row is left out: it is not confirmed because it is theirs, not
  * because of the hold. A statement is named only when the viewer may read its
  * file (as the statements list withholds it) and it is not in the trash, where
- * it has no page to open; its rows are still counted.
+ * it has no page to open; the others are counted as `withheld`, so the answer
+ * can say how many there are without naming them.
  */
 export async function heldRows(
   manager: EntityManager,
@@ -42,7 +47,7 @@ export async function heldRows(
   viewerMemberId: string | null,
 ): Promise<HeldRows> {
   if (ids.length === 0) {
-    return { ids: new Set(), statements: [] };
+    return { ids: new Set(), statements: [], withheld: new Set() };
   }
   const found = await manager.getRepository(Transaction).find({
     where: {
@@ -61,8 +66,10 @@ export async function heldRows(
   });
   const rows = found.filter(row => canReadPrivate(row, viewerMemberId));
   const statements = new Map<string, { id: string; fileName: string }>();
+  const withheld = new Set<string>();
   for (const { statement } of rows) {
-    if (statement && !statement.deletedAt) {
+    if (statement?.deletedAt) withheld.add(statement.id);
+    else if (statement) {
       statements.set(statement.id, { id: statement.id, fileName: statement.fileName });
     }
   }
@@ -72,18 +79,24 @@ export async function heldRows(
     [...statements.values()],
     viewerMemberId,
   );
+  for (const item of shown.filter(fileWithheld)) withheld.add(item.id);
   return {
     ids: new Set(rows.map(row => row.id)),
     statements: shown
       .filter(item => !fileWithheld(item))
       .map(item => ({ id: item.id, name: item.fileName })),
+    withheld,
   };
 }
 
 /** Two sets of held rows as one, each statement named once. */
 export function joinHeld(first: HeldRows, second: HeldRows): HeldRows {
   const statements = new Map([...first.statements, ...second.statements].map(s => [s.id, s]));
-  return { ids: new Set([...first.ids, ...second.ids]), statements: [...statements.values()] };
+  return {
+    ids: new Set([...first.ids, ...second.ids]),
+    statements: [...statements.values()],
+    withheld: new Set([...first.withheld, ...second.withheld]),
+  };
 }
 
 /**

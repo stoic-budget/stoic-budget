@@ -16,6 +16,12 @@ vi.mock('@/app/i18n', () => ({
       heldStatementsOne: { value: '{{count}} row not confirmed: their statements ({{statements}}) wait:' },
       heldStatementsFew: { value: '{{count}} rows not confirmed: their statements ({{statements}}) wait:' },
       heldStatementsMany: { value: '{{count}} rows not confirmed: their statements ({{statements}}) wait:' },
+      heldWithheldMoreOne: { value: 'and {{count}} more you can’t open' },
+      heldWithheldMoreFew: { value: 'and {{count}} more you can’t open' },
+      heldWithheldMoreMany: { value: 'and {{count}} more you can’t open' },
+      heldOnWithheldOne: { value: '{{count}} row not confirmed: on statements you can’t open ({{statements}}).' },
+      heldOnWithheldFew: { value: '{{count}} rows not confirmed: on statements you can’t open ({{statements}}).' },
+      heldOnWithheldMany: { value: '{{count}} rows not confirmed: on statements you can’t open ({{statements}}).' },
       openHeldStatement: { value: 'Open statement: {{name}}' },
       receiptRowHeld: { value: 'Receipt attached. The bank row stays unconfirmed.' },
     },
@@ -64,6 +70,24 @@ describe('useHeldToasts', () => {
         ['acme-card.csv', '/statements/stmt-card/edit'],
         ['acme-bank.pdf', '/statements/stmt-bank/edit'],
       ],
+    });
+  });
+
+  it('counts a statement the reader may not open with the ones it links, never as the linked one (#1770)', () => {
+    show({ approved: 0, held: 2, heldStatements: [statements.card], heldStatementsWithheld: 1 });
+
+    expect(heldToast()).toEqual({
+      text: '2 rows not confirmed: their statements (2) wait: acme-card.csv and 1 more you can’t open',
+      links: [['acme-card.csv', '/statements/stmt-card/edit']],
+    });
+  });
+
+  it('says rows sit on statements the reader may not open, with no link', () => {
+    show({ approved: 0, held: 3, heldStatements: [], heldStatementsWithheld: 2 });
+
+    expect(heldToast()).toEqual({
+      text: '3 rows not confirmed: on statements you can’t open (2).',
+      links: [],
     });
   });
 

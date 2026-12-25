@@ -24,7 +24,12 @@ export async function approveRows(
   scope: { workspaceId: string; userId: string; viewerMemberId: string | null },
   ids: string[],
   categoryId?: string,
-): Promise<{ approved: number; held: number; heldStatements: HeldStatement[] }> {
+): Promise<{
+  approved: number;
+  held: number;
+  heldStatements: HeldStatement[];
+  heldStatementsWithheld: number;
+}> {
   const { workspaceId, userId, viewerMemberId } = scope;
   const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids, viewerMemberId);
   const held = reviewHeld.ids;
@@ -38,5 +43,10 @@ export async function approveRows(
   // A scan settled onto a bank row of a held statement leaves that row waiting too.
   const settled = await afterApproval(deps.receipts, deps.events, scope, confirmed);
   const all = joinHeld(reviewHeld, settled);
-  return { approved: confirmed.updated.length, held: all.ids.size, heldStatements: all.statements };
+  return {
+    approved: confirmed.updated.length,
+    held: all.ids.size,
+    heldStatements: all.statements,
+    heldStatementsWithheld: all.withheld.size,
+  };
 }

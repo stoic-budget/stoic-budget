@@ -62,7 +62,7 @@ describe('useTransactionReviewActions', () => {
   });
 
   it('says the row waits for its statement\'s check instead of claiming it confirmed (#1770)', async () => {
-    vi.mocked(apiClient.post).mockResolvedValue(apiResponse({ approved: 0, held: 1, heldStatements: [] }));
+    vi.mocked(apiClient.post).mockResolvedValue(apiResponse({ approved: 0, held: 1, heldStatements: [], heldStatementsWithheld: 0 }));
 
     const { result } = renderHook(() => useTransactionReviewActions(messages), { wrapper });
     act(() => result.current.confirm('row-2'));

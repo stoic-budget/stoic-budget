@@ -557,7 +557,7 @@ describe('Writes to another member’s private row (e2e)', () => {
     await as(owner, request(server()).put(`/transactions/${id}/goal`)).send({ goalId }).expect(200);
     await as(owner, request(server()).post('/review-inbox/transactions/approve'))
       .send({ ids: [id] })
-      .expect(200, { approved: 1, held: 0, heldStatements: [] });
+      .expect(200, { approved: 1, held: 0, heldStatements: [], heldStatementsWithheld: 0 });
     await as(owner, request(server()).put(`/transactions/${id}`))
       .send({ comments: 'Wrapped' })
       .expect(200);
