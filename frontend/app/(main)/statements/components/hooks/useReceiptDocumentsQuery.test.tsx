@@ -35,6 +35,27 @@ describe('useReceiptDocumentsQuery', () => {
     expect(pages.map(params => params.offset)).toEqual([0, 100, 200]);
   });
 
+  it('asks for the chart link’s payee and period, as the statements are asked', async () => {
+    api.listReceipts.mockReset();
+    api.listReceipts.mockResolvedValue({ data: { receipts: [], total: 0 } });
+    const rowsFilter = {
+      merchant: 'acme store',
+      transactionsFrom: '2026-11-01',
+      transactionsTo: '2026-11-30',
+    };
+
+    renderHook(() => useReceiptDocumentsQuery({ rowsFilter, enabled: true }), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      ),
+    });
+
+    await waitFor(() => expect(api.listReceipts).toHaveBeenCalled());
+    for (const [params] of api.listReceipts.mock.calls) {
+      expect(params).toMatchObject(rowsFilter);
+    }
+  });
+
   it('reads them all again only when one arrived', async () => {
     vi.useFakeTimers();
     const all = Array.from({ length: 250 }, (_, index) => receipt(index));

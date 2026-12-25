@@ -362,6 +362,7 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
         { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
         receiptRepo,
         dataSource.getRepository(Category),
+        txRepo,
       );
       const live = await receipt({ subject: 'Documents live' });
       const gone = await receipt({ subject: 'Documents trashed' });
@@ -383,6 +384,7 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
         { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
         receiptRepo,
         dataSource.getRepository(Category),
+        txRepo,
       );
       const { id: categoryId } = await dataSource
         .getRepository(Category)
@@ -401,6 +403,51 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       const ids = result.receipts.map(item => item.id);
       expect(ids.sort()).toEqual([picked, booked].sort());
       expect(ids).not.toContain(other);
+    });
+
+    it('receipt documents under a chart link: the expense’s period, payee and subcategories', async () => {
+      const documents = new ReceiptDocumentsService(
+        { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
+        receiptRepo,
+        dataSource.getRepository(Category),
+        txRepo,
+      );
+      const categories = dataSource.getRepository(Category);
+      const category = async (name: string, parentId: string | null = null) =>
+        (await categories.save({ workspaceId, name, parentId, type: CategoryType.EXPENSE })).id;
+      const parent = await category('Household');
+      const child = await category('Cleaning', parent);
+      const booked = async (fields: Partial<Transaction>, parsedData = {}) =>
+        receipt({ transactionId: await row(fields), parsedData });
+      const list = async (filter: Record<string, unknown>) => {
+        const result = (await documents.list(workspaceId, {
+          includeInvalid: true,
+          includeLinkedScans: true,
+          limit: 100,
+          ...filter,
+        } as never)) as { receipts: Array<{ id: string }> };
+        return result.receipts.map(item => item.id).sort();
+      };
+
+      const inMonth = await booked({ categoryId: child, counterpartyName: 'ACME Soap' });
+      const earlier = await booked({
+        categoryId: child,
+        counterpartyName: 'ACME Soap',
+        transactionDate: new Date('2026-08-03T00:00:00'),
+      });
+      const otherPayee = await booked({ categoryId: child, counterpartyName: 'ACME Mops' });
+      // Picked on the receipt, but nothing booked: no chart counts it.
+      const unbooked = await receipt({ parsedData: { categoryId: child } });
+      const month = { transactionsFrom: '2026-11-01', transactionsTo: '2026-11-30' };
+
+      expect(await list({ categoryId: parent })).toEqual(
+        [inMonth, earlier, otherPayee, unbooked].sort(),
+      );
+      expect(await list({ categoryId: parent, ...month })).toEqual([inMonth, otherPayee].sort());
+      expect(await list({ categoryId: child, merchant: ' ACME SOAP ', ...month })).toEqual([
+        inMonth,
+      ]);
+      expect(await list({ merchant: 'acme mops', ...month })).toEqual([otherPayee]);
     });
 
     it('duplicate detection does not flag a trashed receipt as the original', async () => {

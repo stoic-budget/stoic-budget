@@ -260,16 +260,9 @@ rawClient.interceptors.response.use(
 
 // Receipt documents API: receipts of every source as the statements list shows them.
 export const receiptDocumentsApi = {
-  listReceipts: (params?: {
-    status?: string;
-    limit?: number;
-    offset?: number;
-    includeInvalid?: boolean;
-    includeLinkedScans?: boolean;
-    hasAmount?: boolean;
-    categoryId?: string;
-    subscription?: boolean;
-  }): Promise<AxiosResponse> => apiClient.get('/receipts/documents', { params }),
+  listReceipts: (
+    params?: Omit<ContractInput<'ReceiptDocumentsQuery'>, 'status'> & { status?: string },
+  ): Promise<AxiosResponse> => apiClient.get('/receipts/documents', { params }),
 };
 
 export type ReceiptLocationSource = ContractReceiptLocationSource;

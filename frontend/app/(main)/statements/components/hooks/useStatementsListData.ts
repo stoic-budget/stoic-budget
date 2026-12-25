@@ -62,6 +62,7 @@ export function useStatementsListData({
 
   const receiptsQuery = useReceiptDocumentsQuery({
     categoryId,
+    rowsFilter,
     receiptStatus,
     subscription: appliedFilters.subscription,
     enabled: Boolean(user),

@@ -44,6 +44,7 @@ describe('ReceiptDocumentsService', () => {
       cache as never,
       receiptRepository as never,
       categoryRepository as never,
+      {} as never,
     );
     // The privacy check has its own e2e; no row here is private.
     vi.spyOn(service, 'isReadable').mockResolvedValue(true);

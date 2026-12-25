@@ -1,6 +1,12 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { BooleanInput, NumericInput, optionalNullable, PageInput } from '../common/requests';
+import {
+  BooleanInput,
+  DateOnlyInput,
+  NumericInput,
+  optionalNullable,
+  PageInput,
+} from '../common/requests';
 import type { Wire } from '../common/wire';
 
 /**
@@ -206,6 +212,11 @@ export const ReceiptDocumentsQuery = Schema.Struct({
    * documents list sends it for a chart's "no category" band.
    */
   categoryId: Schema.optional(Schema.Union([Uuid, Schema.Literals(['uncategorized', 'none'])])),
+  /** As in `StatementsQuery`: a chart's merchant, matched on the receipt's expense. */
+  merchant: Schema.optional(Schema.String),
+  /** With `categoryId` or `merchant`: only receipts whose expense is dated in this window. */
+  transactionsFrom: Schema.optional(DateOnlyInput),
+  transactionsTo: Schema.optional(DateOnlyInput),
   includeLinkedScans: Schema.optional(BooleanInput),
   /** `true`: only receipts whose payment belongs to a subscription. */
   subscription: Schema.optional(BooleanInput),
