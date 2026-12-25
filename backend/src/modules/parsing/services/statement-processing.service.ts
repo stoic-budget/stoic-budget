@@ -76,8 +76,6 @@ function parsePositiveInt(value: string | undefined, fallback: number) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-export { StatementRejected };
-
 export interface ProcessStatementOptions {
   /**
    * False while the queue still has attempts left: the failure is recorded on
@@ -835,6 +833,7 @@ export class StatementProcessingService {
           statementId: statement.id,
           statementName: statement.fileName,
           errorMessage: message,
+          passwordRequired: parsingDetails.passwordRequired,
         } satisfies ParsingErrorEvent);
       }
 

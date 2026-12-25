@@ -7,10 +7,8 @@ import { LessThan, Repository } from 'typeorm';
 import { STANDARD_WORKSPACE } from '../../../common/workspaces/version-workspaces';
 import { Statement, StatementStatus } from '../../../entities/statement.entity';
 import { WorkspaceKind } from '../../../entities/workspace.entity';
-import {
-  StatementProcessingService,
-  StatementRejected,
-} from '../services/statement-processing.service';
+import { StatementProcessingService } from '../services/statement-processing.service';
+import { StatementRejected } from '../services/statement-rejected';
 import { StatementSiblingsService } from '../services/statement-siblings.service';
 import {
   STATEMENT_PARSING_QUEUE,

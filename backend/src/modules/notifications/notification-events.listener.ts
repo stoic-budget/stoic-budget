@@ -23,7 +23,7 @@ import type {
   TransactionsUncategorizedEvent,
   WorkspaceUpdatedEvent,
 } from './events/notification-events';
-import type { NotificationMessageKey } from './notification-translations';
+import { type NotificationMessageKey, parsingErrorKey } from './notification-translations';
 import { NotificationsService } from './notifications.service';
 
 const TAX_DEADLINE_TYPES = [
@@ -212,7 +212,7 @@ export class NotificationEventsListener {
       type: NotificationType.PARSING_ERROR,
       category: NotificationCategory.SYSTEM,
       severity: NotificationSeverity.ERROR,
-      messageKey: event.statementName ? 'parsing.error.named' : 'parsing.error',
+      messageKey: parsingErrorKey(event),
       messageParams: { statementName: event.statementName ?? '' },
       entityType: 'statement',
       entityId: event.statementId ?? null,
