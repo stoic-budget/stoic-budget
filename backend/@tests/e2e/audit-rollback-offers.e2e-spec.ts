@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { TRAIL_BUDGET } from '../../src/modules/audit/rollback/rollback-offers';
 import { Transaction } from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
@@ -336,5 +337,81 @@ describe('Activity log rollback: which entries it offers (e2e)', () => {
     // took 19 s and 11 s; now about 0.4 s and 1.5 s.
     expect(newest.ms).toBeLessThan(5000);
     expect(deep.ms).toBeLessThan(5000);
+  });
+
+  it('reads a bounded number of trail entries for a deep page of many rows', async () => {
+    const source = await book('ACME Store - Many rows');
+    await edit(source.id, { comments: 'Note 0' });
+    const template = await lastEdit(source.id);
+    const rowCount = 100;
+    const later = 60;
+    // Copies of the row, each with the template's edit and then 60 later comment
+    // edits: the shape one bulk note a page leaves behind.
+    const copies = (
+      (await dataSource.query(
+        `INSERT INTO transactions SELECT (jsonb_populate_record(NULL::transactions,
+           to_jsonb(t) || jsonb_build_object('id', gen_random_uuid(), 'fingerprint', null))).*
+         FROM transactions t, generate_series(1, $2::int) WHERE t.id = $1 RETURNING id`,
+        [source.id, rowCount],
+      )) as Array<{ id: string }>
+    ).map(copy => copy.id);
+    await dataSource.query(
+      `INSERT INTO audit_events (workspace_id, actor_type, actor_id, actor_label, entity_type,
+              entity_id, action, diff, meta, is_undoable, severity, created_at)
+       SELECT e.workspace_id, e.actor_type, e.actor_id, e.actor_label, e.entity_type, r.id, e.action,
+              jsonb_set(jsonb_set(e.diff, '{before,comments}',
+                CASE WHEN g = 0 THEN 'null'::jsonb ELSE to_jsonb('Note ' || (g - 1)) END),
+                '{after,comments}', to_jsonb('Note ' || g)),
+              e.meta, true, e.severity,
+              now() + interval '1 day' + (g * 200 + r.n) * interval '1 millisecond'
+         FROM audit_events e, unnest($2::uuid[]) WITH ORDINALITY AS r(id, n),
+              generate_series(0, $3::int) g
+        WHERE e.id = $1`,
+      [template, copies, later],
+    );
+    await dataSource.query('UPDATE transactions SET comments = $2 WHERE id = ANY($1::uuid[])', [
+      copies,
+      `Note ${later}`,
+    ]);
+    // Every trail entry the list reads, counted at the database.
+    const query = vi.spyOn(dataSource.manager, 'query');
+    const trailRowsRead = async () => {
+      let total = 0;
+      for (const [index, [sql]] of query.mock.calls.entries()) {
+        if (String(sql).includes('CROSS JOIN LATERAL')) {
+          total += ((await query.mock.results[index]?.value) as unknown[]).length;
+        }
+      }
+      query.mockClear();
+      return total;
+    };
+
+    try {
+      // The copies' first edits, under all their later ones.
+      const deep = await as(
+        request(server()).get(`/audit-events?limit=${rowCount}&page=${later + 1}`),
+      ).expect(200);
+      const deepRead = await trailRowsRead();
+      const newest = await as(request(server()).get(`/audit-events?limit=${rowCount}`)).expect(
+        200,
+      );
+      const newestRead = await trailRowsRead();
+
+      const deepIds = deep.body.data.map((event: { entityId: string }) => event.entityId);
+      expect(new Set(deepIds)).toEqual(new Set(copies));
+      expect(deep.body.data.some((event: { canRollBack: boolean }) => event.canRollBack)).toBe(
+        false,
+      );
+      // Without the bound: 100 rows x 61 entries.
+      expect(deepRead).toBeGreaterThan(0);
+      expect(deepRead).toBeLessThanOrEqual(TRAIL_BUDGET);
+      // Each row's newest edit is still offered.
+      expect(newest.body.data.map((event: { canRollBack: boolean }) => event.canRollBack)).toEqual(
+        copies.map(() => true),
+      );
+      expect(newestRead).toBeLessThanOrEqual(TRAIL_BUDGET);
+    } finally {
+      query.mockRestore();
+    }
   });
 });

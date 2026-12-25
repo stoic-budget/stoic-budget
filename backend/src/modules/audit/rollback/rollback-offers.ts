@@ -27,10 +27,17 @@ export interface OfferAsker extends Asker {
   mayWrite: boolean;
 }
 
+/**
+ * The most trail entries one list request reads, whatever the page holds: a
+ * deep page of many rows with long histories would otherwise read them all
+ * (200 rows x 1,000 later edits ran a 1 GB heap out of memory).
+ */
+export const TRAIL_BUDGET = 1000;
+
 /** What the page's entries are checked against, read once per page. */
 interface Facts {
   rows: Map<string, Transaction>;
-  /** Per row, its trail from the oldest entry asked about onwards: nothing older counts. */
+  /** Per row, its newest trail entries down to the oldest asked about, within its share of the budget. */
   trails: Map<string, UndoTrail & { tags: string | null; newestTagTouch: number }>;
   members: Set<string>;
   undoneBefore: Set<string>;
@@ -55,19 +62,25 @@ async function rowsAndTrails(
   const edits = entries.filter(event => isEdit(event) && facts.rows.has(event.entityId));
   if (edits.length === 0) return;
   const edited = [...new Set(edits.map(event => event.entityId))];
-  // Newest first, as `findEventsByEntity` hands a trail to the rollback.
+  // Newest first, as `findEventsByEntity` hands a trail to the rollback; from
+  // the oldest entry asked about onwards, and only each row's newest share of
+  // TRAIL_BUDGET, so a page reads at most that many entries however long its
+  // rows' histories are. An entry older than its row's share is not offered.
+  const share = Math.max(1, Math.floor(TRAIL_BUDGET / edited.length));
   const trail = (await manager.query(
     `WITH asked AS (
        SELECT entity_id, min(created_at) AS since FROM audit_events
         WHERE workspace_id = $1 AND entity_type = 'transaction' AND id = ANY($2::uuid[])
         GROUP BY entity_id)
-     SELECT e.id, e.entity_id AS "entityId", e.action, e.diff, e.meta, e.created_at AS "createdAt"
-       FROM audit_events e
-       JOIN asked ON e.entity_type = 'transaction' AND e.entity_id = asked.entity_id
-                 AND e.created_at >= asked.since
-      WHERE e.workspace_id = $1
-      ORDER BY e.created_at DESC`,
-    [workspaceId, edits.map(event => event.id)],
+     SELECT t.* FROM asked CROSS JOIN LATERAL (
+       SELECT e.id, e.entity_id AS "entityId", e.action, e.diff, e.meta, e.created_at AS "createdAt"
+         FROM audit_events e
+        WHERE e.entity_type = 'transaction' AND e.entity_id = asked.entity_id
+          AND e.workspace_id = $1 AND e.created_at >= asked.since
+        ORDER BY e.created_at DESC
+        LIMIT $3) t
+      ORDER BY t."createdAt" DESC`,
+    [workspaceId, edits.map(event => event.id), share],
   )) as AuditEvent[];
   const byRow = new Map<string, AuditEvent[]>(edited.map(id => [id, []]));
   for (const event of trail) byRow.get(event.entityId)?.push(event);
@@ -180,8 +193,10 @@ function workspaceOffer(event: AuditEvent, asker: OfferAsker, manager: EntityMan
  * by this person. A refusal that names its reason (a filed period, a category
  * deleted since) is left to the rollback's own answer.
  *
- * Bounded per page: only entries that could be offered are looked into, and a
- * row's trail is read from the oldest of them onwards, once.
+ * Bounded per page: only entries that could be offered are looked into, and
+ * the page reads at most TRAIL_BUDGET trail entries, each row its newest share.
+ * An entry past its row's share is not offered even when its rollback would
+ * work (it has that many later changes); the rollback itself still answers.
  */
 export async function withRollbackOffers(
   manager: EntityManager,
