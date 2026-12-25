@@ -15,7 +15,8 @@ type RepaymentRow = {
 /**
  * A linked repayment that counts nowhere pays nothing back, as it takes no
  * spending off its expense either: a suspected duplicate, or a row on a
- * statement in the trash (counted-transactions util). The link check still
+ * statement in the trash. Only these two of the counted-transactions util's
+ * checks: a repayment still waiting in Review or at the bank stays counted here. The link check still
  * holds such a row against the cost: it may count again (restored, kept in
  * Review), and two repayments then must not pay the expense back twice.
  */
