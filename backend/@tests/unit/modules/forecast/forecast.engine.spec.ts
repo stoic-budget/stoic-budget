@@ -340,6 +340,55 @@ describe('detectRecurringIncome', () => {
     expect(detectRecurringIncome(changed, '2026-03-05')[0].nextDate).toBe('2026-03-30');
   });
 
+  const nextPayDate = (dates: string[], today: string) =>
+    detectRecurringIncome(
+      dates.map(date => ({ counterpartyName: 'ACME GmbH', amount: 3000, transactionDate: date })),
+      today,
+    )[0].nextDate;
+
+  // #1880: a payday on a Friday stands for the Saturday or Sunday after it.
+  it.each([
+    {
+      why: 'paid on the 30th: Friday 27 February stands for Saturday the 28th',
+      paydays: ['2025-12-30', '2026-01-30', '2026-02-27'],
+      today: '2026-03-05',
+      next: '2026-03-30',
+    },
+    {
+      why: "paid on the month's last day: Friday 28 April stands for Sunday the 30th",
+      paydays: ['2023-01-31', '2023-02-28', '2023-03-31', '2023-04-28'],
+      today: '2023-05-05',
+      next: '2023-05-31',
+    },
+    {
+      why: 'paid on the 30th: a cut-short 28 February after Friday 28 January',
+      paydays: ['2021-11-30', '2021-12-30', '2022-01-28', '2022-02-28'],
+      today: '2022-03-05',
+      next: '2022-03-30',
+    },
+    {
+      why: 'paid on the 29th: a cut-short 28 February after Friday 27 January',
+      paydays: ['2022-11-29', '2022-12-29', '2023-01-27', '2023-02-28'],
+      today: '2023-03-05',
+      next: '2023-03-29',
+    },
+    {
+      why: 'paid on the 25th: Fridays 24 July and 23 October stand for a weekend 25th',
+      paydays: ['2026-06-25', '2026-07-24', '2026-08-25', '2026-09-25', '2026-10-23'],
+      today: '2026-10-28',
+      next: '2026-11-25',
+    },
+  ])('reads a payday moved early for a weekend as the usual day ($why)', ({ paydays, today, next }) => {
+    expect(nextPayDate(paydays, today)).toBe(next);
+  });
+
+  it('keeps a Friday payday as it is for a payer paid on weekends before', () => {
+    // Paid on Saturday 25 July: the bank books on weekends, so Friday 23 October is the new day.
+    expect(nextPayDate(['2026-07-25', '2026-08-25', '2026-09-25', '2026-10-23'], '2026-10-28')).toBe(
+      '2026-11-23',
+    );
+  });
+
   it('keeps a payer in another currency apart, in its own currency', () => {
     const paydays = ['2026-06-25', '2026-07-25', '2026-08-25', '2026-09-25'];
     const rows = [
