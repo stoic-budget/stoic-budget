@@ -96,6 +96,21 @@ describe('TagsService', () => {
     expect(params).toEqual(['ws-1']);
   });
 
+  it('counts no use on a statement in the trash, nor on its rows (#1950)', async () => {
+    const { service, repo } = build();
+    repo.find.mockResolvedValue([storedTag()]);
+    repo.query.mockResolvedValue([]);
+
+    await service.listWithUsage('ws-1', null);
+
+    const [sql] = repo.query.mock.calls[0];
+    const compact = (sql as string).replace(/\s+/g, ' ');
+    expect(compact).toContain(
+      'FROM statement_tags st JOIN statements s ON s.id = st.statement_id AND s.deleted_at IS NULL',
+    );
+    expect(compact).toContain('(t.statement_id IS NULL OR ts.deleted_at IS NULL)');
+  });
+
   it('creates a tag in the workspace with a trimmed name and description', async () => {
     const { service, repo } = build();
 
