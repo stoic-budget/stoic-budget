@@ -59,6 +59,8 @@ vi.mock('@/app/lib/api', async () => {
     },
     receiptsApi: {
       approveReceipt: apiMocks.mockApiPost,
+      // No bank row near any receipt here: the page offers none to pick.
+      transactionMatches: async () => ({ suggestion: null, data: [] }),
     },
     apiBaseUrl: 'http://localhost:3000',
   };
