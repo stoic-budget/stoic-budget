@@ -89,6 +89,22 @@ describe('StatementRowsService recheck', () => {
     );
   });
 
+  it("keeps a scan's reading notes when a row is edited, and drops stale warnings", async () => {
+    const statement = heldStatement(0, { parsedRows: 1 });
+    const note = 'scan_pages_not_read:5:8';
+    Object.assign(statement.parsingDetails, { warnings: [note, 'stale balance warning'] });
+    const { rows, statements } = service(statement, 1);
+
+    await rows.recheck('st-1', 'u-1', 'ws-1');
+
+    expect(statements.update).toHaveBeenCalledWith(
+      { id: 'st-1', workspaceId: 'ws-1' },
+      expect.objectContaining({
+        parsingDetails: expect.objectContaining({ warnings: [note] }),
+      }),
+    );
+  });
+
   it('completes it once the rows added by hand outweigh the unread ones', async () => {
     const { rows } = service(heldStatement(1, { parsedRows: 8 }), 9);
 

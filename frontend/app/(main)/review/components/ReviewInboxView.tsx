@@ -36,6 +36,7 @@ import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { useReceiptIssueLabel } from '@/app/lib/receipt-issue-label';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import {
   getCategoryDisplayName,
@@ -163,11 +164,7 @@ export function ReviewInboxView({ state }: Props) {
   const sourceLabels: Record<string, string> = Object.fromEntries(
     Object.entries(drawer.categorySource).map(([source, label]) => [source, label.value]),
   );
-  const issueLabels: Record<string, string> = {
-    missing_amount: t.issueMissingAmount.value,
-    missing_date: t.issueMissingDate.value,
-    potential_duplicate: t.issuePotentialDuplicate.value,
-  };
+  const issueLabel = useReceiptIssueLabel();
   const tabLabels: Record<ReviewInboxKind, string> = {
     transaction: t.tabTransactions.value,
     receipt: t.tabReceipts.value,
@@ -346,7 +343,7 @@ export function ReviewInboxView({ state }: Props) {
       title = item.vendor ?? '—';
       meta = [
         item.date ? formatDate(item.date, locale) : '—',
-        item.issues.map(issue => issueLabels[issue] ?? issue).join(', '),
+        item.issues.map(issueLabel).join(', '),
       ]
         .filter(Boolean)
         .join(' · ');

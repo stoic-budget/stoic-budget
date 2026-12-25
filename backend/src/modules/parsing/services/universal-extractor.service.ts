@@ -21,13 +21,14 @@ import {
   readTaxFigure,
   TOTAL_KEYWORD_REGEX,
 } from '../../../common/utils/receipt-figures.util';
+import { purchaseLines } from '../helpers/page-number-line.helper';
 import type {
   DocumentType,
   LineItem,
   ParsedDocument,
 } from '../interfaces/parsed-document.interface';
 import { DocumentClassifierService } from './document-classifier.service';
-import { OcrService } from './ocr.service';
+import { OcrService, withOcrReading } from './ocr.service';
 import { TransactionTypeDetectorService } from './transaction-type-detector.service';
 import { UniversalAmountParser } from './universal-amount-parser.service';
 
@@ -90,11 +91,7 @@ export class UniversalExtractorService {
       preprocess: true,
     });
 
-    const fromText = await this.extractFromText(ocrResult.text, context);
-    fromText.extractionMethod = 'ocr_regex';
-    fromText.confidence = Math.round(fromText.confidence * ocrResult.confidence * 100) / 100;
-    fromText.language = ocrResult.language;
-    return fromText;
+    return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
   }
 
   async extractFromPdf(pdfBuffer: Buffer, context: ExtractorContext = {}): Promise<ParsedDocument> {
@@ -115,14 +112,11 @@ export class UniversalExtractorService {
     });
 
     if (ocrResult.text.trim().length) {
-      const parsed = await this.extractFromText(ocrResult.text, context);
-      parsed.extractionMethod = 'ocr_regex';
-      parsed.confidence = Math.round(parsed.confidence * ocrResult.confidence * 100) / 100;
-      parsed.language = ocrResult.language;
-      return parsed;
+      return withOcrReading(await this.extractFromText(ocrResult.text, context), ocrResult);
     }
 
-    return this.emptyResult();
+    // Nothing read, but the pages left unread are still worth saying.
+    return { ...this.emptyResult(), validationIssues: [...(ocrResult.notes ?? [])] };
   }
 
   private async extractWithRegex(
@@ -130,10 +124,7 @@ export class UniversalExtractorService {
     documentType: DocumentType,
     context: ExtractorContext,
   ): Promise<ParsedDocument> {
-    const lines = text
-      .split('\n')
-      .map(line => line.replace(/\u00a0/g, ' ').trim())
-      .filter(Boolean);
+    const lines = purchaseLines(text);
 
     const amount = await this.extractAmountWithCurrency(lines, text);
     const statedCurrency = amount?.currency || this.extractCurrency(text);

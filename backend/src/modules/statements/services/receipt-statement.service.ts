@@ -27,11 +27,12 @@ import { AuditService } from '../../audit/audit.service';
 import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-summary';
 import { toDateOnly } from '../../exchange-rates/exchange-rate-day';
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
+import { isReadingNote } from '../../parsing/helpers/scan-reading-notes.helper';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
-import { normalizePositiveAmount } from './receipt-amount.util';
+import { normalizePositiveAmount, receiptIssuesOf } from './receipt-amount.util';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -277,10 +278,7 @@ export class ReceiptStatementService {
     });
 
     const hasAmount = amountValue !== null;
-    const validationWarnings = [...(parsed.validationIssues ?? [])];
-    if (!hasAmount) {
-      validationWarnings.push('missing_amount');
-    }
+    const validationWarnings = receiptIssuesOf(parsed.validationIssues, amountValue);
 
     const statement = this.statementRepository.create({
       userId: user.id,
@@ -315,6 +313,8 @@ export class ReceiptStatementService {
           passed: validationWarnings.length === 0,
           warnings: validationWarnings,
         },
+        // Shown on the statement's page, and kept when its rows are checked again.
+        warnings: validationWarnings.filter(isReadingNote),
         importPreview: {
           source: 'receipt-scan',
           merchant,

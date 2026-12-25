@@ -44,7 +44,10 @@ describe('findDocumentDate', () => {
       ['Отчет сформирован пользователем 26.11.2025 9:18'],
       ['Billing period 01.06.2026'],
       ['Fällig am 30.06.2026'],
-    ])('never takes a due date, a period or a print date: %s', text => {
+      ['Return by 18.12.2026'],
+      ['Returns accepted until Dec 18, 2026'],
+      ['Rückgabe bis 18.12.2026'],
+    ])('never takes a due date, a period, a return-by or a print date: %s', text => {
       expect(findDocumentDate(text)).toBeUndefined();
     });
 
