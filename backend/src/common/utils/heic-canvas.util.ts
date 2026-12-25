@@ -8,13 +8,22 @@
 export type HeicCanvas = { kind: 'size'; width: number; height: number } | { kind: 'unreadable' };
 
 type Box = { type: string; body: number; end: number };
-type Extent = { offset: number; length: number };
-type Location = { method: number; base: number; extents: Extent[] };
+type Location = { method: number; base: number; offset: number; length: number };
+
+// Every count in the file is checked against the bytes that would have to hold
+// it, and capped: a few kilobytes must not make this walk millions of records.
+// Phone photos have a few hundred items at most (one per tile).
+const MAX_RECORDS = 10_000;
+
+const refuse = (what: string): never => {
+  throw new RangeError(what);
+};
 
 function boxesIn(buffer: Buffer, start: number, end: number): Box[] {
   const found: Box[] = [];
   let at = start;
   while (at + 8 <= end) {
+    if (found.length >= MAX_RECORDS) refuse('too many boxes');
     let size = buffer.readUInt32BE(at);
     const type = buffer.toString('latin1', at + 4, at + 8);
     let body = at + 8;
@@ -34,14 +43,20 @@ function boxesIn(buffer: Buffer, start: number, end: number): Box[] {
 const child = (buffer: Buffer, box: Box | undefined, type: string, skip = 0): Box | undefined =>
   box ? boxesIn(buffer, box.body + skip, box.end).find(b => b.type === type) : undefined;
 
-/** Reads big-endian fields of 0, 2, 4 or 8 bytes one after another. */
+/** Reads big-endian fields of 0, 1, 2, 4 or 8 bytes one after another, never past `end`. */
 class Fields {
   constructor(
     private readonly buffer: Buffer,
     public at: number,
+    private readonly end: number,
   ) {}
+  /** The bytes not read yet. */
+  get left(): number {
+    return this.end - this.at;
+  }
   read(bytes: number): number {
     const at = this.at;
+    if (at + bytes > this.end) refuse('field past the end of its box');
     this.at += bytes;
     if (bytes === 0) return 0;
     if (bytes === 1) return this.buffer.readUInt8(at);
@@ -52,43 +67,57 @@ class Fields {
   }
 }
 
-function locations(buffer: Buffer, iloc: Box): Map<number, Location> {
+/** Where each of the `wanted` items keeps its data: its first extent. */
+function locations(buffer: Buffer, iloc: Box, wanted: Set<number>): Map<number, Location> {
   const version = buffer[iloc.body];
-  const f = new Fields(buffer, iloc.body + 4);
+  const f = new Fields(buffer, iloc.body + 4, iloc.end);
   const sizes = f.read(1);
   const more = f.read(1);
   const [offsetSize, lengthSize, baseSize] = [sizes >> 4, sizes & 15, more >> 4];
   const indexSize = version === 1 || version === 2 ? more & 15 : 0;
+  const idSize = version < 2 ? 2 : 4;
+  const extentSize = indexSize + offsetSize + lengthSize;
+  const itemSize = idSize + (version === 1 || version === 2 ? 2 : 0) + 2 + baseSize + 2;
+  const count = f.read(idSize);
+  if (count > MAX_RECORDS || count * itemSize > f.left) refuse('more items than the box holds');
   const found = new Map<number, Location>();
-  for (let n = f.read(version < 2 ? 2 : 4); n > 0; n--) {
-    const id = f.read(version < 2 ? 2 : 4);
+  const seen = new Set<number>();
+  for (let n = count; n > 0; n--) {
+    const id = f.read(idSize);
+    // Listed twice, the decoder takes one entry and a check might read the other.
+    if (seen.has(id)) refuse('an item located twice');
+    seen.add(id);
     const method = version === 1 || version === 2 ? f.read(2) & 15 : 0;
     f.read(2); // data reference index
     const base = f.read(baseSize);
-    const extents: Extent[] = [];
-    for (let e = f.read(2); e > 0; e--) {
+    const extents = f.read(2);
+    // An extent of no bytes would be read without moving on.
+    if (extents > 0 && extentSize === 0) refuse('extents without fields');
+    if (extents > MAX_RECORDS || extents * extentSize > f.left)
+      refuse('more extents than the box holds');
+    let first: { offset: number; length: number } | null = null;
+    for (let e = extents; e > 0; e--) {
       f.read(indexSize);
-      extents.push({ offset: f.read(offsetSize), length: f.read(lengthSize) });
+      const extent = { offset: f.read(offsetSize), length: f.read(lengthSize) };
+      first ??= extent;
     }
-    found.set(id, { method, base, extents });
+    if (wanted.has(id) && first) found.set(id, { method, base, ...first });
   }
   return found;
 }
 
 /** The first bytes of an item's data, where a grid or overlay keeps its output size. */
 function itemStart(buffer: Buffer, where: Location, idat: Box | undefined): Buffer {
-  const [first] = where.extents;
-  if (!first) throw new RangeError('item has no data');
   const [from, to] = where.method === 1 && idat ? [idat.body, idat.end] : [0, buffer.length];
-  const start = from + where.base + first.offset;
-  const end = first.length === 0 ? to : Math.min(start + first.length, to);
+  const start = from + where.base + where.offset;
+  const end = where.length === 0 ? to : Math.min(start + where.length, to);
   if (where.method > 1 || start >= end) throw new RangeError('item data out of reach');
   return buffer.subarray(start, end);
 }
 
 /** A grid's or overlay's output size, the canvas the decoder allocates for it. */
 function outputSize(type: string, data: Buffer): [number, number] {
-  const f = new Fields(data, 0);
+  const f = new Fields(data, 0, data.length);
   f.read(1); // version
   const wide = (f.read(1) & 1) === 1 ? 4 : 2;
   if (type === 'grid')
@@ -115,12 +144,15 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
 
     // Items laid out from others: a grid of tiles, an overlay of images.
     const composed = new Map<number, string>();
+    const items = new Set<number>();
     const iinfVersion = buffer[iinf.body];
     for (const infe of boxesIn(buffer, iinf.body + (iinfVersion === 0 ? 6 : 8), iinf.end)) {
       const version = buffer[infe.body];
       if (infe.type !== 'infe' || version < 2) continue;
       const id =
         version === 2 ? buffer.readUInt16BE(infe.body + 4) : buffer.readUInt32BE(infe.body + 4);
+      if (items.has(id)) refuse('an item described twice');
+      items.add(id);
       const typeAt = infe.body + (version === 2 ? 8 : 10);
       const type = buffer.toString('latin1', typeAt, typeAt + 4);
       if (type === 'grid' || type === 'iovl') composed.set(id, type);
@@ -137,9 +169,15 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
     const headers = new Map<number, [number, number]>();
     const ipmaVersion = buffer[ipma.body];
     const wideIndex = (buffer.readUInt32BE(ipma.body) & 1) === 1;
-    const f = new Fields(buffer, ipma.body + 4);
-    for (let n = f.read(4); n > 0; n--) {
+    const f = new Fields(buffer, ipma.body + 4, ipma.end);
+    const entries = f.read(4);
+    // An entry is at least an id and a count of associations.
+    if (entries > MAX_RECORDS || entries * 3 > f.left) refuse('more entries than the box holds');
+    const associated = new Set<number>();
+    for (let n = entries; n > 0; n--) {
       const id = f.read(ipmaVersion < 1 ? 2 : 4);
+      if (associated.has(id)) refuse('an item given properties twice');
+      associated.add(id);
       for (let a = f.read(1); a > 0; a--) {
         const size = sizeOf(wideIndex ? f.read(2) & 0x7fff : f.read(1) & 0x7f);
         if (size) headers.set(id, size);
@@ -153,7 +191,9 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
 
     if (composed.size > 0) {
       const iloc = child(buffer, meta, 'iloc', 4);
-      const where = iloc ? locations(buffer, iloc) : new Map<number, Location>();
+      const where = iloc
+        ? locations(buffer, iloc, new Set(composed.keys()))
+        : new Map<number, Location>();
       const idat = child(buffer, meta, 'idat', 4);
       for (const [id, type] of composed) {
         const location = where.get(id);
