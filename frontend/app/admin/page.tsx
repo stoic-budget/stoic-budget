@@ -103,7 +103,7 @@ export default function AdminPage() {
         event={selectedEvent}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onRollback={canRollback ? handleDirectRollback : undefined}
+        onRollback={selectedEvent && canRollback(selectedEvent) ? handleDirectRollback : undefined}
         rollbackLoading={rollbackLoading}
       />
     </Container>

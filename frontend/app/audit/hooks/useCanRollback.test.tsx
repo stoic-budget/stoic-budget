@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 import { useCanRollback } from './useCanRollback';
 
-const canRollbackIn = (workspace: Partial<Workspace> | null) => {
+const canRollbackIn = (workspace: Partial<Workspace> | null, entityType = 'transaction') => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <WorkspaceDataContext.Provider
       value={{
@@ -17,7 +17,7 @@ const canRollbackIn = (workspace: Partial<Workspace> | null) => {
       {children}
     </WorkspaceDataContext.Provider>
   );
-  return renderHook(() => useCanRollback(), { wrapper }).result.current;
+  return renderHook(() => useCanRollback(), { wrapper }).result.current({ entityType });
 };
 
 describe('useCanRollback (#1774)', () => {
@@ -29,12 +29,19 @@ describe('useCanRollback (#1774)', () => {
     expect(canRollbackIn({ kind: 'standard', memberRole })).toBe(false);
   });
 
+  it("keeps a change to the workspace itself to its owner", () => {
+    expect(canRollbackIn({ kind: 'standard', memberRole: 'owner' }, 'workspace')).toBe(true);
+    expect(canRollbackIn({ kind: 'standard', memberRole: 'admin' }, 'workspace')).toBe(false);
+  });
+
   it('offers nothing inside a past version, even to its owner', () => {
     expect(canRollbackIn({ kind: 'version', memberRole: 'owner' })).toBe(false);
   });
 
   it('offers nothing without an open workspace', () => {
     expect(canRollbackIn(null)).toBe(false);
-    expect(renderHook(() => useCanRollback()).result.current).toBe(false);
+    expect(renderHook(() => useCanRollback()).result.current({ entityType: 'transaction' })).toBe(
+      false,
+    );
   });
 });

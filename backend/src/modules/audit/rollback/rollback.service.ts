@@ -18,12 +18,10 @@ import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { restoreTagSet, touchesTags } from '../../transactions/helpers/tag-set-restore';
-import {
-  recordedLinks,
-  restoreDeletedTransaction,
-} from '../../transactions/helpers/transaction-undo-delete';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
+import { undoTransactionDelete } from './undo-transaction-delete';
+import { rollbackWorkspaceEntry } from './workspace-rollback';
 
 type SnapshotRecord = Record<string, unknown>;
 
@@ -133,20 +131,8 @@ export class RollbackService {
    * is a caller's open transaction it all happens in that transaction.
    */
   async undoTransactionDelete(event: AuditEvent, manager: EntityManager, actor: string) {
-    const before = this.extractSnapshots(event.diff)?.before;
-    const workspaceId = event.workspaceId ?? (before?.workspaceId as string | undefined);
-    if (!(before && workspaceId)) {
-      return { success: false, message: 'Missing before state for rollback' };
-    }
-    try {
-      const links = recordedLinks(event.meta);
-      await restoreDeletedTransaction(manager, workspaceId, before, links, this.auditWriter, actor);
-      return { success: true, message: 'Delete rolled back' };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Rollback failed: ${message}`);
-      return { success: false, message };
-    }
+    const deps = { auditWriter: this.auditWriter, logger: this.logger };
+    return undoTransactionDelete(deps, event, manager, actor);
   }
 
   /**
@@ -250,7 +236,7 @@ export class RollbackService {
   }
 
   async rollbackWorkspace(event: AuditEvent): Promise<RollbackResult> {
-    return this.applyRollback(event, this.workspaceRepository);
+    return rollbackWorkspaceEntry(event, this.workspaceRepository);
   }
 
   async rollbackCustomTableCell(event: AuditEvent): Promise<RollbackResult> {

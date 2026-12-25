@@ -1,11 +1,4 @@
-import {
-  Controller,
-  ForbiddenException,
-  Get,
-  Optional,
-  Post,
-  UseInterceptors,
-} from '@nestjs/common';
+import { Controller, Get, Optional, Post, UseInterceptors } from '@nestjs/common';
 import { Schema } from 'effect';
 import { DataSource } from 'typeorm';
 import {
@@ -18,10 +11,8 @@ import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
-import { appError } from '../../common/errors/app-error';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
 import { StripKeysInterceptor } from '../../common/interceptors/strip-keys.interceptor';
-import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { ACCOUNT_KEYS } from '../../common/utils/sensitive-keys.util';
 import {
   AuditEvent,
@@ -39,11 +30,12 @@ import {
 } from '../../contracts/requests/audit';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import type { User } from '../../entities/user.entity';
-import { WorkspaceRole } from '../../entities/workspace-member.entity';
+import type { WorkspaceRole } from '../../entities/workspace-member.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { AuditService } from './audit.service';
+import { assertMayRollBack } from './rollback/rollback-guards';
 
 @Controller('audit-events')
 // Events join their actor's account row; members see the person only.
@@ -132,8 +124,9 @@ export class AuditController {
 
   /**
    * Undo of one entry, by the workspace's owner or an admin: the role they hold
-   * here, not the server-wide one. No permission is declared, so a scoped API key
-   * (whose `audit_view` is a read scope) cannot reach this write.
+   * here, not the server-wide one (see `assertMayRollBack`). No permission is
+   * declared, so a scoped API key (whose `audit_view` is a read scope) cannot
+   * reach this write.
    */
   @Post(':id/rollback')
   @WorkspaceAuth()
@@ -145,17 +138,8 @@ export class AuditController {
     @WorkspaceMemberId() selfMemberId: string | null,
     @CurrentWorkspaceRole() role: WorkspaceRole | null,
   ) {
-    if (role !== WorkspaceRole.OWNER && role !== WorkspaceRole.ADMIN) {
-      throw new ForbiddenException(appError('AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY'));
-    }
-    // Undoing a change to another member's private row is a write to it: not found.
-    const rows: Array<{ entity_id: string }> = await this.dataSource.query(
-      `SELECT entity_id FROM audit_events
-        WHERE id = $1 AND workspace_id = $2 AND entity_type = 'transaction'`,
-      [id, workspaceId],
-    );
-    const rowIds = rows.map(row => row.entity_id);
-    await assertWritableRows(this.dataSource.manager, workspaceId, rowIds, selfMemberId);
+    const asker = { workspaceId, role, selfMemberId };
+    await assertMayRollBack(this.dataSource.manager, id, asker);
     return this.auditService.rollback(id, user.id, workspaceId);
   }
 }

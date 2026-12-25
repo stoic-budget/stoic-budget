@@ -89,6 +89,17 @@ export const ACCOUNTS_ERRORS = {
   WORKSPACE_BACKGROUND_UNAVAILABLE: 'That picture is no longer available',
   // ── audit ───────────────────────────────────────────────────────────────
   AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY: 'Only the workspace owner or an admin can roll back changes',
+  AUDIT_ROLLBACK_WORKSPACE_OWNER_ONLY:
+    "Only the workspace owner can roll back a change to the workspace's own settings",
+  AUDIT_ROLLBACK_VAT_STATUS: "Change the VAT status in Tax settings; it can't be rolled back here",
+  AUDIT_ROLLBACK_NOT_HERE: "This change can't be rolled back from the activity log",
+  TRANSACTION_ALREADY_BACK: 'This transaction is already back',
+  AUDIT_ROLLBACK_PERIOD_FILED:
+    "This transaction is dated in a period whose tax return is filed, so it can't come back. Reopen the return first.",
+  AUDIT_ROLLBACK_CATEGORY_GONE: "Its category was deleted, so it can't come back",
+  AUDIT_ROLLBACK_ACCOUNT_GONE: "Its account was deleted, so it can't come back",
+  AUDIT_ROLLBACK_BRANCH_GONE: "Its branch was deleted, so it can't come back",
+  AUDIT_ROLLBACK_FAILED: "Couldn't roll back this change",
   AUDIT_ENTITY_ID_REQUIRED: 'Audit event requires entityId',
   AUDIT_WORKSPACE_NOT_FOUND: 'Workspace not found for audit event',
   AUDIT_EVENT_NOT_FOUND: 'Audit event not found',

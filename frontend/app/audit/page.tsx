@@ -19,7 +19,7 @@ export default function AuditPage() {
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   const loader = useAuditLoader();
-  // Rollback is offered only to whom the API lets roll back: the owner and admins.
+  // Rollback is offered only where the API lets this person roll back (#1774).
   const canRollback = useCanRollback();
   const [selectedEvent, setSelectedEvent] = useState<import('@/lib/api/audit').AuditEvent | null>(
     null,
@@ -109,7 +109,8 @@ export default function AuditPage() {
           <AuditTimeline
             events={loader.events}
             onSelect={onSelectEvent}
-            onRollback={canRollback ? rollback.handleRollback : undefined}
+            onRollback={rollback.handleRollback}
+            canRollback={canRollback}
             page={loader.page}
             limit={loader.limit}
             total={loader.total}
@@ -123,7 +124,9 @@ export default function AuditPage() {
         event={selectedEvent}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onRollback={canRollback ? rollback.handleRollback : undefined}
+        onRollback={
+          selectedEvent && canRollback(selectedEvent) ? rollback.handleRollback : undefined
+        }
       />
 
       {/* Rollback confirm modal */}

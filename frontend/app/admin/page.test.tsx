@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParserHealth } from '@/app/lib/contracts';
 import { systemHealth } from '@/app/test/fixtures/contracts';
+import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 
 const fetchAuditEvents = vi.hoisted(() => vi.fn());
 const apiQueryDecoded = vi.hoisted(() => vi.fn());
@@ -61,20 +62,44 @@ const parserHealth: ParserHealth = {
 
 const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
 
-const renderPage = async () => {
+const renderPage = async (memberRole?: string) => {
   const container = document.createElement('div');
+  document.body.appendChild(container);
   const root = createRoot(container);
+  const workspace = memberRole ? ({ kind: 'standard', memberRole } as Workspace) : null;
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AdminPage />
+        <WorkspaceDataContext.Provider
+          value={{ currentWorkspace: workspace, workspaces: [], loading: false, error: null }}
+        >
+          <AdminPage />
+        </WorkspaceDataContext.Provider>
       </QueryClientProvider>,
     );
   });
   await act(async () => {
     await flushPromises();
   });
-  return { container, unmount: () => act(() => root.unmount()) };
+  return {
+    container,
+    unmount: () => {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+};
+
+/** Opens the event window of the first row and answers whether it offers a rollback. */
+const offersRollback = async (container: HTMLElement): Promise<boolean> => {
+  const row = container.querySelector<HTMLButtonElement>('.audit-timeline-card .audit-body');
+  await act(async () => {
+    row?.click();
+    await flushPromises();
+  });
+  return [...document.body.querySelectorAll('button')].some(
+    button => button.textContent?.trim() === 'Rollback',
+  );
 };
 
 describe('AdminPage', () => {
@@ -143,4 +168,29 @@ describe('AdminPage', () => {
     await unmount();
   });
 
+  // #1774: the event window offers a rollback only where the API allows it.
+  it.each([
+    ['owner', true],
+    ['admin', true],
+    ['member', false],
+    ['viewer', false],
+  ])('offers a workspace %s a rollback in the event window: %s', async (role, offered) => {
+    fetchAuditEvents.mockResolvedValue({ data: [auditEvent], total: 1, page: 1, limit: 50 });
+    const { container, unmount } = await renderPage(role);
+
+    expect(await offersRollback(container)).toBe(offered);
+    unmount();
+  });
+
+  it('keeps a rollback of a change to the workspace itself to its owner', async () => {
+    const renamed = { ...auditEvent, entityType: 'workspace', entityId: 'workspace-1' };
+    fetchAuditEvents.mockResolvedValue({ data: [renamed], total: 1, page: 1, limit: 50 });
+    const asAdmin = await renderPage('admin');
+    expect(await offersRollback(asAdmin.container)).toBe(false);
+    asAdmin.unmount();
+
+    const asOwner = await renderPage('owner');
+    expect(await offersRollback(asOwner.container)).toBe(true);
+    asOwner.unmount();
+  });
 });

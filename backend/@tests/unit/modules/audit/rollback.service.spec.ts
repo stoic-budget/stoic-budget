@@ -8,7 +8,7 @@ import { Statement } from '@/entities/statement.entity';
 import { Transaction } from '@/entities/transaction.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { RollbackService } from '@/modules/audit/rollback/rollback.service';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 
 function createRepoMock<T extends Record<string, any>>() {
@@ -270,24 +270,80 @@ describe('RollbackService', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rolls back workspace update with before snapshot', async () => {
-    const event: AuditEvent = {
-      id: 'evt-7',
-      entityId: 'workspace-1',
-      entityType: EntityType.WORKSPACE,
-      action: AuditAction.UPDATE,
-      diff: {
-        before: { name: 'Old workspace', color: '#000000' },
-        after: { name: 'New workspace', color: '#ffffff' },
-      },
-    } as AuditEvent;
+  describe('a change to the workspace itself (#1774)', () => {
+    const columns = new Set(['name', 'color', 'ownerId', 'vatStatus', 'vatStatusHistory', 'currency']);
+    const renamed = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+      ({
+        id: 'evt-7',
+        workspaceId: 'workspace-1',
+        entityId: 'workspace-1',
+        entityType: EntityType.WORKSPACE,
+        action: AuditAction.UPDATE,
+        diff: { before, after },
+      }) as AuditEvent;
 
-    const result = await service.rollback(event);
-
-    expect(workspaceRepository.update).toHaveBeenCalledWith('workspace-1', {
-      name: 'Old workspace',
-      color: '#000000',
+    beforeEach(() => {
+      (workspaceRepository as any).metadata = {
+        findColumnWithPropertyName: (key: string) => (columns.has(key) ? {} : undefined),
+      };
     });
-    expect(result.success).toBe(true);
+
+    it('writes back only the fields the entry changed', async () => {
+      const event = renamed(
+        { name: 'Old workspace', color: '#000000', currency: 'EUR', ownerId: 'user-1' },
+        { name: 'New workspace', color: '#ffffff', currency: 'EUR', ownerId: 'user-1' },
+      );
+
+      const result = await service.rollback(event);
+
+      expect(workspaceRepository.update).toHaveBeenCalledWith(
+        { id: 'workspace-1' },
+        { name: 'Old workspace', color: '#000000' },
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('never writes the owner back, even when the entry changed it', async () => {
+      const event = renamed(
+        { name: 'Old workspace', ownerId: 'user-1' },
+        { name: 'New workspace', ownerId: 'user-2' },
+      );
+
+      await service.rollback(event);
+
+      expect(workspaceRepository.update).toHaveBeenCalledWith(
+        { id: 'workspace-1' },
+        { name: 'Old workspace' },
+      );
+    });
+
+    it('refuses a VAT status change: Tax settings re-assesses the rows', async () => {
+      const event = renamed(
+        { vatStatus: 'registered', vatStatusHistory: [] },
+        { vatStatus: 'not_registered', vatStatusHistory: [] },
+      );
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        response: { code: 'AUDIT_ROLLBACK_VAT_STATUS' },
+      });
+      expect(workspaceRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a balance account change filed under the workspace, even one with a name', async () => {
+      const event = {
+        ...renamed({ name: 'Example Savings' }, { name: 'Example Deposit' }),
+        meta: { kind: 'balance_property' },
+      };
+
+      await expect(service.rollback(event as AuditEvent)).rejects.toThrow(BadRequestException);
+      expect(workspaceRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an entry filed under the workspace that is not its row', async () => {
+      const event = { ...renamed({ name: 'Example Savings' }, {}), action: AuditAction.DELETE };
+
+      await expect(service.rollback(event as AuditEvent)).rejects.toThrow(BadRequestException);
+      expect(workspaceRepository.update).not.toHaveBeenCalled();
+    });
   });
 });
