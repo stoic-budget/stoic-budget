@@ -60,11 +60,22 @@ export function completeMetadata(
   };
 }
 
+/** One token of letters and digits: a currency code or a ticker, never a sentence. */
+const CODE = /^[A-Z0-9]{2,10}$/;
+
 /** What the statement and its rows record about a currency the file may not have named (#1574). */
 export const statementCurrency = {
-  /** A row's currency, marked when the file named none and it took the fallback. */
-  ofRow: (row: { currency?: string }, currency: string) =>
-    row.currency ? { currency } : { currency, currencyAssumed: true },
+  /**
+   * A row's currency code, else the fallback, marked as assumed. Text read in
+   * a code's place ("AHLUNG ACME STORE") names no currency (#1769); a code with
+   * no rate ("USDT") stays itself, so a total shows a dash instead of counting it.
+   */
+  ofRow: (row: { currency?: string }, fallback: string) => {
+    const code = String(row.currency ?? '')
+      .trim()
+      .toUpperCase();
+    return CODE.test(code) ? { currency: code } : { currency: fallback, currencyAssumed: true };
+  },
   /** The statement's currency for its details; the guess is marked only when it is one. */
   details: ({ currency, currencyAssumed }: { currency: string; currencyAssumed: boolean }) =>
     currencyAssumed ? { currency, currencyAssumed } : { currency },

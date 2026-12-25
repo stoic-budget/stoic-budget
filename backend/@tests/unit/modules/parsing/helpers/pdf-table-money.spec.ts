@@ -1,4 +1,5 @@
 import { mapPdfTableRowsToTransactions } from '@/modules/parsing/helpers/pdf-table.helper';
+import { tableRowCurrency } from '@/modules/parsing/helpers/pdf-table-money.helper';
 
 const header = ['Дата', 'Контрагент', 'Назначение', 'Дебет', 'Кредит'];
 
@@ -38,5 +39,39 @@ describe('a PDF table without a currency column', () => {
     );
 
     expect(row.debit).toBe(debit);
+  });
+});
+
+describe('a German ledger table without a currency column (#1769)', () => {
+  const german = ['Buchungstag', 'Verwendungszweck', 'Soll', 'Haben', 'Saldo'];
+  const rows = [
+    german,
+    ['02.03.2026', 'Kartenzahlung ACME Store', '1.240,50', '', '1.259,50'],
+    ['05.03.2026', 'Gehalt Example Employer GmbH', '', '3.200,00', '4.459,50'],
+    // The closing line splits so its "4.459,50 EUR" lands in the text column, which then looks
+    // like the currency column.
+    ['Neuer Kontostand:', '4.459,50 EUR', '', '', ''],
+  ];
+
+  it('reads "Soll" as money out and "Haben" as money in, never the running "Saldo"', () => {
+    const read = mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'EUR' });
+
+    expect(read.map(row => [row.debit, row.credit])).toEqual([
+      [1240.5, undefined],
+      [undefined, 3200],
+    ]);
+  });
+
+  it('keeps the statement currency when the guessed currency cell holds text', () => {
+    const read = mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'EUR' });
+
+    expect(read.map(row => row.currency)).toEqual(['EUR', 'EUR']);
+  });
+
+  it('takes a mapped cell for a currency only when it holds a code', () => {
+    expect(tableRowCurrency(['02.03.2026', 'Kartenzahlung ACME Store'], 1)).toBeUndefined();
+    expect(tableRowCurrency(['02.03.2026', 'POS'], 1)).toBeUndefined();
+    expect(tableRowCurrency(['02.03.2026', 'gbp'], 1)).toBe('GBP');
+    expect(tableRowCurrency(['02.03.2026', '12,00 EUR'], 1)).toBe('EUR');
   });
 });

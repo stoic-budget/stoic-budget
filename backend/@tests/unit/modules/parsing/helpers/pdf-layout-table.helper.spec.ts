@@ -62,6 +62,13 @@ describe('pdf-layout-table.helper', () => {
     expect(readHeaderRow(row(100, words))?.map(column => column.role)).toEqual(roles);
   });
 
+  it('reads the German ledger header: "Soll" is money out, "Haben" money in, "Saldo" the balance (#1769)', () => {
+    const columns = readHeaderRow(
+      row(100, [['Buchungstag', 40], ['Verwendungszweck', 110], ['Soll', 340], ['Haben', 405], ['Saldo', 495]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'debit', 'credit', 'balance']);
+  });
+
   it('takes a summary box of opening and closing balance around money in and out for no header', () => {
     const box = row(780, [
       ['Počáteční', 40],

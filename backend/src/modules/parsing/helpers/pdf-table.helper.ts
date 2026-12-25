@@ -182,7 +182,7 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
   const map: Partial<Record<TableColumnKey, number>> = {};
 
   const definitions: Array<{ key: TableColumnKey; patterns: RegExp[] }> = [
-    { key: 'date', patterns: [/\bdate\b/i, /дата/i, /күні|күн/i] },
+    { key: 'date', patterns: [/\bdate\b/i, /дата/i, /күні|күн/i, /^buchungs(?:tag|datum)$/i] },
     { key: 'document', patterns: [/документ/i, /номер/i, /\bnumber\b/i, /\bno\.?\b/i] },
     {
       key: 'counterparty',
@@ -191,8 +191,8 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
     { key: 'bin', patterns: [/\bбин\b/i, /\biin\b/i, /\bиин\b/i] },
     { key: 'account', patterns: [/сч[её]т/i, /account/i, /iban/i] },
     { key: 'bank', patterns: [/\bбанк/i, /\bbank\b/i, /\bbic\b/i, /бик/i] },
-    { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход/i] },
-    { key: 'credit', patterns: [/\bcredit\b/i, /кредит/i, /поступ/i, /зачисл/i, /доход/i] },
+    { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход|^soll$/i] },
+    { key: 'credit', patterns: [/\bcredit\b/i, /кредит/i, /поступ/i, /зачисл/i, /доход|^haben$/i] },
     { key: 'purpose', patterns: [/назначени/i, /основани/i, /purpose/i, /description/i, /детал/i] },
     { key: 'currency', patterns: [/валют/i, /currency/i, /\bcurrency\b/i] },
     { key: 'knp', patterns: [/\bкнп\b/i, /\bknp\b/i] },

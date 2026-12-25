@@ -322,13 +322,12 @@ export class StatementProcessingService {
         return;
       }
 
-      const currency = (tx.currency || currencyFallback).trim() || currencyFallback;
       const sanitized: ParsedTransaction = {
         ...tx,
         transactionDate: tx.transactionDate,
         debit: debit > 0 ? debit : undefined,
         credit: credit > 0 ? credit : undefined,
-        ...statementCurrency.ofRow(tx, currency),
+        ...statementCurrency.ofRow(tx, currencyFallback),
         counterpartyName: (tx.counterpartyName || '').toString().trim(),
         paymentPurpose: (tx.paymentPurpose || '').toString().trim(),
       };
