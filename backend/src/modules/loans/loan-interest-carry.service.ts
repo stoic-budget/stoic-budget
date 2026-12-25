@@ -7,6 +7,7 @@ import { fromMinor } from '../../common/utils/money.util';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import {
   lockReceiptsForDelete,
   sendBackBeforeDirectDelete,
@@ -74,8 +75,8 @@ export class LoanInterestCarryService {
     await lockReceiptsForDelete(manager, workspaceId, [held.id]);
     const interest = (await loadInterest(repo, workspaceId, [held.id])).get(held.id);
     if (!interest) {
-      await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
-      await repo.delete({ workspaceId, id: held.id });
+      const going = await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
+      await deletePromotingCopies(repo, workspaceId, going);
       return null;
     }
     const to = await this.newVersionOf(repo, held);
@@ -109,8 +110,8 @@ export class LoanInterestCarryService {
     }
     // With no new version the interest goes with the payment (the FK cascades).
     // A receipt approved onto the held payment goes back to Review.
-    await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
-    await repo.delete({ workspaceId, id: held.id });
+    const going = await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
+    await deletePromotingCopies(repo, workspaceId, going);
     return { held, interest, to };
   }
 

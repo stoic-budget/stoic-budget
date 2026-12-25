@@ -262,6 +262,124 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
+  /** A scan's statement, row and receipt, the receipt then approved onto `rowId`. */
+  async function scanApprovedOnto(rowId: string, amount: number, date: string) {
+    const parsed = { amount, currency: 'USD', date, vendor, transactionType: 'expense' };
+    const { userId, workspaceId } = ctx.owner;
+    const [{ id: statementId }] = await ctx.dataSource.query(
+      `INSERT INTO statements
+         (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash,
+          bank_name, status, currency, parsing_details)
+       VALUES ($1, $2, 'scan.jpg', '/dev/null', 'image', 1, md5(random()::text), 'other',
+               'completed', 'USD', '{"detectedBy":"receipt-scan"}'::jsonb)
+       RETURNING id`,
+      [userId, workspaceId],
+    );
+    const [{ id: scanRowId }] = await ctx.dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type,
+          workspace_id, statement_id, amount, debit, currency, is_verified)
+       VALUES ($1, $2, $3, 'expense', $4, $5, $6, $6, 'USD', false)
+       RETURNING id`,
+      [date, vendor, vendor, workspaceId, statementId, amount],
+    );
+    const [{ id: receiptId }] = await ctx.dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, source, subject, sender, received_at, parsed_data, statement_id, status)
+       VALUES ($1, $2, 'scan', 'scan.jpg', 'camera-scan', now(), $3::jsonb, $4, 'draft')
+       RETURNING id`,
+      [userId, workspaceId, JSON.stringify(parsed), statementId],
+    );
+    await call('post', `/receipts/${receiptId}/approve`, { transactionId: rowId }).expect(201);
+    expect(await counted(amount)).toEqual([rowId]);
+    return { scanRowId: scanRowId as string, receiptId: receiptId as string };
+  }
+
+  it.each([
+    [
+      'an import undone',
+      61,
+      async ({ statementId }: { rowId: string; statementId: string }) => {
+        const batch = {
+          workspaceId: ctx.owner.workspaceId,
+          target: 'files',
+          createdRefs: [{ kind: 'statement', id: statementId }],
+          updatedRefs: [],
+        } as unknown as ImportBatch;
+        await ctx.dataSource.transaction(manager =>
+          removeImportBatch(manager, batch, ctx.owner.userId),
+        );
+      },
+    ],
+    [
+      'a bank sync dropping the pending row',
+      62,
+      async ({ rowId }: { rowId: string; statementId: string }) => {
+        await ctx.dataSource.query(
+          `UPDATE transactions SET is_pending = true, document_number = 'ACT-S:AUTH-2' WHERE id = $1`,
+          [rowId],
+        );
+        const account = { id: 'ACT-S', name: 'Checking', org: 'Demo Bank', currency: 'USD' };
+        await ctx.app
+          .get(BankSyncPendingService)
+          .settle(
+            ctx.owner.workspaceId,
+            account as BankSyncAccountSetting,
+            [],
+            'USD',
+            new Date('2026-12-05T12:00:00Z'),
+          );
+      },
+    ],
+    [
+      'a crypto wallet removed',
+      63,
+      async ({ rowId }: { rowId: string; statementId: string }) => {
+        const [{ id }] = await ctx.dataSource.query(
+          `INSERT INTO crypto_wallets (workspace_id, address, kind, chain_id, label, connected_by_user_id)
+           VALUES ($1, '0x000000000000000000000000000000000000bEEF', 'onchain', 1, 'Example wallet', $2)
+           RETURNING id`,
+          [ctx.owner.workspaceId, ctx.owner.userId],
+        );
+        await ctx.dataSource.query('UPDATE transactions SET crypto_wallet_id = $2 WHERE id = $1', [
+          rowId,
+          id,
+        ]);
+        await call('delete', `/crypto/wallets/${id}`).expect(200);
+      },
+    ],
+    [
+      'a "created" entry undone',
+      64,
+      async ({ rowId }: { rowId: string; statementId: string }) => {
+        const event = await ctx.app.get(AuditService).createEvent({
+          workspaceId: ctx.owner.workspaceId,
+          actorType: ActorType.USER,
+          actorId: ctx.owner.userId,
+          entityType: EntityType.TRANSACTION,
+          entityId: rowId,
+          action: AuditAction.CREATE,
+          diff: { before: null, after: { id: rowId } },
+        });
+        await ctx.app.get(RollbackService).rollback(event, ctx.owner.userId);
+      },
+    ],
+  ])('after %s, a scanned receipt still counts its expense once', async (_, amount, remove) => {
+    const row = await rowOnStatement(amount, '2026-10-12');
+    const { scanRowId, receiptId } = await scanApprovedOnto(row.rowId, amount, '2026-10-12');
+
+    await remove(row);
+
+    expect(await rowExists(row.rowId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+    expect(await counted(amount)).toEqual([scanRowId]);
+
+    await call('post', `/receipts/${receiptId}/approve`, {}).expect(201);
+
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: scanRowId, status: 'approved' });
+    expect(await counted(amount)).toEqual([scanRowId]);
+  });
+
   it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {
     const { rowId, statementId } = await rowOnStatement(31, '2026-10-02');
     const other = await rowOnStatement(31.5, '2026-10-02');

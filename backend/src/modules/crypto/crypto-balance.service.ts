@@ -12,6 +12,7 @@ import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BalanceService } from '../balance/balance.service';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 
@@ -45,7 +46,7 @@ export class CryptoBalanceService {
   /**
    * Deletes a wallet and writes the portfolio without it, so net worth drops at
    * once instead of keeping the last value until something else writes (#694).
-   * Its rows go with it (the foreign key cascades): a receipt approved onto one
+   * Its rows go with it: a receipt approved onto one
    * goes back to Review first, in the same transaction (#1884).
    */
   async removeWallet(walletId: string, workspaceId: string, userId: string): Promise<void> {
@@ -54,11 +55,12 @@ export class CryptoBalanceService {
         select: { id: true },
         where: { workspaceId, cryptoWalletId: walletId },
       });
-      await sendBackBeforeDirectDelete(
+      const going = await sendBackBeforeDirectDelete(
         manager,
         workspaceId,
         rows.map(row => row.id),
       );
+      await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
       await manager.delete(CryptoWallet, { id: walletId, workspaceId });
     });
     await this.writePortfolioSnapshot(workspaceId, userId);

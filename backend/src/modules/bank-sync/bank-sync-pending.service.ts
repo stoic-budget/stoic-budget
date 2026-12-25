@@ -13,6 +13,7 @@ import type { TransactionsPostedEvent } from '../notifications/events/notificati
 import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import {
   lockForDirectDelete,
   lockReceiptsForDelete,
@@ -126,12 +127,12 @@ export class BankSyncPendingService {
           select: { id: true },
           where: { id: In(plan.remove), workspaceId, isPending: true },
         });
-        await sendBackBeforeDirectDelete(
+        const going = await sendBackBeforeDirectDelete(
           manager,
           workspaceId,
           gone.map(row => row.id),
         );
-        await manager.delete(Transaction, { id: In(plan.remove), workspaceId, isPending: true });
+        await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
       }
     });
 

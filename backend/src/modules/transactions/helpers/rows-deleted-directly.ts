@@ -113,12 +113,15 @@ export async function lockRows(
  * interest joined back), and for what goes with them (`goingWith`), so
  * no receipt stays "Approved" on a row that is gone (#1884). Call it in the
  * delete's transaction, before the delete: the foreign key unlinks the receipts.
+ * Answers the rows that go: delete them with `deletePromotingCopies`, or a scan's
+ * row flagged as a copy of one stays a duplicate of nothing, counted nowhere.
  */
 export async function sendBackBeforeDirectDelete(
   manager: EntityManager,
   workspaceId: string,
   ids: readonly string[],
-): Promise<void> {
+): Promise<string[]> {
   const rows = await lockForDirectDelete(manager, workspaceId, ids);
   if (rows.length > 0) await sendReceiptsBackToReview(manager, workspaceId, rows);
+  return rows;
 }

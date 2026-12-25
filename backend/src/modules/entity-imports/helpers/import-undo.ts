@@ -9,6 +9,7 @@ import { Payable } from '../../../entities/payable.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
 import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
 import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
@@ -39,7 +40,7 @@ export async function removeImportBatch(
       where: { workspaceId, statementId: In(statements) },
     });
     // Receipts approved onto the rows go back to Review, not "Approved" on nothing.
-    await sendBackBeforeDirectDelete(
+    const going = await sendBackBeforeDirectDelete(
       manager,
       workspaceId,
       rows.map(row => row.id),
@@ -57,7 +58,7 @@ export async function removeImportBatch(
                                     WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[]))`,
       [workspaceId, statements],
     );
-    await manager.getRepository(Transaction).delete({ workspaceId, statementId: In(statements) });
+    await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
     count +=
       (await manager.getRepository(Statement).delete({ workspaceId, id: In(statements) }))
         .affected ?? 0;

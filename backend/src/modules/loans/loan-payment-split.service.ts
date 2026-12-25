@@ -21,6 +21,7 @@ import type { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ensureCanEditStatements } from '../statements/statement-access';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import {
   lockReceiptsForDelete,
   sendBackBeforeDirectDelete,
@@ -131,8 +132,8 @@ export class LoanPaymentSplitService {
       }
       const gone = interest.rows.map(row => row.id);
       // A receipt approved onto the interest goes back to Review (#1884).
-      await sendBackBeforeDirectDelete(manager, workspaceId, gone);
-      await repo.delete({ workspaceId, id: In(gone) });
+      const going = await sendBackBeforeDirectDelete(manager, workspaceId, gone);
+      await deletePromotingCopies(repo, workspaceId, going);
       return interest;
     });
     if (removed) {

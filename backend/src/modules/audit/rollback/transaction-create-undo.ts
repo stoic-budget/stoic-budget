@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
 import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
@@ -27,8 +28,8 @@ export async function undoTransactionCreate(
         where: { id: event.entityId, ...(event.workspaceId && { workspaceId: event.workspaceId }) },
       });
       if (!row) return;
-      await sendBackBeforeDirectDelete(tx, row.workspaceId, [row.id]);
-      await tx.delete(Transaction, { id: row.id, workspaceId: row.workspaceId });
+      const going = await sendBackBeforeDirectDelete(tx, row.workspaceId, [row.id]);
+      await deletePromotingCopies(tx.getRepository(Transaction), row.workspaceId, going);
     });
     return { success: true, message: 'Create rolled back' };
   } catch (error) {

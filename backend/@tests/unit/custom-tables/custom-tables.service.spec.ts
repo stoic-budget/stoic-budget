@@ -457,7 +457,7 @@ describe("CustomTablesService.convertToStatement", () => {
 		transactionRepository.find.mockResolvedValue([]);
 		transactionRepository.save.mockImplementation(async (values) => values);
 		// The old rows go in one transaction with the receipts approved onto them (none here).
-		const tx = { find: vi.fn().mockResolvedValue([]), delete: vi.fn() };
+		const tx = { find: vi.fn().mockResolvedValue([]), getRepository: vi.fn(() => ({})) };
 		Object.assign(transactionRepository, {
 			manager: {
 				transaction: vi.fn(async (run: (m: typeof tx) => Promise<unknown>) => run(tx)),
@@ -471,9 +471,12 @@ describe("CustomTablesService.convertToStatement", () => {
 		);
 
 		expect(result.statementId).toBe("generated-statement-1");
-		expect(tx.delete).toHaveBeenCalledWith(expect.anything(), {
-			workspaceId: "workspace-1",
-			statementId: "generated-statement-1",
+		expect(tx.find).toHaveBeenCalledWith(expect.anything(), {
+			select: { id: true },
+			where: {
+				workspaceId: "workspace-1",
+				statementId: "generated-statement-1",
+			},
 		});
 		// Rows on a filed tax return would be replaced too, so they are looked for first.
 		expect(transactionRepository.count).toHaveBeenCalledWith({

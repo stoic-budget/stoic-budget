@@ -3,6 +3,7 @@ import { roundToCurrency } from '../../../common/utils/money.util';
 import { Category } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { absAmount } from '../services/transfer-pairing.matcher';
+import { deletePromotingCopies } from './promote-copies';
 import { sendReceiptsBackToReview } from './receipts-on-deleted-rows';
 import { lockForDirectDelete } from './rows-deleted-directly';
 
@@ -53,10 +54,7 @@ export async function dropTransferFees(
   const ids = fees.map(fee => fee.id);
   await lockForDirectDelete(manager, workspaceId, ids);
   await sendReceiptsBackToReview(manager, workspaceId, ids);
-  await manager.query('DELETE FROM transactions WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
-    workspaceId,
-    ids,
-  ]);
+  await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, ids);
 }
 
 /**

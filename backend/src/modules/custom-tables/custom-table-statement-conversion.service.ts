@@ -16,6 +16,7 @@ import { BankName, FileType, Statement, StatementStatus } from '../../entities/s
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
@@ -247,12 +248,12 @@ export class CustomTableStatementConversionService {
       await this.transactionRepository.manager.transaction(async manager => {
         const where = { workspaceId, statementId: savedStatement.id };
         const gone = await manager.find(Transaction, { select: { id: true }, where });
-        await sendBackBeforeDirectDelete(
+        const going = await sendBackBeforeDirectDelete(
           manager,
           workspaceId,
           gone.map(row => row.id),
         );
-        await manager.delete(Transaction, where);
+        await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
       });
     }
 
