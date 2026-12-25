@@ -112,7 +112,7 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     accountType: BalanceAccountType.LIABILITY,
     subType: BalanceAccountSubType.BORROWED_CAPITAL,
     parentCode: null,
-    position: 0,
+    position: 1,
     isEditable: true,
   },
   {
@@ -123,7 +123,7 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     accountType: BalanceAccountType.LIABILITY,
     subType: BalanceAccountSubType.BORROWED_CAPITAL,
     parentCode: null,
-    position: 1,
+    position: 2,
     isEditable: true,
   },
   {
@@ -134,7 +134,7 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     accountType: BalanceAccountType.LIABILITY,
     subType: BalanceAccountSubType.BORROWED_CAPITAL,
     parentCode: null,
-    position: 2,
+    position: 3,
     isEditable: true,
   },
   {
@@ -145,7 +145,7 @@ export const PERSONAL_BALANCE_ACCOUNTS: DefaultBalanceAccountDefinition[] = [
     accountType: BalanceAccountType.LIABILITY,
     subType: BalanceAccountSubType.BORROWED_CAPITAL,
     parentCode: null,
-    position: 3,
+    position: 4,
     isEditable: true,
   },
   {
