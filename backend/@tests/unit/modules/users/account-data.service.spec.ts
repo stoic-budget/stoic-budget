@@ -23,7 +23,7 @@ const createRepoMock = () => {
   repo.createQueryBuilder = vi.fn(() => qb);
   repo.qb = qb;
   // `forgetDeletedAccount` runs through the manager; its soft delete lands on the repository mock.
-  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
+  const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), getRepository: vi.fn(), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
   repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
   return repo;
 };
@@ -49,6 +49,8 @@ describe('AccountDataService', () => {
     auditRepo.find.mockResolvedValue([]);
     passkeyRepo.find.mockResolvedValue([]);
     preferenceRepo.findOne.mockResolvedValue(null);
+    // The owner check inside the deletion's transaction reads memberships through it.
+    userRepo.manager.tx.getRepository.mockReturnValue(memberRepo);
     auditService.createEvent.mockResolvedValue({});
     service = new AccountDataService(
       userRepo,
@@ -151,6 +153,27 @@ describe('AccountDataService', () => {
       // One owner (the caller) among three members: hand it over.
       memberRepo.count.mockResolvedValue(1);
       memberRepo.qb.getCount.mockResolvedValue(3);
+
+      await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
+        response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },
+      });
+      expect(userRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('refuses when a handover made the caller sole owner after the first check (#1877)', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'user-1',
+        passwordHash: await bcrypt.hash('right-password', 4),
+      });
+      // Before the deletion's transaction: owns nothing. Inside it, after the
+      // memberships went: the owner row a handover just wrote.
+      memberRepo.find
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { workspaceId: 'ws-1', role: WorkspaceRole.OWNER, workspace: { name: 'Acme' } },
+        ]);
+      memberRepo.count.mockResolvedValue(1);
+      memberRepo.qb.getCount.mockResolvedValue(2);
 
       await expect(service.deleteMyAccount('user-1', 'right-password')).rejects.toMatchObject({
         response: { code: 'USER_DELETE_ONLY_OWNER', params: { workspace: 'Acme' } },

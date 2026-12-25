@@ -42,6 +42,21 @@ describe('forgetDeletedAccount', () => {
     });
   });
 
+  it('checks the memberships left right after they go, and a refusal stops the deletion (#1877)', async () => {
+    const refusal = new Error('owns a workspace now');
+    const check = vi.fn(async () => {
+      order.push('check');
+      throw refusal;
+    });
+
+    await expect(forgetDeletedAccount(manager as never, 'user-1', check)).rejects.toBe(refusal);
+
+    expect(check).toHaveBeenCalledWith(tx);
+    expect(order.indexOf('check')).toBe(order.indexOf('delete WorkspaceMember') + 1);
+    expect(order).not.toContain('update User');
+    expect(tx.softDelete).not.toHaveBeenCalled();
+  });
+
   it('deletes the pending invitations sent to the address, whatever its case', async () => {
     await forgetDeletedAccount(manager as never, 'user-1');
 

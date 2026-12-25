@@ -34,7 +34,16 @@ import { redactAuditAddress } from './redact-audit-address';
  * An owner row stays: an instance admin can delete an owner, and taking the row
  * would leave that workspace with no owner row at all.
  */
-export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
+export async function forgetDeletedAccount(
+  manager: EntityManager,
+  userId: string,
+  /**
+   * Runs right after the memberships go, in the same transaction: a refusal there
+   * keeps the account whole. A handover to this person waits for or beats the
+   * deletion on the member row, so its outcome is settled here (#1877).
+   */
+  checkMemberships?: (tx: EntityManager) => Promise<void>,
+): Promise<void> {
   const placeholder = `deleted:${randomUUID()}`;
   const current = await manager.findOne(User, {
     where: { id: userId },
@@ -48,6 +57,7 @@ export async function forgetDeletedAccount(manager: EntityManager, userId: strin
     await tx.delete(UserIdentity, { userId });
     await tx.delete(EmailChangeToken, { userId });
     await tx.delete(WorkspaceMember, { userId, role: Not(WorkspaceRole.OWNER) });
+    await checkMemberships?.(tx);
     // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
     if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {

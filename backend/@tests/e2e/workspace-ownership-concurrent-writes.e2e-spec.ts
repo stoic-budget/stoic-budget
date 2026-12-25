@@ -155,9 +155,14 @@ describe('Handing a workspace over while its members change (e2e)', () => {
       await deletion.query(`DELETE FROM workspace_members WHERE user_id = $1 AND role <> 'owner'`, [heir.userId]);
       const pending = handOver(owner, heir).then(res => res);
       await wait(600);
-      await deletion.query(`UPDATE users SET name = 'Deleted user', deleted_at = now() WHERE id = $1`, [
-        heir.userId,
-      ]);
+      // The address too: a key column, so without the member lock first this update
+      // and the handover's write of owner_id would deadlock.
+      const placeholder = `deleted:${stamp}-${heir.userId}`;
+      emails.push(placeholder);
+      await deletion.query(
+        `UPDATE users SET email = $2, name = 'Deleted user', deleted_at = now() WHERE id = $1`,
+        [heir.userId, placeholder],
+      );
       await deletion.commitTransaction();
       handedOver = await pending;
     } finally {
@@ -171,37 +176,35 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     expect(after.owners).toEqual([owner.userId]);
   });
 
-  it('lets an account deletion that starts mid-handover finish, with one owner row', async () => {
+  it('refuses an account deletion that starts mid-handover; the heir stays a live owner', async () => {
     const owner = await account('Member Nine');
     const heir = await account('Member Ten');
     await join(owner.workspaceId, heir);
+    // As a person leaving does: their own workspace first, so the deletion's first check passes.
+    await as(heir, heir.workspaceId, request(app.getHttpServer()).delete(`/workspaces/${heir.workspaceId}`)).expect(
+      200,
+    );
+    const deleteAccount = () =>
+      request(app.getHttpServer())
+        .delete('/users/me')
+        .set('Authorization', `Bearer ${heir.token}`)
+        .send({ currentPassword: 'Test123!@#' });
 
-    const deletion = dataSource.createQueryRunner();
-    await deletion.connect();
-    const handedOver = await whileSlow(
+    const [handedOver, deleted] = await whileSlow(
       'workspaces',
       'BEFORE UPDATE',
       `NEW.id = '${owner.workspaceId}'`,
-      async () => {
-        const pending = handOver(owner, heir).then(res => res);
-        await wait(600);
-        try {
-          await deletion.startTransaction();
-          await deletion.query(`DELETE FROM workspace_members WHERE user_id = $1 AND role <> 'owner'`, [
-            heir.userId,
-          ]);
-          await deletion.query(`UPDATE users SET name = 'Deleted user' WHERE id = $1`, [heir.userId]);
-          await deletion.commitTransaction();
-        } finally {
-          await deletion.release();
-        }
-        return pending;
-      },
+      () => Promise.all([handOver(owner, heir), wait(600).then(deleteAccount)]),
     );
 
     expect(handedOver.status).toBe(200);
+    expect(deleted.status).toBe(409);
+    expect(deleted.body.error.code).toBe('USER_DELETE_ONLY_OWNER');
     const after = await state(owner.workspaceId);
-    expect(after.owners).toEqual([after.ownerId]);
+    expect(after.ownerId).toBe(heir.userId);
+    expect(after.owners).toEqual([heir.userId]);
+    const [named] = await dataSource.query('SELECT deleted_at FROM users WHERE id = $1', [after.ownerId]);
+    expect(named.deleted_at).toBeNull();
   });
 
   it('keeps locale edits made while a handover waits for the workspace', async () => {

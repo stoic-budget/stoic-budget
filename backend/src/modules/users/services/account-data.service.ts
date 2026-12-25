@@ -164,7 +164,10 @@ export class AccountDataService {
     });
 
     // Sessions, passkeys and sign-on identities go with it: no way back in.
-    await forgetDeletedAccount(this.userRepository.manager, userId);
+    // Again under the deletion's lock: a handover to this person may have landed since (#1877).
+    await forgetDeletedAccount(this.userRepository.manager, userId, tx =>
+      this.assertNotSoleOwner(userId, tx.getRepository(WorkspaceMember)),
+    );
 
     this.logger.log(`Account ${userId} deleted on the owner's request`);
   }
@@ -174,21 +177,24 @@ export class AccountDataService {
    * and everything in it unmanageable, so the user has to hand it over first, or
    * delete it when nobody else is in it.
    */
-  private async assertNotSoleOwner(userId: string): Promise<void> {
-    const ownedWorkspaces = await this.memberRepository.find({
+  private async assertNotSoleOwner(
+    userId: string,
+    members: Repository<WorkspaceMember> = this.memberRepository,
+  ): Promise<void> {
+    const ownedWorkspaces = await members.find({
       where: { userId, role: WorkspaceRole.OWNER },
       relations: { workspace: true },
     });
 
     for (const membership of ownedWorkspaces) {
-      const ownerCount = await this.memberRepository.count({
+      const ownerCount = await members.count({
         where: { workspaceId: membership.workspaceId, role: WorkspaceRole.OWNER },
       });
 
       if (ownerCount <= 1) {
         // Alone in it, there is nobody to transfer ownership to: say so (#1783).
         // A row can outlive its account (a half-done handover), with no one behind it.
-        const memberCount = await this.memberRepository
+        const memberCount = await members
           .createQueryBuilder('member')
           .innerJoin('member.user', 'user', 'user.deletedAt IS NULL')
           .where('member.workspaceId = :workspaceId', { workspaceId: membership.workspaceId })
