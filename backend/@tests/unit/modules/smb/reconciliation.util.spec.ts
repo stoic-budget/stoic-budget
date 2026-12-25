@@ -1,6 +1,7 @@
 import {
   ageing,
   bucketFor,
+  convertedCurrencies,
   findDuplicateOpenItems,
   matchOpenItems,
   type OpenItem,
@@ -105,6 +106,23 @@ describe('ageing with a bill that has no rate', () => {
     expect(payable.buckets.d31_60).toBeNull();
     expect(payable.total).toBeNull();
     expect(payable.top.find(entry => entry.vendor === 'Abroad')?.amount).toBeNull();
+  });
+});
+
+describe('convertedCurrencies', () => {
+  it('names a foreign currency converted into the workspace one, not its own, unrated or zero ones', () => {
+    const converted = convertedCurrencies(
+      [
+        item({ id: 'own', vendor: 'ACME Store', currency: 'EUR', amount: 128.62, amountInWorkspace: 128.62 }),
+        item({ id: 'gbp', vendor: 'Member One', currency: 'gbp', amount: 500, amountInWorkspace: 597.14 }),
+        item({ id: 'gbp2', currency: 'GBP', amount: 20, amountInWorkspace: 23.89 }),
+        item({ id: 'unrated', currency: 'ZZQ', amountInWorkspace: null }),
+        item({ id: 'paid-down', currency: 'CHF', amount: 0, amountInWorkspace: 0 }),
+      ],
+      'eur',
+    );
+
+    expect(converted).toEqual(['GBP']);
   });
 });
 

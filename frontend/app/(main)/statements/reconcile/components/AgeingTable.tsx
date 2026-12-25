@@ -1,6 +1,7 @@
 'use client';
 
 import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
 import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
@@ -15,15 +16,22 @@ export const BUCKETS: Array<{ key: AgeingBucket; label: string }> = [
   { key: 'd90_plus', label: 'bucket4' },
 ];
 
-/** Open bills by how long past due; a bucket with a bill in a currency with no rate is a dash. */
+/**
+ * Open bills by how long past due, in `currency`; a bucket with a bill in a currency with no rate
+ * is a dash, and the currencies converted into it are named under the table.
+ */
 export function AgeingTable({
   ageing,
   money,
+  currency,
+  convertedCurrencies = [],
   missingRates,
   missing,
 }: {
   ageing: ReconciliationData['ageing'];
   money: (value: number) => string;
+  currency: string;
+  convertedCurrencies?: ReconciliationData['convertedCurrencies'];
   missingRates?: ReconciliationData['missingRates'];
   missing?: ReconciliationData['missing'];
 }) {
@@ -67,6 +75,13 @@ export function AgeingTable({
           ))}
         </tbody>
       </Box>
+      {convertedCurrencies.length > 0 && (
+        <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'text.secondary' }}>
+          {t.ageingConverted.value
+            .replace('{{currency}}', currency)
+            .replace('{{currencies}}', convertedCurrencies.join(', '))}
+        </Typography>
+      )}
       <MissingRatesBanner notCounted={missingRates} missing={missing} />
     </Box>
   );

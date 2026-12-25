@@ -147,3 +147,41 @@ describe('SmbService ageing without a rate', () => {
     expect(reconciliation.missingRates).toEqual(['ZZQ']);
   });
 });
+
+describe('SmbService ageing with a converted bill', () => {
+  it('names the currency it converted at today\'s rate in both answers', async () => {
+    const bill = (id: string, currency: string, amount: string) => ({
+      id,
+      direction: 'receivable',
+      vendor: 'Member One',
+      amount,
+      paidAmount: '0',
+      currency,
+      dueDate: '2026-01-01',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      status: 'to_pay',
+    });
+    const gbpToEur = 1.2;
+    const getRateOrNull = vi.fn(async () => gbpToEur);
+    const service = new SmbService(
+      { find: vi.fn(async () => [bill('p1', 'EUR', '128.62'), bill('p2', 'GBP', '500')]) } as never,
+      { createQueryBuilder: () => queryBuilder() } as never,
+      {} as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      {} as never,
+      {} as never,
+      { getRateOrNull } as never,
+      {} as never,
+    );
+
+    const ageing = await service.getAgeing('ws-1');
+    const reconciliation = await service.getReconciliation('ws-1');
+
+    expect(ageing.ageing[1].total).toBeCloseTo(128.62 + 500 * gbpToEur);
+    expect(ageing.convertedCurrencies).toEqual(['GBP']);
+    expect(reconciliation.convertedCurrencies).toEqual(['GBP']);
+    // Today's rate: no day is asked for.
+    expect(getRateOrNull).toHaveBeenCalledWith('GBP', 'EUR', undefined, 'ws-1');
+  });
+});

@@ -49,6 +49,8 @@ export interface ReconciliationData {
   duplicates: Array<{ vendor: string; amount: number; currency: string; itemIds: string[] }>;
   /** Currencies of the open items with no rate: why an ageing figure is null. */
   missingRates: string[];
+  /** Currencies converted into `currency` at today's rate for the ageing figures. */
+  convertedCurrencies: string[];
   ageing: Array<{
     direction: 'payable' | 'receivable';
     buckets: Record<AgeingBucket, number | null>;

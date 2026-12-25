@@ -13,6 +13,7 @@ vi.mock('../useReconciliation', () => ({ useReconciliation: () => hookMock.state
 const data: ReconciliationData = {
   currency: 'USD',
   missingRates: [],
+  convertedCurrencies: [],
   matches: [
     {
       itemId: 'p1',
@@ -86,6 +87,12 @@ describe('ReconcileView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(hookMock.confirm).toHaveBeenCalledWith('p1', 't1');
+  });
+
+  it('says under the ageing table which currency it converted into the workspace one, and at what rate', () => {
+    hookMock.state = { ...hookMock.state, data: { ...data, convertedCurrencies: ['GBP'] } };
+    render(<ReconcileView />);
+    expect(screen.getByText("In USD; GBP converted at today's rate")).toBeInTheDocument();
   });
 
   it('says so when nothing pairs', () => {

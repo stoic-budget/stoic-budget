@@ -28,14 +28,13 @@ import { PayablesService } from '../payables/payables.service';
 import { OPEN_STATUSES, settleWithRow } from './open-bills';
 import {
   type AgeingRow,
-  ageing,
+  ageingReport,
   type BankRow,
   type DuplicateGroup,
   findDuplicateOpenItems,
   matchOpenItems,
   type OpenItem,
   type ReconciliationMatch,
-  unratedCurrencies,
 } from './reconciliation.util';
 import { amountToRemind, openSentence, reminderFigure } from './reminder-amount';
 
@@ -50,6 +49,8 @@ export interface ReconciliationResponse {
   ageing: AgeingRow[];
   /** Currencies of the open items with no rate: why an ageing figure is null. */
   missingRates: string[];
+  /** Currencies converted into `currency` at today's rate for the ageing figures. */
+  convertedCurrencies: string[];
 }
 
 const REMINDER_TEXT: Record<string, { subject: string; body: string }> = {
@@ -112,8 +113,7 @@ export class SmbService {
       unmatchedItems: items.filter(item => !matchedItems.has(item.id)),
       unmatchedRowCount: rows.filter(row => !matchedRows.has(row.id)).length,
       duplicates: findDuplicateOpenItems(items),
-      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
-      missingRates: unratedCurrencies(items),
+      ...ageingReport(items, await clockToday(this.payableRepository, workspaceId), currency),
     };
   }
 
@@ -130,14 +130,11 @@ export class SmbService {
 
   async getAgeing(
     workspaceId: string,
-  ): Promise<{ currency: string; ageing: AgeingRow[]; missingRates: string[] }> {
+  ): Promise<{ currency: string } & ReturnType<typeof ageingReport>> {
     const currency = await this.workspaceCurrency(workspaceId);
     const items = await this.openItems(workspaceId, currency);
-    return {
-      currency,
-      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
-      missingRates: unratedCurrencies(items),
-    };
+    const today = await clockToday(this.payableRepository, workspaceId);
+    return { currency, ...ageingReport(items, today, currency) };
   }
 
   async getDuplicates(workspaceId: string): Promise<DuplicateGroup[]> {

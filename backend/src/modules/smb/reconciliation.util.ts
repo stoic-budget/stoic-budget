@@ -168,6 +168,28 @@ export function unratedCurrencies(items: OpenItem[]): string[] {
   return [...new Set(left.map(item => item.currency.toUpperCase()))].sort();
 }
 
+/**
+ * The currencies whose items were converted into `currency` for the figures above, at today's
+ * rate: not those with no rate (they are left out and named apart), nor an item at zero.
+ */
+export function convertedCurrencies(items: OpenItem[], currency: string): string[] {
+  const own = currency.toUpperCase();
+  const converted = items.filter(
+    item =>
+      item.currency.toUpperCase() !== own && item.amountInWorkspace !== null && item.amount !== 0,
+  );
+  return [...new Set(converted.map(item => item.currency.toUpperCase()))].sort();
+}
+
+/** The ageing table with the currencies it converted and those it could not. */
+export function ageingReport(items: OpenItem[], today: string, currency: string) {
+  return {
+    ageing: ageing(items, today),
+    missingRates: unratedCurrencies(items),
+    convertedCurrencies: convertedCurrencies(items, currency),
+  };
+}
+
 export interface DuplicateGroup {
   vendor: string;
   amount: number;

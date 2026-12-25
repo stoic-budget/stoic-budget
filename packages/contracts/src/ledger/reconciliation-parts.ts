@@ -8,6 +8,7 @@ export const ReconciliationAgeing = Schema.Struct({
   ageing: ReconciliationResponse.fields.ageing,
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: ReconciliationResponse.fields.missingRates,
+  convertedCurrencies: ReconciliationResponse.fields.convertedCurrencies,
 });
 export type ReconciliationAgeing = Wire<typeof ReconciliationAgeing>;
 
