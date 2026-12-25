@@ -180,9 +180,10 @@ describe('AccountDataService', () => {
       });
       expect(userRepo.softDelete).not.toHaveBeenCalled();
       // Nothing claims a deletion that did not happen, and the trail keeps its addresses:
-      // the redaction ran only inside the transaction the refusal rolls back.
+      // the redaction runs only after a commit.
       expect(auditService.createEvent).not.toHaveBeenCalled();
       expect(userRepo.manager.query).not.toHaveBeenCalled();
+      expect(userRepo.manager.tx.query).not.toHaveBeenCalled();
     });
 
     it('tells a person alone in their workspace to delete it, not to transfer it (#1783)', async () => {
@@ -267,6 +268,9 @@ describe('AccountDataService', () => {
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({ actorLabel: placeholder, meta: { reason: 'self-service' } }),
       );
+      // Commit, then the redaction, then the entry.
+      const redacted = Math.max(...userRepo.manager.query.mock.invocationCallOrder);
+      expect(redacted).toBeLessThan(auditService.createEvent.mock.invocationCallOrder[0]);
       const payload = JSON.stringify(auditService.createEvent.mock.calls);
       // Written after the trail was redacted: it must not put the address back.
       expect(payload).not.toContain('a@b.c');

@@ -27,11 +27,11 @@ type Pass = { match: string; where: string; set: string; keys: string[] };
  * - `meta.email` of member events (matched by `meta.userId`);
  * - `meta.email` of invitation events, which carry no user id (matched by the
  *   old address, trimmed and lower-case like invitations are).
- * Each match is walked in batches by id, so no single statement is long, and
- * rerunning is harmless. An account deletion runs it first in its own transaction
- * (forgetDeletedAccount): the rows it rewrote stay locked until that commits, so
- * the deletion lasts as long as the whole trail takes, but no member, workspace or
- * transaction row is held meanwhile. The expression indexes of `AuditEventsAddressIndexes`
+ * Each match is walked in batches by id, so no statement or lock is long, and
+ * rerunning is harmless. An account deletion runs it after its transaction has
+ * committed (forgetDeletedAccount), each batch on its own: inside that
+ * transaction the rows stayed locked to the end and deadlocked with a workspace
+ * deletion, whose cascade rewrites the same rows (#1877). The expression indexes of `AuditEventsAddressIndexes`
  * serve the last two matches.
  */
 export async function redactAuditAddress(

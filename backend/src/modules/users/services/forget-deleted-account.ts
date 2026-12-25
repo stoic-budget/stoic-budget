@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { type EntityManager, IsNull, Not, Raw } from 'typeorm';
 import { AuthSession } from '../../../entities/auth-session.entity';
 import { EmailChangeToken } from '../../../entities/email-change-token.entity';
@@ -11,6 +12,8 @@ import {
 } from '../../../entities/workspace-invitation.entity';
 import { WorkspaceMember, WorkspaceRole } from '../../../entities/workspace-member.entity';
 import { redactAuditAddress } from './redact-audit-address';
+
+const logger = new Logger('ForgetDeletedAccount');
 
 /**
  * A deleted account keeps its row (workspaces, audit trail and authorship
@@ -25,10 +28,11 @@ import { redactAuditAddress } from './redact-audit-address';
  * the workspace's history but lose the address (it becomes a placeholder like
  * the user's); they hold no accepted-by id, so they are matched by address.
  * The address also leaves `audit_events` (#1213): the rows stay, the address
- * becomes the account's own placeholder. That runs in batches inside the same
- * transaction, so a refused or failed deletion leaves the trail as it was (#1877),
- * and first, before any member, workspace or transaction row is taken: on a long
- * trail it is the slow part, and nothing else waits for it. Rerunning is harmless.
+ * becomes the account's own placeholder. That runs once the deletion has
+ * committed, in batches of short statements outside its transaction: a refused
+ * deletion never reaches it (#1877), and a long trail holds no lock that a
+ * workspace deletion or another account deletion could deadlock on. If it fails,
+ * the deletion stands and the error is logged; rerunning it is harmless.
  * The person leaves every workspace they were in, as a removed member does
  * (#1779): no blank row stays in Members, counted, or offered as the next owner
  * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
@@ -52,7 +56,6 @@ export async function forgetDeletedAccount(
     withDeleted: true,
   });
   await manager.transaction(async tx => {
-    await redactAuditAddress(tx, { userId, address: current?.email ?? null, placeholder });
     await tx.update(AuthSession, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
@@ -89,5 +92,13 @@ export async function forgetDeletedAccount(
     });
     await tx.softDelete(User, userId);
   });
+  try {
+    await redactAuditAddress(manager, { userId, address: current?.email ?? null, placeholder });
+  } catch (error) {
+    // The account is gone either way; only its address may still stand in the trail.
+    logger.error(
+      `Account ${userId} deleted, but its address is still in the audit trail: ${String(error)}`,
+    );
+  }
   return placeholder;
 }
