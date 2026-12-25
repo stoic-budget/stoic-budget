@@ -18,6 +18,7 @@ import type {
   ChangeEmailBody,
   ChangePasswordBody,
   CompleteOnboardingBody,
+  EmailChangeRequested,
   UpdateMyPreferencesBody,
   UpdateUserBody,
 } from '../../contracts';
@@ -273,7 +274,7 @@ export class UsersService {
    * which mails a confirmation link to the new address. The account keeps its
    * current email until that link is opened.
    */
-  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<void> {
+  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<EmailChangeRequested> {
     const user = await this.findOneWithPassword(userId);
 
     const isPasswordValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
@@ -282,7 +283,7 @@ export class UsersService {
       throw new ForbiddenException(appError('AUTH_CURRENT_PASSWORD_INCORRECT'));
     }
 
-    await this.emailChangeService.requestEmailChange(user, dto.email);
+    return this.emailChangeService.requestEmailChange(user, dto.email);
   }
 
   async changePassword(userId: string, dto: ChangePasswordBody): Promise<void> {

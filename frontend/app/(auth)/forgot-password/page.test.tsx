@@ -2,7 +2,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/app/lib/api', () => ({ __esModule: true, default: { post: vi.fn() } }));
+const mocks = vi.hoisted(() => ({ post: vi.fn() }));
+
+vi.mock('@/app/lib/api', () => ({ __esModule: true, default: { post: mocks.post } }));
 
 vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: 'en' }),
@@ -15,6 +17,7 @@ vi.mock('@/app/i18n', () => ({
     submit: 'Send link',
     sending: 'Sending',
     sent: 'Check your inbox',
+    noMailServer: 'This server has no e-mail of its own set up',
     backToLogin: 'Back to sign in',
     genericError: { value: 'Something went wrong' },
   }),
@@ -24,6 +27,7 @@ vi.mock('@/app/components/AuthLanguageSwitcher', () => ({
   AuthLanguageSwitcher: () => <div data-testid="auth-language-switcher" />,
 }));
 
+import { apiResponse } from '@/app/test/api-response';
 import ForgotPasswordPage from './page';
 
 describe('ForgotPasswordPage', () => {
@@ -49,5 +53,34 @@ describe('ForgotPasswordPage', () => {
 
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('form')?.getAttribute('method')).toBe('post');
+  });
+
+  /** Sends the form, with the server answering whether it has mail set up. */
+  const submitWith = async (serverSendsMail: boolean) => {
+    mocks.post.mockResolvedValue(apiResponse({ serverSendsMail, message: 'Server sentence' }));
+    await act(async () => {
+      root.render(<ForgotPasswordPage />);
+    });
+    await act(async () => {
+      container.querySelector('form')?.dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
+    });
+    return container.querySelector('[role="status"]');
+  };
+
+  it('says to check the inbox when the server sends mail', async () => {
+    const notice = await submitWith(true);
+
+    expect(notice?.textContent).toBe('Check your inbox');
+  });
+
+  // #1782: no promise of a mail that a server without mail cannot send.
+  it('says the server has no e-mail of its own when it has no mail set up', async () => {
+    const notice = await submitWith(false);
+
+    expect(notice?.textContent).toBe('This server has no e-mail of its own set up');
+    expect(notice?.textContent).not.toContain('inbox');
+    expect(notice?.querySelector('svg')).toBeNull();
   });
 });

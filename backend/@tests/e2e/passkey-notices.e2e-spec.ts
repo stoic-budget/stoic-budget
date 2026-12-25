@@ -38,6 +38,7 @@ const mailbox = {
 const fakeMailer = {
   isConfigured: async () => mailbox.configured,
   isAccountMailConfigured: async () => mailbox.configured,
+  isServerMailConfigured: () => mailbox.configured,
   send: async (mail: SentMail) => {
     if (mailbox.failing) throw new Error(`SMTP refused ${mail.to}`);
     mailbox.sent.push({ to: mail.to, subject: mail.subject, text: mail.text });
