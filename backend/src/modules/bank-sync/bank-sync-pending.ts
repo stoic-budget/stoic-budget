@@ -46,10 +46,16 @@ export function planPendingRows(input: {
   rows: BankSyncTransaction[];
   /** Provider row keys (`providerRowKey`) the workspace already holds as booked rows. */
   known: ReadonlySet<string>;
+  /**
+   * Keys of booked rows that copy a booked row the wallet holds under a previous
+   * feed's ids: such a replay is no booked version of that feed's hold.
+   */
+  replays?: ReadonlySet<string>;
   now: Date;
   isSame: (row: BankSyncTransaction, stored: StoredPendingRow) => boolean;
 }): PendingPlan {
-  const { accountId, stored, rows, known, now, isSame } = input;
+  const { accountId, stored, rows, known, replays, now, isSame } = input;
+  const ownPrefix = providerRowKey(accountId, '');
   const cutoff = now.getTime() - PENDING_MAX_AGE_DAYS * DAY_MS;
   const tooOld = (date: Date | string) => new Date(date).getTime() < cutoff;
   const byKey = new Map(stored.map(row => [row.documentNumber, row]));
@@ -72,9 +78,12 @@ export function planPendingRows(input: {
         ? undefined
         : stored.find(
             candidate =>
-              !claimed.has(candidate.id) &&
-              !(candidate.documentNumber && listed.has(candidate.documentNumber)) &&
-              isSame(row, candidate),
+              !(
+                claimed.has(candidate.id) ||
+                (candidate.documentNumber && listed.has(candidate.documentNumber)) ||
+                (replays?.has(providerRowKey(accountId, row.id)) &&
+                  !candidate.documentNumber?.startsWith(ownPrefix))
+              ) && isSame(row, candidate),
           );
     if (lookalike) {
       claimed.add(lookalike.id);

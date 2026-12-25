@@ -164,7 +164,7 @@ export class BankSyncDedupeService {
     // purchase, however alike: the same fare twice in three days is two fares.
     const stored = existing
       .filter(row => !(row.documentNumber && answered.has(row.documentNumber)))
-      .map(row => ({ id: row.id, parsed: asComparable(row) }));
+      .map(row => ({ id: row.id, pending: row.isPending, parsed: asComparable(row) }));
     if (stored.length === 0) return rows;
 
     const claimed = new Set<string>();
@@ -172,6 +172,9 @@ export class BankSyncDedupeService {
       const parsed = asParsedTransaction(row, currency);
       const match = stored.find(candidate => {
         if (claimed.has(candidate.id)) return false;
+        // A pending row is no booked copy: it would hide the booked row, which
+        // alone counts. A pending row may stand for a pending one, though.
+        if (candidate.pending && !row.pending) return false;
         return isSameRowSilently(this.deduplication, parsed, candidate.parsed);
       });
       if (!match) return true;

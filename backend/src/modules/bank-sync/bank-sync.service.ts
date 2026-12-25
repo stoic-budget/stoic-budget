@@ -472,9 +472,10 @@ export class BankSyncService {
     }
   }
 
+  /** The wallet's last booked row: a hold may book on its own day, under the new feed. */
   private async lastTransactionDate(workspaceId: string, walletId: string): Promise<Date | null> {
     const row = await this.transactionRepository.findOne({
-      where: { workspaceId, walletId },
+      where: { workspaceId, walletId, isPending: false },
       order: { transactionDate: 'DESC' },
       select: { transactionDate: true },
     });

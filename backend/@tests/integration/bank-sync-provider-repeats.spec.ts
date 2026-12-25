@@ -25,10 +25,12 @@ import {
   Transaction,
   TransactionType,
   User,
+  Wallet,
   Workspace,
 } from '../../src/entities';
 import { ConfigService } from '@nestjs/config';
 import { BankSyncDedupeService } from '../../src/modules/bank-sync/bank-sync-dedupe.service';
+import { formatDay } from '../../src/contracts/money/day';
 import { BankSyncPendingService } from '../../src/modules/bank-sync/bank-sync-pending.service';
 import type { BankSyncTransaction } from '../../src/modules/bank-sync/bank-sync-provider.interface';
 import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fingerprint-duplicates.helper';
@@ -394,6 +396,173 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
       await stored({ fingerprint: base, documentNumber: `${odd}:A`, paymentPurpose: fare.payee });
 
       expect((await pulled(['B'], ['A', 'B'])).map(row => row.id)).toEqual(['B']);
+    });
+  });
+
+  describe('a wallet switched to another feed', () => {
+    const OLD = 'ACT-OLD';
+    const NEW = 'ACT-NEW';
+    const DAY_BEFORE = '2026-03-09';
+    let walletId: string;
+    let oldStatement: Statement;
+    let newStatement: Statement;
+    let walletPending: BankSyncPendingService;
+    let dedupe: BankSyncDedupeService;
+
+    const fingerprintOf = (accountNumber: string, day: string) =>
+      generateTransactionFingerprint({
+        workspaceId,
+        accountNumber,
+        date: day,
+        amount: fare.amount,
+        currency: fare.currency,
+        direction: 'debit',
+        merchant: fare.payee,
+      });
+
+    beforeAll(async () => {
+      const importConfig = new ImportConfigService(new ConfigService());
+      const deduplication = new IntelligentDeduplicationService(importConfig);
+      walletPending = new BankSyncPendingService(
+        txRepo,
+        deduplication,
+        { reassess: async () => undefined } as unknown as TaxAssignmentService,
+        new ManualRowDuplicateService(txRepo),
+      );
+      dedupe = new BankSyncDedupeService(txRepo, deduplication, importConfig);
+      const wallets = dataSource.getRepository(Wallet);
+      walletId = (
+        await wallets.save(
+          wallets.create({
+            userId: statement.userId,
+            workspaceId,
+            name: 'Demo checking',
+            currency: fare.currency,
+          }),
+        )
+      ).id;
+      const statements = dataSource.getRepository(Statement);
+      const feedStatement = (accountNumber: string) =>
+        statements.save(
+          statements.create({
+            userId: statement.userId,
+            workspaceId,
+            fileName: `demo-${accountNumber}.ofx`,
+            filePath: `/tmp/${randomUUID()}.ofx`,
+            fileType: FileType.OFX,
+            fileSize: 1,
+            fileHash: randomUUID(),
+            bankName: BankName.OTHER,
+            status: StatementStatus.COMPLETED,
+            accountNumber,
+            currency: fare.currency,
+          }),
+        );
+      oldStatement = await feedStatement(OLD);
+      newStatement = await feedStatement(NEW);
+    });
+
+    /** A row the previous feed stored: booked (with its fingerprint) or still pending. */
+    const oldRow = (id: string, day: string, isPending: boolean) =>
+      stored({
+        statementId: oldStatement.id,
+        walletId,
+        transactionDate: day as unknown as Date,
+        paymentPurpose: fare.payee,
+        documentNumber: `${OLD}:${id}`,
+        isPending,
+        fingerprint: isPending ? null : fingerprintOf(OLD, day),
+      });
+
+    const listed = (id: string, day: string, pending = false): BankSyncTransaction => ({
+      ...booked(id),
+      posted: new Date(`${day}T00:00:00Z`),
+      pending,
+    });
+
+    /** A pull of the new feed: pending rows settled, known rows dropped, the rest imported. */
+    const pull = async (rows: BankSyncTransaction[]) => {
+      const account = { id: NEW, walletId } as never;
+      const { incoming } = await walletPending.settle(
+        workspaceId,
+        account,
+        rows,
+        fare.currency,
+        new Date(`${DAY}T12:00:00Z`),
+      );
+      const fresh = await dedupe.withoutKnownRows(workspaceId, account, incoming, fare.currency, rows);
+      const drafts = fresh.map(row =>
+        txRepo.create({
+          workspaceId,
+          statementId: newStatement.id,
+          walletId,
+          transactionDate: formatDay(row.posted) as unknown as Date,
+          counterpartyName: fare.payee,
+          paymentPurpose: fare.payee,
+          currency: fare.currency,
+          transactionType: TransactionType.EXPENSE,
+          amount: fare.amount,
+          debit: fare.amount,
+          credit: null,
+          isVerified: false,
+          isDuplicate: false,
+          isPending: row.pending,
+          documentNumber: `${NEW}:${row.id}`,
+          fingerprint: row.pending ? null : fingerprintOf(NEW, formatDay(row.posted)),
+        }),
+      );
+      await dataSource.transaction(async manager => {
+        await flagFingerprintDuplicates(manager, drafts, newStatement, () => {});
+        await manager.save(Transaction, drafts);
+      });
+    };
+
+    it('counts a fare booked and an alike one held the same day once both book', async () => {
+      await oldRow('FARE-1', DAY, false);
+      await oldRow('FARE-2', DAY, true);
+
+      await pull([listed('NEW-1', DAY), listed('NEW-2', DAY)]);
+
+      expect(await spent()).toBeCloseTo(5.8);
+    });
+
+    it('counts them both when the new feed first lists the second fare as pending', async () => {
+      await oldRow('FARE-1', DAY, false);
+      await oldRow('FARE-2', DAY, true);
+
+      await pull([listed('NEW-1', DAY), listed('NEW-2', DAY, true)]);
+      expect(await spent()).toBeCloseTo(2.9);
+      await pull([listed('NEW-1', DAY), listed('NEW-2', DAY)]);
+
+      expect(await spent()).toBeCloseTo(5.8);
+    });
+
+    it('counts a fare booked the day before beside the held one once it books', async () => {
+      await oldRow('FARE-1', DAY_BEFORE, false);
+      await oldRow('FARE-2', DAY, true);
+
+      await pull([listed('NEW-1', DAY_BEFORE), listed('NEW-2', DAY, true)]);
+      await pull([listed('NEW-1', DAY_BEFORE), listed('NEW-2', DAY)]);
+
+      expect(await spent()).toBeCloseTo(5.8);
+    });
+
+    it('books a single held fare once (#1920)', async () => {
+      await oldRow('FARE-2', DAY, true);
+
+      await pull([listed('NEW-2', DAY)]);
+      await pull([listed('NEW-2', DAY)]);
+
+      expect(await spent()).toBeCloseTo(2.9);
+    });
+
+    it('counts a booked fare the new feed replays once', async () => {
+      await oldRow('FARE-1', DAY, false);
+
+      await pull([listed('NEW-1', DAY)]);
+      await pull([listed('NEW-1', DAY)]);
+
+      expect(await spent()).toBeCloseTo(2.9);
     });
   });
 
