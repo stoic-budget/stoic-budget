@@ -25,6 +25,11 @@ export type NotificationMessageKey =
   | 'budget.exceeded'
   | 'budget.exceeded.past'
   | 'budget.warning'
+  | 'budget.exceeded.carried_in'
+  | 'budget.exceeded.overspent_in'
+  | 'budget.exceeded.nothing_left'
+  | 'budget.warning.carried_in'
+  | 'budget.warning.overspent_in'
   | 'goal.behind'
   | 'goal.stalled'
   | 'goal.not_feasible'
@@ -158,6 +163,31 @@ const ru: TranslationMap = {
     title: 'Предупреждение о бюджете',
     message:
       'Бюджет "{{budgetName}}" достиг {{percentUsed}}% лимита за {{period}}: потрачено {{spent}} из {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет превышен',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из доступных {{available}}, {{percentUsed}}% (лимит {{limit}} + {{carried}} перенесено из прошлых периодов)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет превышен',
+    message:
+      'Бюджет "{{budgetName}}" превышен за {{period}}: потрачено {{spent}} из доступных {{available}}, {{percentUsed}}% (лимит {{limit}} − {{carried}} перерасхода прошлых периодов)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет превышен',
+    message:
+      'В бюджете "{{budgetName}}" на {{period}} ничего не осталось: перерасход прошлых периодов {{carried}} перенесён и съел весь лимит {{limit}}. Потрачено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупреждение о бюджете',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% доступного за {{period}}: потрачено {{spent}} из доступных {{available}} (лимит {{limit}} + {{carried}} перенесено из прошлых периодов)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупреждение о бюджете',
+    message:
+      'Бюджет "{{budgetName}}" достиг {{percentUsed}}% доступного за {{period}}: потрачено {{spent}} из доступных {{available}} (лимит {{limit}} − {{carried}} перерасхода прошлых периодов)',
   },
   'goal.behind': {
     title: '«{{goal}}»: в таком темпе к сроку не успеть',
@@ -324,7 +354,7 @@ const en: TranslationMap = {
   'budget.exceeded': {
     title: 'Budget exceeded',
     message:
-      'Budget "{{budgetName}}" is over its limit for {{period}}: {{spent}} of {{limit}} spent ({{percentUsed}}%)',
+      'Budget "{{budgetName}}" is over its limit for {{period}}: {{spent}} spent of its {{limit}} limit ({{percentUsed}}%)',
   },
   'budget.exceeded.past': {
     title: 'Budget was exceeded',
@@ -333,7 +363,32 @@ const en: TranslationMap = {
   'budget.warning': {
     title: 'Budget warning',
     message:
-      'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit for {{period}}: {{spent}} of {{limit}} spent',
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit for {{period}}: {{spent}} spent of its {{limit}} limit',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" is over for {{period}}: {{spent}} spent of {{available}} available, {{percentUsed}}% ({{limit}} limit + {{carried}} carried over from earlier periods)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" is over for {{period}}: {{spent}} spent of {{available}} available, {{percentUsed}}% ({{limit}} limit − {{carried}} overspent in earlier periods)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget exceeded',
+    message:
+      'Budget "{{budgetName}}" had nothing left to spend for {{period}}: {{carried}} overspent in earlier periods was carried in and used up its {{limit}} limit. Spent: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budget warning',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of what it has for {{period}}: {{spent}} spent of {{available}} available ({{limit}} limit + {{carried}} carried over from earlier periods)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budget warning',
+    message:
+      'Budget "{{budgetName}}" has reached {{percentUsed}}% of what it has for {{period}}: {{spent}} spent of {{available}} available ({{limit}} limit − {{carried}} overspent in earlier periods)',
   },
   'goal.behind': {
     title: '“{{goal}}” will miss its date at this pace',
@@ -505,6 +560,31 @@ const kk: TranslationMap = {
     title: 'Бюджет ескертуі',
     message:
       '"{{budgetName}}" бюджеті {{period}} үшін лимиттің {{percentUsed}}%-ына жетті: {{limit}} ішінен {{spent}} жұмсалды',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін асып кетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды, {{percentUsed}}% ({{limit}} лимит + алдыңғы кезеңдерден көшірілген {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін асып кетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды, {{percentUsed}}% ({{limit}} лимит − алдыңғы кезеңдердегі {{carried}} артық жұмсалым)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет асып кетті',
+    message:
+      '"{{budgetName}}" бюджетінде {{period}} үшін ештеңе қалмады: алдыңғы кезеңдердегі {{carried}} артық жұмсалым көшіріліп, {{limit}} лимитті толық жапты. Жұмсалды: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Бюджет ескертуі',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін қолжетімді соманың {{percentUsed}}%-ына жетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды ({{limit}} лимит + алдыңғы кезеңдерден көшірілген {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Бюджет ескертуі',
+    message:
+      '"{{budgetName}}" бюджеті {{period}} үшін қолжетімді соманың {{percentUsed}}%-ына жетті: қолжетімді {{available}} ішінен {{spent}} жұмсалды ({{limit}} лимит − алдыңғы кезеңдердегі {{carried}} артық жұмсалым)',
   },
   'goal.behind': {
     title: '«{{goal}}»: бұл қарқынмен мерзімге үлгермейді',
@@ -694,6 +774,31 @@ const de: TranslationMap = {
     message:
       'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits für {{period}} erreicht: {{spent}} von {{limit}} ausgegeben',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" ist für {{period}} überschritten: {{spent}} von {{available}} verfügbar ausgegeben, {{percentUsed}}% (Limit {{limit}} + {{carried}} aus früheren Zeiträumen übertragen)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" ist für {{period}} überschritten: {{spent}} von {{available}} verfügbar ausgegeben, {{percentUsed}}% (Limit {{limit}} − {{carried}} Mehrausgaben früherer Zeiträume)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget überschritten',
+    message:
+      'Budget "{{budgetName}}" hatte für {{period}} nichts mehr übrig: {{carried}} Mehrausgaben früherer Zeiträume wurden übertragen und haben das Limit von {{limit}} aufgebraucht. Ausgegeben: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budget-Warnung',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% des Verfügbaren für {{period}} erreicht: {{spent}} von {{available}} verfügbar ausgegeben (Limit {{limit}} + {{carried}} aus früheren Zeiträumen übertragen)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budget-Warnung',
+    message:
+      'Budget "{{budgetName}}" hat {{percentUsed}}% des Verfügbaren für {{period}} erreicht: {{spent}} von {{available}} verfügbar ausgegeben (Limit {{limit}} − {{carried}} Mehrausgaben früherer Zeiträume)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ verfehlt in diesem Tempo den Termin',
     message:
@@ -879,6 +984,31 @@ const fr: TranslationMap = {
     message:
       'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de sa limite pour {{period}} : {{spent}} dépensés sur {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" est dépassé pour {{period}} : {{spent}} dépensés sur {{available}} disponibles, {{percentUsed}}% (limite de {{limit}} + {{carried}} reportés des périodes précédentes)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" est dépassé pour {{period}} : {{spent}} dépensés sur {{available}} disponibles, {{percentUsed}}% (limite de {{limit}} − {{carried}} de dépassement des périodes précédentes)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget dépassé',
+    message:
+      'Le budget "{{budgetName}}" n\'avait plus rien à dépenser pour {{period}} : {{carried}} de dépassement des périodes précédentes ont été reportés et ont absorbé sa limite de {{limit}}. Dépensé : {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerte budget',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de son disponible pour {{period}} : {{spent}} dépensés sur {{available}} disponibles (limite de {{limit}} + {{carried}} reportés des périodes précédentes)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerte budget',
+    message:
+      'Le budget "{{budgetName}}" a atteint {{percentUsed}}% de son disponible pour {{period}} : {{spent}} dépensés sur {{available}} disponibles (limite de {{limit}} − {{carried}} de dépassement des périodes précédentes)',
+  },
   'goal.behind': {
     title: '« {{goal}} » manquera sa date à ce rythme',
     message:
@@ -1062,6 +1192,31 @@ const es: TranslationMap = {
     title: 'Alerta de presupuesto',
     message:
       'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite de {{period}}: {{spent}} gastados de {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Presupuesto excedido',
+    message:
+      'El presupuesto "{{budgetName}}" se ha excedido en {{period}}: {{spent}} gastados de {{available}} disponibles, {{percentUsed}}% (límite de {{limit}} + {{carried}} arrastrados de periodos anteriores)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Presupuesto excedido',
+    message:
+      'El presupuesto "{{budgetName}}" se ha excedido en {{period}}: {{spent}} gastados de {{available}} disponibles, {{percentUsed}}% (límite de {{limit}} − {{carried}} de exceso de periodos anteriores)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Presupuesto excedido',
+    message:
+      'Al presupuesto "{{budgetName}}" no le quedaba nada para {{period}}: {{carried}} de exceso de periodos anteriores se arrastraron y agotaron su límite de {{limit}}. Gastado: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerta de presupuesto',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de lo disponible en {{period}}: {{spent}} gastados de {{available}} disponibles (límite de {{limit}} + {{carried}} arrastrados de periodos anteriores)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerta de presupuesto',
+    message:
+      'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de lo disponible en {{period}}: {{spent}} gastados de {{available}} disponibles (límite de {{limit}} − {{carried}} de exceso de periodos anteriores)',
   },
   'goal.behind': {
     title: '«{{goal}}» no llegará a su fecha a este ritmo',
@@ -1247,6 +1402,31 @@ const pt: TranslationMap = {
     message:
       'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite de {{period}}: {{spent}} gastos de {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" foi excedido em {{period}}: {{spent}} gastos de {{available}} disponíveis, {{percentUsed}}% (limite de {{limit}} + {{carried}} transportados de períodos anteriores)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" foi excedido em {{period}}: {{spent}} gastos de {{available}} disponíveis, {{percentUsed}}% (limite de {{limit}} − {{carried}} de excesso de períodos anteriores)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Orçamento excedido',
+    message:
+      'O orçamento "{{budgetName}}" não tinha mais nada para gastar em {{period}}: {{carried}} de excesso de períodos anteriores foram transportados e consumiram o limite de {{limit}}. Gasto: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Alerta de orçamento',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do disponível em {{period}}: {{spent}} gastos de {{available}} disponíveis (limite de {{limit}} + {{carried}} transportados de períodos anteriores)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Alerta de orçamento',
+    message:
+      'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do disponível em {{period}}: {{spent}} gastos de {{available}} disponíveis (limite de {{limit}} − {{carried}} de excesso de períodos anteriores)',
+  },
   'goal.behind': {
     title: '«{{goal}}» não chegará à data neste ritmo',
     message:
@@ -1425,6 +1605,31 @@ const tr: TranslationMap = {
     message:
       '"{{budgetName}}" bütçesi {{period}} limitinin %{{percentUsed}} oranına ulaştı: {{limit}} limitin {{spent}} kadarı harcandı',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için aşıldı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı, %{{percentUsed}} ({{limit}} limit + önceki dönemlerden aktarılan {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için aşıldı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı, %{{percentUsed}} ({{limit}} limit − önceki dönemlerdeki {{carried}} aşım)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Bütçe aşıldı',
+    message:
+      '"{{budgetName}}" bütçesinde {{period}} için harcanacak bir şey kalmadı: önceki dönemlerdeki {{carried}} aşım aktarıldı ve {{limit}} limitin tamamını kullandı. Harcanan: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Bütçe uyarısı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için kullanılabilir tutarın %{{percentUsed}} oranına ulaştı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı ({{limit}} limit + önceki dönemlerden aktarılan {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Bütçe uyarısı',
+    message:
+      '"{{budgetName}}" bütçesi {{period}} için kullanılabilir tutarın %{{percentUsed}} oranına ulaştı: kullanılabilir {{available}} tutarın {{spent}} kadarı harcandı ({{limit}} limit − önceki dönemlerdeki {{carried}} aşım)',
+  },
   'goal.behind': {
     title: '“{{goal}}” bu hızla tarihine yetişmez',
     message:
@@ -1602,6 +1807,31 @@ const uk: TranslationMap = {
     message:
       'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту за {{period}}: витрачено {{spent}} з {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджет перевищено',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з доступних {{available}}, {{percentUsed}}% (ліміт {{limit}} + {{carried}} перенесено з минулих періодів)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджет перевищено',
+    message:
+      'Бюджет "{{budgetName}}" перевищено за {{period}}: витрачено {{spent}} з доступних {{available}}, {{percentUsed}}% (ліміт {{limit}} − {{carried}} перевитрати минулих періодів)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджет перевищено',
+    message:
+      'У бюджеті "{{budgetName}}" на {{period}} нічого не лишилося: перевитрату минулих періодів {{carried}} перенесено, і вона з\'їла весь ліміт {{limit}}. Витрачено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Попередження про бюджет',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% доступного за {{period}}: витрачено {{spent}} з доступних {{available}} (ліміт {{limit}} + {{carried}} перенесено з минулих періодів)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Попередження про бюджет',
+    message:
+      'Бюджет "{{budgetName}}" досяг {{percentUsed}}% доступного за {{period}}: витрачено {{spent}} з доступних {{available}} (ліміт {{limit}} − {{carried}} перевитрати минулих періодів)',
+  },
   'goal.behind': {
     title: '«{{goal}}»: у такому темпі до терміну не встигнути',
     message:
@@ -1753,6 +1983,31 @@ const zh: TranslationMap = {
     title: '预算预警',
     message:
       '预算 "{{budgetName}}" 已达到 {{period}} 限额的 {{percentUsed}}%：已花费 {{spent}}，限额 {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已超支：可用 {{available}}，已花费 {{spent}}，{{percentUsed}}%（限额 {{limit}} + 从之前周期结转的 {{carried}}）',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已超支：可用 {{available}}，已花费 {{spent}}，{{percentUsed}}%（限额 {{limit}} − 之前周期超支的 {{carried}}）',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '预算超支',
+    message:
+      '预算 "{{budgetName}}" 在 {{period}} 已无余额：之前周期超支的 {{carried}} 已结转进来，用完了 {{limit}} 的限额。已花费：{{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '预算预警',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 可用金额的 {{percentUsed}}%：可用 {{available}}，已花费 {{spent}}（限额 {{limit}} + 从之前周期结转的 {{carried}}）',
+  },
+  'budget.warning.overspent_in': {
+    title: '预算预警',
+    message:
+      '预算 "{{budgetName}}" 已达到 {{period}} 可用金额的 {{percentUsed}}%：可用 {{available}}，已花费 {{spent}}（限额 {{limit}} − 之前周期超支的 {{carried}}）',
   },
   'goal.behind': {
     title: '“{{goal}}”：照此速度无法按期完成',
@@ -1935,6 +2190,31 @@ const pl: TranslationMap = {
     title: 'Ostrzeżenie budżetowe',
     message:
       'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% limitu za {{period}}: wydano {{spent}} z {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budżet przekroczony',
+    message:
+      'Budżet "{{budgetName}}" jest przekroczony za {{period}}: wydano {{spent}} z dostępnych {{available}}, {{percentUsed}}% (limit {{limit}} + {{carried}} przeniesione z wcześniejszych okresów)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budżet przekroczony',
+    message:
+      'Budżet "{{budgetName}}" jest przekroczony za {{period}}: wydano {{spent}} z dostępnych {{available}}, {{percentUsed}}% (limit {{limit}} − {{carried}} przekroczenia z wcześniejszych okresów)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budżet przekroczony',
+    message:
+      'W budżecie "{{budgetName}}" na {{period}} nic nie zostało: przekroczenie z wcześniejszych okresów ({{carried}}) zostało przeniesione i wyczerpało limit {{limit}}. Wydano: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Ostrzeżenie budżetowe',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% dostępnej kwoty za {{period}}: wydano {{spent}} z dostępnych {{available}} (limit {{limit}} + {{carried}} przeniesione z wcześniejszych okresów)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Ostrzeżenie budżetowe',
+    message:
+      'Budżet "{{budgetName}}" osiągnął {{percentUsed}}% dostępnej kwoty za {{period}}: wydano {{spent}} z dostępnych {{available}} (limit {{limit}} − {{carried}} przekroczenia z wcześniejszych okresów)',
   },
   'goal.behind': {
     title: '„{{goal}}” w tym tempie nie zdąży na czas',
@@ -2120,6 +2400,31 @@ const it: TranslationMap = {
     message:
       'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite di {{period}}: spesi {{spent}} su {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" è superato per {{period}}: spesi {{spent}} su {{available}} disponibili, {{percentUsed}}% (limite di {{limit}} + {{carried}} riportati dai periodi precedenti)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" è superato per {{period}}: spesi {{spent}} su {{available}} disponibili, {{percentUsed}}% (limite di {{limit}} − {{carried}} di sforamento dei periodi precedenti)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget superato',
+    message:
+      'Il budget "{{budgetName}}" non aveva più nulla da spendere per {{period}}: {{carried}} di sforamento dei periodi precedenti sono stati riportati e hanno esaurito il limite di {{limit}}. Speso: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Avviso budget',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del disponibile per {{period}}: spesi {{spent}} su {{available}} disponibili (limite di {{limit}} + {{carried}} riportati dai periodi precedenti)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Avviso budget',
+    message:
+      'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del disponibile per {{period}}: spesi {{spent}} su {{available}} disponibili (limite di {{limit}} − {{carried}} di sforamento dei periodi precedenti)',
+  },
   'goal.behind': {
     title: '«{{goal}}» non arriverà in tempo a questo ritmo',
     message:
@@ -2300,6 +2605,31 @@ const sk: TranslationMap = {
     title: 'Upozornenie na rozpočet',
     message:
       'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% limitu za {{period}}: minuté {{spent}} z {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Rozpočet prekročený',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} prekročený: minuté {{spent}} z dostupných {{available}}, {{percentUsed}}% (limit {{limit}} + {{carried}} prenesené z predchádzajúcich období)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Rozpočet prekročený',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} prekročený: minuté {{spent}} z dostupných {{available}}, {{percentUsed}}% (limit {{limit}} − {{carried}} prečerpania z predchádzajúcich období)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Rozpočet prekročený',
+    message:
+      'V rozpočte "{{budgetName}}" na {{period}} nezostalo nič: prečerpanie {{carried}} z predchádzajúcich období sa prenieslo a vyčerpalo limit {{limit}}. Minuté: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozornenie na rozpočet',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% dostupnej sumy za {{period}}: minuté {{spent}} z dostupných {{available}} (limit {{limit}} + {{carried}} prenesené z predchádzajúcich období)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozornenie na rozpočet',
+    message:
+      'Rozpočet "{{budgetName}}" dosiahol {{percentUsed}}% dostupnej sumy za {{period}}: minuté {{spent}} z dostupných {{available}} (limit {{limit}} − {{carried}} prečerpania z predchádzajúcich období)',
   },
   'goal.behind': {
     title: '„{{goal}}“ týmto tempom termín nestihne',
@@ -2484,6 +2814,31 @@ const ja: TranslationMap = {
     message:
       '予算 "{{budgetName}}" が {{period}} の上限の {{percentUsed}}% に達しました: {{limit}} のうち {{spent}} を使用',
   },
+  'budget.exceeded.carried_in': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額を超えました: 利用可能 {{available}} のうち {{spent}} を使用、{{percentUsed}}% (上限 {{limit}} + 以前の期間からの繰越 {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額を超えました: 利用可能 {{available}} のうち {{spent}} を使用、{{percentUsed}}% (上限 {{limit}} − 以前の期間の超過 {{carried}})',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '予算超過',
+    message:
+      '予算 "{{budgetName}}" には {{period}} に使える残りがありませんでした: 以前の期間の超過 {{carried}} が繰り越され、上限 {{limit}} を使い切りました。使用額: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '予算警告',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額の {{percentUsed}}% に達しました: 利用可能 {{available}} のうち {{spent}} を使用 (上限 {{limit}} + 以前の期間からの繰越 {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: '予算警告',
+    message:
+      '予算 "{{budgetName}}" が {{period}} の利用可能額の {{percentUsed}}% に達しました: 利用可能 {{available}} のうち {{spent}} を使用 (上限 {{limit}} − 以前の期間の超過 {{carried}})',
+  },
   'goal.behind': {
     title: '「{{goal}}」：このペースでは期日に間に合いません',
     message:
@@ -2662,6 +3017,31 @@ const ko: TranslationMap = {
     message:
       '예산 "{{budgetName}}"이(가) {{period}} 한도의 {{percentUsed}}%에 도달했습니다: {{limit}} 중 {{spent}} 지출',
   },
+  'budget.exceeded.carried_in': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액을 초과했습니다: 사용 가능 {{available}} 중 {{spent}} 지출, {{percentUsed}}% (한도 {{limit}} + 이전 기간에서 이월된 {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액을 초과했습니다: 사용 가능 {{available}} 중 {{spent}} 지출, {{percentUsed}}% (한도 {{limit}} − 이전 기간 초과 지출 {{carried}})',
+  },
+  'budget.exceeded.nothing_left': {
+    title: '예산 초과',
+    message:
+      '예산 "{{budgetName}}"에는 {{period}}에 쓸 금액이 남지 않았습니다: 이전 기간의 초과 지출 {{carried}}이(가) 이월되어 한도 {{limit}}을(를) 모두 소진했습니다. 지출: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: '예산 경고',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액의 {{percentUsed}}%에 도달했습니다: 사용 가능 {{available}} 중 {{spent}} 지출 (한도 {{limit}} + 이전 기간에서 이월된 {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: '예산 경고',
+    message:
+      '예산 "{{budgetName}}"이(가) {{period}} 사용 가능 금액의 {{percentUsed}}%에 도달했습니다: 사용 가능 {{available}} 중 {{spent}} 지출 (한도 {{limit}} − 이전 기간 초과 지출 {{carried}})',
+  },
   'goal.behind': {
     title: '‘{{goal}}’: 이 속도로는 기한을 맞출 수 없습니다',
     message:
@@ -2829,6 +3209,31 @@ const hi: TranslationMap = {
     title: 'बजट चेतावनी',
     message:
       'बजट "{{budgetName}}" {{period}} की सीमा के {{percentUsed}}% तक पहुंच गया: {{limit}} में से {{spent}} खर्च',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" {{period}} में पार हो गया: उपलब्ध {{available}} में से {{spent}} खर्च, {{percentUsed}}% ({{limit}} सीमा + पिछली अवधियों से आगे लाए गए {{carried}})',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" {{period}} में पार हो गया: उपलब्ध {{available}} में से {{spent}} खर्च, {{percentUsed}}% ({{limit}} सीमा − पिछली अवधियों का {{carried}} अधिक खर्च)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'बजट पार',
+    message:
+      'बजट "{{budgetName}}" में {{period}} के लिए कुछ नहीं बचा: पिछली अवधियों का {{carried}} अधिक खर्च आगे लाया गया और पूरी {{limit}} सीमा खा गया। खर्च: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'बजट चेतावनी',
+    message:
+      'बजट "{{budgetName}}" {{period}} की उपलब्ध राशि के {{percentUsed}}% तक पहुंच गया: उपलब्ध {{available}} में से {{spent}} खर्च ({{limit}} सीमा + पिछली अवधियों से आगे लाए गए {{carried}})',
+  },
+  'budget.warning.overspent_in': {
+    title: 'बजट चेतावनी',
+    message:
+      'बजट "{{budgetName}}" {{period}} की उपलब्ध राशि के {{percentUsed}}% तक पहुंच गया: उपलब्ध {{available}} में से {{spent}} खर्च ({{limit}} सीमा − पिछली अवधियों का {{carried}} अधिक खर्च)',
   },
   'goal.behind': {
     title: '“{{goal}}” इस गति से तारीख तक पूरा नहीं होगा',
@@ -3016,6 +3421,31 @@ const nl: TranslationMap = {
     message:
       'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet voor {{period}} bereikt: {{spent}} van {{limit}} uitgegeven',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" is overschreden voor {{period}}: {{spent}} uitgegeven van {{available}} beschikbaar, {{percentUsed}}% (limiet {{limit}} + {{carried}} overgedragen uit eerdere periodes)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" is overschreden voor {{period}}: {{spent}} uitgegeven van {{available}} beschikbaar, {{percentUsed}}% (limiet {{limit}} − {{carried}} overschrijding uit eerdere periodes)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget overschreden',
+    message:
+      'Budget "{{budgetName}}" had voor {{period}} niets meer te besteden: {{carried}} overschrijding uit eerdere periodes is overgedragen en heeft de limiet van {{limit}} opgebruikt. Uitgegeven: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetwaarschuwing',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van het beschikbare voor {{period}} bereikt: {{spent}} uitgegeven van {{available}} beschikbaar (limiet {{limit}} + {{carried}} overgedragen uit eerdere periodes)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetwaarschuwing',
+    message:
+      'Budget "{{budgetName}}" heeft {{percentUsed}}% van het beschikbare voor {{period}} bereikt: {{spent}} uitgegeven van {{available}} beschikbaar (limiet {{limit}} − {{carried}} overschrijding uit eerdere periodes)',
+  },
   'goal.behind': {
     title: '“{{goal}}” haalt in dit tempo de datum niet',
     message:
@@ -3196,6 +3626,31 @@ const sv: TranslationMap = {
     title: 'Budgetvarning',
     message:
       'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av gränsen för {{period}}: {{spent}} av {{limit}} spenderat',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" är överskriden för {{period}}: {{spent}} spenderat av {{available}} tillgängligt, {{percentUsed}}% (gräns {{limit}} + {{carried}} överfört från tidigare perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" är överskriden för {{period}}: {{spent}} spenderat av {{available}} tillgängligt, {{percentUsed}}% (gräns {{limit}} − {{carried}} överskridet under tidigare perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget överskriden',
+    message:
+      'Budgeten "{{budgetName}}" hade inget kvar att spendera för {{period}}: {{carried}} som överskridits under tidigare perioder fördes över och åt upp gränsen på {{limit}}. Spenderat: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetvarning',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av det tillgängliga för {{period}}: {{spent}} spenderat av {{available}} tillgängligt (gräns {{limit}} + {{carried}} överfört från tidigare perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetvarning',
+    message:
+      'Budgeten "{{budgetName}}" har nått {{percentUsed}}% av det tillgängliga för {{period}}: {{spent}} spenderat av {{available}} tillgängligt (gräns {{limit}} − {{carried}} överskridet under tidigare perioder)',
   },
   'goal.behind': {
     title: '”{{goal}}” hinner inte till sitt datum i den här takten',
@@ -3378,6 +3833,31 @@ const vi: TranslationMap = {
     message:
       'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn {{period}}: đã chi {{spent}} trên {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng, {{percentUsed}}% (giới hạn {{limit}} + {{carried}} chuyển sang từ các kỳ trước)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã vượt trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng, {{percentUsed}}% (giới hạn {{limit}} − {{carried}} chi vượt ở các kỳ trước)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Vượt ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" không còn gì để chi trong {{period}}: khoản chi vượt {{carried}} ở các kỳ trước đã được chuyển sang và dùng hết giới hạn {{limit}}. Đã chi: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Cảnh báo ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% số tiền khả dụng trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng (giới hạn {{limit}} + {{carried}} chuyển sang từ các kỳ trước)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Cảnh báo ngân sách',
+    message:
+      'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% số tiền khả dụng trong {{period}}: đã chi {{spent}} trên {{available}} khả dụng (giới hạn {{limit}} − {{carried}} chi vượt ở các kỳ trước)',
+  },
   'goal.behind': {
     title: '“{{goal}}” sẽ không kịp hạn với nhịp này',
     message:
@@ -3554,6 +4034,31 @@ const id: TranslationMap = {
     title: 'Peringatan anggaran',
     message:
       'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% batas {{period}}: {{spent}} dari {{limit}} terpakai',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" terlampaui untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia, {{percentUsed}}% (batas {{limit}} + {{carried}} dibawa dari periode sebelumnya)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" terlampaui untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia, {{percentUsed}}% (batas {{limit}} − kelebihan belanja {{carried}} dari periode sebelumnya)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Anggaran terlampaui',
+    message:
+      'Anggaran "{{budgetName}}" tidak punya sisa untuk {{period}}: kelebihan belanja {{carried}} dari periode sebelumnya dibawa masuk dan menghabiskan batas {{limit}}. Terpakai: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Peringatan anggaran',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% dari yang tersedia untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia (batas {{limit}} + {{carried}} dibawa dari periode sebelumnya)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Peringatan anggaran',
+    message:
+      'Anggaran "{{budgetName}}" telah mencapai {{percentUsed}}% dari yang tersedia untuk {{period}}: {{spent}} terpakai dari {{available}} yang tersedia (batas {{limit}} − kelebihan belanja {{carried}} dari periode sebelumnya)',
   },
   'goal.behind': {
     title: '“{{goal}}” tidak akan tercapai tepat waktu dengan laju ini',
@@ -3743,6 +4248,31 @@ const da: TranslationMap = {
     title: 'Budgetadvarsel',
     message:
       'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af grænsen for {{period}}: {{spent}} af {{limit}} brugt',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brugt af {{available}} til rådighed, {{percentUsed}} % (grænse {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brugt af {{available}} til rådighed, {{percentUsed}} % (grænse {{limit}} − {{carried}} overforbrug i tidligere perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget overskredet',
+    message:
+      'Budgettet "{{budgetName}}" havde intet tilbage for {{period}}: {{carried}} overforbrug fra tidligere perioder blev overført og brugte hele grænsen på {{limit}}. Brugt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budgetadvarsel',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af det, der er til rådighed for {{period}}: {{spent}} brugt af {{available}} til rådighed (grænse {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budgetadvarsel',
+    message:
+      'Budgettet "{{budgetName}}" har nået {{percentUsed}} % af det, der er til rådighed for {{period}}: {{spent}} brugt af {{available}} til rådighed (grænse {{limit}} − {{carried}} overforbrug i tidligere perioder)',
   },
   'goal.behind': {
     title: '„{{goal}}“ når ikke sin dato i dette tempo',
@@ -3934,6 +4464,31 @@ const nb: TranslationMap = {
     message:
       'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen for {{period}}: {{spent}} av {{limit}} brukt',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brukt av {{available}} tilgjengelig, {{percentUsed}} % (grense {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" er overskredet for {{period}}: {{spent}} brukt av {{available}} tilgjengelig, {{percentUsed}} % (grense {{limit}} − {{carried}} overforbruk i tidligere perioder)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budsjett overskredet',
+    message:
+      'Budsjettet "{{budgetName}}" hadde ingenting igjen for {{period}}: {{carried}} overforbruk fra tidligere perioder ble overført og brukte opp grensen på {{limit}}. Brukt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budsjettvarsel',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengelig for {{period}}: {{spent}} brukt av {{available}} tilgjengelig (grense {{limit}} + {{carried}} overført fra tidligere perioder)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budsjettvarsel',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengelig for {{period}}: {{spent}} brukt av {{available}} tilgjengelig (grense {{limit}} − {{carried}} overforbruk i tidligere perioder)',
+  },
   'goal.behind': {
     title: '«{{goal}}» rekker ikke datoen i dette tempoet',
     message:
@@ -4124,6 +4679,31 @@ const nn: TranslationMap = {
     message:
       'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensa for {{period}}: {{spent}} av {{limit}} brukt',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" er overskride for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg, {{percentUsed}} % (grense {{limit}} + {{carried}} overført frå tidlegare periodar)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" er overskride for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg, {{percentUsed}} % (grense {{limit}} − {{carried}} overforbruk i tidlegare periodar)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budsjett overskride',
+    message:
+      'Budsjettet "{{budgetName}}" hadde ingenting att for {{period}}: {{carried}} overforbruk frå tidlegare periodar vart overført og brukte opp grensa på {{limit}}. Brukt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budsjettåtvaring',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengeleg for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg (grense {{limit}} + {{carried}} overført frå tidlegare periodar)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budsjettåtvaring',
+    message:
+      'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av det som er tilgjengeleg for {{period}}: {{spent}} brukt av {{available}} tilgjengeleg (grense {{limit}} − {{carried}} overforbruk i tidlegare periodar)',
+  },
   'goal.behind': {
     title: '«{{goal}}» rekk ikkje datoen i dette tempoet',
     message:
@@ -4313,6 +4893,31 @@ const fi: TranslationMap = {
     title: 'Budjettivaroitus',
     message:
       'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan ajalta {{period}}: käytetty {{spent}} / {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetti "{{budgetName}}" on ylitetty ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä, {{percentUsed}} % (raja {{limit}} + {{carried}} siirretty aiemmilta jaksoilta)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetti "{{budgetName}}" on ylitetty ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä, {{percentUsed}} % (raja {{limit}} − {{carried}} ylitystä aiemmilta jaksoilta)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budjetti ylitetty',
+    message:
+      'Budjetissa "{{budgetName}}" ei ollut mitään jäljellä ajalle {{period}}: aiempien jaksojen {{carried}} ylitys siirtyi ja käytti koko {{limit}} rajan. Käytetty: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Budjettivaroitus',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % käytettävissä olevasta ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä (raja {{limit}} + {{carried}} siirretty aiemmilta jaksoilta)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Budjettivaroitus',
+    message:
+      'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % käytettävissä olevasta ajalta {{period}}: käytetty {{spent}} / {{available}} käytettävissä (raja {{limit}} − {{carried}} ylitystä aiemmilta jaksoilta)',
   },
   'goal.behind': {
     title: '”{{goal}}” ei ehdi määräpäiväänsä tällä tahdilla',
@@ -4505,6 +5110,31 @@ const is: TranslationMap = {
     message:
       'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af markinu fyrir {{period}}: {{spent}} af {{limit}} eytt',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" er komin yfir fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum, {{percentUsed}} % (mark {{limit}} + {{carried}} flutt frá fyrri tímabilum)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" er komin yfir fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum, {{percentUsed}} % (mark {{limit}} − {{carried}} umframeyðsla fyrri tímabila)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Fjárhagsáætlun yfirfarin',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" átti ekkert eftir fyrir {{period}}: {{carried}} umframeyðsla fyrri tímabila var flutt yfir og kláraði markið {{limit}}. Eytt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Viðvörun fjárhagsáætlunar',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af því sem er tiltækt fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum (mark {{limit}} + {{carried}} flutt frá fyrri tímabilum)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Viðvörun fjárhagsáætlunar',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" hefur náð {{percentUsed}} % af því sem er tiltækt fyrir {{period}}: {{spent}} eytt af {{available}} tiltækum (mark {{limit}} − {{carried}} umframeyðsla fyrri tímabila)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ nær ekki dagsetningunni á þessum hraða',
     message:
@@ -4696,6 +5326,31 @@ const fo: TranslationMap = {
     message:
       'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum fyri {{period}}: {{spent}} av {{limit}} brúkt',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" er yvirstigin fyri {{period}}: {{spent}} brúkt av {{available}} tøkum, {{percentUsed}} % (mark {{limit}} + {{carried}} flutt frá fyrri tíðarskeiðum)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" er yvirstigin fyri {{period}}: {{spent}} brúkt av {{available}} tøkum, {{percentUsed}} % (mark {{limit}} − {{carried}} yvirnýtsla í fyrri tíðarskeiðum)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Fíggjarætlan yvirstigin',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevði einki eftir fyri {{period}}: {{carried}} yvirnýtsla frá fyrri tíðarskeiðum varð flutt og brúkti alt markið {{limit}}. Brúkt: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Ávaring um fíggjarætlan',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av tí, ið er tøkt fyri {{period}}: {{spent}} brúkt av {{available}} tøkum (mark {{limit}} + {{carried}} flutt frá fyrri tíðarskeiðum)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Ávaring um fíggjarætlan',
+    message:
+      'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av tí, ið er tøkt fyri {{period}}: {{spent}} brúkt av {{available}} tøkum (mark {{limit}} − {{carried}} yvirnýtsla í fyrri tíðarskeiðum)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ røkkur ikki dagfestingini við hesi ferð',
     message:
@@ -4886,6 +5541,31 @@ const cs: TranslationMap = {
     message:
       'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % limitu za {{period}}: utraceno {{spent}} z {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Rozpočet překročen',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} překročen: utraceno {{spent}} z dostupných {{available}}, {{percentUsed}} % (limit {{limit}} + {{carried}} převedeno z předchozích období)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Rozpočet překročen',
+    message:
+      'Rozpočet "{{budgetName}}" je za {{period}} překročen: utraceno {{spent}} z dostupných {{available}}, {{percentUsed}} % (limit {{limit}} − {{carried}} přečerpání z předchozích období)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Rozpočet překročen',
+    message:
+      'V rozpočtu "{{budgetName}}" na {{period}} nezbylo nic: přečerpání {{carried}} z předchozích období se převedlo a vyčerpalo limit {{limit}}. Utraceno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozornění rozpočtu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % dostupné částky za {{period}}: utraceno {{spent}} z dostupných {{available}} (limit {{limit}} + {{carried}} převedeno z předchozích období)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozornění rozpočtu',
+    message:
+      'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % dostupné částky za {{period}}: utraceno {{spent}} z dostupných {{available}} (limit {{limit}} − {{carried}} přečerpání z předchozích období)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ tímto tempem termín nestihne',
     message:
@@ -5074,6 +5754,31 @@ const bg: TranslationMap = {
     title: 'Предупреждение за бюджет',
     message:
       'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от лимита си за {{period}}: похарчени {{spent}} от {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'Бюджетът "{{budgetName}}" е надвишен за {{period}}: похарчени {{spent}} от налични {{available}}, {{percentUsed}} % (лимит {{limit}} + {{carried}}, прехвърлени от предишни периоди)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'Бюджетът "{{budgetName}}" е надвишен за {{period}}: похарчени {{spent}} от налични {{available}}, {{percentUsed}} % (лимит {{limit}} − {{carried}} преразход от предишни периоди)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджетът е надвишен',
+    message:
+      'В бюджета "{{budgetName}}" не остана нищо за {{period}}: преразходът от предишни периоди ({{carried}}) беше прехвърлен и изчерпа лимита от {{limit}}. Похарчени: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупреждение за бюджет',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от наличното за {{period}}: похарчени {{spent}} от налични {{available}} (лимит {{limit}} + {{carried}}, прехвърлени от предишни периоди)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупреждение за бюджет',
+    message:
+      'Бюджетът "{{budgetName}}" достигна {{percentUsed}} % от наличното за {{period}}: похарчени {{spent}} от налични {{available}} (лимит {{limit}} − {{carried}} преразход от предишни периоди)',
   },
   'goal.behind': {
     title: '„{{goal}}“: с това темпо няма да успее навреме',
@@ -5266,6 +5971,31 @@ const hr: TranslationMap = {
     message:
       'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračun "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih razdoblja)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračun "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih razdoblja)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Proračun je prekoračen',
+    message:
+      'Proračunu "{{budgetName}}" za {{period}} nije ostalo ništa: prekoračenje od {{carried}} iz prethodnih razdoblja preneseno je i potrošilo cijelo ograničenje od {{limit}}. Potrošeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozorenje proračuna',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih razdoblja)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozorenje proračuna',
+    message:
+      'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih razdoblja)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
     message:
@@ -5454,6 +6184,31 @@ const sr: TranslationMap = {
     title: 'Упозорење буџета',
     message:
       'Буџет "{{budgetName}}" достигао је {{percentUsed}} % ограничења за {{period}}: потрошено {{spent}} од {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџет "{{budgetName}}" прекорачен је за {{period}}: потрошено {{spent}} од доступних {{available}}, {{percentUsed}} % (ограничење {{limit}} + {{carried}} пренето из претходних периода)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџет "{{budgetName}}" прекорачен је за {{period}}: потрошено {{spent}} од доступних {{available}}, {{percentUsed}} % (ограничење {{limit}} − {{carried}} прекорачења из претходних периода)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Буџет је прекорачен',
+    message:
+      'Буџету "{{budgetName}}" за {{period}} није остало ништа: прекорачење од {{carried}} из претходних периода пренето је и потрошило цело ограничење од {{limit}}. Потрошено: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Упозорење буџета',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % доступног за {{period}}: потрошено {{spent}} од доступних {{available}} (ограничење {{limit}} + {{carried}} пренето из претходних периода)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Упозорење буџета',
+    message:
+      'Буџет "{{budgetName}}" достигао је {{percentUsed}} % доступног за {{period}}: потрошено {{spent}} од доступних {{available}} (ограничење {{limit}} − {{carried}} прекорачења из претходних периода)',
   },
   'goal.behind': {
     title: '„{{goal}}“ овим темпом неће стићи на време',
@@ -5645,6 +6400,31 @@ const sl: TranslationMap = {
     message:
       'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % omejitve za {{period}}: porabljeno {{spent}} od {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Proračun je presežen',
+    message:
+      'Proračun "{{budgetName}}" je za {{period}} presežen: porabljeno {{spent}} od razpoložljivih {{available}}, {{percentUsed}} % (omejitev {{limit}} + {{carried}} preneseno iz prejšnjih obdobij)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Proračun je presežen',
+    message:
+      'Proračun "{{budgetName}}" je za {{period}} presežen: porabljeno {{spent}} od razpoložljivih {{available}}, {{percentUsed}} % (omejitev {{limit}} − {{carried}} prekoračitve iz prejšnjih obdobij)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Proračun je presežen',
+    message:
+      'V proračunu "{{budgetName}}" za {{period}} ni ostalo nič: prekoračitev {{carried}} iz prejšnjih obdobij je bila prenesena in je porabila celotno omejitev {{limit}}. Porabljeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Opozorilo proračuna',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % razpoložljivega za {{period}}: porabljeno {{spent}} od razpoložljivih {{available}} (omejitev {{limit}} + {{carried}} preneseno iz prejšnjih obdobij)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Opozorilo proračuna',
+    message:
+      'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % razpoložljivega za {{period}}: porabljeno {{spent}} od razpoložljivih {{available}} (omejitev {{limit}} − {{carried}} prekoračitve iz prejšnjih obdobij)',
+  },
   'goal.behind': {
     title: '»{{goal}}« v tem tempu ne bo pravočasno dosežen',
     message:
@@ -5833,6 +6613,31 @@ const mk: TranslationMap = {
     title: 'Предупредување за буџет',
     message:
       'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од лимитот за {{period}}: потрошени {{spent}} од {{limit}}',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Буџетот "{{budgetName}}" е пречекорен за {{period}}: потрошени {{spent}} од достапни {{available}}, {{percentUsed}} % (лимит {{limit}} + {{carried}} пренесени од претходни периоди)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Буџетот "{{budgetName}}" е пречекорен за {{period}}: потрошени {{spent}} од достапни {{available}}, {{percentUsed}} % (лимит {{limit}} − {{carried}} пречекорување од претходни периоди)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Буџетот е пречекорен',
+    message:
+      'Во буџетот "{{budgetName}}" не остана ништо за {{period}}: пречекорувањето од {{carried}} од претходни периоди беше пренесено и го потроши целиот лимит од {{limit}}. Потрошени: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Предупредување за буџет',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од достапното за {{period}}: потрошени {{spent}} од достапни {{available}} (лимит {{limit}} + {{carried}} пренесени од претходни периоди)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Предупредување за буџет',
+    message:
+      'Буџетот "{{budgetName}}" достигна {{percentUsed}} % од достапното за {{period}}: потрошени {{spent}} од достапни {{available}} (лимит {{limit}} − {{carried}} пречекорување од претходни периоди)',
   },
   'goal.behind': {
     title: '„{{goal}}“ со ова темпо нема да стигне навреме',
@@ -6024,6 +6829,31 @@ const be: TranslationMap = {
     message:
       'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % ліміту за {{period}}: выдаткавана {{spent}} з {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Бюджэт перавышаны',
+    message:
+      'Бюджэт «{{budgetName}}» перавышаны за {{period}}: выдаткавана {{spent}} з даступных {{available}}, {{percentUsed}} % (ліміт {{limit}} + {{carried}} перанесена з мінулых перыядаў)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Бюджэт перавышаны',
+    message:
+      'Бюджэт «{{budgetName}}» перавышаны за {{period}}: выдаткавана {{spent}} з даступных {{available}}, {{percentUsed}} % (ліміт {{limit}} − {{carried}} перавыдатку мінулых перыядаў)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Бюджэт перавышаны',
+    message:
+      "У бюджэце «{{budgetName}}» на {{period}} нічога не засталося: перавыдатак мінулых перыядаў {{carried}} перанесены і з'еў увесь ліміт {{limit}}. Выдаткавана: {{spent}}",
+  },
+  'budget.warning.carried_in': {
+    title: 'Папярэджанне па бюджэце',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % даступнага за {{period}}: выдаткавана {{spent}} з даступных {{available}} (ліміт {{limit}} + {{carried}} перанесена з мінулых перыядаў)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Папярэджанне па бюджэце',
+    message:
+      'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % даступнага за {{period}}: выдаткавана {{spent}} з даступных {{available}} (ліміт {{limit}} − {{carried}} перавыдатку мінулых перыядаў)',
+  },
   'goal.behind': {
     title: '«{{goal}}»: у такім тэмпе да тэрміну не паспець',
     message:
@@ -6213,6 +7043,31 @@ const bs: TranslationMap = {
     message:
       'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % ograničenja za {{period}}: potrošeno {{spent}} od {{limit}}',
   },
+  'budget.exceeded.carried_in': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžet "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih perioda)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžet "{{budgetName}}" prekoračen je za {{period}}: potrošeno {{spent}} od dostupnih {{available}}, {{percentUsed}} % (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih perioda)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budžet je prekoračen',
+    message:
+      'Budžetu "{{budgetName}}" za {{period}} nije ostalo ništa: prekoračenje od {{carried}} iz prethodnih perioda preneseno je i potrošilo cijelo ograničenje od {{limit}}. Potrošeno: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Upozorenje budžeta',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} + {{carried}} preneseno iz prethodnih perioda)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Upozorenje budžeta',
+    message:
+      'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % dostupnog za {{period}}: potrošeno {{spent}} od dostupnih {{available}} (ograničenje {{limit}} − {{carried}} prekoračenja iz prethodnih perioda)',
+  },
   'goal.behind': {
     title: '„{{goal}}“ ovim tempom neće stići na vrijeme',
     message:
@@ -6401,6 +7256,31 @@ const hsb: TranslationMap = {
     title: 'Warnowanje budgeta',
     message:
       'Budget "{{budgetName}}" je {{percentUsed}} % swojeho limita za {{period}} docpěł: {{spent}} z {{limit}} wudate',
+  },
+  'budget.exceeded.carried_in': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" je za {{period}} překročeny: {{spent}} z {{available}} k dispoziciji wudate, {{percentUsed}} % (limit {{limit}} + {{carried}} z předchadnych dobow přenjesene)',
+  },
+  'budget.exceeded.overspent_in': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" je za {{period}} překročeny: {{spent}} z {{available}} k dispoziciji wudate, {{percentUsed}} % (limit {{limit}} − {{carried}} překročenja z předchadnych dobow)',
+  },
+  'budget.exceeded.nothing_left': {
+    title: 'Budget je překročeny',
+    message:
+      'Budget "{{budgetName}}" njeměješe za {{period}} ničo wjace: překročenje {{carried}} z předchadnych dobow bu přenjesene a je cyły limit {{limit}} trjebało. Wudate: {{spent}}',
+  },
+  'budget.warning.carried_in': {
+    title: 'Warnowanje budgeta',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % toho, štož je za {{period}} k dispoziciji, docpěł: {{spent}} z {{available}} k dispoziciji wudate (limit {{limit}} + {{carried}} z předchadnych dobow přenjesene)',
+  },
+  'budget.warning.overspent_in': {
+    title: 'Warnowanje budgeta',
+    message:
+      'Budget "{{budgetName}}" je {{percentUsed}} % toho, štož je za {{period}} k dispoziciji, docpěł: {{spent}} z {{available}} k dispoziciji wudate (limit {{limit}} − {{carried}} překročenja z předchadnych dobow)',
   },
   'goal.behind': {
     title: '„{{goal}}“ w tutym tempje termin njedocpěje',

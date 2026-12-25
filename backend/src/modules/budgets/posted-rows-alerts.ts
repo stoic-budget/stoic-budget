@@ -112,6 +112,7 @@ export async function alertForPostedRows(
       spentAmount: figure.spent,
       percentUsed: figure.percentUsed,
       availableAmount: figure.available,
+      carriedAmount: figure.available === null ? null : figure.available - figure.limit,
     });
     const currentFigure = byStart.get(localDay(current.start));
     if (currentFigure) await alertCurrentPeriod(deps, budget, measured(currentFigure), current);

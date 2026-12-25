@@ -106,10 +106,10 @@ describe('renderNotification', () => {
       period: { kind: 'periods', items: [{ start: '2026-10-01', end: '2026-10-31' }] },
     } as const;
     expect(renderNotification('en', 'budget.exceeded', params, now).message).toBe(
-      'Budget "Food" is over its limit for October: €434.00 of €200.00 spent (217%)',
+      'Budget "Food" is over its limit for October: €434.00 spent of its €200.00 limit (217%)',
     );
     expect(renderNotification('en', 'budget.warning', { ...params, percentUsed: 85 }, now).message).toBe(
-      'Budget "Food" has reached 85% of its limit for October: €434.00 of €200.00 spent',
+      'Budget "Food" has reached 85% of its limit for October: €434.00 spent of its €200.00 limit',
     );
     for (const locale of Object.keys(NOTIFICATION_TRANSLATIONS)) {
       for (const key of ['budget.exceeded', 'budget.warning'] as const) {

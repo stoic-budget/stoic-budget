@@ -9,6 +9,7 @@ import {
 import type { BudgetExceededEvent } from '../notifications/events/notification-events';
 import type { NotificationsService } from '../notifications/notifications.service';
 import { claimBudgetAlert } from './budget-alert-claim';
+import { alertFigures, EXCEEDED_KEYS, WARNING_KEYS } from './budget-alert-figures';
 import { localDay } from './budget-period.util';
 
 export interface BudgetAlertDeps {
@@ -22,6 +23,8 @@ interface Measured {
   percentUsed: number | null;
   /** What `percentUsed` is a share of: the limit, plus any carry. Absent from callers that do not know it. */
   availableAmount?: number | null;
+  /** What rollover carried in from earlier periods (negative for an overspend): `availableAmount` less the limit. */
+  carriedAmount?: number | null;
 }
 
 /** A figure the alert can be judged on: with a row that has no rate, nothing is claimed or sent. */
@@ -29,6 +32,7 @@ interface KnownMeasured {
   spentAmount: number;
   percentUsed: number;
   availableAmount?: number | null;
+  carriedAmount?: number | null;
 }
 
 function isKnown(measured: Measured): measured is KnownMeasured {
@@ -74,11 +78,7 @@ export async function alertCurrentPeriod(
   const measured = measuredFigure;
   const { workspaceId } = budget;
   const percentUsed = Math.round(measured.percentUsed);
-  const money = (amount: number | string) => ({
-    kind: 'money' as const,
-    amount,
-    currency: budget.currency,
-  });
+  const { variant, params } = alertFigures(budget.currency, measured, Number(budget.limitAmount));
   const common = {
     workspaceId,
     category: NotificationCategory.WORKSPACE_ACTIVITY,
@@ -86,8 +86,7 @@ export async function alertCurrentPeriod(
     messageParams: {
       budgetName: budget.name,
       percentUsed,
-      spent: money(measured.spentAmount),
-      limit: money(measured.availableAmount ?? budget.limitAmount),
+      ...params,
       period: {
         kind: 'periods' as const,
         items: [
@@ -108,7 +107,7 @@ export async function alertCurrentPeriod(
       ...common,
       type: NotificationType.BUDGET_EXCEEDED,
       severity: NotificationSeverity.ERROR,
-      messageKey: 'budget.exceeded',
+      messageKey: EXCEEDED_KEYS[variant],
     });
     deps.events?.emit('budget.exceeded', {
       workspaceId,
@@ -125,7 +124,7 @@ export async function alertCurrentPeriod(
       ...common,
       type: NotificationType.BUDGET_WARNING,
       severity: NotificationSeverity.WARN,
-      messageKey: 'budget.warning',
+      messageKey: WARNING_KEYS[variant],
     });
   }
 }
