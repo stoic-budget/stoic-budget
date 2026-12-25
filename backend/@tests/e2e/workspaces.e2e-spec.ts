@@ -306,13 +306,14 @@ describe('Workspaces (e2e)', () => {
         .expect(400);
     });
 
-    it('refuses role changes by a member who is not an admin', () => {
-      return as(
+    it('refuses role changes by a member who is not an admin, saying what was refused', async () => {
+      const res = await as(
         member,
         request(server()).patch(`/workspaces/${owner.workspaceId}/members/${owner.userId}/role`),
       )
         .send({ role: 'viewer' })
         .expect(403);
+      expect(res.body.error.code).toBe('WORKSPACE_ADMIN_REQUIRED_TO_MANAGE_MEMBERS');
     });
   });
 

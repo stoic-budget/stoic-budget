@@ -16,6 +16,7 @@ import { MailerModule } from '../mailer/mailer.module';
 import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { ChangelogSeenController } from './changelog-seen.controller';
 import { AccountDataService } from './services/account-data.service';
+import { AddressRedactionSweep } from './services/address-redaction-sweep';
 import { ChangelogSeenService } from './services/changelog-seen.service';
 import { EmailChangeService } from './services/email-change.service';
 import { PermissionsService } from './services/permissions.service';
@@ -48,6 +49,7 @@ import { UsersService } from './users.service';
     AccountDataService,
     EmailChangeService,
     ChangelogSeenService,
+    AddressRedactionSweep,
   ],
   exports: [UsersService, PermissionsService, TimezonesService],
 })

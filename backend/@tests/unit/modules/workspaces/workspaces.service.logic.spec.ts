@@ -30,12 +30,27 @@ function createRepoMock<T>() {
 describe('WorkspacesService', () => {
   const workspaceRepository = createRepoMock<Workspace>();
   const workspaceMemberRepository = createRepoMock<WorkspaceMember>();
-  // An ownership handover writes the workspace and both memberships in one transaction.
+  // An ownership handover reads and writes the workspace and both memberships in one
+  // transaction; its manager answers from the repository of the entity it is given.
+  const repositoryOf = (entity: { name: string }) =>
+    entity.name === 'Workspace' ? workspaceRepository : workspaceMemberRepository;
   (workspaceRepository as Record<string, unknown>).manager = {
     transaction: async (work: (tx: unknown) => Promise<unknown>) =>
       work({
-        save: (row: Record<string, unknown>) =>
-          'ownerId' in row ? workspaceRepository.save(row) : workspaceMemberRepository.save(row),
+        findOne: (entity: { name: string }, options: unknown) => repositoryOf(entity).findOne(options),
+        // The handover locks both member rows in one read; each answers as findOne would.
+        find: async (_entity: unknown, { where }: { where: { userId: { value: string[] } } }) => {
+          const rows = await Promise.all(
+            where.userId.value.map(userId =>
+              workspaceMemberRepository.findOne({ where: { ...where, userId } }),
+            ),
+          );
+          return rows.filter(Boolean);
+        },
+        exists: async () => true,
+        update: (entity: { name: string }, where: unknown, patch: unknown) =>
+          repositoryOf(entity).update(where, patch),
+        remove: (row: unknown) => workspaceMemberRepository.remove(row),
       }),
   };
   const invitationRepository = createRepoMock<WorkspaceInvitation>();
@@ -257,8 +272,8 @@ describe('WorkspacesService', () => {
         if (where?.userId === 'u-target') return targetMembership;
         return null;
       });
-      workspaceRepository.save = vi.fn(async (data: any) => data);
-      workspaceMemberRepository.save = vi.fn(async (data: any) => data);
+      workspaceRepository.update = vi.fn(async () => ({ affected: 1 }));
+      workspaceMemberRepository.update = vi.fn(async () => ({ affected: 1 }));
 
       const result = await service.updateMemberRole(
         'w1',
@@ -267,14 +282,14 @@ describe('WorkspacesService', () => {
         WorkspaceRole.OWNER,
       );
 
-      expect(workspaceRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ ownerId: 'u-target' }),
+      expect(workspaceRepository.update).toHaveBeenCalledWith({ id: 'w1' }, { ownerId: 'u-target' });
+      expect(workspaceMemberRepository.update).toHaveBeenCalledWith(
+        { id: 'm-owner' },
+        { role: WorkspaceRole.ADMIN },
       );
-      expect(workspaceMemberRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 'u-owner', role: WorkspaceRole.ADMIN }),
-      );
-      expect(workspaceMemberRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 'u-target', role: WorkspaceRole.OWNER }),
+      expect(workspaceMemberRepository.update).toHaveBeenCalledWith(
+        { id: 'm-target' },
+        { role: WorkspaceRole.OWNER, permissions: null },
       );
       expect(result).toEqual(expect.objectContaining({ role: WorkspaceRole.OWNER }));
     });

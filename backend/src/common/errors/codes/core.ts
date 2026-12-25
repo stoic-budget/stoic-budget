@@ -17,7 +17,12 @@ export const CORE_ERRORS = {
   WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS_AND_OWNER:
     'Only the owner can manage administrators and ownership',
   WORKSPACE_ONLY_OWNER_CAN_TRANSFER: 'Only the current owner can transfer ownership',
+  // Two handovers at once: the other one won (#1877).
+  WORKSPACE_OWNERSHIP_ALREADY_TRANSFERRED:
+    'Ownership has already been handed over. Reload the page to see who owns it now.',
   WORKSPACE_ADMIN_REQUIRED_TO_INVITE: 'Only the owner or an administrator can invite members',
+  WORKSPACE_ADMIN_REQUIRED_TO_MANAGE_MEMBERS:
+    'Only the owner or an administrator can change or remove members',
   WORKSPACE_ADMIN_REQUIRED_TO_EDIT_SETTINGS:
     'Only the owner or an administrator can change settings',
   WORKSPACE_TRANSFER_OWNERSHIP_FIRST: 'Transfer ownership to another member first',
@@ -26,6 +31,9 @@ export const CORE_ERRORS = {
   MEMBER_ALREADY_IN_WORKSPACE: 'User is already in the workspace',
   MEMBER_CANNOT_REMOVE_OWNER: 'The workspace owner cannot be removed',
   MEMBER_CANNOT_CHANGE_OWN_ROLE: 'You cannot change your own role',
+  // A handover or another administrator changed it first (#1877).
+  MEMBER_ROLE_CHANGED_MEANWHILE:
+    "This member's role was just changed by someone else, so your change was not saved. Reload the page to see the current roles.",
   MEMBER_PERMISSIONS_ROLE_INVALID: 'Only members have individual permissions',
   TRANSACTION_PRIVATE_NOT_OWNER:
     'Only the person a transaction belongs to can make it private; assign it to yourself first',

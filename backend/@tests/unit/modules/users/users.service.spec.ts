@@ -26,7 +26,8 @@ vi.mock('bcrypt', () => ({
   hash: vi.fn(),
 }));
 
-const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn() };
+// The audit redaction runs in the deletion's transaction too.
+const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), query: vi.fn(async () => []) };
 
 const events = { emit: vi.fn(), emitAsync: vi.fn() };
 
@@ -65,6 +66,7 @@ describe('UsersService', () => {
               getRepository: () => identities,
               findOne: async () => null,
               query: async () => [],
+              update: async () => undefined,
               // `forgetDeletedAccount`: its soft delete lands on this repository's mock.
               transaction: (work: (tx: unknown) => Promise<void>) =>
                 work({
@@ -89,6 +91,7 @@ describe('UsersService', () => {
           useValue: {
             findOne: vi.fn(),
             save: vi.fn(),
+            update: vi.fn(),
           },
         },
         {
@@ -573,12 +576,7 @@ describe('UsersService', () => {
         .spyOn<any, any>(service as any, 'findOneWithPassword')
         .mockResolvedValue(userWithPassword);
       vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue(workspace);
-      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'save').mockResolvedValue({
-        ...workspace,
-        name: 'My workspace',
-        currency: 'USD',
-        backgroundImage: 'hero.jpg',
-      } as Workspace);
+      const workspaceSaveSpy = vi.spyOn(workspaceRepository, 'update');
       const userSaveSpy = vi.spyOn(repository, 'save').mockResolvedValue({
         ...userWithPassword,
         locale: 'en',
@@ -594,13 +592,12 @@ describe('UsersService', () => {
         workspaceBackgroundImage: 'hero.jpg',
       });
 
-      expect(workspaceSaveSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'My workspace',
-          currency: 'USD',
-          backgroundImage: 'hero.jpg',
-        }),
-      );
+      // Only what onboarding changed: never the whole row, which holds the owner (#1877).
+      expect(workspaceSaveSpy).toHaveBeenCalledWith('workspace-1', {
+        name: 'My workspace',
+        currency: 'USD',
+        backgroundImage: 'hero.jpg',
+      });
       expect(userSaveSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           locale: 'en',
@@ -614,8 +611,10 @@ describe('UsersService', () => {
     it('announces a workspace currency change, as the workspace settings do (#648)', async () => {
       const user = { ...mockUser, name: 'Member One', onboardingCompletedAt: null } as User;
       vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(user);
-      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ id: '1', currency: 'EUR' } as Workspace);
-      vi.spyOn(workspaceRepository, 'save').mockImplementation(async (row: unknown) => row as Workspace);
+      // A fresh row per read: onboarding changes the one it got.
+      vi.spyOn(workspaceRepository, 'findOne').mockImplementation(
+        async () => ({ id: '1', currency: 'EUR' }) as Workspace,
+      );
       vi.spyOn(repository, 'save').mockResolvedValue(user);
       events.emit.mockClear();
 

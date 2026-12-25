@@ -58,6 +58,13 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import { saveChangedColumns } from './save-changed-columns';
+import {
+  changeRoleIfUnchanged,
+  handOverOwnership,
+  removeMemberUnlessOwner,
+  setPermissionsIfMember,
+} from './workspace-ownership-handover';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -275,7 +282,7 @@ export class WorkspacesService {
   }
 
   async getWorkspaceInvitations(workspaceId: string, userId: string) {
-    await this.requireAdminMembership(workspaceId, userId);
+    await this.requireAdminMembership(workspaceId, userId, true);
 
     const invitations = await this.invitationRepository.find({
       where: { workspaceId, status: WorkspaceInvitationStatus.PENDING },
@@ -293,7 +300,8 @@ export class WorkspacesService {
     }));
   }
 
-  private async requireAdminMembership(workspaceId: string, userId: string) {
+  /** The refusal names what was asked: inviting, or changing and removing members. */
+  private async requireAdminMembership(workspaceId: string, userId: string, invite = false) {
     const membership = await this.workspaceMemberRepository.findOne({
       where: { workspaceId, userId },
     });
@@ -303,7 +311,10 @@ export class WorkspacesService {
     }
 
     if (![WorkspaceRole.OWNER, WorkspaceRole.ADMIN].includes(membership.role)) {
-      throw new ForbiddenException(appError('WORKSPACE_ADMIN_REQUIRED_TO_INVITE'));
+      const code = invite
+        ? 'WORKSPACE_ADMIN_REQUIRED_TO_INVITE'
+        : 'WORKSPACE_ADMIN_REQUIRED_TO_MANAGE_MEMBERS';
+      throw new ForbiddenException(appError(code));
     }
 
     return membership;
@@ -343,8 +354,7 @@ export class WorkspacesService {
     }
 
     const before = member.permissions;
-    member.permissions = permissions;
-    await this.workspaceMemberRepository.save(member);
+    await setPermissionsIfMember(this.workspaceMemberRepository, member, permissions);
 
     await this.recordMemberAudit({
       workspaceId,
@@ -418,51 +428,33 @@ export class WorkspacesService {
     }
 
     const previousRole = member.role;
+    const manager = this.workspaceRepository.manager;
 
     if (role === WorkspaceRole.OWNER) {
       if (workspace.ownerId !== requestingUserId) {
         throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_TRANSFER'));
       }
 
-      const currentOwnerMembership = await this.workspaceMemberRepository.findOne({
-        where: { workspaceId, userId: workspace.ownerId },
-      });
+      const { heir, previousRole: was } = await handOverOwnership(
+        manager,
+        workspaceId,
+        requestingUserId,
+        member.userId,
+      );
+      await this.auditRoleChange(workspaceId, requestingUserId, heir, was);
 
-      if (!currentOwnerMembership) {
-        throw new NotFoundException(appError('WORKSPACE_OWNER_NOT_FOUND'));
-      }
-
-      currentOwnerMembership.role = WorkspaceRole.ADMIN;
-      member.role = WorkspaceRole.OWNER;
-      member.permissions = null;
-
-      workspace.ownerId = member.userId;
-
-      // All three or none: a half-done handover left the workspace without its owner (#1855).
-      await this.workspaceRepository.manager.transaction(async tx => {
-        for (const row of [workspace, currentOwnerMembership, member]) await tx.save(row);
-      });
-
-      await this.auditRoleChange(workspaceId, requestingUserId, member, previousRole);
-
-      return { message: 'Workspace ownership transferred', role: member.role };
+      return { message: 'Workspace ownership transferred', role: heir.role };
     }
 
-    member.role = role;
-    if (role !== WorkspaceRole.MEMBER) {
-      member.permissions = null;
-    }
+    await changeRoleIfUnchanged(manager, workspaceId, member.id, previousRole, role);
+    await this.auditRoleChange(workspaceId, requestingUserId, { ...member, role }, previousRole);
 
-    await this.workspaceMemberRepository.save(member);
-
-    await this.auditRoleChange(workspaceId, requestingUserId, member, previousRole);
-
-    return { message: 'Role updated', role: member.role };
+    return { message: 'Role updated', role };
   }
 
   async cancelInvitation(workspaceId: string, requestingUserId: string, invitationId: string) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, requestingUserId);
+    await this.requireAdminMembership(workspaceId, requestingUserId, true);
 
     if (!invitationId || invitationId.trim().length === 0) {
       throw new BadRequestException(appError('INVITATION_INVALID'));
@@ -531,7 +523,7 @@ export class WorkspacesService {
       throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
     }
 
-    await this.workspaceMemberRepository.remove(member);
+    await removeMemberUnlessOwner(this.workspaceRepository.manager, workspaceId, member.id);
 
     // The links that let them in stop working with the membership.
     if (member.user?.email) {
@@ -578,7 +570,7 @@ export class WorkspacesService {
     requestAppOrigin?: string,
   ) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, currentUser.id);
+    await this.requireAdminMembership(workspaceId, currentUser.id, true);
 
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
@@ -1161,7 +1153,7 @@ export class WorkspacesService {
     }
     workspace.settings = mergeSettingsPatch(workspace.settings, dto);
 
-    const updated = await this.workspaceRepository.save(workspace);
+    const updated = await saveChangedColumns(this.workspaceRepository, before, workspace);
     // Turning a workspace into household money stops VAT being assessed on it.
     // Switching back to business leaves the status alone: whether the business
     // is VAT-registered is a separate answer, given in the tax settings.
@@ -1291,10 +1283,10 @@ export class WorkspacesService {
       throw new NotFoundException(appError('WORKSPACE_NOT_FOUND'));
     }
 
-    workspace.isFavorite = !workspace.isFavorite;
-    const updated = await this.workspaceRepository.save(workspace);
+    // The one column: a whole-row save could put back an old owner (#1877).
+    await this.workspaceRepository.update(workspaceId, { isFavorite: !workspace.isFavorite });
 
-    return { isFavorite: updated.isFavorite };
+    return { isFavorite: !workspace.isFavorite };
   }
 
   async getWorkspaceStats(workspaceId: string): Promise<WorkspaceStatsDto> {

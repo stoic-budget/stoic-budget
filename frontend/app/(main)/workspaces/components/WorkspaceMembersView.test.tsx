@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getQueryClient } from '@/app/lib/query-client';
+import core from '@/app/lib/api-errors/core.content';
 import { queryKeys } from '@/app/lib/query-keys';
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -279,5 +280,87 @@ describe('WorkspaceMembersView', () => {
 
     expect(apiDelete).toHaveBeenCalled();
     expect(getQueryClient().getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  /** Renders the screen and makes the plain member owner, as a person does in the role menu. */
+  const handOverToPlainMember = async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const container = document.createElement('div');
+    const root = mountRoot(container);
+    await act(async () => {
+      root.render(<WorkspaceMembersView />);
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+    const roleButtons = Array.from(container.querySelectorAll('button')).filter(
+      button => button.textContent === 'Member',
+    );
+    await act(async () => {
+      roleButtons.at(-1)?.click();
+      await flushPromises();
+    });
+    const ownerItem = Array.from(document.querySelectorAll('li')).find(
+      item => item.textContent === 'Owner',
+    );
+    expect(ownerItem).toBeTruthy();
+    await act(async () => {
+      ownerItem?.click();
+      await flushPromises();
+      await flushPromises();
+    });
+    expect(apiPatch).toHaveBeenCalledWith('/workspaces/ws-1/members/member-1/role', { role: 'owner' });
+    return container;
+  };
+  const axiosFailure = (status: number | null, data?: unknown) =>
+    Object.assign(new Error(status ? `Request failed with status code ${status}` : 'Network Error'), {
+      isAxiosError: true,
+      response: status ? { status, data } : undefined,
+    });
+
+  it('shows why a handover was refused, in the dictionary words for its code (#1877)', async () => {
+    const toast = (await import('react-hot-toast')).default;
+    const refused = (
+      core.content as unknown as Record<string, { translation: Record<string, string> }>
+    ).WORKSPACE_OWNERSHIP_ALREADY_TRANSFERRED.translation.en;
+    // The server's English differs, so only the dictionary can give the expected text.
+    apiPatch.mockRejectedValue(
+      axiosFailure(409, { error: { code: 'WORKSPACE_OWNERSHIP_ALREADY_TRANSFERRED', message: 'Conflict' } }),
+    );
+
+    await handOverToPlainMember();
+
+    expect(refused).toMatch(/already been handed over/);
+    expect(toast.error).toHaveBeenCalledWith(refused);
+  });
+
+  it.each([
+    ['the network is down', axiosFailure(null)],
+    ['a 502 comes back with no error body', axiosFailure(502, '<html>Bad Gateway</html>')],
+  ])('says the role could not be changed when %s, not the raw axios text', async (_case, failure) => {
+    const toast = (await import('react-hot-toast')).default;
+    apiPatch.mockRejectedValue(failure);
+
+    await handOverToPlainMember();
+
+    expect(toast.error).toHaveBeenCalledWith('Failed to update role');
+  });
+
+  it.each([
+    ['the network is down', axiosFailure(null)],
+    ['a 502 comes back with no error body', axiosFailure(502, '')],
+  ])('says the members could not be loaded when %s', async (_case, failure) => {
+    apiGet.mockRejectedValue(failure);
+    const container = document.createElement('div');
+    const root = mountRoot(container);
+    await act(async () => {
+      root.render(<WorkspaceMembersView />);
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain('Failed to load workspace members');
+    expect(container.textContent).not.toMatch(/Network Error|status code/);
   });
 });
