@@ -70,25 +70,28 @@ const EMPTY_CELL_SLACK = 8;
  * A dash under a money heading, or set where right-aligned figures end
  * under it, past every text heading: an empty money cell.
  */
-function underMoneyHeading(word: PdfTextItem, columns: LayoutColumn[]): boolean {
+function underMoneyHeading(
+  word: PdfTextItem,
+  columns: LayoutColumn[],
+  pastHeading: boolean,
+): boolean {
+  const end = word.x + word.width;
   const under = columns.some(
     column =>
       MONEY_ROLES.includes(column.role) &&
       word.x < column.x1 + EMPTY_CELL_SLACK &&
-      word.x + word.width > column.x0 - EMPTY_CELL_SLACK,
+      end > column.x0 - EMPTY_CELL_SLACK,
   );
   const pastText = columns
     .filter(column => TEXT_ROLES.includes(column.role))
     .every(column => word.x > column.x1);
-  return under || (pastText && moneyColumnFor(word.x, word.x + word.width, columns) !== null);
+  const column =
+    moneyColumnFor(word.x, end, columns) ??
+    (pastHeading ? columnPastHeading(word.x, end, columns) : null);
+  return under || (pastText && column !== null);
 }
 
-function moneyColumnFor(
-  x0: number,
-  x1: number,
-  columns: LayoutColumn[],
-  pastHeading = false,
-): LayoutColumn | null {
+function moneyColumnFor(x0: number, x1: number, columns: LayoutColumn[]): LayoutColumn | null {
   const money = columns.filter(column => MONEY_ROLES.includes(column.role));
   const candidates = money
     .map(column => ({ column, distance: Math.abs(column.x1 - x1) }))
@@ -100,29 +103,20 @@ function moneyColumnFor(
   // A figure set well past its heading's right edge ("BALANCE" over figures
   // ending 44pt further right) still starts under that heading, and no other.
   const under = money.filter(column => x0 < column.x1 && x1 > column.x0);
-  if (under.length > 0) {
-    return under.length === 1 ? under[0] : null;
-  }
-  return pastHeading ? columnPastHeading(x0, x1, columns, money) : null;
+  return under.length === 1 ? under[0] : null;
 }
 
 /**
  * A heading set flush left over figures right-aligned well past it: "1,000.00" still
- * reaches under "Balance", a narrower "960.00" starts just past its end (#1771). On a
- * transaction's own line, such a figure is that heading's when it starts within the
- * tolerance after it and ends before the next heading begins, or, past the last one,
- * within twice the tolerance of its end. An area a user drew already covers its
- * figures: one past it is no part of it.
+ * reaches under "Balance", a narrower "960.00" starts just past its end (#1771). Such a
+ * figure is that heading's when it starts within the tolerance after it and ends before
+ * the next heading begins, or, past the last one, within twice the tolerance of its end.
+ * An area a user drew already covers its figures: one past it is no part of it.
  */
-function columnPastHeading(
-  x0: number,
-  x1: number,
-  columns: LayoutColumn[],
-  money: LayoutColumn[],
-): LayoutColumn | null {
+function columnPastHeading(x0: number, x1: number, columns: LayoutColumn[]): LayoutColumn | null {
   return (
-    money.find(column => {
-      if (column.marked) {
+    columns.find(column => {
+      if (column.marked || !MONEY_ROLES.includes(column.role)) {
         return false;
       }
       const after = columns.filter(other => other.x0 > column.x1).map(other => other.x0);
@@ -159,8 +153,9 @@ function textColumnFor(x: number, columns: LayoutColumn[]): ColumnRole {
  * Splits a row's words into columns. Neighbouring words that together read as
  * an amount ("10 750,00 $") are one money cell when their right edge sits
  * under a money heading; everything else goes to the text column it starts in.
- * `dated`: the row opens with its own date, so a figure just past a money
- * heading is that column's (#1771); an undated line ("Ref no 2026.12") keeps it.
+ * A figure just past a money heading is that column's too (#1771) on a line of
+ * money: one that opens with its own date (`dated`) or holds another figure, as
+ * the day's second payment does. "Ref no 2026.12" alone stays text.
  */
 export function layOutRow(
   items: PdfTextItem[],
@@ -168,11 +163,23 @@ export function layOutRow(
   dated = false,
 ): LaidOutRow {
   const sorted = [...items].sort((a, b) => a.x - b.x);
+  const row = readWords(sorted, columns, true);
+  return dated || row.amounts.length > 1 ? row : readWords(sorted, columns, false);
+}
+
+/** `pastHeading`: figures just past a money heading are read as its column's. */
+function readWords(
+  sorted: PdfTextItem[],
+  columns: LayoutColumn[],
+  pastHeading: boolean,
+): LaidOutRow {
   const result: LaidOutRow = { text: {}, amounts: [] };
+  const filled = new Set<ColumnRole>();
 
   for (let index = 0; index < sorted.length; ) {
-    const cell = moneyCellAt(sorted, index, columns, dated);
+    const cell = moneyCellAt(sorted, index, columns, pastHeading ? filled : null);
     if (cell) {
+      filled.add(cell.role);
       // A figure OCR misread ("3541" for "35.41") is no amount, and no text either.
       if (cell.amount) {
         result.amounts.push(cell.amount);
@@ -182,7 +189,7 @@ export function layOutRow(
     }
     const word = sorted[index];
     // A dash under a money heading marks the cell empty ("SALARY  -  1,119.00"): no text.
-    if (/^[-–—]$/.test(word.text) && underMoneyHeading(word, columns)) {
+    if (/^[-–—]$/.test(word.text) && underMoneyHeading(word, columns, pastHeading)) {
       index += 1;
       continue;
     }
@@ -194,12 +201,15 @@ export function layOutRow(
   return result;
 }
 
-/** The amount whose words start at `start`, if it sits under a money heading. */
+/**
+ * The amount whose words start at `start`, if it sits under a money heading, or, given
+ * the columns already `filled` on the row, just past the heading of one still empty.
+ */
 function moneyCellAt(
   sorted: PdfTextItem[],
   start: number,
   columns: LayoutColumn[],
-  dated: boolean,
+  filled: ReadonlySet<ColumnRole> | null,
 ) {
   let end = start;
   while (
@@ -217,12 +227,16 @@ function moneyCellAt(
   }
   const text = run.map(item => item.text).join(' ');
   const last = run[run.length - 1];
-  const column = moneyColumnFor(run[0].x, last.x + last.width, columns, dated);
+  const x1 = last.x + last.width;
+  const under = moneyColumnFor(run[0].x, x1, columns);
+  const column = under ?? (filled ? columnPastHeading(run[0].x, x1, columns) : null);
   const value = parseStatementAmount(text) ?? (column?.whole ? parseWholeAmount(text) : null);
-  if (!column) {
+  // Past a heading, only an amount for a column with none yet: any other figure is text.
+  if (!column || (!under && (value === null || filled?.has(column.role)))) {
     return null;
   }
   return {
+    role: column.role,
     amount:
       value === null
         ? null
