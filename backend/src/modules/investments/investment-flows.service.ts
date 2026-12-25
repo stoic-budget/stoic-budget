@@ -155,7 +155,8 @@ export class InvestmentFlowsService {
       perCurrency.set(code, (perCurrency.get(code) ?? 0) + amount);
       byAccount.set(row.accountId, perCurrency);
     }
-    // Accounts kept by their trades alone: the buys and sales are the money in and out.
+    // Accounts kept by their trades alone: the buys and sales are the money in and out;
+    // an account with linked bank rows keeps only its transfers of units from here.
     const traded = await this.tradeFlows(workspaceId, null);
     const linked = await this.loadFlows(workspaceId, [
       ...new Set(traded.map(flow => flow.accountId)),
