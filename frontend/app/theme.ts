@@ -6,7 +6,7 @@ import { tokens } from '@/lib/theme-tokens';
 import { checkboxMark, iconComponents } from './components/ui/icon-theme';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
 import { buttonTones } from './components/ui/status-theme';
-import { appTypography, springTransitions } from './theme-type-motion';
+import { appTransitions, appTypography } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -69,11 +69,10 @@ const CheckboxIndeterminateIcon = createSvgIcon(
 
 const getSharedOptions = (
   mode: ThemeMode,
-): Pick<ThemeOptions, 'shape' | 'typography' | 'components' | 'transitions'> => {
+): Pick<ThemeOptions, 'shape' | 'typography' | 'components'> => {
   const c = mode === 'dark' ? tokens.dark.color : tokens.color;
   return {
     shape: { borderRadius: 12 },
-    transitions: springTransitions,
     typography: appTypography,
     components: {
       MuiButton: {
@@ -466,9 +465,9 @@ export type AppThemeOptions = {
 
 /**
  * Density lives in the theme rather than in each table, so all two dozen tables
- * pick it up without being touched. Reduced motion cannot ride along here: the
- * app never renders <CssBaseline />, so MuiCssBaseline overrides would be dead
- * configuration — it is applied as a document attribute instead (globals.css).
+ * pick it up without being touched. Reduced motion zeroes the theme's transition
+ * times (createAppTheme); its CSS side cannot ride along here, because the app
+ * never renders <CssBaseline />, so it is a document attribute instead (globals.css).
  */
 const getPreferenceOverrides = ({ density }: AppThemeOptions): ThemeOptions => {
   const compact = density === 'compact';
@@ -497,6 +496,7 @@ export const createAppTheme = (mode: ThemeMode, preferences: AppThemeOptions = {
   return createTheme({
     ...shared,
     components: { ...shared.components, ...overrides.components },
+    transitions: appTransitions(preferences.reduceMotion),
     palette: {
       ...paletteByMode[mode],
       action: {

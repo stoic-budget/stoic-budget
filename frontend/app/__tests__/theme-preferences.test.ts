@@ -24,9 +24,9 @@ describe('createAppTheme preferences', () => {
     expect(compact.components?.MuiTab).toEqual(base.components?.MuiTab);
   });
 
-  it('does not try to carry reduced motion in the theme', () => {
+  it('does not carry reduced motion as a CssBaseline override', () => {
     // The app renders no <CssBaseline />, so a theme override would be dead
-    // configuration; motion is handled by a document attribute instead.
+    // configuration; CSS motion is handled by a document attribute instead.
     const theme = createAppTheme('dark', { reduceMotion: true });
 
     expect(theme.components?.MuiCssBaseline).toBeUndefined();
