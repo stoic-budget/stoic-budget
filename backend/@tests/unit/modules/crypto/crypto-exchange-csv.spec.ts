@@ -172,6 +172,41 @@ describe('parseExchangeCsv', () => {
       expect(byAsset('ETH', 'move')).toBeDefined();
       expect(byAsset('ETH', 'earn')).toBeDefined();
     });
+
+    it('reads coins put into or taken out of Simple Earn as a move, not as earnings (#1928)', () => {
+      const file = [
+        'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+        '123,2026-03-01 08:00:00,Spot,Simple Earn Flexible Subscription,ETH,-1,',
+        '123,2026-03-01 08:00:00,Earn,Simple Earn Flexible Subscription,ETH,1,',
+        '123,2026-03-02 08:00:00,Earn,Simple Earn Flexible Interest,ETH,0.0001,',
+        '123,2026-03-20 08:00:00,Earn,Simple Earn Locked Redemption,ETH,-1,',
+        '123,2026-03-20 08:00:00,Spot,Simple Earn Locked Redemption,ETH,1,',
+      ].join('\n');
+
+      const kinds = parseExchangeCsv(file)?.entries.map(entry => [entry.description, entry.kind]);
+
+      expect(kinds).toEqual([
+        ['Simple Earn Flexible Subscription', 'move'],
+        ['Simple Earn Flexible Subscription', 'move'],
+        ['Simple Earn Flexible Interest', 'earn'],
+        ['Simple Earn Locked Redemption', 'move'],
+        ['Simple Earn Locked Redemption', 'move'],
+      ]);
+    });
+
+    it('leaves a Staking or Savings redemption a trade, like the purchase it undoes (#1928)', () => {
+      const file = [
+        'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+        '123,2026-03-01 08:00:00,Spot,Staking Purchase,ETH,-1,',
+        '123,2026-03-20 08:00:00,Spot,Staking Redemption,ETH,1,',
+        '123,2026-03-21 08:00:00,Spot,Savings purchase,ETH,-1,',
+        '123,2026-03-22 08:00:00,Spot,Savings Principal redemption,ETH,1,',
+      ].join('\n');
+
+      const kinds = parseExchangeCsv(file)?.entries.map(entry => entry.kind);
+
+      expect(kinds).toEqual(['trade', 'trade', 'trade', 'trade']);
+    });
   });
 
   describe('Kraken', () => {

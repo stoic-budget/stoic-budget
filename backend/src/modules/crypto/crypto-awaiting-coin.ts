@@ -38,21 +38,60 @@ export async function stillWaiting(
   const coin = new Map([...(wallet.awaitingCoin ?? []), ...addedCoin].map(row => [row.ref, row]));
   for (const row of addedRate) coin.delete(row.ref);
   for (const row of addedCoin) rate.delete(row.ref);
+  // The earlier reading of an added Simple Earn move waits no more: it is the same row.
+  for (const row of [...addedRate, ...addedCoin]) {
+    if (!row.entry || !isSimpleEarnMove(row.entry)) continue;
+    const earlier = otherReading(row);
+    rate.delete(earlier);
+    coin.delete(earlier);
+  }
   if (rate.size + coin.size > 0) {
-    const stored: Array<{ ref: string }> = await transactions.query(
+    const rows: Array<{ ref: string }> = await transactions.query(
       `SELECT concat_ws('|', crypto_tx_hash, crypto_asset, crypto_leg, transaction_type) AS ref
          FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id = $2`,
       [wallet.workspaceId, wallet.id],
     );
-    for (const { ref } of stored) {
-      rate.delete(ref);
-      coin.delete(ref);
-    }
+    const stored = new Set(rows.map(row => row.ref));
+    dropStored(rate, stored);
+    dropStored(coin, stored);
   }
   return {
     awaitingRate: rate.size > 0 ? [...rate.values()] : null,
     awaitingCoin: coin.size > 0 ? [...coin.values()] : null,
   };
+}
+
+/** The operations `binanceKind` reads as coins going into Simple Earn or out of it. */
+const SIMPLE_EARN_MOVE = /^simple earn .*(subscription|redemption)/i;
+
+/** A Binance Simple Earn subscription or redemption: a move since #1928, earnings before it. */
+export function isSimpleEarnMove(entry: ExchangeEntry): boolean {
+  return entry.kind === 'move' && SIMPLE_EARN_MOVE.test(entry.description);
+}
+
+/**
+ * The other ref of a Simple Earn subscription or redemption: `…|move|…` now, `…|value|…` in an
+ * import before #1928. The leg is part of the ref, so both would be counted. Any other row
+ * has the one ref it came with.
+ */
+function otherReading(row: { ref: string; entry?: ExchangeEntry }): string {
+  if (!row.entry || !SIMPLE_EARN_MOVE.test(row.entry.description)) return row.ref;
+  return row.ref.replace(
+    /\|(move|value)\|(\w+)$/,
+    (_, leg: string, side: string) => `|${leg === 'move' ? 'value' : 'move'}|${side}`,
+  );
+}
+
+/** Takes out the rows stored now, under their own ref or their other reading's (#1928). */
+function dropStored(
+  waiting: Map<string, { ref: string; entry?: ExchangeEntry }>,
+  stored: Set<string>,
+) {
+  for (const [ref, row] of waiting) {
+    if (stored.has(ref) || stored.has(otherReading(row))) {
+      waiting.delete(ref);
+    }
+  }
 }
 
 /** The rows of every wallet of the workspace that wait for a coin or its price. */
