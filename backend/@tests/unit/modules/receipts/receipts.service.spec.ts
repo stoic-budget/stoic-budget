@@ -3,6 +3,7 @@ import * as nodeFs from 'node:fs';
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { IsNull } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Category,
@@ -374,7 +375,12 @@ describe('ReceiptsService', () => {
     // The person picked it, so it is recorded as theirs and teaches the payee.
     // Rows on a filed tax return keep the category they were filed under.
     expect(transactionRepository.update).toHaveBeenCalledWith(
-      { statementId: 'statement-1', workspaceId: 'workspace-1', taxLocked: false },
+      {
+        statementId: 'statement-1',
+        workspaceId: 'workspace-1',
+        taxLocked: false,
+        splitGroupId: IsNull(),
+      },
       { categoryId: 'cat-1', categorySource: 'manual', categoryReason: null },
     );
   });
