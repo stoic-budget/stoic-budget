@@ -106,7 +106,8 @@ function readSections(text: string): { accounts: QifAccount[]; investmentRecords
 /**
  * QIF dates are ambiguous (MM/DD/YYYY in the US, DD/MM/YYYY elsewhere); the
  * whole file is read first and the order that makes every date valid wins,
- * US first when both do.
+ * US first when both do. Dates written with dots (01.02.2026) are day-first
+ * wherever they are written that way, so there the day comes first instead.
  */
 function qifDateParser(rows: string[]): (value: string) => Date | null {
   const parts = rows.map(row =>
@@ -123,7 +124,8 @@ function qifDateParser(rows: string[]): (value: string) => Date | null {
         ? a >= 1 && a <= 12 && b >= 1 && b <= 31
         : b >= 1 && b <= 12 && a >= 1 && a <= 31;
     });
-  const order: 'mdy' | 'dmy' = valid('mdy') ? 'mdy' : valid('dmy') ? 'dmy' : 'mdy';
+  const dotted = rows.length > 0 && rows.every(row => /^\s*\d{1,2}\s*\.\s*\d{1,2}\s*\./.test(row));
+  const order: 'mdy' | 'dmy' = valid('mdy') && !dotted ? 'mdy' : valid('dmy') ? 'dmy' : 'mdy';
   return value => {
     const part = value
       .replace(/'/g, '/')
