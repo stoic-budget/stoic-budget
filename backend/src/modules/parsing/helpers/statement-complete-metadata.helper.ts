@@ -3,12 +3,13 @@ import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-st
 
 /**
  * The statement's own figures with no blanks: what the parser read, else what
- * its rows give (the period, a currency), else the workspace's currency.
+ * its rows give (the period, a currency a row named), else the fallback: the
+ * upload's currency, then the workspace's.
  */
 export function completeMetadata(
   parsed: ParsedStatement,
   transactions: ParsedTransaction[],
-  workspaceCurrency?: string | null,
+  fallbackCurrency?: string | null,
 ): {
   accountNumber: string;
   dateFrom: Date;
@@ -30,7 +31,10 @@ export function completeMetadata(
       ? new Date(Math.max(...transactionDates.map(d => d.getTime())))
       : null;
 
-  const currencyFromTransactions = transactions.find(t => t.currency)?.currency;
+  // A row that took the fallback names no currency of the file (#1769).
+  const currencyFromTransactions = transactions.find(
+    t => t.currency && !t.currencyAssumed,
+  )?.currency;
 
   // No counterparty-account fallback here on purpose: a counterparty's
   // account number is someone else's, not this statement's own, and using
@@ -46,7 +50,7 @@ export function completeMetadata(
   const currency =
     parsed.metadata.currency ||
     currencyFromTransactions ||
-    workspaceCurrency ||
+    fallbackCurrency ||
     appDefaultCurrency();
 
   return {

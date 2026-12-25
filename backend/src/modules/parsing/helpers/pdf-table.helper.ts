@@ -1,7 +1,7 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import { MONEY_CODE_CELL, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
+import { moneyCellCode, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 
 type TableColumnKey =
   | 'date'
@@ -14,6 +14,8 @@ type TableColumnKey =
   | 'credit'
   | 'purpose'
   | 'currency'
+  // A column of money cells with codes, kept out of the text guesses; its cells count only as codes.
+  | 'guessedCurrency'
   | 'knp';
 
 export interface TableParsingOptions {
@@ -269,12 +271,9 @@ function enhanceColumnMap(
 
   // Currency
   if (map.currency === undefined) {
-    const curCol = columnStats
+    map.guessedCurrency = columnStats
       .filter(c => c.currencyMatches > 0)
-      .sort((a, b) => b.currencyMatches - a.currencyMatches)[0];
-    if (curCol) {
-      map.currency = curCol.index;
-    }
+      .sort((a, b) => b.currencyMatches - a.currencyMatches)[0]?.index;
   }
 
   const used = new Set<number>();
@@ -411,7 +410,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
       if (/[A-Z]{6}[A-Z0-9]{2,5}/.test(cell)) {
         bankMatches += 1;
       }
-      if (MONEY_CODE_CELL.test(cell)) {
+      if (moneyCellCode(cell)) {
         currencyMatches += 1;
       }
       if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell)) {

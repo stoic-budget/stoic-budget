@@ -62,16 +62,57 @@ describe('a German ledger table without a currency column (#1769)', () => {
     ]);
   });
 
+  it.each(['Buchungstag', 'Buchungsdatum'])(
+    'dates a row by its "%s" column, not by the value date printed first',
+    heading => {
+      const [read] = mapPdfTableRowsToTransactions(
+        [
+          ['Wertstellung', heading, 'Verwendungszweck', 'Soll', 'Haben'],
+          ['03.03.2026', '02.03.2026', 'Kartenzahlung ACME Store', '1.240,50', ''],
+        ],
+        { defaultCurrency: 'EUR' },
+      );
+
+      expect(read.transactionDate.getDate()).toBe(2);
+    },
+  );
+
   it('keeps the statement currency when the guessed currency cell holds text', () => {
     const read = mapPdfTableRowsToTransactions(rows, { defaultCurrency: 'EUR' });
 
     expect(read.map(row => row.currency)).toEqual(['EUR', 'EUR']);
   });
 
-  it('takes a mapped cell for a currency only when it holds a code', () => {
+  it('takes a column headed as the currency for any one code, ticker or not, never for text', () => {
     expect(tableRowCurrency(['02.03.2026', 'Kartenzahlung ACME Store'], 1)).toBeUndefined();
-    expect(tableRowCurrency(['02.03.2026', 'POS'], 1)).toBeUndefined();
     expect(tableRowCurrency(['02.03.2026', 'gbp'], 1)).toBe('GBP');
-    expect(tableRowCurrency(['02.03.2026', '12,00 EUR'], 1)).toBe('EUR');
+    expect(tableRowCurrency(['02.03.2026', 'UGX'], 1)).toBe('UGX');
+    expect(tableRowCurrency(['02.03.2026', 'USDT'], 1)).toBe('USDT');
+    expect(tableRowCurrency(['02.03.2026', '12,00 GBP'], 1)).toBe('GBP');
+  });
+
+  it('takes a code from other cells only when it is an ISO code beside a figure or alone', () => {
+    expect(tableRowCurrency(['02.03.2026', 'POS', '12,00'])).toBeUndefined();
+    expect(tableRowCurrency(['02.03.2026', 'top', '12,00'])).toBeUndefined();
+    expect(tableRowCurrency(['02.03.2026', '37 000 UGX'])).toBe('UGX');
+    expect(tableRowCurrency(['02.03.2026', '12,00 GBP'])).toBe('GBP');
+    expect(tableRowCurrency(['02.03.2026', 'usd'])).toBe('USD');
+  });
+});
+
+describe('a PDF table with a currency column', () => {
+  it('keeps every code the column names, UGX, XOF and tickers included', () => {
+    const rows = mapPdfTableRowsToTransactions(
+      [
+        ['Дата', 'Контрагент', 'Валюта', 'Дебет', 'Кредит'],
+        ['05.01.2026', 'ACME', 'USD', '100,00', ''],
+        ['06.01.2026', 'ACME', 'UGX', '37 000,00', ''],
+        ['07.01.2026', 'ACME', 'USDT', '50,00', ''],
+        ['08.01.2026', 'ACME', 'XOF', '6 000,00', ''],
+      ],
+      { defaultCurrency: 'KZT' },
+    );
+
+    expect(rows.map(row => row.currency)).toEqual(['USD', 'UGX', 'USDT', 'XOF']);
   });
 });

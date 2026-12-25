@@ -657,7 +657,8 @@ export class StatementProcessingService {
       const enrichedMetadata = completeMetadata(
         parsedStatement,
         parsedStatement.transactions,
-        workspaceCurrency,
+        // The rows' fallback: a statement whose rows all took it stays in it (#1769).
+        statement.currency || workspaceCurrency,
       );
       parsingDetails.metadataExtracted = {
         accountNumber: enrichedMetadata.accountNumber || undefined,

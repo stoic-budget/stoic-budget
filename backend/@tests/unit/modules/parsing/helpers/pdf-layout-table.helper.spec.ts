@@ -69,6 +69,13 @@ describe('pdf-layout-table.helper', () => {
     expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'debit', 'credit', 'balance']);
   });
 
+  it('reads "Buchungsdatum" as the date and "Wertstellung" as the value date (#1769)', () => {
+    const columns = readHeaderRow(
+      row(100, [['Buchungsdatum', 40], ['Wertstellung', 110], ['Verwendungszweck', 180], ['Soll', 340], ['Haben', 405], ['Saldo', 495]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'otherDate', 'description', 'debit', 'credit', 'balance']);
+  });
+
   it('takes a summary box of opening and closing balance around money in and out for no header', () => {
     const box = row(780, [
       ['Počáteční', 40],

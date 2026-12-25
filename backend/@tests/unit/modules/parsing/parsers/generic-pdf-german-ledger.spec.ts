@@ -11,9 +11,16 @@ import {
   germanLedgerPdf,
 } from '../../../../fixtures/parsing/german-ledger-pdf';
 
-const python = ['python3', 'python'].find(
-  candidate => spawnSync(candidate, ['-c', 'import pdfplumber']).status === 0,
-);
+// The way pdf-parser.util.spec finds it: CI's unit job has pdfplumber in backend/.venv.
+const python = [
+  process.env.PDF_PARSER_PYTHON,
+  path.resolve(process.cwd(), 'backend', '.venv', 'bin', 'python'),
+  path.resolve(process.cwd(), '.venv', 'bin', 'python'),
+  'python3',
+  'python',
+]
+  .filter((candidate): candidate is string => Boolean(candidate))
+  .find(candidate => spawnSync(candidate, ['-c', 'import pdfplumber']).status === 0);
 const suite = python ? describe : describe.skip;
 
 suite('a PDF statement with German column headings (#1769)', () => {
