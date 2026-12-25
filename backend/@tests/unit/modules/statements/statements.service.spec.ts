@@ -940,6 +940,8 @@ describe('StatementsService', () => {
       (transactionRepository as any).manager = {
         getRepository: () => ({ find: attachmentFind }),
         transaction: (work: (manager: typeof inner) => Promise<void>) => work(inner),
+        // No mirror legs and no receipts approved onto the deleted row to send back to Review.
+        query: vi.fn(async (sql: string) => (sql.includes('WITH sent') ? [[], 0] : [])),
       };
       const deleteSpy = vi
         .spyOn(transactionRepository, 'delete')

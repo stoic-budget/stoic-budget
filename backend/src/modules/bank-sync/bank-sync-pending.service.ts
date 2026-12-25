@@ -13,6 +13,7 @@ import type { TransactionsPostedEvent } from '../notifications/events/notificati
 import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
 import { settleSmsCopies } from '../transactions/helpers/sms-copies';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
@@ -111,6 +112,17 @@ export class BankSyncPendingService {
         await this.post(manager, workspaceId, byId.get(storedId) as Transaction, account.id, row);
       }
       if (plan.remove.length > 0) {
+        // A receipt approved onto a row that never booked goes back to Review.
+        const gone = await manager.find(Transaction, {
+          select: { id: true },
+          where: { id: In(plan.remove), workspaceId, isPending: true },
+          lock: { mode: 'pessimistic_write' },
+        });
+        await sendBackBeforeDirectDelete(
+          manager,
+          workspaceId,
+          gone.map(row => row.id),
+        );
         await manager.delete(Transaction, { id: In(plan.remove), workspaceId, isPending: true });
       }
     });

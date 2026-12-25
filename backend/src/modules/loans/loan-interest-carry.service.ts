@@ -7,6 +7,7 @@ import { fromMinor } from '../../common/utils/money.util';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
 import { HELD_FOR_REREAD } from './loan-interest-carry';
 import { loadInterest, type PaymentInterest } from './loan-payment-rows';
 
@@ -68,6 +69,7 @@ export class LoanInterestCarryService {
     const { workspaceId } = held;
     const interest = (await loadInterest(repo, workspaceId, [held.id])).get(held.id);
     if (!interest) {
+      await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
       await repo.delete({ workspaceId, id: held.id });
       return null;
     }
@@ -101,6 +103,8 @@ export class LoanInterestCarryService {
       );
     }
     // With no new version the interest goes with the payment (the FK cascades).
+    // A receipt approved onto the held payment goes back to Review.
+    await sendBackBeforeDirectDelete(manager, workspaceId, [held.id]);
     await repo.delete({ workspaceId, id: held.id });
     return { held, interest, to };
   }

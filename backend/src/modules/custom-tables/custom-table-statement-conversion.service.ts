@@ -16,6 +16,7 @@ import { BankName, FileType, Statement, StatementStatus } from '../../entities/s
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { sendBackBeforeDirectDelete } from '../transactions/helpers/receipts-on-deleted-rows';
 import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
@@ -242,7 +243,17 @@ export class CustomTableStatementConversionService {
     }
 
     if (existingStatement) {
-      await this.transactionRepository.delete({ statementId: savedStatement.id });
+      // Receipts approved onto the replaced rows go back to Review, not "Approved" on nothing.
+      await this.transactionRepository.manager.transaction(async manager => {
+        const where = { workspaceId, statementId: savedStatement.id };
+        const gone = await manager.find(Transaction, { select: { id: true }, where });
+        await sendBackBeforeDirectDelete(
+          manager,
+          workspaceId,
+          gone.map(row => row.id),
+        );
+        await manager.delete(Transaction, where);
+      });
     }
 
     const transactions = converted.map(row =>

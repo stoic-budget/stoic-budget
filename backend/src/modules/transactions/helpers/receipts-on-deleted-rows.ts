@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
+import { mirrorLegsOf } from './transfer-mirrors';
 
 /** A receipt a delete sent back to Review, as approved: undoing the delete re-attaches it. */
 export interface SentBackReceipt {
@@ -77,6 +78,23 @@ export async function sendReceiptsBackToReview(
     transactionId: row.transaction_id,
     createdTransaction: row.created_transaction,
   }));
+}
+
+/**
+ * `sendReceiptsBackToReview` for rows deleted straight away rather than through
+ * the transaction delete (an import undone, a pending row the bank dropped, a
+ * statement read or converted again, a created row undone): their mirror legs go
+ * too, by the database's trigger, so their receipts go back as well (#1884).
+ * Call it before the delete: the foreign key unlinks the receipts.
+ */
+export async function sendBackBeforeDirectDelete(
+  manager: EntityManager,
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  const mirrors = await mirrorLegsOf(manager, workspaceId, ids);
+  await sendReceiptsBackToReview(manager, workspaceId, [...ids, ...mirrors]);
 }
 
 /**
