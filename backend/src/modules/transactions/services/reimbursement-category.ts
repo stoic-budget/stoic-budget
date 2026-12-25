@@ -16,6 +16,25 @@ const PUT_BACK_BY_DELETE = 'categoryPutBackByDelete';
 
 type CategoryState = Pick<Transaction, 'categoryId' | 'categorySource'>;
 
+/**
+ * SQL, for an audit event row `alias`: the entry a link wrote about the category
+ * of a repayment still linked to that expense, while no later link or unlink
+ * entry answers it. Unlink and a delete of the expense read it to put the
+ * category back, so it outlives the audit retention (#1849). An answered one
+ * expires: kept alone, it would pass for the latest once its unlink is gone.
+ */
+export function linkEntryInUseSql(alias: string): string {
+  return `(${alias}.meta ->> '${SET_BY_LINK}' = 'true' AND EXISTS (
+    SELECT 1 FROM transactions linked
+     WHERE linked.workspace_id = ${alias}.workspace_id AND linked.id = ${alias}.entity_id
+       AND linked.reimbursement_of_id::text = ${alias}.meta ->> 'reimbursementOf')
+   AND NOT EXISTS (
+    SELECT 1 FROM audit_events later
+     WHERE later.workspace_id = ${alias}.workspace_id AND later.entity_type = ${alias}.entity_type
+       AND later.entity_id = ${alias}.entity_id AND later.created_at > ${alias}.created_at
+       AND (later.meta ->> '${SET_BY_LINK}' = 'true' OR later.meta ->> '${PUT_BACK_BY_UNLINK}' = 'true')))`;
+}
+
 /** What writes the history entries: the audit service, or what undo hands in for it. */
 export type AuditWriter = Pick<AuditService, 'createEvent'>;
 
@@ -177,7 +196,8 @@ function record(
   return audit.createEvent(
     {
       workspaceId: repayment.workspaceId,
-      actorType: ActorType.USER,
+      // No person behind it (the nightly purge of the trash): the system did it.
+      actorType: actorId ? ActorType.USER : ActorType.SYSTEM,
       actorId,
       entityType: EntityType.TRANSACTION,
       entityId: repayment.id,

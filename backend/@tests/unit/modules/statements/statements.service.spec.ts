@@ -149,7 +149,8 @@ describe('StatementsService', () => {
                 .mockReturnValue('SELECT transaction.statementId FROM transactions'),
               getParameters: vi.fn().mockReturnValue({}),
             })),
-            find: vi.fn(),
+            // assertRepaymentsUnlocked: no rows, so no repayment of them to check.
+            find: vi.fn().mockResolvedValue([]),
             save: vi.fn(),
             delete: vi.fn(),
             count: vi.fn(),

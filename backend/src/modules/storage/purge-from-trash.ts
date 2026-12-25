@@ -1,5 +1,5 @@
 import { In, type Repository } from 'typeorm';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { Statement } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { StatementsService } from '../statements/statements.service';
@@ -19,7 +19,10 @@ export async function purgeFromTrash(
   if (statements.length === 0) {
     return;
   }
-  await assertRowsRemovable(transactions, { statementId: In(statements.map(st => st.id)) });
+  const rows = { statementId: In(statements.map(st => st.id)) };
+  await assertRowsRemovable(transactions, rows);
+  // A repayment of their rows on a filed return too: its put-back refuses inside each delete.
+  await assertRepaymentsUnlocked(transactions, rows);
   for (const st of statements) {
     await statementsService.permanentDelete(st.id, userId, st.workspaceId, { fromTrash: true });
   }

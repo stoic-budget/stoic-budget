@@ -42,6 +42,11 @@ in clear, or a browser extension reading the page.
   document still uses stays until that one goes too). The activity log keeps its entries for a year,
   including the entry written when the receipt was deleted and the one for its expense; the entry
   written at the purge holds nothing about the receipt.
+- One kind of activity log entry can outlive that year: the one written when a payment was linked as a
+  repayment of an expense. It is kept while the link stands and nothing has answered it, because
+  Unlink and deleting the expense read it to put the payment back under the category it had. Once
+  the link is undone or the expense is gone, it expires like the rest. It holds the payment's
+  category before and after the link and which expense it pays back (ids only), not amounts or payees.
 
 ## Accounts and sessions
 

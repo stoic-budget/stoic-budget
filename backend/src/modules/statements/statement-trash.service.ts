@@ -6,7 +6,7 @@ import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { putBackRepaymentsOf } from '../transactions/helpers/repayments-on-delete';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   copiesElsewhere,
@@ -21,6 +22,7 @@ import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { lockDeleteClosure } from '../transactions/helpers/transaction-delete-links';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -50,10 +52,10 @@ export class StatementTrashService {
     await ensureCanModifyStatement(this.workspaceMemberRepository, statement, userId, workspaceId);
     // A trashed statement's rows drop out of every total, including the
     // filed return they were reported on.
-    await assertRowsRemovable(this.transactionRepository, {
-      statementId: statement.id,
-      workspaceId,
-    });
+    const rows = { statementId: statement.id, workspaceId };
+    await assertRowsRemovable(this.transactionRepository, rows);
+    // Nor while a repayment of its rows is: the purge would have to move it (#1849).
+    await assertRepaymentsUnlocked(this.transactionRepository, rows);
 
     // Mark as deleted (soft delete); its copies elsewhere count meanwhile.
     const beforeState = { ...statement };
@@ -138,11 +140,17 @@ export class StatementTrashService {
         throw new BadRequestException(appError('STORAGE_FILE_NOT_IN_TRASH'));
       }
       await assertRowsRemovable(transactions, { statementId: id, workspaceId });
-      // Their copies elsewhere get an original before the rows go.
-      await handOverCopies(manager, workspaceId, id);
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
+      // Its rows and the rows linked to them (repayments, pairs, copies) locked first, in id
+      // order and before the copies lock, as a row delete takes them (#1849).
+      await lockDeleteClosure(manager, workspaceId, rowIds);
+      // Repayments elsewhere linked to its rows go back to their own category.
+      const actorId = options.system ? null : userId;
+      await putBackRepaymentsOf(manager, this.auditService, workspaceId, rowIds, actorId);
+      // Their copies elsewhere get an original before the rows go.
+      await handOverCopies(manager, workspaceId, id);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });
