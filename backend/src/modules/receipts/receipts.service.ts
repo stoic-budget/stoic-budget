@@ -15,7 +15,6 @@ import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { taxLockedConflict } from '../../common/utils/tax-lock.util';
-import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type { ReceiptsQuery } from '../../contracts';
 import {
@@ -49,6 +48,7 @@ import {
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
+import { assertAttachableRow } from './helpers/attachable-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
@@ -569,10 +569,8 @@ export class ReceiptsService {
       const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
       if (attachTo) {
         const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
-        // Another member's private row is not found here either: its category is its owner's.
-        if (!(target && canReadPrivate(target, options.viewerMemberId ?? null))) {
-          throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
-        }
+        // Another member's private row is not found; a row picked by hand the picker never offers is refused.
+        assertAttachableRow(target, receipt, options.viewerMemberId ?? null, options.attachTo);
         const taken = await receipts.findOne({
           where: { transactionId: attachTo, workspaceId },
           select: { id: true },

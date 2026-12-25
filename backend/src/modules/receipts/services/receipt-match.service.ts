@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
+import { UNREAD_STATEMENT_STATUSES } from '../../../common/utils/counted-transactions.util';
 import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
-import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
-import { Receipt } from '../../../entities/receipt.entity';
+import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
@@ -27,6 +28,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The manual picker looks further and loosens the amount: a tip or a fee is what it is for. */
 const PICKER_WINDOW_DAYS = 7;
 const PICKER_LIMIT = 10;
+/** Places kept for rows in another currency: a bank's descriptor may share no word with the receipt. */
+const PICKER_OTHER_CURRENCY = 3;
 
 /**
  * Finds the bank row a parsed receipt documents, so approving the receipt
@@ -61,8 +64,9 @@ export class ReceiptMatchService {
 
   /**
    * Unlinked, non-duplicate, non-transfer rows of the workspace around the
-   * receipt's date. With a viewer, another member's private rows come as that
-   * viewer sees them — date and amount, no merchant — and are scored that way.
+   * receipt's date that count: not pending at the bank, not on a statement still
+   * being read or that failed (#1795). With a viewer, another member's private
+   * rows are left out: an approve refuses them, so they are no row to offer.
    */
   private async loadCandidates(
     receipt: Receipt,
@@ -80,6 +84,8 @@ export class ReceiptMatchService {
       .andWhere('t.transferPairId IS NULL')
       .andWhere('t.splitGroupId IS NULL')
       .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)')
+      .andWhere('t.isPending = false')
+      .andWhere(`(t.statementId IS NULL OR s.status NOT IN (${UNREAD_STATEMENT_STATUSES}))`)
       .andWhere('t.transactionDate BETWEEN :since AND :until', {
         since: new Date(at - windowDays * DAY_MS),
         until: new Date(at + windowDays * DAY_MS),
@@ -95,10 +101,11 @@ export class ReceiptMatchService {
         ownStatementId: receipt.statementId,
       });
     }
-    const rows = await query.getMany();
-    if (viewerMemberId !== undefined) {
-      redactPrivateRows(rows, viewerMemberId);
-    }
+    const loaded = await query.getMany();
+    const rows =
+      viewerMemberId === undefined
+        ? loaded
+        : loaded.filter(row => canReadPrivate(row, viewerMemberId));
     // A row with no currency is in the workspace's own, so the picker never shows an empty code.
     // A suggestion is stored on the receipt, so it reads the currency strictly: when the workspace
     // cannot be read the suggestion fails instead of guessing the installation default.
@@ -186,14 +193,56 @@ export class ReceiptMatchService {
           amountGap(a.candidate) - amountGap(b.candidate) ||
           a.daysApart - b.daysApart,
       );
-    return [...scored, ...loose].slice(0, PICKER_LIMIT);
+    const top = [...scored, ...loose].slice(0, PICKER_LIMIT);
+    // The shop's row in another currency stays in reach even when its descriptor is unlike the
+    // receipt's vendor and nearer amounts fill the list: a few places go to the nearest dates.
+    const otherCurrency = (entry: ScoredCandidate) => !sameCurrency(input, entry.candidate);
+    const shown = top.filter(otherCurrency).length;
+    const kept = loose
+      .filter(entry => otherCurrency(entry) && !top.includes(entry))
+      .sort((a, b) => a.daysApart - b.daysApart)
+      .slice(0, Math.max(0, PICKER_OTHER_CURRENCY - shown));
+    return [...top.slice(0, PICKER_LIMIT - kept.length), ...kept];
   }
 
-  /** Re-runs the suggestion for one receipt and persists it. */
+  /**
+   * The stored suggestion as `viewerMemberId` may act on it: one naming another
+   * member's private row is no suggestion for them, since an approve refuses
+   * that row (and its id is theirs to keep).
+   */
+  async suggestionFor(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+  ): Promise<ReceiptTransactionMatch | null> {
+    const match = receipt.metadata?.transactionMatch ?? null;
+    if (!match?.transactionIds.length) return match;
+    const rows = await this.transactionRepository.find({
+      where: { id: In(match.transactionIds), workspaceId: receipt.workspaceId },
+      select: { id: true, isPrivate: true, ownerMemberId: true },
+    });
+    return rows.every(row => canReadPrivate(row, viewerMemberId)) ? match : null;
+  }
+
+  /**
+   * Re-runs the suggestion for one receipt and stores only that: saving the
+   * whole receipt would write back what it read, undoing an edit or an approve
+   * made meanwhile (#1795). An approved receipt keeps the suggestion it had.
+   */
   async refresh(receiptId: string, workspaceId: string): Promise<Receipt | null> {
     const receipt = await this.receiptRepository.findOne({ where: { id: receiptId, workspaceId } });
     if (!receipt) return null;
     await this.suggest(receipt);
-    return this.receiptRepository.save(receipt);
+    await this.receiptRepository.query(
+      `UPDATE receipts
+          SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{transactionMatch}', $1::jsonb)
+        WHERE id = $2 AND workspace_id = $3 AND status <> $4 AND deleted_at IS NULL`,
+      [
+        JSON.stringify(receipt.metadata?.transactionMatch ?? null),
+        receiptId,
+        workspaceId,
+        ReceiptStatus.APPROVED,
+      ],
+    );
+    return receipt;
   }
 }

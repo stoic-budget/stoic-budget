@@ -76,7 +76,15 @@ describe('ReceiptMatchService.candidates for a receipt the amount does not match
   const RECEIPT_TOTAL = 30;
   const SHOP = 'ACME Store London';
 
-  type Row = { id: string; amount: number; currency: string; name: string; type?: string };
+  type Row = {
+    id: string;
+    amount: number;
+    currency: string;
+    name: string;
+    type?: string;
+    day?: string;
+    privateOf?: string;
+  };
 
   function pickerWith(rows: Row[]) {
     const query: Record<string, unknown> = {};
@@ -88,10 +96,12 @@ describe('ReceiptMatchService.candidates for a receipt the amount does not match
         id: row.id,
         amount: row.amount,
         currency: row.currency,
-        transactionDate: new Date('2026-11-22'),
+        transactionDate: new Date(row.day ?? '2026-11-22'),
         counterpartyName: row.name,
         vendorNormalized: null,
         transactionType: row.type ?? 'expense',
+        isPrivate: Boolean(row.privateOf),
+        ownerMemberId: row.privateOf ?? null,
       })),
     );
     const transactions = { createQueryBuilder: vi.fn().mockReturnValue(query) };
@@ -135,5 +145,27 @@ describe('ReceiptMatchService.candidates for a receipt the amount does not match
     const refund = { id: 'shop-refund', amount: 38.1, currency: 'USD', name: SHOP, type: 'income' };
     const picked = await pickerWith([refund]).candidates(receipt, null);
     expect(picked.map(entry => entry.candidate.id)).not.toContain(refund.id);
+  });
+
+  it("keeps the shop's row in another currency in reach when its descriptor is unlike the vendor", async () => {
+    // Ten rows in the receipt's currency fill the list; the bank's text shares no word with the shop.
+    const sameCurrencyWeek: Row[] = Array.from({ length: 10 }, (_, index) => ({
+      id: `gbp-${index}`,
+      amount: 12 + index * 7,
+      currency: 'GBP',
+      name: `Example Cafe ${index}`,
+      day: `2026-11-${String(16 + index).padStart(2, '0')}`,
+    }));
+    const descriptorRow = { id: 'shop-usd', amount: 38.1, currency: 'USD', name: 'ACM*LDN 0042' };
+    const picked = await pickerWith([...sameCurrencyWeek, descriptorRow]).candidates(receipt, null);
+    expect(picked).toHaveLength(10);
+    expect(picked.map(entry => entry.candidate.id)).toContain(descriptorRow.id);
+  });
+
+  it("leaves out another member's private row: an approve would refuse it", async () => {
+    const own = { id: 'own', amount: 38.1, currency: 'USD', name: SHOP, privateOf: 'member-1' };
+    const theirs = { id: 'theirs', amount: 38.1, currency: 'USD', name: SHOP, privateOf: 'member-2' };
+    const picked = await pickerWith([own, theirs]).candidates(receipt, 'member-1');
+    expect(picked.map(entry => entry.candidate.id)).toEqual([own.id]);
   });
 });

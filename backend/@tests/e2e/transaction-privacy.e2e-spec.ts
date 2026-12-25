@@ -418,7 +418,8 @@ describe('Private transactions (e2e)', () => {
       const matches = await both(account =>
         as(account, request(server()).get(`/receipts/${receiptId}/transaction-matches`)),
       );
-      expect(matches.theirs.text).toContain(ids.gift);
+      // Not offered at all: an approve refuses another member's private row (#1795).
+      expect(matches.theirs.text).not.toContain(ids.gift);
       expect(named(matches.theirs)).toBe(false);
       expect(named(matches.mine)).toBe(true);
 

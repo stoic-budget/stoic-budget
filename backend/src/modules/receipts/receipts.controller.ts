@@ -270,7 +270,7 @@ export class ReceiptsController {
     }
     const candidates = await this.receiptMatchService.candidates(receipt, selfMemberId);
     return {
-      suggestion: receipt.metadata?.transactionMatch ?? null,
+      suggestion: await this.receiptMatchService.suggestionFor(receipt, selfMemberId),
       data: candidates.map(entry => ({
         id: entry.candidate.id,
         transactionDate: entry.candidate.transactionDate,

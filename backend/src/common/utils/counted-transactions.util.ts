@@ -65,7 +65,7 @@ export function countedWhere<W extends object>(where: W) {
 }
 
 /** Statements whose rows are not yet (or never) real: still being read, or failed. */
-const UNREAD_STATEMENT_STATUSES = "'error', 'processing'";
+export const UNREAD_STATEMENT_STATUSES = "'error', 'processing'";
 
 /** Raw SQL: the row (by column name) is not on a statement still being read or that failed. */
 function readSql(alias: string): string {
