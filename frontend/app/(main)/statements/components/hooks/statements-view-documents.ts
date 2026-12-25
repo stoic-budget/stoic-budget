@@ -60,10 +60,16 @@ export function buildDocumentStatements({
   );
 }
 
+/** The calendar day (local midnight) a row prints, the same day Group by → Date puts it under. */
+const shownDay = (s: Statement): number => {
+  const time = resolveStatementSortDate(s);
+  return time ? new Date(time).setHours(0, 0, 0, 0) : 0;
+};
+
 function compareByDate(l: Statement, r: Statement): number {
-  // By the date the row prints, so the Date column reads in order: a receipt's own
+  // By the day the row prints, so the Date column reads in order: a receipt's own
   // date (its upload day when none was read), a statement's period end.
-  const shown = resolveStatementSortDate(l) - resolveStatementSortDate(r);
+  const shown = shownDay(l) - shownDay(r);
   if (shown !== 0) {
     return shown;
   }
