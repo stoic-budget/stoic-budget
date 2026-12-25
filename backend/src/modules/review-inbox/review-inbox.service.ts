@@ -22,7 +22,7 @@ import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { TransactionsService } from '../transactions/transactions.service';
-import { afterApproval } from './after-approval';
+import { approveRows } from './approve-rows';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
 import { resolveDuplicate } from './resolve-duplicate';
 import { documentOf, withDocument } from './review-document';
@@ -305,27 +305,20 @@ export class ReviewInboxService {
     return { kind, counts, items, total, page, limit };
   }
 
-  /**
-   * Marks the rows reviewed, with a category when one is given. Goes through
-   * the ordinary update so the pick is recorded as manual, learned from, and
-   * audited like any other edit.
-   */
-  async approveTransactions(
+  /** Marks the rows reviewed (`approveRows`); a held statement's rows wait, counted in `held`. */
+  approveTransactions(
     workspaceId: string,
     userId: string,
     viewerMemberId: string | null,
     ids: string[],
     categoryId?: string,
-  ): Promise<{ approved: number }> {
-    // Another member's private row is theirs to confirm: the update skips it.
-    const confirmed = await this.transactionsService.bulkUpdateRows(
-      workspaceId,
-      userId,
-      ids.map(id => ({ id, updates: { isVerified: true, ...(categoryId ? { categoryId } : {}) } })),
-      viewerMemberId,
-    );
-    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
-    return { approved: confirmed.updated.length };
+  ): Promise<{ approved: number; held: number }> {
+    const deps = {
+      transactions: this.transactionsService,
+      receipts: this.receiptRepository,
+      events: this.eventEmitter,
+    };
+    return approveRows(deps, { workspaceId, userId, viewerMemberId }, ids, categoryId);
   }
 
   /**

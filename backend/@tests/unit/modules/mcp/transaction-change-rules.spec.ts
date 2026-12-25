@@ -14,6 +14,7 @@ const row = (id: string, overrides: Partial<PlannedRow> = {}): PlannedRow => ({
   isPrivate: false,
   ownerMemberId: me,
   transferPairKind: null,
+  statementHeld: false,
   ...overrides,
 });
 const target = { name: 'Gadgets' };
@@ -163,5 +164,14 @@ describe('planTransactionChange', () => {
 
     const approving = planTransactionChange(['adjust'], rows, { approve: true }, target, me);
     expect(approving.rows.map(one => one.id)).toEqual(['adjust']);
+  });
+
+  it('confirms no row of a statement held for a check, and names why', () => {
+    const rows = [row('held', { statementHeld: true }), row('plain')];
+
+    const plan = planTransactionChange(['held', 'plain'], rows, { approve: true }, target, me);
+
+    expect(plan.rows.map(one => one.id)).toEqual(['plain']);
+    expect(plan.skipped).toEqual([{ reason: 'statement_held', ids: ['held'] }]);
   });
 });

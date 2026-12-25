@@ -16,7 +16,15 @@ describe('ReviewInboxService', () => {
     findOne: ReturnType<typeof vi.fn>;
     findOneBy: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
-  } = { findOne: vi.fn(), findOneBy: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() };
+    find: ReturnType<typeof vi.fn>;
+  } = {
+    findOne: vi.fn(),
+    findOneBy: vi.fn(),
+    update: vi.fn(),
+    createQueryBuilder: vi.fn(),
+    // The rows of a held statement among those approved: none unless a case says so.
+    find: vi.fn(async () => []),
+  };
   const transactionsService = { bulkUpdateRows: vi.fn() };
   /** The rows the edit confirmed, every one of them waiting before. */
   const confirmed = (rows: Array<Record<string, unknown>>) => ({
@@ -61,12 +69,33 @@ describe('ReviewInboxService', () => {
     service = module.get(ReviewInboxService);
   });
 
+  it('leaves a row of a held statement waiting, with the category picked, and counts it', async () => {
+    transactionRepository.find.mockResolvedValueOnce([{ id: 'held' }]);
+    transactionsService.bulkUpdateRows.mockResolvedValue({
+      updated: [{ id: 'a' }, { id: 'held' }],
+      postedIds: ['a'],
+    });
+
+    const result = await service.approveTransactions('ws-1', 'u1', null, ['a', 'held'], 'cat-1');
+
+    expect(result).toEqual({ approved: 1, held: 1 });
+    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
+      'ws-1',
+      'u1',
+      [
+        { id: 'a', updates: { isVerified: true, categoryId: 'cat-1' } },
+        { id: 'held', updates: { categoryId: 'cat-1' } },
+      ],
+      null,
+    );
+  });
+
   it('approves through the ordinary update so the pick is manual, learned and audited', async () => {
     transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'a' }, { id: 'b' }]));
 
     const result = await service.approveTransactions('ws-1', 'u1', 'member-1', ['a', 'b'], 'cat-1');
 
-    expect(result).toEqual({ approved: 2 });
+    expect(result).toEqual({ approved: 2, held: 0 });
     // As the member who confirms: another member's private row is not theirs to confirm.
     expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
       'ws-1',

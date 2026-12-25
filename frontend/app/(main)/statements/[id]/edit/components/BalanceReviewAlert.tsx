@@ -17,17 +17,22 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
+import type { PluralForms } from '@/app/lib/plural';
 import type { StatementParsingDetails } from '../editHelpers';
 import { DecimalMarkQuestion } from './DecimalMarkQuestion';
+import { HeldDescription, type RowFlags } from './HeldDescription';
 
 export const NEEDS_REVIEW_STATUS = 'needs_review';
 
 export type BalanceReviewAlertProps = {
-  statement: { id: string; fileName: string; fileType: string; status: string };
+  /** `rows`: the statement's rows as the page holds them, to name those that count already. */
+  statement: { id: string; fileName: string; fileType: string; status: string; rows?: RowFlags[] };
   parsingDetails?: StatementParsingDetails | null;
   labels: {
     title: string;
     description: string;
+    /** Instead of `description` when some rows count already: "{{count}} rows … count". */
+    counted: PluralForms;
     expected: string;
     actual: string;
     difference: string;
@@ -50,6 +55,7 @@ export function balanceReviewLabels(content: PageContent): BalanceReviewAlertPro
   return {
     title: text('Title'),
     description: text('Description'),
+    counted: { one: text('CountedOne'), few: text('CountedFew'), many: text('CountedMany') },
     expected: text('Expected'),
     actual: text('Actual'),
     difference: text('Difference'),
@@ -252,9 +258,11 @@ function ErrorLine({ error }: { error: string | null }): React.ReactElement | nu
  * its own reading failed: the running balance, the printed totals, the
  * printed balances or the period disagree with the rows read.
  *
- * Such a statement is excluded from dashboards and reports until someone accepts
- * the discrepancy, because the usual cause is the parser silently dropping or
- * misreading rows. Confirming is audited on the backend.
+ * Its rows stay out of dashboards and reports until someone accepts the
+ * discrepancy, because the usual cause is the parser silently dropping or
+ * misreading rows: none can be confirmed before that (#1770), and rows confirmed
+ * earlier, which do count, are named (`HeldDescription`). Confirming is audited
+ * on the backend.
  */
 export function BalanceReviewAlert({
   statement,
@@ -303,7 +311,11 @@ export function BalanceReviewAlert({
       <AlertTitle sx={{ fontWeight: 500 }}>
         {heldByChecks ? labels.checksTitle : labels.title}
       </AlertTitle>
-      <Typography variant="body2">{labels.description}</Typography>
+      <HeldDescription
+        rows={statement.rows ?? []}
+        description={labels.description}
+        counted={labels.counted}
+      />
       <BalanceFigures
         check={heldByChecks ? undefined : (parsingDetails?.validation?.balanceCheck ?? undefined)}
         labels={labels}

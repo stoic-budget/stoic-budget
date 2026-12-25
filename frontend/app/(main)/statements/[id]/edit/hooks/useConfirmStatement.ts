@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { heldRows } from '@/app/components/review/useApprovalToast';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
@@ -22,15 +23,6 @@ export function uncategorizedRows(
     one: texts.confirmAllUncategorizedOne.value,
     few: texts.confirmAllUncategorizedFew.value,
     many: texts.confirmAllUncategorizedMany.value,
-  });
-}
-
-/** "1 row not confirmed: this statement is waiting for your check…", in the reader's plural form. */
-function heldRows(locale: string, count: number, texts: Record<string, Text>): string {
-  return plural(locale, count, {
-    one: texts.confirmAllHeldOne.value,
-    few: texts.confirmAllHeldFew.value,
-    many: texts.confirmAllHeldMany.value,
   });
 }
 

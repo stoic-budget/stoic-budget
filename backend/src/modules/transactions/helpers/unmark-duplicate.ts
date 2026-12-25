@@ -4,6 +4,7 @@ import { appError } from '../../../common/errors/app-error';
 import { occurrenceFingerprint } from '../../../common/utils/fingerprint.util';
 import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { statementHeld } from './held-statement';
 
 /** More repeats of one payment than any statement prints; past it the row keeps no fingerprint. */
 const MAX_OCCURRENCE = 50;
@@ -44,6 +45,9 @@ export async function unmarkDuplicate(
       ? await freeFingerprint(transactions, existing.fingerprint, transactionId, workspaceId)
       : null;
     const unanswered = onlyUnanswered ? { isDuplicate: true, isVerified: false } : {};
+    // A duplicate answered "yes" is marked confirmed; kept on a statement held for a check, it
+    // waits in Review like the statement's other rows instead of counting (#1770).
+    const held = await statementHeld(manager, workspaceId, existing.statementId);
     const result = await transactions.update(
       { id: transactionId, workspaceId, ...unanswered },
       {
@@ -52,6 +56,7 @@ export async function unmarkDuplicate(
         duplicateConfidence: null,
         duplicateMatchType: null,
         fingerprint,
+        ...(held ? { isVerified: false } : {}),
       },
     );
     if (onlyUnanswered && !result.affected) {

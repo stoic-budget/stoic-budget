@@ -89,8 +89,11 @@ export type DailyQuote = Wire<typeof DailyQuote>;
 export const QuoteVote = Schema.Struct({ vote: Schema.NullOr(Schema.Literals([1, -1])) });
 export type QuoteVote = Wire<typeof QuoteVote>;
 
-/** `POST /review-inbox/transactions/approve`. */
-export const ReviewApproved = Schema.Struct({ approved: Schema.Number });
+/**
+ * `POST /review-inbox/transactions/approve`: `held` counts the rows left waiting because their
+ * statement is held for a check ("Confirm discrepancy" on its page comes first).
+ */
+export const ReviewApproved = Schema.Struct({ approved: Schema.Number, held: Schema.Number });
 export type ReviewApproved = Wire<typeof ReviewApproved>;
 
 /**

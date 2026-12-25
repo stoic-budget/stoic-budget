@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { Category } from '../../../entities/category.entity';
+import { StatementStatus } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { ensureCanEditStatements } from '../../statements/statement-access';
@@ -41,7 +42,7 @@ export class TransactionChangePlanner {
     }
     const found = await this.transactions.find({
       where: { id: In([...new Set(ids)]), workspaceId: ctx.workspaceId },
-      relations: { category: true },
+      relations: { category: true, statement: true },
     });
     const rows: PlannedRow[] = found.map(row => ({
       id: row.id,
@@ -56,6 +57,7 @@ export class TransactionChangePlanner {
       isPrivate: row.isPrivate,
       ownerMemberId: row.ownerMemberId,
       transferPairKind: row.transferPairKind ?? null,
+      statementHeld: row.statement?.status === StatementStatus.NEEDS_REVIEW,
     }));
     return planTransactionChange(ids, rows, change, { name: target?.name ?? null }, ctx.memberId);
   }
