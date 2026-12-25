@@ -33,12 +33,12 @@ export function onlyCounted<T extends { andWhere(where: string): T }>(query: T, 
     .andWhere(
       `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(alias, rowCountedSql, BY_PROPERTY)}`,
     )
-    .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`));
+    .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`, `${alias}.id`));
 }
 
 /** For raw SQL over the `transactions` table, by column name: `AND ${countedSql('t')}`. */
 export function countedSql(alias: string): string {
-  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)} AND ${whileMirroredLegCounts(`${alias}.transfer_pair_id`)})`;
+  return `(${rowCountedSql(alias)} AND ${whileLinkedCount(alias, rowCountedSql, LINKS_BY_COLUMN)} AND ${whileMirroredLegCounts(`${alias}.transfer_pair_id`, `${alias}.id`)})`;
 }
 
 /** The row's own checks, without the one an interest row adds for its payment. */
@@ -62,7 +62,7 @@ export function countedWhere<W extends object>(where: W) {
     // A caller that already keeps transfers out has no mirror to check.
     ...('transferPairId' in where
       ? {}
-      : { transferPairId: Raw(column => whileMirroredLegCounts(column)) }),
+      : { transferPairId: Raw(column => whileMirroredLegCounts(column, idBeside(column))) }),
   };
   return [
     { ...base, statementId: IsNull() },
@@ -125,7 +125,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
             BY_PROPERTY,
           )}`,
         )
-        .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`))
+        .andWhere(whileMirroredLegCounts(`${alias}.transferPairId`, `${alias}.id`))
     : onlyCounted(query, alias);
   const read = counted.andWhere(
     `NOT EXISTS (SELECT 1 FROM statements unread WHERE unread.id = ${alias}.statementId AND unread.status IN (${UNREAD_STATEMENT_STATUSES})) AND ${whileLinkedCount(alias, readSql, BY_PROPERTY)}`,
@@ -218,11 +218,16 @@ function whilePaymentCounts(
  * never left, so it never arrived either. A leg flagged as a copy of a row that counts, or
  * standing aside for a copy that counts in its place, still moved the money; confirming follows
  * by a trigger. Listed once per query from those few rows (`IDX_transactions_duplicate`), as
- * `whilePaymentCounts` does; the list holds the leg's pair id too, which is out already.
+ * `whilePaymentCounts` does, by the mirror's own id: a pair id can repeat in another workspace
+ * (a restored backup keeps it), so it never picks the row.
  */
-function whileMirroredLegCounts(pair: string): string {
-  return `(${pair} IS NULL OR ${pair} NOT IN (SELECT set_aside_leg.transfer_pair_id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.duplicate_of_id IS NULL AND set_aside_leg.transfer_pair_id IS NOT NULL AND mirror_row.transfer_pair_source = 'mirror'))`;
+function whileMirroredLegCounts(pair: string, id: string): string {
+  return `(${pair} IS NULL OR ${id} NOT IN (SELECT mirror_row.id FROM transactions set_aside_leg JOIN transactions mirror_row ON mirror_row.workspace_id = set_aside_leg.workspace_id AND mirror_row.transfer_pair_id = set_aside_leg.transfer_pair_id AND mirror_row.id <> set_aside_leg.id WHERE set_aside_leg.is_duplicate = true AND set_aside_leg.duplicate_of_id IS NULL AND set_aside_leg.transfer_pair_id IS NOT NULL AND mirror_row.transfer_pair_source = 'mirror'))`;
 }
+
+/** The row's id column, from the pair column TypeORM hands a `Raw` (as goals' `transactionColumn`). */
+const idBeside = (pairColumn: string): string =>
+  `"${pairColumn.split('.')[0].replace(/"/g, '')}"."id"`;
 
 /** Where a row's two links live: by property path for query builders, by column for raw SQL. */
 const BY_PROPERTY = { interest: 'loanInterestOfId', fee: 'transferFeeOfId' };

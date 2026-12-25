@@ -10,7 +10,11 @@ import {
   Statement,
   StatementStatus,
 } from '../../src/entities/statement.entity';
-import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import {
+  Transaction,
+  TransactionType,
+  TransferPairSource,
+} from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -406,6 +410,27 @@ describe('Accounts (e2e)', () => {
     };
     expect(await balances()).toEqual({ checking: income - spending, cash: spending });
 
+    // Another workspace whose transfer holds the same pair id, as a restored backup keeps it.
+    const othersCash = await as(
+      other,
+      request(server()).post('/wallets').send({ name: 'Cash 3', type: 'cash', currency }),
+    ).expect(201);
+    const mirror = await dataSource
+      .getRepository(Transaction)
+      .findOneByOrFail({ walletId: cash.body.id, transferPairSource: TransferPairSource.MIRROR });
+    const othersCashRow = await dataSource.getRepository(Transaction).save(
+      dataSource.getRepository(Transaction).create({
+        ...mirror,
+        id: undefined,
+        workspaceId: other.workspaceId,
+        userId: other.userId,
+        walletId: othersCash.body.id,
+      }),
+    );
+    const othersCashBalance = async () =>
+      (await listAccounts(other)).find(account => account.id === othersCash.body.id)?.balance;
+    expect(await othersCashBalance()).toBe(spending);
+
     // The withdrawal's statement in the trash: the money never left, so it never reached the cash.
     await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
     expect(await balances()).toEqual({ checking: 0, cash: 0 });
@@ -420,6 +445,8 @@ describe('Accounts (e2e)', () => {
         .getRepository(Transaction)
         .count({ where: countedWhere({ walletId: cash.body.id }) }),
     ).toBe(0);
+    expect(await othersCashBalance()).toBe(spending);
+    await dataSource.getRepository(Transaction).delete(othersCashRow.id);
 
     await as(owner, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
     expect(await balances()).toEqual({ checking: income - spending, cash: spending });
