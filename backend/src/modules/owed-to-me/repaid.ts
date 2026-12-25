@@ -12,6 +12,17 @@ type RepaymentRow = {
   day: string;
 };
 
+/**
+ * A linked repayment that counts nowhere pays nothing back, as it takes no
+ * spending off its expense either: a suspected duplicate, or a row on a
+ * statement in the trash. Only these two of the counted-transactions util's
+ * checks: a repayment still waiting in Review or at the bank stays counted here. The link check still
+ * holds such a row against the cost: it may count again (restored, kept in
+ * Review), and two repayments then must not pay the expense back twice.
+ */
+const countsSomewhere = (alias: string) =>
+  `${alias}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statement_id AND trashed.deleted_at IS NOT NULL)`;
+
 /** What was paid back on an expense, in the expense's currency. */
 export type Repaid = {
   amount: number;
@@ -24,7 +35,8 @@ export type Repaid = {
  * currency: one in another currency converts at its own day's rate (a dollar
  * repayment of a euro dinner closes as many euros as it was worth that day).
  * `expenses` maps each expense id to its currency; `adding` counts a repayment
- * not linked yet as if it were (the one being linked, held against the cost first).
+ * not linked yet as if it were (the one being linked, held against the cost first);
+ * `countedOnly` leaves out repayments that count nowhere (`countsSomewhere`).
  */
 export async function repaidByExpense(
   manager: EntityManager,
@@ -32,6 +44,7 @@ export async function repaidByExpense(
   workspaceId: string,
   expenses: ReadonlyMap<string, string>,
   adding?: { repaymentId: string; expenseId: string },
+  countedOnly = false,
 ): Promise<Map<string, Repaid>> {
   const repaid = new Map<string, Repaid>(
     [...expenses.keys()].map(id => [id, { amount: 0, complete: true }]),
@@ -42,7 +55,8 @@ export async function repaidByExpense(
             ABS(COALESCE(r.credit, r.amount, 0)) AS amount,
             r.currency, TO_CHAR(r.transaction_date, 'YYYY-MM-DD') AS day
        FROM transactions r
-      WHERE r.workspace_id = $1 AND (r.reimbursement_of_id = ANY($2::uuid[]) OR r.id = $3::uuid)`,
+      WHERE r.workspace_id = $1
+        AND (r.id = $3::uuid OR (r.reimbursement_of_id = ANY($2::uuid[])${countedOnly ? ` AND ${countsSomewhere('r')}` : ''}))`,
     [workspaceId, [...expenses.keys()], adding?.repaymentId ?? null, adding?.expenseId ?? null],
   );
   // A row with no currency of its own is in the workspace's, as every screen counts it.
