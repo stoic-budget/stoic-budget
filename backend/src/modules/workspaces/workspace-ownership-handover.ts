@@ -103,3 +103,34 @@ export function removeMemberUnlessOwner(
     await tx.remove(member);
   });
 }
+
+/**
+ * Gives a member another role, unless their role is no longer the one the requester
+ * saw: it waits for a handover in progress and reads the row again, so the member a
+ * handover just made owner (or someone made admin meanwhile) is refused with a 409
+ * instead of being demoted under a workspace that names them owner (#1877).
+ */
+export function changeRoleIfUnchanged(
+  manager: EntityManager,
+  workspaceId: string,
+  memberId: string,
+  seen: WorkspaceRole,
+  role: WorkspaceRole,
+): Promise<void> {
+  return manager.transaction(async tx => {
+    await tx.findOne(Workspace, { where: { id: workspaceId }, lock: ROW_LOCK });
+    const member = await tx.findOne(WorkspaceMember, {
+      where: { id: memberId, workspaceId },
+      lock: ROW_LOCK,
+    });
+    if (!member) {
+      throw new NotFoundException(appError('MEMBER_NOT_FOUND'));
+    }
+    if (member.role !== seen) {
+      throw new ConflictException(appError('MEMBER_ROLE_CHANGED_MEANWHILE'));
+    }
+    // Only members carry toggles; the columns alone, as a handover writes them.
+    const permissions = role === WorkspaceRole.MEMBER ? {} : { permissions: null };
+    touchedOne(await tx.update(WorkspaceMember, { id: memberId }, { role, ...permissions }));
+  });
+}

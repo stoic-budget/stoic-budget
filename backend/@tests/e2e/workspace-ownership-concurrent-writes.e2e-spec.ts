@@ -39,6 +39,12 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     ).send({ role: 'owner' });
   const removal = (admin: E2eAccount, workspaceId: string, member: E2eAccount) =>
     as(admin, workspaceId, request(app.getHttpServer()).delete(`/workspaces/${workspaceId}/members/${member.userId}`));
+  const changeRole = (admin: E2eAccount, workspaceId: string, member: E2eAccount, role: string) =>
+    as(
+      admin,
+      workspaceId,
+      request(app.getHttpServer()).patch(`/workspaces/${workspaceId}/members/${member.userId}/role`),
+    ).send({ role });
   const join = (workspaceId: string, member: E2eAccount, role = 'member') =>
     dataSource.query('INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)', [
       workspaceId,
@@ -138,6 +144,36 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     const after = await state(owner.workspaceId);
     expect(after.ownerId).toBe(heir.userId);
     expect(after.owners).toEqual([heir.userId]);
+  });
+
+  it.each([
+    ['the workspace names the heir', 'workspaces', "NEW.id = '{workspace}'"],
+    ['the heir is made owner', 'workspace_members', "NEW.role = 'owner'"],
+  ])('refuses a role change for the member a handover in progress makes owner (slow while %s)', async (_, table, condition) => {
+    const owner = await account('Member Eleven');
+    const heir = await account('Member Twelve');
+    const admin = await account('Member Thirteen');
+    await join(owner.workspaceId, heir);
+    await join(owner.workspaceId, admin, 'admin');
+
+    const [handedOver, changed] = await whileSlow(
+      table,
+      'BEFORE UPDATE',
+      condition.replace('{workspace}', owner.workspaceId),
+      () =>
+        Promise.all([
+          handOver(owner, heir),
+          wait(600).then(() => changeRole(admin, owner.workspaceId, heir, 'viewer')),
+        ]),
+    );
+
+    expect(handedOver.status).toBe(200);
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.code).toBe('MEMBER_ROLE_CHANGED_MEANWHILE');
+    const after = await state(owner.workspaceId);
+    expect(after.ownerId).toBe(heir.userId);
+    expect(after.owners).toEqual([heir.userId]);
+    expect(after.row(owner)?.role).toBe('admin');
   });
 
   it('refuses a handover to a member whose account deletion came first, without a deadlock', async () => {
