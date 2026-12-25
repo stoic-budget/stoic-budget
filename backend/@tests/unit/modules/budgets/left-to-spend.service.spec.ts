@@ -378,6 +378,33 @@ describe('LeftToSpendService', () => {
     expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
   });
 
+  it('carries nothing into a budget created early on the 1st in a zone ahead of UTC (#2038)', async () => {
+    // 01:00 on 1 November in Tokyo is still 31 October in UTC: October was never the budget's.
+    budgetRepository.find.mockResolvedValue([
+      budget('food', 'food', BudgetPeriodType.MONTHLY, 100, {
+        workspaceId: 'ws-tokyo',
+        rolloverMode: BudgetRolloverMode.CARRY,
+        createdAt: new Date('2026-10-31T16:00:00.000Z'),
+      }),
+    ]);
+    rows.mockResolvedValue([]);
+    Object.assign(budgetRepository, {
+      manager: {
+        getRepository: () => ({
+          findOne: vi.fn(async () => ({ id: 'ws-tokyo', settings: { timeZone: 'Asia/Tokyo' } })),
+        }),
+      },
+    });
+
+    try {
+      const result = await service().forMonth('ws-tokyo', '2026-11', now);
+
+      expect(result.allowed).toBe(100);
+    } finally {
+      Reflect.deleteProperty(budgetRepository, 'manager');
+    }
+  });
+
   // Risk probe P9: the leftover carried into November counts whole, not by the
   // share of the week that spans 1 November; the weeks' own limits count by
   // their days in the month. The weekday the month starts on changes nothing.
