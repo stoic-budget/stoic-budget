@@ -592,12 +592,11 @@ describe('money paid back for an expense (real Postgres)', () => {
     );
     expect((await owedToMe.list(w.workspaceId, w.memberId)).people[0]).toMatchObject({ open: 40 });
 
-    // The same money uploaded again links: the row in the trash is not held against the cost.
+    // The row in the trash is still held against the cost: restored, it counts again.
     const again = await repayment(w, back);
-    await reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId);
-    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
-      { open: 40 - back },
-    );
+    await expect(reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId)).rejects.toMatchObject({
+      response: { code: 'TRANSACTION_REIMBURSEMENT_OVER_COST' },
+    });
   });
 
   it('a repayment flagged as a suspected duplicate pays back nothing (#2022)', async () => {
@@ -610,17 +609,17 @@ describe('money paid back for an expense (real Postgres)', () => {
     const original = await repayment(w, back);
     await txRepo.update(copy.id, { isDuplicate: true, duplicateOfId: original.id });
 
-    // The copy counts nowhere: the debt is open again, and the row it copies links.
+    // The copy counts nowhere: the debt is open again. Kept in Review it would count
+    // again, so a second repayment of the same money is still refused.
     expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
       { open: 40 },
     );
-    await reimbursements.link(w.workspaceId, original.id, dinner.id, w.userId);
-    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
-      { open: 40 - back },
-    );
+    await expect(reimbursements.link(w.workspaceId, original.id, dinner.id, w.userId)).rejects.toMatchObject({
+      response: { code: 'TRANSACTION_REIMBURSEMENT_OVER_COST' },
+    });
   });
 
-  it('a statement back from the trash never pays an expense back twice (#2022)', async () => {
+  it('a statement back from the trash pays its expense back once (#2022)', async () => {
     const w = await world();
     const cost = 40;
     const back = 25;
@@ -630,23 +629,18 @@ describe('money paid back for an expense (real Postgres)', () => {
     const first = await repayment(w, back, { statementId });
     await reimbursements.link(w.workspaceId, first.id, dinner.id, w.userId);
     await trashStatement(w, statementId);
-    const again = await repayment(w, back);
-    await reimbursements.link(w.workspaceId, again.id, dinner.id, w.userId);
+    // Another payment while the first is in the trash: held against the cost with it.
+    const other = await repayment(w, 20, { counterpartyName: 'Friend Two' });
+    await expect(reimbursements.link(w.workspaceId, other.id, dinner.id, w.userId)).rejects.toMatchObject({
+      response: { code: 'TRANSACTION_REIMBURSEMENT_OVER_COST' },
+    });
 
-    // Both rows are approved: the restore flags none of the rows stored meanwhile,
-    // and the restored one, which the new link replaced, becomes its copy.
     await restoreStatement(w, statementId);
-    expect(await reload(first.id)).toMatchObject({ isDuplicate: true, duplicateOfId: again.id });
-    expect(await reload(again.id)).toMatchObject({ isDuplicate: false });
+    expect(await reload(first.id)).toMatchObject({ isDuplicate: false, reimbursementOfId: dinner.id });
+    expect(await reload(other.id)).toMatchObject({ isDuplicate: false, reimbursementOfId: null });
     expect(await totals(w)).toMatchObject({ expense: cost - back, restaurants: cost - back });
     expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
       { open: cost - back },
-    );
-    // What is still open links.
-    const rest = await repayment(w, cost - back);
-    await reimbursements.link(w.workspaceId, rest.id, dinner.id, w.userId);
-    expect((await owedToMe.forTransaction(w.workspaceId, dinner.id, w.memberId)).owed).toMatchObject(
-      { open: 0 },
     );
   });
 
