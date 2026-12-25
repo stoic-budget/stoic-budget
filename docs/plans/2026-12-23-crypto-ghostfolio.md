@@ -147,6 +147,35 @@ are booked without asking once their ticker has a single match:
   `CryptoTransactionDrawer`.
 - The price history loads only when the card opens.
 
+Decided by the coordinating agent for PR 3 (2026-12-24):
+
+- **A coin with no known price opens from the "no price" notice, not from a new table row.** On `main`
+  `HoldingsTable` lists only priced coins; an unpriced one appears only in `UnpricedNotice`. Each ticker
+  name there becomes a real button that opens the card (Tab, Enter, an accessible name that says it opens
+  the coin), separate from the "Choose coin" button beside it, which still opens the picker. Rows would
+  state the same fact twice and offer "Choose coin" in two places. The card of an unpriced coin shows its
+  balance, places and transactions, and in place of value, gain and chart one sentence: "No price yet", or
+  that the coin has to be chosen (with one "Choose coin" button), the same distinction the page summary
+  makes. The full name shows only when the coin is known; otherwise the ticker alone, never a guess.
+
+Found while building PR 3:
+
+- The chart converts a year of daily USD prices with `loadDayRangeConverter` (one rate curve per
+  currency) instead of `loadDayConverter` (one lookup per day, about 365 in a row). Both take the latest
+  rate on or before a day; a day before the first rate is `null` either way.
+- The 22 built-in coins carry CoinGecko's name in a constant: four of them (WBTC, WETH, MKR, MATIC) are
+  outside the top 250 the other names come from. Other coins take the name saved in `workspace_coins`,
+  then the cached top 250; no extra CoinGecko call.
+- A coin received with a known price is a lot at that price in the cost basis, so its row and card show
+  an average price. "No purchases" in the card means no lot with a cost: a manual holding without a cost,
+  or rows without a price.
+- Coins bought or received are filled dots, sold or spent are rings (a lot event does not say which), and the legend and tooltip name them: shape and words, not
+  colour alone. Gas and moves between own places are not marked.
+- Rates are read from the store (and today's from the network), as everywhere in the app: a server that
+  stored no USD rate for last year's days draws those days as gaps. The card then shows the page's
+  existing rate notice (`MissingRatesBanner`: "Not counted: no exchange rate for USD", with "Set a rate
+  for <first day>"), and the chart says nothing about CoinGecko, which did answer.
+
 ## PR 4. Staking income
 
 1. **Reading the files first.** Moving coins into Earn and back is a `move`; only interest and rewards are a

@@ -14,6 +14,7 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { ActivityCard } from './components/ActivityCard';
 import { ChooseCoinDialog } from './components/ChooseCoinDialog';
+import { CoinCardDrawer } from './components/CoinCardDrawer';
 import { ConnectedWalletsCard } from './components/ConnectedWalletsCard';
 import { ConnectWalletDrawer } from './components/ConnectWalletDrawer';
 import { ExchangeImportButton } from './components/ExchangeImportButton';
@@ -323,6 +324,7 @@ export default function CryptoPage(): React.JSX.Element {
         networks={networks}
         onSubmit={connectWallet}
       />
+      <CoinCardDrawer onChooseCoin={setChoosing} />
       {choosing && <ChooseCoinDialog ticker={choosing} onClose={() => setChoosing(null)} />}
     </Box>
   );

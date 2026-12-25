@@ -23,6 +23,7 @@ import { CryptoAddressNamesService } from './crypto-address-names.service';
 import { CryptoAwaitingRateListener } from './crypto-awaiting-rate.listener';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { CryptoCoinChoiceService } from './crypto-coin-choice.service';
+import { CryptoCoinDetailService } from './crypto-coin-detail.service';
 import { CryptoCoinsController } from './crypto-coins.controller';
 import { CryptoCoinsService } from './crypto-coins.service';
 import { CryptoFirstSyncProcessor } from './crypto-first-sync.processor';
@@ -71,6 +72,7 @@ import { TronGridClient } from './tron-grid.client';
     CryptoPriceService,
     CryptoCoinsService,
     CryptoCoinChoiceService,
+    CryptoCoinDetailService,
     CryptoHoldingsService,
     CryptoBalanceService,
     CryptoOwnMovesSubscriber,
