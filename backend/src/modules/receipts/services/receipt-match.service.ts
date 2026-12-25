@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { UNREAD_STATEMENT_STATUSES } from '../../../common/utils/counted-transactions.util';
 import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
@@ -9,6 +9,7 @@ import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
+import { unreadableRowIds } from '../helpers/readable-match';
 import {
   type MatchCandidate,
   matchPrepaidReceipt,
@@ -67,6 +68,8 @@ export class ReceiptMatchService {
    * receipt's date that count: not pending at the bank, not on a statement still
    * being read or that failed (#1795). With a viewer, another member's private
    * rows are left out: an approve refuses them, so they are no row to offer.
+   * Without one (the suggestion stored on the receipt), rows its uploader cannot
+   * read are left out: the suggestion never names another member's private row.
    */
   private async loadCandidates(
     receipt: Receipt,
@@ -100,6 +103,13 @@ export class ReceiptMatchService {
       query.andWhere('(t.statementId IS NULL OR t.statementId != :ownStatementId)', {
         ownStatementId: receipt.statementId,
       });
+    }
+    if (viewerMemberId === undefined) {
+      query.andWhere(
+        `(t.isPrivate = false OR t.ownerMemberId IN (SELECT wm.id FROM workspace_members wm
+          WHERE wm.workspace_id = :workspaceId AND wm.user_id = :uploaderId))`,
+        { uploaderId: receipt.userId },
+      );
     }
     const loaded = await query.getMany();
     const rows =
@@ -161,7 +171,21 @@ export class ReceiptMatchService {
   ): Promise<Array<ScoredCandidate & { candidate: MatchCandidate }>> {
     const input = this.inputOf(receipt);
     if (!input) return [];
-    const rows = await this.loadCandidates(receipt, input, PICKER_WINDOW_DAYS, viewerMemberId);
+    const daysFrom = (row: MatchCandidate): number =>
+      Math.abs(new Date(row.transactionDate).getTime() - new Date(input.date as string).getTime()) /
+      DAY_MS;
+    // The stored suggestion's rows always come along, even a prepaid invoice's payment weeks
+    // back: the page shows a suggestion only with its rows, and offers the rest otherwise.
+    const suggested = new Set(receipt.metadata?.transactionMatch?.transactionIds ?? []);
+    const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
+    const rows = (
+      await this.loadCandidates(
+        receipt,
+        input,
+        prepaid ? PREPAID_LOOKBACK_DAYS : PICKER_WINDOW_DAYS,
+        viewerMemberId,
+      )
+    ).filter(row => suggested.has(row.id) || daysFrom(row) <= PICKER_WINDOW_DAYS);
     const scored = scoreCandidatesOrAmountDue(
       input,
       rows,
@@ -176,14 +200,11 @@ export class ReceiptMatchService {
     const amountGap = (row: MatchCandidate): number =>
       sameCurrency(input, row) ? Math.abs(row.amount - input.amount) : Number.MAX_VALUE;
     const loose = rows
-      .filter(row => !seen.has(row.id) && sameDirection(input, row))
+      .filter(row => !seen.has(row.id) && (sameDirection(input, row) || suggested.has(row.id)))
       .map(row => ({
         candidate: row,
         score: 0,
-        daysApart:
-          Math.abs(
-            new Date(row.transactionDate).getTime() - new Date(input.date as string).getTime(),
-          ) / DAY_MS,
+        daysApart: daysFrom(row),
         vendorSimilarity: vendorSimilarity(input.vendor, row),
       }))
       .sort(
@@ -193,16 +214,26 @@ export class ReceiptMatchService {
           amountGap(a.candidate) - amountGap(b.candidate) ||
           a.daysApart - b.daysApart,
       );
-    const top = [...scored, ...loose].slice(0, PICKER_LIMIT);
+    const ranked = [...scored, ...loose];
+    const top = ranked.slice(0, PICKER_LIMIT);
     // The shop's row in another currency stays in reach even when its descriptor is unlike the
     // receipt's vendor and nearer amounts fill the list: a few places go to the nearest dates.
+    // Rows in another currency already listed keep their place; rows in the receipt's own
+    // currency make room, from the bottom.
     const otherCurrency = (entry: ScoredCandidate) => !sameCurrency(input, entry.candidate);
-    const shown = top.filter(otherCurrency).length;
     const kept = loose
       .filter(entry => otherCurrency(entry) && !top.includes(entry))
       .sort((a, b) => a.daysApart - b.daysApart)
-      .slice(0, Math.max(0, PICKER_OTHER_CURRENCY - shown));
-    return [...top.slice(0, PICKER_LIMIT - kept.length), ...kept];
+      .slice(0, Math.max(0, PICKER_OTHER_CURRENCY - top.filter(otherCurrency).length));
+    const pinned = new Set([
+      ...ranked.filter(entry => suggested.has(entry.candidate.id)),
+      ...top.filter(otherCurrency),
+      ...kept,
+    ]);
+    const rest = ranked
+      .filter(entry => !pinned.has(entry))
+      .slice(0, Math.max(0, PICKER_LIMIT - pinned.size));
+    return ranked.filter(entry => pinned.has(entry) || rest.includes(entry));
   }
 
   /**
@@ -215,12 +246,14 @@ export class ReceiptMatchService {
     viewerMemberId: string | null,
   ): Promise<ReceiptTransactionMatch | null> {
     const match = receipt.metadata?.transactionMatch ?? null;
-    if (!match?.transactionIds.length) return match;
-    const rows = await this.transactionRepository.find({
-      where: { id: In(match.transactionIds), workspaceId: receipt.workspaceId },
-      select: { id: true, isPrivate: true, ownerMemberId: true },
-    });
-    return rows.every(row => canReadPrivate(row, viewerMemberId)) ? match : null;
+    if (!match) return null;
+    const hidden = await unreadableRowIds(
+      this.transactionRepository,
+      receipt.workspaceId,
+      match.transactionIds,
+      viewerMemberId,
+    );
+    return hidden.size > 0 ? null : match;
   }
 
   /**

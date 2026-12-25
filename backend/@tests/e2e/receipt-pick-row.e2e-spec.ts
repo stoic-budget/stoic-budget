@@ -47,7 +47,7 @@ describe('Picking the bank row for a receipt (e2e)', () => {
   const transactions = () => dataSource.getRepository(Transaction);
   const receiptRows = () => dataSource.getRepository(Receipt);
 
-  async function receiptOf(amount = RECEIPT_TOTAL): Promise<string> {
+  async function receiptOf(amount = RECEIPT_TOTAL, extra: object = {}): Promise<string> {
     const [row] = await dataSource.query(
       `INSERT INTO receipts
          (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
@@ -62,6 +62,7 @@ describe('Picking the bank row for a receipt (e2e)', () => {
           currency: 'GBP',
           vendor: SHOP,
           transactionType: 'expense',
+          ...extra,
         }),
       ],
     );
@@ -225,6 +226,81 @@ describe('Picking the bank row for a receipt (e2e)', () => {
       expect(receipt.transactionId).toBeNull();
     },
   );
+
+  it.each([
+    ['pending at the bank', async () => ({ isPending: true }), 'RECEIPT_ATTACH_TARGET_PENDING'],
+    [
+      'on a statement still being read',
+      async () => ({ statementId: (await statement(StatementStatus.PROCESSING)).id }),
+      'RECEIPT_ATTACH_TARGET_STATEMENT_READING',
+    ],
+    [
+      'on a statement that could not be read',
+      async () => ({ statementId: (await statement(StatementStatus.ERROR)).id }),
+      'RECEIPT_ATTACH_TARGET_STATEMENT_FAILED',
+    ],
+    [
+      'on a statement in the trash',
+      async () => {
+        const trashed = await statement(StatementStatus.COMPLETED);
+        await dataSource.getRepository(Statement).update(trashed.id, { deletedAt: new Date() });
+        return { statementId: trashed.id };
+      },
+      'RECEIPT_ATTACH_TARGET_STATEMENT_TRASHED',
+    ],
+  ] as Array<[string, () => Promise<Partial<Transaction>>, string]>)(
+    'refuses a row %s picked by hand, so the receipt is never approved onto nothing',
+    async (_, over, code) => {
+      const bank = await bankRow(await over());
+      const id = await receiptOf();
+
+      const refused = await as(request(server()).post(`/receipts/${id}/approve`))
+        .send({ transactionId: bank.id })
+        .expect(409);
+
+      expect(refused.body.error?.code ?? refused.body.code).toBe(code);
+      const receipt = await receiptRows().findOneByOrFail({ id });
+      expect(receipt.transactionId).toBeNull();
+      expect(receipt.status).toBe('draft');
+    },
+  );
+
+  it("shows a prepaid invoice's suggested payment weeks back among the rows, so the page can show it", async () => {
+    // Paid in full ahead: the matcher looks 30 days back, the picker one week either side.
+    const early = await bankRow({
+      transactionDate: new Date('2026-11-02'),
+      currency: 'GBP',
+      amount: RECEIPT_TOTAL,
+      debit: RECEIPT_TOTAL,
+    });
+    const id = await receiptOf(RECEIPT_TOTAL, { einvoice: { amountDue: 0 } });
+
+    const matches = await as(request(server()).get(`/receipts/${id}/transaction-matches`)).expect(
+      200,
+    );
+    expect(matches.body.suggestion?.transactionIds).toEqual([early.id]);
+    const offered = matches.body.data.map((row: { id: string }) => row.id);
+    for (const suggested of matches.body.suggestion.transactionIds) {
+      expect(offered).toContain(suggested);
+    }
+  });
+
+  it('reading the picker after an approve leaves the approved receipt as it was', async () => {
+    const bank = await bankRow();
+    const id = await receiptOf();
+    await receipts.approve(id, owner.workspaceId, owner.userId, { attachTo: bank.id });
+    // A suggestion only an untouched approved receipt still carries: any rewrite would replace it.
+    const frozen = { transactionIds: [bank.id], kind: 'single', computedAt: '2026-01-01T00:00:00.000Z' };
+    await dataSource.query(
+      `UPDATE receipts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{transactionMatch}', $1::jsonb) WHERE id = $2`,
+      [JSON.stringify(frozen), id],
+    );
+
+    await as(request(server()).get(`/receipts/${id}/transaction-matches`)).expect(200);
+
+    const after = await receiptRows().findOneByOrFail({ id });
+    expect(after.metadata?.transactionMatch).toEqual(frozen);
+  });
 
   it('reading the picker keeps an amount corrected meanwhile', async () => {
     const id = await receiptOf();

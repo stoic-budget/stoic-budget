@@ -1,0 +1,54 @@
+import { In, type Repository } from 'typeorm';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
+import type { Category } from '../../../entities/category.entity';
+import type { Receipt } from '../../../entities/receipt.entity';
+import type { Transaction } from '../../../entities/transaction.entity';
+import { attachReceiptCategories, type ReceiptWithCategory } from './attach-receipt-categories';
+
+/** Of these rows of the workspace, the ids `viewerMemberId` may not read: another member's private rows. */
+export async function unreadableRowIds(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  ids: string[],
+  viewerMemberId: string | null,
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await transactions.find({
+    where: { id: In([...new Set(ids)]), workspaceId },
+    select: { id: true, isPrivate: true, ownerMemberId: true },
+  });
+  return new Set(rows.filter(row => !canReadPrivate(row, viewerMemberId)).map(row => row.id));
+}
+
+/**
+ * Blanks, on receipts about to be answered, a stored suggestion naming a row
+ * `viewerMemberId` may not read (#1795): the id is its owner's to keep, and an
+ * approve would refuse the row anyway. One query for the whole page. Only for
+ * reads: a receipt saved afterwards would lose its uploader's suggestion.
+ */
+export async function hideUnreadableMatches(
+  receipts: Receipt[],
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  viewerMemberId: string | null,
+): Promise<void> {
+  const ids = receipts.flatMap(receipt => receipt.metadata?.transactionMatch?.transactionIds ?? []);
+  const hidden = await unreadableRowIds(transactions, workspaceId, ids, viewerMemberId);
+  if (hidden.size === 0) return;
+  for (const receipt of receipts) {
+    if (receipt.metadata?.transactionMatch?.transactionIds.some(id => hidden.has(id))) {
+      receipt.metadata = { ...receipt.metadata, transactionMatch: null };
+    }
+  }
+}
+
+/** Receipts as `viewerMemberId` reads them: the category looked up, no suggestion they may not read. */
+export async function receiptsAsSeen(
+  receipts: Receipt[],
+  repos: { categories: Repository<Category>; transactions: Repository<Transaction> },
+  workspaceId: string,
+  viewerMemberId: string | null,
+): Promise<ReceiptWithCategory[]> {
+  await hideUnreadableMatches(receipts, repos.transactions, workspaceId, viewerMemberId);
+  return attachReceiptCategories(receipts, repos.categories, workspaceId);
+}

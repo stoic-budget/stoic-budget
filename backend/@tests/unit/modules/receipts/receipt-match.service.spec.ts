@@ -162,6 +162,48 @@ describe('ReceiptMatchService.candidates for a receipt the amount does not match
     expect(picked.map(entry => entry.candidate.id)).toContain(descriptorRow.id);
   });
 
+  it("keeps the shop's row on the receipt day when more rows in another currency are near", async () => {
+    // Nine rows in the receipt's currency and four in another: the shop's own is on the receipt day.
+    const gbpWeek: Row[] = Array.from({ length: 9 }, (_, index) => ({
+      id: `gbp-${index}`,
+      amount: 12 + index * 7,
+      currency: 'GBP',
+      name: `Example Cafe ${index}`,
+      day: `2026-11-${String(16 + index).padStart(2, '0')}`,
+    }));
+    const shopRow = { id: 'shop-usd', amount: 38.1, currency: 'USD', name: 'ACM*LDN 0042' };
+    const laterUsd: Row[] = ['Sample Taxi', 'Demo Parking', 'Test Kiosk'].map((name, index) => ({
+      id: `usd-${index}`,
+      amount: 11 + index,
+      currency: 'USD',
+      name,
+      day: `2026-11-${23 + index}`,
+    }));
+    const picked = await pickerWith([...gbpWeek, shopRow, ...laterUsd]).candidates(receipt, null);
+    const ids = picked.map(entry => entry.candidate.id);
+    expect(ids).toHaveLength(10);
+    expect(ids).toContain(shopRow.id);
+    // The places in another currency go to the nearest dates; the receipt's currency makes room.
+    expect(ids.filter(id => id.startsWith('gbp-'))).toHaveLength(7);
+    expect(ids).toEqual(expect.arrayContaining([shopRow.id, 'usd-0', 'usd-1']));
+  });
+
+  it("always carries the stored suggestion's rows, even a prepaid invoice's payment weeks back", async () => {
+    const early = { id: 'early-row', amount: RECEIPT_TOTAL, currency: 'GBP', name: SHOP, day: '2026-11-02' };
+    const farOther = { id: 'far-row', amount: RECEIPT_TOTAL, currency: 'GBP', name: SHOP, day: '2026-11-03' };
+    const prepaid = {
+      ...receipt,
+      parsedData: { ...receipt.parsedData, einvoice: { amountDue: 0 } },
+      metadata: { transactionMatch: { transactionIds: [early.id], kind: 'single' } },
+    } as unknown as Receipt;
+    const ids = (await pickerWith([...busyWeek, early, farOther]).candidates(prepaid, null)).map(
+      entry => entry.candidate.id,
+    );
+    expect(ids).toContain(early.id);
+    // Only the suggestion reaches past the week the picker covers.
+    expect(ids).not.toContain(farOther.id);
+  });
+
   it("leaves out another member's private row: an approve would refuse it", async () => {
     const own = { id: 'own', amount: 38.1, currency: 'USD', name: SHOP, privateOf: 'member-1' };
     const theirs = { id: 'theirs', amount: 38.1, currency: 'USD', name: SHOP, privateOf: 'member-2' };

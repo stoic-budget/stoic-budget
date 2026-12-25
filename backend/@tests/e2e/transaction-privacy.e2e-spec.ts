@@ -422,6 +422,38 @@ describe('Private transactions (e2e)', () => {
       expect(matches.theirs.text).not.toContain(ids.gift);
       expect(named(matches.theirs)).toBe(false);
       expect(named(matches.mine)).toBe(true);
+      // The suggestion stored on the receipt names the owner's row; no read gives the partner its id.
+      const stored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [receiptId]);
+      expect(stored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
+      const receiptReads = await both(account =>
+        as(account, request(server()).get(`/receipts/${receiptId}`)),
+      );
+      expect(receiptReads.mine.text).toContain(ids.gift);
+      expect(receiptReads.theirs.status).toBe(200);
+      expect(receiptReads.theirs.text).not.toContain(ids.gift);
+      for (const path of ['/receipts?limit=100', '/receipts/documents?limit=100']) {
+        const list = await as(partner, request(server()).get(path)).expect(200);
+        expect(list.text).toContain(receiptId);
+        expect(list.text).not.toContain(ids.gift);
+      }
+
+      // A receipt the partner uploads never stores the owner's private row as its suggestion.
+      const [{ id: partnersReceipt }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+         VALUES ($1, $2, 'scan', 'probe.jpg', 'scan', now(), $3::jsonb, 'draft')
+         RETURNING id`,
+        [
+          partner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 70, currency: 'EUR', date: '2026-12-14', vendor: 'Shop' }),
+        ],
+      );
+      await as(owner, request(server()).get(`/receipts/${partnersReceipt}/transaction-matches`)).expect(200);
+      const partnersStored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        partnersReceipt,
+      ]);
+      expect(partnersStored[0].metadata.transactionMatch?.transactionIds ?? []).not.toContain(ids.gift);
 
       const description = (res: request.Response) =>
         res.body.data.find((row: { id: string }) => row.id === statementId)?.transactionSummary

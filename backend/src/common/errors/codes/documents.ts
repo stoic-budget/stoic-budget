@@ -173,6 +173,14 @@ export const DOCUMENTS_ERRORS = {
     'That transaction is one part of a split: undo the split to attach the receipt to the whole payment',
   RECEIPT_ATTACH_TARGET_OTHER_DIRECTION:
     'That transaction goes the other way from the receipt: one is money in, the other money out',
+  RECEIPT_ATTACH_TARGET_PENDING:
+    'That transaction is still pending at the bank and counts nowhere yet: attach the receipt once the bank books it',
+  RECEIPT_ATTACH_TARGET_STATEMENT_READING:
+    'That transaction is on a statement that is still being read and counts nowhere yet: attach the receipt once reading finishes',
+  RECEIPT_ATTACH_TARGET_STATEMENT_FAILED:
+    'That transaction is on a statement that could not be read and counts nowhere',
+  RECEIPT_ATTACH_TARGET_STATEMENT_TRASHED:
+    'That transaction is on a statement in the trash and counts nowhere: restore the statement first',
   RECEIPT_DATE_REQUIRED: 'Set the receipt date before approving it',
   RECEIPT_TRANSACTION_NOT_FOUND: 'Transaction not found',
   RECEIPT_SPLIT_ALREADY_SPLIT: 'The transaction is already split',

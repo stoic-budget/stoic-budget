@@ -13,14 +13,14 @@ import { runExecutable } from '../../../common/utils/thumbnail-command.util';
 import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
-import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
+import { Category, Receipt, ReceiptSource, ReceiptStatus, Transaction } from '../../../entities';
 import {
   hiddenRowParams,
   readableReceiptIds,
   receiptHoldsHiddenRowSql,
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
-import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
+import { receiptsAsSeen } from '../helpers/readable-match';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
 const AMOUNT_MISSING_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NULL";
@@ -65,6 +65,11 @@ export class ReceiptDocumentsService {
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
   ) {}
+
+  private asSeenRepos() {
+    const transactions = this.receiptRepository.manager.getRepository(Transaction);
+    return { categories: this.categoryRepository, transactions };
+  }
 
   async list(
     workspaceId: string,
@@ -155,8 +160,9 @@ export class ReceiptDocumentsService {
 
     return {
       // The picked category lives in `parsedData.categoryId`; the list renders
-      // its name, so it is resolved here rather than by every caller.
-      receipts: await attachReceiptCategories(receipts, this.categoryRepository, workspaceId),
+      // its name, so it is resolved here rather than by every caller. A suggestion
+      // naming another member's private row is not theirs to see (#1795).
+      receipts: await receiptsAsSeen(receipts, this.asSeenRepos(), workspaceId, viewerMemberId),
       total,
       limit: take,
       offset: skip,
