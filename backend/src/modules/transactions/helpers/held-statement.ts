@@ -38,10 +38,8 @@ export interface HeldRows {
 /**
  * Of these rows, the ones still waiting in Review on a held statement, one in
  * the trash included (`statementHeld` reads it the same way). Another member's
- * private row is left out: the reader is told nothing about it. In Review's own
- * picks the edit skips it as theirs to confirm; a scan settling onto one does
- * leave it waiting for the hold, but naming that would tell the reader about a
- * row that is not theirs to see. A statement whose file the reader may not read
+ * private row is left out: the reader is told nothing about a row that is not
+ * theirs to see. A statement whose file the reader may not read
  * is answered with its id and no name; one in the trash is only counted.
  */
 export async function heldRows(
