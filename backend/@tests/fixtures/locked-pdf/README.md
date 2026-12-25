@@ -26,6 +26,44 @@ qpdf --object-streams=generate --compress-streams=y plain.pdf packed.pdf
 head -c 900 packed.pdf > statement-truncated.pdf
 ```
 
-`statement-xref-table-shifted.pdf` is the same statement, recovered with `qpdf --decrypt` from the owner-locked
-file, with the number after `startxref` raised by 7, so its cross-reference table is not where the file says.
-pdfminer rebuilds the table itself and reads it whole; the damaged-PDF e2e puts a fault into that rebuild.
+The rest are made from the same statement, recovered from the owner-locked file, by the short script
+`break-pdf.py` printed at the end (it changes only the numbers and names shown):
+
+| File | What is wrong | Read as |
+|---|---|---|
+| `statement-xref-table-shifted.pdf` | `startxref` 7 bytes off (plain cross-reference table) | whole: pdfminer rebuilds the table itself |
+| `statement-xref-stream-shifted.pdf` | `startxref` 7 bytes off (packed, cross-reference stream) | whole: pdfminer stops, PDFium opens it and writes a copy that is read |
+| `statement-no-startxref.pdf` | no `startxref` line at all (packed) | whole, through PDFium's copy |
+| `statement-locked-xref-shifted.pdf` | locked like `statement-locked.pdf`, packed, `startxref` 7 bytes off | locked (exit 10): PDFium asks for the password |
+| `statement-unknown-security.pdf` | locked, then `/Filter /Standard` renamed `/Filter /Adobe.PS`, a handler nobody has | a server failure (exit 1), never damaged |
+| `statement-unknown-crypt.pdf` | locked, then `/CFM /AESV3` renamed `/CFM /AESV9`, a crypt method nobody has | a server failure (exit 1), never damaged or locked |
+
+```sh
+qpdf --decrypt statement-owner-locked.pdf plain.pdf
+qpdf --object-streams=generate --compress-streams=y plain.pdf packed.pdf
+qpdf --object-streams=generate --compress-streams=y --encrypt --user-password=open-sesame --owner-password=owner-secret --bits=256 -- plain.pdf locked-packed.pdf
+qpdf --object-streams=disable --encrypt --user-password=open-sesame --owner-password=owner-secret --bits=256 -- plain.pdf locked-plain.pdf
+python3 break-pdf.py plain.pdf shift7 statement-xref-table-shifted.pdf
+python3 break-pdf.py packed.pdf shift7 statement-xref-stream-shifted.pdf
+python3 break-pdf.py packed.pdf nostartxref statement-no-startxref.pdf
+python3 break-pdf.py locked-packed.pdf shift7 statement-locked-xref-shifted.pdf
+python3 break-pdf.py locked-plain.pdf adobeps statement-unknown-security.pdf
+python3 break-pdf.py locked-plain.pdf aesv9 statement-unknown-crypt.pdf
+```
+
+```python
+# break-pdf.py <in> shift7|nostartxref|adobeps|aesv9 <out>
+import re, sys
+src, mode, out = sys.argv[1:4]
+b = open(src, 'rb').read()
+m = list(re.finditer(rb'startxref\s+(\d+)\s*', b))[-1]
+if mode == 'shift7':
+    b = b[:m.start(1)] + str(int(m.group(1)) + 7).encode() + b[m.end(1):]
+elif mode == 'nostartxref':
+    b = b[:m.start()] + b[m.end():]
+elif mode == 'adobeps':  # the same length, so every offset stays right
+    b = b.replace(b'/Filter /Standard', b'/Filter /Adobe.PS')
+elif mode == 'aesv9':
+    b = b.replace(b'/CFM /AESV3', b'/CFM /AESV9')
+open(out, 'wb').write(b)
+```

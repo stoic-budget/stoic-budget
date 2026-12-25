@@ -16,6 +16,7 @@ Returns:
 }
 """
 
+import io
 import json
 import re
 import pathlib
@@ -38,7 +39,7 @@ EXIT_DAMAGED = 11
 
 
 class PdfDamaged(Exception):
-    """The document or its list of pages could not be read: there is no page to read text from."""
+    """Neither pdfminer nor PDFium can open the document: there is no page to read text from."""
 
 
 def caused_by(error: BaseException, kind: type) -> bool:
@@ -70,25 +71,48 @@ def is_damage(error: BaseException) -> bool:
     return caused_by(error, PSException) and not caused_by(error, PDFEncryptionError)
 
 
+def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesIO:
+    """
+    pdfminer could not find the document's structure. A wrong or missing
+    `startxref` stops it, while PDFium (Chrome's PDF engine, which pdfplumber
+    installs) finds the objects themselves: PDFium writes the file out anew,
+    the same objects with a table that is right, and that copy is read. Only
+    a file PDFium cannot open either is damaged; one it asks a password for is
+    locked. Any other PDFium failure is a server problem (exit 1).
+    """
+    # Loaded only here: a PDFium that fails to load stops this rare case (exit 1), not every PDF.
+    import pypdfium2 as pdfium  # type: ignore
+    import pypdfium2.raw as pdfium_raw  # type: ignore
+
+    try:
+        document = pdfium.PdfDocument(str(file_path))
+    except pdfium.PdfiumError as exc:
+        if exc.err_code == pdfium_raw.FPDF_ERR_PASSWORD:
+            raise PDFPasswordIncorrect() from damage
+        if exc.err_code == pdfium_raw.FPDF_ERR_FORMAT:
+            raise PdfDamaged(str(damage)) from damage
+        raise
+    copy = io.BytesIO()
+    try:
+        document.save(copy, flags=pdfium_raw.FPDF_NO_INCREMENTAL)
+    finally:
+        document.close()
+    copy.seek(0)
+    return copy
+
+
 def open_pdf(file_path: pathlib.Path) -> Any:
     """
-    The document with its pages listed. A syntax error here means the file is
-    not a readable PDF; a failure later, on one page, is not that.
+    The document. A syntax error here means pdfminer cannot read the file's
+    structure; a failure later, on one page, is not that.
     """
     try:
-        pdf = pdfplumber.open(str(file_path))
+        return pdfplumber.open(str(file_path))
     except Exception as exc:
         if not is_damage(exc):
             raise
-        raise PdfDamaged(str(exc)) from exc
-    try:
-        pdf.pages  # noqa: B018 - lists the page tree, where a cut-off file fails
-    except Exception as exc:
-        pdf.close()
-        if not is_damage(exc):
-            raise
-        raise PdfDamaged(str(exc)) from exc
-    return pdf
+        damage = exc
+    return pdfplumber.open(rewritten_by_pdfium(file_path, damage))
 
 
 def normalize_text(value: Any) -> str:

@@ -8,7 +8,8 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { PdfDamagedError } from '../../src/common/utils/pdf-damaged.util';
-import { extractTextFromPdf } from '../../src/common/utils/pdf-parser.util';
+import { PdfPasswordRequiredError } from '../../src/common/utils/pdf-locked.util';
+import { extractTextFromPdf, extractTextLayerFromPdf } from '../../src/common/utils/pdf-parser.util';
 import { resolvePythonExecutable, resolveScriptPath } from '../../src/common/utils/pdf-python.util';
 import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Transaction } from '../../src/entities/transaction.entity';
@@ -24,8 +25,12 @@ import {
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'locked-pdf');
 /** The invented statement packed by qpdf and cut off after 900 of its 1390 bytes; see the README. */
 const TRUNCATED = path.join(FIXTURES, 'statement-truncated.pdf');
+/** The same statement whole: it opens without a password. */
+const WHOLE = path.join(FIXTURES, 'statement-owner-locked.pdf');
 /** Plain text saved under a .pdf name: no PDF structure at all. */
 const NOT_A_PDF = 'ACME Store - Wireless Buds 12.50\nSalary Member One 100.00\n';
+/** A PDF header and nothing else: what upload lets through, as it checks only the first bytes. */
+const HEADER_ONLY = '%PDF-1.7\n';
 const DAMAGED_MESSAGE = "This PDF is damaged and can't be read";
 /** It took about 110 s before (#2043): every bank's check read the file again. */
 const FAST_MS = 10_000;
@@ -106,6 +111,7 @@ describe('A damaged PDF statement (e2e)', () => {
   it.each([
     ['a PDF cut off part way', 'statement-cut-off.pdf', () => fs.readFileSync(TRUNCATED)],
     ['text saved as a PDF', 'statement-text.pdf', () => NOT_A_PDF],
+    ['a PDF header and nothing after it', 'statement-header.pdf', () => HEADER_ONLY],
   ])('files %s as damaged within seconds, with no transaction and no period', async (_, name, bytes) => {
     const statement = await seed(name, bytes());
 
@@ -127,6 +133,41 @@ describe('A damaged PDF statement (e2e)', () => {
     expect(saved.statementDateTo).toBeNull();
     expect(saved.totalTransactions).toBe(0);
     expect(await rowsOf(statement.id)).toHaveLength(0);
+  });
+
+  // pdfminer cannot find these files' structure; poppler, like every viewer, opens them whole.
+  it.each([
+    ['its startxref offset is 7 bytes off', 'statement-xref-stream-shifted.pdf'],
+    ['it has no startxref at all', 'statement-no-startxref.pdf'],
+  ])('reads a whole PDF in full when %s, never as damaged', async (_, fixture) => {
+    const text = await extractTextLayerFromPdf(path.join(FIXTURES, fixture));
+    expect(text).toBe(await extractTextLayerFromPdf(WHOLE));
+    expect(text).toContain('ACME Store - Wireless Buds');
+
+    // And as a statement: read like the whole file, both rows in it.
+    const statement = await seed(fixture, fs.readFileSync(path.join(FIXTURES, fixture)));
+    const read = await processing.processStatement(statement.id);
+    expect(read.status).not.toBe(StatementStatus.ERROR);
+    expect(read.parsingDetails?.fileDamaged).toBeUndefined();
+    const rows = await rowsOf(statement.id);
+    expect(rows.map(row => row.counterpartyName).join(' | ')).toContain('ACME Store');
+    expect(rows).toHaveLength(2);
+  });
+
+  it('reads a locked PDF with a broken startxref as locked, not damaged', async () => {
+    await expect(
+      extractTextFromPdf(path.join(FIXTURES, 'statement-locked-xref-shifted.pdf')),
+    ).rejects.toBeInstanceOf(PdfPasswordRequiredError);
+  });
+
+  // Whole files locked in a way pdfminer does not know: a server failure (1), never damaged or locked.
+  it.each([
+    ['a security handler', 'statement-unknown-security.pdf', 'Unknown filter'],
+    ['a crypt method', 'statement-unknown-crypt.pdf', 'Unknown crypt filter method'],
+  ])('reads a PDF with %s pdfminer does not know as a server failure', (_, fixture, said) => {
+    const run = runScript(path.join(FIXTURES, fixture));
+    expect(run.stderr).toContain(said);
+    expect(run.status).toBe(1);
   });
 
   describe('a failure while pdfminer repairs a cross-reference table', () => {
