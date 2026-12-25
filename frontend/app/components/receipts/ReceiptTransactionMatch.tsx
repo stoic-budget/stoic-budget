@@ -127,12 +127,10 @@ export function ReceiptTransactionMatch({
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 
   if (!(approved || match)) {
-    // Without an amount and a date the server looks for nothing: there is nothing to say.
-    const total = Number(parsed?.amount);
-    if (!(loaded && total > 0 && parsed?.date)) return null;
+    if (!loaded) return null;
     return (
       <ReceiptRowPicker
-        total={{ amount: total, currency: parsed?.currency }}
+        parsed={parsed}
         candidates={nearby}
         saving={saving}
         onPick={transactionId => void onApprove({ transactionId })}
@@ -176,11 +174,9 @@ export function ReceiptTransactionMatch({
             <Button
               size="small"
               variant="contained"
-              disabled={saving}
-              // The row on screen, not whatever the suggestion says by the time of the click.
-              onClick={() =>
-                void onApprove(candidates[0] ? { transactionId: candidates[0].id } : {})
-              }
+              disabled={saving || !candidates[0]}
+              // The row on screen, never the stored suggestion: with no row shown nothing is attached.
+              onClick={() => candidates[0] && void onApprove({ transactionId: candidates[0].id })}
             >
               {t.approveAttach.value}
             </Button>

@@ -1413,6 +1413,22 @@ describe('ReceiptDocumentPage', () => {
       expect(routerMocks.push).not.toHaveBeenCalled();
     });
 
+    it("shows the server's reason when it refuses the approve (#1795)", async () => {
+      await open();
+      apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+      const reason = 'Another receipt is already attached to that transaction';
+      apiMocks.mockApiPost.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Request failed with status code 409',
+        response: { status: 409, data: { error: { code: 'RECEIPT_TRANSACTION_TAKEN', message: reason } } },
+      });
+
+      await clickButton('Approve');
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+      expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+
     it('stays on the page when the export fails partway', async () => {
       await open();
       apiMocks.mockApiPost.mockRejectedValue(new Error('refused'));

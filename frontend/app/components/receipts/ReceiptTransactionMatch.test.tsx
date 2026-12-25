@@ -257,6 +257,67 @@ describe('ReceiptTransactionMatch picking a bank row by hand (#1795)', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('keeps the last answer on screen while an edit asks again, and never attaches nothing', async () => {
+    const stale = {
+      ...unmatched,
+      metadata: {
+        transactionMatch: { kind: 'single', transactionIds: ['taken-row'], score: 1, computedAt: 'x' },
+      },
+    } as unknown as ReceiptRecord;
+    api.transactionMatches.mockResolvedValueOnce({ suggestion: null, data: [usdRow] });
+    const onApprove = vi.fn(async () => undefined);
+    const props = { categories, saving: false, onApprove, onChanged: vi.fn(async () => undefined) };
+    const { rerender } = render(<ReceiptTransactionMatch receipt={stale} {...props} />);
+    expect(await screen.findByText('Is this receipt already a bank transaction?')).toBeTruthy();
+
+    // An autosave corrects the amount; the next answer takes a while.
+    api.transactionMatches.mockReturnValueOnce(new Promise(() => undefined));
+    const edited = { ...stale, parsedData: { ...stale.parsedData, amount: RECEIPT_TOTAL + 1 } };
+    rerender(<ReceiptTransactionMatch receipt={edited as ReceiptRecord} {...props} />);
+
+    await waitFor(() => expect(api.transactionMatches).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Is this receipt already a bank transaction?')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve & attach' })).toBeNull();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('offers the rows when the answer carries none of the suggested ones', async () => {
+    api.transactionMatches.mockResolvedValue({
+      suggestion: { kind: 'single', transactionIds: ['not-listed'], score: 1, computedAt: 'x' },
+      data: [usdRow],
+    });
+    renderUnmatched();
+
+    expect(await screen.findByText('Is this receipt already a bank transaction?')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve & attach' })).toBeNull();
+  });
+
+  it('offers no attach while the stored match has no row on screen yet', async () => {
+    const stored = {
+      ...unmatched,
+      metadata: { transactionMatch: { kind: 'single', transactionIds: ['bank-row'], score: 1 } },
+    } as unknown as ReceiptRecord;
+    api.transactionMatches.mockReturnValue(new Promise(() => undefined));
+    const onApprove = vi.fn(async () => undefined);
+    renderUnmatched(onApprove, stored);
+
+    const attach = screen.getByRole('button', { name: 'Approve & attach' });
+    expect((attach as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(attach);
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('says the receipt names no currency instead of calling a row another currency', async () => {
+    api.transactionMatches.mockResolvedValue({ suggestion: null, data: [usdRow] });
+    renderUnmatched(vi.fn(async () => undefined), {
+      ...unmatched,
+      parsedData: { ...unmatched.parsedData, currency: '' },
+    } as unknown as ReceiptRecord);
+
+    expect(await screen.findByText('The receipt names no currency (30.00)')).toBeTruthy();
+    expect(screen.queryByText(/Another currency than the receipt/)).toBeNull();
+  });
+
   it('shows a receipt line in the receipt currency when the bank row is in another', async () => {
     api.splitSuggestion.mockResolvedValue(suggestion({ currency: 'USD', total: 38.1 }));
     render(

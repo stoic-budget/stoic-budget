@@ -29,4 +29,10 @@ describe('receiptRowDifference', () => {
       kind: 'none',
     });
   });
+
+  it('compares nothing when the receipt names no currency', () => {
+    expect(receiptRowDifference({ amount: 30, currency: ' ' }, { amount: 30, currency: 'GBP' })).toEqual(
+      { kind: 'noCurrency' },
+    );
+  });
 });
