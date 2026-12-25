@@ -189,6 +189,49 @@ describe('Owed to me (e2e)', () => {
     }
   });
 
+  it('holds a debt marked on an expense already split to all its parts (#1908)', async () => {
+    const dinner = await bookExpense('60', 'ACME Grill', daysAgo(7));
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send({ parts: [10, 50].map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 30 })
+      .expect(200);
+    expect(await owedOn(dinner)).toMatchObject({ amount: 30, open: 30 });
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
+  it('keeps the debts on all parts of a split within what the split cost (#1908)', async () => {
+    const dinner = await bookExpense('60', 'ACME Bistro', daysAgo(7));
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send({ parts: [10, 50].map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    const [second] = await dataSource.query(
+      `SELECT id FROM transactions
+        WHERE split_group_id = (SELECT split_group_id FROM transactions WHERE id = $1) AND id <> $1`,
+      [dinner],
+    );
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${second.id}`))
+      .send({ person: 'Member Four', amount: 45 })
+      .expect(200);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 60 })
+      .expect(200);
+    expect(await owedOn(second.id)).toMatchObject({ amount: 45 });
+    expect(await owedOn(dinner)).toMatchObject({ amount: 15 });
+    // Nothing left: the other parts hold the whole cost, which is what the answer says.
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${second.id}`))
+      .send({ person: 'Member Four', amount: 60 })
+      .expect(200);
+    const refused = await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 10 })
+      .expect(400);
+    expect(JSON.stringify(refused.body)).toContain('TRANSACTION_REIMBURSEMENT_OVER_COST');
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${second.id}`)).expect(200);
+  });
+
   it("never counts another workspace's row that shares the split's group id", async () => {
     const dinner = await bookExpense('60', 'Example Diner', daysAgo(7));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
