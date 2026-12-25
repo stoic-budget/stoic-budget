@@ -5,15 +5,22 @@
  * the report was printed. The one that dates the payment is told apart by its
  * label ("Date paid", "Date of issue", "Дата"), not by being the first in the text.
  */
+import {
+  detectNumericDateOrder,
+  type NumericDateOrder,
+  openDateOrder,
+} from '../../modules/parsing/helpers/statement-date.helper';
 
 export type DocumentDate = {
   date: Date;
   /** "07/08/2026" with nothing in the document to say which number is the month. */
   ambiguous: boolean;
+  /** When ambiguous, the same numbers read the other way round. */
+  other?: Date;
 };
 
 export type DocumentDateOptions = {
-  /** Read an ambiguous numeric date as month first (a US document). */
+  /** A US document: an ambiguous slash or dash date reads month first; a dot stays day first, said as a guess. */
   monthFirst?: boolean;
 };
 
@@ -45,6 +52,8 @@ const MONTH_BY_WORD = new Map(
 const MONTH = `(${[...MONTH_BY_WORD.keys()]
   .sort((a, b) => b.length - a.length)
   .join('|')})\\.?(?!\\p{L})`;
+
+const NUMERIC_DATE = /(?<![\d.,])(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d|[.,]\d)/g;
 
 const DATE_PATTERNS: Array<{ regex: RegExp; read: (m: RegExpExecArray) => DateParts }> = [
   // June 21, 2026 · Jun 21st 2026
@@ -84,10 +93,11 @@ const DATE_PATTERNS: Array<{ regex: RegExp; read: (m: RegExpExecArray) => DatePa
   },
   // 21.06.2026 · 06/21/2026 · 21.06.26: which number is the day is settled later.
   {
-    regex: /(?<![\d.,])(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d|[.,]\d)/g,
+    regex: NUMERIC_DATE,
     read: m => ({
       first: Number(m[1]),
       second: Number(m[3]),
+      separator: m[2],
       year: m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4]),
     }),
   },
@@ -95,7 +105,42 @@ const DATE_PATTERNS: Array<{ regex: RegExp; read: (m: RegExpExecArray) => DatePa
 
 type DateParts =
   | { year: number; month: number; day: number; leadingMonth?: boolean }
-  | { year: number; first: number; second: number };
+  | { year: number; first: number; second: number; separator: string };
+
+/** How the document's own dates settle the order, by separator, and what else hints at it. */
+type OrderClues = DocumentDateOptions & { settledBy: Map<string, NumericDateOrder> };
+
+/**
+ * The order each separator's dates take in this document, where one of them
+ * has a day over 12 ("Return by 08/31/2026"). Only a real calendar day in the
+ * order it implies, with a four-digit year from 1990 on, counts: "09.30.15" is
+ * a time, "12-34-56" a phone, "12/34/5678" no day at all.
+ */
+const EARLIEST_EVIDENCE_YEAR = 1990;
+
+/** A date that settles an order: a real day, read the only way it can be. */
+function isRealEvidence([, first, , second, year]: RegExpMatchArray): boolean {
+  if (year.length !== 4 || Number(year) < EARLIEST_EVIDENCE_YEAR) {
+    return false;
+  }
+  const [a, b] = [Number(first), Number(second)];
+  const [month, day] = a > 12 ? [b, a] : [a, b];
+  return utcDate(Number(year), month, day) !== undefined;
+}
+
+function settledOrders(text: string): Map<string, NumericDateOrder> {
+  const orders = new Map<string, NumericDateOrder>();
+  for (const separator of ['.', '/', '-']) {
+    const dates = [...text.matchAll(NUMERIC_DATE)]
+      .filter(match => match[2] === separator && isRealEvidence(match))
+      .map(([date]) => date);
+    const order = detectNumericDateOrder(dates);
+    if (order) {
+      orders.set(separator, order);
+    }
+  }
+  return orders;
+}
 
 // Checked against the text between the start of the line (or the previous date
 // on it) and the date. A due date, a service period or the moment a report was
@@ -129,7 +174,7 @@ function utcDate(year: number, month: number, day: number): Date | undefined {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : undefined;
 }
 
-function resolve(parts: DateParts, options: DocumentDateOptions): DocumentDate | undefined {
+function resolve(parts: DateParts, clues: OrderClues): DocumentDate | undefined {
   if ('day' in parts) {
     const date = utcDate(parts.year, parts.month, parts.day);
     return date ? { date, ambiguous: false } : undefined;
@@ -142,8 +187,18 @@ function resolve(parts: DateParts, options: DocumentDateOptions): DocumentDate |
     return date ? { date, ambiguous: false } : undefined;
   }
 
-  const date = options.monthFirst ? utcDate(year, first, second) : utcDate(year, second, first);
-  return date ? { date, ambiguous: true } : undefined;
+  const { order, guessed } = openDateOrder(parts.separator, {
+    monthFirst: clues.monthFirst,
+    settled: clues.settledBy.get(parts.separator) ?? null,
+  });
+  const [month, day] = order === 'mdy' ? [first, second] : [second, first];
+  const date = utcDate(year, month, day);
+  if (!date) {
+    return undefined;
+  }
+  return guessed
+    ? { date, ambiguous: true, other: utcDate(year, day, month) }
+    : { date, ambiguous: false };
 }
 
 /**
@@ -171,7 +226,7 @@ function labelScore(label: string): number | null {
 
 type Candidate = { found: DocumentDate; score: number; at: number; end: number };
 
-function candidatesOn(line: string, options: DocumentDateOptions): Candidate[] {
+function candidatesOn(line: string, clues: OrderClues): Candidate[] {
   const matches: Array<{ at: number; end: number; parts: DateParts }> = [];
   for (const { regex, read } of DATE_PATTERNS) {
     for (const match of line.matchAll(regex)) {
@@ -191,7 +246,7 @@ function candidatesOn(line: string, options: DocumentDateOptions): Candidate[] {
   return matches
     .sort((a, b) => a.at - b.at)
     .flatMap((match, index, all) => {
-      const found = resolve(match.parts, options);
+      const found = resolve(match.parts, clues);
       if (!found) {
         return [];
       }
@@ -209,9 +264,10 @@ export function findDocumentDate(
 ): DocumentDate | undefined {
   const lines = text.split('\n');
   let best: Candidate | undefined;
+  const clues = { ...options, settledBy: settledOrders(text) };
 
   for (const [index, line] of lines.entries()) {
-    for (const candidate of candidatesOn(line, options)) {
+    for (const candidate of candidatesOn(line, clues)) {
       let { score } = candidate;
       // A table puts the label on the line above: "Date" / "21.06.2026".
       if (score === LABEL_SCORE.none && !/\p{L}/u.test(line.slice(0, candidate.at))) {
@@ -224,4 +280,41 @@ export function findDocumentDate(
   }
 
   return best?.found;
+}
+
+const DATE_ORDER_GUESSED = 'date_order_guessed:';
+
+/**
+ * What a reader should know about how the date was read, as a code kept with a
+ * receipt's validation issues and worded by the app in the reader's language:
+ * `date_order_guessed:<read>:<the other reading>` (both YYYY-MM-DD) for a date
+ * whose day and month could be either way round.
+ */
+export function dateReadingNotes(found: DocumentDate | undefined): string[] {
+  if (!(found?.ambiguous && found.other)) {
+    return [];
+  }
+  const day = (date: Date) => date.toISOString().slice(0, 10);
+  return [`${DATE_ORDER_GUESSED}${day(found.date)}:${day(found.other)}`];
+}
+
+/** Whether an issue is the note of a date that reads both ways. */
+export function isDateReadingNote(issue: string): boolean {
+  return issue.startsWith(DATE_ORDER_GUESSED);
+}
+
+/**
+ * A date note that no longer applies: the receipt's date was changed from the
+ * one read, or someone said that date is right (`dateOrderConfirmed`).
+ */
+export function isStaleDateReadingNote(
+  issue: string,
+  date: string | undefined,
+  confirmed?: string | null,
+): boolean {
+  if (!isDateReadingNote(issue)) {
+    return false;
+  }
+  const read = issue.split(':')[1];
+  return read !== date?.slice(0, 10) || read === confirmed;
 }

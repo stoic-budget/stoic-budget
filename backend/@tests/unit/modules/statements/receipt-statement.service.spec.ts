@@ -475,6 +475,30 @@ describe('ReceiptStatementService', () => {
       }),
     ).rejects.toThrow(new BadRequestException(appError('RECEIPT_SCAN_FAILED', { reason })));
   });
+  it('never gives a date note as the reason a scan failed', async () => {
+    vi.spyOn(receiptsService, 'createFromScan').mockResolvedValue({
+      id: 'receipt-failed',
+      status: ReceiptStatus.FAILED,
+      subject: 'receipt.jpg',
+      parsedData: { validationIssues: ['date_order_guessed:2026-07-08:2026-08-07'] },
+      metadata: {},
+    } as any);
+
+    await expect(
+      service.createFromReceiptScan({
+        user: mockUser as User,
+        workspaceId: 'ws-1',
+        files: [
+          {
+            path: '/tmp/receipt.jpg',
+            originalname: 'receipt.jpg',
+            mimetype: 'image/jpeg',
+            size: 1024,
+          } as Express.Multer.File,
+        ],
+      }),
+    ).rejects.toThrow(new BadRequestException(appError('RECEIPT_SCAN_UNPROCESSABLE')));
+  });
   describe('the same file again', () => {
     const file = {
       path: '/tmp/invoice.pdf',

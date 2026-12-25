@@ -102,6 +102,8 @@ const ReceiptParsedData = Schema.Struct({
   transactionType: Schema.optional(Schema.Literals(['unknown', 'income', 'expense', 'transfer'])),
   confidence: Schema.optional(Schema.Number),
   validationIssues: Schema.optional(Schema.Array(Schema.String)),
+  /** The date someone said is right after it was read both ways (YYYY-MM-DD). */
+  dateOrderConfirmed: Schema.optional(Schema.NullOr(Schema.String)),
   /** Set when the file is a structured e-invoice, read from its XML. */
   einvoice: Schema.optional(EInvoiceSummary),
 });

@@ -1,6 +1,12 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { BooleanInput, NumericInput, optionalNullable, PageInput } from '../common/requests';
+import {
+  BooleanInput,
+  DateOnlyInput,
+  NumericInput,
+  optionalNullable,
+  PageInput,
+} from '../common/requests';
 import type { Wire } from '../common/wire';
 
 /**
@@ -84,6 +90,8 @@ export const ReceiptParsedDataInput = Schema.Struct({
       }),
     ),
   ),
+  /** "Date is right" on a date that reads both ways: that date (YYYY-MM-DD). */
+  dateOrderConfirmed: optionalNullable(DateOnlyInput),
 });
 export type ReceiptParsedDataInput = Wire<typeof ReceiptParsedDataInput>;
 
