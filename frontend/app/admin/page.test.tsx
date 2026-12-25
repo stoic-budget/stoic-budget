@@ -12,9 +12,6 @@ const apiQueryDecoded = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
 
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
-vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
-  useSelfMemberId: () => 'member-1',
-}));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'workspace-1' }));
 vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded }));
 
@@ -37,15 +34,16 @@ const auditEvent: AuditEvent = {
   entityType: 'transaction',
   entityId: 'txn-123',
   action: 'update',
-  description: 'Changed the transaction amount',
+  description: 'Changed the transaction comment',
   diff: {
-    before: { amount: 10 },
-    after: { amount: 20 },
+    before: { comments: null },
+    after: { comments: 'Gift for Member Two' },
   },
-  meta: { updatedFields: ['amount'] },
+  meta: { updatedFields: ['comments'] },
   batchId: null,
-  severity: 'warn',
+  severity: 'info',
   isUndoable: true,
+  canRollBack: true,
 };
 
 const parserHealth: ParserHealth = {
@@ -171,50 +169,27 @@ describe('AdminPage', () => {
     await unmount();
   });
 
-  // #1774: the event window offers a rollback only where the API allows it.
-  it.each([
-    ['owner', true],
-    ['admin', true],
-    ['member', false],
-    ['viewer', false],
-  ])('offers a workspace %s a rollback in the event window: %s', async (role, offered) => {
+  // #1774: the event window offers a rollback exactly where the API says it works.
+  it('offers a rollback of a comment edit the API allows', async () => {
     fetchAuditEvents.mockResolvedValue({ data: [auditEvent], total: 1, page: 1, limit: 50 });
-    const { container, unmount } = await renderPage(role);
+    const { container, unmount } = await renderPage('owner');
 
-    expect(await offersRollback(container)).toBe(offered);
+    expect(await offersRollback(container)).toBe(true);
     unmount();
   });
 
-  it('offers the owner no rollback of entries the API keeps to the server admin', async () => {
-    const adopted = {
+  it('offers no rollback of an amount edit, which the API refuses', async () => {
+    const amountEdit = {
       ...auditEvent,
-      entityType: 'workspace',
-      entityId: 'workspace-1',
-      diff: { before: { taxJurisdiction: null }, after: { taxJurisdiction: 'DE' } },
+      description: 'Changed the transaction amount',
+      diff: { before: { amount: '10.00' }, after: { amount: '20.00' } },
+      meta: { updatedFields: ['amount'] },
+      canRollBack: false,
     };
-    const categoryEdit = { ...auditEvent, entityType: 'category', entityId: 'category-1' };
-    for (const event of [adopted, categoryEdit]) {
-      fetchAuditEvents.mockResolvedValue({ data: [event], total: 1, page: 1, limit: 50 });
-      const { container, unmount } = await renderPage('owner');
-      expect(await offersRollback(container)).toBe(false);
-      unmount();
-    }
-  });
+    fetchAuditEvents.mockResolvedValue({ data: [amountEdit], total: 1, page: 1, limit: 50 });
+    const { container, unmount } = await renderPage('owner');
 
-  it('keeps a rollback of a change to the workspace itself to its owner', async () => {
-    const renamed = {
-      ...auditEvent,
-      entityType: 'workspace',
-      entityId: 'workspace-1',
-      diff: { before: { name: 'Example Books' }, after: { name: 'Example Ledger' } },
-    };
-    fetchAuditEvents.mockResolvedValue({ data: [renamed], total: 1, page: 1, limit: 50 });
-    const asAdmin = await renderPage('admin');
-    expect(await offersRollback(asAdmin.container)).toBe(false);
-    asAdmin.unmount();
-
-    const asOwner = await renderPage('owner');
-    expect(await offersRollback(asOwner.container)).toBe(true);
-    asOwner.unmount();
+    expect(await offersRollback(container)).toBe(false);
+    unmount();
   });
 });

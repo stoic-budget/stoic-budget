@@ -16,7 +16,7 @@ import {
   writableWorkspaceFields,
 } from './workspace-rollback';
 
-interface Asker {
+export interface Asker {
   workspaceId: string;
   role: WorkspaceRole | null;
   /** The asker's membership in the workspace: whose private rows are theirs. */
@@ -52,7 +52,7 @@ export function rollbackForWorkspaceRoles(entry: Entry): boolean {
  * - only the rollbacks `rollbackForWorkspaceRoles` names, unless they run the server;
  * - a change to the workspace itself (its name, its look) only the owner;
  * - a change to, or the delete of, another member's private row is not found,
- *   as that row reads everywhere else;
+ *   as that row reads everywhere else; one whose owner has left says so;
  * - a delete whose row is back already is refused.
  * An entry of another workspace is left to `AuditService.rollback`, which does not find it.
  */
@@ -105,6 +105,14 @@ export async function assertMayRollBack(
     return;
   }
   if (entry.was_private && entry.owner_member_id !== selfMemberId) {
+    // Its owner has left: say so, rather than "not found" for a row the log shows.
+    const owner = (await manager.query(
+      'SELECT 1 FROM workspace_members WHERE id = $1 AND workspace_id = $2',
+      [entry.owner_member_id, workspaceId],
+    )) as unknown[];
+    if (entry.owner_member_id && owner.length === 0) {
+      throw new ConflictException(appError('AUDIT_ROLLBACK_OWNER_LEFT'));
+    }
     throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
   }
   const back = (await manager.query(

@@ -192,10 +192,9 @@ describe('RollbackService', () => {
         config: { source: { kind: 'app_field', field: 'category' } },
       });
 
-      const result = await service.rollback(cellEvent);
-
-      expect(result.success).toBe(false);
-      expect(result.message).toMatch(/app record/);
+      await expect(service.rollback(cellEvent)).rejects.toMatchObject({
+        response: { code: 'CELL_LINKED_TO_APP_RECORD' },
+      });
       expect(customTableRowRepository.update).not.toHaveBeenCalled();
       expect(customTableColumnRepository.findOne).toHaveBeenCalledWith({
         where: { tableId: 'table-1', key: 'c_category' },

@@ -36,6 +36,7 @@ import { PayPeriodService } from '../pay-period/pay-period.service';
 import { periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { AuditService } from './audit.service';
 import { assertMayRollBack } from './rollback/rollback-guards';
+import { withRollbackOffers } from './rollback/rollback-offers';
 
 @Controller('audit-events')
 // Events join their actor's account row; members see the person only.
@@ -54,8 +55,11 @@ export class AuditController {
   async list(
     @WorkspaceId() workspaceIdFromContext: string,
     @SchemaQuery(AuditEventsQuery) query: AuditEventsQuery,
+    @CurrentUser() user: User,
+    @WorkspaceMemberId() selfMemberId: string | null,
+    @CurrentWorkspaceRole() role: WorkspaceRole | null,
   ) {
-    return this.auditService.findEvents({
+    const page = await this.auditService.findEvents({
       ...query,
       workspaceId: workspaceIdFromContext,
       entityType: toEnum(EntityType, query.entityType),
@@ -63,6 +67,14 @@ export class AuditController {
       action: toEnum(AuditAction, query.action),
       severity: toEnum(Severity, query.severity),
     });
+    // Each entry says whether this person may roll it back now, as the rollback decides.
+    const asker = {
+      workspaceId: workspaceIdFromContext,
+      role,
+      selfMemberId,
+      serverAdmin: user.role === UserRole.ADMIN,
+    };
+    return { ...page, data: await withRollbackOffers(this.dataSource.manager, page.data, asker) };
   }
 
   /**

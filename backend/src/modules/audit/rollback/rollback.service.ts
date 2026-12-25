@@ -2,7 +2,7 @@ import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { DeepPartial, EntityManager, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
-import { appError, ERR } from '../../../common/errors/app-error';
+import { appError } from '../../../common/errors/app-error';
 import { assertCategoryTypeChangeable } from '../../../common/utils/tax-lock.util';
 import {
   AuditAction,
@@ -268,7 +268,7 @@ export class RollbackService {
     if (await this.isAppRecordCell(row, columnKey)) {
       // The cell mirrors an app record: rewriting it here would leave the
       // record as it is and the two disagreeing. The record's own event undoes it.
-      return { success: false, message: ERR.CELL_LINKED_TO_APP_RECORD };
+      throw new ConflictException(appError('CELL_LINKED_TO_APP_RECORD'));
     }
     const data: CustomTableRow['data'] = { ...(row.data || {}) };
     data[columnKey] = asSnapshotRecord(snapshot.before)?.value ?? null;

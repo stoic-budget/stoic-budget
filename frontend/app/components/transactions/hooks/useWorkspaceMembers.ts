@@ -21,8 +21,14 @@ export interface WorkspaceMemberOption {
 
 type WorkspaceMemberRecord = WorkspaceDetail['members'][number];
 
-/** Everyone in the open workspace, as `/workspaces/:id` lists them. */
-function useMemberRecords(): readonly WorkspaceMemberRecord[] {
+/**
+ * The members of the workspace, or nothing at all when there is only one.
+ *
+ * Deliberately free of `useAuth`: the Review badge needs the count on every
+ * page, and tying it to the auth context would drag a provider into places
+ * that only want a number.
+ */
+export function useHouseholdMembers(): Array<WorkspaceMemberRecord & { memberId: string }> {
   const workspaceId = useWorkspaceId();
 
   // The open workspace, not `/workspaces/me` (the user's home one): the key is
@@ -34,24 +40,8 @@ function useMemberRecords(): readonly WorkspaceMemberRecord[] {
     enabled: Boolean(workspaceId),
     staleTime: MEMBERS_STALE_TIME,
   });
-  return data?.members ?? [];
-}
 
-/** The signed-in person's membership in the open workspace, also when they are its only member. */
-export function useSelfMemberId(): string | null {
-  const { user } = useAuth();
-  return useMemberRecords().find(member => member.id === user?.id)?.memberId ?? null;
-}
-
-/**
- * The members of the workspace, or nothing at all when there is only one.
- *
- * Deliberately free of `useAuth`: the Review badge needs the count on every
- * page, and tying it to the auth context would drag a provider into places
- * that only want a number.
- */
-export function useHouseholdMembers(): Array<WorkspaceMemberRecord & { memberId: string }> {
-  const members = useMemberRecords();
+  const members = data?.members ?? [];
   if (members.length < 2) {
     return [];
   }

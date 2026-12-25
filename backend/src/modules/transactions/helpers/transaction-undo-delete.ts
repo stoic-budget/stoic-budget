@@ -67,6 +67,8 @@ export async function restoreDeletedTransaction(
           ).map(found => found.id),
     );
     await lockStatements(tx, workspaceId, [row.statementId]);
+    // Read again under the lock: a move to the trash may have committed since the first look.
+    await refuseTrashedStatement(tx, workspaceId, row.statementId);
 
     assertMirrorHasPartner(row, links, present);
 
@@ -117,6 +119,22 @@ export async function restoreDeletedTransaction(
     }
     await recountStatementTotals(tx, workspaceId, [saved.statementId]);
   });
+}
+
+/** A row put back into a statement in the trash would answer "rolled back" and stay out of sight. */
+async function refuseTrashedStatement(
+  manager: EntityManager,
+  workspaceId: string,
+  statementId: string | null,
+): Promise<void> {
+  if (!statementId) return;
+  const trashed = (await manager.query(
+    'SELECT 1 FROM statements WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NOT NULL',
+    [statementId, workspaceId],
+  )) as unknown[];
+  if (trashed.length > 0) {
+    throw new ConflictException(appError('AUDIT_ROLLBACK_STATEMENT_IN_TRASH'));
+  }
 }
 
 /** A mirror leg comes back only next to the row it mirrors. */

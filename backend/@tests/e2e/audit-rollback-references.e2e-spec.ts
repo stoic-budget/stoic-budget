@@ -3,7 +3,11 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { Transaction } from '../../src/entities/transaction.entity';
+import {
+  Transaction,
+  TransferPairKind,
+  TransferPairSource,
+} from '../../src/entities/transaction.entity';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -124,23 +128,84 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     expect((await rows().findOneByOrFail({ id: row.id })).taxRateId).not.toBe(rate.body.id);
   });
 
-  it('refuses a row whose owner has left the workspace, in words', async () => {
-    const row = await book('ACME Store - Theirs');
+  it('brings a shared row of a member who left back with no owner, and keeps a private one deleted', async () => {
+    const shared = await book('ACME Store - Theirs');
+    const kept = await book('ACME Store - Theirs privately');
     const [{ id: memberId }] = await dataSource.query(
       'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
       [owner.workspaceId, member.userId],
     );
-    await as(request(server()).put(`/transactions/${row.id}`))
-      .send({ ownerMemberId: memberId })
-      .expect(200);
-    const eventId = await deleteRow(row.id);
+    for (const row of [shared, kept]) {
+      await as(request(server()).put(`/transactions/${row.id}`))
+        .send({ ownerMemberId: memberId })
+        .expect(200);
+    }
+    const sharedEntry = await deleteRow(shared.id);
+    const privateEntry = await deleteRow(kept.id);
+    // Their private row, as its delete entry recorded it.
+    await dataSource.query(
+      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,isPrivate}', 'true') WHERE id = $1`,
+      [privateEntry],
+    );
     await as(
       request(server()).delete(`/workspaces/${owner.workspaceId}/members/${member.userId}`),
     ).expect(200);
 
+    await rollback(sharedEntry).expect(201);
+    expect(await rows().findOneByOrFail({ id: shared.id })).toMatchObject({ ownerMemberId: null });
+
+    const refused = await rollback(privateEntry).expect(409);
+    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_OWNER_LEFT');
+    expect(await rows().findOneBy({ id: kept.id })).toBeNull();
+  });
+
+  it('brings a row back as a plain expense when its investment account was deleted', async () => {
+    const account = await as(request(server()).post('/investments/accounts'))
+      .send({ name: `Example Brokerage ${stamp}` })
+      .expect(201);
+    const row = await book('ACME Store - Invested');
+    await rows().update(
+      { id: row.id },
+      {
+        investmentAccountId: account.body.id,
+        transferPairId: row.id,
+        transferPairKind: TransferPairKind.INVESTMENT,
+        transferPairSource: TransferPairSource.MANUAL,
+      },
+    );
+    const eventId = await deleteRow(row.id);
+    await as(request(server()).delete(`/investments/accounts/${account.body.id}`)).expect(204);
+
+    await rollback(eventId).expect(201);
+
+    expect(await rows().findOneByOrFail({ id: row.id })).toMatchObject({
+      investmentAccountId: null,
+      transferPairId: null,
+      transferPairKind: null,
+    });
+  });
+
+  it('refuses a fee row whose transfer is gone, in words', async () => {
+    const parent = await book('ACME Store - Transfer');
+    const fee = await book('ACME Store - Fee');
+    await rows().update({ id: fee.id }, { transferFeeOfId: parent.id });
+    const eventId = await deleteRow(fee.id);
+    await deleteRow(parent.id);
+
     const refused = await rollback(eventId).expect(409);
 
-    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_OWNER_LEFT');
+    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_PARENT_GONE');
+    expect(await rows().findOneBy({ id: fee.id })).toBeNull();
+  });
+
+  it('answers a delete entry with no snapshot in plain words', async () => {
+    const row = await book('ACME Store - No snapshot');
+    const eventId = await deleteRow(row.id);
+    await dataSource.query(`UPDATE audit_events SET diff = NULL WHERE id = $1`, [eventId]);
+
+    const refused = await rollback(eventId).expect(422);
+
+    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_FAILED');
     expect(await rows().findOneBy({ id: row.id })).toBeNull();
   });
 
@@ -156,6 +221,32 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     await as(request(server()).post(`/statements/${row.statementId}/restore`)).expect(201);
     await rollback(eventId).expect(201);
     expect(await rows().findOneBy({ id: row.id })).not.toBeNull();
+  });
+
+  it('refuses a row whose statement goes to the trash while the rollback runs', async () => {
+    const row = await book('ACME Store - Race');
+    const eventId = await deleteRow(row.id);
+    // The trash write holds the statement until it commits, mid-rollback.
+    const runner = dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    try {
+      await runner.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [
+        row.statementId,
+      ]);
+      const pending = rollback(eventId).then(response => response);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      await runner.commitTransaction();
+
+      const refused = await pending;
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_STATEMENT_IN_TRASH');
+      expect(await rows().findOneBy({ id: row.id })).toBeNull();
+    } finally {
+      if (runner.isTransactionActive) await runner.rollbackTransaction();
+      await runner.release();
+    }
   });
 
   it('refuses a row whose statement was deleted for good, in words', async () => {

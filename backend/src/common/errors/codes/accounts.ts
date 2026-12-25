@@ -105,6 +105,8 @@ export const ACCOUNTS_ERRORS = {
     "The person this row belonged to has left the workspace, so it can't come back",
   AUDIT_ROLLBACK_STATEMENT_GONE: "Its statement was deleted for good, so it can't come back",
   AUDIT_ROLLBACK_STATEMENT_IN_TRASH: 'Its statement is in the trash; restore the statement first',
+  AUDIT_ROLLBACK_PARENT_GONE:
+    "The transaction this fee or interest belonged to is gone, so it can't come back",
   AUDIT_ENTITY_ID_REQUIRED: 'Audit event requires entityId',
   AUDIT_WORKSPACE_NOT_FOUND: 'Workspace not found for audit event',
   AUDIT_EVENT_NOT_FOUND: 'Audit event not found',

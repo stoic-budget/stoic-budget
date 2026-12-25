@@ -5,12 +5,6 @@ import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceCo
 import type { AuditEvent } from '@/lib/api/audit';
 
 const loader = vi.hoisted(() => ({ events: [] as AuditEvent[] }));
-const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
-
-vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
-vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
-  useSelfMemberId: () => 'member-1',
-}));
 
 vi.mock('./hooks/useAuditLoader', () => ({
   useAuditLoader: () => ({
@@ -52,6 +46,7 @@ const entry = (over: Partial<AuditEvent>): AuditEvent => ({
   batchId: null,
   severity: 'info',
   isUndoable: true,
+  canRollBack: true,
   ...over,
 });
 
@@ -69,57 +64,42 @@ const renderAs = (memberRole: string, events: AuditEvent[]) => {
 
 const rowRollbacks = () => screen.queryAllByRole('button', { name: 'Rollback' });
 
-/** The activity log hands its rollback only to whom the API lets roll back (#1774). */
+/** The activity log offers a rollback exactly where the API says it works (#1774). */
 describe('Activity log page rollback', () => {
   afterEach(cleanup);
 
-  it.each(['owner', 'admin'])('offers a workspace %s a rollback on the row and in the drawer', role => {
-    renderAs(role, [entry({})]);
+  it('offers a rollback the API allows, on the row and in the drawer', () => {
+    renderAs('owner', [entry({})]);
     expect(rowRollbacks()).toHaveLength(1);
 
     fireEvent.click(screen.getByText('Member One'));
     expect(screen.getByRole('button', { name: 'Roll back change' })).toBeTruthy();
   });
 
-  it.each(['member', 'viewer'])('offers a workspace %s no rollback anywhere', role => {
-    renderAs(role, [entry({})]);
+  it('offers no rollback the API refuses, such as an amount edit', () => {
+    const amountEdit = entry({
+      action: 'update',
+      diff: { before: { amount: '24.00' }, after: { amount: '42.00' } },
+      meta: { updatedFields: ['amount'] },
+      canRollBack: false,
+    });
+    renderAs('owner', [amountEdit]);
     expect(rowRollbacks()).toHaveLength(0);
 
     fireEvent.click(screen.getByText('Member One'));
     expect(screen.queryByRole('button', { name: 'Roll back change' })).toBeNull();
   });
 
-  const renamed = entry({
-    id: 'event-2',
-    entityType: 'workspace',
-    entityId: 'workspace-1',
-    action: 'update',
-    diff: { before: { name: 'Example Books' }, after: { name: 'Example Ledger' } },
-  });
-
-  it('offers the owner a rollback of a rename', () => {
-    renderAs('owner', [renamed]);
-    expect(rowRollbacks()).toHaveLength(1);
-  });
-
-  it('offers the owner no rollback of a tax jurisdiction entry', () => {
-    renderAs('owner', [
-      entry({
-        ...renamed,
-        diff: { before: { taxJurisdiction: null }, after: { taxJurisdiction: 'DE' } },
-      }),
-    ]);
+  it('offers nothing inside a past version', () => {
+    loader.events = [entry({})];
+    const version = { kind: 'version', memberRole: 'owner' } as Workspace;
+    render(
+      <WorkspaceDataContext.Provider
+        value={{ currentWorkspace: version, workspaces: [], loading: false, error: null }}
+      >
+        <AuditPage />
+      </WorkspaceDataContext.Provider>,
+    );
     expect(rowRollbacks()).toHaveLength(0);
-
-    fireEvent.click(screen.getByText('Member One'));
-    expect(screen.queryByRole('button', { name: 'Roll back change' })).toBeNull();
-  });
-
-  it('offers an admin no rollback of a change to the workspace itself', () => {
-    renderAs('admin', [renamed]);
-    expect(rowRollbacks()).toHaveLength(0);
-
-    fireEvent.click(screen.getByText('Member One'));
-    expect(screen.queryByRole('button', { name: 'Roll back change' })).toBeNull();
   });
 });

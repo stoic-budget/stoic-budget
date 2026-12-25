@@ -192,6 +192,33 @@ describe('Activity log rollback: what a workspace owner may roll back (e2e)', ()
       expect((await workspace()).name).toBe('Example Journal');
     });
 
+    it('refuses rolling back a rename while another rename is being saved', async () => {
+      await rename('Example Attic');
+      const renamed = await latestWorkspaceChange();
+      // The other rename holds the workspace row until it commits, mid-rollback.
+      const runner = dataSource.createQueryRunner();
+      await runner.connect();
+      await runner.startTransaction();
+      try {
+        await runner.query('UPDATE workspaces SET name = $2 WHERE id = $1', [
+          owner.workspaceId,
+          'Example Loft',
+        ]);
+        const pending = rollback(renamed).then(response => response);
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        await runner.commitTransaction();
+
+        const refused = await pending;
+
+        expect(refused.status).toBe(409);
+        expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_CHANGED_SINCE');
+        expect((await workspace()).name).toBe('Example Loft');
+      } finally {
+        if (runner.isTransactionActive) await runner.rollbackTransaction();
+        await runner.release();
+      }
+    });
+
     it('refuses rolling back a rename that a later one replaced', async () => {
       await rename('Example Pantry');
       const first = await latestWorkspaceChange();
