@@ -171,14 +171,17 @@ export class StoicLedgerService {
     const classOf = this.resolveClasses(categories);
     const budgetedIds = new Set(budgets.map(budget => budget.categoryId));
     const currentKey = monthRanges[0].key;
+    // `createdAt` is an instant: in UTC, 01:00 on 1 November in Tokyo is still 31 October.
+    const dayOf = (at: Date) => clockDate(this.categoryRepository, workspaceId, new Date(at));
+    const createdOn = await Promise.all(budgets.map(({ createdAt }) => dayOf(createdAt)));
 
     const result: StoicMonth<Figure>[] = monthRanges.map(({ monthsAgo, key, range }) => {
       const intended = emptyTotals();
       const limitByCategory = new Map<string, Figure>();
       const nextMonthStart = new Date(range.start.getFullYear(), range.start.getMonth() + 1, 1);
-      for (const budget of budgets) {
+      for (const [index, budget] of budgets.entries()) {
         // A limit set in October says nothing about what was meant in August.
-        const existedThatMonth = new Date(budget.createdAt).getTime() < nextMonthStart.getTime();
+        const existedThatMonth = createdOn[index].getTime() < nextMonthStart.getTime();
         if (!(existedThatMonth && overlapsWindow(range, budget))) {
           continue;
         }
