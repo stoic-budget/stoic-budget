@@ -112,6 +112,13 @@ describe('validateFile', () => {
       );
     });
 
+    it('is not what a JPEG named .HEIC and sent as image/jpeg is: that is accepted as the JPEG', () => {
+      const jpegPath = writeFile('IMG_0001.HEIC', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
+      const file = makeFile({ mimetype: 'image/jpeg', originalname: 'IMG_0001.HEIC', path: jpegPath });
+      expect(() => validateFile(file)).not.toThrow();
+      expect(() => validateFile(file, { allowEInvoiceXml: true, allowHeic: true })).not.toThrow();
+    });
+
     it('is refused when only its type or name says HEIC, not its bytes', () => {
       const pngPath = writeFile('not-heic.heic', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]));
       expect(() =>

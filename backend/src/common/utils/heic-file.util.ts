@@ -10,10 +10,15 @@ export const isHeicSignature = (signature: Buffer | null | undefined): boolean =
       HEIC_BRANDS.has(signature.subarray(8, 12).toString('latin1')),
   );
 
-/** Whether the type or the name a file was sent with says HEIC/HEIF. */
+/**
+ * Whether the type a file was sent with says HEIC/HEIF, or, under a vague type,
+ * its name does. A name alone is not enough under a type of its own: a JPEG
+ * saved as "IMG_0001.HEIC" and sent as image/jpeg is the JPEG it says it is.
+ */
 const labelledHeic = (file: { mimetype: string; originalname?: string | null }): boolean =>
   /^image\/hei[cf](-sequence)?$/i.test(file.mimetype) ||
-  /\.hei[cf]$/i.test(file.originalname ?? '');
+  (/^(application\/octet-stream)?$/i.test(file.mimetype) &&
+    /\.hei[cf]$/i.test(file.originalname ?? ''));
 
 /**
  * An iPhone's HEIC/HEIF photo: `heic` when its bytes are one, whatever type or
