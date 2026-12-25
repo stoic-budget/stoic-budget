@@ -18,6 +18,16 @@
   }
 }
 
+/* A KPI tile holds little more than its figure, so the figure grows faster with
+   the tile: a tile stretched across a narrow screen fills with the number, not
+   with empty space. Same floor, ceiling and one-line cap as any figure. */
+.seneca-dashboard__stat .seneca-figure__value {
+  font-size: min(
+    clamp($seneca-font-size-figure-min, 24px + 7cqi, $seneca-font-size-figure-max),
+    100cqi / (var(--figure-chars, 1) * 0.62)
+  );
+}
+
 /* ── Chips ── */
 .seneca-chip {
   display: inline-flex;
