@@ -340,6 +340,99 @@ describe('detectRecurringIncome', () => {
     expect(detectRecurringIncome(changed, '2026-03-05')[0].nextDate).toBe('2026-03-30');
   });
 
+  const nextPayDate = (dates: string[], today: string) =>
+    detectRecurringIncome(
+      dates.map(date => ({ counterpartyName: 'ACME GmbH', amount: 3000, transactionDate: date })),
+      today,
+    )[0].nextDate;
+
+  // #1880: a payday on a Friday stands for the Saturday or Sunday after it.
+  it.each([
+    {
+      why: 'paid on the 30th: Friday 27 February stands for Saturday the 28th',
+      paydays: ['2025-12-30', '2026-01-30', '2026-02-27'],
+      today: '2026-03-05',
+      next: '2026-03-30',
+    },
+    {
+      why: "paid on the month's last day: Friday 28 April stands for Sunday the 30th",
+      paydays: ['2023-01-31', '2023-02-28', '2023-03-31', '2023-04-28'],
+      today: '2023-05-05',
+      next: '2023-05-31',
+    },
+    {
+      why: 'paid on the 30th: a cut-short 28 February after Friday 28 January',
+      paydays: ['2021-11-30', '2021-12-30', '2022-01-28', '2022-02-28'],
+      today: '2022-03-05',
+      next: '2022-03-30',
+    },
+    {
+      why: 'paid on the 29th: a cut-short 28 February after Friday 27 January',
+      paydays: ['2022-11-29', '2022-12-29', '2023-01-27', '2023-02-28'],
+      today: '2023-03-05',
+      next: '2023-03-29',
+    },
+    {
+      why: 'paid on the 25th: Fridays 24 July and 23 October stand for a weekend 25th',
+      paydays: ['2026-06-25', '2026-07-24', '2026-08-25', '2026-09-25', '2026-10-23'],
+      today: '2026-10-28',
+      next: '2026-11-25',
+    },
+  ])('reads a payday moved early for a weekend as the usual day ($why)', ({ paydays, today, next }) => {
+    expect(nextPayDate(paydays, today)).toBe(next);
+  });
+
+  it('keeps a Friday payday as it is for a payer paid on weekends before', () => {
+    // Paid on Saturday 25 July: the bank books on weekends, so Friday 23 October is the new day.
+    expect(nextPayDate(['2026-07-25', '2026-08-25', '2026-09-25', '2026-10-23'], '2026-10-28')).toBe(
+      '2026-11-23',
+    );
+  });
+
+  it('reads a single Monday 31st among 30ths as paid late, not as a new day', () => {
+    const paydays = (dates: string[], today: string, horizonEnd: string) => {
+      const [salary] = detectRecurringIncome(
+        dates.map(date => ({ counterpartyName: 'ACME GmbH', amount: 3000, transactionDate: date })),
+        today,
+      );
+      return projectIncome(salary, 'income:0', today, horizonEnd).map(item => item.date);
+    };
+    // Monday 31 August stands for Sunday the 30th: 30 July and 30 June say the 30th.
+    expect(
+      paydays(['2026-06-30', '2026-07-30', '2026-08-31', '2026-09-30', '2026-10-30'], '2026-11-02', '2026-12-31'),
+    ).toEqual(['2026-11-30', '2026-12-30']);
+    // The same when the payday that says the 30th sits further back than the one before the Monday.
+    expect(
+      paydays(['2022-08-30', '2022-09-30', '2022-10-31', '2022-11-30', '2022-12-30'], '2023-01-03', '2023-03-31'),
+    ).toEqual(['2023-01-30', '2023-02-28', '2023-03-30']);
+    // With nothing older to say otherwise, a Monday 31st is a month-end payer's day.
+    expect(nextPayDate(['2026-08-31', '2026-09-30', '2026-10-30', '2026-11-30'], '2026-12-05')).toBe(
+      '2026-12-31',
+    );
+  });
+
+  it('takes a Monday as paid late only when it alone raised the day of a payer not paid on weekends', () => {
+    // Paid on Saturday 30 May: the bank books on weekends, so Monday 31 August is the new month-end day.
+    expect(
+      nextPayDate(['2026-05-30', '2026-06-30', '2026-07-30', '2026-08-31', '2026-09-30'], '2026-10-05'),
+    ).toBe('2026-10-31');
+    // Monday 30 May 2022 agrees with 30 June and raises nothing: the payer moved from the 31st to the 30th.
+    expect(nextPayDate(['2022-03-31', '2022-04-29', '2022-05-30', '2022-06-30'], '2022-07-05')).toBe(
+      '2022-07-30',
+    );
+  });
+
+  it('stops at the first older payday on another day: the payer changed its day', () => {
+    // 30 April after three 25ths: the older 31 December does not make it a month-end payer.
+    expect(
+      nextPayDate(['2025-12-31', '2026-01-25', '2026-02-25', '2026-03-25', '2026-04-30'], '2026-05-02'),
+    ).toBe('2026-05-30');
+    // The latest payday always counts, even on a Monday: Monday 30 November after 25ths is the new day.
+    expect(nextPayDate(['2026-08-25', '2026-09-25', '2026-10-23', '2026-11-30'], '2026-12-03')).toBe(
+      '2026-12-30',
+    );
+  });
+
   it('keeps a payer in another currency apart, in its own currency', () => {
     const paydays = ['2026-06-25', '2026-07-25', '2026-08-25', '2026-09-25'];
     const rows = [
