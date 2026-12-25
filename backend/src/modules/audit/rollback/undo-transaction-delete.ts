@@ -63,7 +63,8 @@ export async function undoTransactionDelete(
         throw new ConflictException(appError('AUDIT_ROLLBACK_CHANGED_SINCE'));
       }
       await refuseFiledPeriod(tx, workspaceId, event);
-      const row = await referencesNow(tx, workspaceId, before);
+      // The entry's own row, whatever id its snapshot names.
+      const row = { ...(await referencesNow(tx, workspaceId, before)), id: event.entityId };
       const recorded = recordedLinks(event.meta);
       const mirrors = await Promise.all(
         recorded.mirrors.map(mirror => referencesNow(tx, workspaceId, mirror)),

@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { type DeepPartial, type EntityManager, In } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
@@ -102,7 +103,10 @@ export async function restoreDeletedTransaction(
           )
         )[0] as Array<{ id: string }>)
       : [];
-    const saved = await repo.save(row);
+    // Inserted, never saved: `save` finds a row by its id alone, so an id that
+    // exists (in any workspace) fails here instead of being written over.
+    await repo.insert(row as QueryDeepPartialEntity<Transaction>);
+    const saved = row;
     await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
     // The delete put its repayments back under their own category; linked again, they follow it.
@@ -157,6 +161,7 @@ async function restoreMirrors(
 ): Promise<void> {
   const repo = manager.getRepository(Transaction);
   for (const mirror of links.mirrors) {
-    await repo.save(repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>));
+    const leg = repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>);
+    await repo.insert(leg as QueryDeepPartialEntity<Transaction>);
   }
 }

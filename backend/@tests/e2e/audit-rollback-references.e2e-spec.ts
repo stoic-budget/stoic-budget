@@ -30,10 +30,12 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     owner: `refs-owner-${stamp}@example.com`,
     admin: `refs-admin-${stamp}@example.com`,
     member: `refs-member-${stamp}@example.com`,
+    other: `refs-other-${stamp}@example.com`,
   };
   let owner: E2eAccount;
   let admin: E2eAccount;
   let member: E2eAccount;
+  let other: E2eAccount;
   let categoryId: string;
 
   const server = () => app.getHttpServer();
@@ -85,6 +87,7 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     owner = await registerAccount(app, emails.owner, 'Member One');
     admin = await registerAccount(app, emails.admin, 'Member Two');
     member = await registerAccount(app, emails.member, 'Member Three');
+    other = await registerAccount(app, emails.other, 'Member Four');
     await join(admin, 'admin');
     await join(member, 'member');
     categoryId = (await as(request(server()).get('/categories?type=expense')).expect(200)).body[0]
@@ -196,6 +199,64 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
 
     expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_PARENT_GONE');
     expect(await rows().findOneBy({ id: fee.id })).toBeNull();
+  });
+
+  it('refuses an interest row whose loan payment is gone, in words', async () => {
+    const payment = await book('ACME Store - Loan payment');
+    const interest = await book('ACME Store - Interest');
+    // An interest row is deleted with its payment, not on its own: its delete
+    // entry is written here as it would read, naming the payment.
+    const eventId = await deleteRow(interest.id);
+    await dataSource.query(
+      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,loanInterestOfId}', to_jsonb($2::text))
+        WHERE id = $1`,
+      [eventId, payment.id],
+    );
+    await deleteRow(payment.id);
+
+    const refused = await rollback(eventId).expect(409);
+
+    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_PARENT_GONE');
+    expect(await rows().findOneBy({ id: interest.id })).toBeNull();
+  });
+
+  it("never writes a delete entry's snapshot over another workspace's row", async () => {
+    // Another workspace's row, and a delete entry here that names its id
+    // (written straight into the trail: the app never writes one).
+    const asOther = (req: request.Test) =>
+      req.set('Authorization', `Bearer ${other.token}`).set('x-workspace-id', other.workspaceId);
+    const [theirCategory] = (
+      await asOther(request(server()).get('/categories?type=expense')).expect(200)
+    ).body;
+    const statement = await asOther(request(server()).post('/statements/manual-expense'))
+      .field('categoryId', theirCategory.id)
+      .field('amount', '61.00')
+      .field('currency', 'EUR')
+      .field('merchant', 'Example Market - Theirs')
+      .field('date', '2026-07-04')
+      .expect(201);
+    const theirs = await rows().findOneByOrFail({ statementId: statement.body.id });
+    const ours = await book('ACME Store - Forged');
+    const real = await deleteRow(ours.id);
+    const [{ id: forged }] = await dataSource.query(
+      `INSERT INTO audit_events (workspace_id, actor_type, actor_id, actor_label, entity_type,
+              entity_id, action, diff, meta, is_undoable, severity)
+       SELECT workspace_id, actor_type, actor_id, actor_label, entity_type, $2::uuid, action,
+              jsonb_set(diff, '{before,id}', to_jsonb($2::text)), meta, true, severity
+         FROM audit_events WHERE id = $1 RETURNING id`,
+      [real, theirs.id],
+    );
+
+    const refused = await rollback(forged).expect(422);
+
+    expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_FAILED');
+    expect(await rows().findOneByOrFail({ id: theirs.id })).toMatchObject({
+      workspaceId: other.workspaceId,
+      statementId: statement.body.id,
+      counterpartyName: theirs.counterpartyName,
+    });
+    expect(Number((await rows().findOneByOrFail({ id: theirs.id })).amount)).toBe(61);
+    expect(await rows().findOneBy({ id: ours.id })).toBeNull();
   });
 
   it('answers a delete entry with no snapshot in plain words', async () => {
