@@ -91,7 +91,7 @@ export class BalanceService {
   ) {}
 
   /** Where the cash and debt series read rows and day rates. */
-  private get cashSources(): CashSources {
+  get cashSources(): CashSources {
     return { transactions: this.transactionRepository, exchangeRates: this.exchangeRatesService };
   }
 

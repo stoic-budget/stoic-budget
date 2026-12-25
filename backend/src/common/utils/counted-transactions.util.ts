@@ -85,6 +85,8 @@ function readSql(alias: string): string {
  * - a row the user left out of budgets (`excludedFromBudgets`, a one-off such as
  *   a car bought from savings) is no income or spending figure's, though its
  *   account balance, net worth and tax still count it through `onlyCounted`.
+ * - a balance adjustment (`notAdjustmentSql`) is no flow at all, not even a
+ *   transfer: it corrects what an account holds, no money moved anywhere.
  *
  * Transfers between own accounts are left to the caller (`transferPairId IS
  * NULL`), as for `onlyCounted`: a few views show them on purpose. The
@@ -132,12 +134,26 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         reimbursementOf: 'reimbursementOfId',
       }),
     )
-    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }));
+    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }))
+    .andWhere(notAdjustmentSql(alias));
 }
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
 export function flowsSql(alias: string): string {
-  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
+  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)} AND ${notAdjustmentSql(alias, 'transfer_pair_kind')})`;
+}
+
+/**
+ * Not a balance adjustment: a one-leg pair the account balance check books to
+ * make the balance match the bank's. It moves the balance (`onlyCounted` keeps
+ * it), but it is neither income, spending nor a transfer, so no flow, pie or
+ * "money in" counts it. By property path by default, by column name for raw SQL.
+ */
+export function notAdjustmentSql(
+  alias: string,
+  column: 'transferPairKind' | 'transfer_pair_kind' = 'transferPairKind',
+): string {
+  return `COALESCE(${alias}.${column}, '') <> 'adjustment'`;
 }
 
 const BY_COLUMN = {

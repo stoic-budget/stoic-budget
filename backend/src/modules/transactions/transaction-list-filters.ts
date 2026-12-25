@@ -1,4 +1,5 @@
 import type { SelectQueryBuilder } from 'typeorm';
+import { notAdjustmentSql } from '../../common/utils/counted-transactions.util';
 import { type OwnerFilter, parseOwnerFilter } from '../../common/utils/transaction-owner.util';
 import type { PaymentType, TransactionListQuery } from '../../contracts';
 import type { Transaction } from '../../entities/transaction.entity';
@@ -150,7 +151,7 @@ export function applyListFilters(
     // A balance adjustment is paired with itself to stay out of spending; it moved no money.
     query
       .andWhere('transaction.transferPairId IS NOT NULL')
-      .andWhere("COALESCE(transaction.transferPairKind, '') <> 'adjustment'");
+      .andWhere(notAdjustmentSql('transaction'));
   } else if (filters.type) {
     query.andWhere('transaction.transactionType = :type', { type: filters.type });
   }
