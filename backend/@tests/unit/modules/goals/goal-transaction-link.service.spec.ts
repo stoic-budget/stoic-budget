@@ -68,7 +68,13 @@ function createService({
     ),
     transaction: vi.fn(async (work: (m: unknown) => Promise<unknown>) => work(manager)),
   };
-  const goalRepository = { findOne: vi.fn(byIdAndWorkspace(goals)) } as any;
+  const goalRepository = {
+    findOne: vi.fn(byIdAndWorkspace(goals)),
+    // A soft-deleted goal is left out of `goals`, as TypeORM leaves it out of reads.
+    exists: vi.fn(async (query: { where: { id: string; workspaceId: string } }) =>
+      Boolean(await byIdAndWorkspace(goals)(query)),
+    ),
+  } as any;
   const transactionRepository = { findOne: vi.fn(byIdAndWorkspace(transactions)) } as any;
   const contributionRepository = {
     findOne: vi.fn(async () => contribution),
@@ -212,6 +218,20 @@ describe('GoalTransactionLinkService', () => {
       transactionId: 'tx-1',
     });
     expect(auditService.createEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves a row off a deleted goal onto another one (#2071)', async () => {
+    // The first goal was deleted: reads leave it out, the row's contribution stays.
+    const { service, manager } = createService({
+      goals: [goal({ id: 'goal-2', name: 'New laptop' })],
+      transactions: [transaction({ transactionType: TransactionType.INCOME, credit: 40 })],
+      contribution: { goalId: 'goal-1', workspaceId: WORKSPACE_ID, transactionId: 'tx-1', amount: 40 },
+    });
+
+    const link = await service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-2');
+
+    expect(link.goal?.id).toBe('goal-2');
+    expect(upserted(manager.query)).toMatchObject({ goalId: 'goal-2', amount: 40 });
   });
 
   it("does not reach another workspace's transaction or goal", async () => {
