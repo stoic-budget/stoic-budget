@@ -9,6 +9,8 @@ type Snapshot = Record<string, unknown>;
 const REQUIRED: ReadonlyArray<{ key: string; table: string; code: ErrorCode }> = [
   { key: 'categoryId', table: 'categories', code: 'AUDIT_ROLLBACK_CATEGORY_GONE' },
   { key: 'walletId', table: 'wallets', code: 'AUDIT_ROLLBACK_ACCOUNT_GONE' },
+  // Deleting the wallet deletes its rows (ON DELETE CASCADE): the row goes with it.
+  { key: 'cryptoWalletId', table: 'crypto_wallets', code: 'AUDIT_ROLLBACK_ACCOUNT_GONE' },
   { key: 'branchId', table: 'branches', code: 'AUDIT_ROLLBACK_BRANCH_GONE' },
   // Never someone's private row back as everyone's.
   { key: 'ownerMemberId', table: 'workspace_members', code: 'AUDIT_ROLLBACK_OWNER_LEFT' },
@@ -21,6 +23,8 @@ const REQUIRED: ReadonlyArray<{ key: string; table: string; code: ErrorCode }> =
  */
 const LET_GO: ReadonlyArray<{ key: string; relation?: string; table: string }> = [
   { key: 'privateCategoryId', relation: 'privateCategory', table: 'categories' },
+  // A rate deleted while no row held it: the row comes back without one.
+  { key: 'taxRateId', relation: 'taxRate', table: 'tax_rates' },
   { key: 'taxRuleId', relation: 'taxRule', table: 'tax_rules' },
   { key: 'importSessionId', relation: 'importSession', table: 'import_sessions' },
 ];
@@ -67,10 +71,11 @@ async function payeeNow(
 /**
  * A deleted row's snapshot as it can come back now (#1774), or a named refusal:
  * - its statement deleted for good, or in the trash (the row would not show);
- * - its category, account, branch or owner gone (a private row is never shared);
+ * - its category, account (a crypto wallet too), branch or owner gone (a private
+ *   row is never shared);
  * - a payee merged away since comes back as the payee it was merged into, and
  *   one deleted comes back unset, its name still on the row;
- * - a private category, tax rule or import gone comes back unset.
+ * - a private category, tax rate, tax rule or import gone comes back unset.
  */
 export async function referencesNow(
   manager: EntityManager,

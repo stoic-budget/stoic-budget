@@ -110,6 +110,20 @@ describe('Activity log rollback: what a deleted row comes back to (e2e)', () => 
     expect(back.counterpartyName).toBe('ACME Store - Merged');
   });
 
+  it('brings a row back without a tax rate deleted since', async () => {
+    const rate = await as(request(server()).post('/tax-rates'))
+      .send({ name: `Example VAT ${stamp}`, rate: 7 })
+      .expect(201);
+    const row = await book('ACME Store - Taxed');
+    await rows().update({ id: row.id }, { taxRateId: rate.body.id });
+    const eventId = await deleteRow(row.id);
+    await as(request(server()).delete(`/tax-rates/${rate.body.id}`)).expect(200);
+
+    await rollback(eventId).expect(201);
+
+    expect((await rows().findOneByOrFail({ id: row.id })).taxRateId).not.toBe(rate.body.id);
+  });
+
   it('refuses a row whose owner has left the workspace, in words', async () => {
     const row = await book('ACME Store - Theirs');
     const [{ id: memberId }] = await dataSource.query(

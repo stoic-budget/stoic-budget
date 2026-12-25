@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -322,17 +321,17 @@ describe('Activity log rollback: what it may write (e2e)', () => {
   it('answers a failure it cannot name in plain words, not the database error', async () => {
     const id = await book('ACME Store - Broken', '17.00');
     const eventId = await deleteRow(id);
-    // A snapshot pointing at a tax rate that never existed: the insert fails.
+    // A snapshot holding an amount Postgres refuses: the insert fails.
     await dataSource.query(
-      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,taxRateId}', to_jsonb($2::text))
+      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,amount}', to_jsonb($2::text))
         WHERE id = $1`,
-      [eventId, randomUUID()],
+      [eventId, 'not-a-number'],
     );
 
     const refused = await rollback(eventId).expect(422);
 
     expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_FAILED');
-    expect(JSON.stringify(refused.body)).not.toMatch(/foreign key|violates|constraint/i);
+    expect(JSON.stringify(refused.body)).not.toMatch(/foreign key|violates|constraint|invalid input|numeric/i);
     expect(await row(id)).toBeNull();
   });
 });
