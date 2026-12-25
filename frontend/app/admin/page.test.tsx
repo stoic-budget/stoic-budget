@@ -12,6 +12,9 @@ const apiQueryDecoded = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
 
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
+vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
+  useSelfMemberId: () => 'member-1',
+}));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'workspace-1' }));
 vi.mock('@/app/lib/query-fn-schema', () => ({ apiQueryDecoded }));
 
@@ -39,7 +42,7 @@ const auditEvent: AuditEvent = {
     before: { amount: 10 },
     after: { amount: 20 },
   },
-  meta: null,
+  meta: { updatedFields: ['amount'] },
   batchId: null,
   severity: 'warn',
   isUndoable: true,

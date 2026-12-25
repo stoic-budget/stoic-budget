@@ -3,6 +3,7 @@ import type { ReceiptExpenseRefusal } from '../../contracts';
 import { AuditAction, AuditEvent, EntityType } from '../../entities/audit-event.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { AuditService } from '../audit/audit.service';
+import { wasUndoneBefore } from '../audit/rollback/undo-transaction-delete';
 import { daysOfDeletedRows, inFiledPeriod } from '../tax/deleted-row-days';
 import { lockFilings } from '../tax/filed-periods';
 
@@ -111,20 +112,6 @@ export async function restoreExpense(
     // Nothing to undo: the row stays back.
   }
   return outcome;
-}
-
-/** An undo of this event is in the trail already: `AuditService.rollback` writes `meta.rollbackOf`. */
-async function wasUndoneBefore(
-  manager: EntityManager,
-  workspaceId: string,
-  eventId: string,
-): Promise<boolean> {
-  const rows = (await manager.query(
-    `SELECT 1 FROM audit_events
-      WHERE workspace_id = $1 AND action = 'rollback' AND meta ->> 'rollbackOf' = $2 LIMIT 1`,
-    [workspaceId, eventId],
-  )) as unknown[];
-  return rows.length > 0;
 }
 
 /**

@@ -8,8 +8,13 @@ import type { EntityManager } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { assertWritableRows } from '../../../common/utils/private-row-writes.util';
 import { AuditAction, EntityType } from '../../../entities/audit-event.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import { WorkspaceRole } from '../../../entities/workspace-member.entity';
-import { changedWorkspaceFields, WORKSPACE_DISPLAY_FIELDS } from './workspace-rollback';
+import {
+  changedWorkspaceFields,
+  WORKSPACE_DISPLAY_FIELDS,
+  writableWorkspaceFields,
+} from './workspace-rollback';
 
 interface Asker {
   workspaceId: string;
@@ -43,8 +48,9 @@ export function rollbackForWorkspaceRoles(entry: Entry): boolean {
  * Who may undo this entry of the workspace's activity log (#1774), checked
  * before anything is written:
  * - the owner and the admins, by their role in the workspace; others are refused;
- * - a change to the workspace itself (its name, its settings) only the owner;
+ * - a workspace entry with nothing a rollback writes back, for everyone alike;
  * - only the rollbacks `rollbackForWorkspaceRoles` names, unless they run the server;
+ * - a change to the workspace itself (its name, its look) only the owner;
  * - a change to, or the delete of, another member's private row is not found,
  *   as that row reads everywhere else;
  * - a delete whose row is back already is refused.
@@ -75,9 +81,6 @@ export async function assertMayRollBack(
     owner_member_id: string | null;
   }>;
   if (!entry) return;
-  if (entry.entity_type === 'workspace' && role !== WorkspaceRole.OWNER) {
-    throw new ForbiddenException(appError('AUDIT_ROLLBACK_WORKSPACE_OWNER_ONLY'));
-  }
   const asEntry = {
     entityType: entry.entity_type,
     action: entry.action as AuditAction,
@@ -86,8 +89,15 @@ export async function assertMayRollBack(
     diff: entry.diff,
     meta: entry.meta,
   };
+  // What nobody can roll back is refused alike for everyone, before who asks.
+  if (entry.entity_type === EntityType.WORKSPACE) {
+    writableWorkspaceFields(asEntry, manager.connection.getMetadata(Workspace));
+  }
   if (!(serverAdmin || rollbackForWorkspaceRoles(asEntry))) {
     throw new BadRequestException(appError('AUDIT_ROLLBACK_NOT_HERE'));
+  }
+  if (entry.entity_type === EntityType.WORKSPACE && role !== WorkspaceRole.OWNER) {
+    throw new ForbiddenException(appError('AUDIT_ROLLBACK_WORKSPACE_OWNER_ONLY'));
   }
   if (entry.entity_type !== 'transaction') return;
   if (entry.action !== 'delete') {

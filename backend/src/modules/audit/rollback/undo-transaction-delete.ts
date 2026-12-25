@@ -16,21 +16,18 @@ import {
 } from '../../transactions/helpers/transaction-undo-delete';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
-
-/** What a restored row points at, by the code that names it when it is gone. */
-const REFERENCES = [
-  { key: 'categoryId', table: 'categories', code: 'AUDIT_ROLLBACK_CATEGORY_GONE' },
-  { key: 'walletId', table: 'wallets', code: 'AUDIT_ROLLBACK_ACCOUNT_GONE' },
-  { key: 'branchId', table: 'branches', code: 'AUDIT_ROLLBACK_BRANCH_GONE' },
-] as const;
+import { referencesNow } from './deleted-row-references';
 
 /**
  * Puts a deleted transaction back from its delete entry, once (#1774):
  * - the entry is locked for the length of the undo and spent at its end, so a
  *   second undo, at once or later, finds the row back and is refused (409)
- *   instead of writing the old snapshot over edits made since;
+ *   instead of writing the old snapshot over edits made since; an entry undone
+ *   before, whose row was deleted again, is refused too (the later delete is
+ *   the one to roll back);
  * - a row dated in a filed tax period stays deleted, as a receipt's restore keeps it;
- * - a row whose category, account or branch is gone stays deleted, saying which;
+ * - a row whose statement, category, account, branch or owner is gone stays
+ *   deleted, saying which (`referencesNow`); a payee merged away follows the merge;
  * - anything else that fails is "Couldn't roll back this change", never the
  *   database's own words.
  * With a `manager` that is a caller's open transaction it all happens in that transaction.
@@ -58,13 +55,21 @@ export async function undoTransactionDelete(
         [event.id, workspaceId],
       )) as Array<{ is_undoable: boolean }>;
       const back = await tx.exists(Transaction, { where: { id: event.entityId, workspaceId } });
-      if (!held?.is_undoable || back) {
-        throw new ConflictException(appError('TRANSACTION_ALREADY_BACK'));
+      if (back) throw new ConflictException(appError('TRANSACTION_ALREADY_BACK'));
+      // Undone before and deleted again since: the later delete is the one to roll back.
+      // An entry undone before this check existed is still marked undoable, so the
+      // rollback entry that names it is asked too.
+      if (!held?.is_undoable || (await wasUndoneBefore(tx, workspaceId, event.id))) {
+        throw new ConflictException(appError('AUDIT_ROLLBACK_CHANGED_SINCE'));
       }
       await refuseFiledPeriod(tx, workspaceId, event);
-      await refuseGoneReferences(tx, workspaceId, before);
-      const links = recordedLinks(event.meta);
-      await restoreDeletedTransaction(tx, workspaceId, before, links, auditWriter, actor);
+      const row = await referencesNow(tx, workspaceId, before);
+      const recorded = recordedLinks(event.meta);
+      const mirrors = await Promise.all(
+        recorded.mirrors.map(mirror => referencesNow(tx, workspaceId, mirror)),
+      );
+      const links = { ...recorded, mirrors };
+      await restoreDeletedTransaction(tx, workspaceId, row, links, auditWriter, actor);
       await tx.query(
         'UPDATE audit_events SET is_undoable = false WHERE id = $1 AND workspace_id = $2',
         [event.id, workspaceId],
@@ -74,6 +79,20 @@ export async function undoTransactionDelete(
   } catch (error) {
     throw rollbackFailed(logger, error);
   }
+}
+
+/** An undo of this event is in the trail already: `AuditService.rollback` writes `meta.rollbackOf`. */
+export async function wasUndoneBefore(
+  manager: EntityManager,
+  workspaceId: string,
+  eventId: string,
+): Promise<boolean> {
+  const rows = (await manager.query(
+    `SELECT 1 FROM audit_events
+      WHERE workspace_id = $1 AND action = 'rollback' AND meta ->> 'rollbackOf' = $2 LIMIT 1`,
+    [workspaceId, eventId],
+  )) as unknown[];
+  return rows.length > 0;
 }
 
 /**
@@ -99,22 +118,5 @@ async function refuseFiledPeriod(
   await lockFilings(manager, workspaceId);
   for (const day of days) {
     if (await inFiledPeriod(manager, workspaceId, day)) throw filed();
-  }
-}
-
-/** Refuses a row whose category, account or branch was deleted since the row was. */
-async function refuseGoneReferences(
-  manager: EntityManager,
-  workspaceId: string,
-  before: Record<string, unknown>,
-): Promise<void> {
-  for (const { key, table, code } of REFERENCES) {
-    const id = before[key];
-    if (typeof id !== 'string') continue;
-    const found = (await manager.query(
-      `SELECT 1 FROM ${table} WHERE id = $1 AND workspace_id = $2`,
-      [id, workspaceId],
-    )) as unknown[];
-    if (found.length === 0) throw new ConflictException(appError(code));
   }
 }

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { AuditEvent } from '@/lib/api/audit';
 import { canRollBackEntry } from './rollback-scope';
 
-const owner = { role: 'owner', serverAdmin: false };
-const admin = { role: 'admin', serverAdmin: false };
-const serverAdmin = { role: 'owner', serverAdmin: true };
+const owner = { role: 'owner', serverAdmin: false, selfMemberId: 'member-1' };
+const admin = { role: 'admin', serverAdmin: false, selfMemberId: 'member-2' };
+const serverAdmin = { role: 'owner', serverAdmin: true, selfMemberId: 'member-1' };
 
 const entry = (over: Partial<AuditEvent>): AuditEvent =>
   ({
@@ -30,9 +30,61 @@ const workspaceChange = (before: Record<string, unknown>, after: Record<string, 
 
 /** Mirrors the API's rule (`rollbackForWorkspaceRoles`, #1774). */
 describe('canRollBackEntry', () => {
-  it.each(['update', 'delete'] as const)("offers the owner a transaction's %s", action => {
-    expect(canRollBackEntry(entry({ action }), owner)).toBe(true);
-    expect(canRollBackEntry(entry({ action }), admin)).toBe(true);
+  const edited = entry({
+    diff: { before: { description: 'ACME Store' }, after: { description: 'ACME Store - Buds' } },
+    meta: { updatedFields: ['description'] },
+  });
+
+  it.each([
+    ['edit', edited],
+    ['delete', entry({ action: 'delete' })],
+  ])("offers the owner a transaction's %s", (_label, event) => {
+    expect(canRollBackEntry(event, owner)).toBe(true);
+    expect(canRollBackEntry(event, admin)).toBe(true);
+  });
+
+  it.each([
+    ['a tags-only save', entry({})],
+    [
+      'a goal link',
+      entry({ diff: { before: { goalItemId: null }, after: { goalItemId: 'goal-item-1' } } }),
+    ],
+    ['an entry naming fields but holding no diff', entry({ meta: { updatedFields: ['comments'] } })],
+  ])('offers no rollback of %s, which the API refuses', (_label, event) => {
+    expect(canRollBackEntry(event, owner)).toBe(false);
+    expect(canRollBackEntry(event, serverAdmin)).toBe(false);
+  });
+
+  it.each(['update', 'delete'] as const)(
+    "offers no rollback of another member's private row (%s), which reads as not found",
+    action => {
+      const event = entry({
+        action,
+        diff: { before: { isPrivate: true, ownerMemberId: 'member-1' }, after: null },
+        meta: { updatedFields: ['amount'] },
+      });
+      expect(canRollBackEntry(event, admin)).toBe(false);
+      // Its owner may.
+      expect(canRollBackEntry(event, owner)).toBe(true);
+    },
+  );
+
+  it.each([
+    ['the settings alone', { settings: { timeZone: 'UTC' } }, { settings: { timeZone: 'Asia/Tokyo' } }],
+    ['a crypto coin choice', { cryptoCoin: null }, { cryptoCoin: { ticker: 'EXM' } }],
+  ])('offers the server admin no rollback of %s', (_label, before, after) => {
+    expect(canRollBackEntry(workspaceChange(before, after), serverAdmin)).toBe(false);
+  });
+
+  it("offers the server admin no rollback of the business profile, which is not the workspace's row", () => {
+    const profile = { ...workspaceChange({ name: 'A' }, { name: 'B' }), entityId: 'profile-1' };
+    expect(canRollBackEntry(profile as AuditEvent, serverAdmin)).toBe(false);
+  });
+
+  it("offers the server admin a currency change, which only they may roll back", () => {
+    const changed = workspaceChange({ currency: 'EUR' }, { currency: 'USD' });
+    expect(canRollBackEntry(changed, serverAdmin)).toBe(true);
+    expect(canRollBackEntry(changed, owner)).toBe(false);
   });
 
   it.each([
@@ -59,17 +111,22 @@ describe('canRollBackEntry', () => {
     expect(canRollBackEntry(workspaceChange(before, after), owner)).toBe(false);
   });
 
-  it('offers no rollback of a tax jurisdiction entry', () => {
-    const adopted = workspaceChange({ taxJurisdiction: null }, { taxJurisdiction: 'DE' });
-    expect(canRollBackEntry(adopted, owner)).toBe(false);
+  it.each([
+    ['a tax jurisdiction entry', { taxJurisdiction: null }, { taxJurisdiction: 'DE' }],
+    ['an old VAT status entry', { vatStatus: 'exempt' }, { vatStatus: 'registered' }],
+  ])('offers nobody a rollback of %s', (_label, before, after) => {
+    const event = workspaceChange(before, after);
+    expect(canRollBackEntry(event, owner)).toBe(false);
+    expect(canRollBackEntry(event, serverAdmin)).toBe(false);
   });
 
-  it('offers no rollback of a balance account change kept under the workspace', () => {
+  it('offers nobody a rollback of a balance account change kept under the workspace', () => {
     const event = { ...workspaceChange({ name: 'A' }, { name: 'B' }), meta: { kind: 'balance_property' } };
     expect(canRollBackEntry(event as AuditEvent, owner)).toBe(false);
+    expect(canRollBackEntry(event as AuditEvent, serverAdmin)).toBe(false);
   });
 
   it.each(['member', 'viewer', undefined])('offers a %s nothing', role => {
-    expect(canRollBackEntry(entry({}), { role, serverAdmin: true })).toBe(false);
+    expect(canRollBackEntry(edited, { role, serverAdmin: true, selfMemberId: 'member-3' })).toBe(false);
   });
 });

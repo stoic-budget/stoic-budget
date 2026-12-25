@@ -7,6 +7,9 @@ import { useCanRollback } from './useCanRollback';
 
 const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
+vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
+  useSelfMemberId: () => 'member-1',
+}));
 
 const deleted = {
   entityType: 'transaction',

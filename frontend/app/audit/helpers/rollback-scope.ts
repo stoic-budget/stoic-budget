@@ -6,6 +6,8 @@ export interface RollbackAsker {
   role: string | undefined;
   /** The server's administrator keeps the rollbacks only they could make before. */
   serverAdmin: boolean;
+  /** Their membership row: a private row is theirs only when it names it. */
+  selfMemberId: string | null;
 }
 
 /** What the workspace looks like: the only fields its owner may roll back. */
@@ -19,6 +21,18 @@ const DISPLAY_FIELDS = new Set([
   'backgroundSourceUrl',
 ]);
 const BOOKKEEPING = new Set(['id', 'createdAt', 'updatedAt']);
+/**
+ * The columns a rollback writes back at all; the ones beyond how it looks only
+ * for the server's administrator. The API never writes the owner, kind, VAT,
+ * tax or `settings` back, and a key that is no column (a crypto coin's choice)
+ * has nothing to write.
+ */
+const WRITABLE_FIELDS = new Set([
+  ...DISPLAY_FIELDS,
+  'currency',
+  'ledgerBaseCurrency',
+  'isFavorite',
+]);
 
 type Entry = Pick<
   AuditEvent,
@@ -53,17 +67,35 @@ function changedWorkspaceFields(event: Entry): string[] {
  * - a change to the workspace itself only its owner;
  * - besides the server's administrator, only a transaction's edit or delete
  *   and a change to how the workspace looks (name, colour, icon, description,
- *   background).
+ *   background);
+ * - a transaction's edit only when it names its fields (a tags-only save, a
+ *   goal link or a note does not), and never another member's private row;
+ * - a workspace entry, for anyone, only when it changed a column the API
+ *   writes back (not the settings alone, a crypto coin's choice, the business
+ *   profile, a VAT status or a jurisdiction).
  * Whether the entry is still undoable is the caller's `isUndoable`.
  */
-export function canRollBackEntry(event: Entry, { role, serverAdmin }: RollbackAsker): boolean {
+export function canRollBackEntry(
+  event: Entry,
+  { role, serverAdmin, selfMemberId }: RollbackAsker,
+): boolean {
   if (role !== 'owner' && role !== 'admin') return false;
-  if (event.entityType === 'workspace' && role !== 'owner') return false;
-  if (serverAdmin) return true;
   if (event.entityType === 'transaction') {
-    return event.action === 'update' || event.action === 'delete';
+    // Another member's private row is not found, as it reads everywhere else.
+    const before = record(record(event.diff)?.before);
+    if (before?.isPrivate === true && before.ownerMemberId !== selfMemberId) return false;
+    // An edit is undone field by field, by the fields it names.
+    if (event.action === 'update')
+      return Boolean(event.diff) && Array.isArray(event.meta?.updatedFields);
+    if (event.action === 'delete') return true;
+    return serverAdmin;
   }
-  if (event.entityType !== 'workspace') return false;
-  const fields = changedWorkspaceFields(event);
-  return fields.length > 0 && fields.every(field => DISPLAY_FIELDS.has(field));
+  if (event.entityType === 'workspace') {
+    // What nobody can roll back first, then who may.
+    const fields = changedWorkspaceFields(event);
+    if (!fields.some(field => WRITABLE_FIELDS.has(field))) return false;
+    if (!(serverAdmin || fields.every(field => DISPLAY_FIELDS.has(field)))) return false;
+    return role === 'owner';
+  }
+  return serverAdmin;
 }

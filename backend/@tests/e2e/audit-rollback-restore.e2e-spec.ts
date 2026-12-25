@@ -176,7 +176,7 @@ describe('Activity log rollback: what it may write (e2e)', () => {
 
       const refused = await rollback(changed).expect(400);
 
-      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_NOT_HERE');
+      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_VAT_STATUS');
       const [now] = await dataSource.query('SELECT vat_status FROM workspaces WHERE id = $1', [
         owner.workspaceId,
       ]);
@@ -246,6 +246,24 @@ describe('Activity log rollback: what it may write (e2e)', () => {
       expect(entry.is_undoable).toBe(false);
     });
 
+    it('refuses an entry undone before its row was deleted again, even one left undoable', async () => {
+      const id = await book('ACME Store - Again', '42.00');
+      const first = await deleteRow(id);
+      await rollback(first).expect(201);
+      // As entries undone before #1774 were left: still marked undoable.
+      await dataSource.query('UPDATE audit_events SET is_undoable = true WHERE id = $1', [first]);
+      await rows().update({ id }, { amount: 99, debit: 99 });
+      const second = await deleteRow(id);
+
+      const refused = await rollback(first).expect(409);
+
+      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_CHANGED_SINCE');
+      expect(await row(id)).toBeNull();
+      // The newest delete is the one that rolls back, with the later amount.
+      await rollback(second).expect(201);
+      expect(Number((await rows().findOneByOrFail({ id })).amount)).toBe(99);
+    });
+
     it('lets one of two rollbacks at once through', async () => {
       const id = await book('ACME Store - At once', '15.00');
       const eventId = await deleteRow(id);
@@ -304,9 +322,9 @@ describe('Activity log rollback: what it may write (e2e)', () => {
   it('answers a failure it cannot name in plain words, not the database error', async () => {
     const id = await book('ACME Store - Broken', '17.00');
     const eventId = await deleteRow(id);
-    // A snapshot pointing at a statement that never existed: the insert fails.
+    // A snapshot pointing at a tax rate that never existed: the insert fails.
     await dataSource.query(
-      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,statementId}', to_jsonb($2::text))
+      `UPDATE audit_events SET diff = jsonb_set(diff, '{before,taxRateId}', to_jsonb($2::text))
         WHERE id = $1`,
       [eventId, randomUUID()],
     );

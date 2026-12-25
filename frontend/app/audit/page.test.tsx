@@ -8,6 +8,9 @@ const loader = vi.hoisted(() => ({ events: [] as AuditEvent[] }));
 const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
 
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
+vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
+  useSelfMemberId: () => 'member-1',
+}));
 
 vi.mock('./hooks/useAuditLoader', () => ({
   useAuditLoader: () => ({

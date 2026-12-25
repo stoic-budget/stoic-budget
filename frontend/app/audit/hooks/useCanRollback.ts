@@ -1,6 +1,7 @@
 'use client';
 
 import { useContext } from 'react';
+import { useSelfMemberId } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { WorkspaceDataContext } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import type { AuditEvent } from '@/lib/api/audit';
@@ -20,5 +21,6 @@ export function useCanRollback(): CanRollback {
   const workspace = useContext(WorkspaceDataContext)?.currentWorkspace;
   const role = workspace && workspace.kind !== 'version' ? workspace.memberRole : undefined;
   const serverAdmin = user?.role === 'admin';
-  return event => canRollBackEntry(event, { role, serverAdmin });
+  const selfMemberId = useSelfMemberId();
+  return event => canRollBackEntry(event, { role, serverAdmin, selfMemberId });
 }

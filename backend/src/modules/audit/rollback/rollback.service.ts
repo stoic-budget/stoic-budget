@@ -83,6 +83,13 @@ export class RollbackService {
   }
 
   async rollback(event: AuditEvent, userId: string): Promise<RollbackResult> {
+    // A refusal passes as it is; any other failure never answers in the database's words.
+    return this.rollbackByType(event, userId).catch(error => {
+      throw rollbackFailed(this.logger, error);
+    });
+  }
+
+  private async rollbackByType(event: AuditEvent, userId: string): Promise<RollbackResult> {
     switch (event.entityType) {
       case EntityType.TRANSACTION:
         return this.rollbackTransaction(event, userId);
@@ -254,26 +261,22 @@ export class RollbackService {
       return { success: false, message: 'Missing before state for rollback' };
     }
 
-    try {
-      const row = await this.customTableRowRepository.findOne({ where: { id: event.entityId } });
-      if (!row) {
-        return { success: false, message: 'Row not found for rollback' };
-      }
-      if (await this.isAppRecordCell(row, columnKey)) {
-        // The cell mirrors an app record: rewriting it here would leave the
-        // record as it is and the two disagreeing. The record's own event undoes it.
-        return { success: false, message: ERR.CELL_LINKED_TO_APP_RECORD };
-      }
-      const data: CustomTableRow['data'] = { ...(row.data || {}) };
-      data[columnKey] = asSnapshotRecord(snapshot.before)?.value ?? null;
-      await this.customTableRowRepository.update(event.entityId, {
-        // jsonb: TypeORM's deep-partial type cannot express `unknown` values.
-        data: data as QueryDeepPartialEntity<CustomTableRow>['data'],
-      });
-      return { success: true, message: 'Cell update rolled back' };
-    } catch (error) {
-      throw rollbackFailed(this.logger, error);
+    const row = await this.customTableRowRepository.findOne({ where: { id: event.entityId } });
+    if (!row) {
+      return { success: false, message: 'Row not found for rollback' };
     }
+    if (await this.isAppRecordCell(row, columnKey)) {
+      // The cell mirrors an app record: rewriting it here would leave the
+      // record as it is and the two disagreeing. The record's own event undoes it.
+      return { success: false, message: ERR.CELL_LINKED_TO_APP_RECORD };
+    }
+    const data: CustomTableRow['data'] = { ...(row.data || {}) };
+    data[columnKey] = asSnapshotRecord(snapshot.before)?.value ?? null;
+    await this.customTableRowRepository.update(event.entityId, {
+      // jsonb: TypeORM's deep-partial type cannot express `unknown` values.
+      data: data as QueryDeepPartialEntity<CustomTableRow>['data'],
+    });
+    return { success: true, message: 'Cell update rolled back' };
   }
 
   /** A source column of a table filled from app data, on a row that came from a record. */
@@ -295,36 +298,32 @@ export class RollbackService {
     // Safety: rollback only proceeds when a before snapshot exists.
     const snapshot = this.extractSnapshots(event.diff);
 
-    try {
-      switch (event.action) {
-        case AuditAction.UPDATE: {
-          if (!snapshot?.before) {
-            return { success: false, message: 'Missing before state for rollback' };
-          }
-          await repository.update(event.entityId, snapshot.before as QueryDeepPartialEntity<T>);
-          return { success: true, message: 'Update rolled back' };
+    switch (event.action) {
+      case AuditAction.UPDATE: {
+        if (!snapshot?.before) {
+          return { success: false, message: 'Missing before state for rollback' };
         }
-        case AuditAction.DELETE: {
-          if (!snapshot?.before) {
-            return { success: false, message: 'Missing before state for rollback' };
-          }
-          let restored = repository.create(snapshot.before as DeepPartial<T>);
-          if (event.entityType === EntityType.STATEMENT && 'deletedAt' in restored) {
-            const { deletedAt: DeletedAt, ...rest } = restored as unknown as SnapshotRecord;
-            restored = rest as unknown as typeof restored;
-          }
-          await repository.save(restored);
-          return { success: true, message: 'Delete rolled back' };
-        }
-        case AuditAction.CREATE: {
-          await repository.delete(event.entityId);
-          return { success: true, message: 'Create rolled back' };
-        }
-        default:
-          return { success: false, message: `Rollback not supported for action ${event.action}` };
+        await repository.update(event.entityId, snapshot.before as QueryDeepPartialEntity<T>);
+        return { success: true, message: 'Update rolled back' };
       }
-    } catch (error) {
-      throw rollbackFailed(this.logger, error);
+      case AuditAction.DELETE: {
+        if (!snapshot?.before) {
+          return { success: false, message: 'Missing before state for rollback' };
+        }
+        let restored = repository.create(snapshot.before as DeepPartial<T>);
+        if (event.entityType === EntityType.STATEMENT && 'deletedAt' in restored) {
+          const { deletedAt: DeletedAt, ...rest } = restored as unknown as SnapshotRecord;
+          restored = rest as unknown as typeof restored;
+        }
+        await repository.save(restored);
+        return { success: true, message: 'Delete rolled back' };
+      }
+      case AuditAction.CREATE: {
+        await repository.delete(event.entityId);
+        return { success: true, message: 'Create rolled back' };
+      }
+      default:
+        return { success: false, message: `Rollback not supported for action ${event.action}` };
     }
   }
 

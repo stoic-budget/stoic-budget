@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { EntityMetadata, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
@@ -80,6 +80,32 @@ export function changedWorkspaceFields(
 }
 
 /**
+ * The columns a rollback of this workspace entry would write, whoever asks, or
+ * the refusal: nothing it changed can come back here (a create or delete, a
+ * record kept under the workspace, the settings alone), or only the VAT status,
+ * which Tax settings changes with its re-assessment.
+ */
+export function writableWorkspaceFields(
+  event: Parameters<typeof changedWorkspaceFields>[0],
+  metadata: Pick<EntityMetadata, 'findColumnWithPropertyName'>,
+): { writable: string[]; before: Snapshot; after: Snapshot } {
+  const notHere = () => new BadRequestException(appError('AUDIT_ROLLBACK_NOT_HERE'));
+  const changed = changedWorkspaceFields(event);
+  if (!changed) throw notHere();
+  const { fields, before, after } = changed;
+  const writable = fields.filter(
+    key => !NEVER_ROLLED_BACK.has(key) && Boolean(metadata.findColumnWithPropertyName(key)),
+  );
+  if (writable.length === 0) {
+    if (fields.some(key => VAT_KEYS.includes(key))) {
+      throw new BadRequestException(appError('AUDIT_ROLLBACK_VAT_STATUS'));
+    }
+    throw notHere();
+  }
+  return { writable, before, after };
+}
+
+/**
  * Undoes one change to the workspace row (#1774), once:
  * - only the columns the entry changed, never those above;
  * - refused when any of them holds something else than the entry left there:
@@ -91,20 +117,7 @@ export async function rollbackWorkspaceEntry(
   event: AuditEvent,
   repository: Repository<Workspace>,
 ): Promise<RollbackResult> {
-  const notHere = () => new BadRequestException(appError('AUDIT_ROLLBACK_NOT_HERE'));
-  const changed = changedWorkspaceFields(event);
-  if (!changed) throw notHere();
-  const { fields, before, after } = changed;
-  const writable = fields.filter(
-    key =>
-      !NEVER_ROLLED_BACK.has(key) && Boolean(repository.metadata.findColumnWithPropertyName(key)),
-  );
-  if (writable.length === 0) {
-    if (fields.some(key => VAT_KEYS.includes(key))) {
-      throw new BadRequestException(appError('AUDIT_ROLLBACK_VAT_STATUS'));
-    }
-    throw notHere();
-  }
+  const { writable, before, after } = writableWorkspaceFields(event, repository.metadata);
   const workspaceId = event.workspaceId as string;
   await repository.manager.transaction(async tx => {
     const [held] = (await tx.query(
@@ -114,7 +127,11 @@ export async function rollbackWorkspaceEntry(
     if (!held?.is_undoable) {
       throw new BadRequestException(appError('AUDIT_EVENT_NOT_UNDOABLE'));
     }
-    const current = await tx.findOne(Workspace, { where: { id: workspaceId } });
+    // Locked, so a rename at the same moment waits and the check below sees it.
+    const current = await tx.findOne(Workspace, {
+      where: { id: workspaceId },
+      lock: { mode: 'pessimistic_write' },
+    });
     const row = (current ?? {}) as unknown as Snapshot;
     if (!current || writable.some(key => !same(row[key], after[key]))) {
       throw new ConflictException(appError('AUDIT_ROLLBACK_CHANGED_SINCE'));
