@@ -94,7 +94,7 @@ export class ReceiptRestoreService {
         id,
         workspaceId,
       );
-      const statementRestored = await manager.transaction(async tx => {
+      const { statementRestored, link } = await manager.transaction(async tx => {
         const receipts = tx.getRepository(Receipt);
         const claim = await receipts.findOne({
           where: { id, workspaceId },
@@ -110,18 +110,21 @@ export class ReceiptRestoreService {
           receipt,
           deleted ? deleted.meta?.statementDeleted === true : null,
         );
+        // A row it was attached to, and kept in the trash, may have been given to another
+        // receipt meanwhile (`freeLink` said so), or deleted since (the key cleared it).
+        const link = receipt.transactionId && !claim.transactionId ? null : transactionId;
         await receipts.update(
           { id, workspaceId },
-          {
-            deletedAt: null,
-            restoringAt: null,
-            trashedExpenseAuditIds: null,
-            ...(receipt.transactionId ? {} : { transactionId }),
-          },
+          { deletedAt: null, restoringAt: null, trashedExpenseAuditIds: null, transactionId: link },
         );
-        return scanBack;
+        return { statementRestored: scanBack, link };
       });
-      const result: ReceiptRestoreResult = { id, statementRestored, transactionId, expenses };
+      const result: ReceiptRestoreResult = {
+        id,
+        statementRestored,
+        transactionId: link,
+        expenses,
+      };
       await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
       await this.recordAudit(workspaceId, userId, result);
       return result;
