@@ -75,8 +75,17 @@ in clear, or a browser extension reading the page.
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |
 | SMTP | Invitations, password resets, passkey addition and removal notices | Only if SMTP is set | Leave SMTP unset |
 | Openverse | Your search words | Searching photos for a goal cover or a workspace background | Upload your own picture |
+| DuckDuckGo | Website domains of payees and subscriptions, from the server's IP address | Showing a payee or subscription that has a website, only if `WEBSITE_ICONS_ENABLED=true` | Off by default |
+| Wikidata / Wikimedia Commons | Your search words | Searching a picture for what a transaction or bill bought | Do not search |
+| OpenHolidays / European Commission | Country codes and years | Weekly, for the holidays behind tax deadlines and the official EU VAT rates, when a workspace files taxes | `REFERENCE_DATA_OFFLINE=true` |
+| VIES | A VAT number | Checking a payee's or customer's VAT number | Do not check, or `REFERENCE_DATA_OFFLINE=true` |
+| Bank sync (SimpleFIN, Enable Banking) | The access you granted, to fetch your transactions | Only if you connect a bank | Import statement files instead |
+| Peppol access point | Your invoices | Only if Peppol is set up | Leave Peppol unset |
+| IMAP | Your mailbox login | Only if receipts by mail are set up | Leave IMAP unset |
+| GitHub | The running version | Checking for a newer release (Settings → Versions) | Do not check |
+| The project's receiving service | Headings, column positions, balance labels and the bank's name of a statement you taught; no amounts, names or account numbers | Only when you press "Help the project" after Teach | `PARSER_SUBMISSIONS_ENABLED=false` |
 
-Nothing is sent to Stoic Budget's authors. There is no telemetry. To run with no internet at all, see
+Nothing is sent to Stoic Budget's authors unless you share a statement layout yourself (the last row). There is no telemetry. To run with no internet at all, see
 [Running without internet](running-without-internet).
 
 No external LLM is ever contacted. Statement parsing and categorisation run on your server:

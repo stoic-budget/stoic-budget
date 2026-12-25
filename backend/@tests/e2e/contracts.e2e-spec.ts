@@ -227,6 +227,7 @@ import {
   WalletList,
   WebhookEndpointList,
   WebhookSubscriptionList,
+  WebsiteIconsStatus,
   WorkspaceActivity,
   WorkspaceDetail,
   WorkspaceList,
@@ -2706,6 +2707,7 @@ describe('API contracts (e2e)', () => {
       // The thumb comes back with the quote it was given to.
       expect((await get('/insights/daily-quote')).body.vote).toBe(1);
       matches(MapStyles, (await get('/maps/styles')).body);
+      matches(WebsiteIconsStatus, (await get('/vendor-icons')).body);
     });
 
     it('GET notes and an allocation suggestion', async () => {

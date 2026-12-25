@@ -32,6 +32,10 @@ These were checked on a stack with no route out:
 | Checking for a newer release (Settings → Versions) | The check cannot run |
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |
 | Receipt maps | Work only with your own tile and geocoding servers ([Receipt maps](receipt-maps)) |
+| Website icons for payees and subscriptions (DuckDuckGo, sees each company's domain). Off unless `WEBSITE_ICONS_ENABLED=true` | Payees show their brand mark or first letter |
+| Picture search for what a transaction or bill bought (Wikidata, Wikimedia Commons) | The search finds nothing |
+| Public holidays for tax deadlines (OpenHolidays). `REFERENCE_DATA_OFFLINE=true` stops it | Deadlines move past weekends only, not past holidays |
+| Sharing a taught statement layout with the project ("Help the project" after Teach). `PARSER_SUBMISSIONS_ENABLED=false` hides it | Not sent |
 
 If you run the backend on the host instead of Docker, it has English and Hebrew OCR data. OCR never
 downloads a language: a scan in any other language is read with the languages that are there (English

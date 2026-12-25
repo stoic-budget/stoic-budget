@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/7f37e370-6b91-44f0-addd-eaff03af8a0a
 
 ---
 
-<p>The digital gulag is becoming a reality with each passing day. The world is becoming less free, and as a result, people feel the need to avoid handing over their data to corporations that, among other things, collaborate with authoritarian regimes. For those who oppose this destructive path-first and foremost for their own sake-I created this financial app. Nothing leaves the app until you decide to let it. No trackers or underhanded technologies that could lead you astray</p>
+<p>The digital gulag is becoming a reality with each passing day. The world is becoming less free, and as a result, people feel the need to avoid handing over their data to corporations that, among other things, collaborate with authoritarian regimes. For those who oppose this destructive path-first and foremost for their own sake-I created this financial app. The server never sends your statements and transactions to an AI model or an analytics service. A few features, such as exchange rates and bank sync, contact outside services, and <a href="https://stoic-budget.github.io/stoic-budget/docs/guides/security-posture#what-leaves-your-server-and-when">the docs list each one</a>. No trackers or underhanded technologies that could lead you astray</p>
 
 
 > **TL;DR**

@@ -7,6 +7,7 @@ import { usePayeeLogoMutations } from '@/app/components/payees/usePayees';
 import { Button } from '@/app/components/ui/button';
 import { ModalShell } from '@/app/components/ui/modal-shell';
 import { VendorIcon } from '@/app/components/VendorIcon';
+import { useWebsiteIcons } from '@/app/hooks/useWebsiteIcons';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage, getApiErrorStatus } from '@/app/lib/api-error';
 import type { Payee } from '@/app/lib/contracts';
@@ -17,7 +18,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * A payee's own logo: an uploaded picture, or a website whose icon is shown
- * while there is no picture. Without either it keeps the mark found for its
+ * while there is no picture (when the server fetches website icons). Without either it keeps the mark found for its
  * name, or the first letter.
  */
 export function PayeeLogoDialog({
@@ -32,6 +33,7 @@ export function PayeeLogoDialog({
   const t = useIntlayer('payeeLogo');
   const tPayees = useIntlayer('payees');
   const { setWebsite, upload, remove } = usePayeeLogoMutations(payee.id);
+  const websiteIcons = useWebsiteIcons();
   const [site, setSite] = useState(payee.website ?? '');
   const [pictureError, setPictureError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -139,7 +141,12 @@ export function PayeeLogoDialog({
               {t.save}
             </Button>
           </div>
-          <p className="seneca-payee-logo-form__hint">{t.websiteHint}</p>
+          {/* Said only once the server answered, never a guess either way. */}
+          {websiteIcons !== null && (
+            <p className="seneca-payee-logo-form__hint">
+              {websiteIcons ? t.websiteHint : t.websiteHintOff}
+            </p>
+          )}
         </form>
       </div>
     </ModalShell>

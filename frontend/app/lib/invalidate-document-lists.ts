@@ -81,6 +81,7 @@ export const NON_FINANCIAL_QUERY_ROOTS = [
   'webhook-deliveries',
   'webhook-endpoints',
   'webhook-subscriptions',
+  'website-icons',
   'workspace-members',
   'workspace-versions',
 ] as const;
