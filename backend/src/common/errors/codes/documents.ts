@@ -181,6 +181,10 @@ export const DOCUMENTS_ERRORS = {
     'That transaction is on a statement that could not be read and counts nowhere',
   RECEIPT_ATTACH_TARGET_STATEMENT_TRASHED:
     'That transaction is on a statement in the trash and counts nowhere: restore the statement first',
+  RECEIPT_SUGGESTION_STALE:
+    "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a row or book it as new",
+  RECEIPT_SUGGESTION_UNAVAILABLE:
+    "This receipt's suggested match isn't available to you. Open the receipt to pick a row or book it as new",
   RECEIPT_DATE_REQUIRED: 'Set the receipt date before approving it',
   RECEIPT_TRANSACTION_NOT_FOUND: 'Transaction not found',
   RECEIPT_SPLIT_ALREADY_SPLIT: 'The transaction is already split',

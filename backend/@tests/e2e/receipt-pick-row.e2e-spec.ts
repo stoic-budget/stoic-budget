@@ -25,8 +25,9 @@ import {
 /**
  * A receipt the amount does not match (another currency, a tip) is attached by
  * picking its bank row (#1795): the picker offers only rows that count, the
- * approve refuses a row it never offers, and reading the picker never undoes
- * an edit or an approve made meanwhile.
+ * approve refuses a row it never offers (and, naming no row, a stored
+ * suggestion that stopped counting), and reading the picker never undoes an
+ * edit or an approve made meanwhile.
  */
 describe('Picking the bank row for a receipt (e2e)', () => {
   let app: INestApplication;
@@ -265,6 +266,109 @@ describe('Picking the bank row for a receipt (e2e)', () => {
     },
   );
 
+  /** The suggestion an earlier read of the picker stored, naming `rowIds`. */
+  const storeSuggestion = (id: string, rowIds: string[]) =>
+    dataSource.query(
+      `UPDATE receipts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{transactionMatch}', $1::jsonb) WHERE id = $2`,
+      [
+        JSON.stringify({
+          transactionIds: rowIds,
+          kind: 'single',
+          score: 1,
+          computedAt: new Date().toISOString(),
+        }),
+        id,
+      ],
+    );
+
+  it('approves onto the stored suggestion when the approve names no row and the row counts', async () => {
+    const bank = await bankRow();
+    const id = await receiptOf();
+    await storeSuggestion(id, [bank.id]);
+
+    const approved = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(201);
+
+    expect(approved.body.attached).toBe(true);
+    expect((await receiptRows().findOneByOrFail({ id })).transactionId).toBe(bank.id);
+  });
+
+  it.each([
+    ['marked a duplicate', (bank: Transaction) => transactions().update(bank.id, { isDuplicate: true })],
+    [
+      'a transfer leg',
+      (bank: Transaction) => transactions().update(bank.id, { transferPairId: randomUUID() }),
+    ],
+    ['a split part', (bank: Transaction) => transactions().update(bank.id, { splitGroupId: randomUUID() })],
+    ['pending at the bank', (bank: Transaction) => transactions().update(bank.id, { isPending: true })],
+    [
+      'on a statement still being read',
+      async (bank: Transaction) =>
+        transactions().update(bank.id, {
+          statementId: (await statement(StatementStatus.PROCESSING)).id,
+        }),
+    ],
+    [
+      'on a statement that could not be read',
+      async (bank: Transaction) =>
+        transactions().update(bank.id, { statementId: (await statement(StatementStatus.ERROR)).id }),
+    ],
+    [
+      'on a statement in the trash',
+      async (bank: Transaction) => {
+        const trashed = await statement(StatementStatus.COMPLETED);
+        await dataSource.getRepository(Statement).update(trashed.id, { deletedAt: new Date() });
+        await transactions().update(bank.id, { statementId: trashed.id });
+      },
+    ],
+    ['gone', (bank: Transaction) => transactions().delete(bank.id)],
+  ] as Array<[string, (bank: Transaction) => Promise<unknown>]>)(
+    'refuses an approve naming no row when the stored suggestion is now %s, and books nothing',
+    async (_, spoil) => {
+      const bank = await bankRow();
+      const id = await receiptOf();
+      await storeSuggestion(id, [bank.id]);
+      await spoil(bank);
+      const before = await transactions().countBy({ workspaceId: owner.workspaceId });
+
+      const refused = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(409);
+
+      expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_STALE');
+      expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
+      const receipt = await receiptRows().findOneByOrFail({ id });
+      expect(receipt.transactionId).toBeNull();
+      expect(receipt.status).toBe('draft');
+    },
+  );
+
+  it('bulk approve skips a receipt whose stored suggestion stopped counting, and says why', async () => {
+    const bank = await bankRow();
+    const id = await receiptOf();
+    await storeSuggestion(id, [bank.id]);
+    await transactions().update(bank.id, { isPending: true });
+    const before = await transactions().countBy({ workspaceId: owner.workspaceId });
+
+    const bulk = await as(request(server()).post('/receipts/bulk-approve'))
+      .send({ receiptIds: [id] })
+      .expect(201);
+
+    expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
+    expect(bulk.body.errors[0].error).toBe(
+      "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a row or book it as new",
+    );
+    expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
+    expect((await receiptRows().findOneByOrFail({ id })).status).toBe('draft');
+  });
+
+  it('reads the picker for a receipt whose metadata is a JSON null', async () => {
+    const id = await receiptOf();
+    await dataSource.query(`UPDATE receipts SET metadata = 'null'::jsonb WHERE id = $1`, [id]);
+
+    await as(request(server()).get(`/receipts/${id}/transaction-matches`)).expect(200);
+
+    const [row] = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [id]);
+    expect(row.metadata).toEqual({ transactionMatch: null });
+  });
+
   it("shows a prepaid invoice's suggested payment weeks back among the rows, so the page can show it", async () => {
     // Paid in full ahead: the matcher looks 30 days back, the picker one week either side.
     const early = await bankRow({
@@ -299,6 +403,21 @@ describe('Picking the bank row for a receipt (e2e)', () => {
     await as(request(server()).get(`/receipts/${id}/transaction-matches`)).expect(200);
 
     const after = await receiptRows().findOneByOrFail({ id });
+    expect(after.metadata?.transactionMatch).toEqual(frozen);
+  });
+
+  it('reading the picker writes nothing onto a receipt put in the trash meanwhile', async () => {
+    const id = await receiptOf();
+    const frozen = { transactionIds: [randomUUID()], kind: 'single', computedAt: '2026-01-01T00:00:00.000Z' };
+    await dataSource.query(
+      `UPDATE receipts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{transactionMatch}', $1::jsonb) WHERE id = $2`,
+      [JSON.stringify(frozen), id],
+    );
+
+    await refreshPausedWhile(id, () => receiptRows().softDelete({ id }));
+
+    const after = await receiptRows().findOneOrFail({ where: { id }, withDeleted: true });
+    expect(after.deletedAt).not.toBeNull();
     expect(after.metadata?.transactionMatch).toEqual(frozen);
   });
 

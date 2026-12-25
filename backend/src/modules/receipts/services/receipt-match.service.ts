@@ -276,7 +276,9 @@ export class ReceiptMatchService {
     await this.suggest(receipt);
     await this.receiptRepository.query(
       `UPDATE receipts
-          SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{transactionMatch}', $1::jsonb)
+          SET metadata = jsonb_set(
+                CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END,
+                '{transactionMatch}', $1::jsonb)
         WHERE id = $2 AND workspace_id = $3 AND status <> $4 AND deleted_at IS NULL`,
       [
         JSON.stringify(receipt.metadata?.transactionMatch ?? null),

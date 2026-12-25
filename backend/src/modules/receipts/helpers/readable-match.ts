@@ -36,7 +36,7 @@ export async function hideUnreadableMatches(
   const hidden = await unreadableRowIds(transactions, workspaceId, ids, viewerMemberId);
   if (hidden.size === 0) return;
   for (const receipt of receipts) {
-    if (receipt.metadata?.transactionMatch?.transactionIds.some(id => hidden.has(id))) {
+    if (receipt.metadata?.transactionMatch?.transactionIds?.some(id => hidden.has(id))) {
       receipt.metadata = { ...receipt.metadata, transactionMatch: null };
     }
   }
@@ -44,8 +44,9 @@ export async function hideUnreadableMatches(
 
 /**
  * A copy of a receipt a write answers (an edit, a location, an upload, an
- * approve), as `viewerMemberId` may read it. A copy, with the same class, so
- * the stored row and anyone still holding it keep the uploader's suggestion.
+ * approve), as `viewerMemberId` may read it: no suggestion, and no booked
+ * row's id, naming another member's private row. A copy, with the same class,
+ * so the stored row and anyone still holding it keep both.
  */
 export async function receiptAsSeen<T extends Receipt>(
   receipt: T,
@@ -53,7 +54,17 @@ export async function receiptAsSeen<T extends Receipt>(
   viewerMemberId: string | null,
 ): Promise<T> {
   const copy: T = Object.assign(Object.create(Object.getPrototypeOf(receipt)), receipt);
-  await hideUnreadableMatches([copy], transactions, receipt.workspaceId, viewerMemberId);
+  const matched = copy.metadata?.transactionMatch?.transactionIds ?? [];
+  const booked = copy.transactionId ? [copy.transactionId] : [];
+  const ids = [...matched, ...booked];
+  const hidden = await unreadableRowIds(transactions, receipt.workspaceId, ids, viewerMemberId);
+  if (matched.some(id => hidden.has(id))) {
+    copy.metadata = { ...copy.metadata, transactionMatch: null };
+  }
+  if (copy.transactionId && hidden.has(copy.transactionId)) {
+    copy.transactionId = null;
+    if (copy.transaction) copy.transaction = null;
+  }
   return copy;
 }
 

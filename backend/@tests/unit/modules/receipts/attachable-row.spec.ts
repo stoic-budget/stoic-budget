@@ -10,6 +10,7 @@ const PICKED = { attachTo: 'row-1', viewerMemberId: null };
 
 const row = (over: Partial<Transaction> = {}) =>
   ({
+    id: 'row-1',
     isPrivate: false,
     ownerMemberId: null,
     isDuplicate: false,
@@ -22,10 +23,13 @@ const row = (over: Partial<Transaction> = {}) =>
     ...over,
   }) as Transaction;
 
-/** A manager whose only statement is `statement` (null: none). */
-const managerWith = (statement: Partial<Statement> | null) =>
+/** A manager whose only statement is `statement` (null: none) and whose rows by id are `rows`. */
+const managerWith = (statement: Partial<Statement> | null, rows: Partial<Transaction>[] = []) =>
   ({
-    getRepository: () => ({ findOne: vi.fn().mockResolvedValue(statement) }),
+    getRepository: () => ({
+      findOne: vi.fn().mockResolvedValue(statement),
+      find: vi.fn().mockResolvedValue(rows),
+    }),
   }) as unknown as EntityManager;
 const noStatement = managerWith(null);
 
@@ -77,11 +81,57 @@ describe('attachableRow (#1795)', () => {
     await expect(attachableRow(read, onStatement, expense, PICKED)).resolves.toBe(onStatement);
   });
 
-  it('leaves the stored suggestion alone: only a row picked by hand is checked', async () => {
-    const stored = { viewerMemberId: null };
-    expect(
-      await codeOf(() => attachableRow(noStatement, row({ isPending: true }), expense, stored)),
-    ).toBeUndefined();
+  describe('the stored suggestion, when the approve names no row', () => {
+    const STORED = { viewerMemberId: 'member-1' };
+    const suggesting = (...ids: string[]) =>
+      ({
+        ...expense,
+        workspaceId: 'workspace-1',
+        metadata: { transactionMatch: { transactionIds: ids, kind: 'single' } },
+      }) as unknown as Receipt;
+
+    it.each([
+      ['a duplicate', { isDuplicate: true }],
+      ['a transfer leg', { transferPairId: 'pair-1' }],
+      ['a split part', { splitGroupId: 'group-1' }],
+      ['money coming in', { transactionType: 'income' }],
+      ['a row pending at the bank', { isPending: true }],
+    ] as Array<[string, Partial<Transaction>]>)('is refused as stale when it is %s', async (_, over) => {
+      expect(
+        await codeOf(() => attachableRow(noStatement, row(over), suggesting('row-1'), STORED)),
+      ).toBe('RECEIPT_SUGGESTION_STALE');
+    });
+
+    it('is refused as stale when its statement is in the trash, or the row is gone', async () => {
+      const trashed = managerWith({ status: 'completed' as Statement['status'], deletedAt: new Date() });
+      const onStatement = row({ statementId: 'statement-1' });
+      expect(await codeOf(() => attachableRow(trashed, onStatement, suggesting('row-1'), STORED))).toBe(
+        'RECEIPT_SUGGESTION_STALE',
+      );
+      expect(await codeOf(() => attachableRow(noStatement, null, suggesting('row-1'), STORED))).toBe(
+        'RECEIPT_SUGGESTION_STALE',
+      );
+    });
+
+    it("is refused as unavailable when any row it names is another member's private row", async () => {
+      const theirs = { id: 'row-2', isPrivate: true, ownerMemberId: 'member-2' };
+      const manager = managerWith(null, [theirs]);
+      expect(await codeOf(() => attachableRow(manager, row(), suggesting('row-1', 'row-2'), STORED))).toBe(
+        'RECEIPT_SUGGESTION_UNAVAILABLE',
+      );
+      const privateTarget = row({ isPrivate: true, ownerMemberId: 'member-2' });
+      expect(
+        await codeOf(() => attachableRow(noStatement, privateTarget, suggesting('row-1'), STORED)),
+      ).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+    });
+
+    it('is used when every row is readable and the row counts', async () => {
+      const mine = { id: 'row-2', isPrivate: true, ownerMemberId: 'member-1' };
+      const target = row({ isPrivate: true, ownerMemberId: 'member-1' });
+      await expect(
+        attachableRow(managerWith(null, [mine]), target, suggesting('row-1', 'row-2'), STORED),
+      ).resolves.toBe(target);
+    });
   });
 
   it("does not find another member's private row, nor a missing one", async () => {

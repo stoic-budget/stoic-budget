@@ -458,6 +458,29 @@ describe('Private transactions (e2e)', () => {
         receiptId,
       ]);
       expect(stillStored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
+      // An approve that names no row would use that suggestion: refused without naming the row,
+      // and nothing booked, by the receipt's approve and by bulk approve alike.
+      const rowCount = async () =>
+        (
+          await dataSource.query('SELECT count(*)::int AS n FROM transactions WHERE workspace_id = $1', [
+            owner.workspaceId,
+          ])
+        )[0].n;
+      const rowsBefore = await rowCount();
+      const refused = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(409);
+      expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      expect(refused.text).not.toContain(ids.gift);
+      const bulk = await as(partner, request(server()).post('/receipts/bulk-approve'))
+        .send({ receiptIds: [receiptId] })
+        .expect(201);
+      expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
+      expect(bulk.body.errors[0].error).toBe(
+        "This receipt's suggested match isn't available to you. Open the receipt to pick a row or book it as new",
+      );
+      expect(bulk.text).not.toContain(ids.gift);
+      expect(await rowCount()).toBe(rowsBefore);
       const approved = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
         .send({ transactionId: null })
         .expect(201);
@@ -469,6 +492,30 @@ describe('Private transactions (e2e)', () => {
         [receiptId],
       );
       await dataSource.query('DELETE FROM transactions WHERE id = $1', [approved.body.transaction.id]);
+
+      // Approved onto the owner's private row: no answer to the partner names the row there either.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = $2, status = 'approved' WHERE id = $1",
+        [receiptId, ids.gift],
+      );
+      const located = await as(partner, request(server()).patch(`/receipts/${receiptId}/location`))
+        .send({ latitude: 52.52, longitude: 13.4 });
+      expect(located.status).toBeLessThan(300);
+      expect(located.text).toContain(receiptId);
+      expect(located.text).not.toContain(ids.gift);
+      const again = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(400);
+      expect(again.text).not.toContain(ids.gift);
+      const ownersAgain = await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(201);
+      expect(ownersAgain.body.receipt.transactionId).toBe(ids.gift);
+      expect(await rowCount()).toBe(rowsBefore);
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
 
       // A receipt the partner uploads never stores the owner's private row as its suggestion.
       const [{ id: partnersReceipt }] = await dataSource.query(

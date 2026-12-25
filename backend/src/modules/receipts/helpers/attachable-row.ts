@@ -4,10 +4,12 @@ import { appError, type ErrorCode } from '../../../common/errors/app-error';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { Receipt } from '../../../entities/receipt.entity';
 import { Statement, StatementStatus } from '../../../entities/statement.entity';
-import type { Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
+import { unreadableRowIds } from './readable-match';
 
 type Target = Pick<
   Transaction,
+  | 'id'
   | 'isPrivate'
   | 'ownerMemberId'
   | 'isDuplicate'
@@ -35,28 +37,14 @@ async function statementRefusal(manager: EntityManager, target: Target): Promise
   return null;
 }
 
-/**
- * The row an approve may attach the receipt to. Another member's private row
- * is not found: its category is its owner's. A row picked by hand (`attachTo`)
- * that the picker never offers is refused by name (#1795): a duplicate counts
- * nowhere, a transfer leg is money moved between own accounts, a split part is
- * a share of a payment, a row going the other way is another payment, and a
- * row pending at the bank, on a statement still being read, one that could not
- * be read or one in the trash counts nowhere, so the receipt would be approved
- * onto nothing. A stale page or an MCP call could still send one.
- */
-export async function attachableRow<T extends Target>(
+/** Why a row the receipt would attach to counts nowhere or is no payment it documents, or null. */
+async function refusal(
   manager: EntityManager,
-  target: T | null,
+  target: Target,
   receipt: Pick<Receipt, 'parsedData'>,
-  options: { attachTo?: string | null; viewerMemberId?: string | null },
-): Promise<T> {
-  if (!(target && canReadPrivate(target, options.viewerMemberId ?? null))) {
-    throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
-  }
-  if (!options.attachTo) return target;
+): Promise<ErrorCode | null> {
   const direction = receipt.parsedData?.transactionType;
-  const code = target.isDuplicate
+  return target.isDuplicate
     ? 'RECEIPT_ATTACH_TARGET_DUPLICATE'
     : target.transferPairId
       ? 'RECEIPT_ATTACH_TARGET_TRANSFER'
@@ -68,6 +56,67 @@ export async function attachableRow<T extends Target>(
           : target.isPending
             ? 'RECEIPT_ATTACH_TARGET_PENDING'
             : await statementRefusal(manager, target);
+}
+
+/**
+ * The stored suggestion's row, when an approve names none (Review's one-click
+ * approve, bulk approve, MCP without a row). It is used only when the viewer
+ * may read every row it names and the row passes the checks a picked row does;
+ * otherwise the approve is refused, never booked as a new expense, which would
+ * count the payment twice once its bank row counts. Neither refusal names the
+ * row: the person is sent to the receipt to pick one or book it as new.
+ */
+async function storedSuggestionRow<T extends Target>(
+  manager: EntityManager,
+  target: T | null,
+  receipt: Pick<Receipt, 'parsedData' | 'metadata' | 'workspaceId'>,
+  viewerMemberId: string | null,
+): Promise<T> {
+  // The row in hand is checked as it is; only the suggestion's other rows are looked up.
+  const others = (receipt.metadata?.transactionMatch?.transactionIds ?? []).filter(
+    id => id !== target?.id,
+  );
+  const transactions = manager.getRepository(Transaction);
+  const unreadable = await unreadableRowIds(
+    transactions,
+    receipt.workspaceId,
+    others,
+    viewerMemberId,
+  );
+  if (unreadable.size > 0 || (target && !canReadPrivate(target, viewerMemberId))) {
+    throw new ConflictException(appError('RECEIPT_SUGGESTION_UNAVAILABLE'));
+  }
+  if (!target || (await refusal(manager, target, receipt))) {
+    throw new ConflictException(appError('RECEIPT_SUGGESTION_STALE'));
+  }
+  return target;
+}
+
+/**
+ * The row an approve may attach the receipt to. Another member's private row
+ * picked by hand is not found: its category is its owner's. A row picked by
+ * hand (`attachTo`) that the picker never offers is refused by name (#1795): a
+ * duplicate counts nowhere, a transfer leg is money moved between own accounts,
+ * a split part is a share of a payment, a row going the other way is another
+ * payment, and a row pending at the bank, on a statement still being read, one
+ * that could not be read or one in the trash counts nowhere, so the receipt
+ * would be approved onto nothing. A stale page or an MCP call could still send
+ * one. With no row named, the stored suggestion goes through the same checks.
+ */
+export async function attachableRow<T extends Target>(
+  manager: EntityManager,
+  target: T | null,
+  receipt: Pick<Receipt, 'parsedData' | 'metadata' | 'workspaceId'>,
+  options: { attachTo?: string | null; viewerMemberId?: string | null },
+): Promise<T> {
+  const viewerMemberId = options.viewerMemberId ?? null;
+  if (options.attachTo === undefined) {
+    return storedSuggestionRow(manager, target, receipt, viewerMemberId);
+  }
+  if (!(target && canReadPrivate(target, viewerMemberId))) {
+    throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
+  }
+  const code = await refusal(manager, target, receipt);
   if (code) {
     throw new ConflictException(appError(code));
   }

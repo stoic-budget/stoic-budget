@@ -20,8 +20,9 @@ export type ReceiptMatches = ReturnType<typeof useReceiptMatchCandidates>;
  * `approveBody` is what the page's own "Approve receipt" sends: the row the
  * match box shows, or a new transaction while the rows are offered instead
  * (#1795) — never the server's stored suggestion, which may be a row the screen
- * does not show. Only before the first answer does it leave the choice to the
- * server, as it always has.
+ * does not show. Before the first answer, or when the read failed, it leaves
+ * the choice to the server, which uses its stored suggestion only when the
+ * viewer may read it and the row still counts, and otherwise refuses by name.
  */
 export function useReceiptMatchCandidates(
   receipt: Pick<
