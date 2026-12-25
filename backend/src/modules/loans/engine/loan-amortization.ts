@@ -57,7 +57,10 @@ export interface MinorRow {
   payment: number;
   interest: number;
   principal: number;
+  /** Every extra paid in the period: on its start day, inside it and on its payment date. */
   extra: number;
+  /** The part of `extra` paid on the payment date itself: what that day's bill asks for beside `payment`. */
+  extraDue: number;
   balance: number;
 }
 
@@ -365,6 +368,7 @@ export function amortize(run: AmortizationRun): MinorRow[] {
     principal = Math.min(principal, balance);
     balance -= principal;
 
+    const within = paid.reduce_term + paid.reduce_payment;
     pay(
       [
         ...extras.filter(extra => extra.date === end),
@@ -372,6 +376,7 @@ export function amortize(run: AmortizationRun): MinorRow[] {
       ],
       paid,
     );
+    const extraDue = paid.reduce_term + paid.reduce_payment - within;
 
     rows.push({
       date: end,
@@ -379,7 +384,8 @@ export function amortize(run: AmortizationRun): MinorRow[] {
       payment: interest + principal,
       interest,
       principal,
-      extra: startExtra + paid.reduce_term + paid.reduce_payment,
+      extra: startExtra + within + extraDue,
+      extraDue,
       balance,
     });
     rebalance(paid, index + 1, rateAt(run.rates, end));

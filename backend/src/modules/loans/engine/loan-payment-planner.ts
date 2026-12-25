@@ -16,7 +16,7 @@ export interface PlannerPayment {
 export interface PaymentSuggestion {
   /** The schedule period the payment was matched to; null for an extra payment. */
   period: number | null;
-  /** What that period asked for (payment plus a planned extra); null for an extra payment. */
+  /** What that period asked for (payment plus the extras due on its date); null for an extra payment. */
   scheduledPayment: number | null;
   interest: number;
   principal: number;
@@ -48,7 +48,9 @@ const sameCurrency = (left: string, right: string) =>
  * before the loan starts, is not divided at all.
  */
 export function planPayments(
-  schedule: ReadonlyArray<Pick<ScheduleRow, 'period' | 'date' | 'payment' | 'interest' | 'extra'>>,
+  schedule: ReadonlyArray<
+    Pick<ScheduleRow, 'period' | 'date' | 'payment' | 'interest' | 'extraDue'>
+  >,
   payments: ReadonlyArray<PlannerPayment>,
   loan: { currency: string; startDate: string },
 ): Map<string, PaymentPlan> {
@@ -66,7 +68,8 @@ export function planPayments(
 
   const matched = new Map<string, (typeof schedule)[number]>();
   for (const row of schedule) {
-    const asked = toMinor(row.payment + row.extra, loan.currency);
+    // An extra dated earlier in the period is paid on its own day, not with this one (#1836).
+    const asked = toMinor(row.payment + row.extraDue, loan.currency);
     const best = open
       .filter(payment => !matched.has(payment.id))
       .filter(payment => daysApart(payment.date, row.date) <= MATCH_WINDOW_DAYS)
@@ -96,7 +99,7 @@ export function planPayments(
       suggestion: {
         period: row?.period ?? null,
         scheduledPayment: row
-          ? fromMinor(toMinor(row.payment + row.extra, loan.currency), loan.currency)
+          ? fromMinor(toMinor(row.payment + row.extraDue, loan.currency), loan.currency)
           : null,
         interest: fromMinor(interest, loan.currency),
         principal: fromMinor(amount - interest, loan.currency),

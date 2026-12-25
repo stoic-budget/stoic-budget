@@ -33,12 +33,16 @@ export function reminderRule(rows: readonly ScheduleRow[], paymentDay: number): 
   };
 }
 
-/** What each payment date asks for: the scheduled payment and any planned extra on it. */
+/**
+ * What each payment date asks for: the scheduled payment and any planned extra
+ * on it. An extra dated earlier in the period is paid on its own day, not on
+ * this bill (#1836).
+ */
 export function amountsByDate(
   rows: readonly ScheduleRow[],
   currency?: string,
 ): Map<string, number> {
-  return new Map(rows.map(row => [row.date, roundToScale(row.payment + row.extra, currency)]));
+  return new Map(rows.map(row => [row.date, roundToScale(row.payment + row.extraDue, currency)]));
 }
 
 /**
