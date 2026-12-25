@@ -30,9 +30,10 @@ describe('forgetDeletedAccount', () => {
     // The audit redaction, after the commit, finds one row per match (its SQL is
     // tested against Postgres).
     query: vi.fn(async (sql: string) => {
-      if (sql.startsWith('UPDATE')) order.push('redact');
-      return sql.startsWith('SELECT') ? [{ id: 'event-1' }] : [];
+      if (sql.includes('UPDATE audit_events')) order.push('redact');
+      return [{ id: 'event-1' }];
     }),
+    update: vi.fn(async () => undefined),
     transaction: (work: (m: typeof tx) => Promise<void>) => work(tx),
   };
 
@@ -118,7 +119,9 @@ describe('forgetDeletedAccount', () => {
     const userUpdate = tx.update.mock.calls.find(([entity]) => entity === User) as unknown[];
     const placeholder = (userUpdate[2] as { email: string }).email;
     expect(returned).toBe(placeholder);
-    const updates = manager.query.mock.calls.filter(([text]) => String(text).startsWith('UPDATE'));
+    const updates = manager.query.mock.calls.filter(([text]) =>
+      String(text).includes('UPDATE audit_events'),
+    );
     expect(updates).toHaveLength(4);
     // The account's own placeholder, never the address.
     for (const [, params] of updates as unknown as Array<[string, unknown[]]>) {
@@ -129,6 +132,11 @@ describe('forgetDeletedAccount', () => {
     // locks deadlocked with a workspace deletion's cascade.
     expect(order.indexOf('redact')).toBeGreaterThan(order.indexOf('softDelete'));
     expect(tx.query).not.toHaveBeenCalled();
+    // The old address is noted with the deletion, and forgotten once the trail is clean.
+    expect((userUpdate[2] as { pendingRedactionAddress: string }).pendingRedactionAddress).toBe(
+      ADDRESS,
+    );
+    expect(manager.update).toHaveBeenCalledWith(User, 'user-1', { pendingRedactionAddress: null });
   });
 
   it('keeps a committed deletion when the redaction fails, and logs it', async () => {
@@ -138,6 +146,7 @@ describe('forgetDeletedAccount', () => {
     await expect(forgetDeletedAccount(manager as never, 'user-1')).resolves.toMatch(/^deleted:/);
 
     expect(tx.softDelete).toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('Account user-1 deleted'));
     expect(JSON.stringify(logged.mock.calls)).not.toContain('example.com');
     logged.mockRestore();

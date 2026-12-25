@@ -1,8 +1,13 @@
+import { setTimeout } from 'node:timers/promises';
+
 /** Something that runs SQL and returns the rows: an EntityManager, or a shim over pg. */
 type Runner = { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 
 const BATCH = 1000;
 const FIRST_ID = '00000000-0000-0000-0000-000000000000';
+/** How long rows locked by someone else are waited for: 100 tries, 100 ms apart. */
+const LOCKED_TRIES = 100;
+const LOCKED_WAIT_MS = 100;
 
 /** `meta` with the keys in $3 replaced by $2; keys it lacks and null values stay. */
 const META_WITHOUT = `CASE WHEN jsonb_typeof(meta) IS DISTINCT FROM 'object' THEN meta ELSE COALESCE((
@@ -29,10 +34,10 @@ type Pass = { match: string; where: string; set: string; keys: string[] };
  *   old address, trimmed and lower-case like invitations are).
  * Each match is walked in batches by id, so no statement or lock is long, and
  * rerunning is harmless. An account deletion runs it after its transaction has
- * committed (forgetDeletedAccount), each batch on its own: inside that
- * transaction the rows stayed locked to the end and deadlocked with a workspace
- * deletion, whose cascade rewrites the same rows (#1877). The expression indexes of `AuditEventsAddressIndexes`
- * serve the last two matches.
+ * committed (forgetDeletedAccount), each batch on its own. It never waits for a row
+ * lock, so it cannot be half of a deadlock with a workspace deletion, whose cascade
+ * rewrites the same rows (#1877). The expression indexes of
+ * `AuditEventsAddressIndexes` serve the last two matches.
  */
 export async function redactAuditAddress(
   db: Runner,
@@ -76,13 +81,48 @@ export async function redactAuditAddress(
         [pass.match, last],
       )) as Array<{ id: string }>;
       if (!rows.length) break;
-      await db.query(`UPDATE audit_events SET ${pass.set} WHERE id = ANY($1::uuid[])`, [
+      await rewriteUnlocked(
+        db,
+        pass,
         rows.map(row => row.id),
         placeholder,
-        ...(pass.keys.length ? [pass.keys] : []),
-      ]);
+      );
       if (rows.length < BATCH) break;
       last = rows[rows.length - 1].id;
     }
   }
+}
+
+/**
+ * Rewrites the rows nobody else holds and comes back for the rest (SKIP LOCKED).
+ * Throws if some stay locked, so that the caller keeps the redaction pending.
+ */
+async function rewriteUnlocked(
+  db: Runner,
+  pass: Pass,
+  ids: string[],
+  placeholder: string,
+): Promise<void> {
+  let pending = ids;
+  for (let attempt = 0; attempt < LOCKED_TRIES; attempt++) {
+    if (attempt > 0) await setTimeout(LOCKED_WAIT_MS);
+    const done = (await db.query(
+      `WITH done AS (
+        UPDATE audit_events SET ${pass.set} WHERE id IN (
+          SELECT id FROM audit_events WHERE id = ANY($1::uuid[]) FOR NO KEY UPDATE SKIP LOCKED
+        ) RETURNING id
+      ) SELECT id FROM done`,
+      [pending, placeholder, ...(pass.keys.length ? [pass.keys] : [])],
+    )) as Array<{ id: string }>;
+    const written = new Set(done.map(row => row.id));
+    pending = pending.filter(id => !written.has(id));
+    if (pending.length === 0) return;
+    // A row deleted meanwhile has nothing left to redact.
+    const left = (await db.query('SELECT id FROM audit_events WHERE id = ANY($1::uuid[])', [
+      pending,
+    ])) as Array<{ id: string }>;
+    pending = left.map(row => row.id);
+    if (pending.length === 0) return;
+  }
+  throw new Error(`${pending.length} audit rows stayed locked`);
 }

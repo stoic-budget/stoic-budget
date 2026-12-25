@@ -31,8 +31,9 @@ const logger = new Logger('ForgetDeletedAccount');
  * becomes the account's own placeholder. That runs once the deletion has
  * committed, in batches of short statements outside its transaction: a refused
  * deletion never reaches it (#1877), and a long trail holds no lock that a
- * workspace deletion or another account deletion could deadlock on. If it fails,
- * the deletion stands and the error is logged; rerunning it is harmless.
+ * workspace deletion or another account deletion could deadlock on. The deletion
+ * keeps the old address in `pending_redaction_address` until the redaction is
+ * through: after an error, a crash or a restart `AddressRedactionSweep` finishes it.
  * The person leaves every workspace they were in, as a removed member does
  * (#1779): no blank row stays in Members, counted, or offered as the next owner
  * (#1855). Their calendar feeds, assistant grants and personal tags go with it.
@@ -79,6 +80,7 @@ export async function forgetDeletedAccount(
     }
     await tx.update(User, userId, {
       email: placeholder,
+      pendingRedactionAddress: current?.email ?? null,
       name: 'Deleted user',
       // No hash compares equal to it: the account cannot be signed into.
       passwordHash: '',
@@ -92,13 +94,28 @@ export async function forgetDeletedAccount(
     });
     await tx.softDelete(User, userId);
   });
+  await finishAddressRedaction(manager, {
+    userId,
+    address: current?.email ?? null,
+    placeholder,
+  });
+  return placeholder;
+}
+
+/**
+ * Takes a deleted account's address out of the audit trail, then forgets it. Never
+ * throws: the account is gone either way, and the address stays noted for a rerun.
+ */
+export async function finishAddressRedaction(
+  manager: EntityManager,
+  who: { userId: string; address: string | null; placeholder: string },
+): Promise<void> {
   try {
-    await redactAuditAddress(manager, { userId, address: current?.email ?? null, placeholder });
+    await redactAuditAddress(manager, who);
+    await manager.update(User, who.userId, { pendingRedactionAddress: null });
   } catch (error) {
-    // The account is gone either way; only its address may still stand in the trail.
     logger.error(
-      `Account ${userId} deleted, but its address is still in the audit trail: ${String(error)}`,
+      `Account ${who.userId} deleted, but its address is still in the audit trail, will retry: ${String(error)}`,
     );
   }
-  return placeholder;
 }

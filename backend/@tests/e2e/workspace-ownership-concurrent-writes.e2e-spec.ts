@@ -343,4 +343,32 @@ describe('Handing a workspace over while its members change (e2e)', () => {
     await handOver(owner, heir).expect(200);
     expect(await loadWorkspaceTimeZone(workspaces, owner.workspaceId)).toBe('Pacific/Kiritimati');
   });
+
+  it.each([
+    ['a rename', 'patch', '', { name: 'Renamed Workspace' }],
+    ['the favourite star', 'patch', '/favorite', {}],
+  ] as const)('keeps the new owner when %s meets a handover', async (_what, method, path, body) => {
+    const owner = await account('Member Fifteen');
+    const heir = await account('Member Sixteen');
+    await join(owner.workspaceId, heir);
+    const url = `/workspaces/${owner.workspaceId}${path}`;
+
+    // The edit reads the workspace while the handover is writing it, then waits to write.
+    const [handedOver, edited] = await whileSlow(
+      'workspaces',
+      'BEFORE UPDATE',
+      `NEW.id = '${owner.workspaceId}' AND NEW.owner_id IS DISTINCT FROM OLD.owner_id`,
+      () =>
+        Promise.all([
+          handOver(owner, heir),
+          wait(500).then(() => as(owner, owner.workspaceId, request(app.getHttpServer())[method](url)).send(body)),
+        ]),
+    );
+
+    expect(handedOver.status).toBe(200);
+    expect(edited.status).toBeLessThan(300);
+    const after = await state(owner.workspaceId);
+    expect(after.ownerId).toBe(heir.userId);
+    expect(after.owners).toEqual([heir.userId]);
+  });
 });

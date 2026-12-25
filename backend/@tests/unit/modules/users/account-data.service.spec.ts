@@ -24,7 +24,7 @@ const createRepoMock = () => {
   repo.qb = qb;
   // `forgetDeletedAccount` runs through the manager; its soft delete lands on the repository mock.
   const tx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn(), getRepository: vi.fn(), query: vi.fn(async () => []), softDelete: (_entity: unknown, id: string) => repo.softDelete(id) };
-  repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
+  repo.manager = { findOne: vi.fn(async () => null), query: vi.fn(async () => []), update: vi.fn(), transaction: (work: (m: typeof tx) => Promise<void>) => work(tx), tx };
   return repo;
 };
 

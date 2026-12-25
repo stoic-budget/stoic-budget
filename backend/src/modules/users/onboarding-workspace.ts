@@ -1,5 +1,7 @@
+import type { Repository } from 'typeorm';
 import type { CompleteOnboardingBody } from '../../contracts';
 import type { Workspace } from '../../entities/workspace.entity';
+import { saveChangedColumns } from '../workspaces/save-changed-columns';
 
 /**
  * Onboarding's workspace answers (name, currency, background) applied to
@@ -31,4 +33,16 @@ export function applyOnboardingWorkspace(
       workspaceBackgroundImage.length > 0 ? workspaceBackgroundImage : null;
   }
   return { currencyChanged: workspace.currency !== before };
+}
+
+/** Applies the onboarding answers and writes only what they changed (#1877). */
+export async function saveOnboardingWorkspace(
+  workspaces: Repository<Workspace>,
+  workspace: Workspace,
+  dto: CompleteOnboardingBody,
+): Promise<{ currencyChanged: boolean }> {
+  const before = { ...workspace } as Workspace;
+  const applied = applyOnboardingWorkspace(workspace, dto);
+  await saveChangedColumns(workspaces, before, workspace);
+  return applied;
 }

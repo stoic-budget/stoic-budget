@@ -58,6 +58,7 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import { saveChangedColumns } from './save-changed-columns';
 import {
   changeRoleIfUnchanged,
   handOverOwnership,
@@ -1152,7 +1153,7 @@ export class WorkspacesService {
     }
     workspace.settings = mergeSettingsPatch(workspace.settings, dto);
 
-    const updated = await this.workspaceRepository.save(workspace);
+    const updated = await saveChangedColumns(this.workspaceRepository, before, workspace);
     // Turning a workspace into household money stops VAT being assessed on it.
     // Switching back to business leaves the status alone: whether the business
     // is VAT-registered is a separate answer, given in the tax settings.
@@ -1282,10 +1283,10 @@ export class WorkspacesService {
       throw new NotFoundException(appError('WORKSPACE_NOT_FOUND'));
     }
 
-    workspace.isFavorite = !workspace.isFavorite;
-    const updated = await this.workspaceRepository.save(workspace);
+    // The one column: a whole-row save could put back an old owner (#1877).
+    await this.workspaceRepository.update(workspaceId, { isFavorite: !workspace.isFavorite });
 
-    return { isFavorite: updated.isFavorite };
+    return { isFavorite: !workspace.isFavorite };
   }
 
   async getWorkspaceStats(workspaceId: string): Promise<WorkspaceStatsDto> {
