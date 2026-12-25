@@ -289,9 +289,11 @@ describe('PayablesService', () => {
       expect(queryBuilder.andWhere).toHaveBeenCalledWith('payable.status != :archivedStatus', {
         archivedStatus: PayableStatus.ARCHIVED,
       });
-      expect(queryBuilder.andWhere).toHaveBeenCalledWith('payable.status = :status', {
-        status: PayableStatus.TO_PAY,
-      });
+      // "To pay" leaves out a bill past its due date: its row reads overdue (#1753).
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        expect.stringMatching(/^payable\.status = :status AND NOT \(/),
+        { status: PayableStatus.TO_PAY, today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      );
       expect(queryBuilder.skip).toHaveBeenCalledWith(5);
       expect(queryBuilder.take).toHaveBeenCalledWith(5);
     });

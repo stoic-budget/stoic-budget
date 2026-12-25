@@ -349,6 +349,25 @@ describe('partial payments (real Postgres)', () => {
     expect(Number(reopened.paidAmount)).toBe(0);
   });
 
+  it('files a late bill under Overdue before the morning sweep marks it, not under its stored status (#1753)', async () => {
+    const late = await bill({ dueDate: new Date(daysAgo(1)) });
+    const partlyLate = await bill({
+      dueDate: new Date(daysAgo(1)),
+      status: PayableStatus.PARTIALLY_PAID,
+      paidAmount: 100,
+    });
+    const dueToday = await bill({ dueDate: new Date(daysAgo(0)) });
+    const undated = await bill({ dueDate: null as unknown as Date });
+    const listed = async (status: PayableStatus) =>
+      (await payables.findAll(workspaceId, { status, page: 1, limit: 20 } as never)).data
+        .map(row => row.id)
+        .sort();
+
+    expect(await listed(PayableStatus.OVERDUE)).toEqual([late.id, partlyLate.id].sort());
+    expect(await listed(PayableStatus.TO_PAY)).toEqual([dueToday.id, undated.id].sort());
+    expect(await listed(PayableStatus.PARTIALLY_PAID)).toEqual([]);
+  });
+
   it('takes back the wallet transaction a payment booked when the payment is undone, not a bank row', async () => {
     const fromWallet = await bill();
     await payables.addPayment(fromWallet.id, workspaceId, userId, {

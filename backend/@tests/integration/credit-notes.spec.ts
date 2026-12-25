@@ -101,12 +101,12 @@ describe('credit notes (real Postgres)', () => {
   /** A sent invoice of `amount` plus 12% VAT, and the receivable it opened. */
   async function sentInvoice(
     amount: number,
-    overrides: { clientId?: string; taxRateId?: string | null } = {},
+    overrides: { clientId?: string; taxRateId?: string | null; dueDate?: string } = {},
   ): Promise<{ invoice: Invoice; payable: Payable }> {
     const draft = await invoices.create(workspaceId, {
       clientId: overrides.clientId ?? clientId,
       issueDate: '2026-03-01',
-      dueDate: '2026-03-15',
+      dueDate: overrides.dueDate ?? '2026-03-15',
       lineItems: [
         {
           description: 'Consulting',
@@ -280,7 +280,8 @@ describe('credit notes (real Postgres)', () => {
   });
 
   it('credits part of a part-paid invoice: what is left to pay falls', async () => {
-    const { invoice, payable } = await sentInvoice(1000);
+    // Not yet due: past its due date a part-paid invoice reads overdue (#1753).
+    const { invoice, payable } = await sentInvoice(1000, { dueDate: '2099-03-15' });
     await payables.addPayment(payable.id, workspaceId, userId, { amount: 500 });
 
     const note = await creditNotes.create(workspaceId, userId, {

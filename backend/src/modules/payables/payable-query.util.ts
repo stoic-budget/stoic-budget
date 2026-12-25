@@ -1,7 +1,9 @@
-import type { SelectQueryBuilder } from 'typeorm';
+import type { Repository, SelectQueryBuilder } from 'typeorm';
 import { toDay } from '../../common/recurrence/date-only';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { FilterPayablesBody } from '../../contracts';
-import { type Payable, PayableStatus } from '../../entities/payable.entity';
+import { type Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
+import { overdueSql } from './payable-money';
 
 /** A date from a request or a row; a bare day is read as UTC midnight, an invalid one as null. */
 export function parsePayableDate(value?: string | Date | null): Date | null {
@@ -34,10 +36,22 @@ export function dueDateEdit(
   return day(dueDate) === day(current) ? { dueDate } : { dueDate, dueSoonNotifiedAt: null };
 }
 
-/** Narrows the payables list query (`payable` alias) to the filters of the list and export. */
-export function applyPayableFilters(
+/** The stored statuses an open bill can have; past its due date any of them reads as overdue. */
+const OPEN_STATUSES: string[] = [
+  PayableStatus.TO_PAY,
+  PayableStatus.SCHEDULED,
+  PayableStatus.PARTIALLY_PAID,
+];
+
+/**
+ * Narrows the payables list query (`payable` alias) to the filters of the list and export.
+ * `today` is the workspace's day: the status filter files a bill where its row shows it,
+ * overdue from its due date on, not from the morning sweep (#1753).
+ */
+function applyPayableFilters(
   queryBuilder: SelectQueryBuilder<Payable>,
   filters: FilterPayablesBody,
+  today: string,
 ): SelectQueryBuilder<Payable> {
   if (!filters.includeArchived) {
     queryBuilder.andWhere('payable.status != :archivedStatus', {
@@ -45,7 +59,14 @@ export function applyPayableFilters(
     });
   }
 
-  if (filters.status) {
+  if (filters.status === PayableStatus.OVERDUE) {
+    queryBuilder.andWhere(overdueSql('payable', ':today'), { today });
+  } else if (filters.status && OPEN_STATUSES.includes(filters.status)) {
+    queryBuilder.andWhere(`payable.status = :status AND NOT ${overdueSql('payable', ':today')}`, {
+      status: filters.status,
+      today,
+    });
+  } else if (filters.status) {
     queryBuilder.andWhere('payable.status = :status', { status: filters.status });
   }
 
@@ -91,4 +112,20 @@ export function applyPayableFilters(
   }
 
   return queryBuilder;
+}
+
+/** A workspace's live bills of one direction (payables unless asked), narrowed to the filters. */
+export async function filteredPayables(
+  repository: Repository<Payable>,
+  workspaceId: string,
+  filters: FilterPayablesBody,
+): Promise<SelectQueryBuilder<Payable>> {
+  const queryBuilder = repository
+    .createQueryBuilder('payable')
+    .where('payable.workspaceId = :workspaceId', { workspaceId })
+    .andWhere('payable.deletedAt IS NULL')
+    .andWhere('payable.direction = :direction', {
+      direction: filters.direction || PayableDirection.PAYABLE,
+    });
+  return applyPayableFilters(queryBuilder, filters, await clockToday(repository, workspaceId));
 }

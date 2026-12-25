@@ -64,7 +64,7 @@ import {
 } from './payable-money';
 import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
-import { applyPayableFilters, dueDateEdit, parsePayableDate } from './payable-query.util';
+import { dueDateEdit, filteredPayables, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
@@ -223,9 +223,8 @@ export class PayablesService {
 
   async findAll(workspaceId: string, filters: FilterPayablesBody) {
     const { page, limit, skip } = normalizePagination(filters);
-    const queryBuilder = this.applySorting(this.buildFilteredQuery(workspaceId, filters), filters)
-      .skip(skip)
-      .take(limit);
+    const filtered = await this.buildFilteredQuery(workspaceId, filters);
+    const queryBuilder = this.applySorting(filtered, filters).skip(skip).take(limit);
 
     const [data, total] = await queryBuilder.getManyAndCount();
     await stampUnbooked(this.unbookedPayments, workspaceId, data);
@@ -1108,11 +1107,12 @@ export class PayablesService {
   }
 
   async getExportData(workspaceId: string, filters: FilterPayablesBody): Promise<Payable[]> {
-    return this.applySorting(this.buildFilteredQuery(workspaceId, filters), filters).getMany();
+    const filtered = await this.buildFilteredQuery(workspaceId, filters);
+    return this.applySorting(filtered, filters).getMany();
   }
 
   private applySorting(
-    queryBuilder: ReturnType<PayablesService['buildFilteredQuery']>,
+    queryBuilder: Awaited<ReturnType<typeof filteredPayables>>,
     filters: FilterPayablesBody,
   ) {
     switch (filters.sort) {
@@ -1204,15 +1204,7 @@ export class PayablesService {
   }
 
   private buildFilteredQuery(workspaceId: string, filters: FilterPayablesBody) {
-    const queryBuilder = this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.workspaceId = :workspaceId', { workspaceId })
-      .andWhere('payable.deletedAt IS NULL')
-      .andWhere('payable.direction = :direction', {
-        direction: filters.direction || PayableDirection.PAYABLE,
-      });
-
-    return applyPayableFilters(queryBuilder, filters);
+    return filteredPayables(this.payableRepository, workspaceId, filters);
   }
 
   private normalizeUpdateDto(dto: UpdatePayableBody, current: Payable): Partial<Payable> {
