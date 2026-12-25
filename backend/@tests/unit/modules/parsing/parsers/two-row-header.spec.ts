@@ -99,6 +99,22 @@ describe('a header in two rows (#1772)', () => {
     expect(twoRows.metadata.rawHeader).toBe('booking date description amount (eur)');
   });
 
+  it('keeps the layout key and locale of a CSV whose full header is the lower row', async () => {
+    // Before, the lower row was read as the header: its text stays the key.
+    const parsed = await new CsvParser().parse(
+      csvFile('hint-full.csv', [
+        ['', '', 'Amount (EUR)', ''],
+        ['Date', 'Description', 'Debit', 'Credit'],
+        ...ROWS,
+      ]),
+    );
+
+    expect(parsed.transactions.filter(t => t.credit)).toHaveLength(2);
+    expect(parsed.metadata.rawHeader).toBe('date description debit credit');
+    expect(parsed.metadata.normalizedHeader).toBe('date description debit credit');
+    expect(parsed.metadata.locale).toBeUndefined();
+  });
+
   it('splits a date heading over Date | Time beside a money heading over Debit | Credit', async () => {
     const rows = ROWS.map(([date, text, debit, credit]) => [date, '09:15', text, debit, credit]);
     const twoRows = await new ExcelParser().parse(

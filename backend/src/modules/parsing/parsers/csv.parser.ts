@@ -20,13 +20,6 @@ import { BaseTabularParser } from './base-tabular.parser';
 import { type CsvPreset, findCsvPreset, presetColumnMapping } from './csv-presets';
 
 const HEADER_SCAN_ROWS = 40;
-const normalizeHeaderCells = (row: string[] = []) =>
-  row.map(cell =>
-    cell
-      .replace(/^\uFEFF/, '')
-      .toLowerCase()
-      .trim(),
-  );
 export class CsvParser extends BaseTabularParser {
   async canParse(
     bankName: BankName,
@@ -47,7 +40,8 @@ export class CsvParser extends BaseTabularParser {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
     // A merged "Amount" over "Debit | Credit", saved as CSV: read as one header row (#1772).
-    const joined = joinTwoRowHeader(await this.readRows(text), cells => this.mapColumns(cells));
+    const read = await this.readRows(text);
+    const joined = joinTwoRowHeader(read, cells => this.mapColumns(cells));
     const { rows } = joined;
     const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(
       rows,
@@ -124,9 +118,10 @@ export class CsvParser extends BaseTabularParser {
       accountCurrency,
       reading.decimalMark,
     );
-    // A joined header keeps the upper row's text: the layout key it had before (#1772).
+    // A joined header keeps the text of the row read as the header before: its
+    // layout key and locale stay what they were (#1772).
     const headerText = (
-      headerIndex === joined.headerIndex ? normalizeHeaderCells(rows[headerIndex - 1]) : headers
+      joined.headerIndex === null ? headers : this.locateHeader(read, null).headers
     )
       .join(' ')
       .trim();
@@ -218,9 +213,17 @@ export class CsvParser extends BaseTabularParser {
     /** A known layout or the guesser matched a header row, rather than the first row by default. */
     recognised: boolean;
   } {
+    const normalize = (row: string[]) =>
+      row.map(cell =>
+        cell
+          .replace(/^\uFEFF/, '')
+          .toLowerCase()
+          .trim(),
+      );
+
     const scanned = rows.slice(0, HEADER_SCAN_ROWS);
     for (let index = 0; index < scanned.length; index++) {
-      const headers = normalizeHeaderCells(scanned[index]);
+      const headers = normalize(scanned[index]);
       const preset = findCsvPreset(headers);
       if (preset) {
         return {
@@ -235,11 +238,9 @@ export class CsvParser extends BaseTabularParser {
 
     // A joined two-row header is the header, though its upper row alone may score the same.
     const guessed =
-      joinedAt === null
-        ? this.findHeaderRow(scanned.map(normalizeHeaderCells), HEADER_SCAN_ROWS)
-        : null;
+      joinedAt === null ? this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS) : null;
     const headerIndex = joinedAt ?? guessed?.index ?? 0;
-    const headers = normalizeHeaderCells(rows[headerIndex] ?? []);
+    const headers = normalize(rows[headerIndex] ?? []);
     // A side column is read as nothing else: "Debit/Credit" is no money column,
     // "Transaction Type" no purpose.
     const guessedMapping = guessed?.mapping ?? this.mapColumns(headers);

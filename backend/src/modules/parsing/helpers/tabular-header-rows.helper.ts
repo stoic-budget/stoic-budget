@@ -1,3 +1,4 @@
+import { isBalanceLabel, isTotalsLabel } from './statement-balances.helper';
 import { tabularAmount } from './tabular-amount.helper';
 
 type ColumnMapping = Record<string, number>;
@@ -12,11 +13,16 @@ const findsTable = (mapping: ColumnMapping) =>
 /** A date written in figures ("02.03.2026", "2026-03-02 10:15"): no money figure. */
 const DATE_SHAPED = /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}(?:[\sT]\d{1,2}:\d{2}(?::\d{2})?)?$/;
 
-/** A cell holding a date: a date, an XLSX serial day or a date written in figures. */
+/** A date with the month in words: "02 Mar 2026", "02-Mar-26", "Mar 2, 2026". */
+const WORD_MONTH_DATE =
+  /^\d{1,2}[\s./-]*\p{L}{3,9}\.?[\s./-]*\d{2,4}$|^\p{L}{3,9}\.?\s+\d{1,2},?\s+\d{4}$/u;
+
+/** A cell holding a date: a date, an XLSX serial day, or a date written out. */
 const isDateCell = (cell: unknown) =>
   cell instanceof Date ||
   (typeof cell === 'number' && cell >= 15000 && cell <= 80000) ||
-  (typeof cell === 'string' && DATE_SHAPED.test(cell.trim()));
+  (typeof cell === 'string' &&
+    (DATE_SHAPED.test(cell.trim()) || WORD_MONTH_DATE.test(cell.trim())));
 
 /** A money figure in a cell, or null: "41.00", "-1 200,50", 13.5. A date is none. */
 const figureOf = (cell: unknown): number | null =>
@@ -25,15 +31,30 @@ const figureOf = (cell: unknown): number | null =>
     : tabularAmount(cell);
 
 /**
- * A transaction row: a date beside a money figure. A lone account number, or a
- * period written in words and dates ("Period | 01.03.2026 - 31.03.2026"), is not one.
+ * A row that may move money: it has a date, and no cell names a balance or a
+ * total ("Opening balance | 01.03.2026 | 1000.00", "Total | 31.03.2026 | 54.50").
+ */
+const isDatedRow = (row: unknown[] | undefined) =>
+  (row ?? []).some(isDateCell) &&
+  !(row ?? []).some(
+    cell => typeof cell === 'string' && (isBalanceLabel(cell) || isTotalsLabel(cell)),
+  );
+
+/**
+ * A transaction row: a dated row with a money figure beside its date. A lone
+ * account number, or a period written in words and dates ("Period |
+ * 01.03.2026 - 31.03.2026"), is not one.
  */
 const isTransactionRow = (row: unknown[] | undefined) =>
+  isDatedRow(row) &&
   (row ?? []).some(
     (cell, at) =>
       isDateCell(cell) &&
       (row ?? []).some((other, column) => column !== at && figureOf(other) !== null),
   );
+
+/** An empty side: nothing, or a dash standing for nothing. */
+const isBlank = (cell: unknown) => /^[-–—]?$/.test(text(cell));
 
 /**
  * The parts a money heading splits into, as whole cells: the debit and credit
@@ -107,22 +128,22 @@ function refinedLabels(
 }
 
 /**
- * What the data says of a Debit | Credit pair: "money" when its two columns
- * hold figures or nothing and each row puts its figure on one side; "empty"
- * when no row has a figure there; "no" when a column holds text or dates, when
- * more than a quarter of the rows with a figure have one on both sides (a
- * signed amount and a running balance under the two words), or when one column
- * holds figures of both signs and the other none (a signed amount under one
- * side's word). A zero is no figure on a side.
+ * What the dated rows say of a Debit | Credit pair: "money" when its two
+ * columns hold figures or nothing and each row puts its figure on one side;
+ * "empty" when no row has a figure there; "no" when a column holds text or
+ * dates, when more than a quarter of the rows with a figure have one on both
+ * sides (a signed amount and a running balance under the two words), or when
+ * a column holds figures of both signs (a side is written unsigned or with one
+ * sign). A zero or a dash is no figure on a side. Rows with no date, or that
+ * name a balance or a total, are not read: a header repeated on a later page,
+ * "Turnover | Turnover", "Closing balance | | EUR".
  */
 function pairReading(data: unknown[][], [debit, credit]: [number, number]) {
   let filled = 0;
   let both = 0;
   const signs = [new Set<number>(), new Set<number>()];
-  for (const row of data) {
-    const figures = [row?.[debit], row?.[credit]].map(cell =>
-      text(cell) === '' ? 0 : figureOf(cell),
-    );
+  for (const row of data.filter(isDatedRow)) {
+    const figures = [row?.[debit], row?.[credit]].map(cell => (isBlank(cell) ? 0 : figureOf(cell)));
     if (figures.includes(null)) return 'no';
     figures.forEach((figure, side) => {
       if (figure) signs[side].add(Math.sign(figure));
@@ -132,8 +153,8 @@ function pairReading(data: unknown[][], [debit, credit]: [number, number]) {
     if (sides === 2) both++;
   }
   if (filled === 0) return 'empty';
-  const signedAlone = signs.some((held, side) => held.size === 2 && signs[1 - side].size === 0);
-  return signedAlone || both * 4 > filled ? 'no' : 'money';
+  const signed = signs.some(held => held.size === 2);
+  return signed || both * 4 > filled ? 'no' : 'money';
 }
 
 /** The pairs hold money, every row read: one pair at least, none that holds anything else. */

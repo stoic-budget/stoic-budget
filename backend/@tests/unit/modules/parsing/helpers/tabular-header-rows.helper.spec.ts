@@ -206,6 +206,8 @@ describe('joinTwoRowHeader (#1772)', () => {
     ['a period', ['Period', '01.03.2026 - 31.03.2026', '', '']],
     ['an account number', ['Account number', '12345678', '', '']],
     ['an opening balance', ['Opening balance', '1000.00', '', '']],
+    ['a dated opening balance', ['Opening balance', '01.03.2026', '1000.00', '']],
+    ['a statement date beside a balance', ['Statement date', '31.03.2026', 'Balance', '3000']],
   ])('reads past %s above the header, which is no transaction row', (_case, preamble) => {
     expect(joinedRow([preamble, ISSUE_PARENT, ['', '', 'Debit', 'Credit']])).toEqual([
       'Booking date',
@@ -225,8 +227,7 @@ describe('joinTwoRowHeader (#1772)', () => {
     ]);
   });
 
-  it('joins nothing in the data when its dates are written with a month name', () => {
-    // "02 Mar 2026" is no date to the stop rule, so the scan runs on; the shape rules still hold.
+  it('stops at a transaction row whose date has a month name', () => {
     expectSame([
       ['Datum', 'Omschrijving', 'Bedrag', ''],
       ['02 Mar 2026', 'ACME Store purchase', '-41.00', ''],
@@ -265,6 +266,10 @@ describe('joinTwoRowHeader (#1772)', () => {
     ['no figure in either column', [['', ''], ['', '']]],
     // Both signs under Debit, nothing under Credit: a signed amount under one word.
     ['a signed amount under Debit alone', [['-41.00', ''], ['2100.00', ''], ['-13.50', '']]],
+    // A side holds one sign: below zero beside above zero is a signed amount.
+    ['a negative debit beside credits', [['41.00', ''], ['', '2100.00'], ['-41.00', '']]],
+    // A balance that is mostly zero under Credit, signed amounts under Debit.
+    ['a balance mostly zero under Credit', [['41.00', '0'], ['-41.00', '0'], ['13.50', '0'], ['10.00', '23.50']]],
   ])('leaves Debit | Credit alone over %s', (_case, sides) => {
     expectSame([...SPLIT, ...rowsOf(sides as [string, string][])]);
   });
@@ -276,8 +281,7 @@ describe('joinTwoRowHeader (#1772)', () => {
     ['both sides in one row of five', [['41.00', ''], ['', '16.00'], ['13.50', ''], ['', '2100.00'], ['54.50', '2116.00']]],
     // A zero on the other side is no figure there.
     ['zeros on the other side', [['41.00', '0.00'], ['0.00', '2100.00'], ['13.50', '0']]],
-    // A reversal printed below zero under Debit, beside credits.
-    ['a negative debit beside credits', [['41.00', ''], ['', '2100.00'], ['-41.00', '']]],
+    ['dashes on the other side', [['41.00', '-'], ['–', '2100.00'], ['13.50', '—']]],
     ['debits printed below zero', [['-41.00', ''], ['-13.50', '']]],
   ])('splits Debit | Credit over %s', (_case, sides) => {
     expect(join([...SPLIT, ...rowsOf(sides as [string, string][])]).rows[1]).toEqual([
@@ -286,6 +290,32 @@ describe('joinTwoRowHeader (#1772)', () => {
       'Debit',
       'Credit',
     ]);
+  });
+
+  it.each([
+    ['a header repeated on a later page', [ISSUE_PARENT, ['', '', 'Debit', 'Credit']]],
+    ['a turnover footer', [['', '', 'Turnover', 'Turnover'], ['', '', '54.50', '2100.00']]],
+    ['a closing balance footer', [['Closing balance', '', 'EUR', '']]],
+    ['a dated totals row', [['Total', '31.03.2026', '54.50', '2100.00']]],
+  ])('reads only the dated rows of the data, past %s', (_case, extra) => {
+    const rows = [
+      ...SPLIT,
+      ...rowsOf([['41.00', ''], ['', '2100.00']]),
+      ...extra,
+      ...rowsOf([['13.50', '']]),
+    ];
+
+    expect(join(rows).rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
+  });
+
+  it('reads dates written with a month name', () => {
+    const rows = [
+      ...SPLIT,
+      ['02 Mar 2026', 'ACME Store', '41.00', ''],
+      ['Mar 3, 2026', 'Salary', '', '2100.00'],
+    ];
+
+    expect(join(rows).rows[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
   });
 
   it('splits two money headings when one pair is empty in every row', () => {
