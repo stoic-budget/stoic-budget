@@ -19,6 +19,7 @@ import {
 } from '@/app/lib/statement-expense-drawer';
 import { tokens } from '@/lib/theme-tokens';
 import { CurrencyDrawer } from './components/CurrencyDrawer';
+import { Field, FlatLineInput } from './components/ReceiptFormFields';
 import { ReceiptTaxField } from './ReceiptTaxField';
 import type { EditableReceiptParsedData, ReceiptCategoryOption } from './receipt-types';
 
@@ -27,73 +28,6 @@ const FORM_MAX_WIDTH = 520;
 
 /** `compact`: two fields per row and 36px controls, so the whole form fits beside the document. */
 const COMPACT_CONTROL_STYLE = { height: 36, fontSize: 14 } as const;
-
-function Field({
-  htmlFor,
-  label,
-  compact = false,
-  children,
-}: {
-  htmlFor: string;
-  label: string;
-  compact?: boolean;
-  children: React.ReactNode;
-}): React.ReactElement {
-  const { resolvedTheme } = useTheme();
-  const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
-  return (
-    <Box>
-      <Box
-        component="label"
-        htmlFor={htmlFor}
-        sx={{
-          display: 'block',
-          mb: compact ? 0.5 : 0.75,
-          fontSize: compact ? 13 : 14,
-          fontWeight: 500,
-          color: c.ink700,
-        }}
-      >
-        {label}
-      </Box>
-      {children}
-    </Box>
-  );
-}
-
-/**
- * A line-item cell in compact mode: no fill and no box, just a hairline under
- * the value that turns green on focus, so a list of items reads as a table.
- */
-function FlatLineInput(
-  props: React.InputHTMLAttributes<HTMLInputElement> & { align?: 'left' | 'right' },
-): React.ReactElement {
-  const { align = 'left', ...inputProps } = props;
-  return (
-    <Box
-      component="input"
-      {...inputProps}
-      sx={{
-        width: '100%',
-        height: 30,
-        px: 0.5,
-        border: 'none',
-        borderBottom: '1px solid var(--border)',
-        borderRadius: 0,
-        bgcolor: 'transparent',
-        color: 'text.primary',
-        font: 'inherit',
-        fontSize: 13,
-        textAlign: align,
-        outline: 'none',
-        fontVariantNumeric: align === 'right' ? 'tabular-nums' : undefined,
-        transition: 'border-color 120ms ease',
-        '&:hover': { borderBottomColor: 'text.secondary' },
-        '&:focus': { borderBottomColor: 'primary.main' },
-      }}
-    />
-  );
-}
 
 export interface ReceiptParsedDataFormProps {
   value: EditableReceiptParsedData;
@@ -104,6 +38,10 @@ export interface ReceiptParsedDataFormProps {
   compact?: boolean;
   /** The receipt being edited: its transaction's tax rate is picked in the form. */
   receiptId?: string;
+  /** Attached to a transaction: the receipt's own date, amount, currency and type stay as read (#1804). */
+  figuresLocked?: boolean;
+  /** That transaction is on a filed tax return, so its category stays too. */
+  categoryLocked?: boolean;
 }
 
 export function ReceiptParsedDataForm({
@@ -113,6 +51,8 @@ export function ReceiptParsedDataForm({
   onCurrencyChange,
   compact = false,
   receiptId,
+  figuresLocked = false,
+  categoryLocked = false,
 }: ReceiptParsedDataFormProps) {
   const { locale } = useLocale();
   const t = useIntlayer('receiptParsedDataForm');
@@ -133,15 +73,9 @@ export function ReceiptParsedDataForm({
   const selectedCurrencyItem = value.currency ? currencyByCode.get(value.currency) : null;
   const currencyQuery = currencySearch.trim().toLowerCase();
 
-  const selectedMatchesSearch = useMemo(() => {
-    if (!selectedCurrencyItem) {
-      return false;
-    }
-    if (!currencyQuery) {
-      return true;
-    }
-    return selectedCurrencyItem.searchText.includes(currencyQuery);
-  }, [selectedCurrencyItem, currencyQuery]);
+  const selectedMatchesSearch =
+    !!selectedCurrencyItem &&
+    (!currencyQuery || selectedCurrencyItem.searchText.includes(currencyQuery));
 
   const recentCurrencyItems = useMemo(
     () =>
@@ -230,6 +164,7 @@ export function ReceiptParsedDataForm({
             <CustomDatePicker
               large={!compact}
               value={value.date}
+              disabled={figuresLocked}
               onChange={date => onChange({ ...value, date })}
               containerTestId="receipt-date-picker"
             />
@@ -241,6 +176,7 @@ export function ReceiptParsedDataForm({
               style={controlStyle}
               aria-label={t.amount.value}
               type="number"
+              disabled={figuresLocked}
               value={value.amount}
               onChange={event =>
                 onChange({
@@ -257,6 +193,7 @@ export function ReceiptParsedDataForm({
               id="receipt-currency-trigger"
               aria-label={t.currency.value}
               type="button"
+              disabled={figuresLocked}
               onClick={() => setCurrencyDrawerOpen(true)}
               sx={{
                 display: 'flex',
@@ -275,7 +212,8 @@ export function ReceiptParsedDataForm({
                 px: 1.75,
                 fontSize: compact ? 14 : 16,
                 cursor: 'pointer',
-                '&:hover': { borderColor: 'text.primary' },
+                '&:hover:not(:disabled)': { borderColor: 'text.primary' },
+                '&:disabled': { cursor: 'default', bgcolor: 'var(--surface-soft)' },
                 '&:focus-visible': {
                   borderColor: 'primary.main',
                   boxShadow: `0 0 0 3px ${c.primary50}`,
@@ -330,6 +268,7 @@ export function ReceiptParsedDataForm({
               value={value.categoryId}
               categories={categories}
               onChange={categoryId => onChange({ ...value, categoryId })}
+              disabled={categoryLocked}
               placeholder={t.selectCategory.value}
               size={compact ? 'compact' : 'medium'}
             />
@@ -344,6 +283,7 @@ export function ReceiptParsedDataForm({
               fullWidth
               id="receipt-transaction-type"
               inputProps={{ 'aria-label': t.transactionType.value }}
+              disabled={figuresLocked}
               value={value.transactionType}
               onChange={transactionType =>
                 onChange({

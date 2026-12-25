@@ -545,12 +545,18 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
     const id = await row({ statementId: bank, amount: 50, debit: 50 });
     const receiptId = await approvedReceipt({ source: ReceiptSource.IMAP, transactionId: id });
 
-    await receipts.update(
-      receiptId,
-      workspaceId,
-      { parsedData: { date: MONTH_BEFORE, amount: 99, categoryId: travelId } },
-      userId,
-    );
+    // The bank row holds the date and amount: an edit to them is refused (#1804).
+    await expect(
+      receipts.update(
+        receiptId,
+        workspaceId,
+        { parsedData: { date: MONTH_BEFORE, amount: 99, categoryId: travelId } },
+        userId,
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'RECEIPT_ATTACHED_FIGURES_LOCKED' }),
+    });
+    await receipts.update(receiptId, workspaceId, { parsedData: { categoryId: travelId } }, userId);
 
     const bankRow = await txRepo.findOneByOrFail({ id });
     expect(String(bankRow.transactionDate).slice(0, 10)).toBe(LAST_MONTH);

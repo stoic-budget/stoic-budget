@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 
 export const ReceiptTransactionMatch = Schema.Struct({
   transactionIds: Schema.Array(Schema.String),
@@ -155,6 +155,39 @@ export const ReceiptRecord = Schema.Struct({
   ),
   /** The transaction it documents is split by its items (single-receipt reads only). */
   transactionSplit: Schema.optional(Schema.Boolean),
+  /**
+   * The transaction it was attached to without booking it (a bank row): its
+   * figures are the ones that count, so the page names them beside the
+   * receipt's own, which stay locked (single-receipt reads only). For a split
+   * row, `amount` is the part it is attached to and `splitTotal` the whole
+   * charge; `amountForeign` is what the row moved in another currency.
+   */
+  attachedRow: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        id: Schema.String,
+        statementId: Schema.NullOr(Schema.String),
+        transactionDate: DateOnly,
+        amount: Schema.Number,
+        currency: Schema.String,
+        amountForeign: Schema.NullOr(Schema.Number),
+        amountForeignCurrency: Schema.NullOr(Schema.String),
+        transactionType: Schema.Literals(['income', 'expense']),
+        counterpartyName: Schema.NullOr(Schema.String),
+        categoryId: Schema.NullOr(Schema.String),
+        splitTotal: Schema.NullOr(Schema.Number),
+        /** The categories of every part of that split, null for a row that is not split. */
+        splitCategoryIds: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
+        /** On a filed tax return: its category stays, so a pick on the receipt is not taken. */
+        taxLocked: Schema.Boolean,
+        /**
+         * One order paid in this many charges, the row being one of them: the match's `multi`,
+         * while the receipt's total still equals those charges together.
+         */
+        paidInCharges: Schema.NullOr(Schema.Number),
+      }),
+    ),
+  ),
   createdAt: Timestamp,
 });
 export type ReceiptRecord = Wire<typeof ReceiptRecord>;
@@ -164,7 +197,7 @@ export type ReceiptRecord = Wire<typeof ReceiptRecord>;
  * an upload): the stored row, without the category looked up for display.
  */
 export const ReceiptRecordUpdate = ReceiptRecord.mapFields(
-  Struct.omit(['category', 'transactionSplit']),
+  Struct.omit(['category', 'transactionSplit', 'attachedRow']),
 );
 export type ReceiptRecordUpdate = Wire<typeof ReceiptRecordUpdate>;
 

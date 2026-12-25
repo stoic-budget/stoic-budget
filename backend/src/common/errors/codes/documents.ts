@@ -165,6 +165,8 @@ export const DOCUMENTS_ERRORS = {
   RECEIPT_TAX_RATE_NOT_FOUND: 'Tax rate not found',
   RECEIPT_ATTACH_TARGET_NOT_FOUND: 'Transaction to attach to was not found',
   RECEIPT_TRANSACTION_TAKEN: 'Another receipt is already attached to that transaction',
+  RECEIPT_ATTACHED_FIGURES_LOCKED:
+    'This receipt is attached to a transaction already in your accounts: change its date, amount, currency or type on that transaction',
   RECEIPT_DATE_REQUIRED: 'Set the receipt date before approving it',
   RECEIPT_TRANSACTION_NOT_FOUND: 'Transaction not found',
   RECEIPT_SPLIT_ALREADY_SPLIT: 'The transaction is already split',
