@@ -1,7 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptRecord, ReceiptSplitSuggestion } from '@/app/lib/api';
-import { ReceiptTransactionMatch } from './ReceiptTransactionMatch';
+import { useReceiptMatchCandidates } from './hooks/useReceiptMatchCandidates';
+import { ReceiptTransactionMatch as MatchView } from './ReceiptTransactionMatch';
+
+/** The component as the receipt page renders it: the page reads the bank rows and hands them in. */
+function ReceiptTransactionMatch(props: Omit<ComponentProps<typeof MatchView>, 'matches'>) {
+  return <MatchView {...props} matches={useReceiptMatchCandidates(props.receipt)} />;
+}
 
 const api = vi.hoisted(() => ({
   splitSuggestion: vi.fn(),

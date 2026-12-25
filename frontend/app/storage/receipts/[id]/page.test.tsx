@@ -655,7 +655,8 @@ describe('ReceiptDocumentPage', () => {
       approveButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+    // No bank row near it, so the rows are offered and "Approve receipt" books a new one (#1795).
+    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', { transactionId: null });
     expect(routerMocks.push).toHaveBeenCalledWith('/statements/submit');
   });
 
@@ -785,7 +786,8 @@ describe('ReceiptDocumentPage', () => {
       approveButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+    // No bank row near it, so the rows are offered and "Approve receipt" books a new one (#1795).
+    expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', { transactionId: null });
     expect(routerMocks.push).toHaveBeenCalledWith('/review');
   });
 

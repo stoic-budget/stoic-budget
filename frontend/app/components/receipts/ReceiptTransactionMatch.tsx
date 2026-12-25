@@ -19,15 +19,17 @@ import { rowCurrency } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import { usePayeeName } from '@/app/lib/use-payee-name';
 import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
-import { useReceiptMatchCandidates } from './hooks/useReceiptMatchCandidates';
+import type { ReceiptMatches } from './hooks/useReceiptMatchCandidates';
+import { ReceiptMatchBox } from './ReceiptMatchBox';
 import { ReceiptRowPicker } from './ReceiptRowPicker';
 import type { ReceiptCategoryOption } from './receipt-types';
 
 interface Props {
   receipt: ReceiptRecord;
+  /** The bank rows near it and the suggestion, as `useReceiptMatchCandidates` reads them for the page. */
+  matches: ReceiptMatches;
   /** The workspace's categories, for moving a line to another one before the split. */
   categories: ReceiptCategoryOption[];
   saving: boolean;
@@ -44,13 +46,13 @@ interface Props {
  */
 export function ReceiptTransactionMatch({
   receipt,
+  matches,
   categories,
   saving,
   onApprove,
   onChanged,
 }: Props) {
   const t = useIntlayer('receiptDocumentPage');
-  const payeeName = usePayeeName();
   const { locale: appLocale } = useLocale();
   const { workspaceCurrency } = useCurrencyDisplay();
   const [suggestion, setSuggestion] = useState<ReceiptSplitSuggestion | null>(null);
@@ -64,7 +66,7 @@ export function ReceiptTransactionMatch({
   const [busy, setBusy] = useState(false);
   const approved = receipt.status === 'approved' && Boolean(receipt.transactionId);
   const parsed = receipt.parsedData;
-  const { match, candidates, nearby, loaded } = useReceiptMatchCandidates(receipt, !approved);
+  const { match, candidates, nearby, loaded } = matches;
   const lineItems = (parsed?.lineItems ?? []).filter(item => item.amount > 0);
   const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
 
@@ -152,44 +154,12 @@ export function ReceiptTransactionMatch({
       }}
     >
       {!approved && match && (
-        <>
-          <Typography variant="subtitle2">
-            {match.kind === 'multi' ? t.matchMulti.value : t.matchTitle.value}
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-            }}
-          >
-            {t.matchHelp.value}
-          </Typography>
-          {candidates.map(row => (
-            <Typography key={row.id} variant="body2">
-              {row.transactionDate.slice(0, 10)} · {payeeName(row.counterpartyName)} ·{' '}
-              <PrivateAmount>{formatMoney(row.amount, row.currency, locale)}</PrivateAmount>
-            </Typography>
-          ))}
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Button
-              size="small"
-              variant="contained"
-              disabled={saving || !candidates[0]}
-              // The row on screen, never the stored suggestion: with no row shown nothing is attached.
-              onClick={() => candidates[0] && void onApprove({ transactionId: candidates[0].id })}
-            >
-              {t.approveAttach.value}
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={saving}
-              onClick={() => void onApprove({ transactionId: null })}
-            >
-              {t.approveNew.value}
-            </Button>
-          </Box>
-        </>
+        <ReceiptMatchBox
+          match={match}
+          candidates={candidates}
+          saving={saving}
+          onApprove={onApprove}
+        />
       )}
 
       {approved &&

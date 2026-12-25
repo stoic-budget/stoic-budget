@@ -6,25 +6,37 @@ import {
   receiptsApi,
 } from '@/app/lib/api';
 
+export type ReceiptMatches = ReturnType<typeof useReceiptMatchCandidates>;
+
 /**
  * For a receipt waiting for approval: the bank rows near its date (`nearby`,
  * best first), the suggestion the server re-ran on that read (`match`, else the
  * one stored before it answered) and that suggestion's rows (`candidates`).
  * A corrected amount, date or payee asks again, and the last answer stays on
  * screen until the next one comes: falling back to the stored suggestion in
- * between would bring back a row that is gone. Nothing is asked while
- * `enabled` is off.
+ * between would bring back a row that is gone. Nothing is asked for an
+ * approved receipt, nor before the receipt has loaded.
+ *
+ * `approveBody` is what the page's own "Approve receipt" sends: the row the
+ * match box shows, or a new transaction while the rows are offered instead
+ * (#1795) — never the server's stored suggestion, which may be a row the screen
+ * does not show. Only before the first answer does it leave the choice to the
+ * server, as it always has.
  */
 export function useReceiptMatchCandidates(
-  receipt: Pick<ReceiptRecord, 'id' | 'parsedData' | 'metadata'>,
-  enabled: boolean,
+  receipt: Pick<
+    ReceiptRecord,
+    'id' | 'parsedData' | 'metadata' | 'status' | 'transactionId'
+  > | null,
 ) {
+  const enabled = Boolean(receipt) && !(receipt?.status === 'approved' && receipt.transactionId);
+  const receiptId = receipt?.id ?? null;
   const [nearby, setNearby] = useState<ReceiptMatchCandidate[]>([]);
   const [suggestion, setSuggestion] = useState<ReceiptTransactionMatch | null>(null);
   // The receipt the answer on screen is for.
   const [answeredFor, setAnsweredFor] = useState<string | null>(null);
-  const parsed = receipt.parsedData;
-  const stored = receipt.metadata?.transactionMatch ?? null;
+  const parsed = receipt?.parsedData;
+  const stored = receipt?.metadata?.transactionMatch ?? null;
   const refreshKey = [
     stored?.computedAt,
     parsed?.amount,
@@ -35,7 +47,7 @@ export function useReceiptMatchCandidates(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey asks for a fresh load.
   useEffect(() => {
-    if (!enabled) {
+    if (!(enabled && receiptId)) {
       setNearby([]);
       setSuggestion(null);
       setAnsweredFor(null);
@@ -43,24 +55,27 @@ export function useReceiptMatchCandidates(
     }
     let active = true;
     receiptsApi
-      .transactionMatches(receipt.id)
+      .transactionMatches(receiptId)
       .then(result => {
         if (!active) return;
         setNearby(result.data);
         setSuggestion(result.suggestion);
-        setAnsweredFor(receipt.id);
+        setAnsweredFor(receiptId);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [receipt.id, enabled, refreshKey]);
+  }, [receiptId, enabled, refreshKey]);
 
   // A row imported since the receipt arrived may match now, and one another receipt took no longer does.
-  const loaded = enabled && answeredFor === receipt.id;
+  const loaded = enabled && answeredFor === receiptId;
   const fresh = loaded ? suggestion : stored;
   const candidates = fresh ? nearby.filter(row => fresh.transactionIds.includes(row.id)) : [];
   // A suggestion whose rows the answer does not carry is nothing to act on: the rows are offered instead.
   const match = loaded && candidates.length === 0 ? null : fresh;
-  return { match, candidates, nearby, loaded };
+  const approveBody: { transactionId?: string | null } = loaded
+    ? { transactionId: match ? (candidates[0]?.id ?? null) : null }
+    : {};
+  return { match, candidates, nearby, loaded, approveBody };
 }
