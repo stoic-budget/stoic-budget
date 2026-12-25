@@ -139,14 +139,17 @@ export class GoalTransactionLinkService {
   /**
    * A write that takes a linked row's contribution off its goal (unlink, or a link
    * to another goal) leaves that goal at zero or above, as removing it would (#1811).
+   * A deleted goal has no total left to keep: its row reads as linked to nothing (#2071).
    */
-  private leavingGoal<T>(
+  private async leavingGoal<T>(
     current: GoalContribution | null,
     write: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     const manager = this.contributionRepository.manager;
-    if (!current) return manager.transaction(write);
-    const goal = { id: current.goalId, workspaceId: current.workspaceId };
+    const goal = current && { id: current.goalId, workspaceId: current.workspaceId };
+    if (!(goal && (await this.goalRepository.exists({ where: goal })))) {
+      return manager.transaction(write);
+    }
     const refusal = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
     return keepingSavedAboveZero(manager, this.progressService, goal, refusal, write);
   }
