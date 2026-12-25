@@ -204,6 +204,46 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
 
+  it('after a table converted again, Approve with no row picked attaches to the new row, not a second expense', async () => {
+    const url = await tableWithRow('Shop costs again', 51, '2026-08-02');
+    const { statementId } = (await call('post', url).expect(201)).body;
+    const receiptId = await receiptApprovedOnto(await rowOf(statementId), 51, '2026-08-02');
+    await call('post', url).expect(201);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+    const replaced = await rowOf(statementId);
+
+    // As Review's one-click Approve and the MCP tool send it: no row.
+    const approved = await call('post', `/receipts/${receiptId}/approve`, {}).expect(201);
+
+    expect(approved.body.attached).toBe(true);
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: replaced, status: 'approved' });
+    expect(await counted(51)).toEqual([replaced]);
+  });
+
+  it('after a statement read again, Approve with no row picked attaches to the row read again', async () => {
+    const { rowId, receiptId, statementId } = await approvedOnRow(41, '2026-09-02');
+    await ctx.dataSource.transaction(manager =>
+      clearRowsForReread(
+        manager.getRepository(Transaction),
+        statementId,
+        ctx.owner.workspaceId,
+        'replace',
+      ),
+    );
+    expect(await rowExists(rowId)).toBe(false);
+    // The reading brings the same row back into the statement.
+    const { rowId: again } = await rowOnStatement(41, '2026-09-02');
+    await ctx.dataSource.query('UPDATE transactions SET statement_id = $2 WHERE id = $1', [
+      again,
+      statementId,
+    ]);
+
+    await call('post', `/receipts/${receiptId}/approve`, {}).expect(201);
+
+    expect(await receiptOf(receiptId)).toEqual({ transaction_id: again, status: 'approved' });
+    expect(await counted(41)).toEqual([again]);
+  });
+
   it('undoing the "created" entry of a row sends the receipt approved onto it back to Review', async () => {
     const { rowId, receiptId } = await approvedOnRow(26, '2026-11-07');
     const event = await ctx.app.get(AuditService).createEvent({

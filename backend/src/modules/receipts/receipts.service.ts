@@ -48,7 +48,7 @@ import {
   attachReceiptCategories,
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
-import { attachTarget } from './helpers/attach-target';
+import { attachTargetNow } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
@@ -566,7 +566,7 @@ export class ReceiptsService {
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
       // `attachTo: null` is the explicit "no, this is a new expense".
-      const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
+      const attachTo = await attachTargetNow(manager, options.attachTo, receipt, scanTransaction);
       if (attachTo) {
         const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
         // Another member's private row is not found here either: its category is its owner's.
