@@ -1,4 +1,7 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { appError } from '../../../common/errors/app-error';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { ReceiptMatchService } from '../services/receipt-match.service';
@@ -24,23 +27,56 @@ export function attachTarget(
 /**
  * `attachTarget`, with the suggestion worked out now when none is stored: one a
  * delete took away (its row read or converted again, #1884) or never computed.
- * Otherwise an approve that names no row (Review's one-click Approve, the MCP
- * tool) would book a second expense beside the row the receipt documents, as
- * if the receipt page had never been opened. Runs in the approve's transaction,
- * with the receipt locked; the suggestion is saved with the receipt.
+ * Otherwise an approve that names no row (Review's one-click Approve, bulk
+ * approve, the MCP tool) would book a second expense beside the row the receipt
+ * documents, as if the receipt page had never been opened. Only rows
+ * `readableBy` may read are considered: with none, the approve books a new
+ * expense. Runs in the approve's transaction, with the receipt locked; the
+ * suggestion is saved with the receipt, and a failure fails the approve.
  */
 export async function attachTargetNow(
   manager: EntityManager,
   picked: string | null | undefined,
   receipt: Receipt,
   scanTransaction: Pick<Transaction, 'id'> | null,
+  readableBy: string | null,
 ): Promise<string | null> {
   if (picked === undefined && !receipt.metadata?.transactionMatch?.transactionIds?.length) {
     const matches = new ReceiptMatchService(
       manager.getRepository(Transaction),
       manager.getRepository(Receipt),
     );
-    await matches.suggest(receipt);
+    await matches.suggestForApprove(receipt, readableBy);
   }
   return attachTarget(picked, receipt, scanTransaction);
+}
+
+/**
+ * The row an approval attaches the receipt to, locked (after the receipt, as
+ * every path takes them): a second approve aiming at the same row waits, then
+ * finds it taken and is refused instead of attaching a second receipt. Another
+ * member's private row is not found here either: its category is its owner's.
+ */
+export async function lockAttachTarget(
+  manager: EntityManager,
+  attachTo: string,
+  receipt: Pick<Receipt, 'id' | 'workspaceId'>,
+  viewerMemberId: string | null,
+): Promise<Transaction> {
+  const { workspaceId } = receipt;
+  const target = await manager.getRepository(Transaction).findOne({
+    where: { id: attachTo, workspaceId },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!(target && canReadPrivate(target, viewerMemberId))) {
+    throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
+  }
+  const taken = await manager.getRepository(Receipt).findOne({
+    where: { transactionId: attachTo, workspaceId },
+    select: { id: true },
+  });
+  if (taken && taken.id !== receipt.id) {
+    throw new ConflictException(appError('RECEIPT_TRANSACTION_TAKEN'));
+  }
+  return target;
 }

@@ -123,6 +123,7 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
       await ctx.app.close();
     }
   });
+
   it('unlinking a transfer sends the receipt on its mirror leg back to Review', async () => {
     const a = await rowOnStatement(61, '2026-07-02');
     const mirror = await rowOnStatement(61.5, '2026-07-02');
@@ -265,6 +266,57 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
 
     expect(await rowExists(rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it("Approve with no row picked leaves another member's private row alone and books the expense", async () => {
+    const other = await registerAccount(ctx.app, memberEmail, 'Member Two');
+    const [{ id: memberId }] = await ctx.dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')
+       RETURNING id`,
+      [ctx.owner.workspaceId, other.userId],
+    );
+    const { rowId } = await rowOnStatement(64, '2026-07-04');
+    await ctx.dataSource.query(
+      'UPDATE transactions SET is_private = true, owner_member_id = $2 WHERE id = $1',
+      [rowId, memberId],
+    );
+    const one = await receipt(64, '2026-07-04');
+    const bulk = await receipt(64, '2026-07-04');
+
+    const approved = await call('post', `/receipts/${one}/approve`, {}).expect(201);
+    const result = await call('post', '/receipts/bulk-approve', { receiptIds: [bulk] }).expect(201);
+
+    expect(approved.body).toMatchObject({ attached: false });
+    expect(result.body).toMatchObject({ approved: 1, failed: 0 });
+    for (const id of [one, bulk]) {
+      const state = await receiptOf(id);
+      expect(state.status).toBe('approved');
+      expect(state.transaction_id).not.toBe(rowId);
+    }
+  });
+
+  it('a second Approve aiming at the row another approve is attaching to is refused, not attached', async () => {
+    const { rowId } = await rowOnStatement(65, '2026-07-05');
+    const first = await receipt(65, '2026-07-05');
+    const second = await receipt(65, '2026-07-05');
+    // The first approve, mid-way: its receipt and the row locked, the receipt attached.
+    const approving = await asApprove(first, async query => {
+      await query(`UPDATE receipts SET status = 'approved', transaction_id = $2 WHERE id = $1`, [
+        first,
+        rowId,
+      ]);
+    });
+    await approving.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [rowId]);
+    const errors: string[] = [];
+    const secondApprove = call('post', `/receipts/${second}/approve`, {}).then(res => res);
+    await pause(800);
+    await approving.finish(errors);
+    const res = await secondApprove;
+
+    expect(errors).toEqual([]);
+    expect(res.status).toBe(409);
+    expect(await receiptOf(first)).toEqual({ transaction_id: rowId, status: 'approved' });
+    expect((await receiptOf(second)).transaction_id).toBeNull();
   });
 
   it('a statement deleted for good while one of its rows is being approved sends that receipt back to Review', async () => {

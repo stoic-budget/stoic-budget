@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
-import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
+import {
+  readablePrivateSql,
+  redactPrivateRows,
+} from '../../../common/utils/transaction-privacy.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -59,6 +62,7 @@ export class ReceiptMatchService {
    * Unlinked, non-duplicate, non-transfer rows of the workspace around the
    * receipt's date. With a viewer, another member's private rows come as that
    * viewer sees them — date and amount, no merchant — and are scored that way.
+   * With `readableBy`, another member's private rows are left out instead.
    */
   private async loadCandidates(
     receipt: Receipt,
@@ -66,6 +70,7 @@ export class ReceiptMatchService {
     windowDays: number,
     viewerMemberId?: string | null,
     strict = false,
+    readableBy?: string | null,
   ): Promise<MatchCandidate[]> {
     const at = new Date(input.date as string).getTime();
     const query = this.transactionRepository
@@ -91,6 +96,9 @@ export class ReceiptMatchService {
         ownStatementId: receipt.statementId,
       });
     }
+    if (readableBy !== undefined) {
+      query.andWhere(readablePrivateSql('t', ':readableBy'), { readableBy });
+    }
     const rows = await query.getMany();
     if (viewerMemberId !== undefined) {
       redactPrivateRows(rows, viewerMemberId);
@@ -115,27 +123,54 @@ export class ReceiptMatchService {
 
   /** Computes the suggestion and stores it on the receipt's metadata (null when nothing fits). */
   async suggest(receipt: Receipt): Promise<ReceiptTransactionMatch | null> {
-    const input = this.inputOf(receipt);
     let match: ReceiptTransactionMatch | null = null;
-    if (input) {
-      try {
-        const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
-        const candidates = await this.loadCandidates(
-          receipt,
-          input,
-          prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
-          undefined,
-          true,
-        );
-        match = prepaid
-          ? matchPrepaidReceipt(input, candidates)
-          : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
-      } catch (error) {
-        this.logger.warn(
-          `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
+    try {
+      match = await this.matchOf(receipt);
+    } catch (error) {
+      this.logger.warn(
+        `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
+    return this.store(receipt, match);
+  }
+
+  /**
+   * `suggest` for an approve, inside its transaction: only rows `readableBy`
+   * may read count (another member's private row is no row for them to attach
+   * to), and a failure is the approve's, not swallowed: after a failed query
+   * the transaction is aborted and every later step would fail with less to go on.
+   */
+  async suggestForApprove(
+    receipt: Receipt,
+    readableBy: string | null,
+  ): Promise<ReceiptTransactionMatch | null> {
+    return this.store(receipt, await this.matchOf(receipt, readableBy));
+  }
+
+  private async matchOf(
+    receipt: Receipt,
+    readableBy?: string | null,
+  ): Promise<ReceiptTransactionMatch | null> {
+    const input = this.inputOf(receipt);
+    if (!input) return null;
+    const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
+    const candidates = await this.loadCandidates(
+      receipt,
+      input,
+      prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
+      undefined,
+      true,
+      readableBy,
+    );
+    return prepaid
+      ? matchPrepaidReceipt(input, candidates)
+      : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
+  }
+
+  private store(
+    receipt: Receipt,
+    match: ReceiptTransactionMatch | null,
+  ): ReceiptTransactionMatch | null {
     receipt.metadata = {
       ...(receipt.metadata ?? {}),
       transactionMatch: match ? { ...match, computedAt: new Date().toISOString() } : null,

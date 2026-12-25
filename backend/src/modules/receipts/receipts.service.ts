@@ -15,7 +15,6 @@ import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { taxLockedConflict } from '../../common/utils/tax-lock.util';
-import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type { ReceiptsQuery } from '../../contracts';
 import {
@@ -48,7 +47,7 @@ import {
   attachReceiptCategories,
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
-import { attachTargetNow } from './helpers/attach-target';
+import { attachTargetNow, lockAttachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
@@ -566,20 +565,16 @@ export class ReceiptsService {
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
       // `attachTo: null` is the explicit "no, this is a new expense".
-      const attachTo = await attachTargetNow(manager, options.attachTo, receipt, scanTransaction);
+      const viewer = options.viewerMemberId ?? null;
+      const attachTo = await attachTargetNow(
+        manager,
+        options.attachTo,
+        receipt,
+        scanTransaction,
+        viewer,
+      );
       if (attachTo) {
-        const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
-        // Another member's private row is not found here either: its category is its owner's.
-        if (!(target && canReadPrivate(target, options.viewerMemberId ?? null))) {
-          throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
-        }
-        const taken = await receipts.findOne({
-          where: { transactionId: attachTo, workspaceId },
-          select: { id: true },
-        });
-        if (taken && taken.id !== receipt.id) {
-          throw new ConflictException(appError('RECEIPT_TRANSACTION_TAKEN'));
-        }
+        const target = await lockAttachTarget(manager, attachTo, receipt, viewer);
         // The bank row is the real payment; the transaction the scan booked
         // would count it twice. Flagged, not deleted, like any duplicate.
         // Flagging the scan row as a duplicate would take it out of a return it
