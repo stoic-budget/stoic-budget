@@ -93,8 +93,20 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     await runner.connect();
     await runner.startTransaction();
     await runner.query('SELECT id FROM receipts WHERE id = $1 FOR UPDATE', [receiptId]);
+    const [{ pid }] = await runner.query('SELECT pg_backend_pid() AS pid');
     return {
       query: runner.query.bind(runner) as QueryFn,
+      /** Waits until another connection waits on this one's locks (up to 10 s). */
+      async waited() {
+        for (let tries = 0; tries < 100; tries += 1) {
+          const [blocked] = await ctx.dataSource.query(
+            'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+            [pid],
+          );
+          if (blocked) return;
+          await pause(100);
+        }
+      },
       async finish(errors: string[]) {
         try {
           await step(runner.query.bind(runner) as QueryFn);
@@ -193,6 +205,20 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     await call('delete', `/transactions/${into.rowId}`).expect(204);
 
     expect(await rowExists(feeId)).toBe(false);
+    expect(await receiptOf(receiptId)).toEqual(backInReview);
+  });
+
+  it('deleting a row sends the receipt on a fee booked off it back to Review when its pair is already gone', async () => {
+    const leg = await rowOnStatement(85, '2026-06-05');
+    const fee = await rowOnStatement(0.75, '2026-06-05');
+    // Its partner went by a plain delete (a bank sync, a table converted again):
+    // the trigger released the leg and left the fee booked off it.
+    await feeOf(fee.rowId, leg.rowId);
+    const receiptId = await approvedOnto(fee.rowId, 0.75, '2026-06-05');
+
+    await call('delete', `/transactions/${leg.rowId}`).expect(204);
+
+    expect(await rowExists(fee.rowId)).toBe(false);
     expect(await receiptOf(receiptId)).toEqual(backInReview);
   });
 
@@ -309,7 +335,7 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     await approving.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [rowId]);
     const errors: string[] = [];
     const secondApprove = call('post', `/receipts/${second}/approve`, {}).then(res => res);
-    await pause(800);
+    await approving.waited();
     await approving.finish(errors);
     const res = await secondApprove;
 
@@ -332,7 +358,7 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     await approving.query('UPDATE transactions SET is_verified = true WHERE id = $1', [rowId]);
     const errors: string[] = [];
     const deleting = call('delete', `/statements/${statementId}?permanent=true`).then(res => res);
-    await pause(800);
+    await approving.waited();
     await approving.finish(errors);
     const res = await deleting;
 
@@ -356,7 +382,7 @@ describe('Receipts on fees, unlinks and racing approves (e2e)', () => {
     });
     const errors: string[] = [];
     const deleting = call('delete', `/transactions/${rowId}`).then(res => res);
-    await pause(800);
+    await approving.waited();
     await approving.finish(errors);
     const res = await deleting;
 

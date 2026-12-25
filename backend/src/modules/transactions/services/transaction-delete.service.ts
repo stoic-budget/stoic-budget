@@ -219,7 +219,7 @@ export class TransactionDeleteService {
     // other's partners queue too: the whole closure is locked in id order.
     // The receipts first, as an approve takes them: one approving a receipt on
     // these rows meanwhile is waited for, not deadlocked, and seen approved.
-    await lockReceiptsForDelete(manager, workspaceId, ids);
+    const { rows: going } = await lockReceiptsForDelete(manager, workspaceId, ids);
     const closure = await lockDeleteClosure(manager, workspaceId, ids);
     const targets = closure.filter(row => ids.includes(row.id));
     if (targets.length !== ids.length) {
@@ -245,6 +245,9 @@ export class TransactionDeleteService {
 
     await keepReceiptsOnSplit(manager, workspaceId, ids, closure, leaveReceiptId);
     const sent = await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
+    // A fee booked off a deleted row whose pair is already gone cascades with it (#1884).
+    const offshoots = going.filter(id => !ids.includes(id));
+    await sendReceiptsBackToReview(manager, workspaceId, offshoots, leaveReceiptId);
     for (const { row, links } of removed) {
       const receipts = sent.filter(receipt => receipt.transactionId === row.id);
       if (receipts.length > 0) links.receipts = receipts;
