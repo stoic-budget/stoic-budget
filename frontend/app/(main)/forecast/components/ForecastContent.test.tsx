@@ -230,11 +230,20 @@ describe('ForecastContent', () => {
   });
 
   it('says the forecast is rough and why when what it stands on is thin', () => {
-    setState({ caveats: ['shortHistory', 'noEverydaySpending', 'derivedBalance'], monthsObserved: 1 });
+    setState({
+      caveats: ['shortHistory', 'noEverydaySpending', 'derivedBalance'],
+      monthsObserved: 1,
+      openingBalance: 1200,
+    });
     render(<ForecastContent />);
 
     expect(screen.getByRole('note')).toHaveTextContent('A rough estimate');
-    expect(screen.getByText(/Only 1 of the last 3 months have data/)).toBeInTheDocument();
+    expect(screen.getByText(/Only 1 of the last 3 months has data/)).toBeInTheDocument();
+    // One month, not "1 months" (#1815).
+    expect(screen.getByText(/a month of everyday spending/)).toHaveTextContent(
+      /from the last month$/,
+    );
+    expect(screen.getByText(/not counting subscriptions/)).toHaveTextContent('(last month)');
     expect(screen.getByText(/no everyday spending beyond subscriptions/)).toBeInTheDocument();
     expect(screen.getByText(/not read from an account/)).toBeInTheDocument();
   });
