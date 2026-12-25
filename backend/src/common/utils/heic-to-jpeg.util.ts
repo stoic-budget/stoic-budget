@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 import { appError } from '../errors/app-error';
+import { unlinkAll } from './file-validator.util';
 import { decodeHeic } from './heic-decode.util';
 import { heicKind } from './heic-file.util';
 
@@ -32,6 +33,10 @@ export const withHeicOriginals = (files: Express.Multer.File[]): Express.Multer.
     const original = heicOriginalOf(file);
     return original ? [file, { ...file, ...original }] : [file];
   });
+
+/** Removes the HEIC photos behind converted files, where a record keeps one file: the JPEG. */
+export const removeHeicOriginals = (files: Express.Multer.File[]): Promise<void> =>
+  unlinkAll(withHeicOriginals(files).filter(file => !files.includes(file)));
 
 async function readHeader(filePath: string): Promise<Buffer | null> {
   const handle = await fs.open(filePath, 'r').catch(() => null);

@@ -99,13 +99,17 @@ describe('validateFile', () => {
       }
     });
 
-    it('is refused with what to do on a route that does not read one', () => {
+    it('meets the type check on a route that does not read one, not "could not be read"', () => {
       const file = makeFile({
         mimetype: 'image/heic',
         originalname: 'IMG_0001.HEIC',
         path: writeFile('photo.heic', heicBytes()),
       });
-      expect(() => validateFile(file)).toThrow(heicCode);
+      expect(() => validateFile(file)).toThrow(
+        expect.objectContaining({
+          response: expect.objectContaining({ code: 'FILE_TYPE_NOT_ALLOWED_LIST' }),
+        }),
+      );
     });
 
     it('is refused when only its type or name says HEIC, not its bytes', () => {

@@ -8,7 +8,11 @@ import {
   unlinkAll,
   validateFiles,
 } from '../../../common/utils/file-validator.util';
-import { jpegFromHeic, withHeicOriginals } from '../../../common/utils/heic-to-jpeg.util';
+import {
+  jpegFromHeic,
+  removeHeicOriginals,
+  withHeicOriginals,
+} from '../../../common/utils/heic-to-jpeg.util';
 import { Statement } from '../../../entities/statement.entity';
 import type { User } from '../../../entities/user.entity';
 import { rejectBrokerReports } from '../../entity-imports/broker/broker-statement';
@@ -70,7 +74,7 @@ export class ScanUploadService {
           await this.uploadStatement(params.user, params.workspaceId, file, onAlreadyFiled),
         );
         // A statement keeps one file, the JPEG it was read from; the HEIC behind it goes.
-        await unlinkAll(withHeicOriginals([file]).slice(1));
+        await removeHeicOriginals([file]);
       } else {
         // Looked up first: the scan hands the earlier document back without saying so.
         const filed = await this.statementRepository.findOne({
@@ -83,7 +87,7 @@ export class ScanUploadService {
         if (filed) {
           onAlreadyFiled?.(filed.id);
           // The receipt scan drops the copy it was sent; the HEIC behind it goes too.
-          await unlinkAll(withHeicOriginals([file]).slice(1));
+          await removeHeicOriginals([file]);
         }
         results.push(
           ...(await this.receiptStatementService.createFromReceiptScan({

@@ -270,11 +270,11 @@ export function validateFile(
     return;
   }
 
-  // A phone photo: a receipt route turns it into a JPEG (jpegFromHeic); elsewhere,
-  // or when its bytes are no HEIC, say what to do, not list the formats it is not.
+  // A phone photo: a receipt route turns it into a JPEG (jpegFromHeic); elsewhere it
+  // meets the type check below. Only a "HEIC" whose bytes are none is unreadable.
   const heic = heicKind(file, file.path ? readSignature(file.path) : null);
   if (heic === 'heic' && options.allowHeic) return;
-  if (heic) throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
+  if (heic === 'labelled') throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
 
   const allowedTypes = Object.values(AllowedFileType);
   if (!allowedTypes.includes(file.mimetype as AllowedFileType)) {
