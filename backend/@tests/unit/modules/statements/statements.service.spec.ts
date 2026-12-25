@@ -139,6 +139,8 @@ describe('StatementsService', () => {
         {
           provide: getRepositoryToken(Transaction),
           useValue: {
+            // The list's lookup of one-row statements' categories: none here.
+            query: vi.fn(async () => []),
             create: vi.fn(),
             createQueryBuilder: vi.fn(() => ({
               select: vi.fn().mockReturnThis(),

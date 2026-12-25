@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTagSql } from '../../common/utils/tag-privacy.util';
@@ -19,6 +19,7 @@ import {
 } from './statement-list-query';
 import {
   EMPTY_TRANSACTION_SUMMARY,
+  loadOneRowCategoryIds,
   loadTransactionSummaries,
   type StatementTransactionSummary,
 } from './statement-transaction-summary';
@@ -110,6 +111,7 @@ export class StatementListService {
       dataRaw.map(statement => statement.id),
       viewerMemberId,
     );
+    await this.showOneRowCategories(workspaceId, dataRaw, viewerMemberId);
     const data = await Promise.all(
       dataRaw.map(async st => {
         const availability = await this.fileStorageService.getFileAvailability(st);
@@ -132,6 +134,31 @@ export class StatementListService {
       page: page ?? 1,
       limit: limit ?? total,
     };
+  }
+
+  /** A statement of one row shows that row's category, not the one stored on it when it was made. */
+  private async showOneRowCategories(
+    workspaceId: string,
+    statements: Statement[],
+    viewerMemberId: string | null,
+  ): Promise<void> {
+    const rowCategoryIds = await loadOneRowCategoryIds(
+      this.transactionRepository,
+      workspaceId,
+      statements.map(statement => statement.id),
+      viewerMemberId,
+    );
+    const ids = [...new Set([...rowCategoryIds.values()].filter((id): id is string => !!id))];
+    const found = ids.length
+      ? await this.categoryRepository.find({ where: { workspaceId, id: In(ids) } })
+      : [];
+    const byId = new Map(found.map(category => [category.id, category]));
+    for (const statement of statements) {
+      if (!rowCategoryIds.has(statement.id)) continue;
+      const category = byId.get(rowCategoryIds.get(statement.id) ?? '') ?? null;
+      statement.categoryId = category?.id ?? null;
+      statement.category = category;
+    }
   }
 
   /** The category and every category below it, within the workspace. */

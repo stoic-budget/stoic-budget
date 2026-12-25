@@ -18,6 +18,7 @@ import { MetricsService } from '../observability/metrics.service';
 import { ObservabilityModule } from '../observability/observability.module';
 import { StatementsModule } from '../statements/statements.module';
 import { TagsModule } from '../tags/tags.module';
+import { TransactionsModule } from '../transactions/transactions.module';
 import { StorageController } from './storage.controller';
 import { StorageService } from './storage.service';
 import { StorageAccessService } from './storage-access.service';
@@ -52,6 +53,7 @@ import { StorageVersionsService } from './storage-versions.service';
     ObservabilityModule,
     StatementsModule,
     TagsModule,
+    TransactionsModule,
   ],
   controllers: [StorageController, StorageSharingController, StorageTagsController],
   providers: [

@@ -3,7 +3,9 @@ import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
 import { roundToCurrency } from '../../../common/utils/money.util';
-import { Transaction } from '../../../entities/transaction.entity';
+import type { UpdateTransactionBody } from '../../../contracts';
+import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
@@ -68,6 +70,32 @@ export async function applyEdit(
   await roundEditedAmounts(repository.manager, row, edit);
 }
 
+/** An edit of debit or credit sets the amount and the type; a foreign amount and rate set the amount. */
+export function deriveEditedAmount(
+  row: Pick<Transaction, 'debit' | 'credit'>,
+  edit: Pick<
+    UpdateTransactionBody,
+    'debit' | 'credit' | 'amount' | 'amountForeign' | 'exchangeRate' | 'transactionType'
+  >,
+): void {
+  if (edit.debit !== undefined || edit.credit !== undefined) {
+    const debit = edit.debit !== undefined ? edit.debit : row.debit;
+    const credit = edit.credit !== undefined ? edit.credit : row.credit;
+    edit.amount = debit || credit || 0;
+    if (debit && debit > 0) {
+      edit.transactionType = TransactionType.EXPENSE;
+    } else if (credit && credit > 0) {
+      edit.transactionType = TransactionType.INCOME;
+    }
+  } else if (
+    edit.amountForeign !== undefined &&
+    edit.exchangeRate !== undefined &&
+    edit.amount === undefined
+  ) {
+    edit.amount = Number(edit.amountForeign) * Number(edit.exchangeRate);
+  }
+}
+
 /** What `link` and `unlink` write on a row; an edit never sets them. */
 const LINK_KEYS = [
   'reimbursementOfId',
@@ -84,7 +112,7 @@ const CATEGORY_KEYS = ['categoryId', 'categorySource', 'categoryReason'] as cons
  * under the lock: a link or unlink that committed after the edit read it is
  * kept (with the category it filed, unless the edit picks one), and the check
  * sees it. `before` is brought up to the row as locked, since the caller writes it
- * to the history.
+ * to the history. A changed amount recounts the row's statement in the same transaction.
  */
 export function saveEdit(
   repository: Repository<Transaction>,
@@ -122,7 +150,15 @@ export function saveEdit(
       { ...before, reimbursementOfId: current.reimbursementOfId },
       row,
     );
-    return rows.save(row);
+    const saved = await rows.save(row);
+    // The statement's stored totals follow the row's new amount or type, locked after
+    // the row as every writer of a statement's rows does (#1722). An edit that left
+    // both sides alone (a category, a note) cannot move them.
+    const moved = (['debit', 'credit'] as const).some(
+      side => Number(current[side] ?? 0) !== Number(saved[side] ?? 0),
+    );
+    if (moved) await recountStatementTotals(manager, row.workspaceId, [row.statementId]);
+    return saved;
   });
 }
 

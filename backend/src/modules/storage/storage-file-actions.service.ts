@@ -1,18 +1,23 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
-import { Category, Statement, Tag, Transaction } from '../../entities';
+import { assertRowsRemovable, plainTaxLock } from '../../common/utils/tax-lock.util';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
+import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
+import { lockStatements } from '../statements/helpers/statement-totals';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
+import { memberIdOf } from '../transactions/helpers/split-guards';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { TransactionsService } from '../transactions/transactions.service';
 import { purgeFromTrash } from './purge-from-trash';
 import { StorageAccessService } from './storage-access.service';
 import { buildStorageCategoryWhere } from './storage-category-scope.util';
@@ -31,6 +36,9 @@ export class StorageFileActionsService {
     private readonly transactionRepository: Repository<Transaction>,
     private readonly statementsService: StatementsService,
     private readonly storageAccess: StorageAccessService,
+    @InjectRepository(WorkspaceMember)
+    private readonly memberRepository: Repository<WorkspaceMember>,
+    private readonly transactionsService: TransactionsService,
   ) {}
 
   /**
@@ -61,13 +69,71 @@ export class StorageFileActionsService {
       }
     }
 
-    statement.categoryId = category ? category.id : null;
-    statement.category = category;
-
-    const saved = await this.statementRepository.save(statement);
+    // Read before the DB transaction opens: inside it, everything goes through its own
+    // connection, or parallel picks use the pool up waiting for each other.
+    const memberId = statement.workspaceId
+      ? await memberIdOf(this.memberRepository, statement.workspaceId, userId)
+      : null;
+    // One DB transaction: a row changed and its statement left as it was cannot stay behind.
+    const saved = await this.statementRepository.manager.transaction(async manager => {
+      const picked = category ? category.id : null;
+      await this.putOnOnlyRow(manager, statement, userId, memberId, picked);
+      statement.categoryId = category ? category.id : null;
+      statement.category = category;
+      return manager.getRepository(Statement).save(statement);
+    });
 
     // Only what changed: the whole row would hand out the server path and the file hash.
     return { id: saved.id, categoryId: saved.categoryId, category };
+  }
+
+  /**
+   * A statement of one row is one purchase, and the list shows that row's
+   * category: the one picked goes onto the row, through the same edit as from
+   * the row itself (its checks, history and reports). A statement of several
+   * rows keeps them as they are. The owner's private row stays in `Private`
+   * for everyone; the pick is what it shows again once it is no longer hidden.
+   */
+  private async putOnOnlyRow(
+    manager: EntityManager,
+    statement: Statement,
+    userId: string,
+    memberId: string | null,
+    categoryId: string | null,
+  ) {
+    if (!statement.workspaceId) return;
+    const workspaceId = statement.workspaceId;
+    const where = { workspaceId, statementId: statement.id };
+    // The row, then the statement: the order every writer of a statement's rows
+    // locks them in. Under the statement's lock no row can join it (a split
+    // would need it too), so the count holds until the edit is saved.
+    const rows = await manager
+      .getRepository(Transaction)
+      .find({ where, order: { id: 'ASC' }, take: 2, lock: { mode: 'pessimistic_write' } });
+    await lockStatements(manager, workspaceId, [statement.id]);
+    if (rows.length !== 1 || (await manager.count(Transaction, { where })) !== 1) return;
+    const [row] = rows;
+    if (row.isPrivate && canReadPrivate(row, memberId)) {
+      await ensureCanEdit(
+        manager.getRepository(WorkspaceMember),
+        workspaceId,
+        userId,
+        'canEditStatements',
+        'STATEMENTS_EDIT_FORBIDDEN',
+      );
+      await manager.update(
+        Transaction,
+        { id: row.id, workspaceId },
+        { privateCategoryId: categoryId },
+      );
+      return;
+    }
+    if (row.categoryId === categoryId) return;
+    const edit = { categoryId };
+    const tx = manager.getRepository(Transaction);
+    await this.transactionsService
+      .update(row.id, workspaceId, userId, edit, null, memberId, tx)
+      .catch(plainTaxLock);
   }
 
   async updateFileTags(statementId: string, userId: string, tagIds: string[]) {

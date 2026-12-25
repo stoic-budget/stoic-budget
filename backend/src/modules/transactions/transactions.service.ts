@@ -34,10 +34,11 @@ import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { recountStatementTotals } from '../statements/helpers/statement-totals';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
-import { applyEdit, saveEdit } from './helpers/edited-amounts';
+import { applyEdit, deriveEditedAmount, saveEdit } from './helpers/edited-amounts';
 import { emitPosted } from './helpers/emit-posted';
 import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
@@ -49,7 +50,7 @@ import {
 import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
 import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
-import { lockSplitGroup } from './helpers/split-group-lock';
+import { lockRowToSplit, lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, checkSplittable, memberIdOf, rowCurrency } from './helpers/split-guards';
 import { assertTaxEditable } from './helpers/tax-edit-guard';
 import { applyPartCategory, cloneForSplit, cloneTags } from './helpers/transaction-split-clone';
@@ -80,14 +81,17 @@ export class TransactionsService {
 
   /** Bumps the version the cached reports are keyed by; they are keyed by workspace. */
   private async invalidateReports(workspaceId: string): Promise<void> {
-    const key = `reports:version:${workspaceId}`;
-    await this.cacheManager.set(key, Date.now().toString(), 0);
+    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
   }
 
   /** Checked in the workspace being edited, not the one the user registered with. */
-  private async ensureCanEditStatements(userId: string, workspaceId: string): Promise<void> {
+  private async ensureCanEditStatements(
+    userId: string,
+    workspaceId: string,
+    members = this.workspaceMemberRepository,
+  ): Promise<void> {
     await ensureCanEdit(
-      this.workspaceMemberRepository,
+      members,
       workspaceId,
       userId,
       'canEditStatements',
@@ -143,8 +147,12 @@ export class TransactionsService {
     return { data, total, page, limit };
   }
 
-  async findOne(id: string, workspaceId: string): Promise<Transaction> {
-    const transaction = await this.transactionRepository.findOne({
+  async findOne(
+    id: string,
+    workspaceId: string,
+    rows = this.transactionRepository,
+  ): Promise<Transaction> {
+    const transaction = await rows.findOne({
       where: { id, workspaceId },
       relations: {
         category: true,
@@ -176,9 +184,11 @@ export class TransactionsService {
     userId: string,
     updateDto: UpdateTransactionBody,
     batchId?: string | null,
-    viewerMemberId: string | null = null,
+    viewer: string | null = null,
+    /** A caller's repository inside its DB transaction, to save as one step of a larger write. */
+    rows?: Repository<Transaction>,
   ): Promise<Transaction> {
-    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewerMemberId);
+    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewer, rows);
     if (result.posted) emitPosted(this.eventEmitter, workspaceId, [result.saved.id]);
     return result.saved;
   }
@@ -191,13 +201,24 @@ export class TransactionsService {
     updateDto: UpdateTransactionBody,
     batchId?: string | null,
     viewerMemberId: string | null = null,
+    callerRows?: Repository<Transaction>,
   ): Promise<{ saved: Transaction; posted: boolean }> {
-    await this.ensureCanEditStatements(userId, workspaceId);
-    const transaction = await this.findOne(id, workspaceId);
+    // Inside a caller's DB transaction every read and the history entry go through its
+    // connection: taking another from the pool while it is open lets a few parallel
+    // callers use the pool up waiting for each other, and the API hangs.
+    const db = callerRows?.manager;
+    const rows = callerRows ?? this.transactionRepository;
+    const members = db?.getRepository(WorkspaceMember) ?? this.workspaceMemberRepository;
+    await this.ensureCanEditStatements(userId, workspaceId, members);
+    const transaction = await this.findOne(id, workspaceId, rows);
     assertEditAllowed(transaction, updateDto, viewerMemberId);
-    await this.assertWorkspaceOwnedRefs(updateDto, workspaceId);
+    // Every workspace-scoped reference the body carries.
+    await Promise.all([
+      assertWorkspaceRefs(rows.manager, workspaceId, updateDto),
+      assertOwnerMemberInWorkspace(members, workspaceId, updateDto.ownerMemberId),
+    ]);
     const movedForPrivacy = await applyPrivacy(
-      this.categoryRepository,
+      db?.getRepository(Category) ?? this.categoryRepository,
       transaction,
       updateDto,
       viewerMemberId,
@@ -206,28 +227,9 @@ export class TransactionsService {
     const previousCategoryId = transaction.categoryId;
     assertTaxEditable(transaction, updateDto);
 
-    // Recalculate amount if debit/credit changed
-    if (updateDto.debit !== undefined || updateDto.credit !== undefined) {
-      const debit = updateDto.debit !== undefined ? updateDto.debit : transaction.debit;
-      const credit = updateDto.credit !== undefined ? updateDto.credit : transaction.credit;
-      updateDto.amount = debit || credit || 0;
+    deriveEditedAmount(transaction, updateDto);
 
-      // Update transaction type
-      if (debit && debit > 0) {
-        updateDto.transactionType = TransactionType.EXPENSE;
-      } else if (credit && credit > 0) {
-        updateDto.transactionType = TransactionType.INCOME;
-      }
-    } else if (
-      updateDto.amountForeign !== undefined &&
-      updateDto.exchangeRate !== undefined &&
-      updateDto.amount === undefined
-    ) {
-      const nativeAmount = Number(updateDto.amountForeign) * Number(updateDto.exchangeRate);
-      updateDto.amount = nativeAmount;
-    }
-
-    await applyEdit(this.transactionRepository, transaction, updateDto);
+    await applyEdit(rows, transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -247,24 +249,27 @@ export class TransactionsService {
 
     markChoicesByHand(transaction, updateDto, { previousCategoryId, movedForPrivacy, before });
 
-    const saved = await saveEdit(this.transactionRepository, transaction, before);
+    const saved = await saveEdit(rows, transaction, before);
     await this.invalidateReports(workspaceId);
 
-    // Audit: capture transaction update with before/after snapshot.
-    await this.auditService.createEvent({
-      workspaceId,
-      actorType: ActorType.USER,
-      actorId: userId,
-      entityType: EntityType.TRANSACTION,
-      entityId: saved.id,
-      action: AuditAction.UPDATE,
-      diff: { before, after: saved },
-      meta: {
-        updatedFields: Object.keys(updateDto),
+    // Audit: capture transaction update with before/after snapshot (rolled back with the caller's).
+    await this.auditService.createEvent(
+      {
+        workspaceId,
+        actorType: ActorType.USER,
+        actorId: userId,
+        entityType: EntityType.TRANSACTION,
+        entityId: saved.id,
+        action: AuditAction.UPDATE,
+        diff: { before, after: saved },
+        meta: {
+          updatedFields: Object.keys(updateDto),
+        },
+        batchId: batchId ?? null,
+        isUndoable: true,
       },
-      batchId: batchId ?? null,
-      isUndoable: true,
-    });
+      db,
+    );
 
     // A correction teaches by itself: the row's own category is what the payee
     // history reads next time, so there is nothing else to record.
@@ -322,24 +327,6 @@ export class TransactionsService {
     return { updated, postedIds };
   }
 
-  /** Every workspace-scoped reference an update body can carry. */
-  private assertWorkspaceOwnedRefs(
-    updateDto: Pick<
-      UpdateTransactionBody,
-      'categoryId' | 'branchId' | 'walletId' | 'ownerMemberId'
-    >,
-    workspaceId: string,
-  ): Promise<unknown> {
-    return Promise.all([
-      assertWorkspaceRefs(this.transactionRepository.manager, workspaceId, updateDto),
-      assertOwnerMemberInWorkspace(
-        this.workspaceMemberRepository,
-        workspaceId,
-        updateDto.ownerMemberId,
-      ),
-    ]);
-  }
-
   /**
    * Splits one transaction into N parts in place.
    *
@@ -376,13 +363,7 @@ export class TransactionsService {
       // transaction, so a concurrent split — or an update() changing the amount or
       // the type — may have landed since. Everything below therefore derives from
       // `locked`, never from the stale `original`.
-      const locked = await repo.findOne({
-        where: { id, workspaceId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!locked) {
-        throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
-      }
+      const locked = await lockRowToSplit(manager, workspaceId, id);
 
       const { total, currency } = await checkSplittable(manager, locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
@@ -432,7 +413,8 @@ export class TransactionsService {
 
         rows.push(await repo.save(row));
       }
-
+      // One row became several: the statement counts them (#1722).
+      await recountStatementTotals(manager, workspaceId, [locked.statementId]);
       return cloneTags(manager, workspaceId, locked.id, rows);
     });
 
@@ -559,8 +541,9 @@ export class TransactionsService {
         const removedIds = rest.map(part => part.id);
         repointed = await repointSplitParts(manager, workspaceId, removedIds, survivor.id);
         await repo.remove(rest);
+        // A split copies its statement onto every part: the survivor's is the group's.
+        await recountStatementTotals(manager, workspaceId, [survivor.statementId]);
       }
-
       return saved;
     });
 

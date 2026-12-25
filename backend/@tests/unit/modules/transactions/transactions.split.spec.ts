@@ -523,6 +523,7 @@ describe('TransactionsService.unsplit', () => {
   let newIdCounter: number;
   // Raw SQL run inside the DB transaction (tag links), logged in opsLog too.
   let txQuery: Mock;
+  let statementLock: Mock;
 
   const groupRows = (workspaceId: string, splitGroupId: string) =>
     [...store.values()]
@@ -539,6 +540,8 @@ describe('TransactionsService.unsplit', () => {
     const txRepo = {
       findOne: vi.fn(readOne),
       find: lockedFind,
+      // The group's statements are locked (FOR UPDATE) on the repository's own manager.
+      manager: { query: statementLock },
       create: vi.fn((data: any) => ({ ...data })),
       // No money is paid back for the row being split.
       exists: vi.fn(async () => false),
@@ -601,6 +604,10 @@ describe('TransactionsService.unsplit', () => {
     lockedParts = undefined;
     viewerMemberId = null;
     newIdCounter = 0;
+    statementLock = vi.fn(async () => {
+      opsLog.push('lock:statements');
+      return [];
+    });
     txQuery = vi.fn(async (sql: string) => {
       if (/INSERT INTO transaction_tags/.test(sql)) opsLog.push('insert:transaction_tags');
       return [];
@@ -868,6 +875,15 @@ describe('TransactionsService.unsplit', () => {
     expect(where.duplicateOfId.value).toEqual(['tx-2']);
     expect(patch).toEqual({ duplicateOfId: 'tx-1' });
     expect(opsLog.indexOf('update:Transaction')).toBeLessThan(opsLog.indexOf('remove'));
+  });
+
+  it("locks the group's statement before it repoints or deletes anything", async () => {
+    await service.unsplit('tx-1', 'ws-1', 'u-1');
+
+    const [sql, params] = statementLock.mock.calls[0];
+    expect(sql).toMatch(/FROM statements .* FOR UPDATE/);
+    expect(params[0]).toBe('ws-1');
+    expect(opsLog[0]).toBe('lock:statements');
   });
 
   it('repoints receipts and payables at the survivor before deleting the part', async () => {

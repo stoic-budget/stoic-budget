@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import type { FindOptionsWhere, Repository } from 'typeorm';
 import type { Transaction } from '../../entities/transaction.entity';
 import { appError } from '../errors/app-error';
@@ -65,4 +65,14 @@ export async function assertRowsRemovable(
 /** The refusal itself, for callers that already hold the rows. */
 export function taxLockedConflict(locked: number): ConflictException {
   return new ConflictException(appError(TAX_LOCKED_ERROR_CODE, { count: locked }));
+}
+
+/**
+ * A row edit refused for a filed return names the frozen fields (`categoryId`) to the
+ * reader. Where the caller asked for one plain change, it says so plainly instead.
+ */
+export function plainTaxLock(error: unknown): never {
+  const body = error instanceof HttpException ? error.getResponse() : null;
+  const code = body && typeof body === 'object' && 'code' in body ? body.code : null;
+  throw code === 'TRANSACTION_TAX_LOCKED_FIELDS' ? taxLockedConflict(1) : error;
 }

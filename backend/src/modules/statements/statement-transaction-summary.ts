@@ -4,6 +4,7 @@ import {
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
+import { PRIVATE_CATEGORY_NAME } from '../categories/private-category';
 import {
   rowAwaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
@@ -118,4 +119,43 @@ export async function loadTransactionSummaries(
       },
     ]),
   );
+}
+
+/**
+ * The category of each of these statements that holds exactly one row: that
+ * row's, or null when it has none. Such a statement is one purchase, and its
+ * row is what the reports, the budgets and the list's category filter count, so
+ * the list shows it too, also after the row moves to another category (#1723).
+ * Another member's private row reads as the workspace's `Private` category,
+ * whatever it is filed under, as the rest of the list keeps it from them.
+ */
+export async function loadOneRowCategoryIds(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  statementIds: string[],
+  viewerMemberId: string | null,
+): Promise<Map<string, string | null>> {
+  if (statementIds.length === 0) {
+    return new Map();
+  }
+  const rows: Array<{ statementId: string; categoryId: string | null }> = await transactions.query(
+    `SELECT one.statement_id AS "statementId",
+            CASE WHEN one.readable THEN one.category_id ELSE (
+              SELECT c.id FROM categories c
+               WHERE c.workspace_id = $1 AND c.name = $4 AND c.parent_id IS NULL
+                 AND c.type::text = CASE WHEN one.kind = 'income' THEN 'income' ELSE 'expense' END
+            ) END AS "categoryId"
+       FROM (
+         SELECT t.statement_id,
+                (array_agg(t.category_id))[1] AS category_id,
+                (array_agg(t.transaction_type::text))[1] AS kind,
+                bool_and(${readablePrivateSql('t', '$3')}) AS readable
+           FROM transactions t
+          WHERE t.workspace_id = $1 AND t.statement_id = ANY($2::uuid[])
+          GROUP BY t.statement_id
+         HAVING count(*) = 1
+       ) one`,
+    [workspaceId, statementIds, viewerMemberId, PRIVATE_CATEGORY_NAME],
+  );
+  return new Map((rows ?? []).map(row => [row.statementId, row.categoryId]));
 }
