@@ -8,7 +8,7 @@ export function incomeStreams(rows: IncomeRow[]): Map<string, IncomeRow[]> {
   const streams = new Map<string, IncomeRow[]>();
   for (const row of rows) {
     const key = streamKey(row);
-    if (!key.startsWith('|')) streams.set(key, [...(streams.get(key) ?? []), row]);
+    if (row.counterpartyName?.trim()) streams.set(key, [...(streams.get(key) ?? []), row]);
   }
   return streams;
 }

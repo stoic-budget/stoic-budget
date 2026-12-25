@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { detectRecurringIncome } from '../../../../src/modules/forecast/forecast.engine';
 import { paydayEvents } from '../../../../src/modules/forecast/forecast-paydays';
+import { incomeStreams, streamKey } from '../../../../src/modules/forecast/income-streams';
 
 describe('paydayEvents', () => {
   it('marks a late payday of a 1st-and-15th payer as overdue on today (#2031)', () => {
@@ -26,5 +27,13 @@ describe('paydayEvents', () => {
       ['2027-01-01', false],
       ['2027-01-15', false],
     ]);
+  });
+});
+
+describe('incomeStreams', () => {
+  it('keeps a payer whose name starts with a bar, and drops a row with no name (#2031)', () => {
+    const named = { counterpartyName: '| ACME Payroll', amount: 1, currency: 'EUR', transactionDate: '2026-12-01' };
+    const unnamed = { ...named, counterpartyName: '  ' };
+    expect([...incomeStreams([named, unnamed]).keys()]).toEqual([streamKey(named)]);
   });
 });
