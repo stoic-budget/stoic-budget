@@ -20,7 +20,7 @@ import { Workspace } from '../../../entities/workspace.entity';
 import { restoreTagSet, touchesTags } from '../../transactions/helpers/tag-set-restore';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
-import { undoTransactionDelete } from './undo-transaction-delete';
+import { rollbackFailed, undoTransactionDelete } from './undo-transaction-delete';
 import { rollbackWorkspaceEntry } from './workspace-rollback';
 
 type SnapshotRecord = Record<string, unknown>;
@@ -272,9 +272,7 @@ export class RollbackService {
       });
       return { success: true, message: 'Cell update rolled back' };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Rollback failed: ${message}`);
-      return { success: false, message };
+      throw rollbackFailed(this.logger, error);
     }
   }
 
@@ -326,9 +324,7 @@ export class RollbackService {
           return { success: false, message: `Rollback not supported for action ${event.action}` };
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Rollback failed: ${message}`);
-      return { success: false, message };
+      throw rollbackFailed(this.logger, error);
     }
   }
 

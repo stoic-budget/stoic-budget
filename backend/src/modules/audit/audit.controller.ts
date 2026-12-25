@@ -29,7 +29,7 @@ import {
   WorkspaceActivityQuery,
 } from '../../contracts/requests/audit';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
-import type { User } from '../../entities/user.entity';
+import { type User, UserRole } from '../../entities/user.entity';
 import type { WorkspaceRole } from '../../entities/workspace-member.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PayPeriodService } from '../pay-period/pay-period.service';
@@ -138,7 +138,7 @@ export class AuditController {
     @WorkspaceMemberId() selfMemberId: string | null,
     @CurrentWorkspaceRole() role: WorkspaceRole | null,
   ) {
-    const asker = { workspaceId, role, selfMemberId };
+    const asker = { workspaceId, role, selfMemberId, serverAdmin: user.role === UserRole.ADMIN };
     await assertMayRollBack(this.dataSource.manager, id, asker);
     return this.auditService.rollback(id, user.id, workspaceId);
   }

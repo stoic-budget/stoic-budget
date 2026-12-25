@@ -1,14 +1,42 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { assertWritableRows } from '../../../common/utils/private-row-writes.util';
+import { AuditAction, EntityType } from '../../../entities/audit-event.entity';
 import { WorkspaceRole } from '../../../entities/workspace-member.entity';
+import { changedWorkspaceFields, WORKSPACE_DISPLAY_FIELDS } from './workspace-rollback';
 
 interface Asker {
   workspaceId: string;
   role: WorkspaceRole | null;
   /** The asker's membership in the workspace: whose private rows are theirs. */
   selfMemberId: string | null;
+  /** The server's administrator, who keeps the rollbacks only they could make before. */
+  serverAdmin: boolean;
+}
+
+type Entry = Parameters<typeof changedWorkspaceFields>[0] & { entityType: string };
+
+/**
+ * The rollbacks a workspace's owner and admins may make, those that check what
+ * changed since and come back once: a transaction's edit or delete, and a
+ * change to how the workspace looks (its name, colour, icon, description,
+ * background). Statements, categories, tables, a transaction's creation and the
+ * workspace's settings write an old snapshot back as it is: those stay with the
+ * server's administrator.
+ */
+export function rollbackForWorkspaceRoles(entry: Entry): boolean {
+  if (entry.entityType === EntityType.TRANSACTION) {
+    return entry.action === AuditAction.UPDATE || entry.action === AuditAction.DELETE;
+  }
+  if (entry.entityType !== EntityType.WORKSPACE) return false;
+  const fields = changedWorkspaceFields(entry)?.fields ?? [];
+  return fields.length > 0 && fields.every(field => WORKSPACE_DISPLAY_FIELDS.has(field));
 }
 
 /**
@@ -16,6 +44,7 @@ interface Asker {
  * before anything is written:
  * - the owner and the admins, by their role in the workspace; others are refused;
  * - a change to the workspace itself (its name, its settings) only the owner;
+ * - only the rollbacks `rollbackForWorkspaceRoles` names, unless they run the server;
  * - a change to, or the delete of, another member's private row is not found,
  *   as that row reads everywhere else;
  * - a delete whose row is back already is refused.
@@ -24,13 +53,13 @@ interface Asker {
 export async function assertMayRollBack(
   manager: EntityManager,
   eventId: string,
-  { workspaceId, role, selfMemberId }: Asker,
+  { workspaceId, role, selfMemberId, serverAdmin }: Asker,
 ): Promise<void> {
   if (role !== WorkspaceRole.OWNER && role !== WorkspaceRole.ADMIN) {
     throw new ForbiddenException(appError('AUDIT_ROLLBACK_OWNER_OR_ADMIN_ONLY'));
   }
   const [entry] = (await manager.query(
-    `SELECT entity_type, entity_id, action,
+    `SELECT entity_type, entity_id, action, workspace_id, diff, meta,
             (diff -> 'before' ->> 'isPrivate') = 'true' AS was_private,
             diff -> 'before' ->> 'ownerMemberId' AS owner_member_id
        FROM audit_events WHERE id = $1 AND workspace_id = $2`,
@@ -39,12 +68,26 @@ export async function assertMayRollBack(
     entity_type: string;
     entity_id: string;
     action: string;
+    workspace_id: string;
+    diff: Entry['diff'];
+    meta: Entry['meta'];
     was_private: boolean | null;
     owner_member_id: string | null;
   }>;
   if (!entry) return;
   if (entry.entity_type === 'workspace' && role !== WorkspaceRole.OWNER) {
     throw new ForbiddenException(appError('AUDIT_ROLLBACK_WORKSPACE_OWNER_ONLY'));
+  }
+  const asEntry = {
+    entityType: entry.entity_type,
+    action: entry.action as AuditAction,
+    entityId: entry.entity_id,
+    workspaceId: entry.workspace_id,
+    diff: entry.diff,
+    meta: entry.meta,
+  };
+  if (!(serverAdmin || rollbackForWorkspaceRoles(asEntry))) {
+    throw new BadRequestException(appError('AUDIT_ROLLBACK_NOT_HERE'));
   }
   if (entry.entity_type !== 'transaction') return;
   if (entry.action !== 'delete') {

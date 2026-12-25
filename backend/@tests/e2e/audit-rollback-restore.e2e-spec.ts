@@ -169,9 +169,14 @@ describe('Activity log rollback: what it may write (e2e)', () => {
         `workspace_id = '${owner.workspaceId}' AND entity_type = 'workspace' AND action = 'update'`,
       );
 
+      const [entry] = await dataSource.query('SELECT is_undoable FROM audit_events WHERE id = $1', [
+        changed,
+      ]);
+      expect(entry.is_undoable).toBe(false);
+
       const refused = await rollback(changed).expect(400);
 
-      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_VAT_STATUS');
+      expect(refused.body.error.code).toBe('AUDIT_ROLLBACK_NOT_HERE');
       const [now] = await dataSource.query('SELECT vat_status FROM workspaces WHERE id = $1', [
         owner.workspaceId,
       ]);

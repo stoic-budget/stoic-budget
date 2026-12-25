@@ -20,6 +20,28 @@ const refused = (
   reason: ReceiptExpenseRefusal,
 ): ExpenseOutcome => ({ auditEventId, transactionId, status: 'not_restored', reason });
 
+/**
+ * Puts back the expense one audit event deleted, by undoing that event (the
+ * activity log's own undo, not its owner-and-admin route). Never throws for a
+ * refusal: the receipt comes back either way, and the outcome says why the
+ * expense did not. Asked in this order:
+ * - the history entry is gone (kept a year): expired;
+ * - the entry is not a transaction's delete: refused;
+ * - the row is there already (undone from the activity log meanwhile): already back;
+ * - the event was undone before and the row deleted again since, on purpose: it is
+ *   not undone a second time (the undo wrote a rollback entry that names the event);
+ * - the entry is spent or never offered an undo: refused;
+ * - the row, or a mirror leg that comes back with it, is dated in a period already
+ *   filed: refused, or the books of that return would change without anyone filing again;
+ * - the undo refuses (a category, account or branch it needs is gone, a
+ *   transfer's partner): refused.
+ * A restored row that another counting row repeats (the same day, amount, currency
+ *   and payee) is reported, not refused.
+ *
+ * The filing check, the undo and its rollback entry are one transaction on one
+ * connection that holds the workspace's filing lock: a filing at the same moment
+ * waits (or is seen), and the undo is all or nothing, so the answer is the real state.
+ */
 export async function restoreExpense(
   { audit, manager }: { audit: AuditService; manager: EntityManager },
   auditEventId: string,

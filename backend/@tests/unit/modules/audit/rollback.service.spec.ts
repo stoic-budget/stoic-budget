@@ -271,7 +271,15 @@ describe('RollbackService', () => {
   });
 
   describe('a change to the workspace itself (#1774)', () => {
-    const columns = new Set(['name', 'color', 'ownerId', 'vatStatus', 'vatStatusHistory', 'currency']);
+    const columns = new Set([
+      'name',
+      'color',
+      'ownerId',
+      'vatStatus',
+      'vatStatusHistory',
+      'currency',
+      'settings',
+    ]);
     const renamed = (before: Record<string, unknown>, after: Record<string, unknown>) =>
       ({
         id: 'evt-7',
@@ -281,40 +289,88 @@ describe('RollbackService', () => {
         action: AuditAction.UPDATE,
         diff: { before, after },
       }) as AuditEvent;
+    const tx = { query: vi.fn(), findOne: vi.fn(), update: vi.fn() };
+    /** The workspace row as it is now, and whether the entry is still undoable. */
+    const now = (row: Record<string, unknown>, undoable = true) => {
+      tx.findOne.mockResolvedValue({ id: 'workspace-1', ...row });
+      tx.query.mockImplementation(async (sql: string) =>
+        sql.startsWith('SELECT') ? [{ is_undoable: undoable }] : [],
+      );
+    };
 
     beforeEach(() => {
       (workspaceRepository as any).metadata = {
         findColumnWithPropertyName: (key: string) => (columns.has(key) ? {} : undefined),
       };
+      (workspaceRepository as any).manager = {
+        transaction: async (work: (manager: typeof tx) => Promise<unknown>) => work(tx),
+      };
     });
 
-    it('writes back only the fields the entry changed', async () => {
+    it('writes back only the fields the entry changed, and spends the entry', async () => {
       const event = renamed(
         { name: 'Old workspace', color: '#000000', currency: 'EUR', ownerId: 'user-1' },
         { name: 'New workspace', color: '#ffffff', currency: 'EUR', ownerId: 'user-1' },
       );
+      now({ name: 'New workspace', color: '#ffffff' });
 
       const result = await service.rollback(event);
 
-      expect(workspaceRepository.update).toHaveBeenCalledWith(
+      expect(tx.update).toHaveBeenCalledWith(
+        Workspace,
         { id: 'workspace-1' },
         { name: 'Old workspace', color: '#000000' },
+      );
+      expect(tx.query).toHaveBeenCalledWith(
+        expect.stringContaining('SET is_undoable = false'),
+        ['evt-7', 'workspace-1'],
       );
       expect(result.success).toBe(true);
     });
 
-    it('never writes the owner back, even when the entry changed it', async () => {
+    it('never writes the owner or the settings back, even when the entry changed them', async () => {
       const event = renamed(
-        { name: 'Old workspace', ownerId: 'user-1' },
-        { name: 'New workspace', ownerId: 'user-2' },
+        { name: 'Old workspace', ownerId: 'user-1', settings: { monthStart: 1 } },
+        { name: 'New workspace', ownerId: 'user-2', settings: { monthStart: 15 } },
       );
+      now({ name: 'New workspace' });
 
       await service.rollback(event);
 
-      expect(workspaceRepository.update).toHaveBeenCalledWith(
+      expect(tx.update).toHaveBeenCalledWith(
+        Workspace,
         { id: 'workspace-1' },
         { name: 'Old workspace' },
       );
+    });
+
+    it('refuses an entry that changed only the settings', async () => {
+      const event = renamed({ settings: { timeZone: 'UTC' } }, { settings: { timeZone: 'Asia/Tokyo' } });
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        response: { code: 'AUDIT_ROLLBACK_NOT_HERE' },
+      });
+      expect(tx.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the field changed again since', async () => {
+      const event = renamed({ name: 'Old workspace' }, { name: 'New workspace' });
+      now({ name: 'Later workspace' });
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        response: { code: 'AUDIT_ROLLBACK_CHANGED_SINCE' },
+      });
+      expect(tx.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an entry spent by a rollback at the same moment', async () => {
+      const event = renamed({ name: 'Old workspace' }, { name: 'New workspace' });
+      now({ name: 'New workspace' }, false);
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        response: { code: 'AUDIT_EVENT_NOT_UNDOABLE' },
+      });
+      expect(tx.update).not.toHaveBeenCalled();
     });
 
     it('refuses a VAT status change: Tax settings re-assesses the rows', async () => {
@@ -326,7 +382,7 @@ describe('RollbackService', () => {
       await expect(service.rollback(event)).rejects.toMatchObject({
         response: { code: 'AUDIT_ROLLBACK_VAT_STATUS' },
       });
-      expect(workspaceRepository.update).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
     });
 
     it('refuses a balance account change filed under the workspace, even one with a name', async () => {
@@ -336,14 +392,32 @@ describe('RollbackService', () => {
       };
 
       await expect(service.rollback(event as AuditEvent)).rejects.toThrow(BadRequestException);
-      expect(workspaceRepository.update).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
     });
 
     it('refuses an entry filed under the workspace that is not its row', async () => {
       const event = { ...renamed({ name: 'Example Savings' }, {}), action: AuditAction.DELETE };
 
       await expect(service.rollback(event as AuditEvent)).rejects.toThrow(BadRequestException);
-      expect(workspaceRepository.update).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it('answers a failed write in plain words, not the database error', async () => {
+    categoryRepository.delete.mockRejectedValue(
+      new Error('update or delete on table "categories" violates foreign key constraint'),
+    );
+    const event = {
+      id: 'evt-8',
+      entityId: 'cat-9',
+      workspaceId: 'ws-1',
+      entityType: EntityType.CATEGORY,
+      action: AuditAction.CREATE,
+      diff: null,
+    } as AuditEvent;
+
+    await expect(service.rollback(event)).rejects.toMatchObject({
+      response: { code: 'AUDIT_ROLLBACK_FAILED', message: "Couldn't roll back this change" },
     });
   });
 });

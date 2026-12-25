@@ -1,18 +1,38 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
-import type { Workspace } from '../../../entities/workspace.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
 /**
+ * What the workspace looks like: the only fields its owner may roll back
+ * (`assertMayRollBack`). A server admin's rollback may write other columns too.
+ */
+export const WORKSPACE_DISPLAY_FIELDS: ReadonlySet<string> = new Set([
+  'name',
+  'description',
+  'icon',
+  'color',
+  'backgroundImage',
+  'backgroundAttribution',
+  'backgroundSourceUrl',
+]);
+
+/** Change on every save; never what an entry is about. */
+const BOOKKEEPING: ReadonlySet<string> = new Set(['id', 'createdAt', 'updatedAt']);
+
+/**
  * Never written back by a rollback, whoever asks: who owns the workspace and
- * what kind of workspace it is, and the VAT status, whose change runs a
- * re-assessment of the rows (Tax settings does it; a plain write would not).
+ * what kind of workspace it is; the VAT status, whose change runs a
+ * re-assessment of the rows (Tax settings does it; a plain write would not);
+ * and `settings`, one blob that holds the month start, the time zone and the
+ * household/business choice (whose switch sets the VAT status), so writing an
+ * old copy back would undo later changes to the others.
  */
 const NEVER_ROLLED_BACK: ReadonlySet<string> = new Set([
-  'id',
+  ...BOOKKEEPING,
   'ownerId',
   'kind',
   'versionId',
@@ -22,8 +42,7 @@ const NEVER_ROLLED_BACK: ReadonlySet<string> = new Set([
   'taxJurisdictionId',
   'taxThresholdAlertLevel',
   'taxThresholdAlertWindow',
-  'createdAt',
-  'updatedAt',
+  'settings',
 ]);
 
 const VAT_KEYS = ['vatStatus', 'vatStatusHistory'];
@@ -33,44 +52,79 @@ type Snapshot = Record<string, unknown>;
 const asRecord = (value: unknown): Snapshot | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Snapshot) : null;
 
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /**
- * Undoes one change to the workspace row (#1774): only the columns the entry
- * changed (before and after differ), never those above. Entries filed under the
- * workspace that are not its row (a balance account added or removed, a
- * classification, a snapshot, the ledger's base currency) are refused, as are
- * creates and deletes: undoing them here would delete or rewrite the workspace.
+ * The fields one change to the workspace row changed (before and after differ;
+ * a key the after-state does not name is not known to have changed), without
+ * the timestamps. Null when the entry is not a change to the row itself: a
+ * create or a delete, another record's id, no before or after, or a `meta.kind`
+ * (a balance account, the ledger's base currency kept under the workspace).
+ */
+export function changedWorkspaceFields(
+  event: Pick<AuditEvent, 'action' | 'entityId' | 'workspaceId' | 'diff' | 'meta'>,
+): { fields: string[]; before: Snapshot; after: Snapshot } | null {
+  const kind = asRecord(event.meta)?.kind;
+  if (event.action !== AuditAction.UPDATE || event.entityId !== event.workspaceId || kind) {
+    return null;
+  }
+  const diff = Array.isArray(event.diff) ? null : event.diff;
+  const before = asRecord(diff?.before);
+  const after = asRecord(diff?.after);
+  if (!(before && after)) return null;
+  const fields = Object.keys(before).filter(
+    key => !BOOKKEEPING.has(key) && key in after && !same(before[key], after[key]),
+  );
+  return { fields, before, after };
+}
+
+/**
+ * Undoes one change to the workspace row (#1774), once:
+ * - only the columns the entry changed, never those above;
+ * - refused when any of them holds something else than the entry left there:
+ *   it changed again since, and the later change is rolled back first;
+ * - the entry is locked while it is undone and spent afterwards, so a second
+ *   rollback cannot write the old value over a later rename.
  */
 export async function rollbackWorkspaceEntry(
   event: AuditEvent,
   repository: Repository<Workspace>,
 ): Promise<RollbackResult> {
   const notHere = () => new BadRequestException(appError('AUDIT_ROLLBACK_NOT_HERE'));
-  // A `meta.kind` names something else kept under the workspace (a balance
-  // account, the ledger's base currency): not the workspace's own row.
-  const kind = asRecord(event.meta)?.kind;
-  if (event.action !== AuditAction.UPDATE || event.entityId !== event.workspaceId || kind) {
-    throw notHere();
-  }
-  const diff = Array.isArray(event.diff) ? null : event.diff;
-  const before = asRecord(diff?.before);
-  const after = asRecord(diff?.after);
-  if (!(before && after)) throw notHere();
-
-  // A key the after-state does not name is not known to have changed: left as it is.
-  const changed = Object.keys(before).filter(
-    key => key in after && JSON.stringify(before[key]) !== JSON.stringify(after[key]),
-  );
-  const writable = changed.filter(
+  const changed = changedWorkspaceFields(event);
+  if (!changed) throw notHere();
+  const { fields, before, after } = changed;
+  const writable = fields.filter(
     key =>
       !NEVER_ROLLED_BACK.has(key) && Boolean(repository.metadata.findColumnWithPropertyName(key)),
   );
   if (writable.length === 0) {
-    if (changed.some(key => VAT_KEYS.includes(key))) {
+    if (fields.some(key => VAT_KEYS.includes(key))) {
       throw new BadRequestException(appError('AUDIT_ROLLBACK_VAT_STATUS'));
     }
     throw notHere();
   }
-  const values = Object.fromEntries(writable.map(key => [key, before[key]]));
-  await repository.update({ id: event.workspaceId }, values as QueryDeepPartialEntity<Workspace>);
+  const workspaceId = event.workspaceId as string;
+  await repository.manager.transaction(async tx => {
+    const [held] = (await tx.query(
+      'SELECT is_undoable FROM audit_events WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      [event.id, workspaceId],
+    )) as Array<{ is_undoable: boolean }>;
+    if (!held?.is_undoable) {
+      throw new BadRequestException(appError('AUDIT_EVENT_NOT_UNDOABLE'));
+    }
+    const current = await tx.findOne(Workspace, { where: { id: workspaceId } });
+    const row = (current ?? {}) as unknown as Snapshot;
+    if (!current || writable.some(key => !same(row[key], after[key]))) {
+      throw new ConflictException(appError('AUDIT_ROLLBACK_CHANGED_SINCE'));
+    }
+    const values = Object.fromEntries(writable.map(key => [key, before[key]]));
+    await tx.update(Workspace, { id: workspaceId }, values as QueryDeepPartialEntity<Workspace>);
+    await tx.query(
+      'UPDATE audit_events SET is_undoable = false WHERE id = $1 AND workspace_id = $2',
+      [event.id, workspaceId],
+    );
+  });
   return { success: true, message: 'Update rolled back' };
 }

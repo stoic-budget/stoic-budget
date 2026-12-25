@@ -5,6 +5,9 @@ import { type Workspace, WorkspaceDataContext } from '@/app/contexts/WorkspaceCo
 import type { AuditEvent } from '@/lib/api/audit';
 
 const loader = vi.hoisted(() => ({ events: [] as AuditEvent[] }));
+const auth = vi.hoisted(() => ({ user: { role: 'user' } as { role: string } | null }));
+
+vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
 
 vi.mock('./hooks/useAuditLoader', () => ({
   useAuditLoader: () => ({
@@ -83,10 +86,34 @@ describe('Activity log page rollback', () => {
     expect(screen.queryByRole('button', { name: 'Roll back change' })).toBeNull();
   });
 
-  it('offers an admin no rollback of a change to the workspace itself', () => {
-    renderAs('admin', [
-      entry({ id: 'event-2', entityType: 'workspace', entityId: 'workspace-1', action: 'update' }),
+  const renamed = entry({
+    id: 'event-2',
+    entityType: 'workspace',
+    entityId: 'workspace-1',
+    action: 'update',
+    diff: { before: { name: 'Example Books' }, after: { name: 'Example Ledger' } },
+  });
+
+  it('offers the owner a rollback of a rename', () => {
+    renderAs('owner', [renamed]);
+    expect(rowRollbacks()).toHaveLength(1);
+  });
+
+  it('offers the owner no rollback of a tax jurisdiction entry', () => {
+    renderAs('owner', [
+      entry({
+        ...renamed,
+        diff: { before: { taxJurisdiction: null }, after: { taxJurisdiction: 'DE' } },
+      }),
     ]);
+    expect(rowRollbacks()).toHaveLength(0);
+
+    fireEvent.click(screen.getByText('Member One'));
+    expect(screen.queryByRole('button', { name: 'Roll back change' })).toBeNull();
+  });
+
+  it('offers an admin no rollback of a change to the workspace itself', () => {
+    renderAs('admin', [renamed]);
     expect(rowRollbacks()).toHaveLength(0);
 
     fireEvent.click(screen.getByText('Member One'));

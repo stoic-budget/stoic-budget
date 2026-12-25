@@ -72,10 +72,18 @@ export async function undoTransactionDelete(
     });
     return { success: true, message: 'Delete rolled back' };
   } catch (error) {
-    if (error instanceof HttpException) throw error;
-    logger.error(`Rollback failed: ${error instanceof Error ? error.message : String(error)}`);
-    throw new UnprocessableEntityException(appError('AUDIT_ROLLBACK_FAILED'));
+    throw rollbackFailed(logger, error);
   }
+}
+
+/**
+ * A refusal passes as it is; anything else is logged and answered "Couldn't
+ * roll back this change": the database's own words never reach the user.
+ */
+export function rollbackFailed(logger: Logger, error: unknown): HttpException {
+  if (error instanceof HttpException) return error;
+  logger.error(`Rollback failed: ${error instanceof Error ? error.message : String(error)}`);
+  return new UnprocessableEntityException(appError('AUDIT_ROLLBACK_FAILED'));
 }
 
 /** Refuses a row (or a mirror leg) dated inside a filed return; holds the filing lock until commit. */

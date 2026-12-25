@@ -182,8 +182,29 @@ describe('AdminPage', () => {
     unmount();
   });
 
+  it('offers the owner no rollback of entries the API keeps to the server admin', async () => {
+    const adopted = {
+      ...auditEvent,
+      entityType: 'workspace',
+      entityId: 'workspace-1',
+      diff: { before: { taxJurisdiction: null }, after: { taxJurisdiction: 'DE' } },
+    };
+    const categoryEdit = { ...auditEvent, entityType: 'category', entityId: 'category-1' };
+    for (const event of [adopted, categoryEdit]) {
+      fetchAuditEvents.mockResolvedValue({ data: [event], total: 1, page: 1, limit: 50 });
+      const { container, unmount } = await renderPage('owner');
+      expect(await offersRollback(container)).toBe(false);
+      unmount();
+    }
+  });
+
   it('keeps a rollback of a change to the workspace itself to its owner', async () => {
-    const renamed = { ...auditEvent, entityType: 'workspace', entityId: 'workspace-1' };
+    const renamed = {
+      ...auditEvent,
+      entityType: 'workspace',
+      entityId: 'workspace-1',
+      diff: { before: { name: 'Example Books' }, after: { name: 'Example Ledger' } },
+    };
     fetchAuditEvents.mockResolvedValue({ data: [renamed], total: 1, page: 1, limit: 50 });
     const asAdmin = await renderPage('admin');
     expect(await offersRollback(asAdmin.container)).toBe(false);
