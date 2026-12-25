@@ -292,5 +292,14 @@ export const ReconciliationResponse = Schema.Struct({
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies of the open items with no rate: why an ageing figure is null. */
   missingRates: Schema.Array(Schema.String),
+  /**
+   * Each currency converted into `currency` for an ageing figure that is shown, with the rate used
+   * (one unit in `currency`) and the day it is for: the latest on or before today, possibly older.
+   */
+  convertedRates: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ currency: Schema.String, rate: Schema.Number, rateDate: Schema.String }),
+    ),
+  ),
 });
 export type ReconciliationResponse = Wire<typeof ReconciliationResponse>;

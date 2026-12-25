@@ -1,5 +1,5 @@
 import { logGap } from '../../common/utils/gap-log';
-import type { ExchangeRatesService } from './exchange-rates.service';
+import type { ExchangeRatesService, RateQuote } from './exchange-rates.service';
 
 /**
  * `target` when it is not the workspace currency, for the gap that has to name it; undefined when
@@ -35,6 +35,15 @@ export const rateOrNull = (
   workspaceId: string,
   on?: string | Date,
 ): Promise<number | null> => rates.getRateOrNull(from, to, on, workspaceId);
+
+/** `rateOrNull` with the day the rate is from, for a caller that has to say which rate it used. */
+export const quoteOrNull = (
+  rates: Pick<ExchangeRatesService, 'getRateQuote'>,
+  from: string,
+  to: string,
+  workspaceId: string,
+  on?: string | Date,
+): Promise<RateQuote | null> => rates.getRateQuote(from, to, on, { workspaceId });
 
 /** A row's rate on its day: 1 for the same or no currency; null without a rate or a rate source. */
 export async function rateOnDay(

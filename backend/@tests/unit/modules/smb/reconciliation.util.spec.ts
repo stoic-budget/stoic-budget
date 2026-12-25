@@ -1,5 +1,6 @@
 import {
   ageing,
+  ageingReport,
   bucketFor,
   findDuplicateOpenItems,
   matchOpenItems,
@@ -105,6 +106,50 @@ describe('ageing with a bill that has no rate', () => {
     expect(payable.buckets.d31_60).toBeNull();
     expect(payable.total).toBeNull();
     expect(payable.top.find(entry => entry.vendor === 'Abroad')?.amount).toBeNull();
+  });
+});
+
+describe('ageingReport converted rates', () => {
+  const today = '2026-10-01';
+  const gbp = { rate: 1.25, rateDate: '2026-06-28', stale: true };
+
+  it('names each converted currency with the rate used and its day, not unrated or zero ones', () => {
+    const report = ageingReport(
+      [
+        item({ id: 'own', vendor: 'ACME Store', currency: 'EUR', amount: 128.62, amountInWorkspace: 128.62 }),
+        item({ id: 'gbp', vendor: 'Member One', currency: 'gbp', amount: 500, amountInWorkspace: 625 }),
+        item({ id: 'unrated', currency: 'ZZQ', dueDate: '2026-06-01', amountInWorkspace: null }),
+        item({ id: 'paid-down', currency: 'CHF', amount: 0, amountInWorkspace: 0 }),
+      ],
+      today,
+      new Map([
+        ['GBP', gbp],
+        ['ZZQ', null],
+        ['CHF', { rate: 0.95, rateDate: today, stale: false }],
+      ]),
+    );
+
+    expect(report.convertedRates).toEqual([{ currency: 'GBP', rate: 1.25, rateDate: '2026-06-28' }]);
+    expect(report.missingRates).toEqual(['ZZQ']);
+  });
+
+  it('leaves out a currency whose only bucket is a dash because another currency in it has no rate', () => {
+    const items = [
+      item({ id: 'gbp', currency: 'GBP', dueDate: '2026-09-20', amountInWorkspace: 625 }),
+      item({ id: 'unrated', currency: 'ZZQ', dueDate: '2026-09-25', amountInWorkspace: null }),
+    ];
+    const quotes = new Map([
+      ['GBP', gbp],
+      ['ZZQ', null],
+    ]);
+
+    const report = ageingReport(items, today, quotes);
+    expect(report.ageing[0].buckets.d1_30).toBeNull();
+    expect(report.convertedRates).toEqual([]);
+
+    // Once it is also in a bucket that is shown, it is named.
+    const shown = ageingReport([...items, item({ id: 'gbp-later', currency: 'GBP', dueDate: '2026-12-01', amountInWorkspace: 10 })], today, quotes);
+    expect(shown.convertedRates.map(entry => entry.currency)).toEqual(['GBP']);
   });
 });
 
