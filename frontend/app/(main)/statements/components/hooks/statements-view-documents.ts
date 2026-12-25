@@ -60,28 +60,17 @@ export function buildDocumentStatements({
   );
 }
 
-// Under the Date header a receipt goes by the date it prints (the day on it, or
-// its upload when none was read); a statement prints a period, so it goes by
-// when it came in.
-const listDateTime = (statement: Statement): number =>
-  statement.source === 'scan'
-    ? resolveStatementSortDate(statement)
-    : resolveStatementAddedTime(statement);
-
 function compareByDate(l: Statement, r: Statement): number {
-  const shown = listDateTime(l) - listDateTime(r);
+  // By the date the row prints, so the Date column reads in order: a receipt's own
+  // date (its upload day when none was read), a statement's period end.
+  const shown = resolveStatementSortDate(l) - resolveStatementSortDate(r);
   if (shown !== 0) {
     return shown;
   }
-  // Receipts of one day: the later upload counts as the newer one.
+  // The same day: the later upload counts as the newer one, so the order does not
+  // hang on the ids, which are random.
   const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
-  if (diff !== 0) {
-    return diff;
-  }
-  // Added together (the accounts of one file): the later period counts as the newer one,
-  // so the order does not hang on the ids, which are random.
-  const period = resolveStatementSortDate(l) - resolveStatementSortDate(r);
-  return period !== 0 ? period : l.id.localeCompare(r.id);
+  return diff !== 0 ? diff : l.id.localeCompare(r.id);
 }
 
 /**

@@ -3,8 +3,8 @@ import { DEFAULT_STATEMENT_FILTERS } from '../filters/statement-filters';
 import { sortStatements } from './statements-view-documents';
 import type { StatementsStatement as Statement } from './statementsViewTypes';
 
-// Uploaded today, one after the other: a receipt from March, one from November,
-// one with no date read, and a bank statement for October.
+// Uploaded this month: a receipt from March, one from November, one with no date
+// read, and a bank statement for October.
 const receipt = (id: string, uploaded: string, date?: string) =>
   ({
     id,
@@ -28,19 +28,30 @@ const all = [march, november, undated, statement];
 const ids = (rows: Statement[]) => rows.map(row => row.id);
 
 describe('sortStatements', () => {
-  it('puts a receipt under the Date header by the date it prints, the upload day when none was read', () => {
+  it('puts every row under the Date header by the date it prints', () => {
+    // Dec 23 (no date read: its upload day), Nov 14, Oct 31 (the statement's period end), Mar 2.
     expect(ids(sortStatements(all, 'desc', DEFAULT_STATEMENT_FILTERS))).toEqual([
       'receipt-undated',
-      'statement-october',
       'receipt-november',
+      'statement-october',
       'receipt-march',
     ]);
     expect(ids(sortStatements(all, 'asc', DEFAULT_STATEMENT_FILTERS))).toEqual([
       'receipt-march',
-      'receipt-november',
       'statement-october',
+      'receipt-november',
       'receipt-undated',
     ]);
+  });
+
+  it('gives the same order with Group by → Date as without it', () => {
+    for (const direction of ['desc', 'asc'] as const) {
+      const plain = ids(sortStatements(all, direction, DEFAULT_STATEMENT_FILTERS));
+      const grouped = ids(
+        sortStatements(all, direction, { ...DEFAULT_STATEMENT_FILTERS, groupBy: 'date' }),
+      );
+      expect(grouped).toEqual(plain);
+    }
   });
 
   it('groups receipts by the day they print, not the day they were uploaded', () => {

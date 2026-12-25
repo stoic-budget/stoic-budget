@@ -154,30 +154,30 @@ describe('Group by on the documents list', () => {
         receipt('rc-draft', 13, { status: 'draft' }),
         receipt('rc-reading', 7, { status: 'new' }),
       ],
+      // Inside a group by the date each row prints: receipts December 1, statements November 30.
       [
+        'rc-parsed',
         'st-validated',
         'st-completed',
-        'rc-parsed',
-        'st-error',
         'rc-failed',
-        // Receipts by the day they print (December 1), statements by when they came in.
-        'st-review',
+        'st-error',
         'rc-draft',
         'rc-review',
-        'st-reading',
+        'st-review',
         'rc-reading',
+        'st-reading',
       ],
       [
-        'rc-parsed',
         'st-completed',
         'st-validated',
-        'rc-failed',
+        'rc-parsed',
         'st-error',
+        'rc-failed',
+        'st-review',
         'rc-review',
         'rc-draft',
-        'st-review',
-        'rc-reading',
         'st-reading',
+        'rc-reading',
       ],
     ],
     [
@@ -249,8 +249,8 @@ describe('Group by on the documents list', () => {
         receipt('rc-10', 11),
         receipt('rc-9', 10, { parsedData: { amount: 9, currency: 'EUR', vendor: 'ACME Nine' } }),
       ],
-      ['rc-9', 'st-10', 'rc-10', 'st-90', 'st-mixed-new', 'st-mixed-old'],
-      ['rc-9', 'rc-10', 'st-10', 'st-90', 'st-mixed-old', 'st-mixed-new'],
+      ['rc-9', 'rc-10', 'st-10', 'st-90', 'st-mixed-new', 'st-mixed-old'],
+      ['rc-9', 'st-10', 'rc-10', 'st-90', 'st-mixed-old', 'st-mixed-new'],
     ],
   ])('%s keeps equal rows together, by date inside a group', async (groupBy, statements, receipts, newestFirst, oldestFirst) => {
     serve(statements, receipts);
@@ -319,10 +319,11 @@ describe('Group by on the documents list', () => {
       [receipt('rc-new', 13), receipt('rc-old', 2)],
     );
     const list = await openList({});
-    // Both receipts print December 1, the day on them; of those, the later upload is the newer.
-    expect(list.ids()).toEqual(['st-csv', 'st-pdf', 'rc-new', 'rc-old']);
+    // By the date each row prints: the receipts December 1, the statements November 30;
+    // on one day the later upload is the newer.
+    expect(list.ids()).toEqual(['rc-new', 'rc-old', 'st-csv', 'st-pdf']);
     list.sort('asc');
-    expect(list.ids()).toEqual(['rc-old', 'rc-new', 'st-pdf', 'st-csv']);
+    expect(list.ids()).toEqual(['st-pdf', 'st-csv', 'rc-old', 'rc-new']);
   });
 
   it('groups the whole list, not one page of it', async () => {

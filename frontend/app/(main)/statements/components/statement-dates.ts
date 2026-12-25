@@ -2,7 +2,7 @@ import { toDate } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import type { StatementLike } from './StatementsListView.utils';
 
-// Receipts are ordered by upload time, so a new upload comes in at the top.
+// When a receipt came in: its upload, the day it was received by e-mail.
 const resolveReceiptDateValue = (statement: StatementLike): string =>
   statement.receivedAt || statement.createdAt || statement.parsedData?.date || '';
 
@@ -26,8 +26,8 @@ export const formatStatementDate = (statement: StatementLike): string => {
 };
 
 /**
- * When the document came in. The list puts the latest first, so a statement
- * stays where it was uploaded once parsing gives it an older period.
+ * When the document came in. The list sorts by the date each row prints
+ * (`resolveStatementSortDate`); this orders rows that print the same day.
  */
 export const resolveStatementAddedTime = (statement: StatementLike): number => {
   const dateValue =
