@@ -75,7 +75,7 @@
     "@nestjs/websockets": "^12.2.0",
     "@noble/hashes": "^2.5.1",
     "@react-email/components": "^1.0.12",
-    "@react-email/render": "^2.2.0",
+    "@react-email/render": "^2.3.2",
     "@scure/base": "^2.4.0",
     "@scure/bip32": "^2.5.0",
     "@simplewebauthn/server": "^14.2.1",
