@@ -34,12 +34,25 @@ except Exception as exc:  # pragma: no cover - surfaced to caller
 
 # The file does not open without its password: no reading, OCR included, can get anything from it.
 EXIT_PASSWORD_REQUIRED = 10
-# The file does not open as a PDF at all: cut short, damaged, or not a PDF.
+# The file is cut short or is not a PDF: no reading can get the whole statement from it.
 EXIT_DAMAGED = 11
+# The file is whole, but neither pdfminer nor PDFium can open it: a PDF viewer may, and can
+# print it to a new PDF that reads.
+EXIT_UNREADABLE = 12
+
+# A whole PDF ends with %%EOF; what a producer adds after it (a newline, a few bytes) fits in this.
+TAIL_BYTES = 1024
+# A linearized ("Fast Web View") PDF gives its own length (/L) in its first bytes. A whole file
+# whose `startxref` line was lost is about 20 bytes short of it and still ends with %%EOF.
+LENGTH_SLACK = 32
 
 
 class PdfDamaged(Exception):
-    """Neither pdfminer nor PDFium can open the document: there is no page to read text from."""
+    """The file is cut short or is not a PDF: there is no whole document to read."""
+
+
+class PdfUnreadable(Exception):
+    """The file is whole, but neither pdfminer nor PDFium can open it."""
 
 
 def caused_by(error: BaseException, kind: type) -> bool:
@@ -76,9 +89,10 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
     pdfminer could not find the document's structure. A wrong or missing
     `startxref` stops it, while PDFium (Chrome's PDF engine, which pdfplumber
     installs) finds the objects themselves: PDFium writes the file out anew,
-    the same objects with a table that is right, and that copy is read. Only
-    a file PDFium cannot open either is damaged; one it asks a password for is
-    locked. Any other PDFium failure is a server problem (exit 1).
+    the same objects with a table that is right, and that copy is read. A
+    file PDFium cannot open either is unreadable here; one it asks a password
+    for is locked. Any other PDFium failure is a server problem (exit 1).
+    Only a whole file comes here: PDFium also opens what is left of a cut one.
     """
     # Loaded only here: a PDFium that fails to load stops this rare case (exit 1), not every PDF.
     import pypdfium2 as pdfium  # type: ignore
@@ -90,7 +104,7 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
         if exc.err_code == pdfium_raw.FPDF_ERR_PASSWORD:
             raise PDFPasswordIncorrect() from damage
         if exc.err_code == pdfium_raw.FPDF_ERR_FORMAT:
-            raise PdfDamaged(str(damage)) from damage
+            raise PdfUnreadable(str(damage)) from damage
         raise
     copy = io.BytesIO()
     try:
@@ -101,17 +115,44 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
     return copy
 
 
+def ends_whole(file_path: pathlib.Path) -> bool:
+    """A whole PDF ends with %%EOF; a download cut short has lost it."""
+    with open(file_path, "rb") as handle:
+        handle.seek(max(0, file_path.stat().st_size - TAIL_BYTES))
+        return b"%%EOF" in handle.read()
+
+
+def shorter_than_it_says(file_path: pathlib.Path) -> bool:
+    """
+    A linearized file shorter than the length its first bytes give: cut short.
+    Only a few bytes short and still ending with %%EOF, it lost its
+    `startxref` line and is whole otherwise.
+    """
+    with open(file_path, "rb") as handle:
+        head = handle.read(TAIL_BYTES)
+    linearized = re.search(rb"<<[^>]*/Linearized\b[^>]*>>", head)
+    length = linearized and re.search(rb"/L\s+(\d+)", linearized.group(0))
+    missing = int(length.group(1)) - file_path.stat().st_size if length else 0
+    return missing > LENGTH_SLACK or (missing > 0 and not ends_whole(file_path))
+
+
 def open_pdf(file_path: pathlib.Path) -> Any:
     """
     The document. A syntax error here means pdfminer cannot read the file's
-    structure; a failure later, on one page, is not that.
+    structure; a failure later, on one page, is not that. A file cut short is
+    never read, in part or whole: pdfminer reads no page of a cut linearized
+    file, and PDFium reads the pages that arrived.
     """
+    if shorter_than_it_says(file_path):
+        raise PdfDamaged("shorter than the length it gives (/L): cut short")
     try:
         return pdfplumber.open(str(file_path))
     except Exception as exc:
         if not is_damage(exc):
             raise
         damage = exc
+    if not ends_whole(file_path):
+        raise PdfDamaged(str(damage)) from damage
     return pdfplumber.open(rewritten_by_pdfium(file_path, damage))
 
 
@@ -536,6 +577,9 @@ def main() -> None:  # pragma: no cover - invoked from Node
         if isinstance(exc, PdfDamaged):
             sys.stderr.write(f"PDF is damaged: {exc}\n")
             sys.exit(EXIT_DAMAGED)
+        if isinstance(exc, PdfUnreadable):
+            sys.stderr.write(f"PDF can't be read here: {exc}\n")
+            sys.exit(EXIT_UNREADABLE)
         sys.stderr.write(f"Failed to parse PDF with pdfplumber: {exc}\n")
         sys.exit(1)
 

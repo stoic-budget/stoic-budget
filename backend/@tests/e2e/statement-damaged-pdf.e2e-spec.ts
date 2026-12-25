@@ -7,7 +7,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { PdfDamagedError } from '../../src/common/utils/pdf-damaged.util';
+import { PdfDamagedError, PdfUnreadableError } from '../../src/common/utils/pdf-damaged.util';
 import { PdfPasswordRequiredError } from '../../src/common/utils/pdf-locked.util';
 import { extractTextFromPdf, extractTextLayerFromPdf } from '../../src/common/utils/pdf-parser.util';
 import { resolvePythonExecutable, resolveScriptPath } from '../../src/common/utils/pdf-python.util';
@@ -32,6 +32,7 @@ const NOT_A_PDF = 'ACME Store - Wireless Buds 12.50\nSalary Member One 100.00\n'
 /** A PDF header and nothing else: what upload lets through, as it checks only the first bytes. */
 const HEADER_ONLY = '%PDF-1.7\n';
 const DAMAGED_MESSAGE = "This PDF is damaged and can't be read";
+const fixtureBytes = (name: string) => () => fs.readFileSync(path.join(FIXTURES, name));
 /** It took about 110 s before (#2043): every bank's check read the file again. */
 const FAST_MS = 10_000;
 
@@ -112,6 +113,18 @@ describe('A damaged PDF statement (e2e)', () => {
     ['a PDF cut off part way', 'statement-cut-off.pdf', () => fs.readFileSync(TRUNCATED)],
     ['text saved as a PDF', 'statement-text.pdf', () => NOT_A_PDF],
     ['a PDF header and nothing after it', 'statement-header.pdf', () => HEADER_ONLY],
+    // "Fast Web View" files, cut at 70 %: pdfminer read no page of the first and PDFium page 1
+    // of 3 of the second, which became a statement with a third of its rows (#2043 review).
+    [
+      'a linearized PDF cut off part way',
+      'statement-linearized-cut.pdf',
+      fixtureBytes('statement-linearized-cut.pdf'),
+    ],
+    [
+      'a linearized, packed PDF cut off part way',
+      'statement-linearized-packed-cut.pdf',
+      fixtureBytes('statement-linearized-packed-cut.pdf'),
+    ],
   ])('files %s as damaged within seconds, with no transaction and no period', async (_, name, bytes) => {
     const statement = await seed(name, bytes());
 
@@ -135,7 +148,7 @@ describe('A damaged PDF statement (e2e)', () => {
     expect(await rowsOf(statement.id)).toHaveLength(0);
   });
 
-  // pdfminer cannot find these files' structure; poppler, like every viewer, opens them whole.
+  // pdfminer cannot find these files' structure; PDFium, like PDF viewers, opens them whole.
   it.each([
     ['its startxref offset is 7 bytes off', 'statement-xref-stream-shifted.pdf'],
     ['it has no startxref at all', 'statement-no-startxref.pdf'],
@@ -152,6 +165,29 @@ describe('A damaged PDF statement (e2e)', () => {
     const rows = await rowsOf(statement.id);
     expect(rows.map(row => row.counterpartyName).join(' | ')).toContain('ACME Store');
     expect(rows).toHaveLength(2);
+  });
+
+  it('files a whole PDF nothing here opens as unreadable, not damaged, within seconds', async () => {
+    // Owner-locked, packed, startxref 7 bytes off: pdfminer and PDFium give up, pdf.js reads it.
+    const name = 'statement-owner-locked-xref-shifted.pdf';
+    await expect(extractTextFromPdf(path.join(FIXTURES, name))).rejects.toBeInstanceOf(
+      PdfUnreadableError,
+    );
+    const statement = await seed(name, fixtureBytes(name)());
+
+    const started = Date.now();
+    const outcome = await processing.processStatement(statement.id).catch(error => error);
+    expect(Date.now() - started).toBeLessThan(FAST_MS);
+    expect(outcome).toBeInstanceOf(StatementRejected);
+
+    const saved = await stored(statement.id);
+    expect(saved.status).toBe(StatementStatus.ERROR);
+    expect(saved.errorMessage).toBe("This PDF can't be read here");
+    expect(saved.parsingDetails?.fileUnreadable).toBe(true);
+    expect(saved.parsingDetails?.fileDamaged).toBeUndefined();
+    expect(saved.parsingDetails?.detectedBank).toBeUndefined();
+    expect(saved.statementDateFrom).toBeNull();
+    expect(await rowsOf(statement.id)).toHaveLength(0);
   });
 
   it('reads a locked PDF with a broken startxref as locked, not damaged', async () => {

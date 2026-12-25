@@ -20,5 +20,6 @@ describe('useStatementPreview', () => {
     expect(previewOf(open).unread).toBe(false);
     expect(previewOf({ ...open, parsingDetails: { passwordRequired: true } }).unread).toBe(true);
     expect(previewOf({ ...open, parsingDetails: { fileDamaged: true } }).unread).toBe(true);
+    expect(previewOf({ ...open, parsingDetails: { fileUnreadable: true } }).unread).toBe(true);
   });
 });

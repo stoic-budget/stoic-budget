@@ -273,6 +273,7 @@ type Teachable = {
     validation?: { reasonCodes?: readonly string[] | null } | null;
     passwordRequired?: boolean | null;
     fileDamaged?: boolean | null;
+    fileUnreadable?: boolean | null;
   } | null;
 };
 

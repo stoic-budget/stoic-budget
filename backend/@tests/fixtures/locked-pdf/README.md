@@ -37,6 +37,9 @@ The rest are made from the same statement, recovered from the owner-locked file,
 | `statement-locked-xref-shifted.pdf` | locked like `statement-locked.pdf`, packed, `startxref` 7 bytes off | locked (exit 10): PDFium asks for the password |
 | `statement-unknown-security.pdf` | locked, then `/Filter /Standard` renamed `/Filter /Adobe.PS`, a handler nobody has | a server failure (exit 1), never damaged |
 | `statement-unknown-crypt.pdf` | locked, then `/CFM /AESV3` renamed `/CFM /AESV9`, a crypt method nobody has | a server failure (exit 1), never damaged or locked |
+| `statement-owner-locked-xref-shifted.pdf` | owner-locked like `statement-owner-locked.pdf`, packed, `startxref` 7 bytes off | whole but unreadable here (exit 12): pdfminer and PDFium give up, a PDF viewer opens it |
+| `statement-linearized-cut.pdf` | three copies of the page, linearized ("Fast Web View"), cut at 70 % | damaged (exit 11): shorter than the `/L` length it gives |
+| `statement-linearized-packed-cut.pdf` | the same, linearized and packed, cut at 70 % | damaged (exit 11); before, PDFium read page 1 of 3 from it |
 
 ```sh
 qpdf --decrypt statement-owner-locked.pdf plain.pdf
@@ -49,6 +52,11 @@ python3 break-pdf.py packed.pdf nostartxref statement-no-startxref.pdf
 python3 break-pdf.py locked-packed.pdf shift7 statement-locked-xref-shifted.pdf
 python3 break-pdf.py locked-plain.pdf adobeps statement-unknown-security.pdf
 python3 break-pdf.py locked-plain.pdf aesv9 statement-unknown-crypt.pdf
+qpdf --object-streams=generate --compress-streams=y --encrypt --user-password= --owner-password=owner-secret --bits=256 --modify=none --extract=n -- plain.pdf owner-packed.pdf
+python3 break-pdf.py owner-packed.pdf shift7 statement-owner-locked-xref-shifted.pdf
+qpdf --empty --pages plain.pdf plain.pdf plain.pdf -- three.pdf
+qpdf --linearize three.pdf lin.pdf && head -c $(( $(stat -c%s lin.pdf) * 70 / 100 )) lin.pdf > statement-linearized-cut.pdf
+qpdf --linearize --object-streams=generate three.pdf linos.pdf && head -c $(( $(stat -c%s linos.pdf) * 70 / 100 )) linos.pdf > statement-linearized-packed-cut.pdf
 ```
 
 ```python

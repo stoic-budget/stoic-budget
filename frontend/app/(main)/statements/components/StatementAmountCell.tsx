@@ -10,7 +10,7 @@ import { canTeach } from '@/app/components/pdf-teach/teach-utils';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { type UnreadFile, unreadFile } from '@/app/lib/unread-file';
+import { type UnreadFile, unreadFile, unreadWords } from '@/app/lib/unread-file';
 import { tokens } from '@/lib/theme-tokens';
 import { splitAmountLabel } from './filters/amount-view';
 import type { StatementListItem } from './StatementsListItem';
@@ -70,20 +70,16 @@ export function StatusBadge({
   noRows?: boolean;
   /** Held because the balance did not add up: only then is that what the row says. */
   balanceMismatch?: boolean;
-  /** A PDF locked with a password or damaged: what it needs, in place of "Error". */
+  /** A PDF that gave nothing to read: what it needs, in place of "Error". */
   unread?: UnreadFile | null;
 }) {
   const listText = useIntlayer('statementsListUi');
   if (unread) {
-    const locked = unread === 'locked';
+    const words = unreadWords(unread, listText);
     return (
       <span className="seneca-stmt-badge-with-why">
-        <span className="seneca-stmt-badge seneca-stmt-badge--error">
-          {locked ? listText.statusLocked : listText.statusDamaged}
-        </span>
-        <span className="seneca-stmt-badge-why">
-          {locked ? listText.lockedWhy : listText.damagedWhy}
-        </span>
+        <span className="seneca-stmt-badge seneca-stmt-badge--error">{words.status}</span>
+        <span className="seneca-stmt-badge-why">{words.why}</span>
       </span>
     );
   }

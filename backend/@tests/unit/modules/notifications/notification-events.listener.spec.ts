@@ -95,6 +95,20 @@ describe('NotificationEventsListener — a statement that could not be read', ()
     });
   });
 
+  it('says a whole PDF nothing here opens can\'t be read here, and how to get one that reads', async () => {
+    await listener.onParsingError({
+      ...failure,
+      errorMessage: "This PDF can't be read here",
+      fileUnreadable: true,
+    });
+
+    expect(sent()).toEqual({
+      title: "Statement file can't be read here",
+      message:
+        '"statement.pdf" can\'t be read here. Open it in a PDF viewer, print it to a new PDF and upload that',
+    });
+  });
+
   it('keeps the parsing error for any other failure', async () => {
     await listener.onParsingError({ ...failure, errorMessage: 'No parser found' });
 
