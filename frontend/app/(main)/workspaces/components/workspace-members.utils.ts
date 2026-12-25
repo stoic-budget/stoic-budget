@@ -73,3 +73,27 @@ export const filterAndSortMembers = <T extends WorkspaceMemberListItem>(
       return getDisplayName(left).localeCompare(getDisplayName(right));
     });
 };
+
+type RoleChangeTexts = {
+  confirms: { transferOwnership: { value: string } };
+  toasts: { ownershipTransferred: { value: string }; roleUpdated: { value: string } };
+};
+
+/**
+ * What a role change asks before and says after. Making someone the owner
+ * hands the workspace over and the current owner becomes an admin, so both
+ * texts name the new owner and say so (#1786); other changes ask nothing.
+ */
+export function roleChangeTexts(
+  member: WorkspaceMemberListItem,
+  nextRole: string,
+  t: RoleChangeTexts,
+): { confirm: string | null; done: string } {
+  if (nextRole !== 'owner') return { confirm: null, done: t.toasts.roleUpdated.value };
+  // A name saved as spaces before names were checked reads as none.
+  const name = member.name?.trim() || member.email || '';
+  return {
+    confirm: t.confirms.transferOwnership.value.replaceAll('{name}', name),
+    done: t.toasts.ownershipTransferred.value.replaceAll('{name}', name),
+  };
+}

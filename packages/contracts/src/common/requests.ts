@@ -52,6 +52,32 @@ export const TrimmedLowercase = Schema.String.pipe(
   ),
 );
 
+/** A string stored without the spaces around it. */
+const Trimmed = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform({
+      decode: value => value.trim(),
+      encode: value => value,
+    }),
+  ),
+);
+
+/** How long a person's name may be; the forms cap their field at the same length. */
+const PERSON_NAME_MAX_LENGTH = 120;
+
+/** A person's name: trimmed, and not empty once trimmed ("   " is no name). */
+export const PersonName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(PERSON_NAME_MAX_LENGTH),
+);
+
+/** A workspace's name: trimmed, and not empty once trimmed. */
+export const WorkspaceName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(255),
+);
+
 /**
  * The date part names a day that exists (no 2026-02-30, no year 0) and the
  * whole string parses: Postgres rejects anything else with a 500.

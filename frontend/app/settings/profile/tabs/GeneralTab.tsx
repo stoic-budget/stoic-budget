@@ -69,6 +69,7 @@ export function GeneralTab({ section, user, setUser }: SettingsTabProps): React.
   } = useProfileForm(user, setUser, {
     successFallback: t.profileCard.successFallback.value,
     errorFallback: t.profileCard.errorFallback.value,
+    nameRequired: t.profileCard.nameRequired.value,
   });
 
   const {

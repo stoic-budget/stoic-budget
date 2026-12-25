@@ -106,6 +106,18 @@ describe('Workspaces (e2e)', () => {
         .expect(400);
     });
 
+    // #1786: a name of spaces only is no name, and null keeps the stored one
+    // (the column is NOT NULL; saving it answered 500).
+    it('rejects a name of spaces only and keeps the stored name on null', async () => {
+      await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ name: '   ' })
+        .expect(400);
+      const res = await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ name: null })
+        .expect(200);
+      expect(res.body.name).toBe('Renamed workspace');
+    });
+
     it('refuses a user who is not a member', () => {
       return as(outsider, request(server()).patch(`/workspaces/${owner.workspaceId}`))
         .send({ name: 'Hijacked' })

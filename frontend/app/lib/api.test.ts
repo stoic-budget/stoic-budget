@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient, { VERSION_READ_ONLY_TOAST_ID } from './api';
+import { takeOpenWorkspaceLost } from './open-workspace';
 
 const toastMock = vi.hoisted(() => vi.fn());
 vi.mock('react-hot-toast', () => ({ default: toastMock }));
@@ -385,6 +386,9 @@ describe('api inside a past version', () => {
     expect(toastMock).not.toHaveBeenCalled();
     expect(localStorage.getItem('currentWorkspaceId')).toBeNull();
     expect(window.location.href).toBe('/workspaces');
+    // The page it lands on says why, once (#1786).
+    expect(takeOpenWorkspaceLost()).toBe(true);
+    expect(takeOpenWorkspaceLost()).toBe(false);
   });
 
   it('keeps the open workspace when a request pinned to another one is refused', async () => {
@@ -405,6 +409,7 @@ describe('api inside a past version', () => {
 
     expect(localStorage.getItem('currentWorkspaceId')).toBe('mine');
     expect(window.location.href).toBe('/dashboard');
+    expect(takeOpenWorkspaceLost()).toBe(false);
   });
 
   it('keeps the workspace when only a permission is missing', async () => {

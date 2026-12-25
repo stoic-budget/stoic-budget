@@ -36,6 +36,7 @@ import {
   filterAndSortMembers,
   type MemberRoleFilter,
   type MemberSortBy,
+  roleChangeTexts,
 } from './workspace-members.utils';
 
 type WorkspaceRole = 'owner' | 'admin' | 'member' | 'viewer' | 'accountant';
@@ -307,15 +308,12 @@ export default function WorkspaceMembersView() {
     member: WorkspaceOverview['members'][number],
     nextRole: WorkspaceRole,
   ) => {
-    if (!overview?.workspace.id) {
-      return;
-    }
-    if (member.role === nextRole) {
+    if (!overview?.workspace.id || member.role === nextRole) {
       return;
     }
 
-    const affectsOwnerRole = member.role === 'owner' || nextRole === 'owner';
-    if (affectsOwnerRole && !window.confirm(t.confirms.ownerRole.value)) {
+    const texts = roleChangeTexts(member, nextRole, t);
+    if (texts.confirm && !window.confirm(texts.confirm)) {
       return;
     }
 
@@ -323,7 +321,7 @@ export default function WorkspaceMembersView() {
 
     await (async () => {
       await memberWrites.changeRole(member.id, nextRole);
-      toast.success(t.toasts.roleUpdated.value);
+      toast.success(texts.done);
       await loadOverview();
     })()
       .catch(async err => {

@@ -20,42 +20,24 @@ import { safeInternalPath } from '@/app/lib/safe-path';
 import { getPasskey, isPasskeyPromptDismissed } from '@/app/lib/webauthn';
 import { AuthHero } from '../AuthHero';
 import AuthLayout from '../AuthLayout';
+import { useRedirectIfSignedIn } from '../hooks/useRedirectIfSignedIn';
 import { AccountDeletedNote } from './AccountDeletedNote';
 import { completeSignIn } from './complete-sign-in';
 import { usePasskeySignIn } from './hooks/usePasskeySignIn';
 import { useRememberMe } from './hooks/useRememberMe';
+import { extractInviteTokenFromNext } from './invite-token-from-next';
 import { OidcCompletion } from './OidcCompletion';
 import { OidcSignInButton } from './OidcSignInButton';
 import { PasskeyButton } from './PasskeyButton';
 
 type SecondFactor = Pick<ContractInput<'LoginBody'>, 'twoFactorCode' | 'twoFactorPasskey'>;
 
-function extractInviteTokenFromNext(nextPath: string | null): string | null {
-  if (!nextPath) {
-    return null;
-  }
-  try {
-    const url = new URL(nextPath, 'http://localhost');
-    const segments = url.pathname.split('/').filter(Boolean);
-    if (segments[0] !== 'invite') {
-      return null;
-    }
-    return segments[1] || null;
-  } catch {
-    const pathOnly = nextPath.split('?')[0]?.split('#')[0] || '';
-    const segments = pathOnly.split('/').filter(Boolean);
-    if (segments[0] !== 'invite') {
-      return null;
-    }
-    return segments[1] || null;
-  }
-}
-
 function LoginPageContent(): React.JSX.Element {
   const searchParams = useSearchParams();
   const nextPath = safeInternalPath(searchParams.get('next'));
   const inviteTokenFromNext = extractInviteTokenFromNext(nextPath);
   const inviteToken = searchParams.get('invite') || inviteTokenFromNext;
+  useRedirectIfSignedIn({ nextPath, inviteToken });
   const t = useIntlayer('loginPage');
   const { open: registrationOpen } = useRegistrationStatus();
   const [email, setEmail] = useState('');

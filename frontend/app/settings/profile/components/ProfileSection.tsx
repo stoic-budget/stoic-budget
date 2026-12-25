@@ -9,6 +9,7 @@ import type { FormEvent } from 'react';
 import { ChevronDown } from '@/app/components/icons';
 import { Alert } from '@/app/components/ui/alert';
 import { Spinner } from '@/app/components/ui/spinner';
+import { PERSON_NAME_MAX_LENGTH } from '@/app/lib/person-name';
 import type { DateFormatPreference } from '@/app/lib/user-format';
 import { RegionalFormatFields } from '@/app/settings/profile/components/RegionalFormatFields';
 import type { TimeZoneOption } from '@/app/settings/profile/profileHelpers';
@@ -105,6 +106,7 @@ export function ProfileSection({
           }}
           required
           fullWidth
+          slotProps={{ htmlInput: { maxLength: PERSON_NAME_MAX_LENGTH } }}
         />
       </Stack>
 

@@ -10,6 +10,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { IsNull, type Repository } from 'typeorm';
+import { withoutNullsOnRequired } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
@@ -121,20 +122,15 @@ export class UsersService {
 
     const user = await this.findOne(id);
 
-    // Only admins can change roles
-    if (updateUserDto.role && currentUser.role !== UserRole.ADMIN) {
-      updateUserDto.role = undefined;
-    }
-
-    // Only admins can change permissions
-    if (updateUserDto.permissions && currentUser.role !== UserRole.ADMIN) {
-      updateUserDto.permissions = undefined;
-    }
+    // Only admins can change roles and permissions. A non-admin's are left out of
+    // the patch: set to undefined, Object.assign blanked the loaded role (#1786).
+    const { role: _role, permissions: _permissions, ...ownFields } = updateUserDto;
+    const patch: UpdateUserBody = currentUser.role === UserRole.ADMIN ? updateUserDto : ownFields;
 
     // Validate permissions if provided
-    if (updateUserDto.permissions) {
+    if (patch.permissions) {
       const validPermissions = Object.values(Permission);
-      const invalidPermissions = updateUserDto.permissions.filter(
+      const invalidPermissions = patch.permissions.filter(
         p => !validPermissions.includes(p as Permission),
       );
       if (invalidPermissions.length > 0) {
@@ -144,7 +140,8 @@ export class UsersService {
     }
 
     const before = snapshotAdminFields(user);
-    Object.assign(user, updateUserDto);
+    // A null aimed at a NOT NULL column (a name) means "leave it", not a failed save.
+    Object.assign(user, withoutNullsOnRequired(this.userRepository.metadata, patch));
     const saved = await this.userRepository.save(user);
     // A deactivated account loses its calendar links and connected apps, so a
     // reactivation does not revive them.
