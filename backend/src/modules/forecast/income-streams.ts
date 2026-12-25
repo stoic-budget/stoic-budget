@@ -7,12 +7,15 @@ import type { IncomeRow } from './forecast.engine';
 export function incomeStreams(rows: IncomeRow[]): Map<string, IncomeRow[]> {
   const streams = new Map<string, IncomeRow[]>();
   for (const row of rows) {
-    const payer = (row.counterpartyName ?? '').trim().toLowerCase();
-    const key = `${payer}|${(row.currency ?? '').toUpperCase()}`;
-    if (payer) streams.set(key, [...(streams.get(key) ?? []), row]);
+    const key = streamKey(row);
+    if (row.counterpartyName?.trim()) streams.set(key, [...(streams.get(key) ?? []), row]);
   }
   return streams;
 }
+
+/** The stream a row, or a payer detected from one (its label as the name), belongs to. */
+export const streamKey = (row: Pick<IncomeRow, 'counterpartyName' | 'currency'>): string =>
+  `${(row.counterpartyName ?? '').trim().toLowerCase()}|${(row.currency ?? '').toUpperCase()}`;
 
 /**
  * The day of the month a monthly payer pays on, from its paydays (dated YYYY-MM-DD,
