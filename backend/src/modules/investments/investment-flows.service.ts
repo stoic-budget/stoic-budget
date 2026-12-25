@@ -290,6 +290,7 @@ export class InvestmentFlowsService {
         currency: normalizeCurrencyCode(row.currency) || own,
         kind,
         fromTrades: true,
+        inKind: row.kind.startsWith('transfer_'),
       });
     }
     return flows.sort((a, b) => a.date.localeCompare(b.date));
@@ -345,11 +346,13 @@ function flowKind(
  * Trade flows of a kind the account's linked bank rows do not already speak
  * for. A buy whose cash leg is also linked as a contribution would otherwise
  * count twice; an account whose contributions are linked keeps them, and its
- * trades only say how much of what it holds.
+ * trades only say how much of what it holds. A transfer of units has no cash
+ * leg, so it always counts: shares moved in are not a gain, nor moved out a loss.
  */
 function withoutLinked(trades: InvestmentFlow[], linked: InvestmentFlow[]): InvestmentFlow[] {
-  const spoken = new Set(linked.map(flow => `${flow.accountId}|${movement(flow.kind)}`));
-  return trades.filter(flow => !spoken.has(`${flow.accountId}|${movement(flow.kind)}`));
+  const key = (flow: InvestmentFlow) => `${flow.accountId}|${movement(flow.kind)}`;
+  const spoken = new Set(linked.map(key));
+  return trades.filter(flow => flow.inKind || !spoken.has(key(flow)));
 }
 
 /** Contributions and withdrawals are one question (money moved), income another. */

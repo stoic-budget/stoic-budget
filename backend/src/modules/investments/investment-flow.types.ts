@@ -16,6 +16,8 @@ export interface InvestmentFlow {
   kind: InvestmentFlowKind;
   /** Read from the holdings' trades rather than from a linked bank row. */
   fromTrades?: boolean;
+  /** A transfer of units in or out: no bank row moves for it, so none can speak for it. */
+  inKind?: boolean;
 }
 
 /** A flow with its amount in the workspace currency, at the rate of its own day. */

@@ -86,6 +86,26 @@ describe('InvestmentFlowsService with trades', () => {
     ]);
   });
 
+  it('keeps units moved in or out of an account whose contributions are linked bank rows (#2062)', async () => {
+    const paidIn = 500;
+    const movedIn = 300;
+    const movedOut = 120;
+    const flows = await service(
+      [linked('acc-a', 'expense', 'investment')],
+      [
+        trade('acc-a', 'buy', String(paidIn)),
+        // Shares brought in from another broker and sent on to another: no bank row moved for them.
+        trade('acc-a', 'transfer_in', String(movedIn)),
+        trade('acc-a', 'transfer_out', String(movedOut)),
+      ],
+    ).loadFlows('ws-1', ['acc-a']);
+    expect(flows.map(flow => [flow.kind, flow.amount, flow.fromTrades ?? false])).toEqual([
+      ['contribution', paidIn, false],
+      ['contribution', movedIn, true],
+      ['withdrawal', movedOut, true],
+    ]);
+  });
+
   it('attributes a trades-only account its net buys inside the window', async () => {
     const byAccount = await service(
       [],
