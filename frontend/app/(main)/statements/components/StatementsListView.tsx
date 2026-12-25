@@ -330,15 +330,11 @@ export default function StatementsListView(): React.JSX.Element {
       </div>
       {v.preview.fileId && (
         <PDFPreviewModal
-          isOpen={v.preview.isOpen}
-          onClose={v.closePreview}
+          {...v.preview}
           fileId={v.preview.fileId}
-          fileName={v.preview.fileName}
-          source={v.preview.source}
-          allowAttachFile={v.preview.allowAttachFile}
+          onClose={v.closePreview}
           onFileAttached={refreshAfterAttach}
           onParsingStarted={refreshAfterAttach}
-          teach={v.preview.teach}
         />
       )}
       <CreateExpenseDrawer
