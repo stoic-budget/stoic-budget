@@ -4,23 +4,36 @@ import { CsvParser } from '@/modules/parsing/parsers/csv.parser';
 const parser = new CsvParser();
 const mapColumns = (headers: string[]) => parser['mapColumns'](headers);
 
-/** The rows come back with the same content: nothing joined. */
+/** A transaction row with a figure in every column but the date: any joined side column holds money. */
+const FIGURES = ['02.03.2026', '1.00', '2.00', '3.00', '4.00'];
+/** The header rows and a transaction row below them. */
+const withData = (rows: string[][]) => [...rows, FIGURES.slice(0, rows[0].length)];
+/** The lower header row after the join. */
+const joinedRow = (rows: string[][], at = rows.length - 1) =>
+  joinTwoRowHeader(withData(rows), mapColumns)[at];
+
+/** The rows come back with the same content: nothing joined, though the sides hold money. */
 const expectUnchanged = (rows: string[][]) => {
-  const before = rows.map(row => [...row]);
-  expect(joinTwoRowHeader(rows, mapColumns)).toEqual(before);
+  const before = withData(rows).map(row => [...row]);
+  expect(joinTwoRowHeader(withData(rows), mapColumns)).toEqual(before);
 };
 
 const ISSUE_PARENT = ['Booking date', 'Description', 'Amount (EUR)', ''];
 
 describe('joinTwoRowHeader (#1772)', () => {
   it('splits a merged "Amount" into Debit and Credit, keeping the upper row', () => {
-    const rows = [ISSUE_PARENT, ['', '', 'Debit', 'Credit'], ['02.03.2026', 'ACME Store', '41.00', '']];
+    const rows = [
+      ISSUE_PARENT,
+      ['', '', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '41.00', ''],
+      ['03.03.2026', 'Salary', '', '2,100.00'],
+    ];
 
     const joined = joinTwoRowHeader(rows, mapColumns);
 
     expect(joined[0]).toEqual(ISSUE_PARENT);
     expect(joined[1]).toEqual(['Booking date', 'Description', 'Debit', 'Credit']);
-    expect(joined[2]).toEqual(rows[2]);
+    expect(joined.slice(2)).toEqual(rows.slice(2));
   });
 
   it.each([
@@ -31,9 +44,11 @@ describe('joinTwoRowHeader (#1772)', () => {
     [['Debe', 'Haber']],
     [['Дебет', 'Кредит']],
   ])('splits a merged money heading into %j', parts => {
-    const rows = [ISSUE_PARENT, ['', '', ...parts]];
-
-    expect(joinTwoRowHeader(rows, mapColumns)[1]).toEqual(['Booking date', 'Description', ...parts]);
+    expect(joinedRow([ISSUE_PARENT, ['', '', ...parts]])).toEqual([
+      'Booking date',
+      'Description',
+      ...parts,
+    ]);
   });
 
   it('splits a merged date heading into Date and Time', () => {
@@ -42,13 +57,13 @@ describe('joinTwoRowHeader (#1772)', () => {
       ['Date', 'Time', '', ''],
     ];
 
-    expect(joinTwoRowHeader(rows, mapColumns)[1]).toEqual(['Date', 'Time', 'Description', 'Amount']);
+    expect(joinedRow(rows)).toEqual(['Date', 'Time', 'Description', 'Amount']);
   });
 
   it('reads a title row above a genuine two-row header', () => {
     const rows = [['ACME Bank', '', '', ''], ISSUE_PARENT, ['', '', 'Debit', 'Credit']];
 
-    expect(joinTwoRowHeader(rows, mapColumns)[2]).toEqual([
+    expect(joinedRow(rows)).toEqual([
       'Booking date',
       'Description',
       'Debit',
@@ -150,5 +165,28 @@ describe('joinTwoRowHeader (#1772)', () => {
       ISSUE_PARENT,
       ['', '', 'Debit', 'Credit'],
     ]);
+  });
+
+  it('leaves Debit | Credit alone over a column that holds no figure', () => {
+    // The header says Debit | Credit, but signed amounts sit under Debit and "EUR" under Credit.
+    const rows = [
+      ['Date', 'Description', 'Amount', ''],
+      ['', '', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '-41.00', 'EUR'],
+      ['03.03.2026', 'Salary', '2100.00', 'EUR'],
+    ];
+
+    expect(joinTwoRowHeader(rows, mapColumns)).toEqual(rows.map(row => [...row]));
+  });
+
+  it('leaves Debit | Credit alone when the Credit column is empty in every row', () => {
+    const rows = [
+      ISSUE_PARENT,
+      ['', '', 'Debit', 'Credit'],
+      ['02.03.2026', 'ACME Store', '41.00', ''],
+      ['04.03.2026', 'Example Cafe', '13.50', ''],
+    ];
+
+    expect(joinTwoRowHeader(rows, mapColumns)).toEqual(rows.map(row => [...row]));
   });
 });

@@ -1,3 +1,5 @@
+import { tabularAmount } from './tabular-amount.helper';
+
 type ColumnMapping = Record<string, number>;
 
 const text = (cell: unknown) => String(cell ?? '').trim();
@@ -59,9 +61,10 @@ function refinedLabels(
   parent: string[],
   sub: string[],
   mapped: (cells: string[]) => ColumnMapping,
-): string[] | null {
+): { labels: string[]; sides: number[] } | null {
   const labels = sub.slice();
   const spanned = new Set<number>();
+  const sides: number[] = [];
   for (let start = 0; start < parent.length; start++) {
     if (!parent[start]) continue;
     const heading = mapped([parent[start]]);
@@ -73,6 +76,7 @@ function refinedLabels(
     const cells = sub.slice(start, end + 1);
     if (!splitsInto(kind, cells)) return null;
     for (let column = start; column <= end; column++) spanned.add(column);
+    if (kind === 'money') sides.push(start, end);
   }
   if (spanned.size === 0) return null;
   for (let column = 0; column < sub.length; column++) {
@@ -87,8 +91,11 @@ function refinedLabels(
       labels[column] = parent[column];
     }
   }
-  return labels;
+  return { labels, sides };
 }
+
+/** Data rows looked at to see that a joined side column carries money. */
+const DATA_SAMPLE = 50;
 
 /**
  * A header in two rows (#1772): a money heading merged over two columns
@@ -102,7 +109,9 @@ function refinedLabels(
  * into its known parts, and nothing else. The merge list is not read: a merge
  * is the shape it leaves, a filled cell then blank ones, which a CSV keeps too.
  * The scan stops at the first transaction row and after the first row that
- * finds the table alone, so nothing under a header is read as one.
+ * finds the table alone, so nothing under a header is read as one. A joined
+ * Debit or Credit column must hold a figure in the first rows below it;
+ * otherwise the header is left as it was (a month with only debits included).
  */
 export function joinTwoRowHeader<T>(
   rows: T[][],
@@ -117,8 +126,15 @@ export function joinTwoRowHeader<T>(
     if (upper?.some(isDataCell)) break;
     const width = Math.max(upper?.length ?? 0, lower?.length ?? 0);
     const parent = cellsOf(upper, width);
-    const labels = refinedLabels(parent, cellsOf(lower, width), mapped);
-    if (labels && findsTable(mapped(labels))) {
+    const refined = refinedLabels(parent, cellsOf(lower, width), mapped);
+    // Each joined side column must hold a figure below: a header that says
+    // "Debit | Credit" over signed amounts and "EUR" is not believed.
+    const data = rows.slice(index + 2, index + 2 + DATA_SAMPLE);
+    const sidesHoldMoney = refined?.sides.every(column =>
+      data.some(row => tabularAmount(row?.[column]) !== null),
+    );
+    if (refined && sidesHoldMoney && findsTable(mapped(refined.labels))) {
+      const { labels } = refined;
       return rows.map((row, at) => (at === index + 1 ? labels : row));
     }
     // The table's own header is found: what follows is data.

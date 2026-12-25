@@ -342,6 +342,34 @@ describe('a header in two rows (#1772)', () => {
       checks: SIDES_HELD,
     },
     {
+      name: 'Debit | Credit over signed amounts and a currency column',
+      rows: [
+        ['Date', 'Description', 'Amount', ''],
+        ['', '', 'Debit', 'Credit'],
+        ['02.03.2026', 'ACME Store purchase', -41, 'EUR'],
+        ['03.03.2026', 'Salary', 2100, 'EUR'],
+      ],
+      booked: BOOKED_SIGNED.slice(0, 2),
+      lines: { csv: 3, xlsx: 3 },
+      checks: SIDES_HELD,
+    },
+    {
+      name: 'Debit | Credit with the Credit column empty in every row',
+      rows: [
+        ['Booking date', 'Description', 'Amount (EUR)', ''],
+        ['', '', 'Debit', 'Credit'],
+        ['02.03.2026', 'ACME Store purchase', 41, ''],
+        ['04.03.2026', 'Example Cafe', 13.5, ''],
+      ],
+      // As on main: the unsigned amounts read as money in, and the banner asks.
+      booked: [
+        { day: 2, debit: null, credit: 41 },
+        { day: 4, debit: null, credit: 13.5 },
+      ],
+      lines: { csv: 3, xlsx: 3 },
+      checks: [{ code: 'amount_sides', passed: false }],
+    },
+    {
       name: 'an unknown money heading (Bedrag) and a text pair deep in the data',
       rows: [
         ['Datum', 'Omschrijving', 'Bedrag', ''],
