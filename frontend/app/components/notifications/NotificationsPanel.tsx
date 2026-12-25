@@ -170,6 +170,7 @@ export function NotificationsPanel() {
 
   return (
     <DrawerShell
+      className="seneca-notification-panel-drawer"
       demoNotice={false}
       isOpen={open}
       onClose={handleClose}

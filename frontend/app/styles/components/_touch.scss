@@ -26,6 +26,34 @@
   }
 }
 
+// The notifications panel is the phone's full-screen list: its text buttons and
+// the close button reach 44px for a finger (the close button is 30px drawn).
+@media (pointer: coarse) {
+  .seneca-notification-panel__mark-all,
+  .seneca-notification-panel__item-action,
+  .seneca-notification-panel__settings-link,
+  .seneca-notification-panel-drawer .MuiIconButton-root {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -13px -8px;
+    }
+  }
+
+  // "Mark all as read" and Close share the header and may touch where the label is
+  // long: Mark all grows only up and down, Close only up, down and into the
+  // header's right padding, so neither takes a tap meant for the other.
+  .seneca-notification-panel__mark-all::after {
+    inset: -13px 0;
+  }
+
+  .seneca-notification-panel-drawer .MuiIconButton-root::after {
+    inset: -7px -14px -7px 0;
+  }
+}
+
 // iOS zooms into any field whose text is under 16px and stays zoomed after it. The
 // fields are 13-14px for a mouse; on a touch screen they read at 16px instead, which
 // keeps zoom available to anyone who pinches.
