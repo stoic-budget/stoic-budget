@@ -386,7 +386,7 @@ describe('BalanceService', () => {
         async (_ws, dates, _scope, missing) => {
           missing?.set('GBP', '2026-01-10');
           const owed = new Map(dates.map(date => [date, new Map<string, number>()]));
-          return { total: owed, cards: owed };
+          return { total: owed, cards: owed, credit: owed };
         },
       );
 
@@ -716,6 +716,29 @@ describe('BalanceService', () => {
       expect(cards.get('2026-01-11')).toEqual(new Map([['EUR', 200]]));
       // One walk: the card rows are read once, with the loan's.
       expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+    });
+
+    it('never nets a card paid past zero against what another card owes (#1984)', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-paid', initialBalance: '50', currency: 'EUR', type: 'credit_card' },
+        { id: 'w-owing', initialBalance: '-200', currency: 'EUR', type: 'credit_card' },
+      ]);
+      // 250 EUR paid into the owing card on the 10th takes it 50 past zero too.
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-owing', date: '2026-01-10', currency: 'EUR', credit: '250', debit: '0' },
+          ]),
+        )
+        .mockReturnValueOnce(queryBuilderReturning([]));
+
+      const { total, cards, credit } = await service.getDebtSeries('ws-1', ['2026-01-09', '2026-01-11']);
+
+      expect(total.get('2026-01-09')).toEqual(new Map([['EUR', 200]]));
+      expect(cards.get('2026-01-09')).toEqual(new Map([['EUR', 200]]));
+      expect(credit.get('2026-01-09')).toEqual(new Map([['EUR', 50]]));
+      expect(total.get('2026-01-11')).toEqual(new Map([['EUR', 0]]));
+      expect(credit.get('2026-01-11')).toEqual(new Map([['EUR', 100]]));
     });
 
     it('moves a card payment from a checking account to the day the money left (#1861)', async () => {

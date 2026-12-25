@@ -45,6 +45,7 @@ import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days
 import { balanceAccountName } from './balance-account-name';
 import {
   cashWallets,
+  heldAndOwed,
   walletsLeftOutOfNetWorth as leftOutWallets,
   seriesWallets,
   statementCashSeries,
@@ -477,7 +478,7 @@ export class BalanceService {
     // Account rows left out of cash or debts for want of a rate on their day.
     const cashLeftOut: LeftOutDays = new Map();
     const debtsLeftOut: LeftOutDays = new Map();
-    const [accounts, snapshotsMap, cash, debts, retained, openings, currency, profile] =
+    const [accounts, snapshotsMap, booked, debtSeries, retained, openings, currency, profile] =
       await Promise.all([
         this.balanceAccountRepository.find({
           where: { workspaceId },
@@ -488,9 +489,7 @@ export class BalanceService {
         }),
         this.getLatestSnapshotMap(workspaceId, snapshotDate),
         this.getAutoComputedCashBalance(workspaceId, snapshotDate, cashLeftOut),
-        this.getDebtSeries(workspaceId, [snapshotDate], {}, debtsLeftOut).then(
-          ({ total }) => total.get(snapshotDate) ?? new Map<string, number>(),
-        ),
+        this.getDebtSeries(workspaceId, [snapshotDate], {}, debtsLeftOut),
         this.getRetainedEarnings(workspaceId, snapshotDate),
         openingBalances(
           this.walletRepository,
@@ -503,6 +502,8 @@ export class BalanceService {
         this.getWorkspaceProfile(workspaceId),
       ]);
 
+    // A card or loan paid past zero holds money: cash, as the Accounts page counts it.
+    const [cash, debts] = heldAndOwed(booked, debtSeries, snapshotDate);
     const snapshotCurrency = (snapshot: BalanceSnapshot) =>
       normalizeCurrencyCode(snapshot.currency || currency);
     const converter = await CurrencyConverter.load(

@@ -4,7 +4,7 @@ import {
   CASH_ACCOUNT_CODE,
   DEBTS_ACCOUNT_CODE,
 } from '../balance/balance.service';
-import { NET_WORTH_SCOPE } from '../balance/balance-cash-series';
+import { NET_WORTH_SCOPE, sumSeries } from '../balance/balance-cash-series';
 import type { LeftOutDays } from '../balance/balance-wallet-series';
 import type { CurrencyAmounts, CurrencyConverter } from '../exchange-rates/currency-converter';
 import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
@@ -40,7 +40,8 @@ export async function loadComputedLines(
     balanceService.getDebtSeries(workspaceId, dates, NET_WORTH_SCOPE, debtsMissing),
   ]);
   const lines: ComputedLines = new Map([
-    [CASH_ACCOUNT_CODE, cash],
+    // A card or loan paid past zero holds money, as the Accounts page counts it.
+    [CASH_ACCOUNT_CODE, sumSeries(dates, cash, debts.credit)],
     [DEBTS_ACCOUNT_CODE, debts.total],
     [CARD_DEBTS_CODE, debts.cards],
   ]);

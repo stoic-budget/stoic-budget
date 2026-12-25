@@ -9,7 +9,6 @@ import {
 } from '../exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../wallets/wallet-ledger';
-import { negateSeries, sumSeries } from './balance-cash-series';
 import { alignTransferLegs, type CashMovement, loadTransferLegs } from './balance-transfer-legs';
 
 /** Accounts over time, as the Accounts page reads each of them, for cash, debts and net worth. */
@@ -189,15 +188,22 @@ export async function walletCashSeries(
   return series.get('') ?? emptySeries(dates);
 }
 
-/** What debts owe at each date, per currency, as positive amounts: all of them, and the cards'. */
+/**
+ * What debts owe at each date, per currency, as positive amounts: all of them,
+ * and the cards'. A card or loan paid past zero owes nothing that day; its
+ * balance is `credit`, money the bank owes back, which counts as held.
+ */
 export type DebtSeries = {
   total: Map<string, CurrencyAmounts>;
   cards: Map<string, CurrencyAmounts>;
+  credit: Map<string, CurrencyAmounts>;
 };
 
 /**
  * What the debt accounts `wallets` owe, in one walk, so a transfer between a
- * card and a loan stays one event and every card row is read once.
+ * card and a loan stays one event and every card row is read once. Each
+ * account is split by the sign of its own balance on each day, so one card in
+ * credit never shrinks what another owes.
  */
 export async function debtSeries(
   sources: CashSources,
@@ -206,18 +212,30 @@ export async function debtSeries(
   dates: string[],
   missing?: LeftOutDays,
 ): Promise<DebtSeries> {
-  if (wallets.length === 0) {
-    return { total: emptySeries(dates), cards: emptySeries(dates) };
-  }
-  const byKind = await walletSeriesByGroup(
+  const result: DebtSeries = {
+    total: emptySeries(dates),
+    cards: emptySeries(dates),
+    credit: emptySeries(dates),
+  };
+  if (wallets.length === 0) return result;
+  const byWallet = await walletSeriesByGroup(
     sources,
     workspaceId,
     wallets,
     dates,
-    wallet => (wallet.type === 'credit_card' ? 'cards' : 'other'),
+    wallet => wallet.id,
     missing,
   );
-  const cards = byKind.get('cards') ?? emptySeries(dates);
-  const other = byKind.get('other') ?? emptySeries(dates);
-  return { total: negateSeries(sumSeries(dates, cards, other)), cards: negateSeries(cards) };
+  const isCard = new Set(wallets.filter(w => w.type === 'credit_card').map(w => w.id));
+  for (const [walletId, series] of byWallet) {
+    for (const [date, amounts] of series) {
+      for (const [currency, balance] of amounts) {
+        const owed = Math.max(0, -balance);
+        addAmount(result.total.get(date) ?? new Map(), currency, owed);
+        if (isCard.has(walletId)) addAmount(result.cards.get(date) ?? new Map(), currency, owed);
+        if (balance > 0) addAmount(result.credit.get(date) ?? new Map(), currency, balance);
+      }
+    }
+  }
+  return result;
 }

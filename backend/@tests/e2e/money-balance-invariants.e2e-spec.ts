@@ -333,4 +333,27 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     expect(sheet.isBalanced).toBe(true);
     expect(sheet.assets.total).toBeCloseTo(sheet.liabilities.total, 2);
   });
+
+  it('a card paid past zero is money held everywhere, never a smaller debt (#1984)', async () => {
+    const before = await fixture.get('/wallets/summary');
+    const netBefore = await fixture.get('/reports/net-worth?range=90d');
+    await fixture
+      .as(request(app.getHttpServer()).post('/wallets'))
+      .send({ name: 'Example Overpaid Card', currency: BASE, initialBalance: 50, type: 'credit_card' })
+      .expect(201);
+
+    const summary = await fixture.get('/wallets/summary');
+    expect(summary.debts).toBeCloseTo(before.debts, 2);
+    expect(summary.assets).toBeCloseTo(before.assets + 50, 2);
+    expect(summary.overpaidDebts).toBeCloseTo(50, 2);
+
+    const netWorth = await fixture.get('/reports/net-worth?range=90d');
+    expect(netWorth.liabilitiesTotal).toBeCloseTo(netBefore.liabilitiesTotal, 2);
+    expect(netWorth.assetsTotal).toBeCloseTo(netBefore.assetsTotal + 50, 2);
+    expect(netWorth.current).toBeCloseTo(summary.assets - summary.debts, 2);
+    expect(await total()).toBeCloseTo(summary.assets - summary.debts, 2);
+
+    const sheet = await fixture.get('/reports/balance/sheet');
+    expect(sheet.isBalanced).toBe(true);
+  });
 });

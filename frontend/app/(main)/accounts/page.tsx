@@ -48,7 +48,10 @@ const cardStyle = {
   display: 'grid',
 } as const;
 
-/** "On accounts €12,340 · Owed €1,200": one calm line instead of a row of KPI cards. */
+/**
+ * "On accounts €12,340 · Owed €1,200": one calm line instead of a row of KPI cards.
+ * A card or loan paid past zero is counted in On accounts and named, never netted into Owed.
+ */
 function Summary({
   summary,
 }: {
@@ -79,6 +82,14 @@ function Summary({
               <span style={figure}>
                 {summary.outsideAccounts === null ? '—' : money(summary.outsideAccounts)}
               </span>
+            </PrivateAmount>
+          </span>
+        )}
+        {(summary.overpaidDebts ?? 0) > 0 && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOverpaid}{' '}
+            <PrivateAmount>
+              <span style={figure}>{money(summary.overpaidDebts ?? 0)}</span>
             </PrivateAmount>
           </span>
         )}
