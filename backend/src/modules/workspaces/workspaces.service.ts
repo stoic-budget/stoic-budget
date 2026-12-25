@@ -58,7 +58,7 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
-import { handOverOwnership } from './workspace-ownership-handover';
+import { handOverOwnership, removeMemberUnlessOwner } from './workspace-ownership-handover';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -524,7 +524,7 @@ export class WorkspacesService {
       throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
     }
 
-    await this.workspaceMemberRepository.remove(member);
+    await removeMemberUnlessOwner(this.workspaceRepository.manager, workspaceId, member.id);
 
     // The links that let them in stop working with the membership.
     if (member.user?.email) {

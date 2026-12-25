@@ -280,4 +280,47 @@ describe('WorkspaceMembersView', () => {
     expect(apiDelete).toHaveBeenCalled();
     expect(getQueryClient().getQueryState(key)?.isInvalidated).toBe(true);
   });
+
+  it('shows why a handover was refused, not a generic failure (#1877)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const toast = (await import('react-hot-toast')).default;
+    const refused = 'Ownership has already been handed over. Reload the page to see who owns it now.';
+    apiPatch.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 409'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { error: { code: 'WORKSPACE_OWNERSHIP_ALREADY_TRANSFERRED', message: refused } },
+        },
+      }),
+    );
+    const container = document.createElement('div');
+    const root = mountRoot(container);
+    await act(async () => {
+      root.render(<WorkspaceMembersView />);
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    const roleButtons = Array.from(container.querySelectorAll('button')).filter(
+      button => button.textContent === 'Member',
+    );
+    await act(async () => {
+      roleButtons.at(-1)?.click();
+      await flushPromises();
+    });
+    const ownerItem = Array.from(document.querySelectorAll('li')).find(
+      item => item.textContent === 'Owner',
+    );
+    expect(ownerItem).toBeTruthy();
+    await act(async () => {
+      ownerItem?.click();
+      await flushPromises();
+      await flushPromises();
+    });
+
+    expect(apiPatch).toHaveBeenCalledWith('/workspaces/ws-1/members/member-1/role', { role: 'owner' });
+    expect(toast.error).toHaveBeenCalledWith(refused);
+  });
 });

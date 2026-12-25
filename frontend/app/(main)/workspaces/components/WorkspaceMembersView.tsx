@@ -24,6 +24,7 @@ import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { normalizeAvatarUrl } from '@/app/lib/avatar-url';
 import type { WorkspaceOverview } from '@/app/lib/contracts';
 import { avatarInitial, avatarTone } from '@/app/lib/initial-avatar';
@@ -86,13 +87,8 @@ const readMemberPermissions = (member: {
 const isWorkspaceRole = (role: string): role is WorkspaceRole =>
   (ALL_ROLES as string[]).includes(role);
 
-const getApiMessage = (err: unknown, fallback: string) => {
-  if (!err || typeof err !== 'object') {
-    return fallback;
-  }
-  const response = (err as { response?: { data?: { message?: string } } }).response;
-  return response?.data?.message ?? fallback;
-};
+// By error code in the reader's language, e.g. a handover another one beat (#1877).
+const getApiMessage = getApiErrorMessage;
 
 const formatDate = (value: string | null | undefined, fallback: string) => {
   if (!value) {

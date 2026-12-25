@@ -38,8 +38,19 @@ describe('WorkspacesService', () => {
     transaction: async (work: (tx: unknown) => Promise<unknown>) =>
       work({
         findOne: (entity: { name: string }, options: unknown) => repositoryOf(entity).findOne(options),
+        // The handover locks both member rows in one read; each answers as findOne would.
+        find: async (_entity: unknown, { where }: { where: { userId: { value: string[] } } }) => {
+          const rows = await Promise.all(
+            where.userId.value.map(userId =>
+              workspaceMemberRepository.findOne({ where: { ...where, userId } }),
+            ),
+          );
+          return rows.filter(Boolean);
+        },
+        exists: async () => true,
         update: (entity: { name: string }, where: unknown, patch: unknown) =>
           repositoryOf(entity).update(where, patch),
+        remove: (row: unknown) => workspaceMemberRepository.remove(row),
       }),
   };
   const invitationRepository = createRepoMock<WorkspaceInvitation>();

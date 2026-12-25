@@ -42,8 +42,19 @@ describe('WorkspacesService — member management', () => {
     transaction: async (work: (tx: unknown) => Promise<unknown>) =>
       work({
         findOne: (entity: { name: string }, options: unknown) => repositoryOf(entity).findOne(options),
+        // The handover locks both member rows in one read; each answers as findOne would.
+        find: async (_entity: unknown, { where }: { where: { userId: { value: string[] } } }) => {
+          const rows = await Promise.all(
+            where.userId.value.map(userId =>
+              workspaceMemberRepository.findOne({ where: { ...where, userId } }),
+            ),
+          );
+          return rows.filter(Boolean);
+        },
+        exists: async () => true,
         update: (entity: { name: string }, where: unknown, patch: unknown) =>
           repositoryOf(entity).update(where, patch),
+        remove: (row: unknown) => workspaceMemberRepository.remove(row),
       }),
   };
   const invitationRepository = createRepoMock<WorkspaceInvitation>();
@@ -185,7 +196,7 @@ describe('WorkspacesService — member management', () => {
 
       // The workspace row is read under a lock inside the handover's transaction (#1877).
       expect(workspaceRepository.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+        expect.objectContaining({ lock: { mode: 'for_no_key_update' } }),
       );
       // Old owner is demoted
       expect(workspaceMemberRepository.update).toHaveBeenCalledWith(
@@ -215,6 +226,21 @@ describe('WorkspacesService — member management', () => {
       ).rejects.toThrow(ConflictException);
       expect(workspaceRepository.update).not.toHaveBeenCalled();
       expect(workspaceMemberRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('rolls a handover back when a member row is gone by the time it is written (#1877)', async () => {
+      const ownerMember = makeMember(OWNER_ID, WorkspaceRole.OWNER);
+      stubAdminCheck(ownerMember);
+      workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
+      workspaceMemberRepository.findOne.mockImplementation(async ({ where }) =>
+        where.userId === OWNER_ID ? ownerMember : makeMember(MEMBER_ID, WorkspaceRole.MEMBER),
+      );
+      workspaceMemberRepository.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(
+        service.updateMemberRole(WS_ID, OWNER_ID, MEMBER_ID, WorkspaceRole.OWNER),
+      ).rejects.toThrow(NotFoundException);
+      expect(auditService.createEvent).not.toHaveBeenCalled();
     });
 
     it('throws ForbiddenException when non-owner tries to transfer ownership', async () => {
@@ -326,6 +352,18 @@ describe('WorkspacesService — member management', () => {
       workspaceMemberRepository.findOne.mockResolvedValue(makeMember('other-admin', WorkspaceRole.ADMIN));
 
       await expect(service.removeMember(WS_ID, ADMIN_ID, 'other-admin')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('refuses to remove a member a handover made owner after the first read (#1877)', async () => {
+      stubAdminCheck(makeMember(ADMIN_ID, WorkspaceRole.ADMIN));
+      workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
+      // By user before the removal's transaction, by row id inside it, under the lock.
+      workspaceMemberRepository.findOne.mockImplementation(async ({ where }) =>
+        where.id ? makeMember(MEMBER_ID, WorkspaceRole.OWNER) : makeMember(MEMBER_ID, WorkspaceRole.MEMBER),
+      );
+
+      await expect(service.removeMember(WS_ID, ADMIN_ID, MEMBER_ID)).rejects.toThrow(ForbiddenException);
+      expect(workspaceMemberRepository.remove).not.toHaveBeenCalled();
     });
 
     it('deletes member and creates audit event', async () => {
