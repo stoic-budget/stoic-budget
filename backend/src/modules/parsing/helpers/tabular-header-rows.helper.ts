@@ -98,9 +98,7 @@ function refinedLabels(
     if (spanned.has(column)) continue;
     if (sub[column]) {
       if (parent[column]) return null;
-      if (Object.keys(mapped([sub[column]])).length === 0 && !TIME_PART.test(sub[column])) {
-        return null;
-      }
+      if (Object.keys(mapped([sub[column]])).length === 0) return null;
     } else if (parent[column]) {
       labels[column] = parent[column];
     }

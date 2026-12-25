@@ -94,9 +94,11 @@ describe('joinTwoRowHeader (#1772)', () => {
   });
 
   it('leaves a money heading alone over more cells than its two parts', () => {
-    expectUnchanged([
+    expectSame([
       ['Date', 'Amount', '', ''],
       ['', 'Debit', 'Credit', 'Fee'],
+      ['02.03.2026', '41.00', '', ''],
+      ['03.03.2026', '', '2100.00', ''],
     ]);
   });
 
@@ -118,6 +120,11 @@ describe('joinTwoRowHeader (#1772)', () => {
     expectUnchanged([
       ['Booking date', '', 'Description', 'Amount (EUR)', ''],
       ['Date', 'Currency', '', 'Debit', 'Credit'],
+    ]);
+    // The same with nothing under "Booking date" itself.
+    expectUnchanged([
+      ['Booking date', '', 'Description', 'Amount (EUR)', ''],
+      ['', 'Currency', '', 'Debit', 'Credit'],
     ]);
   });
 
@@ -144,12 +151,24 @@ describe('joinTwoRowHeader (#1772)', () => {
       ['Deposit', 'Savings', '', ''],
       ['', 'Date', 'Description', 'Amount'],
     ]);
+    // Only the stray word above the header: no heading is split, so nothing is joined.
+    expectUnchanged([
+      ['', '', '', 'Deposit'],
+      ['Date', 'Description', 'Amount', ''],
+    ]);
   });
 
   it('leaves a lower cell alone that is no heading of its own', () => {
     expectUnchanged([
       ['Date', 'Description', 'Amount', ''],
       ['', 'Groceries', 'Debit', 'Credit'],
+    ]);
+    // The same word under a blank upper cell, away from the split.
+    expectSame([
+      ['Date', 'Amount', '', 'Description', ''],
+      ['', 'Debit', 'Credit', '', 'Groceries'],
+      ['02.03.2026', '41.00', '', 'ACME Store', ''],
+      ['03.03.2026', '', '2100.00', 'Salary', ''],
     ]);
   });
 
