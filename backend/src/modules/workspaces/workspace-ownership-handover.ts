@@ -145,7 +145,7 @@ export function changeRoleIfUnchanged(
  * Writes a member's toggles, on `member` too, only while they are still a plain
  * member: the update waits for a handover holding the row and then matches nothing
  * if it made them owner, so the toggles never land on an owner and a stale role is
- * never written back (#1877).
+ * never written back (#1877). A member removed meanwhile is a 404, as for a role change.
  */
 export async function setPermissionsIfMember(
   members: Repository<WorkspaceMember>,
@@ -158,6 +158,10 @@ export async function setPermissionsIfMember(
     { permissions },
   );
   if (written.affected !== 1) {
+    // Removed meanwhile: the same answer a role change gives. Still there: another role.
+    if (!(await members.exists({ where: { id, workspaceId } }))) {
+      throw new NotFoundException(appError('MEMBER_NOT_FOUND'));
+    }
     throw new ConflictException(appError('MEMBER_ROLE_CHANGED_MEANWHILE'));
   }
   member.permissions = permissions;

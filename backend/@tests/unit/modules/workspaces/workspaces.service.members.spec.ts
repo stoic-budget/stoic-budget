@@ -28,6 +28,7 @@ function createRepoMock<T>() {
     update: vi.fn(async () => ({ affected: 1 })),
     delete: vi.fn(async () => ({ affected: 1 })),
     remove: vi.fn(async (data: T) => data),
+    exists: vi.fn(async () => true),
   } as unknown as Repository<T> & Record<string, Mock>;
 }
 
@@ -328,10 +329,27 @@ describe('WorkspacesService — member management', () => {
       workspaceMemberRepository.findOne.mockResolvedValue(makeMember(MEMBER_ID, WorkspaceRole.MEMBER));
       // The row no longer matches role = member when the update gets to it.
       workspaceMemberRepository.update.mockResolvedValueOnce({ affected: 0 });
+      workspaceMemberRepository.exists.mockResolvedValueOnce(true);
 
       await expect(
         service.updateMemberPermissions(WS_ID, ADMIN_ID, MEMBER_ID, toggles),
       ).rejects.toMatchObject({ status: 409, response: { code: 'MEMBER_ROLE_CHANGED_MEANWHILE' } });
+      expect(auditService.createEvent).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the member was removed meanwhile, as a role change does', async () => {
+      stubAdminCheck(makeMember(ADMIN_ID, WorkspaceRole.ADMIN));
+      workspaceRepository.findOne.mockResolvedValue(makeWorkspace());
+      workspaceMemberRepository.findOne.mockResolvedValue(makeMember(MEMBER_ID, WorkspaceRole.MEMBER));
+      workspaceMemberRepository.update.mockResolvedValueOnce({ affected: 0 });
+      workspaceMemberRepository.exists.mockResolvedValueOnce(false);
+
+      await expect(
+        service.updateMemberPermissions(WS_ID, ADMIN_ID, MEMBER_ID, toggles),
+      ).rejects.toMatchObject({ status: 404, response: { code: 'MEMBER_NOT_FOUND' } });
+      expect(workspaceMemberRepository.exists).toHaveBeenCalledWith({
+        where: { id: `m-${MEMBER_ID}`, workspaceId: WS_ID },
+      });
       expect(auditService.createEvent).not.toHaveBeenCalled();
     });
   });
