@@ -23,11 +23,15 @@ These were checked on a stack with no route out:
 |---|---|
 | Exchange rates | Totals in another currency stay unknown until you set a rate by hand (below) |
 | Stock and fund prices (Yahoo Finance) | Enter prices by hand on the Holdings page |
-| Crypto prices (CoinGecko) and wallet sync (block explorers) | Wallets do not sync; enter holdings by hand |
+| Crypto prices and coin logos (CoinGecko) and wallet sync (block explorers) | Wallets do not sync; enter holdings by hand; coins show without a logo |
 | VAT number checks (VIES) and EU VAT rates | The check cannot run |
 | Peppol e-invoices | Not sent or received |
 | Bank sync (SimpleFIN, Enable Banking) | Import statement files instead |
 | Telegram bot | Does not answer |
+| Webhooks | Not delivered |
+| Remote copies of statements (S3, WebDAV) | Not copied |
+| Push notifications | Not delivered |
+| Sign-in with an OpenID Connect provider | Sign in with a password or passkey |
 | E-mail: SMTP (invitations, password resets, reports) and IMAP (receipts by mail) | Nothing is sent or fetched |
 | Checking for a newer release (Settings → Versions) | The check cannot run |
 | Photo search for goal covers and workspace backgrounds (Openverse) | Upload your own picture |

@@ -68,8 +68,9 @@ in clear, or a browser extension reading the page.
 
 | Destination | Sent | When | Off switch |
 |---|---|---|---|
-| Exchange-rate provider | Currency pairs and dates | Multi-currency totals | Single currency, or set rates by hand |
-| Yahoo Finance / CoinGecko | Tickers | "Refresh prices" on the Holdings page | Enter prices by hand |
+| Exchange-rate sources (a public rate feed on cdn.jsdelivr.net or currency-api.pages.dev; exchangerate-api.com when a key is set) | Currency pairs and dates | Every 4 hours, and for multi-currency totals | Single currency, or set rates by hand |
+| Yahoo Finance / CoinGecko | Tickers and coin names | Daily, for workspaces with holdings or crypto, and "Refresh prices" on the Holdings page | Enter prices by hand |
+| CoinGecko | Coin names | Showing the logo of a coin on a crypto page | Do not track crypto |
 | Your map tile server / Nominatim | Receipt coordinates | Receipt maps, if enabled | Do not enable receipt location |
 | Block explorers (mempool.space for Bitcoin, others per chain) | Wallet addresses; for a Bitcoin extended key, up to a few hundred addresses derived from it, from the server's IP address | When a crypto wallet is connected or synced | Do not connect crypto wallets; enter holdings by hand |
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |
@@ -82,7 +83,11 @@ in clear, or a browser extension reading the page.
 | Bank sync (SimpleFIN, Enable Banking) | The access you granted, to fetch your transactions | Only if you connect a bank | Import statement files instead |
 | Peppol access point | Your invoices | Only if Peppol is set up | Leave Peppol unset |
 | IMAP | Your mailbox login | Only if receipts by mail are set up | Leave IMAP unset |
-| GitHub | The running version | Checking for a newer release (Settings → Versions) | Do not check |
+| GitHub | The running version | Opening Settings → Versions | Do not open it |
+| Your webhook endpoints | Each transaction's amount, currency and counterparty | Only for webhooks a workspace sets up | Set up no webhooks |
+| Your S3 bucket or WebDAV server | Copies of statement files | Only if remote copies are set up | Leave them unset |
+| Your browser's push service (Google, Mozilla, Apple) | An encrypted notification; the service sees when one is sent | Only if someone turns on push notifications | Leave them off |
+| Your OpenID Connect provider | Sign-in requests | Only if OIDC sign-in is set up | Leave it unset |
 | The project's receiving service | Headings, column positions, balance labels and the bank's name of a statement you taught; no amounts, names or account numbers | Only when you press "Help the project" after Teach | `PARSER_SUBMISSIONS_ENABLED=false` |
 
 Nothing is sent to Stoic Budget's authors unless you share a statement layout yourself (the last row). There is no telemetry. To run with no internet at all, see
