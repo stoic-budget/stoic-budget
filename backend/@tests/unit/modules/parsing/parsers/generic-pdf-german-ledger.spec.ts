@@ -11,7 +11,8 @@ import {
   germanLedgerPdf,
 } from '../../../../fixtures/parsing/german-ledger-pdf';
 
-// The way pdf-parser.util.spec finds it: CI's unit job has pdfplumber in backend/.venv.
+// Found the way pdf-parser.util.spec finds it. CI's unit job has no pdfplumber, so this skips
+// there; in CI the same PDF is read by @tests/e2e/statement-german-ledger.e2e-spec.ts.
 const python = [
   process.env.PDF_PARSER_PYTHON,
   path.resolve(process.cwd(), 'backend', '.venv', 'bin', 'python'),
