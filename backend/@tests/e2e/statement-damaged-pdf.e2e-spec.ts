@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -8,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { PdfDamagedError } from '../../src/common/utils/pdf-damaged.util';
 import { extractTextFromPdf } from '../../src/common/utils/pdf-parser.util';
+import { resolvePythonExecutable, resolveScriptPath } from '../../src/common/utils/pdf-python.util';
 import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Transaction } from '../../src/entities/transaction.entity';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
@@ -19,13 +21,28 @@ import {
   registerAccount,
 } from './helpers/e2e-app';
 
+const FIXTURES = path.join(__dirname, '..', 'fixtures', 'locked-pdf');
 /** The invented statement packed by qpdf and cut off after 900 of its 1390 bytes; see the README. */
-const TRUNCATED = path.join(__dirname, '..', 'fixtures', 'locked-pdf', 'statement-truncated.pdf');
+const TRUNCATED = path.join(FIXTURES, 'statement-truncated.pdf');
 /** Plain text saved under a .pdf name: no PDF structure at all. */
 const NOT_A_PDF = 'ACME Store - Wireless Buds 12.50\nSalary Member One 100.00\n';
 const DAMAGED_MESSAGE = "This PDF is damaged and can't be read";
 /** It took about 110 s before (#2043): every bank's check read the file again. */
 const FAST_MS = 10_000;
+
+/**
+ * Runs scripts/pdfplumber_parser.py on a file as Node does, after `prelude`
+ * (Python run first in the same process, to put a fault into pdfminer).
+ */
+const runScript = (file: string, prelude = '') => {
+  const code = [
+    'import runpy, sys',
+    prelude,
+    `sys.argv = [${JSON.stringify(resolveScriptPath())}, ${JSON.stringify(file)}]`,
+    'runpy.run_path(sys.argv[0], run_name="__main__")',
+  ].join('\n');
+  return spawnSync(resolvePythonExecutable(), ['-c', code], { encoding: 'utf8' });
+};
 
 /**
  * A file that does not open as a PDF (cut short during a download, or not a
@@ -110,6 +127,33 @@ describe('A damaged PDF statement (e2e)', () => {
     expect(saved.statementDateTo).toBeNull();
     expect(saved.totalTransactions).toBe(0);
     expect(await rowsOf(statement.id)).toHaveLength(0);
+  });
+
+  describe('a failure while pdfminer repairs a cross-reference table', () => {
+    // pdfminer rebuilds this file's table itself: whole, it reads in full.
+    const REPAIRED = path.join(FIXTURES, 'statement-xref-table-shifted.pdf');
+    const faultInRepair = (error: string) =>
+      [
+        'import pdfminer.pdfdocument as document',
+        'def load(self, parser):',
+        `    raise ${error}`,
+        'document.PDFXRefFallback.load = load',
+      ].join('\n');
+
+    it('reads the file in full without a fault', () => {
+      const run = runScript(REPAIRED);
+      expect(run.status).toBe(0);
+      expect(JSON.parse(run.stdout).text).toContain('ACME Store - Wireless Buds');
+    });
+
+    it.each(['MemoryError()', 'RecursionError()', "KeyError('Root')"])(
+      'is a server failure, not a damaged file: %s',
+      error => {
+        const run = runScript(REPAIRED, faultInRepair(error));
+        expect(run.stderr).not.toContain('PDF is damaged');
+        expect(run.status).toBe(1);
+      },
+    );
   });
 
   it('tells the statements list and the user the file is damaged', async () => {

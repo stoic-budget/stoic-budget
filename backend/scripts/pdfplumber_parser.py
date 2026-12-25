@@ -42,12 +42,18 @@ class PdfDamaged(Exception):
 
 
 def caused_by(error: BaseException, kind: type) -> bool:
-    """pdfplumber wraps pdfminer's error in its own: look through the wrapping."""
+    """
+    pdfplumber wraps pdfminer's error in its own, as its argument or its cause:
+    look through the wrapping. Not through the context: pdfminer rebuilds a
+    broken cross-reference table inside an `except` for its own syntax error,
+    so whatever fails during that rebuild (memory, recursion, a bug) carries
+    that error as its context without being caused by it.
+    """
     seen: Any = error
     while seen is not None:
         if isinstance(seen, kind) or any(isinstance(arg, kind) for arg in getattr(seen, "args", ())):
             return True
-        seen = seen.__cause__ or seen.__context__
+        seen = seen.__cause__
     return False
 
 

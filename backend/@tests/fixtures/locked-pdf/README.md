@@ -25,3 +25,7 @@ locked file's 10). The damaged-PDF e2e reads it.
 qpdf --object-streams=generate --compress-streams=y plain.pdf packed.pdf
 head -c 900 packed.pdf > statement-truncated.pdf
 ```
+
+`statement-xref-table-shifted.pdf` is the same statement, recovered with `qpdf --decrypt` from the owner-locked
+file, with the number after `startxref` raised by 7, so its cross-reference table is not where the file says.
+pdfminer rebuilds the table itself and reads it whole; the damaged-PDF e2e puts a fault into that rebuild.
