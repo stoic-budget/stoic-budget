@@ -80,15 +80,16 @@ export async function alertCurrentPeriod(
     meta: alertMeta(budget, measured, period),
   };
   if (measured.percentUsed >= 100 && (await claimBudgetAlert(deps.budgets, budget.id, 100))) {
-    // Remembered with the closed periods' claims: the notification is deleted after 90
-    // days, and a late row dated in this period must not tell it again then.
-    await claimPeriods(deps.budgets, budget, [localDay(period.start)]);
     await deps.notifications.createForWorkspaceMembers({
       ...common,
       type: NotificationType.BUDGET_EXCEEDED,
       severity: NotificationSeverity.ERROR,
       messageKey: 'budget.exceeded',
     });
+    // Remembered with the closed periods' claims: the notification is deleted after 90
+    // days, and a late row dated in this period must not tell it again then. After the
+    // notice, so a failed claim can at worst repeat it, never lose it.
+    await claimPeriods(deps.budgets, budget, [localDay(period.start)]);
     deps.events?.emit('budget.exceeded', {
       workspaceId,
       budgetId: budget.id,
