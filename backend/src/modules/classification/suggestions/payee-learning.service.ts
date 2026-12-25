@@ -23,8 +23,8 @@ const SETTLE_MS = 400;
  * Carries what a person just decided about a payee to the payee's other rows,
  * in every statement: file one "MEMBER ONE" row and the others waiting
  * anywhere get that suggestion now, not when their statement is next opened.
- * Only unconfirmed rows nobody decided are touched; they stay suggestions
- * until accepted.
+ * Only unconfirmed rows nobody decided are touched, never a private one;
+ * they stay suggestions until accepted.
  */
 @Injectable()
 export class PayeeLearningService {
@@ -71,6 +71,8 @@ export class PayeeLearningService {
       .where('workspace_id = :workspaceId AND payee_id = :payeeId', { workspaceId, payeeId })
       .andWhere('is_verified = false AND is_duplicate = false AND tax_locked = false')
       .andWhere('split_group_id IS NULL AND transfer_pair_id IS NULL')
+      // A private row stays in Private: its own category is its owner's secret.
+      .andWhere('is_private = false')
       .andWhere('(category_id IS NULL OR category_source IN (:...undecided))', {
         undecided: UNDECIDED,
       })

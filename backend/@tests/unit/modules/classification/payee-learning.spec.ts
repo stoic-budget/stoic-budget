@@ -44,6 +44,15 @@ describe('PayeeLearningService', () => {
     expect(taxAssignment.reassess).toHaveBeenCalledWith(WORKSPACE, { ids: ['t2', 't3'] });
   });
 
+  it("leaves a private row in Private: it is not another member's to refile (#1938)", async () => {
+    const match = { categoryId: FOOD, source: TransactionCategorySource.HISTORY, reason: 'Shop' };
+    const { service, wheres } = build(match);
+
+    await service.learn(WORKSPACE, PAYEE);
+
+    expect(wheres).toContain('is_private = false');
+  });
+
   it('changes nothing when the payee has no history to go by', async () => {
     const { service, taxAssignment } = build(null);
 
