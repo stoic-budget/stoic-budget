@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_STATEMENT_FILTERS } from '../filters/statement-filters';
+import { sortStatements } from './statements-view-documents';
+import type { StatementsStatement as Statement } from './statementsViewTypes';
+
+// Uploaded today, one after the other: a receipt from March, one from November,
+// one with no date read, and a bank statement for October.
+const receipt = (id: string, uploaded: string, date?: string) =>
+  ({
+    id,
+    source: 'scan',
+    status: 'completed',
+    createdAt: uploaded,
+    receivedAt: uploaded,
+    parsedData: { vendor: 'ACME Store', amount: 12.5, ...(date ? { date } : {}) },
+  }) as unknown as Statement;
+const march = receipt('receipt-march', '2026-12-23T09:00:00.000Z', '2026-03-02');
+const november = receipt('receipt-november', '2026-12-23T08:00:00.000Z', '2026-11-14');
+const undated = receipt('receipt-undated', '2026-12-23T07:00:00.000Z');
+const statement = {
+  id: 'statement-october',
+  status: 'parsed',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  statementDateFrom: '2026-10-01',
+  statementDateTo: '2026-10-31',
+} as unknown as Statement;
+const all = [march, november, undated, statement];
+const ids = (rows: Statement[]) => rows.map(row => row.id);
+
+describe('sortStatements', () => {
+  it('puts a receipt under the Date header by the date it prints, the upload day when none was read', () => {
+    expect(ids(sortStatements(all, 'desc', DEFAULT_STATEMENT_FILTERS))).toEqual([
+      'receipt-undated',
+      'statement-october',
+      'receipt-november',
+      'receipt-march',
+    ]);
+    expect(ids(sortStatements(all, 'asc', DEFAULT_STATEMENT_FILTERS))).toEqual([
+      'receipt-march',
+      'receipt-november',
+      'statement-october',
+      'receipt-undated',
+    ]);
+  });
+
+  it('groups receipts by the day they print, not the day they were uploaded', () => {
+    const grouped = sortStatements([march, november, undated], 'desc', {
+      ...DEFAULT_STATEMENT_FILTERS,
+      groupBy: 'date',
+    });
+    expect(ids(grouped)).toEqual(['receipt-undated', 'receipt-november', 'receipt-march']);
+  });
+
+  it('orders receipts of one day by upload, the later one first', () => {
+    const early = receipt('receipt-early', '2026-12-20T08:00:00.000Z', '2026-11-14');
+    const late = receipt('receipt-late', '2026-12-22T08:00:00.000Z', '2026-11-14');
+    expect(ids(sortStatements([early, late], 'desc', DEFAULT_STATEMENT_FILTERS))).toEqual([
+      'receipt-late',
+      'receipt-early',
+    ]);
+  });
+});

@@ -31,7 +31,7 @@ describe('StatementsListView utils', () => {
     expect(resolveStatementSortDate(statement)).toBe(new Date(2023, 1, 5).getTime());
   });
 
-  it('shows a receipt under the day on the receipt, while it stays ordered by when it was uploaded', () => {
+  it('shows and sorts a receipt by the day on the receipt, keeping its upload time apart', () => {
     const uploaded = '2026-12-23T10:00:00.000Z';
     const receipt = {
       id: 'receipt-1',

@@ -120,7 +120,7 @@ beforeEach(() => {
 describe('Group by on the documents list', () => {
   it.each<[string, unknown[], unknown[], string[], string[]]>([
     [
-      // By the day a row prints: a receipt's is when it came in, not the one on the paper.
+      // By the day a row prints: a receipt's is the one on the paper, not when it came in.
       'date',
       [
         statement('st-nov-late', 14),
@@ -133,8 +133,8 @@ describe('Group by on the documents list', () => {
           parsedData: { amount: 10, currency: 'EUR', vendor: 'ACME New', date: '2026-01-05' },
         }),
       ],
-      ['rc-new', 'rc-old', 'st-nov-late', 'st-nov-early', 'st-oct'],
-      ['st-oct', 'st-nov-early', 'st-nov-late', 'rc-old', 'rc-new'],
+      ['rc-old', 'st-nov-late', 'st-nov-early', 'st-oct', 'rc-new'],
+      ['rc-new', 'st-oct', 'st-nov-early', 'st-nov-late', 'rc-old'],
     ],
     [
       // By what a row says: parsed and validated are "Completed" too, a failed receipt is
@@ -160,11 +160,12 @@ describe('Group by on the documents list', () => {
         'rc-parsed',
         'st-error',
         'rc-failed',
-        'rc-draft',
+        // Receipts by the day they print (December 1), statements by when they came in.
         'st-review',
+        'rc-draft',
         'rc-review',
-        'rc-reading',
         'st-reading',
+        'rc-reading',
       ],
       [
         'rc-parsed',
@@ -173,10 +174,10 @@ describe('Group by on the documents list', () => {
         'rc-failed',
         'st-error',
         'rc-review',
-        'st-review',
         'rc-draft',
-        'st-reading',
+        'st-review',
         'rc-reading',
+        'st-reading',
       ],
     ],
     [
@@ -318,9 +319,10 @@ describe('Group by on the documents list', () => {
       [receipt('rc-new', 13), receipt('rc-old', 2)],
     );
     const list = await openList({});
-    expect(list.ids()).toEqual(['st-csv', 'rc-new', 'st-pdf', 'rc-old']);
+    // Both receipts print December 1, the day on them; of those, the later upload is the newer.
+    expect(list.ids()).toEqual(['st-csv', 'st-pdf', 'rc-new', 'rc-old']);
     list.sort('asc');
-    expect(list.ids()).toEqual(['rc-old', 'st-pdf', 'rc-new', 'st-csv']);
+    expect(list.ids()).toEqual(['rc-old', 'rc-new', 'st-pdf', 'st-csv']);
   });
 
   it('groups the whole list, not one page of it', async () => {

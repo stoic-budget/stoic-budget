@@ -60,7 +60,20 @@ export function buildDocumentStatements({
   );
 }
 
+// Under the Date header a receipt goes by the date it prints (the day on it, or
+// its upload when none was read); a statement prints a period, so it goes by
+// when it came in.
+const listDateTime = (statement: Statement): number =>
+  statement.source === 'scan'
+    ? resolveStatementSortDate(statement)
+    : resolveStatementAddedTime(statement);
+
 function compareByDate(l: Statement, r: Statement): number {
+  const shown = listDateTime(l) - listDateTime(r);
+  if (shown !== 0) {
+    return shown;
+  }
+  // Receipts of one day: the later upload counts as the newer one.
   const diff = resolveStatementAddedTime(l) - resolveStatementAddedTime(r);
   if (diff !== 0) {
     return diff;
