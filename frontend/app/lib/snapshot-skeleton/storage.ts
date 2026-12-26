@@ -5,7 +5,7 @@
 // means the generic skeleton shows.
 import { decodeSnapshot, encodeSnapshot, type SkeletonSnapshot, widthBucket } from './snapshot';
 
-const PREFIX = 'seneca:skeleton:v1:';
+const PREFIX = 'seneca:skeleton:v2:';
 const INDEX_KEY = `${PREFIX}index`;
 /** Characters of snapshot JSON kept in total (~200 KB). */
 export const STORAGE_BUDGET = 200_000;

@@ -42,6 +42,11 @@ body .MuiSkeleton-root {
   background-color: var(--skeleton);
 }
 
+// A line of text is a pill here too, like the bars of a remembered layout.
+body .MuiSkeleton-text {
+  border-radius: $seneca-radius-full;
+}
+
 @keyframes seneca-snapshot-skeleton-pulse {
   50% {
     opacity: 0.5;

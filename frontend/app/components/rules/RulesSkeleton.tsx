@@ -1,5 +1,6 @@
 import Skeleton from '@mui/material/Skeleton';
 import { useIntlayer } from '@/app/i18n';
+import { tokens } from '@/lib/theme-tokens';
 
 const ROWS = [
   { name: 120, when: 180, result: 150, stats: 90 },
@@ -49,7 +50,12 @@ export function RulesSkeleton({ canEdit }: { canEdit: boolean }) {
             </td>
             <td className="seneca-rules-table__controls">
               {canEdit && (
-                <Skeleton variant="rounded" width={28} height={16} sx={{ borderRadius: '999px' }} />
+                <Skeleton
+                  variant="rounded"
+                  width={28}
+                  height={16}
+                  sx={{ borderRadius: tokens.radius.full }}
+                />
               )}
               <Skeleton variant="circular" width={24} height={24} />
             </td>

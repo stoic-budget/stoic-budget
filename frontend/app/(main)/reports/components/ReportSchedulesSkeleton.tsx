@@ -35,7 +35,12 @@ export function ScheduleRowsSkeleton(): React.JSX.Element {
               <Skeleton variant="text" width="55%" />
             </Typography>
           </Box>
-          <Skeleton variant="rounded" width={40} height={24} sx={{ borderRadius: 999 }} />
+          <Skeleton
+            variant="rounded"
+            width={40}
+            height={24}
+            sx={{ borderRadius: tokens.radius.full }}
+          />
           <Skeleton variant="circular" width={26} height={26} />
         </Paper>
       ))}

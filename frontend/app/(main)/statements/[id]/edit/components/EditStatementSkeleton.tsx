@@ -17,6 +17,7 @@ import { StatementTagsField } from '@/app/components/tags/RecordTagsField';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { DetailActionButton } from '@/app/components/ui/detail-action-button';
 import { useIntlayer } from '@/app/i18n';
+import { tokens } from '@/lib/theme-tokens';
 import { getColumnLabels } from '../helpers/transactionDisplayHelpers';
 
 const HEADER_SX = { fontWeight: 400, fontSize: 13, color: 'var(--text-muted)' } as const;
@@ -73,7 +74,7 @@ export function EditStatementSkeleton(): React.JSX.Element {
         </Box>
       </Box>
 
-      <Skeleton variant="rounded" height={42} sx={{ mb: 3, borderRadius: 1.5 }} />
+      <Skeleton variant="rounded" height={42} sx={{ mb: 3, borderRadius: tokens.radius.md }} />
 
       {/* The tags load on their own, so they show for real. */}
       <Box sx={{ mb: 2 }}>

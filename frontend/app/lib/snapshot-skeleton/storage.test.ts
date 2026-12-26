@@ -10,7 +10,7 @@ const snapshotOf = (height: number): SkeletonSnapshot => ({
 });
 const ourKeys = () =>
   Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')
-    .filter(key => key.startsWith('seneca:skeleton:v1:') && !key.endsWith(':index'))
+    .filter(key => key.startsWith('seneca:skeleton:v2:') && !key.endsWith(':index'))
     .sort();
 
 describe('skeleton snapshot storage', () => {
@@ -22,7 +22,7 @@ describe('skeleton snapshot storage', () => {
     writeSnapshot('dashboard', DESKTOP, snapshotOf(400));
 
     expect(readSnapshot('dashboard', DESKTOP + 50)).toEqual(snapshotOf(400));
-    expect(localStorage.getItem('seneca:skeleton:v1:dashboard:lg')).not.toBeNull();
+    expect(localStorage.getItem('seneca:skeleton:v2:dashboard:lg')).not.toBeNull();
   });
 
   it('keeps phone and desktop layouts apart', () => {
@@ -32,7 +32,7 @@ describe('skeleton snapshot storage', () => {
   });
 
   it('returns nothing for a damaged entry', () => {
-    localStorage.setItem('seneca:skeleton:v1:dashboard:lg', '{"h":"tall"}');
+    localStorage.setItem('seneca:skeleton:v2:dashboard:lg', '{"h":"tall"}');
 
     expect(readSnapshot('dashboard', DESKTOP)).toBeNull();
   });
@@ -50,9 +50,9 @@ describe('skeleton snapshot storage', () => {
     writeSnapshot('fourth', DESKTOP, snapshotOf(100), { budget, now: clock });
 
     expect(ourKeys()).toEqual([
-      'seneca:skeleton:v1:first:lg',
-      'seneca:skeleton:v1:fourth:lg',
-      'seneca:skeleton:v1:third:lg',
+      'seneca:skeleton:v2:first:lg',
+      'seneca:skeleton:v2:fourth:lg',
+      'seneca:skeleton:v2:third:lg',
     ]);
   });
 
