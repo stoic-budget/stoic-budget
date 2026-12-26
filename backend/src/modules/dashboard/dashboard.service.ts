@@ -71,7 +71,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { recentRowHrefs } from './bill-hrefs';
+import { type RecentRowLink, recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -94,7 +94,7 @@ import {
 } from './dashboard-window.util';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
-import { RECENT_ROW_KIND_SQL, type RecentSourceRow, recentRowSource } from './recent-row-source';
+import { RECENT_ROW_KIND_SQL, type RecentSourceRow, recentRowSources } from './recent-row-source';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
@@ -712,7 +712,6 @@ export class DashboardService {
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<
         {
-          id: string;
           description: string;
           moved: string;
           transactionType: TransactionType;
@@ -722,14 +721,14 @@ export class DashboardService {
           categoryName: string | null;
           categoryColor: string | null;
           categoryIcon: string | null;
-          statementStatus: Statement['status'];
-          parsingDetails: Statement['parsingDetails'];
-        } & RecentSourceRow
+        } & RecentSourceRow &
+          RecentRowLink
       >();
 
     // A transaction has no page of its own: a click opens its document, or for
     // one entered by hand the bill it settled; with neither it gets no link.
     const hrefOf = await recentRowHrefs(this.receiptRepo, this.payableRepo, workspaceId, rows);
+    const sourceOf = await recentRowSources(this.receiptRepo, workspaceId, rows);
     const days = rows.map(row => ({ currency: row.currency, day: row.date }));
     const convert = await this.dayConverter(targetCurrency, days, workspaceId);
 
@@ -748,7 +747,7 @@ export class DashboardService {
           amount,
           currency: targetCurrency,
           date: row.date,
-          ...recentRowSource(row),
+          ...sourceOf(row),
           categoryId: row.categoryId,
           categoryName: row.categoryName,
           categoryColor: row.categoryColor || OTHER_CATEGORY_COLOR,

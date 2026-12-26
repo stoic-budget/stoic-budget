@@ -1322,6 +1322,8 @@ describe('DashboardService', () => {
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
     payableRepo.manager = { getRepository: () => ({ find: vi.fn(async () => []) }) };
     payableRepo.find.mockResolvedValue([]);
+    // No receipt booked it.
+    receiptRepo.find.mockResolvedValue([]);
 
     const [row] = await (service as any).getRecentTransactions(
       'ws-1',

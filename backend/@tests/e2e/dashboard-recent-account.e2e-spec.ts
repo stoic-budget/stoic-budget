@@ -21,6 +21,7 @@ describe('Dashboard recent transactions account (e2e)', () => {
   let owner: E2eAccount;
   let statementId: string;
   let stranger: E2eAccount;
+  let transactionId: string;
 
   const as = (req: request.Test) =>
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
@@ -35,6 +36,19 @@ describe('Dashboard recent transactions account (e2e)', () => {
   };
   const recentAccounts = async (): Promise<Array<string | null>> =>
     (await recentSources()).map(row => row.account);
+  const recentOrigins = async (): Promise<string[]> =>
+    (await recentSources()).map(row => row.origin);
+  const addReceipt = (
+    account: E2eAccount,
+    { createdTransaction, trashed = false }: { createdTransaction: boolean | null; trashed?: boolean },
+  ) =>
+    dataSource.query(
+      `INSERT INTO receipts
+         (user_id, workspace_id, subject, sender, received_at, transaction_id, created_transaction, deleted_at)
+       VALUES ($1, $2, 'Example receipt', 'receipts@example.com', now(), $3, $4,
+               CASE WHEN $5::boolean THEN now() END)`,
+      [account.userId, account.workspaceId, transactionId, createdTransaction, trashed],
+    );
   const addWallet = async (name: string): Promise<string> => {
     const [wallet] = await dataSource.query(
       `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
@@ -66,6 +80,10 @@ describe('Dashboard recent transactions account (e2e)', () => {
       owner.workspaceId,
     ]);
     statementId = statement.id;
+    [{ id: transactionId }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE statement_id = $1',
+      [statementId],
+    );
   });
 
   afterAll(async () => {
@@ -93,24 +111,13 @@ describe('Dashboard recent transactions account (e2e)', () => {
     expect(await recentSources()).toEqual([{ account: null, origin: 'file' }]);
   });
 
-  it('a row a receipt booked says so, and only for a receipt of its own workspace', async () => {
-    const [{ id: transactionId }] = await dataSource.query(
-      'SELECT id FROM transactions WHERE statement_id = $1',
-      [statementId],
-    );
+  it('a receipt on a row with a document never relabels it, attached or from before', async () => {
     stranger = await registerAccount(app, strangerEmail, 'Member Two');
-    const bookReceipt = (account: E2eAccount) =>
-      dataSource.query(
-        `INSERT INTO receipts (user_id, workspace_id, subject, sender, received_at, transaction_id)
-         VALUES ($1, $2, 'Example receipt', 'receipts@example.com', now(), $3)`,
-        [account.userId, account.workspaceId, transactionId],
-      );
+    // Attached to the row afterwards (false), and approved before the column was kept (null).
+    await addReceipt(owner, { createdTransaction: false });
+    await addReceipt(owner, { createdTransaction: null });
 
-    await bookReceipt(stranger);
     expect(await recentSources()).toEqual([{ account: null, origin: 'file' }]);
-
-    await bookReceipt(owner);
-    expect(await recentSources()).toEqual([{ account: null, origin: 'receipt' }]);
   });
 
   it('names the account the statement was attached to', async () => {
@@ -143,5 +150,44 @@ describe('Dashboard recent transactions account (e2e)', () => {
     ]);
 
     expect(await recentAccounts()).toEqual([MOVED_TO]);
+  });
+
+  it('a row with no document is a receipt only when a live receipt of this workspace booked it', async () => {
+    await dataSource.query('DELETE FROM receipts WHERE transaction_id = $1', [transactionId]);
+    await dataSource.query('UPDATE transactions SET statement_id = NULL WHERE id = $1', [
+      transactionId,
+    ]);
+    expect(await recentOrigins()).toEqual(['manual']);
+
+    // Attached to the row, not what made it: the row stays what it was.
+    await addReceipt(owner, { createdTransaction: false });
+    expect(await recentOrigins()).toEqual(['manual']);
+    // Another workspace's receipt pointing at the row.
+    await addReceipt(stranger, { createdTransaction: true });
+    expect(await recentOrigins()).toEqual(['manual']);
+    // In the trash.
+    await addReceipt(owner, { createdTransaction: true, trashed: true });
+    expect(await recentOrigins()).toEqual(['manual']);
+
+    await addReceipt(owner, { createdTransaction: true });
+    expect(await recentOrigins()).toEqual(['receipt']);
+  });
+
+  it("a transfer's fee row and a crypto row say what they are", async () => {
+    // A fee row points at the leg it was taken from; any row of the workspace will do here.
+    await dataSource.query('UPDATE transactions SET transfer_fee_of_id = id WHERE id = $1', [
+      transactionId,
+    ]);
+    expect(await recentOrigins()).toEqual(['fee']);
+
+    const [wallet] = await dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address) VALUES ($1, '0xexample') RETURNING id`,
+      [owner.workspaceId],
+    );
+    await dataSource.query(
+      'UPDATE transactions SET crypto_wallet_id = $2, counts_as_flow = true WHERE id = $1',
+      [transactionId, wallet.id],
+    );
+    expect(await recentOrigins()).toEqual(['crypto']);
   });
 });
