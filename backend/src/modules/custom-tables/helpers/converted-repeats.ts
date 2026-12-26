@@ -1,6 +1,7 @@
 import { In, type Repository } from 'typeorm';
 import { generateTransactionFingerprint } from '../../../common/utils/fingerprint.util';
-import type { Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
+import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
 
 /** A table row converted to an expense: no account, so date, amount and merchant identify it. */
 export function convertedRowFingerprint(
@@ -55,4 +56,40 @@ export async function flagRepeatedRows(
     seen.add(draft.fingerprint);
   });
   return warnings;
+}
+
+/**
+ * Deletes the rows of a statement about to be converted again; receipts approved
+ * onto them go back to Review. A copy of an old row stays a copy: call the answer
+ * with the new rows to point it at the new version, or the payment counts twice.
+ */
+export async function removeConvertedRows(
+  repository: Repository<Transaction>,
+  workspaceId: string,
+  statementId: string,
+): Promise<(saved: Transaction[]) => Promise<void>> {
+  const copies = await repository.manager.transaction(async manager => {
+    const where = { workspaceId, statementId };
+    const gone = await manager.find(Transaction, { select: { id: true }, where });
+    await sendBackBeforeDirectDelete(
+      manager,
+      workspaceId,
+      gone.map(row => row.id),
+    );
+    const found: Array<{ id: string; fingerprint: string }> = await manager.query(
+      `SELECT c.id, o.fingerprint
+         FROM transactions c
+         JOIN transactions o ON o.id = c.duplicate_of_id AND o.workspace_id = c.workspace_id
+        WHERE c.workspace_id = $1 AND o.statement_id = $2 AND c.statement_id IS DISTINCT FROM $2`,
+      [workspaceId, statementId],
+    );
+    await manager.delete(Transaction, where);
+    return found;
+  });
+  return async saved => {
+    for (const { id, fingerprint } of copies) {
+      const next = saved.find(row => !row.isDuplicate && row.fingerprint === fingerprint);
+      if (next) await repository.update({ workspaceId, id }, { duplicateOfId: next.id });
+    }
+  };
 }

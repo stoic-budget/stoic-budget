@@ -13,6 +13,12 @@ import type { TransactionsPostedEvent } from '../notifications/events/notificati
 import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import {
+  lockForDirectDelete,
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../transactions/helpers/rows-deleted-directly';
 import { settleSmsCopies } from '../transactions/helpers/sms-copies';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
@@ -100,6 +106,9 @@ export class BankSyncPendingService {
 
     const byId = new Map(stored.map(row => [row.id, row]));
     await this.transactionRepository.manager.transaction(async manager => {
+      // The receipts of the rows to remove before any row is written: an approve
+      // locks its receipt and then a row, so this never waits on one in a circle.
+      await lockReceiptsForDelete(manager, workspaceId, plan.remove);
       for (const { storedId, row } of plan.refresh) {
         await manager.update(
           Transaction,
@@ -111,7 +120,19 @@ export class BankSyncPendingService {
         await this.post(manager, workspaceId, byId.get(storedId) as Transaction, account.id, row);
       }
       if (plan.remove.length > 0) {
-        await manager.delete(Transaction, { id: In(plan.remove), workspaceId, isPending: true });
+        // A receipt approved onto a row that never booked goes back to Review. The
+        // receipts and rows are locked first, so only rows still pending go.
+        await lockForDirectDelete(manager, workspaceId, plan.remove);
+        const gone = await manager.find(Transaction, {
+          select: { id: true },
+          where: { id: In(plan.remove), workspaceId, isPending: true },
+        });
+        const going = await sendBackBeforeDirectDelete(
+          manager,
+          workspaceId,
+          gone.map(row => row.id),
+        );
+        await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
       }
     });
 

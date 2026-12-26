@@ -59,7 +59,7 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
     defineTool({
       name: 'approve_receipt',
       description:
-        'Book a receipt: attach it to the bank row it documents (`transactionId`), or omit it to use the suggested match, or pass null to book it as a new expense. The transaction this creates or confirms can be undone from the activity log; the receipt keeps its approved status.',
+        'Book a receipt: attach it to the bank row it documents (`transactionId`), or omit it to use the suggested match (worked out again when none is stored), or pass null to book it as a new expense. If the transaction is later deleted, the receipt goes back to Review, or moves to another part when the transaction was one part of a split and other parts stay; an undo that removes the transaction sends it back to Review.',
       input: Schema.Struct({
         id: Uuid,
         transactionId: Schema.optionalKey(

@@ -39,8 +39,8 @@ function build(options: { imported?: number; existing?: Record<string, unknown> 
   const balanceService = {
     writePortfolioSnapshot: vi.fn(),
     // As the real one: delete, then write the portfolio without the wallet.
-    removeWallet: vi.fn(async (repo: { delete(id: string): Promise<unknown> }, id: string, ws: string, user: string) => {
-      await repo.delete(id);
+    removeWallet: vi.fn(async (id: string, ws: string, user: string) => {
+      await walletRepo.delete(id);
       await balanceService.writePortfolioSnapshot(ws, user);
     }),
   };

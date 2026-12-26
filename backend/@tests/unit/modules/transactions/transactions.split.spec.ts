@@ -996,7 +996,7 @@ describe('TransactionsService.unsplit', () => {
     expect(repos.Transaction.update).not.toHaveBeenCalled();
     expect(repos.Receipt.update).not.toHaveBeenCalled();
     expect(repos.Payable.update).not.toHaveBeenCalled();
-    expect(txQuery).not.toHaveBeenCalled();
+    expect(txQuery.mock.calls.filter(([sql]) => !/FROM receipts r/.test(sql))).toEqual([]);
   });
 
   it('round-trips: split then unsplit restores the original amount exactly', async () => {

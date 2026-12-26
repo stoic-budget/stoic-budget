@@ -34,11 +34,12 @@ export async function deletePromotingCopies(
   await repo.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
     await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`copies:${workspaceId}`]);
-    const mirrors = await mirrorLegsOf(manager, workspaceId, gone);
+    const mirrors = await mirrorLegsOf(manager, workspaceId, gone, { amongToo: true });
     if (mirrors.length > 0) {
-      // A mirror on a filed return refuses, as the row itself would.
+      // A mirror on a filed return refuses, as the row itself would. Also one the
+      // caller listed: deleted in one statement with its row, the trigger misses it.
       await assertRowsRemovable(rows, { workspaceId, id: In(mirrors) });
-      gone.push(...mirrors);
+      gone.push(...mirrors.filter(id => !gone.includes(id)));
     }
     const copies = (await manager.query(
       `SELECT t.id, t.duplicate_of_id AS "duplicateOfId", t.fingerprint

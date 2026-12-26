@@ -21,6 +21,11 @@ import type { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ensureCanEditStatements } from '../statements/statement-access';
+import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import {
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../transactions/helpers/rows-deleted-directly';
 import { assertMayReshape, memberIdOf } from '../transactions/helpers/split-guards';
 import type { LoanPlanInput } from './engine/loan-plan';
 import { buildInterestRow } from './loan-interest-row';
@@ -113,6 +118,8 @@ export class LoanPaymentSplitService {
     const { wallet } = await this.loanTerms.planOf(walletId, workspaceId);
     const viewer = await memberIdOf(this.members, workspaceId, userId);
     const removed = await this.transactions.manager.transaction(async manager => {
+      // Receipts on the payment and its interest before its row, as an approve takes them.
+      await lockReceiptsForDelete(manager, workspaceId, [transactionId]);
       const payment = await this.lockPayment(manager, wallet, transactionId);
       assertMayReshape([payment], viewer);
       const repo = manager.getRepository(Transaction);
@@ -123,7 +130,10 @@ export class LoanPaymentSplitService {
       if (interest.rows.some(row => row.taxLocked)) {
         throw new BadRequestException(appError('TRANSACTION_UNSPLIT_TAX_LOCKED'));
       }
-      await repo.delete({ workspaceId, id: In(interest.rows.map(row => row.id)) });
+      const gone = interest.rows.map(row => row.id);
+      // A receipt approved onto the interest goes back to Review (#1884).
+      const going = await sendBackBeforeDirectDelete(manager, workspaceId, gone);
+      await deletePromotingCopies(repo, workspaceId, going);
       return interest;
     });
     if (removed) {

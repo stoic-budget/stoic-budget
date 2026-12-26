@@ -9,6 +9,9 @@ import { Payable } from '../../../entities/payable.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
+import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
+import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
 /** The import batch target of an import from another budgeting app. */
@@ -32,17 +35,21 @@ export async function removeImportBatch(
     batch.createdRefs.filter(ref => ref.kind === kind).map(ref => ref.id);
   const statements = byKind('statement');
   if (statements.length) {
+    const rows = await manager.getRepository(Transaction).find({
+      select: { id: true, transferPairId: true },
+      where: { workspaceId, statementId: In(statements) },
+    });
+    // Receipts approved onto the rows go back to Review, not "Approved" on nothing.
+    const going = await sendBackBeforeDirectDelete(
+      manager,
+      workspaceId,
+      rows.map(row => row.id),
+    );
     // A leg left behind (a row of another import or statement this batch paired) is no transfer
     // any more. A mirror leg stays paired: the database deletes it with its row.
-    await manager.query(
-      `DELETE FROM transactions
-        WHERE workspace_id = $1
-          AND transfer_fee_of_id IN (SELECT id FROM transactions
-                                      WHERE workspace_id = $1 AND transfer_pair_id IN (
-                                        SELECT transfer_pair_id FROM transactions
-                                         WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[])))`,
-      [workspaceId, statements],
-    );
+    await dropTransferFees(manager, workspaceId, [
+      ...new Set(rows.flatMap(row => (row.transferPairId ? [row.transferPairId] : []))),
+    ]);
     await manager.query(
       `UPDATE transactions SET transfer_pair_id = NULL, transfer_pair_source = NULL
         WHERE workspace_id = $1 AND (statement_id IS NULL OR statement_id <> ALL($2::uuid[]))
@@ -51,7 +58,7 @@ export async function removeImportBatch(
                                     WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[]))`,
       [workspaceId, statements],
     );
-    await manager.getRepository(Transaction).delete({ workspaceId, statementId: In(statements) });
+    await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
     count +=
       (await manager.getRepository(Statement).delete({ workspaceId, id: In(statements) }))
         .affected ?? 0;

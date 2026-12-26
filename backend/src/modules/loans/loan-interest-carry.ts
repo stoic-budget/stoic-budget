@@ -1,6 +1,10 @@
 import { type FindOptionsWhere, In, type Repository } from 'typeorm';
 import { Transaction } from '../../entities/transaction.entity';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import {
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../transactions/helpers/rows-deleted-directly';
 
 /**
  * `duplicate_match_type` of a split loan payment held while its statement is
@@ -37,15 +41,18 @@ export async function deleteKeepingSplits(
   const held = new Set(
     interest.map(row => row.loanInterestOfId as string).filter(id => !kept.has(id)),
   );
+  const gone = ids.filter(id => !(kept.has(id) || held.has(id)));
+  // Receipts before any row is written, as an approve takes them (#1884).
+  await lockReceiptsForDelete(transactions.manager, workspaceId, gone);
   if (held.size > 0) {
     await transactions.update(
       { workspaceId, id: In([...held]) },
       { isDuplicate: true, duplicateOfId: null, duplicateMatchType: HELD_FOR_REREAD },
     );
   }
-  const gone = ids.filter(id => !(kept.has(id) || held.has(id)));
   if (gone.length > 0) {
-    // Their copies elsewhere get an original before they go.
+    // Receipts approved onto them go back to Review; their copies elsewhere get an original.
+    await sendBackBeforeDirectDelete(transactions.manager, workspaceId, gone);
     await deletePromotingCopies(transactions, workspaceId, gone);
   }
 }

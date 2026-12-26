@@ -20,7 +20,11 @@ import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-m
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
 import { CustomTableSupportService } from './custom-table-support.service';
-import { convertedRowFingerprint, flagRepeatedRows } from './helpers/converted-repeats';
+import {
+  convertedRowFingerprint,
+  flagRepeatedRows,
+  removeConvertedRows,
+} from './helpers/converted-repeats';
 import { getRowDataValue, toRowDataRecord } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
 import {
@@ -241,9 +245,9 @@ export class CustomTableStatementConversionService {
       );
     }
 
-    if (existingStatement) {
-      await this.transactionRepository.delete({ statementId: savedStatement.id });
-    }
+    const pointCopiesAt = existingStatement
+      ? await removeConvertedRows(this.transactionRepository, workspaceId, savedStatement.id)
+      : null;
 
     const transactions = converted.map(row =>
       this.transactionRepository.create({
@@ -270,6 +274,7 @@ export class CustomTableStatementConversionService {
     );
 
     const savedTransactions = await this.transactionRepository.save(transactions);
+    await pointCopiesAt?.(savedTransactions);
     await this.convertedStatements.categorizeConvertedTransactions(userId, savedTransactions);
     // Converted rows are created without tax and categorised with update(),
     // which the tax subscriber never sees: assess them once they have a category.
