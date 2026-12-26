@@ -912,10 +912,18 @@ describe('DashboardService', () => {
     expect(overdueQb.andWhere).toHaveBeenCalledWith('payable.direction = :direction', {
       direction: 'payable',
     });
-    expect(overdueQb.andWhere).toHaveBeenCalledWith(
-      expect.stringMatching(/payable\.due_date < :today/),
-      { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    // The Overdue filter itself, open and past its due date, not another status that leaves those out.
+    const overdueFilter = overdueQb.andWhere.mock.calls.filter(([sql]) =>
+      String(sql).includes(':today'),
     );
+    expect(overdueFilter).toEqual([
+      [
+        expect.stringMatching(
+          /^\(payable\.status NOT IN \('paid', 'archived'\)\s+AND payable\.due_date IS NOT NULL AND payable\.due_date < :today\)$/,
+        ),
+        { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      ],
+    ]);
     // Not the stored status the morning sweep writes.
     expect(payableRepo.count).not.toHaveBeenCalled();
   });

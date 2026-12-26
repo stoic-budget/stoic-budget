@@ -34,6 +34,13 @@ export const createEmptyState = (defaultCurrency: string): PayableFormState => (
   remindDaysBefore: '3',
 });
 
+/**
+ * The Status a bill's form starts on. Overdue is not a choice: it follows from the due date, and
+ * the drawer says so next to the field. A bill marked overdue starts on To pay (#1753).
+ */
+export const formStatusOf = (payable?: Payable | null): PayableStatus =>
+  payable?.status === 'overdue' ? 'to_pay' : payable?.status || 'to_pay';
+
 export const toFormState = (
   payable: Payable | null | undefined,
   initialValues: CreatePayableInput | null | undefined,
@@ -64,7 +71,7 @@ export const toFormState = (
     currency: payable?.currency || defaultCurrency,
     dueDate: payable?.dueDate ? payable.dueDate.slice(0, 10) : '',
     source: payable?.source || 'manual',
-    status: payable?.status || 'to_pay',
+    status: formStatusOf(payable),
     comment: payable?.comment || '',
     tags: [...(payable?.tags ?? [])],
     repeat: toRepeatDraft(payable?.recurrence),

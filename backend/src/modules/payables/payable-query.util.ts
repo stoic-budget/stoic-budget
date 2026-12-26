@@ -68,15 +68,14 @@ export function updatePatchOf(
     statementId: dto.statementId === undefined ? undefined : dto.statementId,
     paidAt: willBePaid ? current.paidAt || new Date() : null,
   };
-  const reopened = reopenedStatusOf({ ...current, ...patch }, today);
-  if (reopened !== (patch.status ?? current.status)) {
-    patch.status = reopened;
-  }
   // Left out, not set to undefined: `Object.assign` would blank the field on
   // the entity, and the saved payable answered without its direction or status.
-  return Object.fromEntries(
+  const sent = Object.fromEntries(
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as Partial<Payable>;
+  const status = sent.status ?? current.status;
+  const reopened = reopenedStatusOf({ ...current, ...sent, status }, today);
+  return reopened === status ? sent : { ...sent, status: reopened };
 }
 
 /**
@@ -102,7 +101,8 @@ function applyPayableFilters(
   filters: FilterPayablesBody,
   today: string,
 ): SelectQueryBuilder<Payable> {
-  if (!filters.includeArchived) {
+  // Asking for Archived is asking to see them; it found nothing before (#1753).
+  if (!filters.includeArchived && filters.status !== PayableStatus.ARCHIVED) {
     queryBuilder.andWhere('payable.status != :archivedStatus', {
       archivedStatus: PayableStatus.ARCHIVED,
     });

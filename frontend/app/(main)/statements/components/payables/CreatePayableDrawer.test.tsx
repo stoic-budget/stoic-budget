@@ -189,6 +189,40 @@ describe('CreatePayableDrawer', () => {
     expect(within(await screen.findByRole('listbox')).queryByText('Received')).not.toBeInTheDocument();
   });
 
+  // Overdue follows from the due date: it is said next to the field, never picked (#1753).
+  it('offers no Overdue to pick, says it by the date, and keeps the mark when the status is left alone', async () => {
+    const onSubmit = renderDrawer({
+      payable: payableRow({
+        id: 'payable-1',
+        vendor: 'Client One',
+        status: 'overdue',
+        dueDate: '2020-01-15',
+      }),
+    });
+
+    expect(await screen.findByText('Overdue')).toBeInTheDocument();
+    expect(statusField()).toHaveTextContent('To receive');
+    fireEvent.mouseDown(statusField());
+    const options = within(await screen.findByRole('listbox'));
+    expect(options.queryByText('Overdue')).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+
+    save();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const [payload] = onSubmit.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(payload.status).toBeUndefined();
+    expect(payload).toMatchObject({ vendor: 'Client One', dueDate: '2020-01-15' });
+  });
+
+  it('says nothing about overdue on a bill marked so whose due date has not come', async () => {
+    renderDrawer({
+      payable: payableRow({ id: 'payable-1', vendor: 'Client One', status: 'overdue', dueDate: '2099-01-15' }),
+    });
+
+    expect(statusField()).toHaveTextContent('To receive');
+    expect(screen.queryByText('Overdue')).not.toBeInTheDocument();
+  });
+
   it('keeps the rule of a repeating bill, and ends it when set to not repeat', async () => {
     const rule = {
       frequency: 'monthly',
