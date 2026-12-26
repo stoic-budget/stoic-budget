@@ -273,16 +273,21 @@ export class ReceiptDocumentsService {
     width: number,
     cacheKey: string,
   ): Promise<ReceiptThumbnail> {
-    let original: Buffer;
-    try {
-      original = await fs.promises.readFile(attachmentPath);
-    } catch (error) {
-      this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, error);
-      return { kind: 'failed' };
-    }
-    const scaled = await scaleReceiptImage(original, width);
+    // Read once its turn to be scaled comes: a request still waiting holds no file.
+    const read: { original?: Buffer; error?: unknown } = {};
+    const scaled = await scaleReceiptImage(async () => {
+      try {
+        read.original = await fs.promises.readFile(attachmentPath);
+      } catch (error) {
+        read.error = error;
+        throw error;
+      }
+      return read.original;
+    }, width);
     if (!scaled) {
-      return { kind: 'image', mimeType, data: original };
+      if (read.original) return { kind: 'image', mimeType, data: read.original };
+      this.logger.error(`Failed to read receipt image thumbnail for ${id}:`, read.error);
+      return { kind: 'failed' };
     }
     await this.cacheManager.set(cacheKey, scaled.data.toString('base64'), THUMBNAIL_CACHE_TTL_MS);
     return { kind: 'image', ...scaled };

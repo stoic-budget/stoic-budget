@@ -29,15 +29,18 @@ async function inTurn<T>(job: () => Promise<T>): Promise<T> {
  * the camera held it. WebP keeps a PNG's transparency. A strip so long that
  * `width` would make it taller than WebP allows is narrowed instead. Null when the image
  * cannot be read here (a BMP, a HEIC, or over 50 megapixels): the caller sends the original instead.
- * At most two are scaled at once.
+ * At most two are scaled at once. Given a function, the image is read with it
+ * only once its turn comes, so a request waiting its turn holds no file.
  */
 export async function scaleReceiptImage(
-  image: Buffer,
+  image: Buffer | (() => Promise<Buffer>),
   width: number,
 ): Promise<{ data: Buffer; mimeType: string } | null> {
   try {
-    const data = await inTurn(() =>
-      sharp(image, { limitInputPixels: MAX_INPUT_PIXELS })
+    const data = await inTurn(async () =>
+      sharp(typeof image === 'function' ? await image() : image, {
+        limitInputPixels: MAX_INPUT_PIXELS,
+      })
         .rotate()
         .resize({ width, height: WEBP_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 80 })

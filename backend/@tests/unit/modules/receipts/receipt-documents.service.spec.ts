@@ -247,6 +247,63 @@ describe('ReceiptDocumentsService', () => {
       expect(sets).toHaveLength(1);
     });
 
+    it('makes it again when asked after the first one is done and not cached', async () => {
+      receiptRepository.findOne.mockResolvedValue({
+        id: 'receipt-photo-4',
+        attachmentPaths: ['receipts/receipt-photo.jpg'],
+        metadata: { attachments: [{ filename: 'receipt-photo.jpg', mimeType: 'image/jpeg' }] },
+      } as Receipt);
+      const photo = await sharp({
+        create: { width: 400, height: 300, channels: 3, background: { r: 240, g: 238, b: 230 } },
+      })
+        .jpeg()
+        .toBuffer();
+      vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
+      const readFile = vi.spyOn(fs.promises, 'readFile').mockResolvedValue(photo);
+
+      await Promise.all([1, 2].map(() => service.thumbnail('receipt-photo-4', workspaceId, 320, null)));
+      // The cache dropped it (evicted, or a cache that keeps nothing): made afresh, not the first answer held forever.
+      await service.thumbnail('receipt-photo-4', workspaceId, 320, null);
+
+      expect(readFile).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads a photo only once its turn to be scaled comes', async () => {
+      receiptRepository.findOne.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        attachmentPaths: [`receipts/${where.id}.jpg`],
+        metadata: { attachments: [{ filename: `${where.id}.jpg`, mimeType: 'image/jpeg' }] },
+      }));
+      const photo = await sharp({
+        create: { width: 400, height: 300, channels: 3, background: { r: 240, g: 238, b: 230 } },
+      })
+        .jpeg()
+        .toBuffer();
+      vi.spyOn(fs.promises, 'access').mockResolvedValue(undefined);
+      const reads: Array<() => void> = [];
+      const readFile = vi.spyOn(fs.promises, 'readFile').mockImplementation(
+        () => new Promise(resolve => reads.push(() => resolve(photo))),
+      );
+
+      const all = Promise.all(
+        ['turn-1', 'turn-2', 'turn-3', 'turn-4', 'turn-5'].map(id =>
+          service.thumbnail(id, workspaceId, 320, null),
+        ),
+      );
+      await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(2));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      // Two being scaled; the other three wait without their files.
+      expect(readFile).toHaveBeenCalledTimes(2);
+
+      while (reads.length > 0 || readFile.mock.calls.length < 5) {
+        reads.shift()?.();
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      const thumbnails = await all;
+
+      expect(thumbnails.every(t => t.kind === 'image' && t.mimeType === 'image/webp')).toBe(true);
+    });
+
     it('keeps a handful of cache entries per receipt, whatever widths are asked for', async () => {
       receiptRepository.findOne.mockResolvedValue({
         id: 'receipt-photo-2',
