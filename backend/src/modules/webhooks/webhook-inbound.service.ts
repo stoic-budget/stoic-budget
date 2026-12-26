@@ -5,7 +5,12 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { removeUploadedFile, validateFiles } from '../../common/utils/file-validator.util';
+import {
+  assertReceiptFileSupported,
+  removeUploadedFile,
+  validateFile,
+  validateFiles,
+} from '../../common/utils/file-validator.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { WebhookReceiptUploadBody, WebhookStatementUploadBody } from '../../contracts';
 import { User } from '../../entities/user.entity';
@@ -135,6 +140,9 @@ export class WebhookInboundService {
     const user = await this.resolveWorkspaceOwner(endpoint.workspaceId);
     const resolvedFile = await this.resolveFile(file, dto, 'receipt.jpg');
     try {
+      // The same checks as the receipt upload in the app: a photo, a PDF or an e-invoice XML.
+      validateFile(resolvedFile, { allowEInvoiceXml: true });
+      assertReceiptFileSupported(resolvedFile);
       return await this.receiptsService.createFromUpload({
         userId: user.id,
         workspaceId: endpoint.workspaceId,

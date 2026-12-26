@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { removeUploadedFile, validateFiles } from '../../../../src/common/utils/file-validator.util';
+import {
+  assertReceiptFileSupported,
+  removeUploadedFile,
+  validateFile,
+  validateFiles,
+} from '../../../../src/common/utils/file-validator.util';
 import { WebhookInboundService } from '../../../../src/modules/webhooks/webhook-inbound.service';
 
 // Base64 uploads are written to the uploads directory; keep them out of the real one.
@@ -13,6 +18,8 @@ process.env.UPLOADS_DIR = uploadsDir;
 
 vi.mock('../../../../src/common/utils/file-validator.util', () => ({
   validateFiles: vi.fn(),
+  validateFile: vi.fn(),
+  assertReceiptFileSupported: vi.fn(),
   removeUploadedFile: vi.fn(),
 }));
 
@@ -24,6 +31,7 @@ const endpoint = {
 } as any;
 const owner = { id: 'user-1' };
 const multipartFile = { path: '/uploads/abc.pdf', originalname: 'a.pdf' } as any;
+const toBase64 = (text: string) => Buffer.from(text).toString('base64');
 
 describe('WebhookInboundService', () => {
   const memberRepo = { findOne: vi.fn() };
@@ -39,6 +47,8 @@ describe('WebhookInboundService', () => {
     vi.clearAllMocks();
     memberRepo.findOne.mockResolvedValue({ user: owner });
     (validateFiles as Mock).mockResolvedValue(undefined);
+    (validateFile as Mock).mockImplementation(() => undefined);
+    (assertReceiptFileSupported as Mock).mockImplementation(() => undefined);
   });
 
   afterAll(() => {
@@ -117,6 +127,27 @@ describe('WebhookInboundService', () => {
         language: 'en',
       });
       expect(removeUploadedFile).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file the receipt upload in the app refuses (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const spreadsheet = {
+        fileBase64: toBase64('Date,Amount\n2026-12-01,10\n'),
+        fileName: 'expenses.csv',
+      };
+      const pdfWithoutName = { fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF') };
+
+      for (const dto of [spreadsheet, pdfWithoutName]) {
+        await expect(service.uploadReceipt(endpoint, null, dto)).rejects.toThrow(
+          BadRequestException,
+        );
+      }
+      expect(receiptsService.createFromUpload).not.toHaveBeenCalled();
+      expect(removeUploadedFile).toHaveBeenCalledTimes(2);
     });
 
     it('removes the file when the receipt is refused', async () => {
