@@ -153,6 +153,39 @@ describe('validateFile', () => {
       }
     });
 
+    it('replaces an image extension already in the name, not adds to it', () => {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+      const file = makeFile({
+        mimetype: 'image/heic',
+        originalname: 'scan.jpeg',
+        path: writeFile(`${randomUUID()}-scan.jpeg`, jpeg),
+      });
+
+      validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+
+      expect(file.originalname).toBe('scan.jpg');
+      expect(path.basename(file.path)).toMatch(/-scan\.jpg$/);
+      expect(fs.existsSync(file.path)).toBe(true);
+    });
+
+    it('never moves a retyped file over another file', () => {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+      const name = `${randomUUID()}-receipt`;
+      const other = writeFile(`${name}.jpg`, 'another member\'s receipt');
+      const file = makeFile({
+        mimetype: 'image/heic',
+        originalname: 'receipt.HEIC',
+        path: writeFile(`${name}.heic`, jpeg),
+      });
+
+      validateFile(file, { allowEInvoiceXml: true, allowHeic: true });
+
+      expect(fs.readFileSync(other, 'utf8')).toBe("another member's receipt");
+      expect(path.basename(file.path)).toBe(`${name}-2.jpg`);
+      expect(fs.readFileSync(file.path)).toEqual(jpeg);
+      expect(fs.existsSync(path.join(path.dirname(other), `${name}.heic`))).toBe(false);
+    });
+
     it('is refused when only its type or name says HEIC, not its bytes', () => {
       const gifPath = writeFile('not-heic.heic', Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1'));
       expect(() =>

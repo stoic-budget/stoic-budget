@@ -1,4 +1,4 @@
-import { renameSync } from 'node:fs';
+import { constants, copyFileSync, unlinkSync } from 'node:fs';
 import * as path from 'node:path';
 
 /** The `ftyp` brands of a HEIC/HEIF still image or sequence: the ones the decoder accepts. */
@@ -51,8 +51,27 @@ const imageTypeOf = (signature: Buffer | null): { mimetype: string; extension: s
     : null;
 };
 
+// An image extension already there is replaced, not added to: "scan.jpeg" becomes "scan.jpg".
 const withExtension = (name: string, extension: string): string =>
-  `${name.replace(/\.(hei[cf]|bin)$/i, '')}${extension}`;
+  `${name.replace(/\.(hei[cf]|bin|jpe?g|png|webp)$/i, '')}${extension}`;
+
+/** Moves a file to `to`, or to `to` with -2, -3… when that name is taken: never over another file. */
+function moveToFreeName(from: string, to: string): string {
+  const { dir, name, ext } = path.parse(to);
+  for (let n = 1; n <= 100; n++) {
+    const target = n === 1 ? to : path.join(dir, `${name}-${n}${ext}`);
+    try {
+      // Fails, rather than replaces, when the name is taken by the time it runs.
+      copyFileSync(from, target, constants.COPYFILE_EXCL);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw error;
+    }
+    unlinkSync(from);
+    return target;
+  }
+  throw new Error('no free file name');
+}
 
 /**
  * `heicKind`, after taking a photo for what its bytes are: a JPEG, PNG or WebP
@@ -72,8 +91,7 @@ export const heicKindByBytes = (
   file.originalname = withExtension(file.originalname || 'photo', actual.extension);
   // Stored as .heic, or as .bin when it came typed octet-stream or with no type.
   if (file.path && path.extname(file.path).toLowerCase() !== actual.extension) {
-    const renamed = withExtension(file.path, actual.extension);
-    renameSync(file.path, renamed);
+    const renamed = moveToFreeName(file.path, withExtension(file.path, actual.extension));
     file.path = renamed;
     file.filename = path.basename(renamed);
   }
