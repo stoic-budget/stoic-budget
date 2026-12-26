@@ -4,7 +4,7 @@ import type { EntityManager } from 'typeorm';
 import { Repository } from 'typeorm';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
-import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
+import { type TaxJurisdictionRate, TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +24,24 @@ function previousDay(date: string): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCDate(parsed.getUTCDate() - 1);
   return toDateOnly(parsed);
+}
+
+/**
+ * The statutory rates a workspace takes on: all of them, from their own start,
+ * or, on a switch of country, only from the switch day. The old country's rates
+ * close the day before; copied from their statutory start, the new ones would
+ * be in force before it too, two defaults on one day, and the lower would win.
+ */
+function ratesFrom<T extends Pick<TaxJurisdictionRate, 'validFrom' | 'validTo'>>(
+  reference: T[],
+  startsOn: string | null,
+): T[] {
+  if (!startsOn) {
+    return reference;
+  }
+  return reference
+    .filter(rate => !rate.validTo || toDateOnly(rate.validTo) >= startsOn)
+    .map(rate => (toDateOnly(rate.validFrom) < startsOn ? { ...rate, validFrom: startsOn } : rate));
 }
 
 /**
@@ -66,6 +84,8 @@ export class JurisdictionAdoptionService {
     const jurisdiction = await this.jurisdictionsService.findByCode(jurisdictionCode);
     const reference = await this.jurisdictionsService.findAllRates(jurisdiction.id);
     const previous = await this.getCurrentJurisdiction(workspaceId);
+    // A switch: the days before it stay the old country's (see `ratesFrom`).
+    const startsOn = previous && previous.id !== jurisdiction.id ? effectiveFrom : null;
 
     const result = await this.taxRateRepository.manager.transaction(async manager => {
       const retired = await this.retirePreviousJurisdiction(
@@ -90,7 +110,7 @@ export class JurisdictionAdoptionService {
         .execute();
 
       let adopted = 0;
-      for (const source of reference) {
+      for (const source of ratesFrom(reference, startsOn)) {
         const existing = await manager.findOne(TaxRate, {
           where: { workspaceId, code: source.code, validFrom: source.validFrom },
         });
