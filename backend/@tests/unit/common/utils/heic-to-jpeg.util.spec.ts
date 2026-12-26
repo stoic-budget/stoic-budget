@@ -278,6 +278,7 @@ describe('jpegFromHeic', () => {
   it.each([
     ['unreadable', 'FILE_HEIC_UNSUPPORTED', 400],
     ['failed', 'FILE_HEIC_CONVERT_FAILED', 503],
+    ['over-memory', 'FILE_HEIC_OVER_MEMORY', 400],
   ] as const)('removes a JPEG left half-written when the photo is %s', async (kind, code, status) => {
     vi.mocked(heicToJpeg).mockImplementationOnce(async job => {
       fs.writeFileSync(job.target, Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
@@ -331,7 +332,7 @@ describe('jpegFromHeic', () => {
         return converting;
       });
 
-      await expectServerFailure(upload(dir, 'IMG_0404.HEIC', fixtureBytes, 'image/heic'), /timed out at 60 s/);
+      await expectServerFailure(upload(dir, 'IMG_0404.HEIC', fixtureBytes, 'image/heic'), /timed out at 60 s after \d+ ms, peak memory \d+ MB/);
     }, 30_000);
 
     it('says the server failed when the converter cannot start', async () => {
@@ -340,7 +341,7 @@ describe('jpegFromHeic', () => {
       try {
         await expectServerFailure(
           upload(dir, 'IMG_0405.HEIC', fixtureBytes, 'image/heic'),
-          /the converter did not start/,
+          /the converter did not start .* peak memory not measured/,
         );
       } finally {
         Object.defineProperty(process, 'execPath', { value: node, configurable: true });

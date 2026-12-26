@@ -112,6 +112,12 @@ describe('submitManualExpense', () => {
       undefined,
       "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG",
     ],
+    [
+      400,
+      'FILE_HEIC_OVER_MEMORY',
+      undefined,
+      'This photo is too large for the server to turn into JPEG. Save it as JPEG and upload it again',
+    ],
   ])('says why the server refused a photo (%s %s)', async (status, code, params, reason) => {
     online(true);
     const refusal = Object.assign(new Error('Request failed'), {

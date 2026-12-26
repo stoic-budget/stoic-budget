@@ -147,12 +147,12 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
   if (converted.kind !== 'jpeg') {
     // A JPEG cut off midway by a timeout or a crash.
     await fs.unlink(jpegPath).catch(() => undefined);
-    return refuse(
-      file.path,
-      converted.kind === 'failed'
-        ? new ServiceUnavailableException(appError('FILE_HEIC_CONVERT_FAILED'))
-        : new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')),
-    );
+    const refusal = {
+      failed: () => new ServiceUnavailableException(appError('FILE_HEIC_CONVERT_FAILED')),
+      'over-memory': () => new BadRequestException(appError('FILE_HEIC_OVER_MEMORY')),
+      unreadable: () => new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')),
+    }[converted.kind];
+    return refuse(file.path, refusal());
   }
 
   const heicOriginal: HeicOriginal = {

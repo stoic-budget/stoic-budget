@@ -39,6 +39,14 @@ describe('receiptPhotoFailureReply', () => {
     );
   });
 
+  it('says a photo is too large for the server to convert, not that it is damaged', () => {
+    const error = new BadRequestException(appError('FILE_HEIC_OVER_MEMORY'));
+
+    expect(receiptPhotoFailureReply('en', error, logger)).toBe(
+      'This photo is too large for the server to turn into JPEG. Save it as JPEG and send it again.',
+    );
+  });
+
   it('gives the general failure for anything else', () => {
     expect(receiptPhotoFailureReply('en', new Error('socket hang up'), logger)).toBe(
       'Could not process the photo. Try again or upload it through the web app.',

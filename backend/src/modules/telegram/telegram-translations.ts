@@ -21,6 +21,7 @@ export type TelegramMessageKey =
   | 'receipt_heic_too_large'
   | 'receipt_heic_busy'
   | 'receipt_heic_failed'
+  | 'receipt_heic_over_memory'
   | 'expense_text_done'
   | 'expense_text_unparsed'
   | 'expense_text_ambiguous'
@@ -96,6 +97,8 @@ const ru: TranslationMap = {
   receipt_heic_busy: 'Сервер сейчас занят переводом фото в JPEG. Попробуйте ещё раз через минуту.',
   receipt_heic_failed:
     'Серверу сейчас не удалось перевести это фото в JPEG. Попробуйте ещё раз через минуту или загрузите его в формате JPEG.',
+  receipt_heic_over_memory:
+    'Это фото слишком большое, чтобы сервер мог перевести его в JPEG. Сохраните его как JPEG и отправьте снова.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорию можно выбрать в разборе.',
   expense_text_unparsed: 'Не понял сумму. Напишите, например: «кофе 4.50» или «такси 1500 тг».',
@@ -177,6 +180,8 @@ const en: TranslationMap = {
   receipt_heic_busy: 'The server is busy turning photos into JPEG. Try again in a minute.',
   receipt_heic_failed:
     "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG.",
+  receipt_heic_over_memory:
+    'This photo is too large for the server to turn into JPEG. Save it as JPEG and send it again.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} recorded. Pick a category in the review inbox.',
   expense_text_unparsed:
@@ -260,6 +265,8 @@ const kk: TranslationMap = {
     'Сервер қазір фотоларды JPEG-ке айналдырумен бос емес. Бір минуттан кейін қайталап көріңіз.',
   receipt_heic_failed:
     'Сервер қазір бұл фотоны JPEG-ке айналдыра алмады. Бір минуттан кейін қайталап көріңіз немесе оны JPEG пішімінде жүктеңіз.',
+  receipt_heic_over_memory:
+    'Бұл фото сервер оны JPEG-ке айналдыра алмайтындай тым үлкен. Оны JPEG ретінде сақтап, қайта жіберіңіз.',
   expense_text_done: '✅ {{merchant}} — {{amount}} {{currency}} жазылды. Санатты қарауда таңдаңыз.',
   expense_text_unparsed: 'Соманы таба алмадым. Мысалы: «кофе 4.50» немесе «такси 1500 тг».',
   expense_text_ambiguous:
@@ -342,6 +349,8 @@ const de: TranslationMap = {
     'Der Server wandelt gerade Fotos in JPEG um. Versuchen Sie es in einer Minute erneut.',
   receipt_heic_failed:
     'Der Server konnte dieses Foto gerade nicht in JPEG umwandeln. Versuchen Sie es in einer Minute erneut oder laden Sie es als JPEG hoch.',
+  receipt_heic_over_memory:
+    'Dieses Foto ist zu groß, als dass der Server es in JPEG umwandeln könnte. Speichern Sie es als JPEG und senden Sie es erneut.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} erfasst. Die Kategorie wählen Sie im Prüf-Posteingang.',
   expense_text_unparsed:
@@ -429,6 +438,8 @@ const fr: TranslationMap = {
     'Le serveur est occupé à convertir des photos en JPEG. Réessayez dans une minute.',
   receipt_heic_failed:
     "Le serveur n'a pas pu convertir cette photo en JPEG pour le moment. Réessayez dans une minute ou importez-la au format JPEG.",
+  receipt_heic_over_memory:
+    'Cette photo est trop grande pour que le serveur la convertisse en JPEG. Enregistrez-la en JPEG et renvoyez-la.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} enregistré. Choisissez la catégorie dans la boîte de revue.',
   expense_text_unparsed: 'Je n’ai pas trouvé de montant. Essayez « café 4.50 » ou « taxi 15 EUR ».',
@@ -513,6 +524,8 @@ const es: TranslationMap = {
     'El servidor está ocupado convirtiendo fotos a JPEG. Inténtalo de nuevo en un minuto.',
   receipt_heic_failed:
     'El servidor no ha podido convertir esta foto a JPEG ahora mismo. Inténtalo de nuevo en un minuto o súbela en JPEG.',
+  receipt_heic_over_memory:
+    'Esta foto es demasiado grande para que el servidor la convierta a JPEG. Guárdala como JPEG y envíala de nuevo.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrado. Elige la categoría en la bandeja de revisión.',
   expense_text_unparsed: 'No encontré un importe. Prueba con «café 4.50» o «taxi 15 EUR».',
@@ -597,6 +610,8 @@ const pt: TranslationMap = {
     'O servidor está ocupado convertendo fotos em JPEG. Tente novamente em um minuto.',
   receipt_heic_failed:
     'O servidor não conseguiu converter esta foto em JPEG agora. Tente novamente em um minuto ou envie-a em JPEG.',
+  receipt_heic_over_memory:
+    'Esta foto é grande demais para o servidor convertê-la em JPEG. Salve-a como JPEG e envie novamente.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registado. Escolha a categoria na caixa de revisão.',
   expense_text_unparsed: 'Não encontrei um valor. Tente «café 4.50» ou «táxi 15 EUR».',
@@ -681,6 +696,8 @@ const tr: TranslationMap = {
     'Sunucu şu anda fotoğrafları JPEG’e dönüştürmekle meşgul. Bir dakika sonra yeniden deneyin.',
   receipt_heic_failed:
     'Sunucu bu fotoğrafı şu anda JPEG’e dönüştüremedi. Bir dakika sonra yeniden deneyin veya JPEG olarak yükleyin.',
+  receipt_heic_over_memory:
+    'Bu fotoğraf, sunucunun JPEG’e dönüştürebilmesi için fazla büyük. JPEG olarak kaydedip yeniden gönderin.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kaydedildi. Kategoriyi inceleme gelen kutusunda seçin.',
   expense_text_unparsed: 'Tutar bulamadım. Örneğin “kahve 4.50” veya “taksi 15 EUR” yazın.',
@@ -763,6 +780,8 @@ const uk: TranslationMap = {
     'Сервер зараз зайнятий перетворенням фото в JPEG. Спробуйте ще раз за хвилину.',
   receipt_heic_failed:
     'Серверу зараз не вдалося перетворити це фото в JPEG. Спробуйте ще раз за хвилину або завантажте його у форматі JPEG.',
+  receipt_heic_over_memory:
+    'Це фото завелике, щоб сервер міг перетворити його в JPEG. Збережіть його як JPEG і надішліть знову.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорію можна вибрати в розборі.',
   expense_text_unparsed: 'Не зрозумів суму. Напишіть, наприклад: «кава 4.50» або «таксі 15 EUR».',
@@ -840,6 +859,7 @@ const zh: TranslationMap = {
     '这张照片为 {{megapixels}} 百万像素，HEIC 照片最多可读取 {{limit}} 百万像素。请以较低分辨率或 JPEG 格式发送。',
   receipt_heic_busy: '服务器正忙于将照片转换为 JPEG。请一分钟后再试.',
   receipt_heic_failed: '服务器暂时无法将这张照片转换为 JPEG。请一分钟后再试，或以 JPEG 格式上传.',
+  receipt_heic_over_memory: '这张照片太大，服务器无法将其转换为 JPEG。请另存为 JPEG 后重新发送。',
   expense_text_done: '✅ 已记录 {{merchant}} — {{amount}} {{currency}}。请在审核收件箱中选择类别。',
   expense_text_unparsed: '没有找到金额。试试“咖啡 4.50”或“出租车 15 EUR”。',
   expense_text_ambiguous:
@@ -918,6 +938,8 @@ const pl: TranslationMap = {
   receipt_heic_busy: 'Serwer jest zajęty zamianą zdjęć na JPEG. Spróbuj ponownie za minutę.',
   receipt_heic_failed:
     'Serwer nie mógł teraz zamienić tego zdjęcia na JPEG. Spróbuj ponownie za minutę albo prześlij je jako JPEG.',
+  receipt_heic_over_memory:
+    'To zdjęcie jest za duże, by serwer mógł zamienić je na JPEG. Zapisz je jako JPEG i wyślij ponownie.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Kategorię wybierz w skrzynce przeglądu.',
   expense_text_unparsed: 'Nie znalazłem kwoty. Spróbuj np. „kawa 4.50” lub „taxi 15 EUR”.',
@@ -1000,6 +1022,8 @@ const it: TranslationMap = {
   receipt_heic_busy: 'Il server è occupato a convertire foto in JPEG. Riprova tra un minuto.',
   receipt_heic_failed:
     'Il server non è riuscito a convertire questa foto in JPEG in questo momento. Riprova tra un minuto o caricala in JPEG.',
+  receipt_heic_over_memory:
+    'Questa foto è troppo grande perché il server possa convertirla in JPEG. Salvala come JPEG e inviala di nuovo.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrato. Scegli la categoria nella posta di revisione.',
   expense_text_unparsed: 'Non ho trovato un importo. Prova con “caffè 4.50” o “taxi 15 EUR”.',
@@ -1084,6 +1108,8 @@ const sk: TranslationMap = {
   receipt_heic_busy: 'Server práve prevádza fotky do JPEG. Skúste to znova o minútu.',
   receipt_heic_failed:
     'Server teraz nedokázal previesť túto fotku do JPEG. Skúste to znova o minútu alebo ju nahrajte ako JPEG.',
+  receipt_heic_over_memory:
+    'Táto fotka je príliš veľká na to, aby ju server previedol do JPEG. Uložte ju ako JPEG a pošlite znova.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapísané. Kategóriu vyberte v schránke na kontrolu.',
   expense_text_unparsed: 'Nenašiel som sumu. Skúste napr. „káva 4.50“ alebo „taxi 15 EUR“.',
@@ -1167,6 +1193,8 @@ const ja: TranslationMap = {
     'サーバーは写真を JPEG に変換中で混み合っています。1 分ほどしてからもう一度お試しください.',
   receipt_heic_failed:
     'サーバーは今この写真を JPEG に変換できませんでした。1 分ほどしてからもう一度お試しいただくか、JPEG でアップロードしてください.',
+  receipt_heic_over_memory:
+    'この写真は大きすぎて、サーバーで JPEG に変換できません。JPEG で保存して、もう一度送ってください。',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} を記録しました。カテゴリは確認用受信箱で選べます。',
   expense_text_unparsed:
@@ -1249,6 +1277,8 @@ const ko: TranslationMap = {
   receipt_heic_busy: '서버가 사진을 JPEG로 바꾸느라 바쁩니다. 1분 뒤에 다시 시도하세요.',
   receipt_heic_failed:
     '서버가 지금 이 사진을 JPEG로 바꾸지 못했습니다. 1분 뒤에 다시 시도하거나 JPEG로 업로드하세요.',
+  receipt_heic_over_memory:
+    '이 사진은 너무 커서 서버에서 JPEG로 바꿀 수 없습니다. JPEG로 저장한 뒤 다시 보내 주세요.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} 기록됨. 카테고리는 검토함에서 선택하세요.',
   expense_text_unparsed: '금액을 찾지 못했습니다. “커피 4.50” 또는 “택시 15 EUR”처럼 보내 보세요.',
@@ -1327,6 +1357,8 @@ const hi: TranslationMap = {
   receipt_heic_busy: 'सर्वर अभी फ़ोटो को JPEG में बदलने में व्यस्त है। एक मिनट बाद फिर से कोशिश करें.',
   receipt_heic_failed:
     'सर्वर अभी इस फ़ोटो को JPEG में नहीं बदल सका। एक मिनट बाद फिर से कोशिश करें या इसे JPEG के रूप में अपलोड करें.',
+  receipt_heic_over_memory:
+    'यह फ़ोटो इतनी बड़ी है कि सर्वर इसे JPEG में नहीं बदल सकता। इसे JPEG के रूप में सहेजें और फिर से भेजें।',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} दर्ज किया गया। श्रेणी समीक्षा इनबॉक्स में चुनें।',
   expense_text_unparsed: 'राशि नहीं मिली। जैसे “coffee 4.50” या “taxi 15 EUR” लिखें।',
@@ -1407,6 +1439,8 @@ const nl: TranslationMap = {
     "De server is bezig foto's om te zetten naar JPEG. Probeer het over een minuut opnieuw.",
   receipt_heic_failed:
     'De server kon deze foto nu niet omzetten naar JPEG. Probeer het over een minuut opnieuw of upload hem als JPEG.',
+  receipt_heic_over_memory:
+    'Deze foto is te groot voor de server om naar JPEG om te zetten. Sla hem op als JPEG en stuur hem opnieuw.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} vastgelegd. Kies een categorie in het beoordelingspostvak.',
   expense_text_unparsed: 'Ik vond geen bedrag. Probeer “koffie 4.50” of “taxi 15 EUR”.',
@@ -1491,6 +1525,8 @@ const sv: TranslationMap = {
     'Servern är upptagen med att göra om foton till JPEG. Försök igen om en minut.',
   receipt_heic_failed:
     'Servern kunde inte göra om det här fotot till JPEG just nu. Försök igen om en minut eller ladda upp det som JPEG.',
+  receipt_heic_over_memory:
+    'Det här fotot är för stort för att servern ska kunna göra om det till JPEG. Spara det som JPEG och skicka det igen.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrerat. Välj kategori i granskningsinkorgen.',
   expense_text_unparsed: 'Jag hittade inget belopp. Prova ”kaffe 4.50” eller ”taxi 15 EUR”.',
@@ -1573,6 +1609,8 @@ const vi: TranslationMap = {
   receipt_heic_busy: 'Máy chủ đang bận chuyển ảnh sang JPEG. Hãy thử lại sau một phút.',
   receipt_heic_failed:
     'Máy chủ hiện không thể chuyển ảnh này sang JPEG. Hãy thử lại sau một phút hoặc tải ảnh lên ở dạng JPEG.',
+  receipt_heic_over_memory:
+    'Ảnh này quá lớn để máy chủ chuyển sang JPEG. Hãy lưu dưới dạng JPEG rồi gửi lại.',
   expense_text_done:
     '✅ Đã ghi {{merchant}} — {{amount}} {{currency}}. Chọn danh mục trong hộp thư xem xét.',
   expense_text_unparsed: 'Không tìm thấy số tiền. Thử “cà phê 4.50” hoặc “taxi 15 EUR”.',
@@ -1652,6 +1690,8 @@ const id: TranslationMap = {
   receipt_heic_busy: 'Server sedang sibuk mengubah foto menjadi JPEG. Coba lagi dalam satu menit.',
   receipt_heic_failed:
     'Server tidak dapat mengubah foto ini menjadi JPEG saat ini. Coba lagi dalam satu menit, atau unggah sebagai JPEG.',
+  receipt_heic_over_memory:
+    'Foto ini terlalu besar untuk diubah server menjadi JPEG. Simpan sebagai JPEG lalu kirim lagi.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} dicatat. Pilih kategori di kotak masuk peninjauan.',
   expense_text_unparsed: 'Jumlah tidak ditemukan. Coba “kopi 4.50” atau “taksi 15 EUR”.',
@@ -1773,6 +1813,8 @@ const da: TranslationMap = {
   receipt_heic_busy: 'Serveren har travlt med at lave fotos om til JPEG. Prøv igen om et minut.',
   receipt_heic_failed:
     'Serveren kunne ikke lave dette foto om til JPEG lige nu. Prøv igen om et minut, eller upload det som JPEG.',
+  receipt_heic_over_memory:
+    'Dette foto er for stort til, at serveren kan lave det om til JPEG. Gem det som JPEG, og send det igen.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registreret. Vælg en kategori i gennemgangsindbakken.',
   expense_text_unparsed: 'Jeg kunne ikke finde et beløb. Prøv fx “kaffe 4.50” eller “taxa 15 EUR”.',
@@ -1854,6 +1896,8 @@ const nb: TranslationMap = {
   receipt_heic_busy: 'Serveren er opptatt med å gjøre om bilder til JPEG. Prøv igjen om et minutt.',
   receipt_heic_failed:
     'Serveren klarte ikke å gjøre om dette bildet til JPEG akkurat nå. Prøv igjen om et minutt, eller last det opp som JPEG.',
+  receipt_heic_over_memory:
+    'Dette bildet er for stort til at serveren kan gjøre det om til JPEG. Lagre det som JPEG og send det på nytt.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Velg en kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
@@ -1938,6 +1982,8 @@ const nn: TranslationMap = {
     'Tenaren er oppteken med å gjere om bilete til JPEG. Prøv igjen om eit minutt.',
   receipt_heic_failed:
     'Tenaren klarte ikkje å gjere om dette biletet til JPEG akkurat no. Prøv igjen om eit minutt, eller last det opp som JPEG.',
+  receipt_heic_over_memory:
+    'Dette biletet er for stort til at tenaren kan gjere det om til JPEG. Lagra det som JPEG og send det på nytt.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Vel ein kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
@@ -2023,6 +2069,8 @@ const fi: TranslationMap = {
     'Palvelin muuntaa parhaillaan kuvia JPEG-muotoon. Yritä uudelleen minuutin kuluttua.',
   receipt_heic_failed:
     'Palvelin ei juuri nyt pystynyt muuntamaan tätä kuvaa JPEG-muotoon. Yritä uudelleen minuutin kuluttua tai lataa se JPEG-muodossa.',
+  receipt_heic_over_memory:
+    'Tämä kuva on liian suuri palvelimen muunnettavaksi JPEG-muotoon. Tallenna se JPEG-muodossa ja lähetä uudelleen.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kirjattu. Valitse luokka tarkistuslaatikossa.',
   expense_text_unparsed: 'En löytänyt summaa. Kokeile esimerkiksi “kahvi 4.50” tai “taksi 15 EUR”.',
@@ -2106,6 +2154,8 @@ const is: TranslationMap = {
     'Þjónninn er upptekinn við að breyta myndum í JPEG. Reyndu aftur eftir mínútu.',
   receipt_heic_failed:
     'Þjónninn gat ekki breytt þessari mynd í JPEG núna. Reyndu aftur eftir mínútu eða hladdu henni upp sem JPEG.',
+  receipt_heic_over_memory:
+    'Þessi mynd er of stór til að þjónninn geti breytt henni í JPEG. Vistaðu hana sem JPEG og sendu hana aftur.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skráð. Veldu flokk í yfirferðarhólfinu.',
   expense_text_unparsed: 'Ég fann enga upphæð. Prófaðu t.d. „kaffi 4.50“ eða „leigubíll 15 EUR“.',
@@ -2188,6 +2238,8 @@ const fo: TranslationMap = {
     'Ambætarin er upptikin við at gera myndir um til JPEG. Royn aftur um ein minutt.',
   receipt_heic_failed:
     'Ambætarin fekk ikki gjørt hesa myndina um til JPEG júst nú. Royn aftur um ein minutt, ella legg hana upp sum JPEG.',
+  receipt_heic_over_memory:
+    'Hendan myndin er ov stór til at ambætarin kann gera hana um til JPEG. Goym hana sum JPEG og send hana aftur.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skrásett. Vel ein bólk í eftirkanningarinnbakkanum.',
   expense_text_unparsed: 'Eg fann onga upphædd. Royn t.d. “kaffi 4.50” ella “taksi 15 EUR”.',
@@ -2272,6 +2324,8 @@ const cs: TranslationMap = {
   receipt_heic_busy: 'Server právě převádí fotky do JPEG. Zkuste to znovu za minutu.',
   receipt_heic_failed:
     'Server teď nedokázal převést tuto fotku do JPEG. Zkuste to znovu za minutu, nebo ji nahrajte jako JPEG.',
+  receipt_heic_over_memory:
+    'Tato fotka je příliš velká na to, aby ji server převedl do JPEG. Uložte ji jako JPEG a pošlete znovu.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zaznamenáno. Kategorii vyberte ve schránce ke kontrole.',
   expense_text_unparsed: 'Nenašel jsem částku. Zkuste třeba „káva 4.50“ nebo „taxi 15 EUR“.',
@@ -2354,6 +2408,8 @@ const bg: TranslationMap = {
   receipt_heic_busy: 'Сървърът е зает с превръщане на снимки в JPEG. Опитайте отново след минута.',
   receipt_heic_failed:
     'Сървърът не успя да превърне тази снимка в JPEG в момента. Опитайте отново след минута или я качете като JPEG.',
+  receipt_heic_over_memory:
+    'Тази снимка е твърде голяма, за да може сървърът да я превърне в JPEG. Запазете я като JPEG и я изпратете отново.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Изберете категория в кутията за преглед.',
   expense_text_unparsed: 'Не намерих сума. Опитайте например „кафе 4.50“ или „такси 15 EUR“.',
@@ -2439,6 +2495,8 @@ const hr: TranslationMap = {
     'Poslužitelj je zauzet pretvaranjem fotografija u JPEG. Pokušajte ponovno za minutu.',
   receipt_heic_failed:
     'Poslužitelj trenutačno nije mogao pretvoriti ovu fotografiju u JPEG. Pokušajte ponovno za minutu ili je prenesite kao JPEG.',
+  receipt_heic_over_memory:
+    'Ova je fotografija prevelika da bi je poslužitelj pretvorio u JPEG. Spremite je kao JPEG i pošaljite ponovno.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučiću za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kava 4.50” ili „taksi 15 EUR”.',
@@ -2521,6 +2579,8 @@ const sr: TranslationMap = {
   receipt_heic_busy: 'Сервер је заузет претварањем фотографија у JPEG. Покушајте поново за минут.',
   receipt_heic_failed:
     'Сервер тренутно није могао да претвори ову фотографију у JPEG. Покушајте поново за минут или је отпремите као JPEG.',
+  receipt_heic_over_memory:
+    'Ова фотографија је превелика да би је сервер претворио у JPEG. Сачувајте је као JPEG и пошаљите поново.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} забележено. Изаберите категорију у сандучету за преглед.',
   expense_text_unparsed: 'Нисам пронашао износ. Покушајте нпр. „кафа 4.50” или „такси 15 EUR”.',
@@ -2605,6 +2665,8 @@ const sl: TranslationMap = {
     'Strežnik je zaseden s pretvarjanjem fotografij v JPEG. Poskusite znova čez minuto.',
   receipt_heic_failed:
     'Strežnik trenutno ni mogel pretvoriti te fotografije v JPEG. Poskusite znova čez minuto ali jo naložite kot JPEG.',
+  receipt_heic_over_memory:
+    'Ta fotografija je prevelika, da bi jo strežnik pretvoril v JPEG. Shranite jo kot JPEG in jo pošljite znova.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabeleženo. Izberite kategorijo v nabiralniku za pregled.',
   expense_text_unparsed: 'Zneska nisem našel. Poskusite npr. »kava 4.50« ali »taksi 15 EUR«.',
@@ -2689,6 +2751,8 @@ const mk: TranslationMap = {
     'Серверот е зафатен со претворање фотографии во JPEG. Обидете се повторно за една минута.',
   receipt_heic_failed:
     'Серверот моментално не можеше да ја претвори оваа фотографија во JPEG. Обидете се повторно за една минута или прикачете ја како JPEG.',
+  receipt_heic_over_memory:
+    'Оваа фотографија е преголема за серверот да ја претвори во JPEG. Зачувајте ја како JPEG и испратете ја повторно.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} евидентирано. Изберете категорија во сандачето за преглед.',
   expense_text_unparsed: 'Не најдов износ. Обидете се на пр. „кафе 4.50“ или „такси 15 EUR“.',
@@ -2773,6 +2837,8 @@ const be: TranslationMap = {
     'Сервер зараз заняты пераўтварэннем фота ў JPEG. Паспрабуйце яшчэ раз праз хвіліну.',
   receipt_heic_failed:
     'Серверу зараз не ўдалося пераўтварыць гэта фота ў JPEG. Паспрабуйце яшчэ раз праз хвіліну або загрузіце яго ў фармаце JPEG.',
+  receipt_heic_over_memory:
+    'Гэта фота завялікае, каб сервер мог пераўтварыць яго ў JPEG. Захавайце яго як JPEG і дашліце зноў.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} запісана. Выберыце катэгорыю ў скрыні праверкі.',
   expense_text_unparsed:
@@ -2857,6 +2923,8 @@ const bs: TranslationMap = {
     'Server je zauzet pretvaranjem fotografija u JPEG. Pokušajte ponovo za minutu.',
   receipt_heic_failed:
     'Server trenutno nije mogao pretvoriti ovu fotografiju u JPEG. Pokušajte ponovo za minutu ili je učitajte kao JPEG.',
+  receipt_heic_over_memory:
+    'Ova fotografija je prevelika da bi je server pretvorio u JPEG. Sačuvajte je kao JPEG i pošaljite ponovo.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučetu za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kafa 4.50” ili „taksi 15 EUR”.',
@@ -2938,6 +3006,8 @@ const hsb: TranslationMap = {
   receipt_heic_busy: 'Serwer runje fota do JPEG přetwarja. Spytajće hišće raz za minutu.',
   receipt_heic_failed:
     'Serwer njemóžeše tute foto runje do JPEG přetworić. Spytajće hišće raz za minutu abo nahrajće jo jako JPEG.',
+  receipt_heic_over_memory:
+    'Tute foto je přewulke, zo by je serwer do JPEG přetworić móhł. Składujće je jako JPEG a pósćelće je znowa.',
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Wubjerće kategoriju w kašćiku za přepruwowanje.',
   expense_text_unparsed: 'Njejsym sumu namakał. Spytajće na př. „kofej 4.50“ abo „taksi 15 EUR“.',
