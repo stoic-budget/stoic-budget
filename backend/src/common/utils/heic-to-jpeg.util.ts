@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { appError } from '../errors/app-error';
 import { unlinkAll } from './file-validator.util';
 import { heicCanvas } from './heic-canvas.util';
@@ -67,7 +67,7 @@ async function readHeader(filePath: string): Promise<Buffer | null> {
   }
 }
 
-const refuse = async (filePath: string, error: BadRequestException): Promise<never> => {
+const refuse = async (filePath: string, error: HttpException): Promise<never> => {
   await fs.unlink(filePath).catch(() => undefined);
   throw error;
 };
@@ -78,7 +78,8 @@ const refuse = async (filePath: string, error: BadRequestException): Promise<nev
  * shows an image it knows. The file object is changed in place to describe the
  * JPEG; the photo as sent stays on disk and in `heicOriginalOf(file)`. Any
  * other file is left as it is. A photo that cannot be decoded, or is over
- * `maxMegapixels`, is refused with a plain reason and removed.
+ * `maxMegapixels`, is refused with a plain reason and removed; so is one the
+ * server failed to convert, with a reason that says the server failed.
  */
 export async function jpegFromHeic(
   file: Express.Multer.File,
@@ -144,8 +145,14 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
   });
   if (converted.kind === 'too-large') return tooLarge(converted.width, converted.height);
   if (converted.kind !== 'jpeg') {
+    // A JPEG cut off midway by a timeout or a crash.
     await fs.unlink(jpegPath).catch(() => undefined);
-    return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
+    return refuse(
+      file.path,
+      converted.kind === 'failed'
+        ? new ServiceUnavailableException(appError('FILE_HEIC_CONVERT_FAILED'))
+        : new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')),
+    );
   }
 
   const heicOriginal: HeicOriginal = {

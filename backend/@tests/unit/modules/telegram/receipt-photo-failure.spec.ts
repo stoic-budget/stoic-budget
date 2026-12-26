@@ -31,6 +31,14 @@ describe('receiptPhotoFailureReply', () => {
     );
   });
 
+  it('says the server failed to turn the photo, not that the photo is damaged', () => {
+    const error = new ServiceUnavailableException(appError('FILE_HEIC_CONVERT_FAILED'));
+
+    expect(receiptPhotoFailureReply('en', error, logger)).toBe(
+      "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG.",
+    );
+  });
+
   it('gives the general failure for anything else', () => {
     expect(receiptPhotoFailureReply('en', new Error('socket hang up'), logger)).toBe(
       'Could not process the photo. Try again or upload it through the web app.',

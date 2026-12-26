@@ -113,6 +113,8 @@ export const ACCOUNTS_ERRORS = {
   FILE_HEIC_TOO_LARGE:
     'This photo is {{megapixels}} megapixels; HEIC photos up to {{limit}} megapixels can be read. Take it at a lower resolution or save it as JPEG, then upload it again',
   FILE_HEIC_BUSY: 'The server is busy turning photos into JPEG. Try again in a minute',
+  FILE_HEIC_CONVERT_FAILED:
+    "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG",
   FILE_CONTENT_UNAVAILABLE: 'File content is unavailable',
   FILE_PUBLIC_UPLOAD_TYPE_UNSUPPORTED: 'Unsupported public upload type',
   FILE_AVATAR_TYPE_UNSUPPORTED: 'Unsupported avatar type: {{mimetype}}',

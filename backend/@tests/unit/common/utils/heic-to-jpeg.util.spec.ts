@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import sharp from 'sharp';
 import { heicToJpeg } from '@/common/utils/heic-decode.util';
 import {
@@ -202,7 +203,11 @@ describe('jpegFromHeic', () => {
     await vi.waitFor(() => expect(heicToJpeg).toHaveBeenCalledTimes(1));
     const late = upload(dir, 'IMG_0299.HEIC', fixtureBytes, 'image/heic');
 
-    await expect(jpegFromHeic(late)).rejects.toEqual(refusedWith('FILE_HEIC_BUSY'));
+    const busy = await jpegFromHeic(late).catch((error: unknown) => error);
+    expect(busy).toEqual(refusedWith('FILE_HEIC_BUSY'));
+    // "Try again later", not "your file is wrong".
+    expect(busy).toBeInstanceOf(ServiceUnavailableException);
+    expect((busy as ServiceUnavailableException).getStatus()).toBe(503);
     expect(fs.existsSync(late.path)).toBe(false);
 
     release();
@@ -253,5 +258,92 @@ describe('jpegFromHeic', () => {
       expect(Date.now() - started).toBeLessThan(500);
       expect(heicToJpeg).not.toHaveBeenCalled();
     }
+  });
+
+  it('refuses a grid whose index the decoder could read another way, decoding nothing', async () => {
+    for (const name of [
+      'black-grid-8192-header-1000-split-index.heic',
+      'black-grid-8192-header-1000-split-index-2.heic',
+    ]) {
+      const bytes = fs.readFileSync(path.join(path.dirname(FIXTURE), name));
+      const file = upload(dir, `${name}.HEIC`, bytes, 'image/heic');
+
+      await expect(jpegFromHeic(file)).rejects.toEqual(refusedWith('FILE_HEIC_UNSUPPORTED'));
+      expect(heicToJpeg).not.toHaveBeenCalled();
+      expect(fs.readdirSync(dir)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['unreadable', 'FILE_HEIC_UNSUPPORTED', 400],
+    ['failed', 'FILE_HEIC_CONVERT_FAILED', 503],
+  ] as const)('removes a JPEG left half-written when the photo is %s', async (kind, code, status) => {
+    vi.mocked(heicToJpeg).mockImplementationOnce(async job => {
+      fs.writeFileSync(job.target, Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+      return { kind };
+    });
+    const file = upload(dir, 'IMG_0403.HEIC', fixtureBytes, 'image/heic');
+
+    const refusal = await jpegFromHeic(file).catch((error: unknown) => error);
+
+    expect(refusal).toEqual(refusedWith(code));
+    expect((refusal as ServiceUnavailableException).getStatus()).toBe(status);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  describe('when the server fails, not the photo', () => {
+    const actualHeicToJpeg = async () =>
+      (await vi.importActual<typeof import('@/common/utils/heic-decode.util')>('@/common/utils/heic-decode.util'))
+        .heicToJpeg;
+    let warn: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+      vi.useRealTimers();
+      vi.mocked(heicToJpeg).mockReset();
+    });
+
+    const expectServerFailure = async (file: Express.Multer.File, reason: RegExp) => {
+      const refusal = await jpegFromHeic(file).catch((error: unknown) => error);
+
+      expect(refusal).toEqual(refusedWith('FILE_HEIC_CONVERT_FAILED'));
+      expect((refusal as ServiceUnavailableException).getStatus()).toBe(503);
+      expect(fs.readdirSync(dir)).toEqual([]);
+      const logged = warn.mock.calls.map(([message]) => String(message)).join('\n');
+      expect(logged).toMatch(reason);
+      // The reason and timing, never the photo's name.
+      expect(logged).not.toContain(file.originalname);
+      expect(logged).not.toContain(path.basename(file.path));
+    };
+
+    it('stops a conversion that takes over a minute and says the server failed', async () => {
+      const convert = await actualHeicToJpeg();
+      vi.mocked(heicToJpeg).mockImplementationOnce(async job => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const converting = convert(job);
+        vi.advanceTimersByTime(60_000);
+        vi.useRealTimers();
+        return converting;
+      });
+
+      await expectServerFailure(upload(dir, 'IMG_0404.HEIC', fixtureBytes, 'image/heic'), /timed out at 60 s/);
+    }, 30_000);
+
+    it('says the server failed when the converter cannot start', async () => {
+      const node = process.execPath;
+      Object.defineProperty(process, 'execPath', { value: path.join(dir, 'no-node'), configurable: true });
+      try {
+        await expectServerFailure(
+          upload(dir, 'IMG_0405.HEIC', fixtureBytes, 'image/heic'),
+          /the converter did not start/,
+        );
+      } finally {
+        Object.defineProperty(process, 'execPath', { value: node, configurable: true });
+      }
+    }, 30_000);
   });
 });
