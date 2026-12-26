@@ -16,10 +16,11 @@ import * as path from 'node:path';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
-import { DataSource, type Repository } from 'typeorm';
+import { DataSource, type EntityManager, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
+  AuditEvent,
   BankName,
   FileType,
   Payable,
@@ -87,7 +88,10 @@ describe('payments marked received before the money shows up (real Postgres)', (
   let userId: string;
   let statementId: string;
   let walletId: string;
-  const audited = vi.fn();
+  // Writes the trail as the service would: a move reads it back.
+  const audited = vi.fn(async (event: Partial<AuditEvent>, manager: EntityManager) =>
+    manager.getRepository(AuditEvent).insert({ ...event, actorLabel: 'Tester', diff: null }),
+  );
 
   async function errorOf(promise: Promise<unknown>) {
     try {
@@ -683,6 +687,32 @@ describe('payments marked received before the money shows up (real Postgres)', (
       expect(await flagged(stays[0])).toBe(true);
       await txRepo.query('DELETE FROM transactions');
       await dataSource.getRepository(Statement).delete({ id: trashed.id });
+    });
+
+    it('flags the copy again when the payment moves back, unless it was kept', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const { id } = await rowOf(bill.id);
+      const copy = await copyOf(id, { walletId });
+      const away = () => book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      const back = () => book(bill.id, payment.id, { payFromWalletId: walletId });
+
+      await away();
+      expect(await flagged(copy)).toBe(false);
+      // A new amount on the same account must not forget which account was left.
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1101 });
+      await back();
+      expect(await txRepo.findOneByOrFail({ id: copy.id })).toMatchObject({
+        isDuplicate: true,
+        duplicateOfId: id,
+      });
+
+      // Kept by the person as money of its own: the next moves leave it counted.
+      await txRepo.update({ id: copy.id }, { isDuplicate: false, duplicateOfId: null });
+      await away();
+      await back();
+      expect(await flagged(copy)).toBe(false);
     });
 
     it('offers nothing to share out of a converted row already on a bill', async () => {

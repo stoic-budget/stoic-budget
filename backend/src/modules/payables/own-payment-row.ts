@@ -4,7 +4,7 @@ import { appError } from '../../common/errors/app-error';
 import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { BookPayablePaymentBody } from '../../contracts';
-import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
+import { ActorType, AuditAction, AuditEvent, EntityType } from '../../entities/audit-event.entity';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -92,6 +92,33 @@ async function copiesLeftBehind(
   return copies.map(copy => copy.id);
 }
 
+/**
+ * The row is back on an account: the copies it released when it last left are its copies again, or
+ * the same money counts twice. Only those the trail names, so a row the person kept beside the
+ * payment is never flagged.
+ */
+async function flagAgain(
+  manager: EntityManager,
+  workspaceId: string,
+  id: string,
+  account: string,
+): Promise<void> {
+  const moves = await manager.getRepository(AuditEvent).find({
+    select: { id: true, meta: true },
+    where: { workspaceId, entityType: EntityType.TRANSACTION, entityId: id },
+    order: { createdAt: 'DESC' },
+  });
+  const left = moves.find(move => move.meta?.leftAccount === account);
+  const released = (left?.meta?.releasedCopies ?? []) as string[];
+  if (released.length === 0) return;
+  await manager
+    .getRepository(Transaction)
+    .update(
+      { workspaceId, id: In(released), walletId: account, isDuplicate: false, taxLocked: false },
+      { isDuplicate: true, duplicateOfId: id, duplicateMatchType: 'manual_entry' },
+    );
+}
+
 async function countAgain(
   rows: Repository<Transaction>,
   workspaceId: string,
@@ -147,8 +174,10 @@ export async function moveOwnPayment(
   const moved = await moveCashPayment(manager, payable, payment, walletId, dto.walletAmount);
   const rows = manager.getRepository(Transaction);
   const { id, walletId: to } = moved.after;
-  const released = await copiesLeftBehind(rows, workspaceId, id, moved.before.walletId, to);
+  const from = moved.before.walletId;
+  const released = await copiesLeftBehind(rows, workspaceId, id, from, to);
   await countAgain(rows, workspaceId, released);
+  if (to && to !== from) await flagAgain(manager, workspaceId, id, to);
   await by.audit?.createEvent(
     {
       workspaceId,
@@ -158,6 +187,8 @@ export async function moveOwnPayment(
       entityId: id,
       action: AuditAction.UPDATE,
       diff: moved,
+      // Read back by `flagAgain` when the row returns to the account.
+      meta: from && from !== to ? { leftAccount: from, releasedCopies: released } : null,
       // Moved back in the form, where the guards and the tax run; an undo would skip them.
       isUndoable: false,
     },
