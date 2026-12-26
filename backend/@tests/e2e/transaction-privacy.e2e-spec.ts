@@ -487,7 +487,7 @@ describe('Private transactions (e2e)', () => {
         .expect(201);
       expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
       expect(bulk.body.errors[0].error).toBe(
-        "This receipt's suggested match isn't available to you. Pick a bank row for it or book it as new",
+        "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new",
       );
       expect(bulk.text).not.toContain(ids.gift);
       expect(await rowCount()).toBe(rowsBefore);
@@ -526,16 +526,18 @@ describe('Private transactions (e2e)', () => {
       await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
         .send({ plugins: { mcp: true } })
         .expect(200);
-      const mcp = await request(server())
-        .post('/mcp')
-        .set('x-api-key', partnerKey)
-        .set('Accept', 'application/json, text/event-stream')
-        .send({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: { name: 'approve_receipt', arguments: { id: receiptId } },
-        });
+      const mcpApprove = (args: Record<string, unknown>) =>
+        request(server())
+          .post('/mcp')
+          .set('x-api-key', partnerKey)
+          .set('Accept', 'application/json, text/event-stream')
+          .send({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'approve_receipt', arguments: args },
+          });
+      const mcp = await mcpApprove({ id: receiptId });
       expect(mcp.body.result?.isError).toBe(true);
       expect(mcp.text).toContain('MCP_RECEIPT_NOT_FOUND');
       expect(mcp.text).not.toContain(ids.gift);
@@ -548,6 +550,33 @@ describe('Private transactions (e2e)', () => {
         "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
         [receiptId],
       );
+      // A row the partner's MCP call books is answered, even on a receipt `get_receipt` hides
+      // from them (its statement holds the owner's private row): "not found" would invite
+      // booking the purchase again.
+      const [{ statement_id: giftStatement }] = await dataSource.query(
+        'SELECT statement_id FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
+      const [{ id: onGiftStatement }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status, statement_id)
+         VALUES ($1, $2, 'upload', 'probe.jpg', 'me', now(), $3::jsonb, 'draft', $4)
+         RETURNING id`,
+        [
+          owner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 99, currency: 'EUR', date: '2026-12-14', vendor: 'Unrelated' }),
+          giftStatement,
+        ],
+      );
+      const bookedNew = await mcpApprove({ id: onGiftStatement, transactionId: null });
+      expect(bookedNew.body.result?.isError).not.toBe(true);
+      expect(bookedNew.text).not.toContain(ids.gift);
+      const { transactionId: newRow } = JSON.parse(bookedNew.body.result.content[0].text);
+      expect(newRow).toEqual(expect.any(String));
+      expect(await rowCount()).toBe(rowsBefore + 1);
+      await dataSource.query('DELETE FROM receipts WHERE id = $1', [onGiftStatement]);
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [newRow]);
 
       // A receipt the partner uploads never stores the owner's private row as its suggestion.
       const [{ id: partnersReceipt }] = await dataSource.query(

@@ -224,6 +224,7 @@ describe('receipt tools', () => {
       receipt: { id: 'r1', status: 'approved' },
       transaction: { id: 'tx-private' },
       attached,
+      created: false,
     });
     receipts.findOne.mockResolvedValue(null);
 
@@ -235,6 +236,21 @@ describe('receipt tools', () => {
     const result = await tool(tools, 'approve_receipt').run(ctx, { id: 'r1' });
     expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: null, attached: true });
     expect(receipts.findOne).toHaveBeenCalledWith('r1', 'ws-1', 'member-1');
+  });
+
+  it('answers with the row it just booked, even when get_receipt would not show the receipt (#1795)', async () => {
+    // Booking new is a change: "not found" here would invite booking the purchase a second time.
+    receipts.findOne.mockResolvedValue(null);
+    receipts.approve.mockResolvedValueOnce({
+      receipt: { id: 'r1', status: 'approved' },
+      transaction: { id: 'tx-new' },
+      attached: false,
+      created: true,
+    });
+
+    const result = await tool(tools, 'approve_receipt').run(ctx, { id: 'r1', transactionId: null });
+
+    expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: 'tx-new', attached: false });
   });
 
   it('refuses a receipt that is not in the workspace', async () => {

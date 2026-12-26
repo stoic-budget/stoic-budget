@@ -77,15 +77,16 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
           throw new BadRequestException(appError('MCP_RECEIPT_NOT_FOUND'));
         }
         // As `get_receipt` and the REST approve answer it: a receipt on another member's private
-        // row is not found when this call changed nothing, and no answer names that row.
+        // row is not found when this call attached and booked nothing, and no answer names that
+        // row. A row this call booked is the caller's own, so its id is always answered.
         const readable = await receipts.findOne(result.receipt.id, ctx.workspaceId, ctx.memberId);
-        if (!(readable || result.attached)) {
+        if (!(readable || result.attached || result.created)) {
           throw new BadRequestException(appError('MCP_RECEIPT_NOT_FOUND'));
         }
         return {
           receiptId: result.receipt.id,
           status: result.receipt.status,
-          transactionId: readable ? result.transaction.id : null,
+          transactionId: readable || result.created ? result.transaction.id : null,
           attached: result.attached,
         };
       },

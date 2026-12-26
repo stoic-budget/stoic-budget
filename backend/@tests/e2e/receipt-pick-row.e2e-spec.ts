@@ -366,7 +366,7 @@ describe('Picking the bank row for a receipt (e2e)', () => {
 
     expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
     expect(bulk.body.errors[0].error).toBe(
-      "The suggested bank transaction can't take this receipt any more. Pick a bank row for it or book it as new",
+      "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a bank row or book it as new",
     );
     expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
     expect((await receiptRows().findOneByOrFail({ id })).status).toBe('draft');

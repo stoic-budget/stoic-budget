@@ -1439,7 +1439,7 @@ describe('ReceiptDocumentPage', () => {
       await open();
       apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
       const reason =
-        "The suggested bank transaction can't take this receipt any more. Pick a bank row for it or book it as new";
+        "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a bank row or book it as new";
       apiMocks.mockApiPost.mockRejectedValue({
         isAxiosError: true,
         message: 'Request failed with status code 409',
@@ -1463,7 +1463,7 @@ describe('ReceiptDocumentPage', () => {
       await open();
       apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
       const reason =
-        "This receipt's suggested match isn't available to you. Pick a bank row for it or book it as new";
+        "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new";
       apiMocks.mockApiPost.mockRejectedValue({
         isAxiosError: true,
         message: 'Request failed with status code 409',

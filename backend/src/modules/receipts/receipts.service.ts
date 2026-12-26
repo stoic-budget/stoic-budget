@@ -502,13 +502,12 @@ export class ReceiptsService {
       receipt => this.buildTransactionFromReceipt(receipt, workspaceId, workspaceCurrency),
       { ...options, userId },
     );
-    if (!result) {
-      return null;
-    }
+    if (!result) return null;
     if (result.created || result.attached) {
       await this.recordAudit(this.approveEvent(result, userId, workspaceId));
     }
-    return { receipt: result.receipt, transaction: result.transaction, attached: result.attached };
+    const { receipt, transaction, attached, created } = result;
+    return { receipt, transaction, attached, created };
   }
 
   /**
