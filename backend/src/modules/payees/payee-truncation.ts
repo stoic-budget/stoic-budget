@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { applyRememberedHabits } from '../tags/habit-memory';
 import { followPayeeFlags } from './payee-flow-rule';
 import { keepLogoOfMerged } from './payee-logo';
 
@@ -113,6 +114,16 @@ export async function movePayeesInto(
       WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])
      ON CONFLICT (tag_id, payee_id) DO NOTHING`,
     [targetId, workspaceId, sourceIds],
+  );
+  // Every row of the target carries the habits that now remember it: its own
+  // past rows a source's habit, the rows coming in the target's.
+  const targetRows: Array<{ id: string }> = await manager.query(
+    'SELECT id FROM transactions WHERE workspace_id = $1 AND payee_id = $2',
+    [workspaceId, targetId],
+  );
+  await applyRememberedHabits(
+    manager,
+    targetRows.map(row => row.id),
   );
   // A rule that gave rows one of the sources gives them the target from now on.
   await manager.query(

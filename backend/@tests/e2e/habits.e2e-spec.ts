@@ -279,6 +279,27 @@ describe('Habits (e2e)', () => {
     expect(await tagsOf(await book(3, DINER))).toEqual([ids.habit]);
   });
 
+  it('marks every past purchase of a merged payee the habit remembers (#2107)', async () => {
+    const remembered = await book(4, `Example Bistro ${stamp}`);
+    await as(author, request(server()).put(`/transactions/${remembered}/tags`))
+      .send({ tagIds: [ids.habit] })
+      .expect(200);
+    const grill = await book(6, `Example Grill ${stamp}`);
+    const snack = await book(2, `Example Snack ${stamp}`);
+
+    // The remembered payee joins another: that one's past purchase is now the habit's too.
+    await as(author, request(server()).post(`/payees/${await payeeOf(grill)}/merge`))
+      .send({ sourceIds: [await payeeOf(remembered)] })
+      .expect(201);
+    expect(await tagsOf(grill)).toEqual([ids.habit]);
+
+    // Another payee joins the remembered one: its past purchase is the habit's too.
+    await as(author, request(server()).post(`/payees/${await payeeOf(grill)}/merge`))
+      .send({ sourceIds: [await payeeOf(snack)] })
+      .expect(201);
+    expect(await tagsOf(snack)).toEqual([ids.habit]);
+  });
+
   it('keeps the payees a habit remembers out of a backup', async () => {
     const [remembered] = await dataSource.query('SELECT 1 FROM habit_payees WHERE tag_id = $1', [
       ids.habit,
