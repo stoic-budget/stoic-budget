@@ -231,6 +231,29 @@ describe('Owed to me (e2e)', () => {
 
     await dataSource.getRepository(Transaction).update(dinner, { isDuplicate: true });
     expect(await personNamed('Guest Four')).toBeUndefined();
+    await dataSource.getRepository(Transaction).update(dinner, { isDuplicate: false });
+
+    // A statement trashed before its rows were set aside: the trash alone leaves it out.
+    await dataSource.query('UPDATE statements SET deleted_at = now() WHERE id = $1', [statementId]);
+    expect(await personNamed('Guest Four')).toBeUndefined();
+    await dataSource.query('UPDATE statements SET deleted_at = NULL WHERE id = $1', [statementId]);
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
+  it('keeps a debt listed while a copy of the expense counts in its place (#2098)', async () => {
+    const dinner = await bookExpense('80', 'ACME Grill', daysAgo(13));
+    const copy = await bookExpense('80', 'ACME Grill Bar', daysAgo(14));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Guest Five', amount: 40 })
+      .expect(200);
+    const rows = dataSource.getRepository(Transaction);
+    // The marked row set aside, its copy standing in for it (as a trash does).
+    await rows.update(dinner, { isDuplicate: true, duplicateOfId: copy });
+    expect(await personNamed('Guest Five')).toMatchObject({ open: 40 });
+
+    // Nothing counts once the stand-in is a duplicate too.
+    await rows.update(copy, { isDuplicate: true });
+    expect(await personNamed('Guest Five')).toBeUndefined();
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
   });
 

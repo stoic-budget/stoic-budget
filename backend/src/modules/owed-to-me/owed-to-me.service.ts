@@ -24,13 +24,19 @@ const OWED_SQL = `
 
 /**
  * An expense that counts nowhere (a suspected duplicate, or on a statement in the
- * trash) owes nothing in the list: no repayment can be linked to it. Its mark
- * stays, and comes back with the row.
+ * trash) owes nothing in the list: no repayment can be linked to it. A row that
+ * counts in its place (`duplicate_of_id`: the original of a copy, or the copy
+ * standing in for a trashed original) keeps the debt listed. The mark stays,
+ * and comes back with the row.
  */
+const COUNTED = (row: string) => `${row}.is_duplicate = false
+       AND NOT EXISTS (SELECT 1 FROM statements trashed
+                        WHERE trashed.id = ${row}.statement_id AND trashed.deleted_at IS NOT NULL)`;
 const COUNTED_EXPENSE_SQL = `
-     AND t.is_duplicate = false
-     AND NOT EXISTS (SELECT 1 FROM statements trashed
-                      WHERE trashed.id = t.statement_id AND trashed.deleted_at IS NOT NULL)`;
+     AND ((${COUNTED('t')})
+          OR EXISTS (SELECT 1 FROM transactions stand_in
+                      WHERE stand_in.workspace_id = t.workspace_id AND stand_in.id = t.duplicate_of_id
+                        AND ${COUNTED('stand_in')}))`;
 
 /**
  * "People who owe me": an expense marked as paid for someone, and what of it is
