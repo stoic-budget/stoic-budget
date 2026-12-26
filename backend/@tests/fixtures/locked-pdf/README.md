@@ -44,6 +44,7 @@ The rest are made from the same statement, recovered from the owner-locked file,
 | `statement-linearized-stale-length.pdf` | the linearized file whole, its `/L` 500 bytes too large (as a tool that saves a file again may leave it) | whole: read in full |
 | `statement-linearized-packed-no-startxref.pdf` | the linearized, packed file whole, with no `startxref` line (so 14 bytes short of its `/L`) | whole, through PDFium's copy |
 | `statement-update-cut.pdf` | the one-page statement with the three pages added as an update (an incremental save), cut at 50 % | damaged (exit 11): PDF objects after its last `%%EOF` (the first part's) |
+| `statement-update-no-final-eof.pdf` | the same update, whole but for its last line (`%%EOF`) | whole: all four pages read; it ends with the update's `startxref <offset>`, and the offset leads to its table |
 | `statement-html-after-eof.pdf` | `statement-owner-locked.pdf` with a 2 KiB HTML download page after its `%%EOF` | whole: read in full |
 
 ```sh
@@ -67,6 +68,7 @@ sed 's|/L 3450 |/L 3950 |' lin.pdf > statement-linearized-stale-length.pdf   # u
 python3 break-pdf.py linos.pdf nostartxref statement-linearized-packed-no-startxref.pdf
 python3 -c "import pypdfium2 as p, pypdfium2.raw as r; d = p.PdfDocument('plain.pdf'); d.import_pages(p.PdfDocument('three.pdf')); d.save(open('update.pdf', 'wb'), flags=r.FPDF_INCREMENTAL)"
 head -c $(( $(stat -c%s update.pdf) / 2 )) update.pdf > statement-update-cut.pdf
+head -c $(grep -abo '%%EOF' update.pdf | tail -1 | cut -d: -f1) update.pdf > statement-update-no-final-eof.pdf
 { cat statement-owner-locked.pdf; head -c 2048 download-page.html; } > statement-html-after-eof.pdf   # any HTML page
 ```
 

@@ -48,7 +48,8 @@ const runScript = (file: string, prelude = '') => {
     `sys.argv = [${JSON.stringify(resolveScriptPath())}, ${JSON.stringify(file)}]`,
     'runpy.run_path(sys.argv[0], run_name="__main__")',
   ].join('\n');
-  return spawnSync(resolvePythonExecutable(), ['-c', code], { encoding: 'utf8' });
+  // A cap far above what any case here needs: a scan that backtracks ends as a failure, not a hang.
+  return spawnSync(resolvePythonExecutable(), ['-c', code], { encoding: 'utf8', timeout: 120_000 });
 };
 
 /**
@@ -81,6 +82,13 @@ describe('A damaged PDF statement (e2e)', () => {
       status: StatementStatus.UPLOADED,
       currency: 'USD',
     });
+  };
+  /** Bytes in a file of their own, removed after the run. */
+  const scratch = async (bytes: Buffer | string) => {
+    const filePath = path.join(os.tmpdir(), `damaged-pdf-e2e-${Date.now()}-${copies.length}.pdf`);
+    await fs.promises.writeFile(filePath, bytes);
+    copies.push(filePath);
+    return filePath;
   };
   const stored = (id: string) => dataSource.getRepository(Statement).findOneByOrFail({ id });
   const rowsOf = (statementId: string) =>
@@ -186,6 +194,67 @@ describe('A damaged PDF statement (e2e)', () => {
   it('reads a whole PDF in full when a download page follows its %%EOF', async () => {
     const file = path.join(FIXTURES, 'statement-html-after-eof.pdf');
     expect(await extractTextLayerFromPdf(file)).toBe(await extractTextLayerFromPdf(WHOLE));
+  });
+
+  // Words a PDF uses, after %%EOF but in no object of a PDF: none of them is a later part cut short.
+  it.each([
+    ['a comment that names an object', '\n% 1 0 obj\n'],
+    ['a script that sets endobj', '\n<script>r.endobj=1</script>\n'],
+    ['its startxref said again', '\nstartxref\n1732\n'],
+  ])('reads a whole PDF in full when %s follows its end marker', async (_, tail) => {
+    const file = await scratch(Buffer.concat([fs.readFileSync(WHOLE), Buffer.from(tail)]));
+    expect(await extractTextLayerFromPdf(file)).toBe(await extractTextLayerFromPdf(WHOLE));
+  });
+
+  it('reads all pages of an updated PDF that lacks only its final %%EOF', async () => {
+    // The one-page statement with three pages added as an update, its last line (%%EOF) gone:
+    // what follows the first part's %%EOF ends with that update's `startxref <offset>`.
+    const file = path.join(FIXTURES, 'statement-update-no-final-eof.pdf');
+    const text = await extractTextLayerFromPdf(file);
+    expect(text.split('ACME Store - Wireless Buds')).toHaveLength(5);
+  });
+
+  it('files an update cut inside its startxref offset as damaged, not as lacking only %%EOF', async () => {
+    // The same file cut 2 digits into "4790": the offset left ("47") leads to no table.
+    const whole = fs.readFileSync(path.join(FIXTURES, 'statement-update-no-final-eof.pdf'));
+    const file = await scratch(whole.subarray(0, whole.toString('latin1').trimEnd().length - 2));
+    expect(runScript(file).status).toBe(11);
+  });
+
+  // Long runs after %%EOF that a careless pattern backtracks on. The scan of how the file ends
+  // stays linear: 10 MB in a second or two, never a parser slot held for hours. (pdfminer itself
+  // takes several seconds on a 10 MB line of junk, as it did before this check existed.)
+  const TAILS: [string, (megabytes: number) => string][] = [
+    ['digits', megabytes => '7'.repeat(megabytes * 1_000_000)],
+    ['spaces', megabytes => ' '.repeat(megabytes * 1_000_000)],
+    ['"0 " pairs', megabytes => '0 '.repeat(megabytes * 500_000)],
+    ['"0 0 ob" runs', megabytes => '0 0 ob '.repeat(megabytes * 140_000)],
+    ['commented objects', megabytes => '%1 0 obj\n'.repeat(megabytes * 110_000)],
+  ];
+
+  it.each(TAILS)('scans 10 MB of %s after the end marker within seconds', async (_, tail) => {
+    const file = await scratch(`%PDF-1.4\n%%EOF\n${tail(10)}`);
+    const code = [
+      'import importlib.util, pathlib, time',
+      `spec = importlib.util.spec_from_file_location("parser", ${JSON.stringify(resolveScriptPath())})`,
+      'parser = importlib.util.module_from_spec(spec)',
+      'spec.loader.exec_module(parser)',
+      'started = time.monotonic()',
+      `print(parser.ending(pathlib.Path(${JSON.stringify(file)})), time.monotonic() - started)`,
+    ].join('\n');
+    const run = spawnSync(resolvePythonExecutable(), ['-c', code], { encoding: 'utf8', timeout: 120_000 });
+    const [ending, seconds] = run.stdout.trim().split(' ');
+    expect(ending).toBe('whole');
+    expect(Number(seconds)).toBeLessThan(5);
+  });
+
+  it.each(TAILS)('answers within seconds when 1 MB of %s follow the end marker', async (_, tail) => {
+    const file = await scratch(`%PDF-1.4\n%%EOF\n${tail(1)}`);
+    const started = Date.now();
+    const run = runScript(file);
+    expect(Date.now() - started).toBeLessThan(FAST_MS);
+    // A header and an end marker with no object between: PDFium refuses it.
+    expect(run.status).toBe(12);
   });
 
   it.each([

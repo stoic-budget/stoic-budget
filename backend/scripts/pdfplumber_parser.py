@@ -41,13 +41,17 @@ EXIT_DAMAGED = 11
 # print it to a new PDF that reads.
 EXIT_UNREADABLE = 12
 
-# PDF syntax that starts a part of the file (an object, a cross-reference table, a trailer). A
-# whole PDF has none after its last %%EOF; what may follow it (a newline, an HTML page a server
-# added, NULs) is not PDF. A download cut inside a later part (an update added to the file, the
-# rest of a linearized file) ends with that part's objects after an earlier part's %%EOF.
-PDF_PART = re.compile(
-    rb"\d+\s+\d+\s+obj\b|\bendobj\b|\bendstream\b|\bxref\s+\d+\s+\d+|\btrailer\s*<<|\bstartxref\s+\d"
-)
+# An object a later part of the file starts with ("12 0 obj"), on a line with no % before it: one
+# in a comment ("% 1 0 obj", or on the %%EOF line itself) is not one. A whole PDF has none after
+# its last %%EOF; what may follow it (a newline, an HTML page a server added, NULs) is no PDF. A
+# download cut inside a later part (an update added to the file, the rest of a linearized file)
+# ends with that part's objects after an earlier part's %%EOF. The digit lookbehind and the
+# possessive quantifiers keep the search linear: a run of digits or spaces is consumed once.
+OBJECT = re.compile(rb"(?<=[\r\n])[^%\r\n]*?(?<![0-9])[0-9]++\s++[0-9]++\s++obj\b")
+# A file whose last part is whole but for its final %%EOF ends with that part's `startxref`, and
+# the offset there leads to a cross-reference table or stream; one cut inside the offset does not.
+ENDS_WITH_STARTXREF = re.compile(rb"startxref\s++([0-9]++)\s*+\Z")
+TABLE = re.compile(rb"\s*+(?:xref\b|[0-9]++\s++[0-9]++\s++obj\b)")
 # The first bytes of a linearized ("Fast Web View") PDF, where its dictionary is.
 HEAD_BYTES = 1024
 
@@ -122,17 +126,23 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
 
 def ending(file_path: pathlib.Path) -> str:
     """
-    How the file ends: "whole" (%%EOF, and nothing of a PDF after it), "cut"
-    (PDF objects after its last %%EOF: a later part of it cut short), or
-    "none" (no %%EOF at all: a file cut short, or not a PDF).
+    How the file ends: "whole" (%%EOF, and no object after it), "cut" (an
+    object after its last %%EOF: a later part of it cut short), or "none" (no
+    %%EOF at all: a file cut short, or not a PDF). A file that ends with
+    `startxref <offset>`, the offset leading to its table, lacks only its
+    final %%EOF and is whole otherwise.
     """
-    if file_path.stat().st_size == 0:
+    size = file_path.stat().st_size
+    if size == 0:
         return "none"
     with open(file_path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         last = data.rfind(b"%%EOF")
         if last < 0:
             return "none"
-        return "cut" if PDF_PART.search(data, last + len(b"%%EOF")) else "whole"
+        marker = ENDS_WITH_STARTXREF.search(data[max(last, size - 64):])
+        if marker and TABLE.match(data[int(marker.group(1)):int(marker.group(1)) + 64]):
+            return "whole"
+        return "cut" if OBJECT.search(data, last + len(b"%%EOF")) else "whole"
 
 
 def before_main_table(file_path: pathlib.Path) -> bool:
