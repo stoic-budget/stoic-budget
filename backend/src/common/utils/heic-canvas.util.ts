@@ -15,6 +15,9 @@ type Location = { method: number; base: number; offset: number; length: number }
 // Phone photos have a few hundred items at most (one per tile).
 const MAX_RECORDS = 10_000;
 
+/** Item types holding a coded picture of their own, each with a declared size (`ispe`). */
+const CODED = new Set(['hvc1', 'av01', 'avc1', 'vvc1', 'jpeg', 'j2k1', 'unci']);
+
 const refuse = (what: string): never => {
   throw new RangeError(what);
 };
@@ -67,7 +70,7 @@ class Fields {
   }
 }
 
-/** Where each of the `wanted` items keeps its data: its first extent. */
+/** Where each of the `wanted` items keeps its data: one extent, of a length. */
 function locations(buffer: Buffer, iloc: Box, wanted: Set<number>): Map<number, Location> {
   const version = buffer[iloc.body];
   const f = new Fields(buffer, iloc.body + 4, iloc.end);
@@ -95,24 +98,28 @@ function locations(buffer: Buffer, iloc: Box, wanted: Set<number>): Map<number, 
     if (extents > 0 && extentSize === 0) refuse('extents without fields');
     if (extents > MAX_RECORDS || extents * extentSize > f.left)
       refuse('more extents than the box holds');
-    let first: { offset: number; length: number } | null = null;
+    let last = { offset: 0, length: 0 };
     for (let e = extents; e > 0; e--) {
       f.read(indexSize);
-      const extent = { offset: f.read(offsetSize), length: f.read(lengthSize) };
-      first ??= extent;
+      last = { offset: f.read(offsetSize), length: f.read(lengthSize) };
     }
-    if (wanted.has(id) && first) found.set(id, { method, base, ...first });
+    if (!wanted.has(id)) continue;
+    // A grid's or overlay's data must be one extent with a length: then the
+    // bytes read here are the bytes the decoder reads.
+    if (extents !== 1 || last.length === 0) refuse('item data in pieces');
+    found.set(id, { method, base, ...last });
   }
   return found;
 }
 
 /** The first bytes of an item's data, where a grid or overlay keeps its output size. */
 function itemStart(buffer: Buffer, where: Location, idat: Box | undefined): Buffer {
+  // In the file (0) or in `idat` (1); the decoder refuses anything else, and so does this.
+  if (where.method > 1 || (where.method === 1 && !idat)) refuse('item data out of reach');
   const [from, to] = where.method === 1 && idat ? [idat.body, idat.end] : [0, buffer.length];
   const start = from + where.base + where.offset;
-  const end = where.length === 0 ? to : Math.min(start + where.length, to);
-  if (where.method > 1 || start >= end) throw new RangeError('item data out of reach');
-  return buffer.subarray(start, end);
+  if (start + where.length > to) refuse('item data out of reach');
+  return buffer.subarray(start, start + where.length);
 }
 
 /** A grid's or overlay's output size, the canvas the decoder allocates for it. */
@@ -130,20 +137,26 @@ function outputSize(type: string, data: Buffer): [number, number] {
  * The size of the largest picture the decoder may lay out for this file: any
  * image's declared size, or a grid or overlay's canvas, whichever image is
  * decoded (not only the primary one: the decoder may pick another first).
- * Unreadable when the boxes cannot be read, or when any grid or overlay's
- * canvas disagrees with its own header.
+ * Unreadable when the boxes cannot be read, when any grid or overlay's
+ * canvas disagrees with its own header, or wherever the decoder could read the
+ * file another way than this does (a picture with no declared size, a canvas
+ * kept in pieces).
  */
 export function heicCanvas(buffer: Buffer): HeicCanvas {
   try {
     const meta = boxesIn(buffer, 0, buffer.length).find(b => b.type === 'meta');
     const iinf = child(buffer, meta, 'iinf', 4);
     const iprp = child(buffer, meta, 'iprp', 4);
-    const ipco = child(buffer, iprp, 'ipco');
-    const ipma = child(buffer, iprp, 'ipma');
-    if (!(meta && iinf && ipco && ipma)) return { kind: 'unreadable' };
+    const inIprp = iprp ? boxesIn(buffer, iprp.body, iprp.end) : [];
+    const ipco = inIprp.find(b => b.type === 'ipco');
+    const ipmas = inIprp.filter(b => b.type === 'ipma');
+    // The decoder joins every `ipma`; one read here could miss a size given in another.
+    if (!(meta && iinf && ipco && ipmas.length === 1)) return { kind: 'unreadable' };
+    const ipma = ipmas[0];
 
     // Items laid out from others: a grid of tiles, an overlay of images.
     const composed = new Map<number, string>();
+    const coded = new Set<number>();
     const items = new Set<number>();
     const iinfVersion = buffer[iinf.body];
     for (const infe of boxesIn(buffer, iinf.body + (iinfVersion === 0 ? 6 : 8), iinf.end)) {
@@ -156,6 +169,7 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
       const typeAt = infe.body + (version === 2 ? 8 : 10);
       const type = buffer.toString('latin1', typeAt, typeAt + 4);
       if (type === 'grid' || type === 'iovl') composed.set(id, type);
+      if (CODED.has(type)) coded.add(id);
     }
 
     // Each item's declared size (its `ispe`), and the largest of them all.
@@ -183,6 +197,9 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
         if (size) headers.set(id, size);
       }
     }
+    // Without a declared size the decoder lays a picture out at whatever its
+    // stream says, which nothing here reads (a tile of a grid as much as a photo).
+    for (const id of coded) if (!headers.has(id)) return { kind: 'unreadable' };
     let largest: [number, number] = [0, 0];
     const consider = (size: [number, number]) => {
       if (size[0] * size[1] > largest[0] * largest[1]) largest = size;

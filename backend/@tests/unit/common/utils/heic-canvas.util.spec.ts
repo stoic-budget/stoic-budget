@@ -33,6 +33,27 @@ describe('heicCanvas', () => {
     expect(heicCanvas(Buffer.from('not a photo at all'))).toEqual({ kind: 'unreadable' });
   });
 
+  it('finds a picture with no declared size unreadable: the decoder would size it from its stream', () => {
+    // The grid's tiles (and the grid) lose their size property.
+    const bytes = Buffer.from(fixture('black-grid-8192.heic'));
+    for (let at = bytes.indexOf('ispe', 0, 'latin1'); at >= 0; at = bytes.indexOf('ispe', at + 4, 'latin1')) {
+      bytes.write('xspe', at, 'latin1');
+    }
+    expect(heicCanvas(bytes)).toEqual({ kind: 'unreadable' });
+  });
+
+  it('finds sizes given in two property maps (ipma) unreadable: the decoder joins them', () => {
+    const bytes = fixture('black-5000x200.heic');
+    const at = bytes.indexOf('ipma', 0, 'latin1') - 4;
+    const size = bytes.readUInt32BE(at);
+    const twice = Buffer.concat([bytes.subarray(0, at + size), bytes.subarray(at, at + size), bytes.subarray(at + size)]);
+    for (const type of ['meta', 'iprp']) {
+      const box = twice.indexOf(type, 0, 'latin1') - 4;
+      twice.writeUInt32BE(twice.readUInt32BE(box) + size, box);
+    }
+    expect(heicCanvas(twice)).toEqual({ kind: 'unreadable' });
+  });
+
   describe('a malformed index (iloc)', () => {
     // Each takes no time and no memory to refuse: the counts in the box are checked
     // against the bytes that would hold them before anything is read in a loop.
@@ -50,6 +71,12 @@ describe('heicCanvas', () => {
       refusedFast(fixture('malformed-index-same-id.heic'));
     });
 
+    it('refuses records of no bytes within the record caps, before looping over them', () => {
+      // 10,000 items of 10,000 extents each, every field zero bytes wide: under
+      // both caps, so only the zero-width rule stops a loop of 100 million reads.
+      refusedFast(fixture('malformed-index-10000x10000.heic'));
+    });
+
     it('refuses a real photo whose index field sizes were zeroed, fast', () => {
       // One byte changed in a tiled photo: the item records no longer line up.
       const bytes = Buffer.from(fixture('black-grid-8192.heic'));
@@ -60,6 +87,13 @@ describe('heicCanvas', () => {
     it('refuses an item located twice', () => {
       // A second entry for the grid says 1000 × 1000, as its patched header does.
       refusedFast(fixture('black-grid-8192-header-1000-second-location.heic'));
+    });
+
+    it('refuses a grid whose data the decoder could read another way', () => {
+      // The patched 1000 × 1000 grid, its index changed two ways so that a reader
+      // taking one part of the grid's data, first or last, would see 1000 × 1000.
+      refusedFast(fixture('black-grid-8192-header-1000-split-index.heic'));
+      refusedFast(fixture('black-grid-8192-header-1000-split-index-2.heic'));
     });
 
     it('refuses an item described twice', () => {
