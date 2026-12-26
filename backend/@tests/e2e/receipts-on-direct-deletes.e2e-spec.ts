@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ActorType, AuditAction, EntityType } from '../../src/entities/audit-event.entity';
 import type { ImportBatch } from '../../src/entities/import-batch.entity';
 import { Transaction } from '../../src/entities/transaction.entity';
@@ -9,6 +10,7 @@ import { removeImportBatch } from '../../src/modules/entity-imports/helpers/impo
 import { HELD_FOR_REREAD } from '../../src/modules/loans/loan-interest-carry';
 import { LoanInterestCarryService } from '../../src/modules/loans/loan-interest-carry.service';
 import { clearRowsForReread } from '../../src/modules/statements/reread-rows';
+import { deletePromotingCopies } from '../../src/modules/transactions/helpers/promote-copies';
 import { type ContractApp, startContractApp } from './helpers/contract-app';
 import { deleteUserByEmail } from './helpers/e2e-app';
 
@@ -483,33 +485,21 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     expect(duplicate_of_id).toBe(again);
   });
 
-  it('an import of more rows than a query takes parameters is undone', async () => {
-    const { statementId } = await rowOnStatement(8, '2026-07-01');
-    await ctx.dataSource.query(
-      `INSERT INTO transactions
-         (transaction_date, counterparty_name, payment_purpose, transaction_type,
-          workspace_id, statement_id, amount, debit, currency)
-       SELECT '2026-07-02', 'Bulk', 'Bulk', 'expense', $1, $2, 1, 1, 'USD'
-         FROM generate_series(1, 70000)`,
-      [ctx.owner.workspaceId, statementId],
-    );
-    const batch = {
-      workspaceId: ctx.owner.workspaceId,
-      target: 'files',
-      createdRefs: [{ kind: 'statement', id: statementId }],
-      updatedRefs: [],
-    } as unknown as ImportBatch;
+  // A large import undone passes all its ids at once. Ids that match no row show
+  // they fit one query, without the minutes Postgres takes to check the foreign
+  // keys of that many deleted rows.
+  it('deletes more rows by id than a query takes parameters', async () => {
+    const { rowId } = await rowOnStatement(8, '2026-07-01');
+    const ids = [rowId, ...Array.from({ length: 70_000 }, () => randomUUID())];
 
-    await ctx.dataSource.transaction(manager =>
-      removeImportBatch(manager, batch, ctx.owner.userId),
+    await deletePromotingCopies(
+      ctx.dataSource.getRepository(Transaction),
+      ctx.owner.workspaceId,
+      ids,
     );
 
-    const [{ count }] = await ctx.dataSource.query(
-      'SELECT count(*)::int AS count FROM transactions WHERE statement_id = $1',
-      [statementId],
-    );
-    expect(count).toBe(0);
-  }, 180_000);
+    expect(await rowExists(rowId)).toBe(false);
+  });
 
   it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {
     const { rowId, statementId } = await rowOnStatement(31, '2026-10-02');
