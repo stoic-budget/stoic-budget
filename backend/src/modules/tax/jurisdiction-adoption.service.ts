@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { type TaxJurisdictionRate, TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
@@ -74,11 +74,15 @@ export class JurisdictionAdoptionService {
     return workspace?.taxJurisdiction ?? null;
   }
 
-  /** The earliest start of the workspace's rates of a jurisdiction, or null when it holds none. */
+  /**
+   * When the workspace's current stint with a jurisdiction began: the earliest start of
+   * its rates of it still open. Rates a switch away closed belong to an earlier stint and
+   * are left closed. Null when it holds none open.
+   */
   private async heldSince(workspaceId: string, jurisdictionId: string): Promise<string | null> {
     const first = await this.taxRateRepository.findOne({
       select: { id: true, validFrom: true },
-      where: { workspaceId, jurisdictionId },
+      where: { workspaceId, jurisdictionId, validTo: IsNull() },
       order: { validFrom: 'ASC' },
     });
     return first ? toDateOnly(first.validFrom) : null;
