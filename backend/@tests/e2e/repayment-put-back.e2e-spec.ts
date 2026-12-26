@@ -39,10 +39,15 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   const server = () => app.getHttpServer();
   const reload = (id: string) => dataSource.getRepository(Transaction).findOneByOrFail({ id });
 
-  async function bookExpense(amount: string, merchant: string, date: string): Promise<string> {
+  async function bookExpense(
+    amount: string,
+    merchant: string,
+    date: string,
+    currency = 'KZT',
+  ): Promise<string> {
     const statement = await as(request(server()).post('/statements/manual-expense'))
       .field('amount', amount)
-      .field('currency', 'KZT')
+      .field('currency', currency)
       .field('merchant', merchant)
       .field('categoryId', dining)
       .field('date', date)
@@ -54,8 +59,13 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   }
 
   /** An incoming payment under Other income, linked to `expense`: it takes Dining. */
-  async function linkedRepayment(expense: string, amount: number, date: string): Promise<string> {
-    const id = await bookExpense(String(amount), 'Member One', date);
+  async function linkedRepayment(
+    expense: string,
+    amount: number,
+    date: string,
+    currency?: string,
+  ): Promise<string> {
+    const id = await bookExpense(String(amount), 'Member One', date, currency);
     await dataSource.getRepository(Transaction).update(id, {
       transactionType: TransactionType.INCOME,
       credit: amount,
@@ -418,6 +428,21 @@ describe('Repayment put back when its expense goes (e2e)', () => {
       [repayment],
     );
     expect(entries).toEqual([{ actor_id: owner.userId }]);
+  });
+
+  it('puts back a whole repayment, unpaired, when the table its expense came from is converted again', async () => {
+    const { convert, expense } = await convertedTable('Shop costs paid back', 55);
+    const { currency } = await reload(expense);
+    const repayment = await linkedRepayment(expense, 55, '2026-10-04', currency);
+    expect((await reload(repayment)).transferPairId).not.toBeNull();
+
+    await as(request(server()).post(convert)).expect(201);
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+      transferPairId: null,
+      transferPairKind: null,
+    });
   });
 
   it('refuses to convert a table again while a repayment of its expense is on a filed tax return', async () => {

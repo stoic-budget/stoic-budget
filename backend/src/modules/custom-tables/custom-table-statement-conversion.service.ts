@@ -8,7 +8,6 @@ import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { appDefaultCurrency, currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
-import { assertRepaymentsUnlocked } from '../../common/utils/tax-lock.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -222,18 +221,22 @@ export class CustomTableStatementConversionService {
       },
     };
 
-    // Re-converting replaces the statement's rows, and rows on a filed return may not go (mirrors either),
-    // nor while a repayment of one is: it would have to move back to its own category.
+    // Re-converting replaces the statement's rows, and rows on a filed return may not go (mirrors either).
+    // They go before the statement is rewritten: a repayment of one on a filed return refuses the
+    // removal (it would have to move back to its own category), and then nothing has changed.
     if (existingStatement) {
       await assertStatementRowsRemovable(
         this.transactionRepository,
         workspaceId,
         existingStatement.id,
       );
-      await assertRepaymentsUnlocked(this.transactionRepository, {
-        statementId: existingStatement.id,
+      await removeConvertedRows(
+        this.transactionRepository.manager,
+        this.auditService,
         workspaceId,
-      });
+        existingStatement.id,
+        userId,
+      );
     }
 
     const beforeStatement = existingStatement ? { ...existingStatement } : null;
@@ -247,16 +250,6 @@ export class CustomTableStatementConversionService {
     } catch (error) {
       this.logger.warn(
         `Failed to persist converted table file in DB: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-
-    if (existingStatement) {
-      await removeConvertedRows(
-        this.transactionRepository.manager,
-        this.auditService,
-        workspaceId,
-        savedStatement.id,
-        userId,
       );
     }
 
