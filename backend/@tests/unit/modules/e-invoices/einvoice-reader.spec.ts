@@ -94,6 +94,30 @@ describe('parseEInvoiceXml', () => {
       <Invoice><ID>&e;</ID></Invoice>`;
     expect(parseEInvoiceXml(xml)?.number).not.toBe('EXPANDED');
   });
+
+  it('reads "&amp;" and the other XML escapes as the characters they stand for (#2106)', () => {
+    const seller = 'ACME Store GmbH & Co. KG';
+    const item = 'Nuts & Bolts <M8>';
+    const escape = (value: string) =>
+      value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const xml = `<?xml version="1.0"?>
+      <Invoice xmlns:cac="urn:cac" xmlns:cbc="urn:cbc">
+        <cbc:ID>R&amp;D-1</cbc:ID>
+        <cac:AccountingSupplierParty><cac:Party><cac:PartyLegalEntity>
+          <cbc:RegistrationName>${escape(seller)}</cbc:RegistrationName>
+        </cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty>
+        <cac:InvoiceLine>
+          <cbc:LineExtensionAmount currencyID="EUR">10.00</cbc:LineExtensionAmount>
+          <cac:Item><cbc:Name>${escape(item)}</cbc:Name></cac:Item>
+        </cac:InvoiceLine>
+        <cac:LegalMonetaryTotal><cbc:PayableAmount currencyID="EUR">11.90</cbc:PayableAmount></cac:LegalMonetaryTotal>
+      </Invoice>`;
+    const invoice = parseEInvoiceXml(xml);
+    expect(invoice?.number).toBe('R&D-1');
+    expect(invoice?.seller.name).toBe(seller);
+    expect(invoice?.lines[0]?.name).toBe(item);
+    expect(invoice?.payable).toBe(11.9);
+  });
 });
 
 describe('hybrid PDFs (ZUGFeRD / Factur-X)', () => {
