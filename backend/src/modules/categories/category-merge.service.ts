@@ -214,6 +214,22 @@ export class CategoryMergeService {
         'UPDATE statements SET category_id = $3 WHERE workspace_id = $1 AND category_id = $2',
         [workspaceId, from, to],
       );
+      // A receipt keeps its category (and its split lines') in parsed_data: it is
+      // copied onto the row the receipt books, so it must not name a deleted one.
+      await manager.query(
+        `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{categoryId}', to_jsonb($3::text))
+          WHERE workspace_id = $1 AND parsed_data->>'categoryId' = $2::text`,
+        [workspaceId, from, to],
+      );
+      await manager.query(
+        `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{lineItems}', (
+           SELECT jsonb_agg(CASE WHEN l->>'categoryId' = $2::text
+             THEN jsonb_set(l, '{categoryId}', to_jsonb($3::text)) ELSE l END ORDER BY i)
+             FROM jsonb_array_elements(parsed_data->'lineItems') WITH ORDINALITY AS t(l, i)))
+          WHERE workspace_id = $1
+            AND parsed_data->'lineItems' @> jsonb_build_array(jsonb_build_object('categoryId', $2::text))`,
+        [workspaceId, from, to],
+      );
       await manager.query(
         'UPDATE budgets SET category_id = $3 WHERE workspace_id = $1 AND category_id = $2',
         [workspaceId, from, to],
