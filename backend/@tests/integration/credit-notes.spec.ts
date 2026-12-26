@@ -43,6 +43,7 @@ import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.se
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
+import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 import { APP_NAME } from '../../src/common/brand';
 
@@ -172,6 +173,7 @@ describe('credit notes (real Postgres)', () => {
         WorkspaceCurrencyService,
         PayablesService,
         PayablesExportService,
+        UnbookedPaymentsService,
         LedgerPostingService,
         LedgerAccountsService,
         {
@@ -367,6 +369,21 @@ describe('credit notes (real Postgres)', () => {
       expect(Number(bill.paidAmount)).toBe(615);
       expect(summary.paidTotal).toBe(615);
       expect(summary.paidThisMonth).toBe(615);
+      // None of the 615 is in an account yet, and 123 of it is owed back: both said beside it.
+      expect(summary.unbookedTotal).toBe(615);
+      expect(summary.overpaidTotal).toBe(123);
+    });
+
+    it('names what is owed back when a credit goes past what was still due', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 220 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect(summary).toMatchObject({ paidTotal: 220, unbookedTotal: 220, overpaidTotal: 20 });
     });
   });
 

@@ -170,6 +170,7 @@ const receivables = (toPay: number, overdue: number) => ({
   dueThisWeekCount: 0,
   unbookedTotal: 0,
   unbookedCount: 0,
+  overpaidTotal: 0,
   convertedCurrencies: [],
 });
 

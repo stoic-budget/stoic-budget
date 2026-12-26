@@ -158,7 +158,12 @@ export class UnbookedPaymentsService {
           0) AS unbooked
       FROM payables p
       CROSS JOIN LATERAL (
-        SELECT CASE WHEN p.status = 'paid' THEN p.amount ELSE LEAST(p.paid_amount, p.amount) END AS amount
+        -- What came in, as the summary counts it (receivedOf): a paid bill credited or edited
+        -- down after its payments still brought in all of them (#1749).
+        SELECT CASE
+          WHEN p.status = 'paid' THEN GREATEST(p.amount, p.paid_amount)
+          ELSE LEAST(p.paid_amount, p.amount)
+        END AS amount
       ) received
       WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND p.status <> 'archived'
         AND ($2::uuid[] IS NULL OR p.id = ANY($2::uuid[]))

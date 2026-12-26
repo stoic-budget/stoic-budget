@@ -94,7 +94,7 @@ describe('InvoicesListView, what the amount column counts (#1749)', () => {
   it('counts a credit note in what is still due, with nothing paid', async () => {
     const credited = row('INV-11', { total: '246.00', amountCredited: 46, amountDue: 200 });
 
-    expect(await amountCell([credited], 'INV-11')).toBe('€246.00amountDue €200.00');
+    expect(await amountCell([credited], 'INV-11')).toBe('€246.00amountCredited €46.00amountDue €200.00');
   });
 
   it('says what is owed back to the client when a credit follows the full payment', async () => {
@@ -108,8 +108,31 @@ describe('InvoicesListView, what the amount column counts (#1749)', () => {
     });
 
     const cell = await amountCell([overpaid], 'INV-12');
-    expect(cell).toBe('€615.00amountOwedBack €123.00');
+    expect(cell).toBe('€615.00amountCredited €123.00amountOwedBack €123.00');
     expect(cell).not.toMatch(/[-−]/);
+  });
+
+  it('names the credit on an invoice credited in full, where nothing was paid', async () => {
+    const settled = row('INV-14', {
+      status: 'paid',
+      total: '246.00',
+      amountCredited: 246,
+      amountDue: 0,
+    });
+
+    expect(await amountCell([settled], 'INV-14')).toBe('€246.00amountCredited €246.00');
+  });
+
+  it('names the credit when the rest was paid and nothing is left', async () => {
+    const settled = row('INV-15', {
+      status: 'paid',
+      total: '246.00',
+      amountPaid: 200,
+      amountCredited: 46,
+      amountDue: 0,
+    });
+
+    expect(await amountCell([settled], 'INV-15')).toBe('€246.00amountCredited €46.00');
   });
 
   it('shows only the total while nothing came off', async () => {

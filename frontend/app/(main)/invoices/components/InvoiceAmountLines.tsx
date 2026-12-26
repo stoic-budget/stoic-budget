@@ -79,8 +79,9 @@ export function InvoiceSettlementLines({
 }
 
 /**
- * The line under a total in the invoice list: what is still owed once
- * something was paid or credited, or what is owed back to the client.
+ * The lines under a total in the invoice list: what credit notes took off,
+ * whenever they did (an invoice credited in full reads "Paid" otherwise),
+ * then what is still owed once something came off, or what is owed back.
  */
 export function InvoiceOwedNote({
   invoice,
@@ -99,12 +100,15 @@ export function InvoiceOwedNote({
       : (paid > 0 || credited > 0) && due > 0
         ? [t.detail.amountDue.value, due]
         : [null, 0];
-  if (!label) {
-    return null;
-  }
-  return (
+  const note = (text: string, value: number) => (
     <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-secondary)' }}>
-      {label} <PrivateAmount>{formatMoney(amount, currency, locale)}</PrivateAmount>
+      {text} <PrivateAmount>{formatMoney(value, currency, locale)}</PrivateAmount>
     </div>
+  );
+  return (
+    <>
+      {credited > 0 && note(t.detail.amountCredited.value, credited)}
+      {label && note(label, amount)}
+    </>
   );
 }

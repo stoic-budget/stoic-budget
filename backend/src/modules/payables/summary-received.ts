@@ -61,8 +61,9 @@ export async function receivedInWorkspace(
 }
 
 /**
- * The summary's Paid card and its "not in an account yet", bill by bill. The part not in an
- * account is converted at the same rate as what the bill brought in: never larger than it.
+ * The summary's Paid card, its "not in an account yet" and what came in past what the bills
+ * now ask for (on receivables, owed back to clients), bill by bill. Each part is converted at
+ * the same rate as what the bill brought in: never larger than it.
  */
 export async function receivedTotals(
   rates: ReturnType<typeof summaryRates>,
@@ -76,11 +77,12 @@ export async function receivedTotals(
   ]);
   const paidTotal = rates.sum();
   const unbookedTotal = rates.sum();
+  const overpaidTotal = rates.sum();
   let paidTotalCount = 0;
   let unbookedCount = 0;
   return {
     async add(
-      bill: Parameters<typeof receivedInWorkspace>[1] & { id: string },
+      bill: Parameters<typeof receivedInWorkspace>[1] & { id: string; amount: number | string },
       received: number,
     ): Promise<void> {
       const inWorkspace = await receivedInWorkspace(
@@ -96,12 +98,18 @@ export async function receivedTotals(
         unbookedTotal.add(inWorkspace === null ? null : (inWorkspace * notBooked) / received);
         unbookedCount += 1;
       }
+      // A credit note or an edit lowered the bill after its payments: the rest is owed back.
+      const overpaid = roundFor(bill, received - Number(bill.amount));
+      if (overpaid > 0) {
+        overpaidTotal.add(inWorkspace === null ? null : (inWorkspace * overpaid) / received);
+      }
     },
     value: () => ({
       paidTotal: paidTotal.value(),
       paidTotalCount,
       unbookedTotal: unbookedTotal.value(),
       unbookedCount,
+      overpaidTotal: overpaidTotal.value(),
     }),
   };
 }

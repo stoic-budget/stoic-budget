@@ -10,6 +10,7 @@ vi.mock('@/app/components/item-images/ItemThumb', () => ({ ItemThumb: () => null
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
     notInAccount: { value: 'not in an account yet' },
+    creditedInFull: { value: 'Credited in full' },
     title: { value: 'Tags' },
     skipThis: { value: 'Skip this payment' },
     moveThis: { value: 'Move this payment' },
@@ -120,7 +121,7 @@ describe('PayablesList', () => {
   });
 
   // A credit note after the full payment lowers the receivable below what came in (#1749).
-  it('shows what came in beside "Received", not the receivable a credit note lowered', () => {
+  it('keeps the amount under its header and names what came in on a second line', () => {
     renderList([
       payable({
         id: 'p-1',
@@ -133,9 +134,34 @@ describe('PayablesList', () => {
     ]);
 
     const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
-    expect(row.textContent).toContain('Received');
-    expect(row.textContent).toContain('$615.00');
-    expect(row.textContent).not.toContain('$492.00');
+    expect(row.textContent).toContain('$492.00');
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$615.00 received');
+  });
+
+  it('adds no second line to a bill paid exactly, or set paid by hand', () => {
+    renderList([
+      payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', amount: '80.00', paidAmount: '80.00' }),
+      payable({ id: 'p-2', vendor: 'Member One', status: 'paid', amount: '50.00', paidAmount: '0.00' }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')).toBeNull();
+  });
+
+  it('says an invoice credited in full was credited, not received', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '0.00',
+        paidAmount: '0.00',
+      }),
+    ]);
+
+    const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('Credited in full');
   });
 
   it('opens the bill from the row, and keeps edit in the menu', () => {

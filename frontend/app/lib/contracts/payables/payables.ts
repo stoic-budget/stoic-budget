@@ -97,6 +97,11 @@ export const PayablesSummary = Schema.Struct({
   /** Marked paid or received with no money in an account yet, and how many bills. */
   unbookedTotal: Schema.NullOr(Schema.Number),
   unbookedCount: Schema.Number,
+  /**
+   * What came in past what the bills now ask for: a credit note or an edit lowered a paid bill
+   * after its payments. On receivables, money owed back to clients (no refund can be recorded yet).
+   */
+  overpaidTotal: Schema.NullOr(Schema.Number),
   /** Currencies whose bills were converted into the workspace currency for these totals (not those without a rate). */
   convertedCurrencies: Schema.Array(Schema.String),
   /** Currencies with no rate to the workspace's: a figure that adds one is null. Only when there are any. */

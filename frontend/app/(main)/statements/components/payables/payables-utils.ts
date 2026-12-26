@@ -102,10 +102,6 @@ export const receivedOf = (payable: Pick<Payable, 'status' | 'amount' | 'paidAmo
   return payable.status === 'paid' ? Math.max(amount, paid) : Math.min(paid, amount);
 };
 
-/** The amount a bill's row shows: what came in once it is paid, its amount until then. */
-export const rowAmountOf = (payable: Pick<Payable, 'status' | 'amount' | 'paidAmount'>): number =>
-  payable.status === 'paid' ? receivedOf(payable) : toNumber(payable.amount);
-
 export const isPayableOverdue = (payable: Pick<Payable, 'status' | 'dueDate'>): boolean => {
   if (!payable.dueDate) {
     return false;
