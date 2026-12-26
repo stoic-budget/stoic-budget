@@ -38,6 +38,8 @@ export function useCashPaymentOptions({
   const own = active.filter(wallet => wallet.currency.toUpperCase() === currency.toUpperCase());
 
   return {
+    /** Closed accounts too: a payment may already stand on one. */
+    allWallets: wallets.data ?? [],
     wallets: [...own, ...active.filter(wallet => !own.includes(wallet))],
     /** Preselected: only an account that needs no second amount. */
     defaultWalletId: own[0]?.id,

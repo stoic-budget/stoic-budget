@@ -42,6 +42,35 @@ export function assertSomethingOwed(outstanding: number, currency?: string | nul
 }
 
 /**
+ * SQL: how much of the row the payments on it have used, in the row's currency. A payment of a
+ * bill in another currency has no amount in that currency, so it takes the whole row: otherwise
+ * 300 USD booked as 1100 ILS would leave 800 ILS free to pay a second bill with the same money.
+ */
+export function rowUsedSql(row: string): string {
+  return `COALESCE((
+    SELECT SUM(CASE WHEN upper(paid_bill."currency") = upper(${row}."currency")
+      THEN pp."amount" - pp."fee_amount"
+      ELSE GREATEST(ABS(COALESCE(${row}."amount", 0)), COALESCE(${row}."debit", 0), COALESCE(${row}."credit", 0))
+    END)
+      FROM "payable_payments" pp
+      JOIN "payables" paid_bill ON paid_bill."id" = pp."payable_id"
+     WHERE pp."transaction_id" = ${row}."id"), 0)`;
+}
+
+/** What the payments on a row have used of it, in its own currency (`rowUsedSql`). */
+export async function rowUsedOf(
+  manager: EntityManager,
+  workspaceId: string,
+  transactionId: string,
+): Promise<number> {
+  const [row]: Array<{ used: string }> = await manager.query(
+    `SELECT ${rowUsedSql('t')} AS used FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2`,
+    [transactionId, workspaceId],
+  );
+  return Number(row?.used ?? 0);
+}
+
+/**
  * The row is locked while it is read, so two payments landing on it at once cannot both fit.
  * A row may pay several bills, but not more than its own amount, in the bill's currency.
  * A row in another currency is refused, unless `skipOtherCurrency`: a payment that points at
@@ -54,16 +83,22 @@ export async function assertRowHasRoomFor(
   amount: number,
   skipOtherCurrency = false,
 ): Promise<void> {
-  const [row]: Array<{ currency: string; total: string; used: string }> = await manager.query(
-    `SELECT t.currency,
+  const [row]: Array<{ currency: string; total: string; used: string; own: boolean }> =
+    await manager.query(
+      `SELECT t.currency,
+            EXISTS (SELECT 1 FROM payable_payments own
+                     WHERE own.transaction_id = t.id AND own.own_transaction) AS own,
             GREATEST(ABS(COALESCE(t.amount, 0)), COALESCE(t.debit, 0), COALESCE(t.credit, 0)) AS total,
-            COALESCE((SELECT SUM(pp.amount - pp.fee_amount) FROM payable_payments pp
-                      WHERE pp.transaction_id = t.id), 0) AS used
+            ${rowUsedSql('t')} AS used
        FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2
       FOR NO KEY UPDATE OF t`,
-    [transactionId, payable.workspaceId],
-  );
+      [transactionId, payable.workspaceId],
+    );
   if (row && skipOtherCurrency && row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
+    // A row the app recorded for a payment is that payment's money, in whatever currency.
+    if (row.own) {
+      throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
+    }
     return;
   }
   if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {

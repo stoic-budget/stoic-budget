@@ -33,6 +33,10 @@ export function usePaidNow({
     net: amount,
     date: cash.paidOn,
   });
-  const reset = useCallback(() => setCash(emptyCash()), []);
+  const resetAmount = accountAmount.reset;
+  const reset = useCallback(() => {
+    setCash(emptyCash());
+    resetAmount();
+  }, [resetAmount]);
   return { cash, setCash, reset, account, accountAmount, options };
 }

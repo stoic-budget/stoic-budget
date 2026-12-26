@@ -146,6 +146,8 @@ function MarkPaidForm({
     billCurrency: payable.currency,
     net: Number(paying.amount) - Number(paying.feeAmount || 0),
     date: unbooked?.paidOn ?? cash.paidOn,
+    // The next instalment of the same amount is another payment.
+    scope: `${payable.id}:${payable.paidAmount}`,
   });
   const selectedCash = { ...cash, walletId, walletAmount: accountAmount.value };
   // A bill already linked (paid, then marked unpaid) keeps its payment unless the user picks another.

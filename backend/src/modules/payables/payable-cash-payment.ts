@@ -16,6 +16,7 @@ import {
 } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
+import { assertRepaymentLinkKept } from '../transactions/helpers/edited-amounts';
 import { outstandingOf, round2 } from './payable-money';
 
 type CashPayload = Pick<MarkPayablePaidBody, 'paidOn' | 'categoryId'> & {
@@ -153,40 +154,65 @@ export async function moveCashPayment(
   payment: PayablePayment,
   walletId: string | null,
   walletAmount: number | string | null | undefined,
-): Promise<void> {
+): Promise<{ before: Partial<Transaction>; after: Transaction }> {
   const { workspaceId } = payable;
   const rows = manager.getRepository(Transaction);
-  const row = await rows.findOne({ where: { workspaceId, id: payment.transactionId as string } });
+  const row = await rows.findOne({
+    where: { workspaceId, id: payment.transactionId as string },
+    lock: { mode: 'pessimistic_write' },
+  });
   // Asked for the account it is already on, with no new amount: nothing to change.
   const movable =
     payment.ownTransaction &&
-    (row?.walletId !== walletId || Number(walletAmount) > 0) &&
     !payable.loanWalletId &&
     row &&
-    !(row.statementId || row.splitGroupId || row.transferPairId);
+    (row.walletId !== walletId || Number(walletAmount) > 0) &&
+    !(row.statementId || row.splitGroupId || row.transferPairId) &&
+    !(await paysAnotherBill(manager, payable, row.id));
   if (!movable) {
     throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
   }
   await assertNoTaxLockedTransactions(rows, { workspaceId, id: row.id });
   const wallet = walletId ? await walletOf(manager, workspaceId, walletId) : null;
   const currency = (wallet?.currency ?? payable.currency).toUpperCase();
-  const same = currency === payable.currency.toUpperCase();
-  // Between two accounts of one currency the amount already booked stands.
-  const kept = row.currency.toUpperCase() === currency ? Number(row.amount) : null;
-  const amount = same
-    ? round2(Number(payment.amount) - Number(payment.feeAmount ?? 0), payable.currency)
-    : foreignAmountOf(payable, wallet, walletAmount ?? kept);
-  const isIncome = payable.direction === PayableDirection.RECEIVABLE;
-  await rows.update(
-    { id: row.id, workspaceId },
-    {
-      walletId,
+  const toBillCurrency = currency === payable.currency.toUpperCase();
+  const before = { ...row };
+  row.walletId = walletId;
+  // What is booked stands, a corrected amount too, unless the currency changes or a new one is given.
+  if (row.currency.toUpperCase() !== currency || (!toBillCurrency && Number(walletAmount) > 0)) {
+    const amount = toBillCurrency
+      ? round2(Number(payment.amount) - Number(payment.feeAmount ?? 0), payable.currency)
+      : (foreignAmountOf(payable, wallet, walletAmount) as number);
+    const isIncome = payable.direction === PayableDirection.RECEIVABLE;
+    Object.assign(row, {
       currency,
-      amount: amount as number,
+      amount,
       debit: isIncome ? null : amount,
       credit: isIncome ? amount : null,
-    },
+    });
+  }
+  // Money paid back and linked to either side keeps its amount, as on any edit of the row.
+  await assertRepaymentLinkKept(manager, before, row);
+  // `save`, not `update`: the tax of the row is worked out again by its subscriber.
+  await rows.save(row);
+  return { before, after: row };
+}
+
+/** Another bill stands on the row too: its money is not this payment's alone to move. */
+async function paysAnotherBill(
+  manager: EntityManager,
+  payable: Payable,
+  transactionId: string,
+): Promise<boolean> {
+  const [{ shared }]: Array<{ shared: boolean }> = await manager.query(
+    `SELECT EXISTS (SELECT 1 FROM "payable_payments"
+                     WHERE "workspace_id" = $1 AND "transaction_id" = $2 AND "payable_id" <> $3)
+         OR EXISTS (SELECT 1 FROM "payables"
+                     WHERE "workspace_id" = $1 AND "linked_transaction_id" = $2 AND "id" <> $3
+                       AND "deleted_at" IS NULL) AS "shared"`,
+    [payable.workspaceId, transactionId, payable.id],
   );
+  return shared;
 }
 
 /** The loan account of the bill, in its workspace and currency. */

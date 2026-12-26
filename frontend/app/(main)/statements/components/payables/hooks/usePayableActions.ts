@@ -79,9 +79,6 @@ export function usePayableActions({
         for (const booking of bookings) {
           await payablesApi.bookPayment(editingPayable.id, booking.paymentId, booking.payload);
         }
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.payablePayments({ workspaceId, payableId: editingPayable.id }),
-        });
         toast.success(toasts.updateSuccess);
       } else {
         await payablesApi.create(
@@ -100,6 +97,13 @@ export function usePayableActions({
         );
       })
       .finally(async () => {
+        // Also after a failure: what was booked before it must not be sent again.
+        if (editingPayable) {
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.payablePayments({ workspaceId, payableId: editingPayable.id }),
+          });
+          if (bookings.length > 0) await reload();
+        }
         setSaving(false);
       });
   };

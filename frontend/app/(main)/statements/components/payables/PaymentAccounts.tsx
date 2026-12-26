@@ -40,7 +40,13 @@ export function PaymentAccounts({
           payable={payable}
           payment={payment}
           several={payments.length > 1}
-          wallets={options.wallets}
+          // A payment already on a closed account still shows it.
+          wallets={[
+            ...options.wallets,
+            ...options.allWallets.filter(
+              wallet => wallet.isActive === false && wallet.id === payment.walletId,
+            ),
+          ]}
           categories={options.categories}
           onDraft={onDraft}
         />
@@ -85,8 +91,8 @@ function PaymentAccountRow({
 
   // A bank row's account is its statement's: not something to choose here.
   const fromBank = Boolean(payment.transactionId) && !payment.ownTransaction;
-  const corrected =
-    amount.value !== undefined && amount.value !== Number(payment.accountAmount ?? Number.NaN);
+  // Only what the person did: an account whose currency was changed since must not rebook it.
+  const corrected = amount.edited && amount.value !== Number(payment.accountAmount ?? Number.NaN);
   const changed =
     !fromBank && walletId !== '' && (walletId !== current || (current !== '' && corrected));
   const value = amount.value;

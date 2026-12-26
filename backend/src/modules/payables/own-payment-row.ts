@@ -1,11 +1,14 @@
 import { ConflictException } from '@nestjs/common';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { BookPayablePaymentBody } from '../../contracts';
+import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import type { AuditService } from '../audit/audit.service';
 import { syncInvoiceTax } from './invoice-payment-tax';
 import { moveCashPayment } from './payable-cash-payment';
 
@@ -44,24 +47,42 @@ export async function afterPaymentRemoved<T>(
   }
   const result = await settle();
   if (ids.length > 0) {
-    const copies = await rows.find({
-      select: { id: true },
-      where: { workspaceId, duplicateOfId: In(ids) },
-    });
+    // Found before the delete: the database clears the link with the row.
+    const copies = await copiesOf(rows, workspaceId, ids);
     await rows.delete({ workspaceId, id: In(ids) });
-    if (copies.length > 0) {
-      await rows.update(
-        { workspaceId, id: In(copies.map(copy => copy.id)) },
-        {
-          isDuplicate: false,
-          duplicateOfId: null,
-          duplicateConfidence: null,
-          duplicateMatchType: null,
-        },
-      );
-    }
+    await countAgain(rows, workspaceId, copies);
   }
   return result;
+}
+
+/** The rows flagged as copies of these. */
+async function copiesOf(
+  rows: Repository<Transaction>,
+  workspaceId: string,
+  ids: string[],
+): Promise<string[]> {
+  const copies = await rows.find({
+    select: { id: true },
+    where: { workspaceId, duplicateOfId: In(ids) },
+  });
+  return copies.map(copy => copy.id);
+}
+
+async function countAgain(
+  rows: Repository<Transaction>,
+  workspaceId: string,
+  ids: string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  await rows.update(
+    { workspaceId, id: In(ids) },
+    {
+      isDuplicate: false,
+      duplicateOfId: null,
+      duplicateConfidence: null,
+      duplicateMatchType: null,
+    },
+  );
 }
 
 /** The row and its split parts, while every one is still the app's own; none otherwise. */
@@ -81,19 +102,43 @@ async function ownRows(
   return interest > 0 ? [] : ids;
 }
 
-/** "Where did this money go", said again of a payment the app booked: its row changes account. */
+/**
+ * "Where did this money go", said again of a payment the app booked: its row changes account.
+ * Another member's private row is theirs alone to move. The account it left no longer holds it, so
+ * rows flagged as its copies count again, and the trail keeps what the row was.
+ */
 export async function moveOwnPayment(
   manager: EntityManager,
   payable: Payable,
   payment: PayablePayment,
   dto: BookPayablePaymentBody,
+  by: { userId: string; memberId: string | null; audit?: AuditService },
 ): Promise<void> {
   if (!(dto.payFromWalletId || dto.inHand)) {
     throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
   }
+  const { workspaceId } = payable;
+  await assertWritableRows(manager, workspaceId, [payment.transactionId as string], by.memberId);
   const walletId = dto.payFromWalletId ?? null;
-  await moveCashPayment(manager, payable, payment, walletId, dto.walletAmount);
-  await syncInvoiceTax(manager, payable.workspaceId, payable.id, [payment.transactionId]);
+  const moved = await moveCashPayment(manager, payable, payment, walletId, dto.walletAmount);
+  const rows = manager.getRepository(Transaction);
+  const id = moved.after.id;
+  await countAgain(rows, workspaceId, await copiesOf(rows, workspaceId, [id]));
+  await by.audit?.createEvent(
+    {
+      workspaceId,
+      actorType: ActorType.USER,
+      actorId: by.userId,
+      entityType: EntityType.TRANSACTION,
+      entityId: id,
+      action: AuditAction.UPDATE,
+      diff: moved,
+      // Moved back in the form, where the guards and the tax run; an undo would skip them.
+      isUndoable: false,
+    },
+    manager,
+  );
+  await syncInvoiceTax(manager, workspaceId, payable.id, [id]);
 }
 
 /** The payments of a bill, newest first, each with the account its transaction is on. */

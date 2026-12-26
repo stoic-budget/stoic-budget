@@ -215,6 +215,19 @@ describe('CreatePayableDrawer', () => {
     );
   });
 
+  it('drops a typed account amount once the entry amount changes', async () => {
+    renderDrawer();
+    fillIn('Client One', '250');
+    await settle();
+    await pickAccount('Dollars · USD');
+    const arrived = await screen.findByRole('spinbutton', { name: 'accountAmount' });
+    fireEvent.change(arrived, { target: { value: '999' } });
+
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '10' } });
+
+    await waitFor(() => expect(arrived).toHaveValue(11));
+  });
+
   describe('editing money already received', () => {
     const paid = {
       id: 'payable-1',
@@ -258,6 +271,24 @@ describe('CreatePayableDrawer', () => {
       const onSubmit = renderDrawer({ payable: paid });
 
       await waitFor(() => expect(accountBox()).toHaveTextContent('Till'));
+      save();
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(onSubmit.mock.calls[0]).toHaveLength(1);
+    });
+
+    it('books nothing on an unrelated save when the account changed currency since', async () => {
+      payment({
+        transactionId: 'row-1',
+        ownTransaction: true,
+        walletId: 'wallet-usd',
+        accountAmount: '250.00',
+        accountCurrency: 'EUR',
+      });
+      const onSubmit = renderDrawer({ payable: paid });
+
+      const arrived = await screen.findByRole('spinbutton', { name: 'accountAmount' });
+      await waitFor(() => expect(arrived).toHaveValue(275));
       save();
 
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

@@ -156,8 +156,9 @@ export class PayablesController {
     @SchemaBody(BookPayablePaymentBody) dto: BookPayablePaymentBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() memberId: string | null,
   ) {
-    return this.payablesService.bookPayment(id, paymentId, workspaceId, user.id, dto);
+    return this.payablesService.bookPayment(id, paymentId, workspaceId, user.id, dto, memberId);
   }
 
   @Delete(':id/payments/:paymentId')

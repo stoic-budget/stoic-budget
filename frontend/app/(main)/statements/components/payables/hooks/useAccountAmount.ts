@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { amountScaleOf } from '@/app/lib/currency';
 import { fetchExchangeRate } from '@/app/lib/exchange-rate';
@@ -14,6 +14,10 @@ export interface AccountAmount {
   setText: (text: string) => void;
   /** What to send: undefined when not needed, not a positive number while it is missing. */
   value: number | undefined;
+  /** The person typed the amount shown. */
+  edited: boolean;
+  /** Drops what was typed: the form starts over. */
+  reset: () => void;
 }
 
 /**
@@ -26,6 +30,7 @@ export function useAccountAmount({
   net,
   date,
   booked,
+  scope = '',
 }: {
   wallet: { currency: string } | undefined;
   billCurrency: string;
@@ -33,12 +38,16 @@ export function useAccountAmount({
   date: string;
   /** What is booked already: shown as it is, for an account in that currency. */
   booked?: { currency: string; amount: string };
+  /** A typed amount is for one entry and one payment: it is dropped when this or `net` changes. */
+  scope?: string;
 }): AccountAmount {
   const workspaceId = useWorkspaceId();
   const from = billCurrency.toUpperCase();
   const to = wallet?.currency.toUpperCase() ?? from;
   const currency = to === from ? null : to;
-  const [typed, setTyped] = useState<{ currency: string; text: string } | null>(null);
+  const key = `${to}:${net}:${scope}`;
+  const [typed, setTyped] = useState<{ key: string; text: string } | null>(null);
+  const reset = useCallback(() => setTyped(null), []);
   const kept = booked && booked.currency === currency ? booked.amount : null;
 
   const rate = useQuery({
@@ -48,12 +57,14 @@ export function useAccountAmount({
   });
   const converted =
     rate.data && net > 0 ? (net * rate.data).toFixed(amountScaleOf(currency ?? from)) : '';
-  const text = typed && typed.currency === currency ? typed.text : (kept ?? converted);
+  const text = typed?.key === key ? typed.text : (kept ?? converted);
 
   return {
     currency,
     text,
-    setText: next => setTyped({ currency: to, text: next }),
+    setText: next => setTyped({ key, text: next }),
     value: currency ? Number(text) : undefined,
+    edited: typed?.key === key,
+    reset,
   };
 }
