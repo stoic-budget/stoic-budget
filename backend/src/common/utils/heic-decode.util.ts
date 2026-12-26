@@ -39,6 +39,12 @@ const CHILD_SOURCE = `
 const fs = require('node:fs');
 console.log = console.error = console.warn = () => {};
 const job = JSON.parse(process.env.HEIC_JOB);
+// When memory runs out, the kernel kills this process, not the backend: the
+// photo then fails as a server failure and the backend stays up. Not every
+// system has /proc; the photo is converted all the same.
+try {
+  fs.writeFileSync('/proc/self/oom_score_adj', '1000');
+} catch {}
 let ceiling = false;
 const grow = WebAssembly.Memory.prototype.grow;
 WebAssembly.Memory.prototype.grow = function (pages) {
