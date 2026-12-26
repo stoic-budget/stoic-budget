@@ -96,8 +96,14 @@ describe('PublicCalendarFeedService', () => {
     members = Object.assign(createRepoMock(), { manager: { getRepository: () => workspaces } });
     members.findOne.mockResolvedValue(member());
     service = new PublicCalendarFeedService(feeds as never, events as never, members as never);
-    // 18:00 on 26 December in Los Angeles is already 27 December in UTC.
-    await service.render('token-for-member-one', new Date('2026-12-27T02:00:00Z'));
+    // The real clock on another day, so the day can only come from the time asked for.
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-03-01T12:00:00Z'));
+    try {
+      // 18:00 on 26 December in Los Angeles is already 27 December in UTC.
+      await service.render('token-for-member-one', new Date('2026-12-27T02:00:00Z'));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(events.events.mock.calls[0][0]).toEqual(expect.objectContaining({ today: '2026-12-26' }));
   });
 
