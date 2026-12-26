@@ -25,6 +25,7 @@ import {
   InvoiceStatus,
   JournalLine,
   Payable,
+  PayableDirection,
   PayableStatus,
   TaxRate,
   User,
@@ -319,6 +320,54 @@ describe('credit notes (real Postgres)', () => {
       });
       expect((await invoices.findOne(invoice.id, workspaceId)).status).not.toBe(InvoiceStatus.VOID);
     }
+  });
+
+  describe('what the invoice and its receivable say after a credit note (#1749)', () => {
+    const notDue = { taxRateId: null, dueDate: '2099-03-15' };
+
+    it('counts a credit on an unpaid invoice in what is still due', async () => {
+      const { invoice } = await sentInvoice(246, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const read = await invoices.findOne(invoice.id, workspaceId);
+
+      expect(read).toMatchObject({ amountCredited: 46, amountDue: 200, amountOwedBack: 0 });
+    });
+
+    it('says what is owed back when a credit follows the full payment, never a negative due', async () => {
+      const { invoice, payable } = await sentInvoice(615, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 615 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 123 }],
+      });
+
+      const [read, listed] = await Promise.all([
+        invoices.findOne(invoice.id, workspaceId),
+        invoices.findAll(workspaceId, {}),
+      ]);
+
+      expect(read).toMatchObject({ amountPaid: 615, amountCredited: 123, amountDue: 0, amountOwedBack: 123 });
+      expect(listed.data[0]).toMatchObject({ amountDue: 0, amountOwedBack: 123 });
+    });
+
+    it('counts as received what came in, not the receivable the credit lowered', async () => {
+      const { invoice, payable } = await sentInvoice(615, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 615 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 123 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+      const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+
+      // The receivable still says what is owed after the credit: the ledger and ageing read it.
+      expect(Number(bill.amount)).toBe(492);
+      expect(Number(bill.paidAmount)).toBe(615);
+      expect(summary.paidTotal).toBe(615);
+      expect(summary.paidThisMonth).toBe(615);
+    });
   });
 
   describe("the client's share link (#1750)", () => {

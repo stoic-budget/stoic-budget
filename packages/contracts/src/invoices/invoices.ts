@@ -90,10 +90,12 @@ export const Invoice = Schema.Struct({
   subtotal: DecimalString,
   taxTotal: DecimalString,
   total: DecimalString,
-  /** Paid so far, taken back by credit notes, and still owed. */
+  /** Paid so far, taken back by credit notes, and still owed (never below zero). */
   amountPaid: Schema.Number,
   amountCredited: Schema.Number,
   amountDue: Schema.Number,
+  /** Paid and credited past the total: a refund the issuer owes the client; 0 otherwise. */
+  amountOwedBack: Schema.Number,
   notes: Schema.NullOr(Schema.String),
   payableId: Schema.NullOr(Schema.String),
   journalEntryId: Schema.NullOr(Schema.String),

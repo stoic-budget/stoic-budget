@@ -28,6 +28,7 @@ import {
   formatMoney,
   formatPayableDate,
   pageRange,
+  rowAmountOf,
   statusOf,
   toNumber,
 } from './payables-utils';
@@ -137,10 +138,10 @@ function PayablesList({
     );
   };
 
-  /** One line of money; a partly settled bill adds what has come in so far. */
+  /** One line of money: a paid bill shows what came in, a partly paid one adds it so far. */
   const renderAmount = (payable: Payable): React.JSX.Element => (
     <>
-      <PrivateAmount>{formatMoney(payable.amount, payable.currency, locale)}</PrivateAmount>
+      <PrivateAmount>{formatMoney(rowAmountOf(payable), payable.currency, locale)}</PrivateAmount>
       {payable.status === 'partially_paid' && toNumber(payable.paidAmount) > 0 && (
         <span className="seneca-payable-list__amount-note">
           <PrivateAmount>{formatMoney(payable.paidAmount, payable.currency, locale)}</PrivateAmount>{' '}

@@ -119,6 +119,25 @@ describe('PayablesList', () => {
     expect(screen.queryByRole('button', { name: 'Mark received' })).toBeNull();
   });
 
+  // A credit note after the full payment lowers the receivable below what came in (#1749).
+  it('shows what came in beside "Received", not the receivable a credit note lowered', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        amount: '492.00',
+        paidAmount: '615.00',
+      }),
+    ]);
+
+    const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
+    expect(row.textContent).toContain('Received');
+    expect(row.textContent).toContain('$615.00');
+    expect(row.textContent).not.toContain('$492.00');
+  });
+
   it('opens the bill from the row, and keeps edit in the menu', () => {
     const { onEdit } = renderList([payable({ id: 'p-1', vendor: 'HoldYou' })]);
 

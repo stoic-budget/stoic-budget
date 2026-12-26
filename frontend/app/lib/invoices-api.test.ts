@@ -42,6 +42,7 @@ const whole: Invoice = {
   amountPaid: 0,
   amountCredited: 0,
   amountDue: 301,
+  amountOwedBack: 0,
   notes: null,
   payableId: 'payable-1',
   journalEntryId: null,

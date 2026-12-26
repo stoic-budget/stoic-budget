@@ -15,6 +15,7 @@ const row = (invoiceNumber: string, fields: Record<string, unknown>) => ({
   amountPaid: 0,
   amountCredited: 0,
   amountDue: 100,
+  amountOwedBack: 0,
   status: 'sent',
   ...fields,
 });
@@ -70,5 +71,48 @@ describe('InvoicesListView, which rows offer Void', () => {
       });
 
     expect(offered).toEqual(['INV-1', 'INV-2', 'INV-3']);
+  });
+});
+
+describe('InvoicesListView, what the amount column counts (#1749)', () => {
+  /** The amount cell of a row: the total, then what is still owed or owed back. */
+  async function amountCell(rows: ReturnType<typeof row>[], number: string): Promise<string> {
+    api.list.mockResolvedValue({ data: rows, total: rows.length, page: 1, totalPages: 1 });
+    render(<InvoicesListView />);
+    const tr = (await screen.findByText(number)).closest('tr') as HTMLElement;
+    const cells = within(tr).getAllByRole('cell');
+    return cells[cells.length - 2]?.textContent ?? '';
+  }
+
+  it('heads the column as the total', async () => {
+    api.list.mockResolvedValue({ data: [row('INV-1', {})], total: 1, page: 1, totalPages: 1 });
+    render(<InvoicesListView />);
+
+    expect(await screen.findByRole('columnheader', { name: 'total' })).toBeInTheDocument();
+  });
+
+  it('counts a credit note in what is still due, with nothing paid', async () => {
+    const credited = row('INV-11', { total: '246.00', amountCredited: 46, amountDue: 200 });
+
+    expect(await amountCell([credited], 'INV-11')).toBe('€246.00amountDue €200.00');
+  });
+
+  it('says what is owed back to the client when a credit follows the full payment', async () => {
+    const overpaid = row('INV-12', {
+      status: 'paid',
+      total: '615.00',
+      amountPaid: 615,
+      amountCredited: 123,
+      amountDue: 0,
+      amountOwedBack: 123,
+    });
+
+    const cell = await amountCell([overpaid], 'INV-12');
+    expect(cell).toBe('€615.00amountOwedBack €123.00');
+    expect(cell).not.toMatch(/[-−]/);
+  });
+
+  it('shows only the total while nothing came off', async () => {
+    expect(await amountCell([row('INV-13', {})], 'INV-13')).toBe('€100.00');
   });
 });

@@ -1,0 +1,110 @@
+'use client';
+
+import type React from 'react';
+import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import { useIntlayer } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
+
+/** What came off an invoice, as the server reads it: paid, credited, still due, owed back. */
+interface Settlement {
+  amountPaid?: number | null;
+  amountCredited?: number | null;
+  amountDue?: number | null;
+  amountOwedBack?: number | null;
+}
+
+const figures = (invoice: Settlement) => ({
+  paid: Number(invoice.amountPaid ?? 0),
+  credited: Number(invoice.amountCredited ?? 0),
+  due: Number(invoice.amountDue ?? 0),
+  owedBack: Number(invoice.amountOwedBack ?? 0),
+});
+
+function Line({
+  label,
+  amount,
+  strong = false,
+}: {
+  label: string;
+  amount: string;
+  strong?: boolean;
+}): React.ReactElement {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        fontSize: 14,
+        fontWeight: strong ? 500 : undefined,
+      }}
+    >
+      <span>{label}</span>
+      <span className={PRIVATE_CLASS}>{amount}</span>
+    </div>
+  );
+}
+
+/**
+ * Under an invoice's totals: what credit notes took back, what was paid, and
+ * what is still owed, so total − paid − credited is there to check (#1749).
+ * Paid and credited past the total is a refund the client is owed, worded as
+ * one, never a negative amount due. Nothing while nothing came off.
+ */
+export function InvoiceSettlementLines({
+  invoice,
+  currency,
+  locale,
+}: {
+  invoice: Settlement;
+  currency: string;
+  locale: string;
+}): React.ReactElement | null {
+  const t = useIntlayer('invoicesPage');
+  const { paid, credited, due, owedBack } = figures(invoice);
+  if (paid <= 0 && credited <= 0) {
+    return null;
+  }
+  const money = (amount: number) => formatMoney(amount, currency, locale);
+  return (
+    <>
+      {credited > 0 && <Line label={t.detail.amountCredited.value} amount={money(credited)} />}
+      {paid > 0 && <Line label={t.detail.amountPaid.value} amount={money(paid)} />}
+      {owedBack > 0 ? (
+        <Line label={t.detail.amountOwedBack.value} amount={money(owedBack)} strong />
+      ) : (
+        <Line label={t.detail.amountDue.value} amount={money(due)} strong />
+      )}
+    </>
+  );
+}
+
+/**
+ * The line under a total in the invoice list: what is still owed once
+ * something was paid or credited, or what is owed back to the client.
+ */
+export function InvoiceOwedNote({
+  invoice,
+  currency,
+  locale,
+}: {
+  invoice: Settlement;
+  currency: string;
+  locale: string;
+}): React.ReactElement | null {
+  const t = useIntlayer('invoicesPage');
+  const { paid, credited, due, owedBack } = figures(invoice);
+  const [label, amount] =
+    owedBack > 0
+      ? [t.detail.amountOwedBack.value, owedBack]
+      : (paid > 0 || credited > 0) && due > 0
+        ? [t.detail.amountDue.value, due]
+        : [null, 0];
+  if (!label) {
+    return null;
+  }
+  return (
+    <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-secondary)' }}>
+      {label} <PrivateAmount>{formatMoney(amount, currency, locale)}</PrivateAmount>
+    </div>
+  );
+}
