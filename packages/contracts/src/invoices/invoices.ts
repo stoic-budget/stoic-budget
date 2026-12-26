@@ -237,8 +237,13 @@ export const PublicInvoiceView = Schema.Struct({
   amountPaid: Schema.String,
   /** What issued credit notes took back off it: not owed and never paid. */
   amountCredited: Schema.String,
-  /** What the client still owes: the total less what was paid and credited. */
+  /** What the client still owes: the total less what was paid and credited, never below zero. */
   amountDue: Schema.String,
+  /**
+   * What the issuer owes the client back when payments and credit notes
+   * together exceed the total; "0.00" otherwise. Never a negative amount due.
+   */
+  amountOwedBack: Schema.String,
   pricesIncludeTax: Schema.Boolean,
   pricingVersion: Schema.Number,
   notes: Schema.NullOr(Schema.String),
@@ -272,8 +277,6 @@ export const PublicInvoiceView = Schema.Struct({
       unitPrice: Schema.String,
       /** The line's discount (negative) or surcharge (positive) in percent, null without one. */
       adjustmentPercent: Schema.NullOr(Schema.String),
-      /** As the PDF prints it: "19%", "0%" when reverse-charged, null without a rate. */
-      taxRate: Schema.NullOr(Schema.String),
       amount: Schema.String,
     }),
   ),

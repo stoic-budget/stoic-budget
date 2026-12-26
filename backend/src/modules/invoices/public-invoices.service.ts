@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
-import type { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
 import { docDecimals, lineAmount } from './invoice-pricing';
@@ -15,14 +14,6 @@ const PUBLIC_STATUSES: readonly string[] = [
   InvoiceStatus.PAID,
   InvoiceStatus.OVERDUE,
 ];
-
-/** The line's rate as the PDF prints it: a reverse-charged supply carries none. */
-function printedTaxRate(item: InvoiceLineItem): string | null {
-  if (!item.taxRate) {
-    return null;
-  }
-  return item.taxRate.isReverseCharge ? '0%' : `${Number(item.taxRate.rate)}%`;
-}
 
 /** The invoice as the client sees it: no ids, no workspace, nothing internal. */
 export interface PublicInvoiceView {
@@ -39,6 +30,7 @@ export interface PublicInvoiceView {
   amountPaid: string;
   amountCredited: string;
   amountDue: string;
+  amountOwedBack: string;
   pricesIncludeTax: boolean;
   /** 1 and 2 print every currency in two decimals; 3 prints a yen in whole units. */
   pricingVersion: number;
@@ -74,7 +66,6 @@ export interface PublicInvoiceView {
     quantity: string;
     unitPrice: string;
     adjustmentPercent: string | null;
-    taxRate: string | null;
     amount: string;
   }>;
 }
@@ -121,7 +112,10 @@ export class PublicInvoicesService {
       total: String(invoice.total),
       amountPaid: figure(invoice.amountPaid),
       amountCredited: figure(invoice.amountCredited),
-      amountDue: figure(invoice.amountDue),
+      // Paid and credited past the total is a refund the issuer owes, never a
+      // negative amount the client owes.
+      amountDue: figure(Math.max(Number(invoice.amountDue ?? 0), 0)),
+      amountOwedBack: figure(Math.max(-Number(invoice.amountDue ?? 0), 0)),
       pricesIncludeTax: invoice.pricesIncludeTax,
       pricingVersion: invoice.pricingVersion,
       notes: invoice.notes,
@@ -156,7 +150,6 @@ export class PublicInvoicesService {
         adjustmentPercent: Number(item.adjustmentPercent)
           ? String(Number(item.adjustmentPercent))
           : null,
-        taxRate: printedTaxRate(item),
         // After the line's discount or surcharge, as the PDF and the e-invoice state it.
         amount: String(lineAmount(item, decimals)),
       })),
@@ -181,8 +174,7 @@ export class PublicInvoicesService {
   private async require(token: string): Promise<Invoice> {
     const invoice = await this.invoiceRepository.findOne({
       where: { shareToken: token },
-      // The rate through the line's own reference: no lookup by a bare id.
-      relations: { lineItems: { taxRate: true } },
+      relations: { lineItems: true },
       order: { lineItems: { sortOrder: 'ASC' } },
     });
     // A void'd invoice is withdrawn: the link stops working rather than

@@ -18,7 +18,7 @@ const labels = {
   description: 'Description',
   quantity: 'Qty',
   unitPrice: 'Unit price',
-  taxRate: 'Tax rate',
+  amountOwedBack: 'Owed back to you',
   amount: 'Amount',
   subtotal: 'Subtotal',
   tax: 'Tax',
@@ -47,6 +47,7 @@ function viewOf(overrides: Partial<PublicInvoiceView> = {}): PublicInvoiceView {
     amountPaid: '0.00',
     amountCredited: '0.00',
     amountDue: '12.30',
+    amountOwedBack: '0.00',
     pricesIncludeTax: false,
     pricingVersion: 2,
     notes: null,
@@ -74,7 +75,6 @@ function viewOf(overrides: Partial<PublicInvoiceView> = {}): PublicInvoiceView {
         quantity: '1',
         unitPrice: '12.30',
         adjustmentPercent: null,
-        taxRate: null,
         amount: '12.30',
       },
     ],
@@ -134,21 +134,28 @@ describe("the client's share link (#1750)", () => {
     expect(screen.queryByText('Credited')).toBeNull();
   });
 
-  it("prints each line's tax rate, and a dash for a line without one", async () => {
-    const line = viewOf().lines[0];
+  it('words a refund as owed back to the client, never as a negative amount due', async () => {
     await open(
       viewOf({
-        lines: [
-          { ...line, description: 'Work', taxRate: '19%' },
-          { ...line, description: 'Disbursement', taxRate: null },
-        ],
+        status: 'paid',
+        amountPaid: '12.30',
+        amountCredited: '2.30',
+        amountDue: '0.00',
+        amountOwedBack: '2.30',
       }),
     );
 
-    expect(screen.getByText('Tax rate', { selector: 'th' })).toBeTruthy();
-    const work = screen.getByText('Work').closest('tr') as HTMLElement;
-    const disbursement = screen.getByText('Disbursement').closest('tr') as HTMLElement;
-    expect(within(work).getByText('19%')).toBeTruthy();
-    expect(within(disbursement).getByText('—')).toBeTruthy();
+    expect(screen.getByText('Paid', { selector: '[data-status] *, [data-status]' })).toBeTruthy();
+    expect(figureOf('Owed back to you')).toBe('2.30 EUR');
+    expect(screen.queryByText('Amount due')).toBeNull();
+    // No amount anywhere on the page carries a minus sign.
+    expect(document.body.textContent).not.toMatch(/[-−]\d+\.\d{2} EUR/);
+  });
+
+  it('keeps the line table to description, quantity, unit price and amount', async () => {
+    await open(viewOf());
+
+    const headers = screen.getAllByRole('columnheader').map(header => header.textContent);
+    expect(headers).toEqual(['Description', 'Qty', 'Unit price', 'Amount']);
   });
 });

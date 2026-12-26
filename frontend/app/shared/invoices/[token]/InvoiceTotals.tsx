@@ -84,6 +84,7 @@ export function InvoiceTotals({
   const format = (amount: string) => money(amount, invoice.currency, decimals);
   const paid = Number(invoice.amountPaid) > 0;
   const credited = Number(invoice.amountCredited) > 0;
+  const owedBack = Number(invoice.amountOwedBack) > 0;
 
   return (
     <Box sx={{ minWidth: 240 }}>
@@ -97,7 +98,10 @@ export function InvoiceTotals({
       ) : null}
       {credited ? <Row label={t.amountCredited} amount={format(invoice.amountCredited)} /> : null}
       {paid ? <Row label={t.amountPaid} amount={format(invoice.amountPaid)} /> : null}
-      {paid || credited ? (
+      {owedBack ? (
+        // More came in than is owed: a refund to the client, worded as one.
+        <Row label={t.amountOwedBack} amount={format(invoice.amountOwedBack)} strong />
+      ) : paid || credited ? (
         <Row label={t.amountDue} amount={format(invoice.amountDue)} strong />
       ) : null}
     </Box>

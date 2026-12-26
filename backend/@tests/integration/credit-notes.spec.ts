@@ -358,7 +358,42 @@ describe('credit notes (real Postgres)', () => {
       const view = await publicInvoices.view(invoice.shareToken as string);
 
       expect(view.status).toBe('paid');
-      expect(view).toMatchObject({ amountPaid: '12.30', amountDue: '0.00' });
+      expect(view).toMatchObject({ amountPaid: '12.30', amountDue: '0.00', amountOwedBack: '0.00' });
+    });
+
+    it('words a credit on a paid invoice as owed back, never as a negative amount due', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({
+        status: 'paid',
+        amountPaid: '246.00',
+        amountCredited: '46.00',
+        amountDue: '0.00',
+        amountOwedBack: '46.00',
+      });
+    });
+
+    it('owes back what a part payment and a larger credit together pay past the total', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 200 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({
+        amountPaid: '200.00',
+        amountCredited: '100.00',
+        amountDue: '0.00',
+        amountOwedBack: '54.00',
+      });
     });
 
     it('agrees with the invoice page on every figure', async () => {

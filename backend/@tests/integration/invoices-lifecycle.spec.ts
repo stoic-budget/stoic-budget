@@ -496,25 +496,6 @@ describe('invoice status (real Postgres)', () => {
       expect(Number(invoice.total)).toBe(112);
     });
 
-    it("prints each line's tax rate on the client's link as the PDF does (#1750)", async () => {
-      const issued = await draft({
-        lineItems: [
-          { description: 'Work', quantity: 1, unitPrice: 100, taxRateId: vatRateId },
-          { description: 'Consulting', quantity: 1, unitPrice: 500, taxRateId: reverseChargeRateId },
-          { description: 'Disbursement', quantity: 1, unitPrice: 40 },
-        ],
-      });
-      const sent = await invoices.send(issued.id, workspaceId, userId);
-
-      const view = await publicInvoices.view(sent.shareToken as string);
-
-      expect(view.lines.map(line => [line.description, line.taxRate])).toEqual([
-        ['Work', '12%'],
-        ['Consulting', '0%'],
-        ['Disbursement', null],
-      ]);
-    });
-
     it('charges no tax on a reverse-charged line', async () => {
       const invoice = await draft({
         lineItems: [
@@ -699,12 +680,16 @@ describe('invoice status (real Postgres)', () => {
           quantity: '1.00',
           unitPrice: '250.00',
           adjustmentPercent: null,
-          taxRate: null,
           amount: '250',
         },
       ]);
       // Nothing paid or credited yet: all of it is owed.
-      expect(view).toMatchObject({ amountPaid: '0.00', amountCredited: '0.00', amountDue: '250.00' });
+      expect(view).toMatchObject({
+        amountPaid: '0.00',
+        amountCredited: '0.00',
+        amountDue: '250.00',
+        amountOwedBack: '0.00',
+      });
       // Nothing the client has no business seeing.
       const serialized = JSON.stringify(view);
       expect(serialized).not.toContain(workspaceId);

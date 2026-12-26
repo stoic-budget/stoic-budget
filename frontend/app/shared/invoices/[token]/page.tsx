@@ -170,22 +170,20 @@ export default function SharedInvoicePage() {
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
           <Box component="thead">
             <Box component="tr">
-              {[t.description, t.quantity, t.unitPrice, t.taxRate, t.amount].map(
-                (header, index) => (
-                  <Box
-                    key={header}
-                    component="th"
-                    sx={{
-                      textAlign: index === 0 ? 'left' : 'right',
-                      fontSize: 11,
-                      color: 'text.secondary',
-                      pb: 1,
-                    }}
-                  >
-                    {header}
-                  </Box>
-                ),
-              )}
+              {[t.description, t.quantity, t.unitPrice, t.amount].map((header, index) => (
+                <Box
+                  key={header}
+                  component="th"
+                  sx={{
+                    textAlign: index === 0 ? 'left' : 'right',
+                    fontSize: 11,
+                    color: 'text.secondary',
+                    pb: 1,
+                  }}
+                >
+                  {header}
+                </Box>
+              ))}
             </Box>
           </Box>
           <InvoiceLineRows

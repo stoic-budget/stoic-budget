@@ -10,8 +10,6 @@ export interface PublicInvoiceLine {
   quantity: string;
   unitPrice: string;
   adjustmentPercent: string | null;
-  /** As the PDF prints it; null when the line carries no tax. */
-  taxRate: string | null;
   amount: string;
 }
 
@@ -57,9 +55,6 @@ export function InvoiceLineRows({
               currency,
               Number.isInteger(Number(line.unitPrice)) ? decimals : 2,
             )}
-          </Box>
-          <Box component="td" sx={{ fontSize: 14, py: 0.75, textAlign: 'right' }}>
-            {line.taxRate ?? '—'}
           </Box>
           <Box
             component="td"
