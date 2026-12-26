@@ -139,15 +139,49 @@ describe('WebhookInboundService', () => {
         fileBase64: toBase64('Date,Amount\n2026-12-01,10\n'),
         fileName: 'expenses.csv',
       };
-      const pdfWithoutName = { fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF') };
+      const pdfNamedAsPhoto = {
+        fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF'),
+        fileName: 'receipt.jpg',
+      };
 
-      for (const dto of [spreadsheet, pdfWithoutName]) {
+      for (const dto of [spreadsheet, pdfNamedAsPhoto]) {
         await expect(service.uploadReceipt(endpoint, null, dto)).rejects.toThrow(
           BadRequestException,
         );
       }
       expect(receiptsService.createFromUpload).not.toHaveBeenCalled();
       expect(removeUploadedFile).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes a photo, a PDF sent without a name and an e-invoice XML (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(24),
+      ]).toString('base64');
+      const accepted = [
+        { fileBase64: png },
+        { fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF') },
+        {
+          fileBase64: toBase64(
+            '<?xml version="1.0"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>ACME-1</ID></Invoice>',
+          ),
+          fileName: 'acme.xml',
+        },
+      ];
+
+      for (const dto of accepted) {
+        await service.uploadReceipt(endpoint, null, dto);
+      }
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['image/png', 'application/pdf', 'application/xml']);
+      expect(removeUploadedFile).not.toHaveBeenCalled();
     });
 
     it('removes the file when the receipt is refused', async () => {

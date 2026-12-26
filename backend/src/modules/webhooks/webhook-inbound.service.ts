@@ -21,6 +21,28 @@ import { StatementsService } from '../statements/statements.service';
 
 const MAX_BASE64_BYTES = 50 * 1024 * 1024; // 50MB
 
+/**
+ * The name a base64 receipt sent without one is stored under: a PNG, WebP or
+ * PDF by its first bytes, so the checks below take it for what it is; a JPEG
+ * otherwise, as before.
+ */
+function receiptNameOf(base64?: string | null): string {
+  const head = Buffer.from((base64 ?? '').slice(0, 16), 'base64');
+  if (head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) {
+    return 'receipt.png';
+  }
+  if (head.subarray(0, 4).toString('latin1') === '%PDF') {
+    return 'receipt.pdf';
+  }
+  if (
+    head.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    head.subarray(8, 12).toString('latin1') === 'WEBP'
+  ) {
+    return 'receipt.webp';
+  }
+  return 'receipt.jpg';
+}
+
 @Injectable()
 export class WebhookInboundService {
   constructor(
@@ -138,7 +160,7 @@ export class WebhookInboundService {
     dto: WebhookReceiptUploadBody,
   ) {
     const user = await this.resolveWorkspaceOwner(endpoint.workspaceId);
-    const resolvedFile = await this.resolveFile(file, dto, 'receipt.jpg');
+    const resolvedFile = await this.resolveFile(file, dto, receiptNameOf(dto.fileBase64));
     try {
       // The same checks as the receipt upload in the app: a photo, a PDF or an e-invoice XML.
       validateFile(resolvedFile, { allowEInvoiceXml: true });
