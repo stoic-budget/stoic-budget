@@ -24,13 +24,24 @@ const row = (over: Partial<Transaction> = {}) =>
   }) as Transaction;
 
 /** A manager whose only statement is `statement` (null: none) and whose rows by id are `rows`. */
-const managerWith = (statement: Partial<Statement> | null, rows: Partial<Transaction>[] = []) =>
-  ({
+const managerWith = (
+  statement: Partial<Statement> | null,
+  rows: Partial<Transaction>[] = [],
+  counts = true,
+) => {
+  const query = {
+    where: () => query,
+    andWhere: () => query,
+    getExists: vi.fn().mockResolvedValue(counts),
+  };
+  return {
     getRepository: () => ({
       findOne: vi.fn().mockResolvedValue(statement),
       find: vi.fn().mockResolvedValue(rows),
+      createQueryBuilder: () => query,
     }),
-  }) as unknown as EntityManager;
+  } as unknown as EntityManager;
+};
 const noStatement = managerWith(null);
 
 const codeOf = async (run: () => Promise<unknown>): Promise<string | undefined> => {
@@ -72,6 +83,13 @@ describe('attachableRow (#1795)', () => {
       ).toBe(code);
     },
   );
+
+  it('refuses a row that is not counted in spending, picked or suggested', async () => {
+    const uncounted = managerWith(null, [], false);
+    expect(await codeOf(() => attachableRow(uncounted, row(), expense, PICKED))).toBe(
+      'RECEIPT_ATTACH_TARGET_NOT_COUNTED',
+    );
+  });
 
   it('takes a plain row of the same direction, and one on a statement that was read', async () => {
     const plain = row();

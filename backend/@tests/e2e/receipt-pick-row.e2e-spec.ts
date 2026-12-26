@@ -201,6 +201,46 @@ describe('Picking the bank row for a receipt (e2e)', () => {
     expect(offered).not.toContain(reading.id);
   });
 
+  it('neither offers nor takes a crypto row the person does not count as spending', async () => {
+    const [wallet] = await dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address, chain_id, label)
+       VALUES ($1, $2, 1, 'Test wallet') RETURNING id`,
+      [owner.workspaceId, `0x${'ab'.repeat(20)}`],
+    );
+    const fee = await bankRow({ cryptoWalletId: wallet.id, countsAsFlow: false });
+    const id = await receiptOf();
+
+    const matches = await as(request(server()).get(`/receipts/${id}/transaction-matches`)).expect(
+      200,
+    );
+    expect(matches.body.data).toEqual([]);
+    const refused = await as(request(server()).post(`/receipts/${id}/approve`))
+      .send({ transactionId: fee.id })
+      .expect(409);
+    expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_ATTACH_TARGET_NOT_COUNTED');
+
+    await transactions().update(fee.id, { countsAsFlow: true });
+    await as(request(server()).post(`/receipts/${id}/approve`))
+      .send({ transactionId: fee.id })
+      .expect(201);
+  });
+
+  it('keeps the amount of a picked row with no statement when the receipt is edited', async () => {
+    const paidInHand = await bankRow();
+    const id = await receiptOf();
+    await as(request(server()).post(`/receipts/${id}/approve`))
+      .send({ transactionId: paidInHand.id })
+      .expect(201);
+
+    await as(request(server()).patch(`/receipts/${id}`))
+      .send({ parsedData: { amount: RECEIPT_TOTAL + 1 } })
+      .expect(200);
+
+    const row = await transactions().findOneByOrFail({ id: paidInHand.id });
+    expect(Number(row.amount)).toBe(BANK_AMOUNT);
+    expect(row.currency).toBe('USD');
+  });
+
   it.each([
     ['a duplicate', { isDuplicate: true }, 'RECEIPT_ATTACH_TARGET_DUPLICATE'],
     ['a transfer leg', { transferPairId: randomUUID() }, 'RECEIPT_ATTACH_TARGET_TRANSFER'],

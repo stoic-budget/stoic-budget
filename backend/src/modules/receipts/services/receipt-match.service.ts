@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { UNREAD_STATEMENT_STATUSES } from '../../../common/utils/counted-transactions.util';
+import { onlyFlows } from '../../../common/utils/counted-transactions.util';
 import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
+import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import { receiptAsSeen, unreadableRowIds } from '../helpers/readable-match';
 import {
@@ -31,6 +32,33 @@ const PICKER_WINDOW_DAYS = 7;
 const PICKER_LIMIT = 10;
 /** Places kept for rows in another currency: a bank's descriptor may share no word with the receipt. */
 const PICKER_OTHER_CURRENCY = 3;
+
+/** A candidate row with what says who may read it. */
+type CandidateRow = MatchCandidate & Pick<Transaction, 'isPrivate' | 'ownerMemberId'>;
+
+/** The suggestion over `rows`, before anyone's privacy is considered. */
+function bestMatch(
+  receipt: Receipt,
+  input: ReceiptMatchInput,
+  rows: MatchCandidate[],
+): ReceiptTransactionMatch | null {
+  return isFullyPrepaid(receipt.parsedData ?? {})
+    ? matchPrepaidReceipt(input, rows)
+    : matchReceiptOrAmountDue(input, rows, receipt.parsedData?.einvoice?.amountDue);
+}
+
+const suggestionWindow = (receipt: Receipt): number =>
+  isFullyPrepaid(receipt.parsedData ?? {}) ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS;
+
+function mayReadAll(
+  match: ReceiptTransactionMatch,
+  rows: CandidateRow[],
+  viewerMemberId: string | null,
+): boolean {
+  return rows.every(
+    row => !match.transactionIds.includes(row.id) || canReadPrivate(row, viewerMemberId),
+  );
+}
 
 /**
  * Finds the bank row a parsed receipt documents, so approving the receipt
@@ -64,12 +92,12 @@ export class ReceiptMatchService {
   }
 
   /**
-   * Unlinked, non-duplicate, non-transfer rows of the workspace around the
-   * receipt's date that count: not pending at the bank, not on a statement still
-   * being read or that failed (#1795). With a viewer, another member's private
-   * rows are left out: an approve refuses them, so they are no row to offer.
-   * Without one (the suggestion stored on the receipt), rows its uploader cannot
-   * read are left out: the suggestion never names another member's private row.
+   * Unlinked, non-transfer rows of the workspace around the receipt's date that
+   * count as money earned or spent once confirmed (`onlyFlows`): no duplicate,
+   * nothing pending at the bank or on a statement still being read, failed or
+   * trashed, no crypto row the person does not count (#1795). With a viewer
+   * (`null` for one who owns no row), another member's private rows are left
+   * out: an approve refuses them, so they are no row to offer.
    */
   private async loadCandidates(
     receipt: Receipt,
@@ -77,18 +105,17 @@ export class ReceiptMatchService {
     windowDays: number,
     viewerMemberId?: string | null,
     strict = false,
-  ): Promise<MatchCandidate[]> {
+  ): Promise<CandidateRow[]> {
     const at = new Date(input.date as string).getTime();
-    const query = this.transactionRepository
-      .createQueryBuilder('t')
-      .leftJoin('t.statement', 's')
-      .where('t.workspaceId = :workspaceId', { workspaceId: receipt.workspaceId })
-      .andWhere('t.isDuplicate = false')
+    const query = onlyFlows(
+      this.transactionRepository
+        .createQueryBuilder('t')
+        .where('t.workspaceId = :workspaceId', { workspaceId: receipt.workspaceId }),
+      't',
+      { includeUnconfirmed: true, includeExcluded: true },
+    )
       .andWhere('t.transferPairId IS NULL')
       .andWhere('t.splitGroupId IS NULL')
-      .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)')
-      .andWhere('t.isPending = false')
-      .andWhere(`(t.statementId IS NULL OR s.status NOT IN (${UNREAD_STATEMENT_STATUSES}))`)
       .andWhere('t.transactionDate BETWEEN :since AND :until', {
         since: new Date(at - windowDays * DAY_MS),
         until: new Date(at + windowDays * DAY_MS),
@@ -103,13 +130,6 @@ export class ReceiptMatchService {
       query.andWhere('(t.statementId IS NULL OR t.statementId != :ownStatementId)', {
         ownStatementId: receipt.statementId,
       });
-    }
-    if (viewerMemberId === undefined) {
-      query.andWhere(
-        `(t.isPrivate = false OR t.ownerMemberId IN (SELECT wm.id FROM workspace_members wm
-          WHERE wm.workspace_id = :workspaceId AND wm.user_id = :uploaderId))`,
-        { uploaderId: receipt.userId },
-      );
     }
     const loaded = await query.getMany();
     const rows =
@@ -131,37 +151,79 @@ export class ReceiptMatchService {
       counterpartyName: row.counterpartyName,
       vendorNormalized: row.vendorNormalized,
       transactionType: row.transactionType,
+      isPrivate: row.isPrivate,
+      ownerMemberId: row.ownerMemberId,
     }));
   }
 
-  /** Computes the suggestion and stores it on the receipt's metadata (null when nothing fits). */
+  private async memberOf(receipt: Receipt): Promise<string | null> {
+    const member = await this.transactionRepository.manager.getRepository(WorkspaceMember).findOne({
+      where: { workspaceId: receipt.workspaceId, userId: receipt.userId },
+      select: { id: true },
+    });
+    return member?.id ?? null;
+  }
+
+  /**
+   * Computes the suggestion and stores it on the receipt's metadata (null when
+   * nothing fits). It never names a private row the receipt's uploader cannot
+   * read. When the best match is such a row, only that fact is kept: an approve
+   * that names no row must not book the purchase a second time.
+   */
   async suggest(receipt: Receipt): Promise<ReceiptTransactionMatch | null> {
     const input = this.inputOf(receipt);
     let match: ReceiptTransactionMatch | null = null;
+    let withheld = false;
     if (input) {
       try {
-        const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
-        const candidates = await this.loadCandidates(
+        const rows = await this.loadCandidates(
           receipt,
           input,
-          prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          suggestionWindow(receipt),
           undefined,
           true,
         );
-        match = prepaid
-          ? matchPrepaidReceipt(input, candidates)
-          : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
+        const uploader = rows.some(row => row.isPrivate) ? await this.memberOf(receipt) : null;
+        const best = bestMatch(receipt, input, rows);
+        withheld = Boolean(best && !mayReadAll(best, rows, uploader));
+        if (!withheld) {
+          const readable = rows.filter(row => canReadPrivate(row, uploader));
+          match = bestMatch(receipt, input, readable);
+        }
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
+    const { transactionMatchWithheld: _, ...metadata } = receipt.metadata ?? {};
     receipt.metadata = {
-      ...(receipt.metadata ?? {}),
+      ...metadata,
       transactionMatch: match ? { ...match, computedAt: new Date().toISOString() } : null,
+      ...(withheld ? { transactionMatchWithheld: true } : {}),
     };
     return match;
+  }
+
+  /**
+   * The suggestion `viewerMemberId` may act on: the stored one, or, where it was
+   * withheld from the uploader, the match worked out again for a viewer who may
+   * read its rows (their owner).
+   */
+  private async matchFor(
+    receipt: Receipt,
+    viewerMemberId: string | null,
+  ): Promise<(ReceiptTransactionMatch & { computedAt: string }) | null> {
+    if (!receipt.metadata?.transactionMatchWithheld) {
+      return receipt.metadata?.transactionMatch ?? null;
+    }
+    const input = this.inputOf(receipt);
+    if (!input) return null;
+    const rows = await this.loadCandidates(receipt, input, suggestionWindow(receipt));
+    const best = bestMatch(receipt, input, rows);
+    return best && mayReadAll(best, rows, viewerMemberId)
+      ? { ...best, computedAt: new Date().toISOString() }
+      : null;
   }
 
   /** Candidates for the manual picker, best first, as `viewerMemberId` may see them. */
@@ -176,7 +238,7 @@ export class ReceiptMatchService {
       DAY_MS;
     // The stored suggestion's rows always come along, even a prepaid invoice's payment weeks
     // back: the page shows a suggestion only with its rows, and offers the rest otherwise.
-    const suggested = new Set(receipt.metadata?.transactionMatch?.transactionIds ?? []);
+    const suggested = new Set((await this.matchFor(receipt, viewerMemberId))?.transactionIds ?? []);
     const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
     const rows = (
       await this.loadCandidates(
@@ -246,8 +308,12 @@ export class ReceiptMatchService {
     receipt: Receipt,
     viewerMemberId: string | null,
   ): Promise<{ suggestion: ReceiptTransactionMatch | null; suggestionUnavailable?: true }> {
-    const match = receipt.metadata?.transactionMatch ?? null;
-    if (!match) return { suggestion: null };
+    const match = await this.matchFor(receipt, viewerMemberId);
+    if (!match) {
+      return receipt.metadata?.transactionMatchWithheld
+        ? { suggestion: null, suggestionUnavailable: true }
+        : { suggestion: null };
+    }
     const hidden = await unreadableRowIds(
       this.transactionRepository,
       receipt.workspaceId,
@@ -277,14 +343,14 @@ export class ReceiptMatchService {
     const receipt = await this.receiptRepository.findOne({ where: { id: receiptId, workspaceId } });
     if (!receipt) return null;
     await this.suggest(receipt);
+    const { transactionMatch = null, transactionMatchWithheld } = receipt.metadata ?? {};
     await this.receiptRepository.query(
       `UPDATE receipts
-          SET metadata = jsonb_set(
-                CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END,
-                '{transactionMatch}', $1::jsonb)
+          SET metadata = ((CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END)
+                - 'transactionMatchWithheld') || $1::jsonb
         WHERE id = $2 AND workspace_id = $3 AND status <> $4 AND deleted_at IS NULL`,
       [
-        JSON.stringify(receipt.metadata?.transactionMatch ?? null),
+        JSON.stringify({ transactionMatch, transactionMatchWithheld }),
         receiptId,
         workspaceId,
         ReceiptStatus.APPROVED,

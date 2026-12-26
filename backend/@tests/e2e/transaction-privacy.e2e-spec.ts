@@ -399,6 +399,55 @@ describe('Private transactions (e2e)', () => {
       ).toEqual(before);
     });
 
+    it("books nothing when another member's receipt is for a purchase on a private row", async () => {
+      const [{ id: receiptId }] = await dataSource.query(
+        `INSERT INTO receipts
+           (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+         VALUES ($1, $2, 'upload', 'theirs.jpg', 'me', now(), $3::jsonb, 'draft')
+         RETURNING id`,
+        [
+          partner.userId,
+          owner.workspaceId,
+          JSON.stringify({ amount: 70, currency: 'EUR', date: '2026-12-14', vendor: 'Shop' }),
+        ],
+      );
+      const matches = await both(account =>
+        as(account, request(server()).get(`/receipts/${receiptId}/transaction-matches`)),
+      );
+      expect(matches.theirs.body.suggestion).toBeNull();
+      expect(matches.theirs.body.suggestionUnavailable).toBe(true);
+      expect(matches.theirs.text).not.toContain(ids.gift);
+      // The row's owner is offered it as the suggestion.
+      expect(matches.mine.body.suggestion.transactionIds).toEqual([ids.gift]);
+      expect(matches.mine.body).not.toHaveProperty('suggestionUnavailable');
+      // Only the fact is stored: no id of a row the uploader cannot read.
+      const [stored] = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [
+        receiptId,
+      ]);
+      expect(stored.metadata).toMatchObject({
+        transactionMatch: null,
+        transactionMatchWithheld: true,
+      });
+      const count = async () =>
+        (
+          await dataSource.query(
+            'SELECT count(*)::int AS n FROM transactions WHERE workspace_id = $1',
+            [owner.workspaceId],
+          )
+        )[0].n;
+      const before = await count();
+      const refused = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(409);
+      expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      const bulk = await as(partner, request(server()).post('/receipts/bulk-approve'))
+        .send({ receiptIds: [receiptId] })
+        .expect(201);
+      expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
+      expect(await count()).toBe(before);
+      await dataSource.query('DELETE FROM receipts WHERE id = $1', [receiptId]);
+    });
+
     it('keeps the merchant out of the search box, the receipt picker and the documents list', async () => {
       const search = await both(account =>
         as(account, request(server()).get('/search?q=jewel')),

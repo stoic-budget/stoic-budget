@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
+import { onlyFlows } from '../../../common/utils/counted-transactions.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { Receipt } from '../../../entities/receipt.entity';
 import { Statement, StatementStatus } from '../../../entities/statement.entity';
@@ -37,6 +38,22 @@ async function statementRefusal(manager: EntityManager, target: Target): Promise
   return null;
 }
 
+/**
+ * Whether the row, once confirmed, is in the income and spending figures: a
+ * crypto wallet row the person does not count is not, nor a fee or interest row
+ * whose payment no longer counts.
+ */
+async function countsAsMoney(manager: EntityManager, target: Target): Promise<boolean> {
+  const row = manager
+    .getRepository(Transaction)
+    .createQueryBuilder('t')
+    .where('t.id = :id AND t.workspaceId = :workspaceId', {
+      id: target.id,
+      workspaceId: target.workspaceId,
+    });
+  return onlyFlows(row, 't', { includeUnconfirmed: true, includeExcluded: true }).getExists();
+}
+
 /** Why a row the receipt would attach to counts nowhere or is no payment it documents, or null. */
 async function refusal(
   manager: EntityManager,
@@ -55,7 +72,10 @@ async function refusal(
           ? 'RECEIPT_ATTACH_TARGET_OTHER_DIRECTION'
           : target.isPending
             ? 'RECEIPT_ATTACH_TARGET_PENDING'
-            : await statementRefusal(manager, target);
+            : ((await statementRefusal(manager, target)) ??
+              ((await countsAsMoney(manager, target))
+                ? null
+                : 'RECEIPT_ATTACH_TARGET_NOT_COUNTED'));
 }
 
 /**

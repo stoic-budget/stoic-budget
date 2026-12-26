@@ -46,6 +46,7 @@ import { bookedRowUpdate } from './booked-row-update';
 import type { ReceiptWithCategory } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
 import { attachableRow } from './helpers/attachable-row';
+import { isBookedByReceipt } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptsAsSeen } from './helpers/readable-match';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
@@ -425,7 +426,7 @@ export class ReceiptsService {
       return;
     }
 
-    if (await this.isBookedByReceipt(receipt, target, workspaceId)) {
+    if (await isBookedByReceipt(this.statementRepository.manager, receipt, target, workspaceId)) {
       const touched = Object.keys(edits).some(key => SYNCED_RECEIPT_FIELDS.has(key));
       if (!touched) {
         return;
@@ -461,32 +462,6 @@ export class ReceiptsService {
     }
     // update() skips the tax subscriber; the new amount or category may carry another rate.
     await this.taxAssignmentService?.reassess(workspaceId, { ids: [target.id] });
-  }
-
-  /**
-   * Whether the receipt booked this row itself rather than being attached to an
-   * existing one: the row on its own scan's statement, or a row approval created
-   * (no statement, wallet or crypto wallet; a bank row always has a statement).
-   */
-  private async isBookedByReceipt(
-    receipt: Receipt,
-    target: Transaction,
-    workspaceId: string,
-  ): Promise<boolean> {
-    if (target.statementId) {
-      if (target.statementId !== receipt.statementId) {
-        return false;
-      }
-      const statement = await this.statementRepository.findOne({
-        where: { id: target.statementId, workspaceId },
-        select: {
-          id: true,
-          parsingDetails: true,
-        },
-      });
-      return statement?.parsingDetails?.detectedBy === 'receipt-scan';
-    }
-    return !(target.walletId || target.cryptoWalletId);
   }
 
   async approve(

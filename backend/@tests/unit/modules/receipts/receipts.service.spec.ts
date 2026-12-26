@@ -91,6 +91,10 @@ describe('ReceiptsService', () => {
           setFindOptions: () => qb,
           innerJoin: () => qb,
           getCount: async () => 0,
+          // An attach asks whether the row is counted in spending.
+          where: () => qb,
+          andWhere: () => qb,
+          getExists: async () => true,
         };
         return qb;
       }),

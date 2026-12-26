@@ -181,6 +181,8 @@ export const DOCUMENTS_ERRORS = {
     'That transaction is on a statement that could not be read and counts nowhere',
   RECEIPT_ATTACH_TARGET_STATEMENT_TRASHED:
     'That transaction is on a statement in the trash and counts nowhere: restore the statement first',
+  RECEIPT_ATTACH_TARGET_NOT_COUNTED:
+    "That transaction isn't counted in spending, so a receipt can't be attached to it",
   RECEIPT_SUGGESTION_STALE:
     "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a bank row or book it as new",
   RECEIPT_SUGGESTION_PENDING:
