@@ -21,8 +21,8 @@ import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-m
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
 import { CustomTableSupportService } from './custom-table-support.service';
-import { convertedRowFingerprint, flagRepeatedRows } from './helpers/converted-repeats';
-import { removeConvertedRows } from './helpers/converted-rows-removal';
+import { convertedRowFingerprint } from './helpers/converted-repeats';
+import { writeConvertedStatement } from './helpers/converted-statement-write';
 import { getRowDataValue, toRowDataRecord } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
 import {
@@ -222,20 +222,11 @@ export class CustomTableStatementConversionService {
     };
 
     // Re-converting replaces the statement's rows, and rows on a filed return may not go (mirrors either).
-    // They go before the statement is rewritten: a repayment of one on a filed return refuses the
-    // removal (it would have to move back to its own category), and then nothing has changed.
     if (existingStatement) {
       await assertStatementRowsRemovable(
         this.transactionRepository,
         workspaceId,
         existingStatement.id,
-      );
-      await removeConvertedRows(
-        this.transactionRepository.manager,
-        this.auditService,
-        workspaceId,
-        existingStatement.id,
-        userId,
       );
     }
 
@@ -243,20 +234,10 @@ export class CustomTableStatementConversionService {
     const statement = existingStatement
       ? Object.assign(existingStatement, statementPayload)
       : this.statementRepository.create(statementPayload);
-    const savedStatement = await this.statementRepository.save(statement);
 
-    try {
-      await this.statementRepository.update(savedStatement.id, { fileData: csv });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to persist converted table file in DB: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-
-    const transactions = converted.map(row =>
+    const drafts = converted.map(row =>
       this.transactionRepository.create({
         workspaceId,
-        statementId: savedStatement.id,
         transactionDate: new Date(toDateOnly(row.transactionDate)),
         counterpartyName: row.merchant,
         paymentPurpose: row.purpose,
@@ -272,12 +253,30 @@ export class CustomTableStatementConversionService {
         fingerprint: convertedRowFingerprint(workspaceId, row),
       }),
     );
-    // Identical rows import as identical statement lines do: kept, the repeat flagged.
-    warnings.push(
-      ...(await flagRepeatedRows(this.transactionRepository, workspaceId, transactions, converted)),
+    const written = await writeConvertedStatement(
+      this.transactionRepository.manager,
+      this.auditService,
+      {
+        workspaceId,
+        userId,
+        replacedStatementId: beforeStatement?.id,
+        statement,
+        drafts,
+        rows: converted,
+      },
     );
+    const { savedStatement, savedTransactions } = written;
+    warnings.push(...written.warnings);
 
-    const savedTransactions = await this.transactionRepository.save(transactions);
+    // Outside the transaction: a failed statement inside one would abort the whole write.
+    try {
+      await this.statementRepository.update(savedStatement.id, { fileData: csv });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to persist converted table file in DB: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
     await this.convertedStatements.categorizeConvertedTransactions(userId, savedTransactions);
     // Converted rows are created without tax and categorised with update(),
     // which the tax subscriber never sees: assess them once they have a category.

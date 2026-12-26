@@ -6,6 +6,7 @@ import {
 } from "../../../src/entities/audit-event.entity";
 import { CustomTableSource } from "../../../src/entities/custom-table.entity";
 import { CustomTableColumnType } from "../../../src/entities/custom-table-column.entity";
+import { Statement } from "../../../src/entities/statement.entity";
 import { Transaction, TransactionType } from "../../../src/entities/transaction.entity";
 import type { CustomTablesService } from "../../../src/modules/custom-tables/custom-tables.service";
 import { buildCustomTablesService as buildFacade } from "./helpers/build-custom-tables-service";
@@ -39,6 +40,17 @@ const buildCustomTablesService = (classificationService?: {
 	const transactionRepository = createRepositoryMock();
 	const userRepository = createRepositoryMock();
 	const workspaceMemberRepository = createRepositoryMock();
+	// A conversion writes in one transaction, on the same repositories.
+	Object.assign(transactionRepository, {
+		manager: {
+			transaction: vi.fn(async (work: (tx: unknown) => unknown) =>
+				work({
+					getRepository: (entity: unknown) =>
+						entity === Statement ? statementRepository : transactionRepository,
+				}),
+			),
+		},
+	});
 	const auditService = {
 		createEvent: vi.fn().mockResolvedValue(undefined),
 		createBatchEvents: vi.fn().mockResolvedValue(undefined),
@@ -268,8 +280,11 @@ describe("CustomTablesService.convertToStatement", () => {
 			})),
 		);
 		// What the saved rows are written through, after the classifier answered.
-		const manager = { update: vi.fn(), query: vi.fn() };
-		Object.assign(transactionRepository, { manager });
+		const { manager } = transactionRepository as unknown as {
+			manager: Record<string, unknown>;
+		};
+		Object.assign(manager, { update: vi.fn(), query: vi.fn() });
+		const { update } = manager as { update: ReturnType<typeof vi.fn> };
 
 		await service.convertToStatement("user-1", "workspace-1", TABLE_ID);
 
@@ -277,7 +292,7 @@ describe("CustomTablesService.convertToStatement", () => {
 			expect.objectContaining({ counterpartyName: "Magnum" }),
 			"user-1",
 		);
-		expect(manager.update).toHaveBeenCalledWith(
+		expect(update).toHaveBeenCalledWith(
 			Transaction,
 			{ id: "tx-0", workspaceId: "workspace-1" },
 			{
@@ -456,14 +471,6 @@ describe("CustomTablesService.convertToStatement", () => {
 		transactionRepository.create.mockImplementation((value?: unknown) => value);
 		transactionRepository.find.mockResolvedValue([]);
 		transactionRepository.save.mockImplementation(async (values) => values);
-		// The old rows go in one transaction, their repayments put back first.
-		const manager = {
-			transaction: vi.fn(async (work: (tx: unknown) => unknown) =>
-				work({ getRepository: () => transactionRepository }),
-			),
-		};
-		Object.assign(transactionRepository, { manager });
-
 		const result = await service.convertToStatement(
 			"user-1",
 			"workspace-1",
@@ -471,7 +478,10 @@ describe("CustomTablesService.convertToStatement", () => {
 		);
 
 		expect(result.statementId).toBe("generated-statement-1");
-		expect(manager.transaction).toHaveBeenCalledTimes(1);
+		expect(
+			(transactionRepository as unknown as { manager: { transaction: unknown } })
+				.manager.transaction,
+		).toHaveBeenCalledTimes(1);
 		expect(transactionRepository.delete).toHaveBeenCalledWith({
 			workspaceId: "workspace-1",
 			statementId: "generated-statement-1",

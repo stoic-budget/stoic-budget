@@ -379,12 +379,12 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   /**
    * A custom table of one ACME Store row converted to a statement: the address that
    * converts it again, and its expense under Dining. Each table its own amount, so no
-   * row repeats another table's.
+   * row repeats another table's. `addRow` puts another row in the table.
    */
   async function convertedTable(
     name: string,
     amount: number,
-  ): Promise<{ convert: string; expense: string }> {
+  ): Promise<{ convert: string; expense: string; addRow: (amount: number) => Promise<void> }> {
     const tableId = (await as(request(server()).post('/custom-tables')).send({ name }).expect(201))
       .body.id;
     const keys: Record<string, string> = {};
@@ -397,9 +397,14 @@ describe('Repayment put back when its expense goes (e2e)', () => {
         await as(request(server()).post(`/custom-tables/${tableId}/columns`)).send({ title, type })
       ).body.key;
     }
-    await as(request(server()).post(`/custom-tables/${tableId}/rows`))
-      .send({ data: { [keys.Date]: '2026-10-01', [keys.Amount]: amount, [keys.Vendor]: 'ACME Store' } })
-      .expect(201);
+    const addRow = async (rowAmount: number) => {
+      await as(request(server()).post(`/custom-tables/${tableId}/rows`))
+        .send({
+          data: { [keys.Date]: '2026-10-01', [keys.Amount]: rowAmount, [keys.Vendor]: 'ACME Store' },
+        })
+        .expect(201);
+    };
+    await addRow(amount);
     const convert = `/custom-tables/${tableId}/convert-to-statement`;
     const { statementId } = (await as(request(server()).post(convert)).expect(201)).body;
     const [{ id: expense }] = await dataSource.query(
@@ -407,7 +412,7 @@ describe('Repayment put back when its expense goes (e2e)', () => {
       [owner.workspaceId, statementId],
     );
     await dataSource.getRepository(Transaction).update(expense, { categoryId: dining });
-    return { convert, expense };
+    return { convert, expense, addRow };
   }
 
   it('puts a repayment back when the table its expense came from is converted again (#1945)', async () => {
@@ -443,6 +448,22 @@ describe('Repayment put back when its expense goes (e2e)', () => {
       transferPairId: null,
       transferPairKind: null,
     });
+  });
+
+  it('keeps the old rows and their repayments when writing the new rows fails', async () => {
+    const { convert, expense, addRow } = await convertedTable('Shop costs mistyped', 85);
+    const repayment = await linkedRepayment(expense, 35, '2026-10-05');
+    const { statementId } = await reload(expense);
+    const before = await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId]);
+    // A document number typed into Amount: more than the money columns hold.
+    await addRow(49_123_456_789_012);
+
+    await as(request(server()).post(convert)).expect(400);
+    expect(await reload(expense)).toMatchObject({ statementId });
+    expect(await reload(repayment)).toMatchObject({ categoryId: dining, reimbursementOfId: expense });
+    expect(await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId])).toEqual(
+      before,
+    );
   });
 
   it('refuses to convert a table again while a repayment of its expense is on a filed tax return', async () => {
