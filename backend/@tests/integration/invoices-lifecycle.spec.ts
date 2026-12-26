@@ -318,6 +318,26 @@ describe('invoice status (real Postgres)', () => {
       );
     });
 
+    it("gives the client's link the invoice page's status when stored overdue and due later (#1750)", async () => {
+      // Overdue by the sweep, then the due date moved later.
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(-3));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.OVERDUE });
+      await fallDue(payable, dayFromToday(10));
+      const both = async () => {
+        const [page, link] = await Promise.all([
+          invoices.findOne(invoice.id, workspaceId),
+          publicInvoices.view(invoice.shareToken as string),
+        ]);
+        return [page.status, link.status, link.amountDue];
+      };
+
+      expect(await both()).toEqual([InvoiceStatus.SENT, 'sent', '100.00']);
+
+      await payableRepo.update({ id: payable.id }, { paidAmount: 40 });
+
+      expect(await both()).toEqual([InvoiceStatus.PARTIALLY_PAID, 'partially_paid', '60.00']);
+    });
+
     it('reads as overdue the day after its due date, before any sweep has run', async () => {
       const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
       expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
