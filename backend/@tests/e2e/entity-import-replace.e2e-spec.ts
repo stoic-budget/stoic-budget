@@ -271,6 +271,46 @@ describe('Import in place of an unreadable statement (e2e)', () => {
         },
       ],
     ),
+    // A replacement never takes a repayment's expense or a repayment away: either
+    // would leave the repayment under the expense's category (#1971).
+    [
+      'is the expense a repayment pays back',
+      async id => {
+        const other = (await runImport([['2026-03-07', 'Member One', '-4.50']]).expect(201)).body
+          .createdIds[0];
+        const [{ id: repayment }] = await dataSource.query(
+          'SELECT id FROM transactions WHERE statement_id = $1',
+          [other],
+        );
+        await dataSource.query(
+          `UPDATE transactions SET transaction_type = 'income', credit = 4.5, debit = NULL
+            WHERE id = $1`,
+          [repayment],
+        );
+        await as(owner, request(server()).post(`/transactions/${repayment}/link-reimbursement`))
+          .send({ expenseId: id })
+          .expect(200);
+      },
+    ],
+    [
+      'is a repayment of an expense',
+      async id => {
+        const other = (await runImport([['2026-03-08', 'ACME Store', '-9.00']]).expect(201)).body
+          .createdIds[0];
+        const [{ id: expense }] = await dataSource.query(
+          'SELECT id FROM transactions WHERE statement_id = $1',
+          [other],
+        );
+        await dataSource.query(
+          `UPDATE transactions SET transaction_type = 'income', credit = 4.5, debit = NULL
+            WHERE id = $1`,
+          [id],
+        );
+        await as(owner, request(server()).post(`/transactions/${id}/link-reimbursement`))
+          .send({ expenseId: expense })
+          .expect(200);
+      },
+    ],
     [
       'got a private tag in bulk',
       async id => {
