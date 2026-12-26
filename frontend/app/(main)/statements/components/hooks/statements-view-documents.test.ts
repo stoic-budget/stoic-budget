@@ -47,12 +47,13 @@ describe('sortStatements', () => {
   it('puts rows that print the same day by upload, the later first', () => {
     // All print Dec 21: a receipt dated that day and uploaded last, a statement with
     // no period read yet and a receipt with no date read, both uploaded earlier.
-    const datedLate = receipt('receipt-dated-late', '2026-12-21T13:00:00.000Z', '2026-12-21');
-    const undatedEarly = receipt('receipt-undated-early', '2026-12-21T10:00:00.000Z');
+    // Local noon times, no zone: Dec 21 wherever the test runs.
+    const datedLate = receipt('receipt-dated-late', '2026-12-21T12:30:00', '2026-12-21');
+    const undatedEarly = receipt('receipt-undated-early', '2026-12-21T12:10:00');
     const noPeriod = {
       id: 'statement-no-period',
       status: 'processing',
-      createdAt: '2026-12-21T11:00:00.000Z',
+      createdAt: '2026-12-21T12:20:00',
     } as unknown as Statement;
     const day = [undatedEarly, noPeriod, datedLate];
 
