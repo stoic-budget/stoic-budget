@@ -143,12 +143,12 @@ const ru: TranslationMap = {
   'parsing.unreadable': {
     title: 'Файл выписки не читается здесь',
     message:
-      'Файл выписки не удаётся прочитать здесь. Откройте его в программе для PDF, распечатайте в новый PDF и загрузите его',
+      'Файл выписки не удаётся прочитать здесь. Откройте его в другой программе для PDF, например в Firefox, распечатайте в новый PDF и загрузите его',
   },
   'parsing.unreadable.named': {
     title: 'Файл выписки не читается здесь',
     message:
-      'Файл "{{statementName}}" не удаётся прочитать здесь. Откройте его в программе для PDF, распечатайте в новый PDF и загрузите его',
+      'Файл "{{statementName}}" не удаётся прочитать здесь. Откройте его в другой программе для PDF, например в Firefox, распечатайте в новый PDF и загрузите его',
   },
   'import.failed': { title: 'Ошибка импорта', message: 'Импорт завершился с ошибкой' },
   'backup.failed': {
@@ -338,12 +338,12 @@ const en: TranslationMap = {
   'parsing.unreadable': {
     title: "Statement file can't be read here",
     message:
-      "The statement file can't be read here. Open it in a PDF viewer, print it to a new PDF and upload that",
+      "The statement file can't be read here. Open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that",
   },
   'parsing.unreadable.named': {
     title: "Statement file can't be read here",
     message:
-      '"{{statementName}}" can\'t be read here. Open it in a PDF viewer, print it to a new PDF and upload that',
+      '"{{statementName}}" can\'t be read here. Open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that',
   },
   'import.failed': { title: 'Import failed', message: 'Import failed with an error' },
   'backup.failed': {
@@ -539,12 +539,12 @@ const kk: TranslationMap = {
   'parsing.unreadable': {
     title: 'Үзінді файлы мұнда оқылмайды',
     message:
-      'Үзінді файлын мұнда оқу мүмкін емес. Оны PDF бағдарламасында ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
+      'Үзінді файлын мұнда оқу мүмкін емес. Оны басқа PDF бағдарламасында (мысалы, Firefox) ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
   },
   'parsing.unreadable.named': {
     title: 'Үзінді файлы мұнда оқылмайды',
     message:
-      '"{{statementName}}" файлын мұнда оқу мүмкін емес. Оны PDF бағдарламасында ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
+      '"{{statementName}}" файлын мұнда оқу мүмкін емес. Оны басқа PDF бағдарламасында (мысалы, Firefox) ашып, жаңа PDF ретінде басып шығарыңыз да, соны жүктеңіз',
   },
   'import.failed': { title: 'Импорт қатесі', message: 'Импорт қатемен аяқталды' },
   'backup.failed': {
@@ -747,12 +747,12 @@ const de: TranslationMap = {
   'parsing.unreadable': {
     title: 'Kontoauszugsdatei hier nicht lesbar',
     message:
-      'Die Kontoauszugsdatei kann hier nicht gelesen werden. Öffnen Sie sie in einem PDF-Programm, drucken Sie sie als neue PDF und laden Sie diese hoch',
+      'Die Kontoauszugsdatei kann hier nicht gelesen werden. Öffnen Sie sie in einem anderen PDF-Programm, etwa Firefox, drucken Sie sie als neue PDF und laden Sie diese hoch',
   },
   'parsing.unreadable.named': {
     title: 'Kontoauszugsdatei hier nicht lesbar',
     message:
-      'Die Datei "{{statementName}}" kann hier nicht gelesen werden. Öffnen Sie sie in einem PDF-Programm, drucken Sie sie als neue PDF und laden Sie diese hoch',
+      'Die Datei "{{statementName}}" kann hier nicht gelesen werden. Öffnen Sie sie in einem anderen PDF-Programm, etwa Firefox, drucken Sie sie als neue PDF und laden Sie diese hoch',
   },
   'import.failed': { title: 'Import fehlgeschlagen', message: 'Der Import ist fehlgeschlagen' },
   'backup.failed': {
@@ -960,12 +960,12 @@ const fr: TranslationMap = {
   'parsing.unreadable': {
     title: 'Fichier du relevé illisible ici',
     message:
-      'Le fichier du relevé ne peut pas être lu ici. Ouvrez-le dans un lecteur PDF, imprimez-le dans un nouveau PDF et importez celui-ci',
+      'Le fichier du relevé ne peut pas être lu ici. Ouvrez-le dans un autre lecteur PDF, comme Firefox, imprimez-le dans un nouveau PDF et importez celui-ci',
   },
   'parsing.unreadable.named': {
     title: 'Fichier du relevé illisible ici',
     message:
-      'Le fichier "{{statementName}}" ne peut pas être lu ici. Ouvrez-le dans un lecteur PDF, imprimez-le dans un nouveau PDF et importez celui-ci',
+      'Le fichier "{{statementName}}" ne peut pas être lu ici. Ouvrez-le dans un autre lecteur PDF, comme Firefox, imprimez-le dans un nouveau PDF et importez celui-ci',
   },
   'import.failed': { title: "Échec de l'import", message: "L'import a échoué" },
   'backup.failed': {
@@ -1171,12 +1171,12 @@ const es: TranslationMap = {
   'parsing.unreadable': {
     title: 'El archivo del extracto no se puede leer aquí',
     message:
-      'El archivo del extracto no se puede leer aquí. Ábrelo en un visor de PDF, imprímelo como un PDF nuevo y sube ese',
+      'El archivo del extracto no se puede leer aquí. Ábrelo en otro visor de PDF, como Firefox, imprímelo como un PDF nuevo y sube ese',
   },
   'parsing.unreadable.named': {
     title: 'El archivo del extracto no se puede leer aquí',
     message:
-      'El archivo "{{statementName}}" no se puede leer aquí. Ábrelo en un visor de PDF, imprímelo como un PDF nuevo y sube ese',
+      'El archivo "{{statementName}}" no se puede leer aquí. Ábrelo en otro visor de PDF, como Firefox, imprímelo como un PDF nuevo y sube ese',
   },
   'import.failed': { title: 'Importación fallida', message: 'La importación falló' },
   'backup.failed': {
@@ -1381,12 +1381,12 @@ const pt: TranslationMap = {
   'parsing.unreadable': {
     title: 'O arquivo do extrato não pode ser lido aqui',
     message:
-      'O arquivo do extrato não pode ser lido aqui. Abra-o em um leitor de PDF, imprima-o como um novo PDF e envie esse',
+      'O arquivo do extrato não pode ser lido aqui. Abra-o em outro leitor de PDF, como o Firefox, imprima-o como um novo PDF e envie esse',
   },
   'parsing.unreadable.named': {
     title: 'O arquivo do extrato não pode ser lido aqui',
     message:
-      'O arquivo "{{statementName}}" não pode ser lido aqui. Abra-o em um leitor de PDF, imprima-o como um novo PDF e envie esse',
+      'O arquivo "{{statementName}}" não pode ser lido aqui. Abra-o em outro leitor de PDF, como o Firefox, imprima-o como um novo PDF e envie esse',
   },
   'import.failed': { title: 'Importação falhou', message: 'A importação falhou' },
   'backup.failed': {
@@ -1583,12 +1583,12 @@ const tr: TranslationMap = {
   'parsing.unreadable': {
     title: 'Hesap özeti dosyası burada okunamıyor',
     message:
-      'Hesap özeti dosyası burada okunamıyor. Bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
+      'Hesap özeti dosyası burada okunamıyor. Firefox gibi başka bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
   },
   'parsing.unreadable.named': {
     title: 'Hesap özeti dosyası burada okunamıyor',
     message:
-      '"{{statementName}}" dosyası burada okunamıyor. Bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
+      '"{{statementName}}" dosyası burada okunamıyor. Firefox gibi başka bir PDF görüntüleyicide açın, yeni bir PDF olarak yazdırın ve onu yükleyin',
   },
   'import.failed': { title: 'İçe aktarma başarısız', message: 'İçe aktarma başarısız oldu' },
   'backup.failed': {
@@ -1791,12 +1791,12 @@ const uk: TranslationMap = {
   'parsing.unreadable': {
     title: 'Файл виписки не читається тут',
     message:
-      'Файл виписки не вдається прочитати тут. Відкрийте його в програмі для PDF, надрукуйте в новий PDF і завантажте його',
+      'Файл виписки не вдається прочитати тут. Відкрийте його в іншій програмі для PDF, наприклад у Firefox, надрукуйте в новий PDF і завантажте його',
   },
   'parsing.unreadable.named': {
     title: 'Файл виписки не читається тут',
     message:
-      'Файл "{{statementName}}" не вдається прочитати тут. Відкрийте його в програмі для PDF, надрукуйте в новий PDF і завантажте його',
+      'Файл "{{statementName}}" не вдається прочитати тут. Відкрийте його в іншій програмі для PDF, наприклад у Firefox, надрукуйте в новий PDF і завантажте його',
   },
   'import.failed': { title: 'Помилка імпорту', message: 'Імпорт завершився з помилкою' },
   'backup.failed': {
@@ -1976,12 +1976,13 @@ const zh: TranslationMap = {
   },
   'parsing.unreadable': {
     title: '此处无法读取对账单文件',
-    message: '此处无法读取对账单文件。请在 PDF 阅读器中打开，打印为新的 PDF 后上传该文件',
+    message:
+      '此处无法读取对账单文件。请在其他 PDF 阅读器（例如 Firefox）中打开，打印为新的 PDF 后上传该文件',
   },
   'parsing.unreadable.named': {
     title: '此处无法读取对账单文件',
     message:
-      '此处无法读取文件 "{{statementName}}"。请在 PDF 阅读器中打开，打印为新的 PDF 后上传该文件',
+      '此处无法读取文件 "{{statementName}}"。请在其他 PDF 阅读器（例如 Firefox）中打开，打印为新的 PDF 后上传该文件',
   },
   'import.failed': { title: '导入失败', message: '导入失败' },
   'backup.failed': {
@@ -2168,12 +2169,12 @@ const pl: TranslationMap = {
   'parsing.unreadable': {
     title: 'Nie można tu odczytać pliku wyciągu',
     message:
-      'Nie można tu odczytać pliku wyciągu. Otwórz go w przeglądarce PDF, wydrukuj do nowego pliku PDF i prześlij ten plik',
+      'Nie można tu odczytać pliku wyciągu. Otwórz go w innej przeglądarce PDF, np. w Firefoksie, wydrukuj do nowego pliku PDF i prześlij ten plik',
   },
   'parsing.unreadable.named': {
     title: 'Nie można tu odczytać pliku wyciągu',
     message:
-      'Nie można tu odczytać pliku "{{statementName}}". Otwórz go w przeglądarce PDF, wydrukuj do nowego pliku PDF i prześlij ten plik',
+      'Nie można tu odczytać pliku "{{statementName}}". Otwórz go w innej przeglądarce PDF, np. w Firefoksie, wydrukuj do nowego pliku PDF i prześlij ten plik',
   },
   'import.failed': { title: 'Import nieudany', message: 'Import zakończył się błędem' },
   'backup.failed': {
@@ -2377,12 +2378,12 @@ const it: TranslationMap = {
   'parsing.unreadable': {
     title: "Il file dell'estratto conto non si legge qui",
     message:
-      "Il file dell'estratto conto non può essere letto qui. Aprilo in un lettore PDF, stampalo in un nuovo PDF e carica quello",
+      "Il file dell'estratto conto non può essere letto qui. Aprilo in un altro lettore PDF, come Firefox, stampalo in un nuovo PDF e carica quello",
   },
   'parsing.unreadable.named': {
     title: "Il file dell'estratto conto non si legge qui",
     message:
-      'Il file "{{statementName}}" non può essere letto qui. Aprilo in un lettore PDF, stampalo in un nuovo PDF e carica quello',
+      'Il file "{{statementName}}" non può essere letto qui. Aprilo in un altro lettore PDF, come Firefox, stampalo in un nuovo PDF e carica quello',
   },
   'import.failed': { title: 'Importazione fallita', message: "L'importazione è fallita" },
   'backup.failed': {
@@ -2583,12 +2584,12 @@ const sk: TranslationMap = {
   'parsing.unreadable': {
     title: 'Súbor výpisu sa tu nedá prečítať',
     message:
-      'Súbor výpisu sa tu nedá prečítať. Otvorte ho v prehliadači PDF, vytlačte ho do nového PDF a nahrajte ten',
+      'Súbor výpisu sa tu nedá prečítať. Otvorte ho v inom prehliadači PDF, napríklad vo Firefoxe, vytlačte ho do nového PDF a nahrajte ten',
   },
   'parsing.unreadable.named': {
     title: 'Súbor výpisu sa tu nedá prečítať',
     message:
-      'Súbor "{{statementName}}" sa tu nedá prečítať. Otvorte ho v prehliadači PDF, vytlačte ho do nového PDF a nahrajte ten',
+      'Súbor "{{statementName}}" sa tu nedá prečítať. Otvorte ho v inom prehliadači PDF, napríklad vo Firefoxe, vytlačte ho do nového PDF a nahrajte ten',
   },
   'import.failed': { title: 'Import zlyhal', message: 'Import zlyhal' },
   'backup.failed': {
@@ -2794,12 +2795,12 @@ const ja: TranslationMap = {
   'parsing.unreadable': {
     title: '明細書のファイルをここでは読み取れません',
     message:
-      '明細書のファイルをここでは読み取れません。PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
+      '明細書のファイルをここでは読み取れません。Firefox などの別の PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
   },
   'parsing.unreadable.named': {
     title: '明細書のファイルをここでは読み取れません',
     message:
-      'ファイル "{{statementName}}" をここでは読み取れません。PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
+      'ファイル "{{statementName}}" をここでは読み取れません。Firefox などの別の PDF ビューアで開き、新しい PDF として印刷して、それをアップロードしてください',
   },
   'import.failed': { title: 'インポート失敗', message: 'インポートに失敗しました' },
   'backup.failed': {
@@ -3001,12 +3002,12 @@ const ko: TranslationMap = {
   'parsing.unreadable': {
     title: '여기서 명세서 파일을 읽을 수 없음',
     message:
-      '여기서 명세서 파일을 읽을 수 없습니다. PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
+      '여기서 명세서 파일을 읽을 수 없습니다. Firefox 같은 다른 PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
   },
   'parsing.unreadable.named': {
     title: '여기서 명세서 파일을 읽을 수 없음',
     message:
-      '여기서 "{{statementName}}" 파일을 읽을 수 없습니다. PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
+      '여기서 "{{statementName}}" 파일을 읽을 수 없습니다. Firefox 같은 다른 PDF 뷰어에서 열어 새 PDF로 인쇄한 뒤 그 파일을 업로드하세요',
   },
   'import.failed': { title: '가져오기 실패', message: '가져오기에 실패했습니다' },
   'backup.failed': {
@@ -3193,12 +3194,12 @@ const hi: TranslationMap = {
   'parsing.unreadable': {
     title: 'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती',
     message:
-      'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती। इसे किसी PDF व्यूअर में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
+      'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती। इसे किसी दूसरे PDF व्यूअर, जैसे Firefox, में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
   },
   'parsing.unreadable.named': {
     title: 'स्टेटमेंट फ़ाइल यहाँ पढ़ी नहीं जा सकती',
     message:
-      'फ़ाइल "{{statementName}}" यहाँ पढ़ी नहीं जा सकती। इसे किसी PDF व्यूअर में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
+      'फ़ाइल "{{statementName}}" यहाँ पढ़ी नहीं जा सकती। इसे किसी दूसरे PDF व्यूअर, जैसे Firefox, में खोलें, नई PDF के रूप में प्रिंट करें और वही अपलोड करें',
   },
   'import.failed': { title: 'आयात विफल', message: 'आयात विफल हो गया' },
   'backup.failed': {
@@ -3402,12 +3403,12 @@ const nl: TranslationMap = {
   'parsing.unreadable': {
     title: 'Bestand van afschrift hier niet leesbaar',
     message:
-      'Het bestand van het afschrift kan hier niet worden gelezen. Open het in een pdf-viewer, druk het af naar een nieuwe pdf en upload die',
+      'Het bestand van het afschrift kan hier niet worden gelezen. Open het in een andere pdf-viewer, zoals Firefox, druk het af naar een nieuwe pdf en upload die',
   },
   'parsing.unreadable.named': {
     title: 'Bestand van afschrift hier niet leesbaar',
     message:
-      'Het bestand "{{statementName}}" kan hier niet worden gelezen. Open het in een pdf-viewer, druk het af naar een nieuwe pdf en upload die',
+      'Het bestand "{{statementName}}" kan hier niet worden gelezen. Open het in een andere pdf-viewer, zoals Firefox, druk het af naar een nieuwe pdf en upload die',
   },
   'import.failed': { title: 'Import mislukt', message: 'De import is mislukt' },
   'backup.failed': {
@@ -3608,12 +3609,12 @@ const sv: TranslationMap = {
   'parsing.unreadable': {
     title: 'Kontoutdragets fil kan inte läsas här',
     message:
-      'Kontoutdragets fil kan inte läsas här. Öppna den i en PDF-läsare, skriv ut den till en ny PDF och ladda upp den',
+      'Kontoutdragets fil kan inte läsas här. Öppna den i en annan PDF-läsare, till exempel Firefox, skriv ut den till en ny PDF och ladda upp den',
   },
   'parsing.unreadable.named': {
     title: 'Kontoutdragets fil kan inte läsas här',
     message:
-      'Filen "{{statementName}}" kan inte läsas här. Öppna den i en PDF-läsare, skriv ut den till en ny PDF och ladda upp den',
+      'Filen "{{statementName}}" kan inte läsas här. Öppna den i en annan PDF-läsare, till exempel Firefox, skriv ut den till en ny PDF och ladda upp den',
   },
   'import.failed': { title: 'Import misslyckades', message: 'Importen misslyckades' },
   'backup.failed': {
@@ -3815,12 +3816,12 @@ const vi: TranslationMap = {
   'parsing.unreadable': {
     title: 'Không thể đọc tệp sao kê tại đây',
     message:
-      'Không thể đọc tệp sao kê tại đây. Hãy mở tệp trong trình xem PDF, in ra một tệp PDF mới rồi tải tệp đó lên',
+      'Không thể đọc tệp sao kê tại đây. Hãy mở tệp trong một trình xem PDF khác, chẳng hạn Firefox, in ra một tệp PDF mới rồi tải tệp đó lên',
   },
   'parsing.unreadable.named': {
     title: 'Không thể đọc tệp sao kê tại đây',
     message:
-      'Không thể đọc tệp "{{statementName}}" tại đây. Hãy mở tệp trong trình xem PDF, in ra một tệp PDF mới rồi tải tệp đó lên',
+      'Không thể đọc tệp "{{statementName}}" tại đây. Hãy mở tệp trong một trình xem PDF khác, chẳng hạn Firefox, in ra một tệp PDF mới rồi tải tệp đó lên',
   },
   'import.failed': { title: 'Nhập thất bại', message: 'Quá trình nhập đã thất bại' },
   'backup.failed': {
@@ -4016,12 +4017,12 @@ const id: TranslationMap = {
   'parsing.unreadable': {
     title: 'Berkas laporan tidak dapat dibaca di sini',
     message:
-      'Berkas laporan tidak dapat dibaca di sini. Buka di penampil PDF, cetak ke PDF baru, lalu unggah berkas itu',
+      'Berkas laporan tidak dapat dibaca di sini. Buka di penampil PDF lain, seperti Firefox, cetak ke PDF baru, lalu unggah berkas itu',
   },
   'parsing.unreadable.named': {
     title: 'Berkas laporan tidak dapat dibaca di sini',
     message:
-      'Berkas "{{statementName}}" tidak dapat dibaca di sini. Buka di penampil PDF, cetak ke PDF baru, lalu unggah berkas itu',
+      'Berkas "{{statementName}}" tidak dapat dibaca di sini. Buka di penampil PDF lain, seperti Firefox, cetak ke PDF baru, lalu unggah berkas itu',
   },
   'import.failed': { title: 'Impor gagal', message: 'Impor gagal' },
   'backup.failed': {
@@ -4229,12 +4230,12 @@ const da: TranslationMap = {
   'parsing.unreadable': {
     title: 'Kontoudtogets fil kan ikke læses her',
     message:
-      'Kontoudtogets fil kan ikke læses her. Åbn den i en PDF-læser, udskriv den til en ny PDF, og upload den',
+      'Kontoudtogets fil kan ikke læses her. Åbn den i en anden PDF-læser, fx Firefox, udskriv den til en ny PDF, og upload den',
   },
   'parsing.unreadable.named': {
     title: 'Kontoudtogets fil kan ikke læses her',
     message:
-      'Filen "{{statementName}}" kan ikke læses her. Åbn den i en PDF-læser, udskriv den til en ny PDF, og upload den',
+      'Filen "{{statementName}}" kan ikke læses her. Åbn den i en anden PDF-læser, fx Firefox, udskriv den til en ny PDF, og upload den',
   },
   'import.failed': {
     title: 'Import mislykkedes',
@@ -4445,12 +4446,12 @@ const nb: TranslationMap = {
   'parsing.unreadable': {
     title: 'Kontoutskriftens fil kan ikke leses her',
     message:
-      'Kontoutskriftens fil kan ikke leses her. Åpne den i en PDF-leser, skriv den ut til en ny PDF og last opp den',
+      'Kontoutskriftens fil kan ikke leses her. Åpne den i en annen PDF-leser, for eksempel Firefox, skriv den ut til en ny PDF og last opp den',
   },
   'parsing.unreadable.named': {
     title: 'Kontoutskriftens fil kan ikke leses her',
     message:
-      'Filen "{{statementName}}" kan ikke leses her. Åpne den i en PDF-leser, skriv den ut til en ny PDF og last opp den',
+      'Filen "{{statementName}}" kan ikke leses her. Åpne den i en annen PDF-leser, for eksempel Firefox, skriv den ut til en ny PDF og last opp den',
   },
   'import.failed': {
     title: 'Import mislyktes',
@@ -4661,12 +4662,12 @@ const nn: TranslationMap = {
   'parsing.unreadable': {
     title: 'Fila til kontoutskrifta kan ikkje lesast her',
     message:
-      'Fila til kontoutskrifta kan ikkje lesast her. Opne ho i ein PDF-lesar, skriv ho ut til ein ny PDF og last opp den',
+      'Fila til kontoutskrifta kan ikkje lesast her. Opne ho i ein annan PDF-lesar, til dømes Firefox, skriv ho ut til ein ny PDF og last opp den',
   },
   'parsing.unreadable.named': {
     title: 'Fila til kontoutskrifta kan ikkje lesast her',
     message:
-      'Fila "{{statementName}}" kan ikkje lesast her. Opne ho i ein PDF-lesar, skriv ho ut til ein ny PDF og last opp den',
+      'Fila "{{statementName}}" kan ikkje lesast her. Opne ho i ein annan PDF-lesar, til dømes Firefox, skriv ho ut til ein ny PDF og last opp den',
   },
   'import.failed': {
     title: 'Import mislukkast',
@@ -4876,12 +4877,12 @@ const fi: TranslationMap = {
   'parsing.unreadable': {
     title: 'Tiliotteen tiedostoa ei voi lukea täällä',
     message:
-      'Tiliotteen tiedostoa ei voi lukea täällä. Avaa se PDF-lukijassa, tulosta se uudeksi PDF:ksi ja lataa se',
+      'Tiliotteen tiedostoa ei voi lukea täällä. Avaa se toisessa PDF-lukijassa, kuten Firefoxissa, tulosta se uudeksi PDF:ksi ja lataa se',
   },
   'parsing.unreadable.named': {
     title: 'Tiliotteen tiedostoa ei voi lukea täällä',
     message:
-      'Tiedostoa "{{statementName}}" ei voi lukea täällä. Avaa se PDF-lukijassa, tulosta se uudeksi PDF:ksi ja lataa se',
+      'Tiedostoa "{{statementName}}" ei voi lukea täällä. Avaa se toisessa PDF-lukijassa, kuten Firefoxissa, tulosta se uudeksi PDF:ksi ja lataa se',
   },
   'import.failed': {
     title: 'Tuonti epäonnistui',
@@ -5092,12 +5093,12 @@ const is: TranslationMap = {
   'parsing.unreadable': {
     title: 'Ekki er hægt að lesa skrá yfirlitsins hér',
     message:
-      'Ekki er hægt að lesa skrá yfirlitsins hér. Opnaðu hana í PDF-lesara, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
+      'Ekki er hægt að lesa skrá yfirlitsins hér. Opnaðu hana í öðrum PDF-lesara, til dæmis Firefox, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
   },
   'parsing.unreadable.named': {
     title: 'Ekki er hægt að lesa skrá yfirlitsins hér',
     message:
-      'Ekki er hægt að lesa skrána "{{statementName}}" hér. Opnaðu hana í PDF-lesara, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
+      'Ekki er hægt að lesa skrána "{{statementName}}" hér. Opnaðu hana í öðrum PDF-lesara, til dæmis Firefox, prentaðu hana í nýja PDF-skrá og hladdu henni upp',
   },
   'import.failed': {
     title: 'Innflutningur mistókst',
@@ -5309,12 +5310,12 @@ const fo: TranslationMap = {
   'parsing.unreadable': {
     title: 'Fílan við kontoúrtøkinum kann ikki lesast her',
     message:
-      'Fílan við kontoúrtøkinum kann ikki lesast her. Lat hana upp í einum PDF-lesara, prenta hana í eina nýggja PDF og legg ta upp',
+      'Fílan við kontoúrtøkinum kann ikki lesast her. Lat hana upp í einum øðrum PDF-lesara, til dømis Firefox, prenta hana í eina nýggja PDF og legg ta upp',
   },
   'parsing.unreadable.named': {
     title: 'Fílan við kontoúrtøkinum kann ikki lesast her',
     message:
-      'Fílan "{{statementName}}" kann ikki lesast her. Lat hana upp í einum PDF-lesara, prenta hana í eina nýggja PDF og legg ta upp',
+      'Fílan "{{statementName}}" kann ikki lesast her. Lat hana upp í einum øðrum PDF-lesara, til dømis Firefox, prenta hana í eina nýggja PDF og legg ta upp',
   },
   'import.failed': {
     title: 'Innflutningur miseydnaðist',
@@ -5524,12 +5525,12 @@ const cs: TranslationMap = {
   'parsing.unreadable': {
     title: 'Soubor výpisu zde nelze přečíst',
     message:
-      'Soubor výpisu zde nelze přečíst. Otevřete ho v prohlížeči PDF, vytiskněte do nového PDF a nahrajte ten',
+      'Soubor výpisu zde nelze přečíst. Otevřete ho v jiném prohlížeči PDF, třeba ve Firefoxu, vytiskněte do nového PDF a nahrajte ten',
   },
   'parsing.unreadable.named': {
     title: 'Soubor výpisu zde nelze přečíst',
     message:
-      'Soubor "{{statementName}}" zde nelze přečíst. Otevřete ho v prohlížeči PDF, vytiskněte do nového PDF a nahrajte ten',
+      'Soubor "{{statementName}}" zde nelze přečíst. Otevřete ho v jiném prohlížeči PDF, třeba ve Firefoxu, vytiskněte do nového PDF a nahrajte ten',
   },
   'import.failed': {
     title: 'Import se nezdařil',
@@ -5739,12 +5740,12 @@ const bg: TranslationMap = {
   'parsing.unreadable': {
     title: 'Файлът на извлечението не може да се прочете тук',
     message:
-      'Файлът на извлечението не може да бъде прочетен тук. Отворете го в програма за PDF, отпечатайте го в нов PDF и качете него',
+      'Файлът на извлечението не може да бъде прочетен тук. Отворете го в друга програма за PDF, например Firefox, отпечатайте го в нов PDF и качете него',
   },
   'parsing.unreadable.named': {
     title: 'Файлът на извлечението не може да се прочете тук',
     message:
-      'Файлът "{{statementName}}" не може да бъде прочетен тук. Отворете го в програма за PDF, отпечатайте го в нов PDF и качете него',
+      'Файлът "{{statementName}}" не може да бъде прочетен тук. Отворете го в друга програма за PDF, например Firefox, отпечатайте го в нов PDF и качете него',
   },
   'import.failed': {
     title: 'Импортът се провали',
@@ -5955,12 +5956,12 @@ const hr: TranslationMap = {
   'parsing.unreadable': {
     title: 'Datoteka izvoda ne može se ovdje pročitati',
     message:
-      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u pregledniku PDF-a, ispišite je u novi PDF i prenesite taj',
+      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, ispišite je u novi PDF i prenesite taj',
   },
   'parsing.unreadable.named': {
     title: 'Datoteka izvoda ne može se ovdje pročitati',
     message:
-      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u pregledniku PDF-a, ispišite je u novi PDF i prenesite taj',
+      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, ispišite je u novi PDF i prenesite taj',
   },
   'import.failed': {
     title: 'Uvoz nije uspio',
@@ -6171,12 +6172,12 @@ const sr: TranslationMap = {
   'parsing.unreadable': {
     title: 'Датотека извода не може да се прочита овде',
     message:
-      'Датотека извода не може да се прочита овде. Отворите је у прегледачу PDF-а, одштампајте је у нови PDF и отпремите тај',
+      'Датотека извода не може да се прочита овде. Отворите је у другом прегледачу PDF-а, нпр. у Firefox-у, одштампајте је у нови PDF и отпремите тај',
   },
   'parsing.unreadable.named': {
     title: 'Датотека извода не може да се прочита овде',
     message:
-      'Датотека "{{statementName}}" не може да се прочита овде. Отворите је у прегледачу PDF-а, одштампајте је у нови PDF и отпремите тај',
+      'Датотека "{{statementName}}" не може да се прочита овде. Отворите је у другом прегледачу PDF-а, нпр. у Firefox-у, одштампајте је у нови PDF и отпремите тај',
   },
   'import.failed': {
     title: 'Увоз није успео',
@@ -6387,12 +6388,12 @@ const sl: TranslationMap = {
   'parsing.unreadable': {
     title: 'Datoteke izpiska tukaj ni mogoče prebrati',
     message:
-      'Datoteke izpiska tukaj ni mogoče prebrati. Odprite jo v pregledovalniku PDF, natisnite jo v nov PDF in naložite tega',
+      'Datoteke izpiska tukaj ni mogoče prebrati. Odprite jo v drugem pregledovalniku PDF, npr. v Firefoxu, natisnite jo v nov PDF in naložite tega',
   },
   'parsing.unreadable.named': {
     title: 'Datoteke izpiska tukaj ni mogoče prebrati',
     message:
-      'Datoteke "{{statementName}}" tukaj ni mogoče prebrati. Odprite jo v pregledovalniku PDF, natisnite jo v nov PDF in naložite tega',
+      'Datoteke "{{statementName}}" tukaj ni mogoče prebrati. Odprite jo v drugem pregledovalniku PDF, npr. v Firefoxu, natisnite jo v nov PDF in naložite tega',
   },
   'import.failed': {
     title: 'Uvoz ni uspel',
@@ -6602,12 +6603,12 @@ const mk: TranslationMap = {
   'parsing.unreadable': {
     title: 'Датотеката на изводот не може да се прочита тука',
     message:
-      'Датотеката на изводот не може да се прочита тука. Отворете ја во програма за PDF, испечатете ја во нов PDF и прикачете го него',
+      'Датотеката на изводот не може да се прочита тука. Отворете ја во друга програма за PDF, на пр. Firefox, испечатете ја во нов PDF и прикачете го него',
   },
   'parsing.unreadable.named': {
     title: 'Датотеката на изводот не може да се прочита тука',
     message:
-      'Датотеката "{{statementName}}" не може да се прочита тука. Отворете ја во програма за PDF, испечатете ја во нов PDF и прикачете го него',
+      'Датотеката "{{statementName}}" не може да се прочита тука. Отворете ја во друга програма за PDF, на пр. Firefox, испечатете ја во нов PDF и прикачете го него',
   },
   'import.failed': {
     title: 'Увозот не успеа',
@@ -6817,12 +6818,12 @@ const be: TranslationMap = {
   'parsing.unreadable': {
     title: 'Файл выпіскі тут не чытаецца',
     message:
-      'Файл выпіскі не ўдаецца прачытаць тут. Адкрыйце яго ў праграме для PDF, раздрукуйце ў новы PDF і загрузіце яго',
+      'Файл выпіскі не ўдаецца прачытаць тут. Адкрыйце яго у іншай праграме для PDF, напрыклад у Firefox, раздрукуйце ў новы PDF і загрузіце яго',
   },
   'parsing.unreadable.named': {
     title: 'Файл выпіскі тут не чытаецца',
     message:
-      'Файл «{{statementName}}» не ўдаецца прачытаць тут. Адкрыйце яго ў праграме для PDF, раздрукуйце ў новы PDF і загрузіце яго',
+      'Файл «{{statementName}}» не ўдаецца прачытаць тут. Адкрыйце яго у іншай праграме для PDF, напрыклад у Firefox, раздрукуйце ў новы PDF і загрузіце яго',
   },
   'import.failed': {
     title: 'Імпарт не ўдаўся',
@@ -7032,12 +7033,12 @@ const bs: TranslationMap = {
   'parsing.unreadable': {
     title: 'Datoteka izvoda ne može se ovdje pročitati',
     message:
-      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u pregledniku PDF-a, odštampajte je u novi PDF i učitajte taj',
+      'Datoteka izvoda ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, odštampajte je u novi PDF i učitajte taj',
   },
   'parsing.unreadable.named': {
     title: 'Datoteka izvoda ne može se ovdje pročitati',
     message:
-      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u pregledniku PDF-a, odštampajte je u novi PDF i učitajte taj',
+      'Datoteka "{{statementName}}" ne može se ovdje pročitati. Otvorite je u drugom pregledniku PDF-a, npr. u Firefoxu, odštampajte je u novi PDF i učitajte taj',
   },
   'import.failed': {
     title: 'Uvoz nije uspio',
@@ -7246,12 +7247,12 @@ const hsb: TranslationMap = {
   'parsing.unreadable': {
     title: 'Dataja wupisa njeda so tu čitać',
     message:
-      'Dataja wupisa njeda so tu čitać. Wočińće ju w programje za PDF, ćišćće ju do noweho PDF a nahrajće tón',
+      'Dataja wupisa njeda so tu čitać. Wočińće ju w druhim programje za PDF, na př. we Firefoxu, ćišćće ju do noweho PDF a nahrajće tón',
   },
   'parsing.unreadable.named': {
     title: 'Dataja wupisa njeda so tu čitać',
     message:
-      'Dataja "{{statementName}}" njeda so tu čitać. Wočińće ju w programje za PDF, ćišćće ju do noweho PDF a nahrajće tón',
+      'Dataja "{{statementName}}" njeda so tu čitać. Wočińće ju w druhim programje za PDF, na př. we Firefoxu, ćišćće ju do noweho PDF a nahrajće tón',
   },
   'import.failed': {
     title: 'Import je so njeporadźił',

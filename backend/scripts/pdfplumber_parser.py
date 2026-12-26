@@ -18,6 +18,7 @@ Returns:
 
 import io
 import json
+import mmap
 import re
 import pathlib
 import sys
@@ -40,11 +41,15 @@ EXIT_DAMAGED = 11
 # print it to a new PDF that reads.
 EXIT_UNREADABLE = 12
 
-# A whole PDF ends with %%EOF; what a producer adds after it (a newline, a few bytes) fits in this.
-TAIL_BYTES = 1024
-# A linearized ("Fast Web View") PDF gives its own length (/L) in its first bytes. A whole file
-# whose `startxref` line was lost is about 20 bytes short of it and still ends with %%EOF.
-LENGTH_SLACK = 32
+# PDF syntax that starts a part of the file (an object, a cross-reference table, a trailer). A
+# whole PDF has none after its last %%EOF; what may follow it (a newline, an HTML page a server
+# added, NULs) is not PDF. A download cut inside a later part (an update added to the file, the
+# rest of a linearized file) ends with that part's objects after an earlier part's %%EOF.
+PDF_PART = re.compile(
+    rb"\d+\s+\d+\s+obj\b|\bendobj\b|\bendstream\b|\bxref\s+\d+\s+\d+|\btrailer\s*<<|\bstartxref\s+\d"
+)
+# The first bytes of a linearized ("Fast Web View") PDF, where its dictionary is.
+HEAD_BYTES = 1024
 
 
 class PdfDamaged(Exception):
@@ -115,43 +120,56 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
     return copy
 
 
-def ends_whole(file_path: pathlib.Path) -> bool:
-    """A whole PDF ends with %%EOF; a download cut short has lost it."""
-    with open(file_path, "rb") as handle:
-        handle.seek(max(0, file_path.stat().st_size - TAIL_BYTES))
-        return b"%%EOF" in handle.read()
+def ending(file_path: pathlib.Path) -> str:
+    """
+    How the file ends: "whole" (%%EOF, and nothing of a PDF after it), "cut"
+    (PDF objects after its last %%EOF: a later part of it cut short), or
+    "none" (no %%EOF at all: a file cut short, or not a PDF).
+    """
+    if file_path.stat().st_size == 0:
+        return "none"
+    with open(file_path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        last = data.rfind(b"%%EOF")
+        if last < 0:
+            return "none"
+        return "cut" if PDF_PART.search(data, last + len(b"%%EOF")) else "whole"
 
 
-def shorter_than_it_says(file_path: pathlib.Path) -> bool:
+def before_main_table(file_path: pathlib.Path) -> bool:
     """
-    A linearized file shorter than the length its first bytes give: cut short.
-    Only a few bytes short and still ending with %%EOF, it lost its
-    `startxref` line and is whole otherwise.
+    A linearized file that ends before its main cross-reference table (/T,
+    near its end): cut short, here just after the first page's %%EOF. Not the
+    length it gives (/L): a tool that saved the file again may have kept a
+    stale one, and a file whose `startxref` line was lost is short of it, and
+    both are whole.
     """
     with open(file_path, "rb") as handle:
-        head = handle.read(TAIL_BYTES)
+        head = handle.read(HEAD_BYTES)
     linearized = re.search(rb"<<[^>]*/Linearized\b[^>]*>>", head)
-    length = linearized and re.search(rb"/L\s+(\d+)", linearized.group(0))
-    missing = int(length.group(1)) - file_path.stat().st_size if length else 0
-    return missing > LENGTH_SLACK or (missing > 0 and not ends_whole(file_path))
+    table = linearized and re.search(rb"/T\s+(\d+)", linearized.group(0))
+    return bool(table) and file_path.stat().st_size <= int(table.group(1))
 
 
 def open_pdf(file_path: pathlib.Path) -> Any:
     """
     The document. A syntax error here means pdfminer cannot read the file's
     structure; a failure later, on one page, is not that. A file cut short is
-    never read, in part or whole: pdfminer reads no page of a cut linearized
-    file, and PDFium reads the pages that arrived.
+    stopped before anything reads it where its ending shows it: pdfminer
+    reads an earlier part of a file cut inside a later one, or no page of a
+    cut linearized file, and PDFium reads the pages that arrived.
     """
-    if shorter_than_it_says(file_path):
-        raise PdfDamaged("shorter than the length it gives (/L): cut short")
+    end = ending(file_path)
+    if end == "cut":
+        raise PdfDamaged("PDF objects after its last %%EOF: cut short")
+    if before_main_table(file_path):
+        raise PdfDamaged("ends before its main cross-reference table (/T): cut short")
     try:
         return pdfplumber.open(str(file_path))
     except Exception as exc:
         if not is_damage(exc):
             raise
         damage = exc
-    if not ends_whole(file_path):
+    if end != "whole":
         raise PdfDamaged(str(damage)) from damage
     return pdfplumber.open(rewritten_by_pdfium(file_path, damage))
 

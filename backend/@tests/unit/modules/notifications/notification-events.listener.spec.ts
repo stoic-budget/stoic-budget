@@ -105,7 +105,7 @@ describe('NotificationEventsListener — a statement that could not be read', ()
     expect(sent()).toEqual({
       title: "Statement file can't be read here",
       message:
-        '"statement.pdf" can\'t be read here. Open it in a PDF viewer, print it to a new PDF and upload that',
+        '"statement.pdf" can\'t be read here. Open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that',
     });
   });
 

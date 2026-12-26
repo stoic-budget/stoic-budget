@@ -14,6 +14,7 @@ import { resolvePythonExecutable, resolveScriptPath } from '../../src/common/uti
 import { BankName, FileType, Statement, StatementStatus } from '../../src/entities/statement.entity';
 import { Transaction } from '../../src/entities/transaction.entity';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
+import { pdfTextBeforeDetection } from '../../src/modules/parsing/helpers/pdf-text-before-detection.helper';
 import { StatementRejected } from '../../src/modules/parsing/services/statement-rejected';
 import {
   deleteUserByEmail,
@@ -125,6 +126,20 @@ describe('A damaged PDF statement (e2e)', () => {
       'statement-linearized-packed-cut.pdf',
       fixtureBytes('statement-linearized-packed-cut.pdf'),
     ],
+    // Cut just after the first page's %%EOF: it ends like a whole file, but before its main
+    // cross-reference table (/T). pdfminer read no page of it, the slow way to an empty statement.
+    [
+      'a linearized PDF cut after its first page',
+      'statement-linearized-first-page.pdf',
+      fixtureBytes('statement-linearized-first-page.pdf'),
+    ],
+    // A one-page statement with three pages added as an update, cut at 50 %: pdfminer read the
+    // first page alone, a statement with a quarter of its rows.
+    [
+      'a PDF cut inside an update added to it',
+      'statement-update-cut.pdf',
+      fixtureBytes('statement-update-cut.pdf'),
+    ],
   ])('files %s as damaged within seconds, with no transaction and no period', async (_, name, bytes) => {
     const statement = await seed(name, bytes());
 
@@ -165,6 +180,47 @@ describe('A damaged PDF statement (e2e)', () => {
     const rows = await rowsOf(statement.id);
     expect(rows.map(row => row.counterpartyName).join(' | ')).toContain('ACME Store');
     expect(rows).toHaveLength(2);
+  });
+
+  // Whole files that end unlike most: none of them is cut.
+  it('reads a whole PDF in full when a download page follows its %%EOF', async () => {
+    const file = path.join(FIXTURES, 'statement-html-after-eof.pdf');
+    expect(await extractTextLayerFromPdf(file)).toBe(await extractTextLayerFromPdf(WHOLE));
+  });
+
+  it.each([
+    // Saved again with a stale /L, 500 bytes more than the file: pdfminer reads it as any other.
+    ['its length (/L) is too large', 'statement-linearized-stale-length.pdf'],
+    // Its startxref line lost, so 14 bytes short of its /L: read through PDFium's copy.
+    ['it is packed and has no startxref', 'statement-linearized-packed-no-startxref.pdf'],
+  ])('reads a whole linearized PDF in full when %s, never as damaged', async (_, fixture) => {
+    const text = await extractTextLayerFromPdf(path.join(FIXTURES, fixture));
+    expect(text.split('ACME Store - Wireless Buds')).toHaveLength(4);
+
+    const statement = await seed(fixture, fixtureBytes(fixture)());
+    const read = await processing.processStatement(statement.id);
+    expect(read.status).not.toBe(StatementStatus.ERROR);
+    expect(read.parsingDetails?.fileDamaged).toBeUndefined();
+    expect(await rowsOf(statement.id)).toHaveLength(6);
+  });
+
+  it('keeps a failure on the server a failure on the server: never blamed on the file', async () => {
+    // A security handler pdfminer does not know: exit 1, as a missing package or a bug would be.
+    const file = path.join(FIXTURES, 'statement-unknown-security.pdf');
+    const error = await extractTextFromPdf(file).catch(caught => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(PdfDamagedError);
+    expect(error).not.toBeInstanceOf(PdfUnreadableError);
+    expect(error).not.toBeInstanceOf(PdfPasswordRequiredError);
+
+    // Before detection it is left to the parser's own ways, with no reason set for the user.
+    const parsingDetails = {};
+    const logged: string[] = [];
+    await expect(
+      pdfTextBeforeDetection(file, parsingDetails, (_, message) => logged.push(message)),
+    ).resolves.toBeUndefined();
+    expect(parsingDetails).toEqual({});
+    expect(logged.join('\n')).toContain('PDF text extraction failed before detection');
   });
 
   it('files a whole PDF nothing here opens as unreadable, not damaged, within seconds', async () => {

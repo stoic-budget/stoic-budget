@@ -103,7 +103,7 @@ describe('StatementAmountCell', () => {
     );
     expect(screen.getByText("PDF can't be read")).toBeTruthy();
     expect(
-      screen.getByText('Nothing read · open it in a PDF viewer, print it to a new PDF and upload that'),
+      screen.getByText('Nothing read · open it in another PDF viewer, such as Firefox, print it to a new PDF and upload that'),
     ).toBeTruthy();
     expect(screen.queryByText('File damaged')).toBeNull();
     expect(screen.queryByText('-12.50')).toBeNull();
