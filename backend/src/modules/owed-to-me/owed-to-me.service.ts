@@ -23,6 +23,16 @@ const OWED_SQL = `
      AND (t.is_private = false OR t.owner_member_id = $2::uuid)`;
 
 /**
+ * An expense that counts nowhere (a suspected duplicate, or on a statement in the
+ * trash) owes nothing in the list: no repayment can be linked to it. Its mark
+ * stays, and comes back with the row.
+ */
+const COUNTED_EXPENSE_SQL = `
+     AND t.is_duplicate = false
+     AND NOT EXISTS (SELECT 1 FROM statements trashed
+                      WHERE trashed.id = t.statement_id AND trashed.deleted_at IS NOT NULL)`;
+
+/**
  * "People who owe me": an expense marked as paid for someone, and what of it is
  * still open after the repayments linked to it (`repaidByExpense`: another
  * currency at its day's rate). The money itself is counted where the rows are:
@@ -72,7 +82,7 @@ export class OwedToMeService {
     const rows = await this.withRepaid(
       workspaceId,
       await this.dataSource.query(
-        `${OWED_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
+        `${OWED_SQL}${COUNTED_EXPENSE_SQL} AND o.written_off_at IS NULL ORDER BY t.transaction_date, o.created_at`,
         [workspaceId, viewerMemberId],
       ),
     );

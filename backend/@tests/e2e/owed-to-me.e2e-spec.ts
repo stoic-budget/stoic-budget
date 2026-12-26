@@ -214,6 +214,26 @@ describe('Owed to me (e2e)', () => {
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
   });
 
+  it('leaves out a debt on an expense that counts nowhere, and gives it back with its statement (#2098)', async () => {
+    const dinner = await bookExpense('80', 'ACME Steakhouse', daysAgo(12));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Guest Four', amount: 40 })
+      .expect(200);
+    const [{ statementId }] = await dataSource.query(
+      'SELECT statement_id AS "statementId" FROM transactions WHERE id = $1',
+      [dinner],
+    );
+    await as(owner, request(server()).post(`/statements/${statementId}/trash`)).expect(200);
+    expect(await personNamed('Guest Four')).toBeUndefined();
+
+    await as(owner, request(server()).post(`/statements/${statementId}/restore`)).expect(201);
+    expect(await personNamed('Guest Four')).toMatchObject({ open: 40 });
+
+    await dataSource.getRepository(Transaction).update(dinner, { isDuplicate: true });
+    expect(await personNamed('Guest Four')).toBeUndefined();
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))
