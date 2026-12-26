@@ -84,6 +84,20 @@ describe('JurisdictionAdoptionService audit', () => {
     expect(saved).toEqual([expect.objectContaining({ code: 'DE_STANDARD', rate: 19, validFrom: '2026-12-01', validTo: null })]);
   });
 
+  it('keeps the switch day when the same country is adopted again (#2081)', async () => {
+    workspaceRepo.findOne.mockResolvedValue({ id: 'ws-1', taxJurisdiction: { id: 'j-de', code: 'DE' } });
+    rateRepo.findOne.mockResolvedValue({ id: 'rate-1', validFrom: '2026-12-01' });
+    jurisdictions.findAllRates.mockResolvedValue([
+      { code: 'DE_STANDARD', rate: 19, isDefault: true, validFrom: '1900-01-01', validTo: null },
+    ]);
+
+    await service.adopt('ws-1', 'DE', '2027-01-01', 'user-1');
+
+    // The rows it holds start on 1 December: a second copy from 1900 would stand beside them.
+    const saved = manager.save.mock.calls.map(([, rate]) => rate);
+    expect(saved).toEqual([expect.objectContaining({ code: 'DE_STANDARD', validFrom: '2026-12-01' })]);
+  });
+
   it('copies the whole history when the workspace had no country yet (#2081)', async () => {
     workspaceRepo.findOne.mockResolvedValue({ id: 'ws-1', taxJurisdiction: null });
 

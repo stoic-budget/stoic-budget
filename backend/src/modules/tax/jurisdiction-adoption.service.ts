@@ -74,6 +74,16 @@ export class JurisdictionAdoptionService {
     return workspace?.taxJurisdiction ?? null;
   }
 
+  /** The earliest start of the workspace's rates of a jurisdiction, or null when it holds none. */
+  private async heldSince(workspaceId: string, jurisdictionId: string): Promise<string | null> {
+    const first = await this.taxRateRepository.findOne({
+      select: { id: true, validFrom: true },
+      where: { workspaceId, jurisdictionId },
+      order: { validFrom: 'ASC' },
+    });
+    return first ? toDateOnly(first.validFrom) : null;
+  }
+
   async adopt(
     workspaceId: string,
     jurisdictionCode: string,
@@ -84,8 +94,12 @@ export class JurisdictionAdoptionService {
     const jurisdiction = await this.jurisdictionsService.findByCode(jurisdictionCode);
     const reference = await this.jurisdictionsService.findAllRates(jurisdiction.id);
     const previous = await this.getCurrentJurisdiction(workspaceId);
-    // A switch: the days before it stay the old country's (see `ratesFrom`).
-    const startsOn = previous && previous.id !== jurisdiction.id ? effectiveFrom : null;
+    // A switch: the days before it stay the old country's (see `ratesFrom`). Adopted
+    // again, the country keeps the start it had, or its rates would be copied twice.
+    const startsOn =
+      previous && previous.id !== jurisdiction.id
+        ? effectiveFrom
+        : await this.heldSince(workspaceId, jurisdiction.id);
 
     const result = await this.taxRateRepository.manager.transaction(async manager => {
       const retired = await this.retirePreviousJurisdiction(

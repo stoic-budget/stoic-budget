@@ -282,8 +282,10 @@ describe('Tax jurisdictions (e2e)', () => {
     it('refuses two versions of one rate code starting the same day', async () => {
       await expect(
         dataSource.query(
+          // The day the workspace's German rate starts: the switch day (#2081).
           `INSERT INTO tax_rates (workspace_id, name, rate, code, valid_from)
-           VALUES ($1, 'Duplicate', 19, 'DE_STANDARD', '1900-01-01')`,
+           SELECT $1, 'Duplicate', 19, 'DE_STANDARD', MIN(valid_from)
+             FROM tax_rates WHERE workspace_id = $1 AND code = 'DE_STANDARD'`,
           [workspaceId],
         ),
       ).rejects.toThrow();
