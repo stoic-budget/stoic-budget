@@ -19,6 +19,7 @@ import {
   ACCOUNT_GROUPS,
   type AccountGroup,
   accountGroupOf,
+  isDebtType,
   maskedAccountNumber,
 } from './account-types';
 import { AccountFormDrawer } from './components/AccountFormDrawer';
@@ -48,11 +49,17 @@ const cardStyle = {
   display: 'grid',
 } as const;
 
-/** "On accounts €12,340 · Owed €1,200": one calm line instead of a row of KPI cards. */
+/**
+ * "On accounts €12,340 · Owed €1,200": one calm line instead of a row of KPI cards.
+ * A card or loan paid past zero is counted in On accounts and named, never netted into Owed.
+ */
 function Summary({
   summary,
+  mayBeOverpaid,
 }: {
   summary: NonNullable<ReturnType<typeof useAccounts>['summary']>;
+  /** A card or loan is past zero, or has no balance yet: the overpaid line may have a figure. */
+  mayBeOverpaid: boolean;
 }): React.JSX.Element {
   const t = useIntlayer('accountsPage');
   const { locale } = useLocale();
@@ -78,6 +85,17 @@ function Summary({
             <PrivateAmount>
               <span style={figure}>
                 {summary.outsideAccounts === null ? '—' : money(summary.outsideAccounts)}
+              </span>
+            </PrivateAmount>
+          </span>
+        )}
+        {((summary.overpaidDebts ?? 0) > 0 ||
+          (summary.overpaidDebts === null && mayBeOverpaid)) && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOverpaid}{' '}
+            <PrivateAmount>
+              <span style={figure}>
+                {summary.overpaidDebts == null ? '—' : money(summary.overpaidDebts)}
               </span>
             </PrivateAmount>
           </span>
@@ -192,7 +210,15 @@ export default function AccountsPage() {
         )}
       </Box>
 
-      {summary && active.length > 0 && <Summary summary={summary} />}
+      {summary && active.length > 0 && (
+        <Summary
+          summary={summary}
+          mayBeOverpaid={active.some(
+            account =>
+              isDebtType(account.type) && (account.balance === null || account.balance > 0),
+          )}
+        />
+      )}
 
       {isPending && <AccountsSkeleton />}
 

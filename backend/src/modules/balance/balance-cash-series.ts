@@ -7,6 +7,7 @@ import {
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 import { toDateOnly } from '../wallets/wallet-ledger';
+import type { DebtSeries } from './balance-wallet-series';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
 
@@ -164,4 +165,15 @@ export async function statementCashSeries(
     series.set(date, amounts);
   }
   return series;
+}
+
+/** On `date`: `cash` with what cards and loans paid past zero hold, and what the debts owe. */
+export function heldAndOwed(
+  cash: CurrencyAmounts,
+  debts: DebtSeries,
+  date: string,
+): [CurrencyAmounts, CurrencyAmounts] {
+  const held: CurrencyAmounts = new Map(cash);
+  for (const [currency, amount] of debts.credit.get(date) ?? []) addAmount(held, currency, amount);
+  return [held, debts.total.get(date) ?? new Map()];
 }

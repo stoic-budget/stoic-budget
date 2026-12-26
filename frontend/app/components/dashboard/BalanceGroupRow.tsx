@@ -75,9 +75,12 @@ export function BalanceGroupRow({
         // The group's total leaves these out; listing them would not add up to it.
         countsInNetWorth(wallet) &&
         wallet.balance !== 0 &&
+        // A card or loan paid past zero owes nothing: its money is cash, as the totals count it.
+        // One with no balance (a row without a rate) is in both, as "—", like both totals.
         (code === DEBTS_LINE
-          ? wallet.type === (group.key === 'credit_cards' ? 'credit_card' : 'loan')
-          : !isDebtType(wallet.type)),
+          ? wallet.type === (group.key === 'credit_cards' ? 'credit_card' : 'loan') &&
+            !((wallet.balance ?? 0) > 0)
+          : !isDebtType(wallet.type) || wallet.balance === null || wallet.balance > 0),
     );
   const change = changeOf(group);
   const rowTone = tone(group);

@@ -120,7 +120,7 @@ function answer(
 ) {
   apiGet.mockImplementation(async (url: string) =>
     url === '/wallets/summary'
-      ? { data: { currency: 'USD', assets: 0, debts: 0, outsideAccounts: outside, unconverted: [] } }
+      ? { data: { currency: 'USD', assets: 0, debts: 0, outsideAccounts: outside, overpaidDebts: 0, unconverted: [] } }
       : url.startsWith('/wallets')
       ? { data: [walletItem(ACCOUNT), walletItem(CARD), walletItem(LOAN), walletItem(HELD), ...accounts.map(walletItem)] }
       : { data: netWorth(groups) },
@@ -243,15 +243,31 @@ describe('BalancesCard', () => {
     expect(await screen.findByRole('link', { name: new RegExp(overdrawn.name) })).toHaveTextContent('-€500');
   });
 
-  it('shows a card paid over its debt as a minus, as its group counts it', async () => {
+  it('lists a card paid past zero under cash, which counts it, not under the cards it owes nothing on (#1984)', async () => {
     const overpaid = { id: 'card-2', name: 'Overpaid Card', type: 'credit_card', currency: 'USD', balance: 40 } as const;
-    answer([CARDS], { accounts: [overpaid] });
+    answer([CASH, CARDS], { accounts: [overpaid] });
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
 
-    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    const [cash, cards] = await screen.findAllByRole('button', { expanded: false });
+    fireEvent.click(cards);
+    expect(await screen.findByRole('link', { name: new RegExp(CARD.name) })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: new RegExp(overpaid.name) })).not.toBeInTheDocument();
 
-    expect(await screen.findByRole('link', { name: new RegExp(overpaid.name) })).toHaveTextContent('-$40');
-    expect(screen.queryByText('Outside accounts')).not.toBeInTheDocument();
+    fireEvent.click(cash);
+    expect(await screen.findByRole('link', { name: new RegExp(overpaid.name) })).toHaveTextContent('$40');
+    expect(screen.getByRole('link', { name: new RegExp(overpaid.name) })).not.toHaveTextContent('-');
+  });
+
+  it('lists a card with no balance under cash too, as "—", since cash waits for it (#1984)', async () => {
+    const unknown = { id: 'card-3', name: 'Unrated Card', type: 'credit_card', currency: 'USD', balance: null } as const;
+    answer([{ ...CASH, amount: null }, { ...CARDS, amount: null }], { accounts: [unknown] });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    const [cash, cards] = await screen.findAllByRole('button', { expanded: false });
+    fireEvent.click(cash);
+    expect(await screen.findByRole('link', { name: new RegExp(unknown.name) })).toHaveTextContent('—');
+    fireEvent.click(cards);
+    await waitFor(() => expect(screen.getAllByRole('link', { name: new RegExp(unknown.name) })).toHaveLength(2));
   });
 
   it('lists the money no account holds, which the cash total has', async () => {

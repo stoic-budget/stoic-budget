@@ -508,5 +508,35 @@ describe('WalletsService', () => {
       expect(summary.assets).toBe(150);
       expect(summary.unconverted).toEqual([]);
     });
+
+    it('counts a card paid past zero as held, never netted against another card (#1984)', async () => {
+      const transactions = testingModule.get<any>(getRepositoryToken(Transaction));
+      transactions.query = vi.fn(async () => []);
+      vi.spyOn(service, 'list').mockResolvedValue([
+        item({ balance: 100 }),
+        item({ id: 'card-paid', type: 'credit_card', balance: 50 }),
+        item({ id: 'card-owing', type: 'credit_card', balance: -200 }),
+      ]);
+
+      const summary = await service.summary('ws-1');
+
+      expect(summary.debts).toBe(200);
+      expect(summary.assets).toBe(150);
+      expect(summary.overpaidDebts).toBe(50);
+    });
+
+    it('keeps a lone overpaid card in a figure instead of dropping it (#1984)', async () => {
+      const transactions = testingModule.get<any>(getRepositoryToken(Transaction));
+      transactions.query = vi.fn(async () => []);
+      vi.spyOn(service, 'list').mockResolvedValue([
+        item({ id: 'card-paid', type: 'credit_card', balance: 50 }),
+      ]);
+
+      const summary = await service.summary('ws-1');
+
+      expect(summary.debts).toBe(0);
+      expect(summary.assets).toBe(50);
+      expect(summary.overpaidDebts).toBe(50);
+    });
   });
 });
