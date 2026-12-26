@@ -53,7 +53,20 @@ describe("the header's approve (#1795)", () => {
     expect(result.current.approveBody).toEqual({ transactionId: SHOWN_ROW });
   });
 
-  it('leaves the choice to the server only before the first answer', () => {
+  it("never books new for a member whose suggestion names a row they may not read", async () => {
+    // That row may count the purchase already; the server refuses `{}` by name instead.
+    api.transactionMatches.mockResolvedValue({
+      suggestion: null,
+      suggestionUnavailable: true,
+      data: [row(SHOWN_ROW)],
+    });
+    const { result } = renderHook(() => useReceiptMatchCandidates(waiting));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.unavailable).toBe(true);
+    expect(result.current.approveBody).toEqual({});
+  });
+
+  it('leaves the choice to the server before the first answer', () => {
     api.transactionMatches.mockReturnValue(new Promise(() => undefined));
     const { result } = renderHook(() => useReceiptMatchCandidates(waiting));
     expect(result.current.approveBody).toEqual({});

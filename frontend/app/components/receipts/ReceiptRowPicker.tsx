@@ -17,8 +17,12 @@ interface Props {
   parsed: ReceiptRecord['parsedData'];
   candidates: ReceiptMatchCandidate[];
   saving: boolean;
+  /** A suggestion is stored but names a row this person may not read: no "nothing matched" text. */
+  unavailable: boolean;
   /** Approves the receipt onto the row picked. */
   onPick: (transactionId: string) => void;
+  /** Books the receipt as a new transaction: offered only when `unavailable`, as a deliberate choice. */
+  onBookNew: () => void;
 }
 
 /**
@@ -28,7 +32,14 @@ interface Props {
  * it, and the row keeps its own amount. Without an amount and a date the
  * server looks for no row, so there is nothing to say.
  */
-export function ReceiptRowPicker({ parsed, candidates, saving, onPick }: Props) {
+export function ReceiptRowPicker({
+  parsed,
+  candidates,
+  saving,
+  unavailable,
+  onPick,
+  onBookNew,
+}: Props) {
   const t = useIntlayer('receiptRowPicker');
   const payeeName = usePayeeName();
   const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
@@ -68,7 +79,7 @@ export function ReceiptRowPicker({ parsed, candidates, saving, onPick }: Props) 
     >
       <Typography variant="subtitle2">{t.title.value}</Typography>
       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-        {candidates.length > 0 ? t.help.value : t.empty.value}
+        {unavailable ? t.unavailable.value : candidates.length > 0 ? t.help.value : t.empty.value}
       </Typography>
       {candidates.length > 0 && (
         <Box role="group" aria-label={t.listLabel.value} sx={{ display: 'grid', gap: 0.75 }}>
@@ -127,6 +138,13 @@ export function ReceiptRowPicker({ parsed, candidates, saving, onPick }: Props) 
               </Button>
             );
           })}
+        </Box>
+      )}
+      {unavailable && (
+        <Box>
+          <Button size="small" variant="outlined" disabled={saving} onClick={onBookNew}>
+            {t.bookNew.value}
+          </Button>
         </Box>
       )}
     </Box>

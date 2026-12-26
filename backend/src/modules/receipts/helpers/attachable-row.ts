@@ -63,8 +63,9 @@ async function refusal(
  * approve, bulk approve, MCP without a row). It is used only when the viewer
  * may read every row it names and the row passes the checks a picked row does;
  * otherwise the approve is refused, never booked as a new expense, which would
- * count the payment twice once its bank row counts. Neither refusal names the
- * row: the person is sent to the receipt to pick one or book it as new.
+ * count the payment twice once its bank row counts. Readability is checked
+ * first, so a member never learns the state of a row they may not read. No
+ * refusal names the row.
  */
 async function storedSuggestionRow<T extends Target>(
   manager: EntityManager,
@@ -86,7 +87,12 @@ async function storedSuggestionRow<T extends Target>(
   if (unreadable.size > 0 || (target && !canReadPrivate(target, viewerMemberId))) {
     throw new ConflictException(appError('RECEIPT_SUGGESTION_UNAVAILABLE'));
   }
-  if (!target || (await refusal(manager, target, receipt))) {
+  const code = target ? await refusal(manager, target, receipt) : 'gone';
+  // A row still pending will count once the bank books it: booking the receipt new would count it twice.
+  if (code === 'RECEIPT_ATTACH_TARGET_PENDING') {
+    throw new ConflictException(appError('RECEIPT_SUGGESTION_PENDING'));
+  }
+  if (!target || code) {
     throw new ConflictException(appError('RECEIPT_SUGGESTION_STALE'));
   }
   return target;

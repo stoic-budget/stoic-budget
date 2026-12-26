@@ -95,11 +95,26 @@ describe('attachableRow (#1795)', () => {
       ['a transfer leg', { transferPairId: 'pair-1' }],
       ['a split part', { splitGroupId: 'group-1' }],
       ['money coming in', { transactionType: 'income' }],
-      ['a row pending at the bank', { isPending: true }],
     ] as Array<[string, Partial<Transaction>]>)('is refused as stale when it is %s', async (_, over) => {
       expect(
         await codeOf(() => attachableRow(noStatement, row(over), suggesting('row-1'), STORED)),
       ).toBe('RECEIPT_SUGGESTION_STALE');
+    });
+
+    it('says to wait for a row still pending, never to book new: that would count it twice', async () => {
+      expect(
+        await codeOf(() => attachableRow(noStatement, row({ isPending: true }), suggesting('row-1'), STORED)),
+      ).toBe('RECEIPT_SUGGESTION_PENDING');
+    });
+
+    it("is unavailable, not stale or pending, when another member's private row has also stopped counting", async () => {
+      // Readability first: the member learns nothing of the state of a row they may not read.
+      for (const over of [{ isPending: true }, { isDuplicate: true }]) {
+        const theirs = row({ isPrivate: true, ownerMemberId: 'member-2', ...over });
+        expect(await codeOf(() => attachableRow(noStatement, theirs, suggesting('row-1'), STORED))).toBe(
+          'RECEIPT_SUGGESTION_UNAVAILABLE',
+        );
+      }
     });
 
     it('is refused as stale when its statement is in the trash, or the row is gone', async () => {

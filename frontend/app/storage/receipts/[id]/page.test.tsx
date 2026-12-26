@@ -1439,7 +1439,7 @@ describe('ReceiptDocumentPage', () => {
       await open();
       apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
       const reason =
-        "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a row or book it as new";
+        "The suggested bank transaction can't take this receipt any more. Pick a bank row for it or book it as new";
       apiMocks.mockApiPost.mockRejectedValue({
         isAxiosError: true,
         message: 'Request failed with status code 409',
@@ -1449,6 +1449,32 @@ describe('ReceiptDocumentPage', () => {
       await clickButton('Approve');
 
       // No row named: the server checks its stored suggestion as it checks a picked row.
+      expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+      expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+
+    it("never books new from the header for a member whose suggestion they may not read (#1795)", async () => {
+      apiMocks.mockTransactionMatches.mockResolvedValue({
+        suggestion: null,
+        suggestionUnavailable: true,
+        data: [],
+      });
+      await open();
+      apiMocks.mockApiPatch.mockResolvedValue({ data: {} });
+      const reason =
+        "This receipt's suggested match isn't available to you. Pick a bank row for it or book it as new";
+      apiMocks.mockApiPost.mockRejectedValue({
+        isAxiosError: true,
+        message: 'Request failed with status code 409',
+        response: {
+          status: 409,
+          data: { error: { code: 'RECEIPT_SUGGESTION_UNAVAILABLE', message: reason } },
+        },
+      });
+
+      await clickButton('Approve receipt');
+
       expect(apiMocks.mockApiPost).toHaveBeenCalledWith('receipt-1', {});
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
       expect(routerMocks.push).not.toHaveBeenCalled();

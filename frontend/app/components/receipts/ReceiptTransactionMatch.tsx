@@ -135,7 +135,9 @@ export function ReceiptTransactionMatch({
         parsed={parsed}
         candidates={nearby}
         saving={saving}
+        unavailable={matches.unavailable}
         onPick={transactionId => void onApprove({ transactionId })}
+        onBookNew={() => void onApprove({ transactionId: null })}
       />
     );
   }

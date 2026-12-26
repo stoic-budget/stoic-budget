@@ -206,6 +206,7 @@ describe('receipt tools', () => {
   const tools = receiptTools(receipts as never);
 
   it('attaches a receipt to the bank row it names', async () => {
+    receipts.findOne.mockResolvedValueOnce({ id: 'r1' });
     receipts.approve.mockResolvedValue({
       receipt: { id: 'r1', status: 'approved' },
       transaction: { id: 't1' },
@@ -216,6 +217,24 @@ describe('receipt tools', () => {
 
     expect(receipts.approve).toHaveBeenCalledWith('r1', 'ws-1', 'user-1', { attachTo: 't1', viewerMemberId: 'member-1' });
     expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: 't1', attached: true });
+  });
+
+  it("answers as get_receipt does when the receipt's row is another member's private row (#1795)", async () => {
+    const approved = (attached: boolean) => ({
+      receipt: { id: 'r1', status: 'approved' },
+      transaction: { id: 'tx-private' },
+      attached,
+    });
+    receipts.findOne.mockResolvedValue(null);
+
+    receipts.approve.mockResolvedValueOnce(approved(false));
+    await expect(tool(tools, 'approve_receipt').run(ctx, { id: 'r1' })).rejects.toThrow(
+      BadRequestException,
+    );
+    receipts.approve.mockResolvedValueOnce(approved(true));
+    const result = await tool(tools, 'approve_receipt').run(ctx, { id: 'r1' });
+    expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: null, attached: true });
+    expect(receipts.findOne).toHaveBeenCalledWith('r1', 'ws-1', 'member-1');
   });
 
   it('refuses a receipt that is not in the workspace', async () => {

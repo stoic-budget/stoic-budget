@@ -20,9 +20,11 @@ export type ReceiptMatches = ReturnType<typeof useReceiptMatchCandidates>;
  * `approveBody` is what the page's own "Approve receipt" sends: the row the
  * match box shows, or a new transaction while the rows are offered instead
  * (#1795) — never the server's stored suggestion, which may be a row the screen
- * does not show. Before the first answer, or when the read failed, it leaves
- * the choice to the server, which uses its stored suggestion only when the
- * viewer may read it and the row still counts, and otherwise refuses by name.
+ * does not show. Before the first answer, when the read failed, or when the
+ * stored suggestion names a row this person may not read (`unavailable`: that
+ * row may count the purchase already), it leaves the choice to the server,
+ * which uses its stored suggestion only when the viewer may read it and the
+ * row still counts, and otherwise refuses by name.
  */
 export function useReceiptMatchCandidates(
   receipt: Pick<
@@ -34,6 +36,7 @@ export function useReceiptMatchCandidates(
   const receiptId = receipt?.id ?? null;
   const [nearby, setNearby] = useState<ReceiptMatchCandidate[]>([]);
   const [suggestion, setSuggestion] = useState<ReceiptTransactionMatch | null>(null);
+  const [suggestionUnavailable, setSuggestionUnavailable] = useState(false);
   // The receipt the answer on screen is for.
   const [answeredFor, setAnsweredFor] = useState<string | null>(null);
   const parsed = receipt?.parsedData;
@@ -51,6 +54,7 @@ export function useReceiptMatchCandidates(
     if (!(enabled && receiptId)) {
       setNearby([]);
       setSuggestion(null);
+      setSuggestionUnavailable(false);
       setAnsweredFor(null);
       return;
     }
@@ -61,6 +65,7 @@ export function useReceiptMatchCandidates(
         if (!active) return;
         setNearby(result.data);
         setSuggestion(result.suggestion);
+        setSuggestionUnavailable(result.suggestionUnavailable === true);
         setAnsweredFor(receiptId);
       })
       .catch(() => undefined);
@@ -75,8 +80,8 @@ export function useReceiptMatchCandidates(
   const candidates = fresh ? nearby.filter(row => fresh.transactionIds.includes(row.id)) : [];
   // A suggestion whose rows the answer does not carry is nothing to act on: the rows are offered instead.
   const match = loaded && candidates.length === 0 ? null : fresh;
-  const approveBody: { transactionId?: string | null } = loaded
-    ? { transactionId: match ? (candidates[0]?.id ?? null) : null }
-    : {};
-  return { match, candidates, nearby, loaded, approveBody };
+  const unavailable = loaded && suggestionUnavailable;
+  const approveBody: { transactionId?: string | null } =
+    loaded && !unavailable ? { transactionId: match ? (candidates[0]?.id ?? null) : null } : {};
+  return { match, candidates, nearby, loaded, unavailable, approveBody };
 }

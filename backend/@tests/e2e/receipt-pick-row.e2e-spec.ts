@@ -299,7 +299,6 @@ describe('Picking the bank row for a receipt (e2e)', () => {
       (bank: Transaction) => transactions().update(bank.id, { transferPairId: randomUUID() }),
     ],
     ['a split part', (bank: Transaction) => transactions().update(bank.id, { splitGroupId: randomUUID() })],
-    ['pending at the bank', (bank: Transaction) => transactions().update(bank.id, { isPending: true })],
     [
       'on a statement still being read',
       async (bank: Transaction) =>
@@ -340,11 +339,25 @@ describe('Picking the bank row for a receipt (e2e)', () => {
     },
   );
 
-  it('bulk approve skips a receipt whose stored suggestion stopped counting, and says why', async () => {
+  it('says to wait when the stored suggestion is still pending at the bank, and books nothing', async () => {
     const bank = await bankRow();
     const id = await receiptOf();
     await storeSuggestion(id, [bank.id]);
     await transactions().update(bank.id, { isPending: true });
+    const before = await transactions().countBy({ workspaceId: owner.workspaceId });
+
+    const refused = await as(request(server()).post(`/receipts/${id}/approve`)).send({}).expect(409);
+
+    expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_PENDING');
+    expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
+    expect((await receiptRows().findOneByOrFail({ id })).status).toBe('draft');
+  });
+
+  it('bulk approve skips a receipt whose stored suggestion stopped counting, and says why', async () => {
+    const bank = await bankRow();
+    const id = await receiptOf();
+    await storeSuggestion(id, [bank.id]);
+    await transactions().update(bank.id, { isDuplicate: true });
     const before = await transactions().countBy({ workspaceId: owner.workspaceId });
 
     const bulk = await as(request(server()).post('/receipts/bulk-approve'))
@@ -353,7 +366,7 @@ describe('Picking the bank row for a receipt (e2e)', () => {
 
     expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
     expect(bulk.body.errors[0].error).toBe(
-      "The suggested bank transaction can't take this receipt any more. Open the receipt to pick a row or book it as new",
+      "The suggested bank transaction can't take this receipt any more. Pick a bank row for it or book it as new",
     );
     expect(await transactions().countBy({ workspaceId: owner.workspaceId })).toBe(before);
     expect((await receiptRows().findOneByOrFail({ id })).status).toBe('draft');

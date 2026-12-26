@@ -253,6 +253,20 @@ describe('ReceiptTransactionMatch picking a bank row by hand (#1795)', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it("tells a member the suggested match isn't theirs, never that nothing matched, and lets them book new on purpose", async () => {
+    api.transactionMatches.mockResolvedValue({ suggestion: null, suggestionUnavailable: true, data: [] });
+    const onApprove = vi.fn(async () => undefined);
+    renderUnmatched(onApprove);
+
+    expect(await screen.findByText(/suggested match isn't available to you/)).toBeTruthy();
+    expect(screen.queryByText(/No bank transaction within 7 days/)).toBeNull();
+    expect(screen.queryByText(/No bank row was matched automatically/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Book as a new transaction' }));
+
+    expect(onApprove).toHaveBeenCalledWith({ transactionId: null });
+  });
+
   it('says nothing for a receipt without an amount: the server looks for no row', async () => {
     api.transactionMatches.mockResolvedValue({ suggestion: null, data: [] });
     const { container } = renderUnmatched(vi.fn(async () => undefined), {

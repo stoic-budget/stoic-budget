@@ -175,6 +175,45 @@ describe('ReceiptsController', () => {
     });
   });
 
+  describe("an approve's answer when its row is another member's private row (#1795)", () => {
+    const hidingTheRow = () => {
+      const matcher = (approvals as unknown as { receiptMatchService: { seenBy: Mock } })
+        .receiptMatchService;
+      matcher.seenBy.mockImplementationOnce(async (receipt: object) => ({
+        ...receipt,
+        transactionId: null,
+      }));
+    };
+    const approve = () =>
+      approvals.approve({ id: 'receipt-1' }, 'workspace-1', { id: 'user-1' } as any, {}, 'member-1');
+
+    it('names the row neither in the receipt nor in the transaction', async () => {
+      service.approve.mockResolvedValueOnce({
+        receipt: { id: 'receipt-1', status: 'approved', transactionId: 'tx-private' },
+        transaction: { id: 'tx-private' },
+        attached: true,
+      });
+      hidingTheRow();
+
+      const answer = await approve();
+
+      expect(answer.transaction).toBeNull();
+      expect(answer.receipt.transactionId).toBeNull();
+      expect(JSON.stringify(answer)).not.toContain('tx-private');
+    });
+
+    it('answers not found when the receipt was approved onto it before', async () => {
+      service.approve.mockResolvedValueOnce({
+        receipt: { id: 'receipt-1', status: 'approved', transactionId: 'tx-private' },
+        transaction: { id: 'tx-private' },
+        attached: false,
+      });
+      hidingTheRow();
+
+      await expect(approve()).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+    });
+  });
+
   it('delegates bulk approval to service', async () => {
     await approvals.bulkApprove(
       { receiptIds: ['receipt-1', 'receipt-2'] } as any,

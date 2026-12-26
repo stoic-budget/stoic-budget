@@ -71,12 +71,13 @@ export class ReceiptApprovalsController {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
     const receipt = await this.receiptMatchService.seenBy(result.receipt, selfMemberId);
-    // Approved before onto another member's private row (this call changed nothing): as when
-    // reading it, the receipt is not found, so the answer does not name the row.
-    if (!result.attached && result.receipt.transactionId && !receipt.transactionId) {
+    // The receipt's row is another member's private row: no answer names it. Approved onto it
+    // before (this call changed nothing), the receipt is not found, as when reading it.
+    const hidden = Boolean(result.receipt.transactionId) && !receipt.transactionId;
+    if (hidden && !result.attached) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return { ...result, receipt };
+    return { ...result, receipt, transaction: hidden ? null : result.transaction };
   }
 
   @Post('bulk-approve')

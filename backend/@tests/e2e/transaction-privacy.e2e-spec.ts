@@ -4,6 +4,8 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { Transaction } from '../../src/entities/transaction.entity';
+import { SCOPE_PRESETS } from '../../src/modules/api-keys/api-key-scopes';
+import { ApiKeysService } from '../../src/modules/api-keys/api-keys.service';
 import { SubscriptionDetectionService } from '../../src/modules/subscriptions/subscription-detection.service';
 import {
   deleteUserByEmail,
@@ -422,6 +424,11 @@ describe('Private transactions (e2e)', () => {
       expect(matches.theirs.text).not.toContain(ids.gift);
       expect(named(matches.theirs)).toBe(false);
       expect(named(matches.mine)).toBe(true);
+      // The partner is told only that a suggestion exists that they cannot use, so the page does
+      // not say nothing matched; the owner is not told that at all.
+      expect(matches.theirs.body.suggestion).toBeNull();
+      expect(matches.theirs.body.suggestionUnavailable).toBe(true);
+      expect(matches.mine.body).not.toHaveProperty('suggestionUnavailable');
       // The suggestion stored on the receipt names the owner's row; no read gives the partner its id.
       const stored = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [receiptId]);
       expect(stored[0].metadata.transactionMatch.transactionIds).toContain(ids.gift);
@@ -467,9 +474,12 @@ describe('Private transactions (e2e)', () => {
           ])
         )[0].n;
       const rowsBefore = await rowCount();
+      // Even with the owner's row pending, the partner hears "unavailable", never its state.
+      await dataSource.query('UPDATE transactions SET is_pending = true WHERE id = $1', [ids.gift]);
       const refused = await as(partner, request(server()).post(`/receipts/${receiptId}/approve`))
         .send({})
         .expect(409);
+      await dataSource.query('UPDATE transactions SET is_pending = false WHERE id = $1', [ids.gift]);
       expect(refused.body.error?.code ?? refused.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
       expect(refused.text).not.toContain(ids.gift);
       const bulk = await as(partner, request(server()).post('/receipts/bulk-approve'))
@@ -477,7 +487,7 @@ describe('Private transactions (e2e)', () => {
         .expect(201);
       expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
       expect(bulk.body.errors[0].error).toBe(
-        "This receipt's suggested match isn't available to you. Open the receipt to pick a row or book it as new",
+        "This receipt's suggested match isn't available to you. Pick a bank row for it or book it as new",
       );
       expect(bulk.text).not.toContain(ids.gift);
       expect(await rowCount()).toBe(rowsBefore);
@@ -507,6 +517,28 @@ describe('Private transactions (e2e)', () => {
         .send({})
         .expect(400);
       expect(again.text).not.toContain(ids.gift);
+      // MCP answers as its own get_receipt does: not found, without the row.
+      const partnerKey = (
+        await app.get(ApiKeysService).generate(owner.workspaceId, partner.userId, 'privacy', {
+          scopes: SCOPE_PRESETS.write as never,
+        })
+      ).key;
+      await as(owner, request(server()).patch(`/workspaces/${owner.workspaceId}`))
+        .send({ plugins: { mcp: true } })
+        .expect(200);
+      const mcp = await request(server())
+        .post('/mcp')
+        .set('x-api-key', partnerKey)
+        .set('Accept', 'application/json, text/event-stream')
+        .send({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'approve_receipt', arguments: { id: receiptId } },
+        });
+      expect(mcp.body.result?.isError).toBe(true);
+      expect(mcp.text).toContain('MCP_RECEIPT_NOT_FOUND');
+      expect(mcp.text).not.toContain(ids.gift);
       const ownersAgain = await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
         .send({})
         .expect(201);

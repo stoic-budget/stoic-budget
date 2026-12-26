@@ -239,21 +239,24 @@ export class ReceiptMatchService {
   /**
    * The stored suggestion as `viewerMemberId` may act on it: one naming another
    * member's private row is no suggestion for them, since an approve refuses
-   * that row (and its id is theirs to keep).
+   * that row (and its id is theirs to keep). They are told only that there is
+   * one they cannot use, so the page does not say no row was matched.
    */
   async suggestionFor(
     receipt: Receipt,
     viewerMemberId: string | null,
-  ): Promise<ReceiptTransactionMatch | null> {
+  ): Promise<{ suggestion: ReceiptTransactionMatch | null; suggestionUnavailable?: true }> {
     const match = receipt.metadata?.transactionMatch ?? null;
-    if (!match) return null;
+    if (!match) return { suggestion: null };
     const hidden = await unreadableRowIds(
       this.transactionRepository,
       receipt.workspaceId,
-      match.transactionIds,
+      match.transactionIds ?? [],
       viewerMemberId,
     );
-    return hidden.size > 0 ? null : match;
+    return hidden.size > 0
+      ? { suggestion: null, suggestionUnavailable: true }
+      : { suggestion: match };
   }
 
   /** The receipt a write answers, as `viewerMemberId` may read it (see `receiptAsSeen`). */
