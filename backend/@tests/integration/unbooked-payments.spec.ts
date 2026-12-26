@@ -629,20 +629,47 @@ describe('payments marked received before the money shows up (real Postgres)', (
       await dataSource.getRepository(WorkspaceMember).delete({ id: owner.id });
     });
 
-    it('counts a copy again once the row leaves the account, and keeps what the row was', async () => {
+    /** A bank copy of `id`, flagged as an import or Review leaves it. */
+    const copyOf = (id: string, fields: Partial<Transaction>) =>
+      bankRow({ amount: 300, credit: 300, isDuplicate: true, duplicateOfId: id, ...fields });
+    const flagged = async (row: Transaction) =>
+      (await txRepo.findOneByOrFail({ id: row.id })).isDuplicate;
+
+    it('counts again only the copies on the account the row left, and keeps what it was', async () => {
+      const ils = await shekels();
+      const trashed = await dataSource.getRepository(Statement).save(
+        dataSource.getRepository(Statement).create({
+          userId,
+          workspaceId,
+          fileName: 'old.pdf',
+          filePath: '/tmp/old.pdf',
+          fileType: FileType.PDF,
+          fileSize: 1,
+          fileHash: randomUUID(),
+          bankName: BankName.OTHER,
+          status: StatementStatus.COMPLETED,
+          currency: 'USD',
+          deletedAt: new Date(),
+        }),
+      );
       const { bill, payment } = await marked();
       await book(bill.id, payment.id, { payFromWalletId: walletId });
       const { id } = await rowOf(bill.id);
-      const copy = await bankRow({ amount: 300, credit: 300 });
-      await txRepo.update({ id: copy.id }, { isDuplicate: true, duplicateOfId: id });
+      const left = await copyOf(id, { walletId });
+      const stays = [
+        await copyOf(id, { walletId: ils }),
+        await copyOf(id, {}),
+        await copyOf(id, { walletId, taxLocked: true, taxAmount: 0 }),
+        await copyOf(id, { walletId, statementId: trashed.id }),
+      ];
       audited.mockClear();
 
-      await moveToShekels(bill.id, payment.id);
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
 
-      expect(await txRepo.findOneByOrFail({ id: copy.id })).toMatchObject({
-        isDuplicate: false,
-        duplicateOfId: null,
-      });
+      expect(await flagged(left)).toBe(false);
+      for (const copy of stays) {
+        expect(await flagged(copy)).toBe(true);
+      }
       expect(audited).toHaveBeenCalledTimes(1);
       expect(audited.mock.calls[0][0]).toMatchObject({
         entityId: id,
@@ -650,6 +677,12 @@ describe('payments marked received before the money shows up (real Postgres)', (
         isUndoable: false,
         diff: { before: { walletId, currency: 'USD' }, after: { currency: 'ILS' } },
       });
+
+      // Only the amount is corrected: the row leaves no account, so no copy comes back.
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1101 });
+      expect(await flagged(stays[0])).toBe(true);
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(Statement).delete({ id: trashed.id });
     });
 
     it('offers nothing to share out of a converted row already on a bill', async () => {

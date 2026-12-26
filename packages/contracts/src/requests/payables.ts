@@ -11,6 +11,12 @@ import {
 import type { Wire } from '../common/wire';
 import { PayableDirection, PayableSource, PayableStatus } from '../payables/payables';
 
+/** Capped as other money input is: past the column's digits the write fails as a server error. */
+const AccountAmountInput = NumericInput.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(1e12),
+);
+
 export const CreatePayableBody = Schema.Struct({
   direction: optionalNullable(Schema.Literals(['payable', 'receivable'])),
   vendor: Schema.String.check(Schema.isMaxLength(255)),
@@ -49,7 +55,7 @@ export const CreatePayableBody = Schema.Struct({
       /** Day of the payment; today when omitted. */
       paidOn: optionalNullable(IsoDateString),
       /** What reached or left the account, in its own currency, when that is not the bill's. */
-      walletAmount: optionalNullable(NumericInput.check(Schema.isGreaterThan(0))),
+      walletAmount: optionalNullable(AccountAmountInput),
       /** Category of the payment's transaction. */
       categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
     }),
@@ -71,7 +77,7 @@ export const AddPayablePaymentBody = Schema.Struct({
   /** Cash handed over in person, kept in no wallet: booked as a transaction without one. */
   inHand: optionalNullable(Schema.Boolean),
   /** What reached or left the account, in its own currency, when that is not the bill's. */
-  walletAmount: optionalNullable(NumericInput.check(Schema.isGreaterThan(0))),
+  walletAmount: optionalNullable(AccountAmountInput),
   /** Category of the cash payment's transaction. */
   categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
   comment: optionalNullable(Schema.String.check(Schema.isMaxLength(500))),
@@ -88,7 +94,7 @@ export const BookPayablePaymentBody = Schema.Struct({
   /** Cash handed over in person, kept in no wallet: booked as a transaction without one. */
   inHand: optionalNullable(Schema.Boolean),
   /** What reached or left the account, in its own currency, when that is not the bill's. */
-  walletAmount: optionalNullable(NumericInput.check(Schema.isGreaterThan(0))),
+  walletAmount: optionalNullable(AccountAmountInput),
   /** Category of the wallet transaction. */
   categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
 });
@@ -154,7 +160,7 @@ export const MarkPayablePaidBody = Schema.Struct({
   /** Day of the cash payment; today when omitted. */
   paidOn: optionalNullable(IsoDateString),
   /** What reached or left the account, in its own currency, when that is not the bill's. */
-  walletAmount: optionalNullable(NumericInput.check(Schema.isGreaterThan(0))),
+  walletAmount: optionalNullable(AccountAmountInput),
   /** Category of the cash payment's transaction. */
   categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
 });

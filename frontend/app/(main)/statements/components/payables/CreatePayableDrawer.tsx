@@ -258,7 +258,13 @@ export function CreatePayableDrawer({
               />
             )}
 
-            {payable && <PaymentAccounts payable={payable} onDraft={onDraft} />}
+            {/* In the currency the entry is being saved in, or a typed amount would be dropped. */}
+            {payable && (
+              <PaymentAccounts
+                payable={{ ...payable, currency: form.currency }}
+                onDraft={onDraft}
+              />
+            )}
 
             <div className="seneca-payable-drawer__field-group">
               <label className="seneca-payable-drawer__field-label" htmlFor="payable-comment">

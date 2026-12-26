@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Payable, PayableStatus } from '@/app/lib/payables-api';
 import { categoryItem, payableRow, walletItem } from '@/app/test/fixtures/contracts';
@@ -30,8 +30,12 @@ const currencyPicker = vi.hoisted(() => ({
 vi.mock('@/app/hooks/useCurrencyPickerState', () => ({
   useCurrencyPickerState: () => currencyPicker,
 }));
+const picker = vi.hoisted(() => ({ select: (_code: string): void => undefined }));
 vi.mock('@/app/components/receipts/components/CurrencyDrawer', () => ({
-  CurrencyDrawer: () => null,
+  CurrencyDrawer: (props: { handleSelectCurrency: (code: string) => void }) => {
+    picker.select = props.handleSelectCurrency;
+    return null;
+  },
 }));
 vi.mock('@/app/components/tags/TagPicker', () => ({ TagPicker: () => null }));
 
@@ -293,6 +297,28 @@ describe('CreatePayableDrawer', () => {
 
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
       expect(onSubmit.mock.calls[0]).toHaveLength(1);
+    });
+
+    it('asks no second amount for an account in the currency the entry is changed to', async () => {
+      payment({
+        transactionId: 'tx-1',
+        ownTransaction: true,
+        walletId: 'wallet-eur',
+        accountAmount: '250.00',
+        accountCurrency: 'EUR',
+      });
+      const onSubmit = renderDrawer({ payable: paid });
+      await waitFor(() => expect(accountBox()).toHaveTextContent('Till'));
+
+      act(() => picker.select('USD'));
+      await pickAccount('Dollars');
+
+      expect(screen.queryByRole('spinbutton', { name: 'accountAmount' })).not.toBeInTheDocument();
+      save();
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD' }), [
+        { paymentId: 'payment-1', payload: { payFromWalletId: 'wallet-usd' } },
+      ]);
     });
 
     it('offers no account to change for money on a bank row', async () => {

@@ -68,6 +68,30 @@ async function copiesOf(
   return copies.map(copy => copy.id);
 }
 
+/**
+ * The copies of the row on the account it left: they are copies no longer. One on the account it
+ * moved to (the statement that showed where the money went) or on no account stays a copy, as does
+ * one on a filed tax return or in a trashed statement.
+ */
+async function copiesLeftBehind(
+  rows: Repository<Transaction>,
+  workspaceId: string,
+  id: string,
+  from: string | null | undefined,
+  to: string | null,
+): Promise<string[]> {
+  if (!from || from === to) return [];
+  const copies = await rows
+    .createQueryBuilder('copy')
+    .leftJoin('copy.statement', 'statement')
+    .select('copy.id')
+    .where('copy.workspaceId = :workspaceId AND copy.duplicateOfId = :id', { workspaceId, id })
+    .andWhere('copy.walletId = :from AND copy.taxLocked = false', { from })
+    .andWhere('statement.deletedAt IS NULL')
+    .getMany();
+  return copies.map(copy => copy.id);
+}
+
 async function countAgain(
   rows: Repository<Transaction>,
   workspaceId: string,
@@ -104,8 +128,8 @@ async function ownRows(
 
 /**
  * "Where did this money go", said again of a payment the app booked: its row changes account.
- * Another member's private row is theirs alone to move. The account it left no longer holds it, so
- * rows flagged as its copies count again, and the trail keeps what the row was.
+ * Another member's private row is theirs alone to move. Its copies on the account it left count
+ * again (`copiesLeftBehind`), and the trail keeps what the row was.
  */
 export async function moveOwnPayment(
   manager: EntityManager,
@@ -122,8 +146,9 @@ export async function moveOwnPayment(
   const walletId = dto.payFromWalletId ?? null;
   const moved = await moveCashPayment(manager, payable, payment, walletId, dto.walletAmount);
   const rows = manager.getRepository(Transaction);
-  const id = moved.after.id;
-  await countAgain(rows, workspaceId, await copiesOf(rows, workspaceId, [id]));
+  const { id, walletId: to } = moved.after;
+  const released = await copiesLeftBehind(rows, workspaceId, id, moved.before.walletId, to);
+  await countAgain(rows, workspaceId, released);
   await by.audit?.createEvent(
     {
       workspaceId,
