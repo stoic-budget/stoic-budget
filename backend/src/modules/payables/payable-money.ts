@@ -69,3 +69,38 @@ export function unpaidStatusOf(payable: Payable, today: string): PayableStatus {
   const due = payable.dueDate ? toDateString(payable.dueDate) : null;
   return due && due < today ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
 }
+
+/**
+ * SQL: the bill (aliased `alias`) is overdue. Still open and past its due date on the workspace's
+ * day (`today`, a bound date such as `:today`). Read from the date, as the Income list and the
+ * ageing do, and not from the stored status: only the 08:00 sweep flips that, so a bill falling due
+ * read as still to pay from midnight until then, and one sent already late all day (#1753).
+ * False, never NULL, for a bill with no due date, so `NOT` of it keeps that bill.
+ */
+export const overdueSql = (alias: string, today: string): string =>
+  `(${alias}.status NOT IN ('${PayableStatus.PAID}', '${PayableStatus.ARCHIVED}')
+    AND ${alias}.due_date IS NOT NULL AND ${alias}.due_date < ${today})`;
+
+/** The same rule for one bill in hand. */
+export function isOverdueOn(payable: Pick<Payable, 'status' | 'dueDate'>, today: string): boolean {
+  if (payable.status === PayableStatus.PAID || payable.status === PayableStatus.ARCHIVED) {
+    return false;
+  }
+  return Boolean(payable.dueDate) && toDateString(payable.dueDate as Date) < today;
+}
+
+/**
+ * What a bill stored as overdue reads as once its day has not come (its due date moved later, or
+ * it has none): open again, part paid if money came in, else to pay. Every other bill keeps its
+ * status. Never the other way round: only the morning sweep marks a bill overdue, so its notice
+ * and webhook still go out (#1753).
+ */
+export function reopenedStatusOf(
+  payable: Pick<Payable, 'status' | 'dueDate' | 'paidAmount'>,
+  today: string,
+): PayableStatus {
+  if (payable.status !== PayableStatus.OVERDUE || isOverdueOn(payable, today)) {
+    return payable.status;
+  }
+  return Number(payable.paidAmount ?? 0) > 0 ? PayableStatus.PARTIALLY_PAID : PayableStatus.TO_PAY;
+}

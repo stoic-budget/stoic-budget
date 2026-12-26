@@ -23,11 +23,13 @@ import { type CashState, cashSource, IN_HAND, today } from './MarkPaidFields';
 import { PaidNowFields } from './PaidNowFields';
 import { PayableScheduleFields } from './PayableScheduleFields';
 import {
+  formStatusOf,
   type PayableFormState,
   repeatIsComplete,
   repeatPayload,
   toFormState,
 } from './payable-form-state';
+import { isPayableOverdue } from './payables-utils';
 
 interface CreatePayableDrawerProps {
   open: boolean;
@@ -134,7 +136,8 @@ export function CreatePayableDrawer({
       // Settled with no due date: the list and its date filter go by the day it was paid.
       dueDate: form.dueDate || (paidNow ? cash.paidOn : undefined),
       source: form.source,
-      status: form.status,
+      // Left as it opened, the status is not sent: a bill marked overdue keeps that mark (#1753).
+      status: payable && form.status === formStatusOf(payable) ? undefined : form.status,
       comment: form.comment.trim() || undefined,
       tagIds: form.tags.map(tag => tag.id),
       ...repeatPayload(form, payable),
@@ -249,8 +252,12 @@ export function CreatePayableDrawer({
                 // a paid one so.
                 options={Object.entries(labels.statusOptions)
                   .filter(([value]) => value !== 'paid' || !payable || payable.status === 'paid')
+                  .filter(([value]) => value !== 'overdue')
                   .map(([value, label]) => ({ value, label }))}
               />
+              {isPayableOverdue({ status: form.status, dueDate: form.dueDate || null }) && (
+                <p className="seneca-payable-drawer__hint">{labels.statusOptions.overdue}</p>
+              )}
             </div>
 
             {paidNow && (

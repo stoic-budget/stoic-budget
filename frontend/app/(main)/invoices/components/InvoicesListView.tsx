@@ -25,7 +25,7 @@ import { type Invoice, type InvoiceStatus, invoicesApi } from '@/app/lib/invoice
 import { InvoiceAgeingPanel } from './InvoiceAgeingPanel';
 import { InvoiceRowsSkeleton } from './InvoicesSkeletons';
 import { formatInvoiceDate, getInvoiceStatusVariant } from './invoices-format';
-import { useInvoiceStatusLabels } from './useInvoiceStatusLabels';
+import { canVoidInvoice, useInvoiceStatusLabels } from './useInvoiceStatusLabels';
 
 const PAGE_SIZE = 20;
 
@@ -326,7 +326,7 @@ export function InvoicesListView(): React.JSX.Element {
                               {t.actions.send.value}
                             </Button>
                           )}
-                          {(invoice.status === 'draft' || invoice.status === 'sent') && (
+                          {canVoidInvoice(invoice) && (
                             <Button
                               size="sm"
                               variant="ghost"
