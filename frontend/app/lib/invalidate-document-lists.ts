@@ -62,6 +62,8 @@ export const NON_FINANCIAL_QUERY_ROOTS = [
   'crypto',
   'custom-tables',
   'daily-quote',
+  // A day's rate, not a figure built from documents.
+  'exchange-rates',
   'integration-status',
   'integrations',
   'investments',

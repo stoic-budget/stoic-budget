@@ -1,8 +1,13 @@
+import { ConflictException } from '@nestjs/common';
 import { type EntityManager, In, type Repository } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import type { BookPayablePaymentBody } from '../../contracts';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { syncInvoiceTax } from './invoice-payment-tax';
+import { moveCashPayment } from './payable-cash-payment';
 
 /**
  * What follows a payment's deletion, in the same database transaction: the
@@ -74,4 +79,38 @@ async function ownRows(
   const ids = parts.map(part => part.id);
   const interest = await rows.count({ where: { workspaceId, loanInterestOfId: In(ids) } });
   return interest > 0 ? [] : ids;
+}
+
+/** "Where did this money go", said again of a payment the app booked: its row changes account. */
+export async function moveOwnPayment(
+  manager: EntityManager,
+  payable: Payable,
+  payment: PayablePayment,
+  dto: BookPayablePaymentBody,
+): Promise<void> {
+  if (!(dto.payFromWalletId || dto.inHand)) {
+    throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
+  }
+  const walletId = dto.payFromWalletId ?? null;
+  await moveCashPayment(manager, payable, payment, walletId, dto.walletAmount);
+  await syncInvoiceTax(manager, payable.workspaceId, payable.id, [payment.transactionId]);
+}
+
+/** The payments of a bill, newest first, each with the account its transaction is on. */
+export async function paymentsWithAccounts(
+  payments: Repository<PayablePayment>,
+  payableId: string,
+  workspaceId: string,
+) {
+  const found = await payments.find({
+    where: { payableId, workspaceId },
+    relations: { transaction: true },
+    order: { paidOn: 'DESC', createdAt: 'DESC' },
+  });
+  return found.map(({ transaction, ...payment }) => ({
+    ...payment,
+    walletId: transaction?.walletId ?? null,
+    accountAmount: transaction ? String(transaction.amount) : null,
+    accountCurrency: transaction?.currency ?? null,
+  }));
 }

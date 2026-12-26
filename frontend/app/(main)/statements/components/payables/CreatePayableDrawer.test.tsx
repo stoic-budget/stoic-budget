@@ -8,6 +8,10 @@ import { CreatePayableDrawer } from './CreatePayableDrawer';
 import { localToday } from '@/app/lib/local-today';
 
 const apiMocks = vi.hoisted(() => ({ apiQuery: vi.fn() }));
+const apiClientMock = vi.hoisted(() => ({ payments: vi.fn(async (): Promise<unknown[]> => []) }));
+vi.mock('@/app/lib/payables-api', () => ({
+  payablesApi: { payments: apiClientMock.payments },
+}));
 
 vi.mock('@/app/lib/query-fn', () => ({ apiQuery: apiMocks.apiQuery }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'workspace-1' }));
@@ -101,11 +105,20 @@ const settle = async () => {
   fireEvent.click(within(await screen.findByRole('listbox')).getByText('Received'));
 };
 
+const accountBox = () => screen.getByRole('combobox', { name: 'account' });
+
+const pickAccount = async (name: string) => {
+  await waitFor(() => expect(accountBox()).toBeInTheDocument());
+  fireEvent.mouseDown(accountBox());
+  fireEvent.click(within(await screen.findByRole('listbox')).getByText(name));
+};
+
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 describe('CreatePayableDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiClientMock.payments.mockResolvedValue([]);
     apiMocks.apiQuery.mockImplementation(async ({ url }: { url: string }) =>
       url === '/wallets'
         ? [
@@ -113,7 +126,9 @@ describe('CreatePayableDrawer', () => {
             walletItem({ id: 'wallet-eur', name: 'Till', currency: 'EUR' }),
             walletItem({ id: 'wallet-eur-2', name: 'Savings', currency: 'EUR' }),
           ]
-        : [categoryItem({ id: 'cat-in', name: 'Sales', type: 'income' })],
+        : url === '/exchange-rates'
+          ? { from: 'EUR', to: 'USD', rate: 1.1, missing: false, stale: false, date: null, rateDate: null }
+          : [categoryItem({ id: 'cat-in', name: 'Sales', type: 'income' })],
     );
   });
 
@@ -131,7 +146,7 @@ describe('CreatePayableDrawer', () => {
     expect(payload).not.toHaveProperty('payment');
   });
 
-  it('offers accounts in the entry currency once it is settled, and sends the chosen one', async () => {
+  it('offers the accounts once it is settled, the entry currency first, and sends the chosen one', async () => {
     const onSubmit = renderDrawer();
     fillIn('Client One', '250');
     await settle();
@@ -141,7 +156,12 @@ describe('CreatePayableDrawer', () => {
     );
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'account' }));
     const list = within(await screen.findByRole('listbox'));
-    expect(list.queryByText('Dollars')).not.toBeInTheDocument();
+    expect(list.getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Till',
+      'Savings',
+      'Dollars · USD',
+      'inHand',
+    ]);
     fireEvent.click(list.getByText('Savings'));
     save();
 
@@ -172,6 +192,85 @@ describe('CreatePayableDrawer', () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ payment: expect.objectContaining({ inHand: true }) }),
     );
+  });
+
+  it('asks what reached an account in another currency, filled from that day rate', async () => {
+    const onSubmit = renderDrawer();
+    fillIn('Client One', '250');
+    await settle();
+    await pickAccount('Dollars · USD');
+
+    const arrived = await screen.findByRole('spinbutton', { name: 'accountAmount' });
+    await waitFor(() => expect(arrived).toHaveValue(275));
+    fireEvent.change(arrived, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(arrived, { target: { value: '271.4' } });
+    save();
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payment: expect.objectContaining({ payFromWalletId: 'wallet-usd', walletAmount: 271.4 }),
+      }),
+    );
+  });
+
+  describe('editing money already received', () => {
+    const paid = {
+      id: 'payable-1',
+      vendor: 'Client One',
+      amount: '250.00',
+      currency: 'EUR',
+      status: 'paid' as PayableStatus,
+    } as Payable;
+
+    const payment = (fields: Record<string, unknown>) => {
+      apiClientMock.payments.mockResolvedValue([
+        { id: 'payment-1', amount: '250.00', feeAmount: '0', paidOn: '2026-01-05', ...fields },
+      ]);
+    };
+
+    it('puts money that is in no account on the chosen one', async () => {
+      payment({ transactionId: null });
+      const onSubmit = renderDrawer({ payable: paid });
+
+      await waitFor(() => expect(accountBox()).toHaveTextContent('notInAccount'));
+      await pickAccount('Savings');
+      save();
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(onSubmit).toHaveBeenCalledWith(expect.anything(), [
+        {
+          paymentId: 'payment-1',
+          payload: { payFromWalletId: 'wallet-eur-2', categoryId: undefined },
+        },
+      ]);
+    });
+
+    it('shows the account of a booked payment and sends nothing while it stays', async () => {
+      payment({
+        transactionId: 'tx-1',
+        ownTransaction: true,
+        walletId: 'wallet-eur',
+        accountAmount: '250.00',
+        accountCurrency: 'EUR',
+      });
+      const onSubmit = renderDrawer({ payable: paid });
+
+      await waitFor(() => expect(accountBox()).toHaveTextContent('Till'));
+      save();
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(onSubmit.mock.calls[0]).toHaveLength(1);
+    });
+
+    it('offers no account to change for money on a bank row', async () => {
+      payment({ transactionId: 'tx-1', ownTransaction: false });
+      renderDrawer({ payable: paid });
+
+      expect(await screen.findByText('fromBankRow')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /account/ })).not.toBeInTheDocument();
+    });
   });
 
   it('does not let an edit turn an open bill paid', async () => {

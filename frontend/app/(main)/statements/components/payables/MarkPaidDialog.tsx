@@ -17,6 +17,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import type { LateReason } from '@/app/lib/late-reasons-api';
 import { type Payable, type PayablePayment, payablesApi } from '@/app/lib/payables-api';
 import { queryKeys } from '@/app/lib/query-keys';
+import { useAccountAmount } from './hooks/useAccountAmount';
 import { useCashPaymentOptions } from './hooks/useCashPaymentOptions';
 import { usePayableMatchRejection } from './hooks/usePayableMatchRejection';
 import { LateReasonPicker } from './LateReasonPicker';
@@ -129,11 +130,24 @@ function MarkPaidForm({
   const fallbackMode: Mode = options.candidates.length > 0 ? 'match' : unbooked ? 'cash' : 'plain';
   const mode: Mode =
     unbooked && chosenMode === 'plain' ? fallbackMode : (chosenMode ?? fallbackMode);
-  // No wallet in the bill's currency: cash in hand is what is left, and it is preselected.
-  const selectedCash = {
-    ...cash,
-    walletId: cash.walletId ?? options.wallets[0]?.id ?? (options.walletsLoading ? null : IN_HAND),
-  };
+  // No wallet in the bill's currency: cash in hand is preselected.
+  const walletId =
+    cash.walletId ?? options.defaultWalletId ?? (options.walletsLoading ? null : IN_HAND);
+  // A loan's payment is a transfer into the loan account: one currency on both legs.
+  const wallets = payable.loanWalletId
+    ? options.wallets.filter(
+        wallet => wallet.id !== payable.loanWalletId && wallet.currency === payable.currency,
+      )
+    : options.wallets;
+  // What reaches the account: the payment less the processor's fee.
+  const paying = unbooked ?? amountState;
+  const accountAmount = useAccountAmount({
+    wallet: wallets.find(wallet => wallet.id === walletId),
+    billCurrency: payable.currency,
+    net: Number(paying.amount) - Number(paying.feeAmount || 0),
+    date: unbooked?.paidOn ?? cash.paidOn,
+  });
+  const selectedCash = { ...cash, walletId, walletAmount: accountAmount.value };
   // A bill already linked (paid, then marked unpaid) keeps its payment unless the user picks another.
   const defaultTransaction =
     options.candidates.find(candidate => candidate.id === payable.linkedTransactionId)?.id ??
@@ -250,7 +264,9 @@ function MarkPaidForm({
         )}
         {mode === 'cash' && (
           <CashFields
-            wallets={options.wallets.filter(wallet => wallet.id !== payable.loanWalletId)}
+            wallets={wallets}
+            billCurrency={payable.currency}
+            amount={accountAmount}
             categories={options.categories}
             value={selectedCash}
             onChange={setCash}

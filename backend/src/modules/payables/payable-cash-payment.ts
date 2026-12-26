@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertNoTaxLockedTransactions } from '../../common/utils/tax-lock.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { MarkPayablePaidBody } from '../../contracts';
 import { parseDay } from '../../contracts/money/day';
@@ -17,6 +18,11 @@ import { Wallet } from '../../entities/wallet.entity';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
 import { outstandingOf, round2 } from './payable-money';
 
+type CashPayload = Pick<MarkPayablePaidBody, 'paidOn' | 'categoryId'> & {
+  /** What reached or left the account, in its own currency, when that is not the bill's. */
+  walletAmount?: number | string | null;
+};
+
 /**
  * Records a payment made in cash or from a wallet as a new transaction of
  * that wallet, and returns its id. A loan's bill paid from a wallet is money
@@ -29,35 +35,23 @@ export async function recordCashPayment(
   payable: Payable,
   /** Null: cash handed over in person and kept in no wallet. */
   walletId: string | null,
-  payload: Pick<MarkPayablePaidBody, 'paidOn' | 'categoryId'>,
+  payload: CashPayload,
   /** What was handed over now; the whole bill when not said otherwise. */
   paidAmount: number | undefined,
   queueEvent: (name: string, payload: unknown) => void,
 ): Promise<string> {
   const workspaceId = payable.workspaceId;
-  const currency = payable.currency.toUpperCase();
-  const wallet = walletId
-    ? await manager.getRepository(Wallet).findOne({
-        where: { id: walletId, workspaceId },
-        select: { id: true, currency: true },
-      })
-    : null;
-  if (walletId && !wallet) {
-    throw new BadRequestException(appError('PAYABLE_WALLET_NOT_FOUND'));
-  }
-  if (wallet && wallet.currency.toUpperCase() !== currency) {
-    throw new BadRequestException(
-      appError('PAYABLE_WALLET_CURRENCY_MISMATCH', {
-        walletCurrency: wallet.currency.toUpperCase(),
-        currency,
-      }),
-    );
-  }
+  const wallet = walletId ? await walletOf(manager, workspaceId, walletId) : null;
   const loan = payable.loanWalletId ? await loanAccountOf(manager, payable) : null;
   if (loan && wallet?.id === loan.id) {
     // From the loan to itself: the debt would not move, yet the bill would read paid.
     throw new BadRequestException(appError('PAYABLE_LOAN_PAID_FROM_ITSELF'));
   }
+  // A loan's payment is a transfer into the loan account: one currency on both legs.
+  const foreign = foreignAmountOf(payable, wallet, loan ? null : payload.walletAmount);
+  const currency = (
+    foreign === null ? payable.currency : (wallet as Wallet).currency
+  ).toUpperCase();
   if (payload.categoryId && !loan) {
     const category = await manager.getRepository(Category).exists({
       where: { id: payload.categoryId, workspaceId },
@@ -73,7 +67,7 @@ export async function recordCashPayment(
     : parseDay(await clockToday({ manager }, workspaceId));
   const isIncome = payable.direction === PayableDirection.RECEIVABLE;
   // All still owed when not said: part may be paid already.
-  const amount = round2(paidAmount ?? outstandingOf(payable), payable.currency);
+  const amount = foreign ?? round2(paidAmount ?? outstandingOf(payable), payable.currency);
   const transactions = manager.getRepository(Transaction);
   if (loan && !wallet) {
     // Cash paid in at the bank: money from no account of the person's reaches the loan.
@@ -113,6 +107,86 @@ export async function recordCashPayment(
     await pairWithLoanAccount(manager, transaction, loan);
   }
   return transaction.id;
+}
+
+async function walletOf(manager: EntityManager, workspaceId: string, id: string): Promise<Wallet> {
+  const wallet = await manager.getRepository(Wallet).findOne({
+    where: { id, workspaceId },
+    select: { id: true, currency: true },
+  });
+  if (!wallet) {
+    throw new BadRequestException(appError('PAYABLE_WALLET_NOT_FOUND'));
+  }
+  return wallet;
+}
+
+/**
+ * The amount booked on an account kept in another currency than the bill (the bank converted the
+ * money), or null when the currencies are the same. Without that amount it is refused: the app
+ * does not guess what the bank gave.
+ */
+function foreignAmountOf(
+  payable: Payable,
+  wallet: Pick<Wallet, 'currency'> | null,
+  walletAmount: number | string | null | undefined,
+): number | null {
+  const currency = payable.currency.toUpperCase();
+  const walletCurrency = wallet?.currency.toUpperCase() ?? currency;
+  if (walletCurrency === currency) return null;
+  const amount = round2(Number(walletAmount ?? 0), walletCurrency);
+  if (!(amount > 0)) {
+    throw new BadRequestException(
+      appError('PAYABLE_WALLET_CURRENCY_MISMATCH', { walletCurrency, currency }),
+    );
+  }
+  return amount;
+}
+
+/**
+ * Changes the account of a payment the app recorded itself: the same transaction, moved. Its
+ * category, tags and notes stay. Refused for a row that is no longer only that (split, paired as a
+ * transfer, a bank row, a loan's), and for one on a filed tax return.
+ */
+export async function moveCashPayment(
+  manager: EntityManager,
+  payable: Payable,
+  payment: PayablePayment,
+  walletId: string | null,
+  walletAmount: number | string | null | undefined,
+): Promise<void> {
+  const { workspaceId } = payable;
+  const rows = manager.getRepository(Transaction);
+  const row = await rows.findOne({ where: { workspaceId, id: payment.transactionId as string } });
+  // Asked for the account it is already on, with no new amount: nothing to change.
+  const movable =
+    payment.ownTransaction &&
+    (row?.walletId !== walletId || Number(walletAmount) > 0) &&
+    !payable.loanWalletId &&
+    row &&
+    !(row.statementId || row.splitGroupId || row.transferPairId);
+  if (!movable) {
+    throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
+  }
+  await assertNoTaxLockedTransactions(rows, { workspaceId, id: row.id });
+  const wallet = walletId ? await walletOf(manager, workspaceId, walletId) : null;
+  const currency = (wallet?.currency ?? payable.currency).toUpperCase();
+  const same = currency === payable.currency.toUpperCase();
+  // Between two accounts of one currency the amount already booked stands.
+  const kept = row.currency.toUpperCase() === currency ? Number(row.amount) : null;
+  const amount = same
+    ? round2(Number(payment.amount) - Number(payment.feeAmount ?? 0), payable.currency)
+    : foreignAmountOf(payable, wallet, walletAmount ?? kept);
+  const isIncome = payable.direction === PayableDirection.RECEIVABLE;
+  await rows.update(
+    { id: row.id, workspaceId },
+    {
+      walletId,
+      currency,
+      amount: amount as number,
+      debit: isIncome ? null : amount,
+      credit: isIncome ? amount : null,
+    },
+  );
 }
 
 /** The loan account of the bill, in its workspace and currency. */

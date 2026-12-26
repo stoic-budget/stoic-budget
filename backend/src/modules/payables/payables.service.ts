@@ -50,7 +50,7 @@ import { findVisibleTags } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
 import { syncInvoiceTax } from './invoice-payment-tax';
-import { afterPaymentRemoved } from './own-payment-row';
+import { afterPaymentRemoved, moveOwnPayment, paymentsWithAccounts } from './own-payment-row';
 import { deletePayment, recordCashPayment } from './payable-cash-payment';
 import {
   asStored,
@@ -442,12 +442,9 @@ export class PayablesService {
    * Those naming the vendor come first, then the ones closest to the due date.
    */
   /** The payments against a bill, newest first. */
-  async listPayments(id: string, workspaceId: string): Promise<PayablePayment[]> {
+  async listPayments(id: string, workspaceId: string) {
     await this.findOne(id, workspaceId);
-    return this.paymentRepository.find({
-      where: { payableId: id, workspaceId },
-      order: { paidOn: 'DESC', createdAt: 'DESC' },
-    });
+    return paymentsWithAccounts(this.paymentRepository, id, workspaceId);
   }
 
   /**
@@ -487,7 +484,7 @@ export class PayablesService {
           manager,
           payable,
           dto.payFromWalletId ?? null,
-          { paidOn: dto.paidOn, categoryId: dto.categoryId },
+          dto,
           roundFor(payable, amount - Number(dto.feeAmount ?? 0)),
         );
       }
@@ -547,7 +544,8 @@ export class PayablesService {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
       if (payment.transactionId) {
-        throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
+        await moveOwnPayment(manager, payable, payment, dto);
+        return asStored(payable);
       }
       // What reached the account: the payment less what the processor kept.
       const net = roundFor(payable, Number(payment.amount) - Number(payment.feeAmount ?? 0));
@@ -558,7 +556,7 @@ export class PayablesService {
           manager,
           payable,
           dto.payFromWalletId ?? null,
-          { paidOn: String(payment.paidOn).slice(0, 10), categoryId: dto.categoryId },
+          { ...dto, paidOn: String(payment.paidOn).slice(0, 10) },
           net,
         );
       } else {

@@ -392,6 +392,96 @@ describe('payments marked received before the money shows up (real Postgres)', (
     });
   });
 
+  describe('an account kept in another currency than the bill', () => {
+    const shekels = async (name = 'Shekels') =>
+      (await dataSource.getRepository(Wallet).save({ userId, workspaceId, name, currency: 'ILS' }))
+        .id;
+
+    afterEach(async () => {
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(Wallet).delete({ workspaceId, currency: 'ILS' });
+    });
+
+    const marked = async () => {
+      const bill = await receivable({ amount: 300 });
+      await markReceived(bill.id);
+      return { bill, payment: await paymentOf(bill.id) };
+    };
+    const book = (billId: string, paymentId: string, dto: Record<string, unknown>) =>
+      payables.bookPayment(billId, paymentId, workspaceId, userId, dto as never);
+    const rowOf = async (billId: string) =>
+      txRepo.findOneByOrFail({ id: (await paymentOf(billId)).transactionId as string });
+
+    it('books what arrived in the account currency; the bill stays paid in its own', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100.5 });
+
+      expect(await rowOf(bill.id)).toMatchObject({
+        walletId: ils,
+        currency: 'ILS',
+        credit: '1100.50',
+      });
+      expect(await payableRepo.findOneByOrFail({ id: bill.id })).toMatchObject({
+        status: PayableStatus.PAID,
+        paidAmount: '300.00',
+      });
+      expect((await payables.listPayments(bill.id, workspaceId))[0]).toMatchObject({
+        ownTransaction: true,
+        walletId: ils,
+        accountCurrency: 'ILS',
+      });
+    });
+
+    it('refuses without the amount that arrived, and books nothing', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+
+      expect(await errorOf(book(bill.id, payment.id, { payFromWalletId: ils }))).toEqual({
+        status: 400,
+        code: 'PAYABLE_WALLET_CURRENCY_MISMATCH',
+      });
+      expect((await paymentOf(bill.id)).transactionId).toBeNull();
+    });
+
+    it('moves a booked payment to another account and back, on the same row', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const first = await rowOf(bill.id);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      expect(await rowOf(bill.id)).toMatchObject({ id: first.id, walletId: ils, credit: '1100.00' });
+
+      // Another account in that currency: the amount already there stands.
+      const other = await shekels('Second');
+      await book(bill.id, payment.id, { payFromWalletId: other });
+      expect(await rowOf(bill.id)).toMatchObject({ walletId: other, credit: '1100.00' });
+
+      await book(bill.id, payment.id, { inHand: true });
+      expect(await rowOf(bill.id)).toMatchObject({
+        id: first.id,
+        walletId: null,
+        currency: 'USD',
+        credit: '300.00',
+      });
+      expect(await txRepo.count()).toBe(1);
+    });
+
+    it('leaves a bank row on its own account', async () => {
+      const row = await bankRow({ amount: 300, credit: 300 });
+      const { bill, payment } = await marked();
+      expect(payment.transactionId).toBe(row.id);
+
+      expect(await errorOf(book(bill.id, payment.id, { payFromWalletId: walletId }))).toEqual({
+        status: 409,
+        code: 'PAYABLE_ALREADY_LINKED',
+      });
+      expect((await txRepo.findOneByOrFail({ id: row.id })).walletId).toBeNull();
+    });
+  });
+
   describe('booking the money of a payment marked without it', () => {
     it('books it into the wallet the cash went into, as income', async () => {
       const bill = await receivable();
