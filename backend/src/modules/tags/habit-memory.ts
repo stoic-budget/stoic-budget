@@ -69,8 +69,10 @@ export async function rememberHabitPayees(
 export async function applyRememberedHabits(
   manager: EntityManager,
   transactionIds: readonly string[],
+  /** Only these habits; every one that remembers the row when left out. */
+  tagIds?: readonly string[],
 ): Promise<void> {
-  if (transactionIds.length === 0) {
+  if (transactionIds.length === 0 || tagIds?.length === 0) {
     return;
   }
   await manager.query(
@@ -81,8 +83,9 @@ export async function applyRememberedHabits(
        JOIN tags tg ON tg.id = hp.tag_id
       WHERE tx.id = ANY($1::uuid[])
         AND ${READABLE_BY_HABIT_OWNER}
+        AND ($2::uuid[] IS NULL OR hp.tag_id = ANY($2::uuid[]))
      ON CONFLICT DO NOTHING`,
-    [[...transactionIds]],
+    [[...transactionIds], tagIds ? [...tagIds] : null],
   );
 }
 

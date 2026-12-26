@@ -300,6 +300,28 @@ describe('Habits (e2e)', () => {
     expect(await tagsOf(snack)).toEqual([ids.habit]);
   });
 
+  it('leaves a purchase taken out of the habit by hand out of it when its payee merges (#2107)', async () => {
+    const kept = await book(41, `Example Deli ${stamp}`);
+    const unmarked = await book(47, `Example Deli ${stamp}`);
+    const other = await book(43, `Example Kiosk ${stamp}`);
+    const setTags = (id: string, tagIds: string[]) =>
+      as(author, request(server()).put(`/transactions/${id}/tags`)).send({ tagIds }).expect(200);
+    await setTags(kept, [ids.habit]);
+    await setTags(unmarked, []);
+
+    // A payee with no habit joins the remembered one, then the remembered one joins another.
+    await as(author, request(server()).post(`/payees/${await payeeOf(kept)}/merge`))
+      .send({ sourceIds: [await payeeOf(other)] })
+      .expect(201);
+    expect(await tagsOf(unmarked)).toEqual([]);
+    const target = await book(29, `Example Market ${stamp}`);
+    await as(author, request(server()).post(`/payees/${await payeeOf(target)}/merge`))
+      .send({ sourceIds: [await payeeOf(kept)] })
+      .expect(201);
+    expect(await tagsOf(unmarked)).toEqual([]);
+    expect(await tagsOf(target)).toEqual([ids.habit]);
+  });
+
   it('keeps the payees a habit remembers out of a backup', async () => {
     const [remembered] = await dataSource.query('SELECT 1 FROM habit_payees WHERE tag_id = $1', [
       ids.habit,
