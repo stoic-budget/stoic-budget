@@ -466,6 +466,23 @@ describe('projectSchedule', () => {
     expect(onPlan?.rows.map(row => row.balance)).toEqual(plan.rows.slice(4).map(row => row.balance));
   });
 
+  it('ends on the planned day when on plan before the last payment of a term an extra cut (#2099)', () => {
+    for (const method of ['annuity', 'linear'] as const) {
+      const cut = loan({ method, principal: 12_000, extraPayments: [{ date: '2026-03-15', amount: 8_000 }] });
+      const planned = buildSchedule(cut);
+      const next = planned.rows.length - 1;
+      const owed = planned.rows[next - 1].balance;
+      const onPlan = projectSchedule(cut, planned.rows[next - 1].date, owed);
+      expect({ method, payoff: onPlan?.payoffDate }).toEqual({ method, payoff: planned.payoffDate });
+      expect(onPlan?.rows.map(row => row.balance)).toEqual([0]);
+      // Behind, the planned payment is still kept, not the last one's remainder spread thin.
+      const behind = projectSchedule(cut, planned.rows[next - 1].date, owed + 500);
+      const level = method === 'annuity' ? 'payment' : 'principal';
+      expect(behind?.rows[0][level]).toBe(planned.rows[next - 1][level]);
+      expect(behind?.periods).toBe(2);
+    }
+  });
+
   it('keeps the regular payment, not the first one, before a broken first period ends', () => {
     // 20 January to 1 March: the first payment carries 41 days of interest under 30/360.
     const broken = loan({ principal: 12_000, startDate: '2026-01-20', paymentDay: 1 });
