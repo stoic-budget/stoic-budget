@@ -95,6 +95,40 @@ describe('PayPeriodService', () => {
     expect(clauses).toContain('t.is_private = false');
   });
 
+  it('keeps a salary of the 1st paid early across the month turn at the month turn (#2070)', async () => {
+    // Paid on the 1st, or the Friday before: 1 Feb and 1 Mar 2026 were Sundays.
+    const paydays = ['2026-01-30', '2026-02-27', '2026-04-01', '2026-05-01'];
+    const { service } = createService({
+      settings: { monthStart: { kind: 'salary' } },
+      income: paydays.map(transactionDate => ({
+        counterpartyName: 'ACME Payroll',
+        amount: '3000.00',
+        transactionDate,
+      })),
+    });
+    const answer = await service.describe(WORKSPACE_ID, new Date(2026, 4, 10));
+    // Two paydays at the end of a month and two on the 1st: the month's turn, not the 14th.
+    expect(answer.salary?.dayOfMonth).toBe(1);
+    expect(answer.current).toEqual({ month: '2026-05', from: '2026-05-01', to: '2026-05-31' });
+    expect(answer.next).toEqual({ month: '2026-06', from: '2026-06-01', to: '2026-06-30' });
+  });
+
+  it('keeps the month turn when the latest salary of the 1st came early (#2070)', async () => {
+    // The latest payday is the early one: the paydays on the 1st are read across the turn.
+    const paydays = ['2025-12-01', '2026-01-01', '2026-01-30', '2026-02-27'];
+    const { service } = createService({
+      settings: { monthStart: { kind: 'salary' } },
+      income: paydays.map(transactionDate => ({
+        counterpartyName: 'ACME Payroll',
+        amount: '3000.00',
+        transactionDate,
+      })),
+    });
+    const answer = await service.describe(WORKSPACE_ID, new Date(2026, 2, 10));
+    expect(answer.salary?.dayOfMonth).toBe(1);
+    expect(answer.next.from).toBe('2026-04-01');
+  });
+
   it('falls back to the 1st when no salary is found', async () => {
     const { service } = createService({
       settings: { monthStart: { kind: 'salary' } },
