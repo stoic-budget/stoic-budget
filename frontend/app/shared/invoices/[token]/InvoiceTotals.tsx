@@ -57,13 +57,17 @@ function Row({
       sx={{
         display: 'flex',
         justifyContent: 'space-between',
+        // Keeps a long label off its amount when the row is wider than the box.
+        gap: 2,
         fontSize: strong ? 16 : 13,
         fontWeight: strong ? 500 : undefined,
         mt: strong ? 1 : 0.5,
       }}
     >
       <span>{label}</span>
-      <span className={PRIVATE_CLASS}>{amount}</span>
+      <Box component="span" className={PRIVATE_CLASS} sx={{ whiteSpace: 'nowrap' }}>
+        {amount}
+      </Box>
     </Box>
   );
 }

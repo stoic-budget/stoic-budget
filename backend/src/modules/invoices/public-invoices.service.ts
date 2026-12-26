@@ -97,9 +97,20 @@ export class PublicInvoicesService {
       this.invoicesService.findOne(shared.id, shared.workspaceId),
       this.businessProfile.get(shared.workspaceId),
     ]);
+    // Voided while this page was loading: withdrawn all the same.
+    if (invoice.status === InvoiceStatus.VOID) {
+      throw new NotFoundException(appError('INVOICE_NOT_FOUND'));
+    }
     const client = invoice.client;
     const decimals = docDecimals(invoice);
     const figure = (amount: number | undefined) => Number(amount ?? 0).toFixed(decimals);
+
+    // The status follows the receivable, which can be edited away from the total
+    // (a bank fee taken off): a paid invoice asks for nothing, and money is
+    // promised back only as far as a credit note caused the overpayment.
+    const balance = Number(invoice.amountDue ?? 0);
+    const due = invoice.status === InvoiceStatus.PAID ? 0 : Math.max(balance, 0);
+    const owedBack = Math.min(Math.max(-balance, 0), Number(invoice.amountCredited ?? 0));
 
     return {
       number: invoice.invoiceNumber ?? '',
@@ -112,10 +123,8 @@ export class PublicInvoicesService {
       total: String(invoice.total),
       amountPaid: figure(invoice.amountPaid),
       amountCredited: figure(invoice.amountCredited),
-      // Paid and credited past the total is a refund the issuer owes, never a
-      // negative amount the client owes.
-      amountDue: figure(Math.max(Number(invoice.amountDue ?? 0), 0)),
-      amountOwedBack: figure(Math.max(-Number(invoice.amountDue ?? 0), 0)),
+      amountDue: figure(due),
+      amountOwedBack: figure(owedBack),
       pricesIncludeTax: invoice.pricesIncludeTax,
       pricingVersion: invoice.pricingVersion,
       notes: invoice.notes,

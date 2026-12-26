@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { HttpException } from '@nestjs/common';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -394,6 +394,45 @@ describe('credit notes (real Postgres)', () => {
         amountDue: '0.00',
         amountOwedBack: '54.00',
       });
+    });
+
+    it.each([240, 300])(
+      'asks for nothing and promises nothing back once a receivable edited to %i is settled',
+      async asked => {
+        const { invoice, payable } = await sentInvoice(246, notDue);
+        await payables.update(payable.id, workspaceId, userId, { amount: asked });
+        await payables.addPayment(payable.id, workspaceId, userId, { amount: asked });
+
+        const view = await publicInvoices.view(invoice.shareToken as string);
+
+        expect(view).toMatchObject({ status: 'paid', amountDue: '0.00', amountOwedBack: '0.00' });
+      },
+    );
+
+    it('owes back no more than the credit note when more was asked for than invoiced', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 10 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({ amountDue: '0.00', amountOwedBack: '10.00' });
+    });
+
+    it('withdraws an invoice voided while the page was loading', async () => {
+      const { invoice } = await sentInvoice(246, notDue);
+      const owner = await invoices.findOne(invoice.id, workspaceId);
+      const read = vi
+        .spyOn(invoices, 'findOne')
+        .mockResolvedValueOnce(Object.assign(owner, { status: InvoiceStatus.VOID }));
+
+      await expect(publicInvoices.view(invoice.shareToken as string)).rejects.toThrow(
+        NotFoundException,
+      );
+      read.mockRestore();
     });
 
     it('agrees with the invoice page on every figure', async () => {

@@ -152,6 +152,14 @@ describe("the client's share link (#1750)", () => {
     expect(document.body.textContent).not.toMatch(/[-−]\d+\.\d{2} EUR/);
   });
 
+  it('keeps a long label apart from its amount', async () => {
+    await open(viewOf({ status: 'partially_paid', amountPaid: '5.00', amountDue: '7.30' }));
+
+    const amount = screen.getByText('7.30 EUR', { selector: 'span' });
+    expect(getComputedStyle(amount).whiteSpace).toBe('nowrap');
+    expect(getComputedStyle(amount.parentElement as HTMLElement).gap).toBe('16px');
+  });
+
   it('keeps the line table to description, quantity, unit price and amount', async () => {
     await open(viewOf());
 
