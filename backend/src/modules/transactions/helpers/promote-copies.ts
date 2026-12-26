@@ -1,10 +1,13 @@
-import { In, IsNull, Not, type Repository } from 'typeorm';
+import { In, IsNull, Not, Raw, type Repository } from 'typeorm';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { Transaction } from '../../../entities/transaction.entity';
 import { dropTransferFees } from './transfer-fee';
 import { mirrorLegsOf } from './transfer-mirrors';
 
 type Copy = { id: string; duplicateOfId: string; fingerprint: string | null };
+
+/** `IN` as one array parameter: a large import undone has more ids than a query takes. */
+const among = (ids: string[]) => Raw(column => `${column} = ANY(:among::uuid[])`, { among: ids });
 
 /**
  * Deletes rows of the workspace, and first gives the copies flagged as their
@@ -38,7 +41,7 @@ export async function deletePromotingCopies(
     if (mirrors.length > 0) {
       // A mirror on a filed return refuses, as the row itself would. Also one the
       // caller listed: deleted in one statement with its row, the trigger misses it.
-      await assertRowsRemovable(rows, { workspaceId, id: In(mirrors) });
+      await assertRowsRemovable(rows, { workspaceId, id: among(mirrors) });
       gone.push(...mirrors.filter(id => !gone.includes(id)));
     }
     const copies = (await manager.query(
@@ -56,7 +59,7 @@ export async function deletePromotingCopies(
     }
     if (byOriginal.size > 0) {
       await rows.update(
-        { workspaceId, id: In([...byOriginal.keys()]), fingerprint: Not(IsNull()) },
+        { workspaceId, id: among([...byOriginal.keys()]), fingerprint: Not(IsNull()) },
         { fingerprint: null },
       );
     }
@@ -65,26 +68,30 @@ export async function deletePromotingCopies(
     }
     const paired = await rows.find({
       select: { id: true, transferPairId: true },
-      where: { workspaceId, id: In(gone), transferPairId: Not(IsNull()) },
+      where: { workspaceId, id: among(gone), transferPairId: Not(IsNull()) },
     });
     const pairIds = [...new Set(paired.map(row => row.transferPairId as string))];
     if (pairIds.length > 0) {
       await dropTransferFees(manager, workspaceId, pairIds);
       await rows.update(
-        { workspaceId, transferPairId: In(pairIds), id: Not(In(gone)) },
+        { workspaceId, transferPairId: In(pairIds), id: Not(among(gone)) },
         { transferPairId: null, transferPairSource: null, transferPairKind: null },
       );
     }
-    await rows.delete({ workspaceId, id: In(gone) });
+    await rows.delete({ workspaceId, id: among(gone) });
   });
 }
 
-async function promoteOne(
+/**
+ * Makes the first of a row's copies the original and points the rest at it, or
+ * all of them at a live row with its fingerprint. Answers the row they are on.
+ */
+export async function promoteOne(
   rows: Repository<Transaction>,
   workspaceId: string,
   gone: string[],
   group: Copy[],
-): Promise<void> {
+): Promise<string> {
   const [first, ...rest] = group;
   const live = first.fingerprint
     ? await rows.findOne({
@@ -93,7 +100,7 @@ async function promoteOne(
           workspaceId,
           fingerprint: first.fingerprint,
           isDuplicate: false,
-          id: Not(In(gone)),
+          id: Not(among(gone)),
         },
       })
     : null;
@@ -115,4 +122,5 @@ async function promoteOne(
       { duplicateOfId: live?.id ?? first.id },
     );
   }
+  return live?.id ?? first.id;
 }

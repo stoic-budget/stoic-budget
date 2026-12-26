@@ -5,7 +5,7 @@ import { CrossStatementDeduplicationService } from '../services/cross-statement-
 import { lockCopies } from './set-aside-rows';
 
 /** The same bar an upload's look-alike pass uses (`flagStatementLookAlikes`). */
-const LOOK_ALIKE_THRESHOLD = 0.85;
+export const LOOK_ALIKE_THRESHOLD = 0.85;
 
 const lookAlikeLock = (manager: Pick<EntityManager, 'query'>, workspaceId: string) =>
   manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [

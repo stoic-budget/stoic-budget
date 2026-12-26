@@ -427,6 +427,90 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     expect(duplicate_of_id).toBe(again);
   });
 
+  /** A converted table of two rows, the second with a bank row flagged as its copy. */
+  async function convertedWithBankCopy(name: string, amount: number, date: string) {
+    const url = await tableWithRow(name, 7, date);
+    const tableUrl = url.replace('/convert-to-statement', '');
+    const columns = (await call('get', tableUrl).expect(200)).body.columns;
+    const key = (title: string) =>
+      columns.find((column: { title: string }) => column.title === title).key as string;
+    const added = await call('post', `${tableUrl}/rows`, {
+      data: { [key('Date')]: date, [key('Amount')]: amount, [key('Vendor')]: vendor },
+    }).expect(201);
+    const { statementId } = (await call('post', url).expect(201)).body;
+    const [{ id: old }] = await ctx.dataSource.query(
+      'SELECT id FROM transactions WHERE statement_id = $1 AND amount = $2',
+      [statementId, amount],
+    );
+    // Entered as another amount: a second row by hand is refused as a repeat.
+    const { rowId: copy } = await rowOnStatement(amount + 1, date);
+    await ctx.dataSource.query(
+      `UPDATE transactions SET amount = $3, debit = $3, is_duplicate = true, duplicate_of_id = $2
+        WHERE id = $1`,
+      [copy, old, amount],
+    );
+    return { url, rowUrl: `${tableUrl}/rows/${added.body.id}`, key, copy };
+  }
+
+  it('a table row removed before converting again lets its copy count', async () => {
+    const { url, rowUrl, copy } = await convertedWithBankCopy('Removed row', 131, '2026-08-06');
+    await call('delete', rowUrl).expect(200);
+
+    await call('post', url).expect(201);
+
+    expect(await counted(131)).toEqual([copy]);
+  });
+
+  it('a table row edited before converting again keeps its copy a copy of the new row', async () => {
+    const { url, rowUrl, key, copy } = await convertedWithBankCopy(
+      'Edited row',
+      141,
+      '2026-08-10',
+    );
+    await call('patch', rowUrl, { data: { [key('Vendor')]: `${vendor} 2` } }).expect(200);
+
+    await call('post', url).expect(201);
+
+    const [{ id: again }] = await ctx.dataSource.query(
+      `SELECT id FROM transactions WHERE workspace_id = $1 AND amount = 141 AND id <> $2`,
+      [ctx.owner.workspaceId, copy],
+    );
+    expect(await counted(141)).toEqual([again]);
+    const [{ duplicate_of_id }] = await ctx.dataSource.query(
+      'SELECT duplicate_of_id FROM transactions WHERE id = $1',
+      [copy],
+    );
+    expect(duplicate_of_id).toBe(again);
+  });
+
+  it('an import of more rows than a query takes parameters is undone', async () => {
+    const { statementId } = await rowOnStatement(8, '2026-07-01');
+    await ctx.dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type,
+          workspace_id, statement_id, amount, debit, currency)
+       SELECT '2026-07-02', 'Bulk', 'Bulk', 'expense', $1, $2, 1, 1, 'USD'
+         FROM generate_series(1, 70000)`,
+      [ctx.owner.workspaceId, statementId],
+    );
+    const batch = {
+      workspaceId: ctx.owner.workspaceId,
+      target: 'files',
+      createdRefs: [{ kind: 'statement', id: statementId }],
+      updatedRefs: [],
+    } as unknown as ImportBatch;
+
+    await ctx.dataSource.transaction(manager =>
+      removeImportBatch(manager, batch, ctx.owner.userId),
+    );
+
+    const [{ count }] = await ctx.dataSource.query(
+      'SELECT count(*)::int AS count FROM transactions WHERE statement_id = $1',
+      [statementId],
+    );
+    expect(count).toBe(0);
+  }, 180_000);
+
   it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {
     const { rowId, statementId } = await rowOnStatement(31, '2026-10-02');
     const other = await rowOnStatement(31.5, '2026-10-02');

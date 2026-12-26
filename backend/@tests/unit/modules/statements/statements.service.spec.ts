@@ -950,9 +950,10 @@ describe('StatementsService', () => {
       await service.reprocess('1', '1', 'ws-1');
 
       expect(attachmentFind.mock.calls[0][0].where.workspaceId).toBe('ws-1');
-      const [where] = deleteSpy.mock.calls[0] as [{ workspaceId: string; id: { value: string[] } }];
+      const [where] = deleteSpy.mock.calls[0] as [{ workspaceId: string; id: { objectLiteralParameters: unknown } }];
       expect(where.workspaceId).toBe('ws-1');
-      expect(where.id.value).toEqual(['tx-plain']);
+      // One array parameter, so any number of ids fits one query.
+      expect(where.id.objectLiteralParameters).toEqual({ among: ['tx-plain'] });
     });
 
     it('should skip reprocess when already processing', async () => {
