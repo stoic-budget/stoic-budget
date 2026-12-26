@@ -9,6 +9,7 @@ describe('JurisdictionAdoptionService audit', () => {
   let workspaceRepo: ReturnType<typeof createRepoMock>;
   let jurisdictions: { findByCode: Mock; findAllRates: Mock };
   let auditService: { createEvent: Mock };
+  let manager: { save: Mock };
 
   beforeEach(() => {
     const builder = {
@@ -18,7 +19,7 @@ describe('JurisdictionAdoptionService audit', () => {
       andWhere: vi.fn().mockReturnThis(),
       execute: vi.fn().mockResolvedValue({ affected: 0 }),
     };
-    const manager = {
+    manager = {
       createQueryBuilder: vi.fn().mockReturnValue(builder),
       findOne: vi.fn().mockResolvedValue(null),
       save: vi.fn().mockResolvedValue(undefined),
@@ -67,5 +68,44 @@ describe('JurisdictionAdoptionService audit', () => {
       jurisdictionCode: 'DE',
       adopted: 1,
     });
+  });
+
+  it('starts the new country\'s rates on the switch day, leaving the days before to the old one (#2081)', async () => {
+    workspaceRepo.findOne.mockResolvedValue({ id: 'ws-1', taxJurisdiction: { id: 'j-pl', code: 'PL' } });
+    jurisdictions.findAllRates.mockResolvedValue([
+      { code: 'DE_STANDARD', rate: 16, isDefault: true, validFrom: '2020-07-01', validTo: '2020-12-31' },
+      { code: 'DE_STANDARD', rate: 19, isDefault: true, validFrom: '1900-01-01', validTo: null },
+    ]);
+
+    await service.adopt('ws-1', 'DE', '2026-12-01', 'user-1');
+
+    const saved = manager.save.mock.calls.map(([, rate]) => rate);
+    // Before 1 December only Poland's default is in force, not Germany's 19 % beside it.
+    expect(saved).toEqual([expect.objectContaining({ code: 'DE_STANDARD', rate: 19, validFrom: '2026-12-01', validTo: null })]);
+  });
+
+  it('keeps the switch day when the same country is adopted again (#2081)', async () => {
+    workspaceRepo.findOne.mockResolvedValue({ id: 'ws-1', taxJurisdiction: { id: 'j-de', code: 'DE' } });
+    rateRepo.findOne.mockResolvedValue({ id: 'rate-1', validFrom: '2026-12-01' });
+    jurisdictions.findAllRates.mockResolvedValue([
+      { code: 'DE_STANDARD', rate: 19, isDefault: true, validFrom: '1900-01-01', validTo: null },
+    ]);
+
+    await service.adopt('ws-1', 'DE', '2027-01-01', 'user-1');
+
+    // The rows it holds start on 1 December: a second copy from 1900 would stand beside them.
+    const saved = manager.save.mock.calls.map(([, rate]) => rate);
+    expect(saved).toEqual([expect.objectContaining({ code: 'DE_STANDARD', validFrom: '2026-12-01' })]);
+  });
+
+  it('copies the whole history when the workspace had no country yet (#2081)', async () => {
+    workspaceRepo.findOne.mockResolvedValue({ id: 'ws-1', taxJurisdiction: null });
+
+    await service.adopt('ws-1', 'DE', '2026-12-01', 'user-1');
+
+    expect(manager.save).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ code: 'DE_STANDARD', validFrom: '2020-01-01' }),
+    );
   });
 });

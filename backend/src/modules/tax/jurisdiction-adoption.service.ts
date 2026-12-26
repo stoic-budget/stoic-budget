@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
-import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
+import { type TaxJurisdictionRate, TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +24,24 @@ function previousDay(date: string): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCDate(parsed.getUTCDate() - 1);
   return toDateOnly(parsed);
+}
+
+/**
+ * The statutory rates a workspace takes on: all of them, from their own start,
+ * or, on a switch of country, only from the switch day. The old country's rates
+ * close the day before; copied from their statutory start, the new ones would
+ * be in force before it too, two defaults on one day, and the lower would win.
+ */
+function ratesFrom<T extends Pick<TaxJurisdictionRate, 'validFrom' | 'validTo'>>(
+  reference: T[],
+  startsOn: string | null,
+): T[] {
+  if (!startsOn) {
+    return reference;
+  }
+  return reference
+    .filter(rate => !rate.validTo || toDateOnly(rate.validTo) >= startsOn)
+    .map(rate => (toDateOnly(rate.validFrom) < startsOn ? { ...rate, validFrom: startsOn } : rate));
 }
 
 /**
@@ -56,6 +74,20 @@ export class JurisdictionAdoptionService {
     return workspace?.taxJurisdiction ?? null;
   }
 
+  /**
+   * When the workspace's current stint with a jurisdiction began: the earliest start of
+   * its rates of it still open. Rates a switch away closed belong to an earlier stint and
+   * are left closed. Null when it holds none open.
+   */
+  private async heldSince(workspaceId: string, jurisdictionId: string): Promise<string | null> {
+    const first = await this.taxRateRepository.findOne({
+      select: { id: true, validFrom: true },
+      where: { workspaceId, jurisdictionId, validTo: IsNull() },
+      order: { validFrom: 'ASC' },
+    });
+    return first ? toDateOnly(first.validFrom) : null;
+  }
+
   async adopt(
     workspaceId: string,
     jurisdictionCode: string,
@@ -66,6 +98,12 @@ export class JurisdictionAdoptionService {
     const jurisdiction = await this.jurisdictionsService.findByCode(jurisdictionCode);
     const reference = await this.jurisdictionsService.findAllRates(jurisdiction.id);
     const previous = await this.getCurrentJurisdiction(workspaceId);
+    // A switch: the days before it stay the old country's (see `ratesFrom`). Adopted
+    // again, the country keeps the start it had, or its rates would be copied twice.
+    const startsOn =
+      previous && previous.id !== jurisdiction.id
+        ? effectiveFrom
+        : await this.heldSince(workspaceId, jurisdiction.id);
 
     const result = await this.taxRateRepository.manager.transaction(async manager => {
       const retired = await this.retirePreviousJurisdiction(
@@ -90,7 +128,7 @@ export class JurisdictionAdoptionService {
         .execute();
 
       let adopted = 0;
-      for (const source of reference) {
+      for (const source of ratesFrom(reference, startsOn)) {
         const existing = await manager.findOne(TaxRate, {
           where: { workspaceId, code: source.code, validFrom: source.validFrom },
         });
