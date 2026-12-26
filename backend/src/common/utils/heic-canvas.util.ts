@@ -43,8 +43,19 @@ function boxesIn(buffer: Buffer, start: number, end: number): Box[] {
   return found;
 }
 
-const child = (buffer: Buffer, box: Box | undefined, type: string, skip = 0): Box | undefined =>
-  box ? boxesIn(buffer, box.body + skip, box.end).find(b => b.type === type) : undefined;
+/**
+ * The one box of each type a file may hold once. Listed twice, the decoder
+ * reads one of them and a check might read the other.
+ */
+function once(boxes: Box[], types: string[]): Map<string, Box> {
+  const found = new Map<string, Box>();
+  for (const box of boxes) {
+    if (!types.includes(box.type)) continue;
+    if (found.has(box.type)) refuse(`more than one ${box.type}`);
+    found.set(box.type, box);
+  }
+  return found;
+}
 
 /** Reads big-endian fields of 0, 1, 2, 4 or 8 bytes one after another, never past `end`. */
 class Fields {
@@ -140,18 +151,29 @@ function outputSize(type: string, data: Buffer): [number, number] {
  * Unreadable when the boxes cannot be read, when any grid or overlay's
  * canvas disagrees with its own header, or wherever the decoder could read the
  * file another way than this does (a picture with no declared size, a canvas
- * kept in pieces).
+ * kept in pieces, a box given twice).
  */
 export function heicCanvas(buffer: Buffer): HeicCanvas {
   try {
-    const meta = boxesIn(buffer, 0, buffer.length).find(b => b.type === 'meta');
-    const iinf = child(buffer, meta, 'iinf', 4);
-    const iprp = child(buffer, meta, 'iprp', 4);
+    const top = once(boxesIn(buffer, 0, buffer.length), ['ftyp', 'meta', 'mini']);
+    const meta = top.get('meta');
+    if (!meta || top.has('mini')) return { kind: 'unreadable' };
+    const inMeta = once(boxesIn(buffer, meta.body + 4, meta.end), [
+      'hdlr',
+      'iinf',
+      'iloc',
+      'idat',
+      'iprp',
+      'iref',
+      'pitm',
+    ]);
+    const iinf = inMeta.get('iinf');
+    const iprp = inMeta.get('iprp');
     const inIprp = iprp ? boxesIn(buffer, iprp.body, iprp.end) : [];
-    const ipco = inIprp.find(b => b.type === 'ipco');
+    const ipco = once(inIprp, ['ipco']).get('ipco');
     const ipmas = inIprp.filter(b => b.type === 'ipma');
     // The decoder joins every `ipma`; one read here could miss a size given in another.
-    if (!(meta && iinf && ipco && ipmas.length === 1)) return { kind: 'unreadable' };
+    if (!(iinf && ipco && ipmas.length === 1)) return { kind: 'unreadable' };
     const ipma = ipmas[0];
 
     // Items laid out from others: a grid of tiles, an overlay of images.
@@ -207,11 +229,11 @@ export function heicCanvas(buffer: Buffer): HeicCanvas {
     headers.forEach(consider);
 
     if (composed.size > 0) {
-      const iloc = child(buffer, meta, 'iloc', 4);
+      const iloc = inMeta.get('iloc');
       const where = iloc
         ? locations(buffer, iloc, new Set(composed.keys()))
         : new Map<number, Location>();
-      const idat = child(buffer, meta, 'idat', 4);
+      const idat = inMeta.get('idat');
       for (const [id, type] of composed) {
         const location = where.get(id);
         if (!location) return { kind: 'unreadable' };

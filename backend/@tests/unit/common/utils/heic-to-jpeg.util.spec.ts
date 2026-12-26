@@ -264,6 +264,7 @@ describe('jpegFromHeic', () => {
     for (const name of [
       'black-grid-8192-header-1000-split-index.heic',
       'black-grid-8192-header-1000-split-index-2.heic',
+      'black-grid-8192-header-1000-index-given-twice.heic',
     ]) {
       const bytes = fs.readFileSync(path.join(path.dirname(FIXTURE), name));
       const file = upload(dir, `${name}.HEIC`, bytes, 'image/heic');

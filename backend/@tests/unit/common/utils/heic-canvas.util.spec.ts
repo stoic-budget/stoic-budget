@@ -54,6 +54,58 @@ describe('heicCanvas', () => {
     expect(heicCanvas(twice)).toEqual({ kind: 'unreadable' });
   });
 
+  describe('a box the file may hold only once, given twice', () => {
+    // Listed twice, the decoder reads one of them and a check might read the other.
+    const bytes = fixture('black-5000x200.heic');
+    const boxOf = (from: Buffer, type: string) => {
+      const at = from.indexOf(type, 0, 'latin1') - 4;
+      return from.subarray(at, at + from.readUInt32BE(at));
+    };
+    const empty = (type: string) => Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from(type, 'latin1')]);
+    // `extra` added at the end of the last box named, every box named grown to hold it.
+    const grown = (boxes: string[], extra: Buffer) => {
+      const starts = boxes.map(type => bytes.indexOf(type, 0, 'latin1') - 4);
+      const inner = starts[starts.length - 1];
+      const end = inner + bytes.readUInt32BE(inner);
+      const out = Buffer.concat([bytes.subarray(0, end), extra, bytes.subarray(end)]);
+      for (const start of starts) out.writeUInt32BE(out.readUInt32BE(start) + extra.length, start);
+      return out;
+    };
+
+    it('refuses a grid whose index (meta) is given twice', () => {
+      // The patched 1000 × 1000 grid with a second index that says 1000 × 1000.
+      expect(heicCanvas(fixture('black-grid-8192-header-1000-index-given-twice.heic'))).toEqual({
+        kind: 'unreadable',
+      });
+    });
+
+    it.each(['meta', 'ftyp'])('refuses a second top-level %s', type => {
+      expect(heicCanvas(Buffer.concat([bytes, boxOf(bytes, type)]))).toEqual({ kind: 'unreadable' });
+    });
+
+    it('refuses an index (meta) alongside a minimal one (mini)', () => {
+      expect(heicCanvas(Buffer.concat([bytes, empty('mini')]))).toEqual({ kind: 'unreadable' });
+    });
+
+    it.each(['hdlr', 'iinf', 'iloc', 'iprp', 'pitm'])('refuses a second %s in the index', type => {
+      expect(heicCanvas(grown(['meta'], boxOf(bytes, type)))).toEqual({ kind: 'unreadable' });
+    });
+
+    it.each(['idat', 'iref'])('refuses two %s boxes in the index', type => {
+      expect(heicCanvas(grown(['meta'], Buffer.concat([empty(type), empty(type)])))).toEqual({
+        kind: 'unreadable',
+      });
+    });
+
+    it('refuses a second list of properties (ipco)', () => {
+      expect(heicCanvas(grown(['meta', 'iprp'], boxOf(bytes, 'ipco')))).toEqual({ kind: 'unreadable' });
+    });
+
+    it('still reads the photo with one of each', () => {
+      expect(heicCanvas(grown(['meta'], empty('idat')))).toEqual({ kind: 'size', width: 5000, height: 200 });
+    });
+  });
+
   describe('a malformed index (iloc)', () => {
     // Each takes no time and no memory to refuse: the counts in the box are checked
     // against the bytes that would hold them before anything is read in a loop.
