@@ -1,6 +1,9 @@
 import type React from 'react';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { MAX_AMOUNT } from '@/app/lib/contracts/money/minor';
+import { formatMoney } from '@/app/lib/format-money';
 import {
+  isManualAmountTooLarge,
   type ManualExpenseDraft,
   sanitizeManualAmountInput,
 } from '@/app/lib/statement-expense-drawer';
@@ -21,8 +24,19 @@ export function ExpenseAmountRow({
   onChange: (value: string) => void;
 }): React.JSX.Element {
   const t = useIntlayer('accountBalanceCheck');
+  const drawerText = useIntlayer('statementsCreateExpenseDrawer');
+  const { locale } = useLocale();
   const { amount: value, currency } = draft;
   const unreadable = value.trim() !== '' && readTypedMoney(value, currency) === null;
+  // Past what the server takes (#1725): said here, before "Next", with the limit in this currency.
+  const tooLarge = isManualAmountTooLarge(value, currency);
+  const error = unreadable
+    ? t.invalidAmount.value
+    : tooLarge
+      ? drawerText.amountTooLarge.value.replace('{max}', () =>
+          formatMoney(MAX_AMOUNT, currency, locale, { fractionDigits: 0 }),
+        )
+      : null;
   const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
   return (
     <>
@@ -47,15 +61,15 @@ export function ExpenseAmountRow({
           aria-labelledby="expense-amount-label"
           inputMode="decimal"
           value={value}
-          aria-invalid={unreadable}
-          aria-describedby={unreadable ? 'expense-manual-amount-error' : undefined}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'expense-manual-amount-error' : undefined}
           onChange={event => onChange(sanitizeManualAmountInput(event.target.value))}
           placeholder="0"
           style={{
             ...figure,
             minWidth: 0,
             width: `${value.length || 1}.2ch`,
-            color: unreadable ? 'var(--destructive)' : figure.color,
+            color: error ? 'var(--destructive)' : figure.color,
             maxWidth: '100%',
             border: 0,
             outline: 'none',
@@ -65,14 +79,14 @@ export function ExpenseAmountRow({
           }}
         />
       </label>
-      {unreadable && (
+      {error && (
         <p
           id="expense-manual-amount-error"
           role="alert"
           className="seneca-expense-drawer__error"
           style={{ textAlign: 'center' }}
         >
-          {t.invalidAmount}
+          {error}
         </p>
       )}
     </>

@@ -5,6 +5,7 @@ import * as Struct from 'effect/Struct';
 import {
   BooleanInput,
   DateOnlyInput,
+  isWithinAmountLimit,
   NumericInput,
   optionalNullable,
   PageInput,
@@ -75,10 +76,10 @@ export type UpdateReceiptLocationBody = Wire<typeof UpdateReceiptLocationBody>;
  */
 export const ReceiptParsedDataInput = Schema.Struct({
   vendor: optionalNullable(Schema.String),
-  amount: optionalNullable(Schema.Finite),
+  amount: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
   currency: optionalNullable(Schema.String),
   date: optionalNullable(Schema.String),
-  tax: optionalNullable(Schema.Finite),
+  tax: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
   paymentMethod: optionalNullable(Schema.String),
   transactionType: optionalNullable(Schema.Literals(['income', 'expense', 'transfer', 'unknown'])),
   category: optionalNullable(Schema.String),
@@ -88,7 +89,7 @@ export const ReceiptParsedDataInput = Schema.Struct({
       Schema.Struct({
         description: Schema.String,
         // A line whose amount the form could not read arrives as null (JSON has no NaN).
-        amount: Schema.NullOr(Schema.Finite),
+        amount: Schema.NullOr(Schema.Finite.check(isWithinAmountLimit)),
       }),
     ),
   ),
@@ -148,7 +149,7 @@ export const ApplyReceiptSplitBody = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         description: Schema.String,
-        amount: Schema.Finite,
+        amount: Schema.Finite.check(isWithinAmountLimit),
         categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
       }),
     ),

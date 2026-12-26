@@ -7,6 +7,7 @@ import {
   buildCurrencySearchIndex,
   computeManualAmountFontSize,
   hasPositiveManualAmount,
+  isManualAmountTooLarge,
   resolveExpenseDrawerMode,
   sanitizeManualAmountInput,
   validateManualExpenseDraft,
@@ -66,6 +67,15 @@ describe('statement expense drawer helpers', () => {
     expect(hasPositiveManualAmount('1,234', 'KWD')).toBe(false);
     expect(hasPositiveManualAmount('1.234', 'KWD')).toBe(true);
     expect(hasPositiveManualAmount('0,125', 'KWD')).toBe(true);
+  });
+
+  it('takes an amount up to the most the server takes and calls one past it too large (#1725)', () => {
+    expect(hasPositiveManualAmount('900000000000', 'EUR')).toBe(true);
+    expect(isManualAmountTooLarge('900000000000', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('900000000000.01', 'EUR')).toBe(false);
+    expect(isManualAmountTooLarge('900000000000.01', 'EUR')).toBe(true);
+    expect(isManualAmountTooLarge('99999999999999999', 'JPY')).toBe(true);
+    expect(isManualAmountTooLarge('foo', 'EUR')).toBe(false);
   });
 
   it('includes world currency list with common currencies', () => {

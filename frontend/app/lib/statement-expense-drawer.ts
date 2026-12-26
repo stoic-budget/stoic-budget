@@ -1,3 +1,4 @@
+import { MAX_AMOUNT } from '@/app/lib/contracts/money/minor';
 import { readTypedMoney } from '@/app/lib/typed-money';
 import { currencyOr } from './currency';
 
@@ -169,8 +170,15 @@ export function sanitizeManualAmountInput(value: string): string {
   return value.replace(/[^\d.,\s]/g, '');
 }
 
+/** A positive amount the server takes: at most `MAX_AMOUNT` (#1725). */
 export function hasPositiveManualAmount(value: string, currency?: string): boolean {
-  return (readTypedMoney(value, currency) ?? 0) > 0;
+  const amount = readTypedMoney(value, currency) ?? 0;
+  return amount > 0 && amount <= MAX_AMOUNT;
+}
+
+/** A typed amount past `MAX_AMOUNT`, which the server refuses as too large (#1725). */
+export function isManualAmountTooLarge(value: string, currency?: string): boolean {
+  return Math.abs(readTypedMoney(value, currency) ?? 0) > MAX_AMOUNT;
 }
 
 export function computeManualAmountFontSize(value: string): number {

@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
+import { MAX_AMOUNT } from '../money/minor';
 import { amountScaleOf } from './currency-minor-units';
 
 /**
@@ -160,6 +161,22 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
     ? undefined
     : 'Expected at most 3 decimal places',
 );
+
+const TOO_LARGE = 'The amount is too large';
+
+/** Money at most `MAX_AMOUNT` either way, which the money code still counts exactly (#1725). */
+export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
+  Math.abs(value) <= MAX_AMOUNT ? undefined : TOO_LARGE,
+);
+
+/**
+ * `isWithinAmountLimit` for an amount typed as text (a multipart field, comma or dot decimals).
+ * Text that is no number passes here: the service refuses it with its own message.
+ */
+export const isWithinAmountLimitText = Schema.makeFilter<string>(text => {
+  const value = Number(text.replace(',', '.').trim());
+  return Number.isFinite(value) && Math.abs(value) > MAX_AMOUNT ? TOO_LARGE : undefined;
+});
 
 /**
  * Whether an amount has no finer digits than its currency's minor unit: 12.345
