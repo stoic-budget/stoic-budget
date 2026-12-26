@@ -225,25 +225,30 @@ export async function debtSeries(
     credit: emptySeries(dates),
   };
   if (wallets.length === 0) return result;
-  // One running balance per account, and the three sums kept up as each one
-  // moves: a day costs its movements, not a pass over every account.
+  // One running balance per account, and the sums kept up as each one moves:
+  // a day costs its movements, not a pass over every account. While a balance
+  // stays at or below zero its movement is added as it is, negated, exactly as
+  // the cards and other sums were kept before overpaid accounts were split off,
+  // so the same rows give the same cents; only a crossing of zero is clamped.
   const isCard = new Set(wallets.filter(w => w.type === 'credit_card').map(w => w.id));
   const balances = new Map<string, number>();
-  const owed: CurrencyAmounts = new Map();
   const cardsOwed: CurrencyAmounts = new Map();
+  const otherOwed: CurrencyAmounts = new Map();
   const held: CurrencyAmounts = new Map();
   const move = (walletId: string, currency: string, amount: number) => {
     const before = balances.get(walletId) ?? 0;
     const after = before + amount;
     balances.set(walletId, after);
-    const owedChange = Math.max(0, -after) - Math.max(0, -before);
-    addAmount(owed, currency, owedChange);
-    if (isCard.has(walletId)) addAmount(cardsOwed, currency, owedChange);
-    const heldChange = Math.max(0, after) - Math.max(0, before);
-    if (heldChange !== 0 || held.has(currency)) addAmount(held, currency, heldChange);
+    const owed = isCard.has(walletId) ? cardsOwed : otherOwed;
+    const staysOwed = before <= 0 && after <= 0;
+    addAmount(owed, currency, staysOwed ? -amount : Math.max(0, -after) - Math.max(0, -before));
+    if (staysOwed && !held.has(currency)) return;
+    addAmount(held, currency, Math.max(0, after) - Math.max(0, before));
   };
   const close = (date: string) => {
-    result.total.set(date, new Map(owed));
+    const total: CurrencyAmounts = new Map(cardsOwed);
+    for (const [currency, amount] of otherOwed) addAmount(total, currency, amount);
+    result.total.set(date, total);
     result.cards.set(date, new Map(cardsOwed));
     result.credit.set(date, new Map(held));
   };

@@ -761,6 +761,27 @@ describe('BalanceService', () => {
       expect(credit.get('2026-01-11')).toEqual(new Map([['EUR', 100]]));
     });
 
+    it('keeps the cents of debts that stay owed exactly as cards plus loans add up (#1984)', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-card', initialBalance: '-338.168', currency: 'EUR', type: 'credit_card' },
+        { id: 'w-loan', initialBalance: '-1616.273', currency: 'EUR', type: 'loan' },
+      ]);
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-loan', date: '2026-01-10', currency: 'EUR', credit: '0', debit: '60.988' },
+          ]),
+        )
+        .mockReturnValueOnce(queryBuilderReturning([]));
+
+      const { total } = await service.getDebtSeries('ws-1', ['2026-01-11']);
+
+      // The cards' sum and the loans' sum, each kept as rows come, then added:
+      // a single running sum of clamped changes lands on 2015.4289999999999.
+      expect(total.get('2026-01-11')?.get('EUR')).toBe(-(-338.168 + (-1616.273 + -60.988)));
+      expect(total.get('2026-01-11')?.get('EUR')).toBe(2015.429);
+    });
+
     it('moves a card payment from a checking account to the day the money left (#1861)', async () => {
       walletRepository.find.mockResolvedValue([
         { id: 'w-card', initialBalance: '-1200', currency: 'ILS', type: 'credit_card' },
