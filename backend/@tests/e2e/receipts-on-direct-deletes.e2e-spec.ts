@@ -295,7 +295,7 @@ describe('Receipts on rows removed straight away (e2e)', () => {
     return { scanRowId: scanRowId as string, receiptId: receiptId as string };
   }
 
-  it.each([
+  const directDeletes = [
     [
       'an import undone',
       61,
@@ -364,7 +364,9 @@ describe('Receipts on rows removed straight away (e2e)', () => {
         await ctx.app.get(RollbackService).rollback(event, ctx.owner.userId);
       },
     ],
-  ])('after %s, a scanned receipt still counts its expense once', async (_, amount, remove) => {
+  ] as const;
+
+  it.each(directDeletes)('after %s, a scanned receipt still counts its expense once', async (_, amount, remove) => {
     const row = await rowOnStatement(amount, '2026-10-12');
     const { scanRowId, receiptId } = await scanApprovedOnto(row.rowId, amount, '2026-10-12');
 
@@ -378,6 +380,51 @@ describe('Receipts on rows removed straight away (e2e)', () => {
 
     expect(await receiptOf(receiptId)).toEqual({ transaction_id: scanRowId, status: 'approved' });
     expect(await counted(amount)).toEqual([scanRowId]);
+  });
+
+  it.each(directDeletes)('%s leaves a mirror leg on a filed return', async (_, base, remove) => {
+    const amount = base + 10;
+    const row = await rowOnStatement(amount, '2026-10-14');
+    const mirror = await rowOnStatement(amount + 0.5, '2026-10-14');
+    await ctx.dataSource.query(
+      `WITH pair AS (SELECT gen_random_uuid() AS id)
+       UPDATE transactions SET transfer_pair_id = (SELECT id FROM pair),
+              transfer_pair_source = CASE WHEN id = $2 THEN 'mirror' ELSE 'manual' END
+        WHERE id IN ($1, $2)`,
+      [row.rowId, mirror.rowId],
+    );
+    await ctx.dataSource.query('UPDATE transactions SET tax_locked = true, tax_amount = 0 WHERE id = $1', [
+      mirror.rowId,
+    ]);
+
+    // Refused: thrown, or answered as a failure.
+    await remove(row).catch(() => {});
+
+    expect(await rowExists(row.rowId)).toBe(true);
+    expect(await rowExists(mirror.rowId)).toBe(true);
+  });
+
+  it('a table converted again points a copy of its row at the new one', async () => {
+    const url = await tableWithRow('Shop costs with a bank copy', 119, '2026-08-04');
+    const { statementId } = (await call('post', url).expect(201)).body;
+    const old = await rowOf(statementId);
+    // Entered as another amount: a second 119 by hand is refused as a repeat.
+    const { rowId: copy } = await rowOnStatement(120, '2026-08-04');
+    await ctx.dataSource.query(
+      `UPDATE transactions SET amount = 119, debit = 119, is_duplicate = true, duplicate_of_id = $2
+        WHERE id = $1`,
+      [copy, old],
+    );
+
+    await call('post', url).expect(201);
+
+    const again = await rowOf(statementId);
+    expect(await counted(119)).toEqual([again]);
+    const [{ duplicate_of_id }] = await ctx.dataSource.query(
+      'SELECT duplicate_of_id FROM transactions WHERE id = $1',
+      [copy],
+    );
+    expect(duplicate_of_id).toBe(again);
   });
 
   it('a receipt on the mirror leg of an imported row goes back to Review with it', async () => {

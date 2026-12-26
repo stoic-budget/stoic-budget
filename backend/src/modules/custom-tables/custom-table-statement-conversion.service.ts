@@ -16,13 +16,15 @@ import { BankName, FileType, Statement, StatementStatus } from '../../entities/s
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
-import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
 import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
 import { CustomTableSupportService } from './custom-table-support.service';
-import { convertedRowFingerprint, flagRepeatedRows } from './helpers/converted-repeats';
+import {
+  convertedRowFingerprint,
+  flagRepeatedRows,
+  removeConvertedRows,
+} from './helpers/converted-repeats';
 import { getRowDataValue, toRowDataRecord } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
 import {
@@ -243,19 +245,9 @@ export class CustomTableStatementConversionService {
       );
     }
 
-    if (existingStatement) {
-      // Receipts approved onto the replaced rows go back to Review, not "Approved" on nothing.
-      await this.transactionRepository.manager.transaction(async manager => {
-        const where = { workspaceId, statementId: savedStatement.id };
-        const gone = await manager.find(Transaction, { select: { id: true }, where });
-        const going = await sendBackBeforeDirectDelete(
-          manager,
-          workspaceId,
-          gone.map(row => row.id),
-        );
-        await deletePromotingCopies(manager.getRepository(Transaction), workspaceId, going);
-      });
-    }
+    const pointCopiesAt = existingStatement
+      ? await removeConvertedRows(this.transactionRepository, workspaceId, savedStatement.id)
+      : null;
 
     const transactions = converted.map(row =>
       this.transactionRepository.create({
@@ -282,6 +274,7 @@ export class CustomTableStatementConversionService {
     );
 
     const savedTransactions = await this.transactionRepository.save(transactions);
+    await pointCopiesAt?.(savedTransactions);
     await this.convertedStatements.categorizeConvertedTransactions(userId, savedTransactions);
     // Converted rows are created without tax and categorised with update(),
     // which the tax subscriber never sees: assess them once they have a category.
