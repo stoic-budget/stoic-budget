@@ -4,9 +4,6 @@ import type { Wallet } from '../../entities/wallet.entity';
 import { balanceAtEndOf, round2, slackOf } from './balance-check-reasons';
 import { toDateOnly, type WalletLedger } from './wallet-ledger';
 
-/** A closing balance within a cent of the booked one is the same balance. */
-const RECONCILE_TOLERANCE = 0.01;
-
 /** The last matching check, and whether a row edited or removed since has undone it. */
 export function balanceCheckOf(
   wallet: Wallet,
@@ -49,7 +46,8 @@ export function reconciliationsFrom(
       date,
       statementBalance,
       computedBalance,
-      matches: Math.abs(computedBalance - statementBalance) <= RECONCILE_TOLERANCE,
+      // Both are in the account's digits: half a unit apart is only float noise, as in a balance check.
+      matches: Math.abs(computedBalance - statementBalance) < slackOf(wallet.currency),
     });
   }
   return result;
