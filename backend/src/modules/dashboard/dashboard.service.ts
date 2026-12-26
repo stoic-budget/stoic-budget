@@ -71,7 +71,6 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
@@ -95,6 +94,7 @@ import {
 } from './dashboard-window.util';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
+import { RECENT_ROW_KIND_SQL, type RecentSourceRow, recentRowSource } from './recent-row-source';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
@@ -703,6 +703,7 @@ export class DashboardService {
       .addSelect('s.accountNumber', 'accountNumber')
       .addSelect('COALESCE(tw.name, sw.name)', 'walletName')
       .addSelect('s.id', 'statementId')
+      .addSelect(RECENT_ROW_KIND_SQL, 'rowKind')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
       .orderBy('t.transactionDate', 'DESC')
@@ -721,10 +722,9 @@ export class DashboardService {
           categoryName: string | null;
           categoryColor: string | null;
           categoryIcon: string | null;
-          statementId: string | null;
           statementStatus: Statement['status'];
           parsingDetails: Statement['parsingDetails'];
-        } & RecentAccountRow
+        } & RecentSourceRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for
@@ -748,7 +748,7 @@ export class DashboardService {
           amount,
           currency: targetCurrency,
           date: row.date,
-          account: recentAccountLabel(row),
+          ...recentRowSource(row),
           categoryId: row.categoryId,
           categoryName: row.categoryName,
           categoryColor: row.categoryColor || OTHER_CATEGORY_COLOR,

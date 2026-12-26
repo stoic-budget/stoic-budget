@@ -20,14 +20,21 @@ describe('Dashboard recent transactions account (e2e)', () => {
   const MOVED_TO = 'ACME Savings';
   let owner: E2eAccount;
   let statementId: string;
+  let stranger: E2eAccount;
 
   const as = (req: request.Test) =>
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
-  const recentAccounts = async (): Promise<string[]> => {
+  type Source = { account: string | null; origin: string };
+  const recentSources = async (): Promise<Source[]> => {
     const res = await as(request(server()).get('/dashboard?range=month')).expect(200);
-    return (res.body.recentTransactions as Array<{ account: string }>).map(row => row.account);
+    return (res.body.recentTransactions as Source[]).map(({ account, origin }) => ({
+      account,
+      origin,
+    }));
   };
+  const recentAccounts = async (): Promise<Array<string | null>> =>
+    (await recentSources()).map(row => row.account);
   const addWallet = async (name: string): Promise<string> => {
     const [wallet] = await dataSource.query(
       `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
@@ -55,11 +62,6 @@ describe('Dashboard recent transactions account (e2e)', () => {
       .field('categoryId', category?.id ?? '')
       .field('date', new Date().toISOString().slice(0, 10))
       .expect(201);
-    // A CSV without an account number: the parser stores the placeholder "Unknown".
-    await dataSource.query(
-      `UPDATE statements SET account_number = 'Unknown', bank_name = 'other' WHERE workspace_id = $1`,
-      [owner.workspaceId],
-    );
     const [statement] = await dataSource.query('SELECT id FROM statements WHERE workspace_id = $1', [
       owner.workspaceId,
     ]);
@@ -74,8 +76,41 @@ describe('Dashboard recent transactions account (e2e)', () => {
     await app.close();
   });
 
-  it('never masks a placeholder account number into "•••• nown": the bank stands alone', async () => {
-    expect(await recentAccounts()).toEqual(['Bank']);
+  it('a row typed in with no account names no bank: it is a manual entry', async () => {
+    expect(await recentSources()).toEqual([{ account: null, origin: 'manual' }]);
+  });
+
+  it('a CSV no parser knows, with no account, names no bank: it is an imported file', async () => {
+    // The parser stores the placeholder "Unknown" for a CSV without an account number.
+    await dataSource.query(
+      `UPDATE statements
+          SET account_number = 'Unknown', bank_name = 'other',
+              parsing_details = '{"detectedBy":"generic-csv"}'::jsonb
+        WHERE id = $1`,
+      [statementId],
+    );
+
+    expect(await recentSources()).toEqual([{ account: null, origin: 'file' }]);
+  });
+
+  it('a row a receipt booked says so, and only for a receipt of its own workspace', async () => {
+    const [{ id: transactionId }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE statement_id = $1',
+      [statementId],
+    );
+    stranger = await registerAccount(app, strangerEmail, 'Member Two');
+    const bookReceipt = (account: E2eAccount) =>
+      dataSource.query(
+        `INSERT INTO receipts (user_id, workspace_id, subject, sender, received_at, transaction_id)
+         VALUES ($1, $2, 'Example receipt', 'receipts@example.com', now(), $3)`,
+        [account.userId, account.workspaceId, transactionId],
+      );
+
+    await bookReceipt(stranger);
+    expect(await recentSources()).toEqual([{ account: null, origin: 'file' }]);
+
+    await bookReceipt(owner);
+    expect(await recentSources()).toEqual([{ account: null, origin: 'receipt' }]);
   });
 
   it('names the account the statement was attached to', async () => {
@@ -88,7 +123,6 @@ describe('Dashboard recent transactions account (e2e)', () => {
   });
 
   it("never names another workspace's account, even when a row points at it", async () => {
-    const stranger = await registerAccount(app, strangerEmail, 'Member Two');
     const [foreign] = await dataSource.query(
       `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
        SELECT owner_id, id, 'Other Workspace Wallet', 'USD', 0 FROM workspaces WHERE id = $1 RETURNING id`,

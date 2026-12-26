@@ -29,6 +29,14 @@ vi.mock('@/app/i18n', () => ({
     viewAll: value('All transactions'),
     empty: value('No transactions this period'),
     uncategorized: value('Uncategorized'),
+    source: {
+      manual: value('Manual entry'),
+      sms: value('Text message'),
+      receipt: value('Receipt'),
+      crypto: value('Crypto wallet'),
+      table: value('Table'),
+      file: value('Imported file'),
+    },
   }),
   useLocale: () => ({ locale: appLocale.current }),
 }));
@@ -67,6 +75,7 @@ describe('RecentTransactionsCard', () => {
             currency: 'KZT',
             date: '2026-03-10',
             account: 'Kaspi •••• 4821',
+            origin: 'file',
             categoryId: 'cat-1',
             categoryName: 'Salary',
             categoryColor: '#10b981',
@@ -79,7 +88,8 @@ describe('RecentTransactionsCard', () => {
             amount: -5000,
             currency: 'KZT',
             date: '2026-03-09',
-            account: 'Bank',
+            account: null,
+            origin: 'receipt',
             categoryId: null,
             categoryName: null,
             categoryColor: '#898781',
@@ -118,7 +128,8 @@ describe('RecentTransactionsCard', () => {
               amount: 1132,
               currency: 'USD',
               date: '2026-10-16',
-              account: 'Bank',
+              account: null,
+              origin: 'manual',
               categoryId: null,
               categoryName: null,
               categoryColor: '#898781',
@@ -135,6 +146,50 @@ describe('RecentTransactionsCard', () => {
     expect(screen.getByText('Sold Mac Mini M4').closest('a')).toBeNull();
   });
 
+  it('names where a row with no account came from, never "Bank"', () => {
+    const typedIn = {
+      id: 'tx-typed',
+      description: 'ACME Cafe',
+      amount: -8,
+      currency: 'USD',
+      date: '2026-12-23',
+      account: null,
+      origin: 'manual' as const,
+      categoryId: null,
+      categoryName: null,
+      categoryColor: '#898781',
+      categoryIcon: null,
+      href: null,
+    };
+    const imported = {
+      ...typedIn,
+      id: 'tx-csv',
+      description: 'ACME Hardware',
+      origin: 'file' as const,
+    };
+    const named = { ...typedIn, id: 'tx-wallet', description: 'ACME Deli', account: 'ACME Wallet' };
+    const card = (
+      <RecentTransactionsCard
+        transactions={[typedIn, imported, named]}
+        formatAmount={v => `$${v}`}
+        viewAllHref="/statements/transactions"
+      />
+    );
+
+    // Half width: the source shares the line under the name.
+    const { rerender } = render(<SectionSpanProvider value={6}>{card}</SectionSpanProvider>);
+    expect(screen.getByText(/· Manual entry$/)).toBeInTheDocument();
+    expect(screen.getByText(/· Imported file$/)).toBeInTheDocument();
+    expect(screen.getByText(/· ACME Wallet$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Bank/)).not.toBeInTheDocument();
+
+    // Full width: the source has a column of its own.
+    rerender(<SectionSpanProvider value={12}>{card}</SectionSpanProvider>);
+    expect(screen.getByText('Manual entry')).toBeInTheDocument();
+    expect(screen.getByText('Imported file')).toBeInTheDocument();
+    expect(screen.queryByText(/Bank/)).not.toBeInTheDocument();
+  });
+
   it('lists six at half width, and all with category and account columns at full width', () => {
     const transactions = Array.from({ length: 12 }, (_, index) => ({
       id: `tx-${index}`,
@@ -143,6 +198,7 @@ describe('RecentTransactionsCard', () => {
       currency: 'USD',
       date: '2026-03-09',
       account: 'Kaspi •••• 4821',
+      origin: 'file' as const,
       categoryId: 'cat-1',
       categoryName: 'Groceries',
       categoryColor: '#10b981',
@@ -177,7 +233,8 @@ describe('RecentTransactionsCard', () => {
               amount: -40,
               currency: 'USD',
               date: '2026-03-09',
-              account: 'Bank',
+              account: 'ACME Wallet',
+              origin: 'manual',
               categoryId: 'cat-1',
               categoryName: 'Advertising',
               categoryColor: '#10b981',
