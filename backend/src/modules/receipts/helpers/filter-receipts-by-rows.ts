@@ -1,4 +1,5 @@
 import type { Repository, SelectQueryBuilder } from 'typeorm';
+import { onlyCounted } from '../../../common/utils/counted-transactions.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
 import type { Category, Receipt, Transaction } from '../../../entities';
 import { categoryWithDescendants } from '../../categories/category-descendants';
@@ -31,19 +32,19 @@ export async function filterReceiptsByRows(
 
   if (merchant || transactionsFrom || transactionsTo) {
     // The booked expense with the other parts of its split, or the rows of the
-    // statement a scan became. A duplicate is in no chart: a scan attached to a
-    // bank row leaves its own row as one.
+    // statement a scan became, as far as charts count them: not an upload nobody
+    // approved, nor the duplicate a scan leaves when attached to a bank row.
     const rows = repositories.transactions
       .createQueryBuilder('transaction')
       .select('1')
       .where('transaction.workspaceId = receipt.workspace_id')
-      .andWhere('transaction.isDuplicate = false')
       .andWhere(
         `(transaction.id = receipt.transaction_id
           OR transaction.statementId = receipt.statement_id
           OR transaction.splitGroupId = (SELECT part.split_group_id FROM transactions part
             WHERE part.id = receipt.transaction_id AND part.workspace_id = receipt.workspace_id))`,
       );
+    onlyCounted(rows, 'transaction');
     applyRowMatch(rows, filter, categoryIds);
     receipts.andWhere(`EXISTS (${rows.getQuery()})`).setParameters(rows.getParameters());
     return;

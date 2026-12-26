@@ -522,6 +522,22 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       });
       expect(await list({ merchant: 'acme bakery' })).toEqual([]);
 
+      // An upload books its row at once; no chart counts it until it is approved.
+      const draftId = await scanStatement();
+      const draftRow = await row({
+        statementId: draftId,
+        counterpartyName: 'ACME Florist',
+        isVerified: false,
+      });
+      const draft = await receipt({
+        source: ReceiptSource.SCAN,
+        statementId: draftId,
+        transactionId: draftRow,
+      });
+      expect(await list({ merchant: 'acme florist' })).toEqual([]);
+      await txRepo.update({ id: draftRow }, { isVerified: true });
+      expect(await list({ merchant: 'acme florist' })).toEqual([draft]);
+
       // A receipt pointing at another workspace's row brings nothing in.
       await receipt({
         transactionId: await row({
