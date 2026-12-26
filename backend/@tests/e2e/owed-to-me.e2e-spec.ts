@@ -257,6 +257,31 @@ describe('Owed to me (e2e)', () => {
     await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
   });
 
+  it('follows the chain to the copy that counts, and lists a debt marked on both once (#2098)', async () => {
+    const [first, second, third] = [
+      await bookExpense('90', 'ACME Bistro', daysAgo(15)),
+      await bookExpense('90', 'ACME Bistro Two', daysAgo(16)),
+      await bookExpense('90', 'ACME Bistro Three', daysAgo(17)),
+    ];
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${third}`))
+      .send({ person: 'Guest Six', amount: 45 })
+      .expect(200);
+    const rows = dataSource.getRepository(Transaction);
+    // The third points to the set-aside first, which points to the second, which counts.
+    await rows.update(third, { isDuplicate: true, duplicateOfId: first });
+    await rows.update(first, { isDuplicate: true, duplicateOfId: second });
+    expect(await personNamed('Guest Six')).toMatchObject({ open: 45 });
+
+    // The same debt marked again on the row that counts: listed there, not twice.
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${second}`))
+      .send({ person: 'Guest Six', amount: 45 })
+      .expect(200);
+    expect(await personNamed('Guest Six')).toMatchObject({ open: 45 });
+    for (const id of [second, third]) {
+      await as(owner, request(server()).delete(`/owed-to-me/transactions/${id}`)).expect(200);
+    }
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))

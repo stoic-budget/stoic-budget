@@ -25,18 +25,31 @@ const OWED_SQL = `
 /**
  * An expense that counts nowhere (a suspected duplicate, or on a statement in the
  * trash) owes nothing in the list: no repayment can be linked to it. A row that
- * counts in its place (`duplicate_of_id`: the original of a copy, or the copy
- * standing in for a trashed original) keeps the debt listed. The mark stays,
- * and comes back with the row.
+ * counts in its place keeps the debt listed: followed along `duplicate_of_id`
+ * (the original of a copy, or the copy standing in for a trashed original) as
+ * `countingFor` does, a few steps at most. When that row carries a mark of its
+ * own, the debt is listed there only, not twice. The mark stays, and comes back
+ * with the row.
  */
 const COUNTED = (row: string) => `${row}.is_duplicate = false
        AND NOT EXISTS (SELECT 1 FROM statements trashed
                         WHERE trashed.id = ${row}.statement_id AND trashed.deleted_at IS NOT NULL)`;
 const COUNTED_EXPENSE_SQL = `
      AND ((${COUNTED('t')})
-          OR EXISTS (SELECT 1 FROM transactions stand_in
-                      WHERE stand_in.workspace_id = t.workspace_id AND stand_in.id = t.duplicate_of_id
-                        AND ${COUNTED('stand_in')}))`;
+          OR EXISTS (
+            WITH RECURSIVE chain(id, hops) AS (
+              SELECT t.duplicate_of_id, 1
+              UNION ALL
+              SELECT link.duplicate_of_id, chain.hops + 1
+                FROM chain JOIN transactions link
+                  ON link.id = chain.id AND link.workspace_id = t.workspace_id
+               WHERE chain.hops < 5 AND NOT (${COUNTED('link')}))
+            SELECT 1 FROM chain JOIN transactions stand_in
+                ON stand_in.id = chain.id AND stand_in.workspace_id = t.workspace_id
+             WHERE ${COUNTED('stand_in')}
+               AND NOT EXISTS (SELECT 1 FROM owed_amounts own
+                                WHERE own.workspace_id = t.workspace_id
+                                  AND own.transaction_id = stand_in.id)))`;
 
 /**
  * "People who owe me": an expense marked as paid for someone, and what of it is
