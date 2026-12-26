@@ -480,6 +480,13 @@ describe('projectSchedule', () => {
       const level = method === 'annuity' ? 'payment' : 'principal';
       expect(behind?.rows[0][level]).toBe(planned.rows[next - 1][level]);
       expect(behind?.periods).toBe(2);
+      // The last payment missed: the planned payment clears it on the next date.
+      const missed = projectSchedule(cut, '2026-05-20', owed);
+      expect({ method, periods: missed?.periods, payoff: missed?.payoffDate }).toEqual({
+        method,
+        periods: 1,
+        payoff: '2026-06-15',
+      });
     }
   });
 

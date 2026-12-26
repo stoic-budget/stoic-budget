@@ -169,12 +169,13 @@ export function roundsWithinTerm(input: LoanPlanInput): boolean {
 /**
  * The regular amount the plan pays after `past` payment dates (annuity
  * payment, linear principal): what `reduce_term` keeps. The plan's last
- * payment takes only what is left, so before it (extra payments cut the
- * term) the one before it is kept. Undefined when the plan has none.
+ * payment takes only what is left, so before it, or once its date has passed
+ * with money still owed (extra payments cut the term), the one before it is
+ * kept. Undefined when the plan has none.
  */
 function plannedLevel(input: LoanPlanInput, past: number): number | undefined {
   const planned = amortize(planRun(input));
-  const level = past === planned.length - 1 ? past - 1 : past;
+  const level = Math.min(past, planned.length - 2);
   const row = planned[level];
   if (!row || level < 0) {
     return undefined;
