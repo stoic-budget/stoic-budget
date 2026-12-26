@@ -25,15 +25,13 @@ export function minorPerMajor(currency?: string | null): number {
 }
 
 /**
- * The largest amount, in major units and either sign, that a request may carry (#1725). `toMinor`
- * never throws below it in any currency: the finest amount scale is four decimals (CLF, UYW), and
- * 900,000,000,000.9999 of them is 9,000,000,000,009,999 minor units, under
- * `Number.MAX_SAFE_INTEGER`. Every currency of up to three decimals is exact to the minor unit
- * here; a four-decimal amount above about 550 billion is already a double too coarse for its last
- * digit (900,000,000,000.0008 reads as …0009). One bound for every currency, so a request is
- * checked before its currency is known.
+ * The largest amount, in major units and either sign, that a request may carry (#1725): up to it
+ * `toMinor` is exact to the minor unit in every currency. The finest amount scale is four decimals
+ * (CLF, UYW), and from 2^38 (274,877,906,944) on, a double read from four-decimal text times 10^4
+ * can land half a unit off and round the wrong way (275,879,867,457.1904 became …1905). One bound
+ * for every currency, so a request is checked before its currency is known.
  */
-export const MAX_AMOUNT = 900_000_000_000;
+export const MAX_AMOUNT = 250_000_000_000;
 
 /**
  * Rounds half away from zero, which is what money expects.

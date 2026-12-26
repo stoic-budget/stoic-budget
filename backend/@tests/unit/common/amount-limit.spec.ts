@@ -8,7 +8,8 @@ import {
   SplitPartInput,
   UpdateTransactionBody,
 } from '@/contracts';
-import { MAX_AMOUNT, toMinor } from '@/contracts/money/minor';
+import { minorFromDecimal } from '@/contracts/money/amount';
+import { fromMinor, MAX_AMOUNT, toMinor } from '@/contracts/money/minor';
 
 const decode = <S extends Schema.Top & Schema.Codec<unknown, unknown, never, never>>(
   schema: S,
@@ -16,6 +17,7 @@ const decode = <S extends Schema.Top & Schema.Codec<unknown, unknown, never, nev
 ) => Schema.decodeUnknownSync(schema)(value);
 
 const JUST_OVER = MAX_AMOUNT + 0.01;
+const AT_LIMIT = String(MAX_AMOUNT);
 const manualExpense = (amount: string) => ({
   amount,
   merchant: 'Huge Example Shop',
@@ -24,14 +26,32 @@ const manualExpense = (amount: string) => ({
 });
 
 describe('the largest amount a request may carry (#1725)', () => {
-  it('is one toMinor converts without throwing in every currency, exactly up to three decimals', () => {
+  it('is one toMinor counts exactly, to the last minor unit, in every currency', () => {
     // CLF has the finest scale (four decimals), KWD three, JPY is counted in hundredths.
     for (const currency of ['CLF', 'UYW', 'KWD', 'EUR', 'JPY']) {
-      expect(() => toMinor(MAX_AMOUNT + 0.9999, currency)).not.toThrow();
-      expect(() => toMinor(-MAX_AMOUNT - 0.9999, currency)).not.toThrow();
+      expect(() => toMinor(MAX_AMOUNT, currency)).not.toThrow();
+      expect(() => toMinor(-MAX_AMOUNT, currency)).not.toThrow();
     }
-    expect(toMinor(MAX_AMOUNT, 'CLF')).toBe(MAX_AMOUNT * 10_000);
     expect(toMinor(MAX_AMOUNT + 0.999, 'KWD')).toBe(MAX_AMOUNT * 1000 + 999);
+  });
+
+  it('round-trips four-decimal CLF amounts up to the limit exactly', () => {
+    // Read digit by digit (minorFromDecimal) against through a double (toMinor), across the upper
+    // half: with the limit at 500 or 900 billion thousands of these come out one unit off.
+    const wrong: string[] = [];
+    const steps = 20_000;
+    for (let step = 0; step < steps; step++) {
+      const whole = Math.floor(MAX_AMOUNT / 2 + ((MAX_AMOUNT / 2 - 1) * step) / steps);
+      const text = `${whole}.${String((step * 7547 + 13) % 10_000).padStart(4, '0')}`;
+      const minor = minorFromDecimal(text, 4);
+      if (toMinor(Number(text), 'CLF') !== minor || toMinor(-Number(text), 'CLF') !== -minor) {
+        wrong.push(text);
+      }
+    }
+    expect(wrong).toEqual([]);
+    const atLimit = `${MAX_AMOUNT - 1}.9999`;
+    expect(fromMinor(toMinor(atLimit, 'CLF'), 'CLF')).toBe(Number(atLimit));
+    expect(toMinor(atLimit, 'CLF')).toBe(minorFromDecimal(atLimit, 4));
   });
 
   it('lets a transaction edit at the limit through and refuses one just over it', () => {
@@ -46,13 +66,11 @@ describe('the largest amount a request may carry (#1725)', () => {
   });
 
   it('reads a typed manual amount with a dot or a comma, and leaves text that is no number to the service', () => {
-    expect(decode(CreateManualExpenseBody, manualExpense('900000000000')).amount).toBe(
-      '900000000000',
+    expect(decode(CreateManualExpenseBody, manualExpense(AT_LIMIT)).amount).toBe(AT_LIMIT);
+    expect(decode(CreateManualExpenseBody, manualExpense(`${AT_LIMIT},00`)).amount).toBe(
+      `${AT_LIMIT},00`,
     );
-    expect(decode(CreateManualExpenseBody, manualExpense('900000000000,00')).amount).toBe(
-      '900000000000,00',
-    );
-    expect(() => decode(CreateManualExpenseBody, manualExpense('900000000000.01'))).toThrow(
+    expect(() => decode(CreateManualExpenseBody, manualExpense(`${AT_LIMIT}.01`))).toThrow(
       'The amount is too large',
     );
     expect(() => decode(CreateManualExpenseBody, manualExpense('99999999999999999'))).toThrow(

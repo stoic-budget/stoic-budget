@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_AMOUNT } from '@/app/lib/contracts/money/minor';
 
 import {
   ALWAYS_ALLOW_STATEMENT_DUPLICATES,
@@ -70,10 +71,11 @@ describe('statement expense drawer helpers', () => {
   });
 
   it('takes an amount up to the most the server takes and calls one past it too large (#1725)', () => {
-    expect(hasPositiveManualAmount('900000000000', 'EUR')).toBe(true);
-    expect(isManualAmountTooLarge('900000000000', 'EUR')).toBe(false);
-    expect(hasPositiveManualAmount('900000000000.01', 'EUR')).toBe(false);
-    expect(isManualAmountTooLarge('900000000000.01', 'EUR')).toBe(true);
+    const atLimit = String(MAX_AMOUNT);
+    expect(hasPositiveManualAmount(atLimit, 'EUR')).toBe(true);
+    expect(isManualAmountTooLarge(atLimit, 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount(`${atLimit}.01`, 'EUR')).toBe(false);
+    expect(isManualAmountTooLarge(`${atLimit}.01`, 'EUR')).toBe(true);
     expect(isManualAmountTooLarge('99999999999999999', 'JPY')).toBe(true);
     expect(isManualAmountTooLarge('foo', 'EUR')).toBe(false);
   });

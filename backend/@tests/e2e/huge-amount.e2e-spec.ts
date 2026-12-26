@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { MAX_AMOUNT } from '../../src/contracts/money/minor';
 import { accessTokenOf, deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
 
 /**
@@ -75,9 +76,9 @@ describe('A too-large amount (e2e)', () => {
   });
 
   it('creates a manual expense at the limit, even in a four-decimal currency', async () => {
-    const response = await manualExpense('900000000000', 'CLF').expect(201);
+    const response = await manualExpense(String(MAX_AMOUNT), 'CLF').expect(201);
 
-    expect(Number(response.body.totalDebit)).toBe(900_000_000_000);
+    expect(Number(response.body.totalDebit)).toBe(MAX_AMOUNT);
   });
 
   it('refuses a transaction edit past the limit with a field error', async () => {
