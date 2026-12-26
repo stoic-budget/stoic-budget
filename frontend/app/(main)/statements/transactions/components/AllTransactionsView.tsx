@@ -81,7 +81,7 @@ export function AllTransactionsView(): React.JSX.Element {
   const filters = filtersFromParams(searchParams);
   // The controls follow the address at once; the rows, which take longer to draw, right after.
   const shownParams = useDeferredValue(searchParams);
-  const shownPeriod = periodFromParams(shownParams);
+  const shownPeriod = periodFromParams(shownParams, payPeriod);
   const shownFilters = filtersFromParams(shownParams);
   const periodKey = `${shownPeriod.kind === 'all' ? 'all' : shownPeriod.month}:${filtersKey(shownFilters)}`;
 

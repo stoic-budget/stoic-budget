@@ -13,6 +13,7 @@ import { PageTitle } from '@/app/components/ui/page-title';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { periodFromParams } from '../../transactions/all-transactions';
@@ -36,7 +37,7 @@ export function PayeesView(): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const period = periodFromParams(searchParams);
+  const period = periodFromParams(searchParams, usePayPeriods().context);
   const direction: Direction = searchParams.get('direction') === 'income' ? 'income' : 'expense';
   const [search, setSearch] = useState('');
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);

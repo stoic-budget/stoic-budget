@@ -2,7 +2,7 @@
 import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PayeeDuplicateGroups, PayeesOverview } from '@/app/lib/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { monthBounds, periodFromParams } from '../transactions/all-transactions';
@@ -11,9 +11,14 @@ import PayeesPage from './page';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
 const nav = vi.hoisted(() => ({ replace: vi.fn(), params: new URLSearchParams('month=2026-05') }));
+/** The workspace's month rule: the calendar month unless a test sets one. */
+const payPeriods = vi.hoisted(() => ({
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
 
 vi.mock('@/app/lib/api', () => ({ default: api, apiBaseUrl: 'http://api.test' }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 vi.mock('@/app/components/ui/page-title', () => ({
   PageTitle: ({ summary }: { summary?: string }) => <h1>Payees {summary}</h1>,
 }));
@@ -87,6 +92,29 @@ describe('PayeesPage', () => {
     api.post.mockReset().mockResolvedValue({ data: {} });
     nav.replace.mockReset();
     nav.params = new URLSearchParams('month=2026-05');
+    payPeriods.context = undefined;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    // Today 23 December 2026. Months from the 20th: 20 Dec – 19 Jan, named January 2027.
+    [20, '2027-01'],
+    // Months from the 1st: the calendar month, as before.
+    [1, '2026-12'],
+  ])('opens, with months from day %i, on the period today falls in (%s)', async (day, month) => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 12), toFake: ['Date'] });
+    nav.params = new URLSearchParams('');
+    payPeriods.context = day === 1 ? undefined : { monthStart: { kind: 'day', day } };
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    expect(api.get).toHaveBeenCalledWith(
+      '/payees/overview',
+      expect.objectContaining({ params: expect.objectContaining({ month }) }),
+    );
   });
 
   it('lists who was paid in the month, biggest first, each opening its card', async () => {
