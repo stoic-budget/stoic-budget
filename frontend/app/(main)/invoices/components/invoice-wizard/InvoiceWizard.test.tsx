@@ -105,6 +105,38 @@ describe('InvoiceWizard', () => {
     expect(next()).toBeEnabled();
   });
 
+  it('says on the line which figure has more than 2 decimals, and holds the step until it is fixed (#2079)', async () => {
+    renderWithQuery(<Harness onSave={vi.fn()} />);
+    await pickClient();
+    fireEvent.click(next());
+    fireEvent.change(screen.getByLabelText('detail.description'), {
+      target: { value: 'Support hours' },
+    });
+    const quantity = screen.getByLabelText('detail.quantity');
+    const price = screen.getByLabelText('detail.unitPrice');
+
+    fireEvent.change(quantity, { target: { value: '0.333' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('items.quantityDecimals');
+    expect(quantity).toHaveAttribute('aria-invalid', 'true');
+    expect(next()).toBeDisabled();
+
+    fireEvent.change(quantity, { target: { value: '0.25' } });
+    fireEvent.change(price, { target: { value: '1.234' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('items.unitPriceDecimals');
+    expect(quantity).not.toHaveAttribute('aria-invalid', 'true');
+    expect(next()).toBeDisabled();
+
+    fireEvent.change(price, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'items.discount' }));
+    fireEvent.change(screen.getByLabelText('lineAdjustment'), { target: { value: '-12.345' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('items.adjustmentDecimals');
+    expect(next()).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('lineAdjustment'), { target: { value: '-12.5' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(next()).toBeEnabled();
+  });
+
   it('saves what the steps collected, with one tax rate on every line', async () => {
     const onSave = vi.fn();
     renderWithQuery(<Harness onSave={onSave} />);

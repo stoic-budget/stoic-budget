@@ -106,6 +106,9 @@ export const ACCOUNTING_ERRORS = {
   INVOICE_NO_RECIPIENT: 'This client has no email address, and none was given',
   INVOICE_FRACTIONAL_UNITS:
     'Line {{line}}: {{currency}} is priced in whole units, so quantity times price must come to a whole amount',
+  INVOICE_LINE_QUANTITY_DECIMALS: 'Line {{line}}: the quantity can have at most 2 decimal places',
+  INVOICE_LINE_UNIT_PRICE_DECIMALS:
+    'Line {{line}}: the unit price can have at most 2 decimal places',
   // ── Peppol ───────────────────────────────────────────────────────────────
   PEPPOL_NOT_CONNECTED: 'Connect a Peppol access point under Integrations first',
   PEPPOL_AUTH_FAILED: 'The access point did not accept this API key and secret',

@@ -9,7 +9,7 @@ import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { LineAdjustmentInput, UnitSelect } from '../../XRechnungFields';
-import { type InvoiceForm, lineAmount } from '../useInvoiceForm';
+import { type InvoiceForm, type LineFigure, lineAmount, tooFineFigures } from '../useInvoiceForm';
 import { WizardField, WizardTotals } from '../WizardChrome';
 
 /** The lines of the invoice, one card each, with the amount worked out as you type. */
@@ -37,6 +37,26 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
     KGM: einvoice.unitKilogram.value,
   };
   const money = (value: number) => formatMoney(value, currency, locale);
+  const decimalsMessages: Record<LineFigure, string> = {
+    quantity: t.items.quantityDecimals.value,
+    unitPrice: t.items.unitPriceDecimals.value,
+    adjustmentPercent: t.items.adjustmentDecimals.value,
+  };
+  // A figure finer than hundredths: its field reads as invalid and points to the message under it.
+  const invalid = (index: number, field: LineFigure) => {
+    const tooFine = tooFineFigures(lineItems[index]).includes(field);
+    return {
+      error: tooFine,
+      'aria-invalid': tooFine || undefined,
+      'aria-describedby': tooFine ? decimalsErrorId(index, field) : undefined,
+    };
+  };
+  const decimalsError = (index: number, field: LineFigure) =>
+    tooFineFigures(lineItems[index]).includes(field) ? (
+      <p id={decimalsErrorId(index, field)} role="alert" className="seneca-invoice-wizard__error">
+        {decimalsMessages[field]}
+      </p>
+    ) : null;
 
   return (
     <>
@@ -76,6 +96,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                 step="1"
                 inputMode="decimal"
                 className="seneca-invoice-wizard__number"
+                {...invalid(index, 'quantity')}
                 value={String(line.quantity)}
                 onChange={event => form.updateLine(index, { quantity: Number(event.target.value) })}
               />
@@ -99,6 +120,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                     {currencySymbol(currency, locale)}
                   </span>
                 }
+                {...invalid(index, 'unitPrice')}
                 value={String(line.unitPrice)}
                 onChange={event =>
                   form.updateLine(index, { unitPrice: Number(event.target.value) })
@@ -106,13 +128,17 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               />
             </WizardField>
           </div>
+          {decimalsError(index, 'quantity')}
+          {decimalsError(index, 'unitPrice')}
 
           {discountOpen.has(index) || line.adjustmentPercent ? (
             <WizardField label={einvoice.lineAdjustment.value} hint={t.items.discountHint.value}>
               <LineAdjustmentInput
                 value={line.adjustmentPercent}
+                errorId={invalid(index, 'adjustmentPercent')['aria-describedby']}
                 onChange={adjustmentPercent => form.updateLine(index, { adjustmentPercent })}
               />
+              {decimalsError(index, 'adjustmentPercent')}
             </WizardField>
           ) : (
             <button
@@ -160,6 +186,9 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
     </>
   );
 }
+
+const decimalsErrorId = (index: number, field: LineFigure): string =>
+  `invoice-line-${index}-${field}-error`;
 
 /** "€" for EUR in this locale: the price field's prefix. */
 function currencySymbol(currency: string, locale: string): string {
