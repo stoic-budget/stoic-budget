@@ -56,6 +56,7 @@ function createDashboardPayload(balance: number) {
       receiptsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasRows: false,
       parsingWarnings: 0,
     },
   };

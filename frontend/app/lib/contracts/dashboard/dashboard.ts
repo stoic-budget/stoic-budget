@@ -118,7 +118,14 @@ export const DashboardDataHealth = Schema.Struct({
   receiptsPendingReview: Schema.Number,
   /** Income minus spending in the rows Review still asks about, in the workspace currency; null without a rate. */
   unapprovedCash: Schema.NullOr(Schema.Number),
+  /** When the newest statement not in the trash was uploaded; null when none was. */
   lastUploadDate: Schema.NullOr(Schema.String),
+  /**
+   * Whether the workspace has any row from any source (statement, bank feed, hand entry,
+   * receipt, invoice payment), counted or waiting in Review. With no upload either, the
+   * dashboard shows its empty state instead of the figures.
+   */
+  hasRows: Schema.Boolean,
   parsingWarnings: Schema.Number,
 });
 export type DashboardDataHealth = Wire<typeof DashboardDataHealth>;

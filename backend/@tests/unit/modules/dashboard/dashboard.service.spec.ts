@@ -19,6 +19,7 @@ import { planInputOf } from '../../../../src/modules/loans/loan-plan-input';
 const createRepoMock = () =>
   ({
     count: vi.fn(),
+    exists: vi.fn(),
     find: vi.fn(),
     findOne: vi.fn(),
     createQueryBuilder: vi.fn(),
@@ -161,6 +162,7 @@ describe('DashboardService', () => {
       receiptsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasRows: false,
       parsingWarnings: 0,
     };
 
@@ -420,6 +422,7 @@ describe('DashboardService', () => {
       statementsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasRows: false,
       parsingWarnings: 0,
     };
 
@@ -1442,6 +1445,7 @@ describe('DashboardService', () => {
     statementRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
     statementRepo.findOne.mockResolvedValue({ createdAt: new Date('2026-03-17T00:00:00Z') });
     statementRepo.createQueryBuilder.mockReturnValue(warningsQb);
+    transactionRepo.exists.mockResolvedValue(true);
 
     const result = await (service as any).getDataHealth('ws-1');
 
@@ -2096,6 +2100,7 @@ describe('DashboardService', () => {
       statementRepo.createQueryBuilder.mockReturnValue(warningsQb);
       statementRepo.count.mockResolvedValue(0);
       statementRepo.findOne.mockResolvedValue({ createdAt: new Date('2026-08-02T10:00:00Z') });
+      transactionRepo.exists.mockResolvedValue(true);
       return { uncategorizedTxQb, unconfirmedQb, cashQb, pendingReceiptQb, warningsQb };
     };
 
@@ -2125,10 +2130,19 @@ describe('DashboardService', () => {
       expect(statementRepo.findOne).toHaveBeenCalledWith(
         expect.objectContaining({ where: { workspaceId: 'ws-1', deletedAt: IsNull() } }),
       );
+      // Nor does "has any row" (#1754): every row of the workspace, of any month.
+      expect(transactionRepo.exists).toHaveBeenCalledWith({
+        where: [
+          { workspaceId: 'ws-1', statementId: IsNull() },
+          { workspaceId: 'ws-1', statement: { deletedAt: IsNull() } },
+        ],
+      });
       expect(result).toMatchObject({
         uncategorizedTransactions: 3,
         parsingWarnings: 2,
         unapprovedCash: 10,
+        lastUploadDate: '2026-08-02T10:00:00.000Z',
+        hasRows: true,
       });
     });
 
