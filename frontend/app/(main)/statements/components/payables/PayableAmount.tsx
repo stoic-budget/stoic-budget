@@ -30,14 +30,14 @@ export function PayableAmount({
   // Only the server knows credit notes took the invoice (a bill set to zero by hand claims none),
   // and money that came in is always named: the label never stands in for it.
   const creditedInFull = payable.creditedInFull === true && received === 0;
-  // An invoiced receivable owes back its invoice page's "Owed back to the client", sent by the
-  // server: an edit to the receivable promises nothing back by itself. Any other receivable:
-  // what came in past what it now asks, never below zero.
+  // Only a receivable paid in full owes anything back: a part-paid row still asks for money. An
+  // invoiced one owes back its invoice page's "Owed back to the client", sent by the server (an
+  // edit to the receivable promises nothing back by itself); any other, what came in past what
+  // it now asks.
   const owedBack =
-    payable.invoiceOwedBack ??
-    (payable.direction === 'receivable' && payable.status === 'paid'
-      ? Math.max(received - amount, 0)
-      : 0);
+    payable.direction === 'receivable' && payable.status === 'paid'
+      ? (payable.invoiceOwedBack ?? Math.max(received - amount, 0))
+      : 0;
   const namesOwedBack = owedBack >= halfUnitOf(payable.currency);
   return (
     <>

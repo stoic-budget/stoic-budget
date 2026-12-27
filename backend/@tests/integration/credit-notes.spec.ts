@@ -42,7 +42,7 @@ import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
-import { stampCreditedInFull } from '../../src/modules/payables/payable-credits';
+import { invoiceOwedBack, stampCreditedInFull } from '../../src/modules/payables/payable-credits';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -494,6 +494,57 @@ describe('credit notes (real Postgres)', () => {
       expect(page.amountOwedBack).toBe(44);
       expect(row.invoiceOwedBack).toBe(44);
       expect(summary.overpaidTotal).toBe(44);
+    });
+
+    it('owes back on the row and the card no more than the credit when more came in than invoiced', async () => {
+      const uncredited = await sentInvoice(246, notDue);
+      await payables.update(uncredited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(uncredited.payable.id, workspaceId, userId, { amount: 300 });
+      const credited = await sentInvoice(246, notDue);
+      await payables.update(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 10 }],
+      });
+
+      const rowOf = async (id: string) =>
+        ((await listRow(id)) as Payable & { invoiceOwedBack?: number }).invoiceOwedBack;
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 300 paid + 10 credited − 246 = 64 past the total, of which only the 10 credited is owed back.
+      expect(await rowOf(uncredited.payable.id)).toBe(0);
+      expect(await rowOf(credited.payable.id)).toBe(10);
+      expect(summary.overpaidTotal).toBe(10);
+    });
+
+    it('counts nothing owed back on the card while the receivable is still part paid', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 250 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 10 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect((await listRow(payable.id)).status).toBe(PayableStatus.PARTIALLY_PAID);
+      expect(summary.overpaidTotal).toBe(0);
+    });
+
+    it("reads no other workspace's invoices for what is owed back", async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 50 }],
+      });
+
+      const own = await invoiceOwedBack(dataSource.manager, workspaceId, [payable.id]);
+      const other = await invoiceOwedBack(dataSource.manager, randomUUID(), [payable.id]);
+      const otherAll = await invoiceOwedBack(dataSource.manager, randomUUID());
+
+      expect(own.get(payable.id)).toBe(50);
+      expect(other.size).toBe(0);
+      expect(otherAll.size).toBe(0);
     });
 
     it("claims no credit for an invoice's receivable set to zero by hand", async () => {

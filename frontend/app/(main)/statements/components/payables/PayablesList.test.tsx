@@ -233,6 +233,24 @@ describe('PayablesList', () => {
     expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
   });
 
+  // Part paid: the row still asks for money, so it never promises any back on the same line.
+  it('names no owed back on a part-paid row, whatever the invoice owes back', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'partially_paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '290.00',
+        paidAmount: '250.00',
+        invoiceOwedBack: 10,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$250.00 received');
+  });
+
   it('owes nobody back on a bill paid above what it now asks', () => {
     renderList([
       payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', direction: 'payable', amount: '80.00', paidAmount: '100.00' }),

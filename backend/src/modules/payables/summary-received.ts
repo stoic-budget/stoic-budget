@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { PayableStatus } from '../../entities/payable.entity';
 import type { PayablePayment } from '../../entities/payable-payment.entity';
 import { invoiceOwedBack } from './payable-credits';
 import { roundFor } from './payable-money';
@@ -89,7 +90,11 @@ export async function receivedTotals(
   let unbookedCount = 0;
   return {
     async add(
-      bill: Parameters<typeof receivedInWorkspace>[1] & { id: string; amount: number | string },
+      bill: Parameters<typeof receivedInWorkspace>[1] & {
+        id: string;
+        amount: number | string;
+        status: PayableStatus;
+      },
       received: number,
     ): Promise<void> {
       const inWorkspace = await receivedInWorkspace(
@@ -105,9 +110,13 @@ export async function receivedTotals(
         unbookedTotal.add(inWorkspace === null ? null : (inWorkspace * notBooked) / received);
         unbookedCount += 1;
       }
-      // An invoiced receivable owes back what its invoice page says: an edit to the receivable
-      // promises nothing back by itself. Any other bill lowered after its payments: the rest.
-      const overpaid = invoiceOwed.get(bill.id) ?? roundFor(bill, received - Number(bill.amount));
+      // Only a bill paid in full owes anything back: a part-paid one still asks for money. An
+      // invoiced receivable owes back what its invoice page says (an edit to the receivable
+      // promises nothing back by itself); any other bill lowered after its payments, the rest.
+      const overpaid =
+        bill.status === PayableStatus.PAID
+          ? (invoiceOwed.get(bill.id) ?? roundFor(bill, received - Number(bill.amount)))
+          : 0;
       if (overpaid > 0) {
         overpaidTotal.add(inWorkspace === null ? null : (inWorkspace * overpaid) / received);
       }
