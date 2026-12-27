@@ -656,6 +656,32 @@ describe('credit notes (real Postgres)', () => {
       expect(view).toMatchObject({ amountDue: '0.00', amountOwedBack: '10.00' });
     });
 
+    // The owner's page reads the same figures as the link (#1749): no amount due on a paid
+    // invoice, no money owed back that no credit note caused.
+    it('gives the invoice page the same figures after the receivable was edited by hand', async () => {
+      const settled = await sentInvoice(246, notDue);
+      await payables.update(settled.payable.id, workspaceId, userId, { amount: 240 });
+      await payables.addPayment(settled.payable.id, workspaceId, userId, { amount: 240 });
+      const credited = await sentInvoice(246, notDue);
+      await payables.update(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(credited.payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 10 }],
+      });
+
+      expect(await invoices.findOne(settled.invoice.id, workspaceId)).toMatchObject({
+        status: InvoiceStatus.PAID,
+        amountDue: 0,
+        amountOwedBack: 0,
+      });
+      expect(await invoices.findOne(credited.invoice.id, workspaceId)).toMatchObject({
+        amountDue: 0,
+        amountOwedBack: 10,
+      });
+      const { data } = await invoices.findAll(workspaceId, {});
+      expect(data.find(row => row.id === credited.invoice.id)).toMatchObject({ amountOwedBack: 10 });
+    });
+
     it('withdraws an invoice voided while the page was loading', async () => {
       const { invoice } = await sentInvoice(246, notDue);
       const owner = await invoices.findOne(invoice.id, workspaceId);
