@@ -1,5 +1,6 @@
+import { roundToScale } from '../../common/utils/money.util';
 import { netRefunds } from '../../common/utils/net-refunds.util';
-import { netAcrossRoots, netOf, roundIn } from './spend-flow-net';
+import { netAcrossRoots, netOf } from './spend-flow-net';
 
 /**
  * The analytics sankey as a pure function over already-converted rows, in
@@ -220,7 +221,7 @@ function buildFlatFlow(
   const { top, rest } = splitTop(sorted, options.maxMerchants, total * options.minMerchantShare);
   for (const item of top) {
     const id = `${shape.prefix}:${item.key}`;
-    const amount = roundIn(item.amount, options);
+    const amount = roundToScale(item.amount, options.currency);
     nodes.push({
       id,
       kind: shape.kind,
@@ -274,7 +275,7 @@ function buildCategoryFlow(
   for (const root of kept) {
     const category = byId.get(root.rootId);
     const categoryNodeId = `cat:${root.rootId}`;
-    const amount = roundIn(root.amount, options);
+    const amount = roundToScale(root.amount, options.currency);
     nodes.push({
       id: categoryNodeId,
       kind: 'category',
@@ -298,7 +299,7 @@ function buildCategoryFlow(
     );
     for (const child of top) {
       const childNodeId = `${childPrefix}:${root.rootId}:${child.key}`;
-      const childAmount = roundIn(child.amount, options);
+      const childAmount = roundToScale(child.amount, options.currency);
       nodes.push({
         id: childNodeId,
         kind: childKind,

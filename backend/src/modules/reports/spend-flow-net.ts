@@ -19,18 +19,14 @@ export function netAcrossRoots<T extends Root>(roots: T[], net: number): T[] {
     .filter(root => root.amount > 0);
 }
 
-/** An amount of the flow, rounded in its currency's own digits: fils for KWD (#2119). */
-export function roundIn(value: number, options: { currency?: string }): number {
-  return roundToScale(value, options.currency);
-}
-
 /**
- * What the amounts add up to, in the currency's digits. Over the raw rows,
- * refunds included, it is the flow's net total, even when it has nothing to draw.
+ * What the amounts add up to, in the currency's own digits (fils for KWD, #2119).
+ * Over the raw rows, refunds included, it is the flow's net total, even when it
+ * has nothing to draw.
  */
 export function netOf(rows: Array<{ amount: number }>, options: { currency?: string }): number {
-  return roundIn(
+  return roundToScale(
     rows.reduce((sum, row) => sum + row.amount, 0),
-    options,
+    options.currency,
   );
 }
