@@ -108,6 +108,53 @@ describe('Subscription charge day (e2e)', () => {
     }
   });
 
+  it("counts the charge day on the workspace's calendar in a catch-up too", async () => {
+    const id = await create('ACME Late Radio', '2026-01-30');
+    await keepDaysIn('America/Los_Angeles');
+    try {
+      // 23:30 on 30 March in Los Angeles: the catch-up stops at the 30 March charge.
+      await runJobAt('2026-03-31T06:30:00Z');
+      const [row] = await dataSource.query(
+        "SELECT to_char(next_charge_date, 'YYYY-MM-DD') AS next, to_char(last_charge_date, 'YYYY-MM-DD') AS last FROM subscriptions WHERE id = $1",
+        [id],
+      );
+      expect(row).toEqual({ next: '2026-03-30', last: '2026-02-28' });
+    } finally {
+      await keepDaysIn('UTC');
+    }
+  });
+
+  it('calls a charge due today still to come in the month widget, as the dashboard does', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const id = await create('ACME Month Plan', today);
+
+    const month = await as(request(server()).get('/subscriptions/month-status')).expect(200);
+    const item = month.body.items.find((row: { subscriptionId: string }) => row.subscriptionId === id);
+    expect(item).toMatchObject({ paid: false, nextChargeDate: today, charges: { withoutPayment: 0, toCome: 1 } });
+
+    const commitments = await as(request(server()).get('/dashboard/commitments')).expect(200);
+    const items = commitments.body.items as Array<{ sourceId: string; date: string }>;
+    expect(items.filter(entry => entry.sourceId === id)[0]?.date).toBe(today);
+  });
+
+  it('saves a sinking fund for the charge after today when created on the charge day', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+    const created = await as(request(server()).post('/subscriptions'))
+      .send({ vendorName: 'ACME Yearly Box', amount: 120, currency: 'EUR', frequency: 'annual', nextChargeDate: today })
+      .expect(201);
+    await as(request(server()).post(`/subscriptions/${created.body.id}/confirm`)).expect(201);
+
+    const fund = await as(request(server()).post(`/subscriptions/${created.body.id}/sinking-fund`)).expect(200);
+
+    const [goal] = await dataSource.query(
+      "SELECT to_char(target_date, 'YYYY-MM-DD') AS target FROM goals WHERE id = $1",
+      [fund.body.goalId],
+    );
+    expect(goal.target).toBe(nextYear);
+    expect(fund.body.monthlySetAside).toBeLessThan(120);
+  });
+
   it("keeps today's charge in the calendar feed once the daily job has run", async () => {
     const today = new Date().toISOString().slice(0, 10);
     await create('ACME Today Plan', today);

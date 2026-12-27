@@ -40,7 +40,8 @@ export async function chargeDayReached(
   const found = await repository.find({
     where: {
       status: SubscriptionStatus.ACTIVE,
-      nextChargeDate: LessThanOrEqual(addDays(formatDay(new Date()), 1) as unknown as Date),
+      // No zone is more than a day ahead of UTC: a charge after the UTC day is over nowhere yet.
+      nextChargeDate: LessThanOrEqual(formatDay(new Date()) as unknown as Date),
       workspace: STANDARD_WORKSPACE,
     },
   });

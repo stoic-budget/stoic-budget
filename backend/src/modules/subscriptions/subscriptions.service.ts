@@ -31,7 +31,6 @@ import type {
   SubscriptionSummary,
   UpdateSubscriptionBody,
 } from '../../contracts';
-import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -93,6 +92,7 @@ import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
+  chargeToSaveFor,
   describePriceChange,
   findDuplicateGroups,
   monthlyCost,
@@ -836,7 +836,9 @@ export class SubscriptionsService {
       throw new BadRequestException(appError('SUBSCRIPTION_SINKING_FUND_CADENCE'));
     }
     const clock = await this.setAsideClock(workspaceId, [subscription]);
-    const setAside = monthlySetAside(subscription, clock);
+    // On its charge day a charge is due now: the goal saves for the one after it (#2104).
+    const target = chargeToSaveFor(subscription, clock.now);
+    const setAside = monthlySetAside({ ...subscription, nextChargeDate: target as never }, clock);
     if (subscription.sinkingGoalId) {
       return { goalId: subscription.sinkingGoalId, monthlySetAside: setAside, created: false };
     }
@@ -847,9 +849,7 @@ export class SubscriptionsService {
       name: `${subscription.vendorName} · ${subscription.frequency}`,
       targetAmount: Number(subscription.amount),
       currency: subscription.currency,
-      targetDate: subscription.nextChargeDate
-        ? formatDay(new Date(subscription.nextChargeDate))
-        : undefined,
+      targetDate: target ?? undefined,
     });
     subscription.sinkingGoalId = goal.id;
     await this.subscriptionRepository.save(subscription);

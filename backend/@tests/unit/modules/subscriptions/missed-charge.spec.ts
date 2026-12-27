@@ -5,6 +5,7 @@ import {
   SubscriptionRiskStatus,
 } from '../../../../src/entities/subscription.entity';
 import type { SubscriptionCharge } from '../../../../src/entities/subscription-charge.entity';
+import { localDay } from '../../../../src/modules/budgets/budget-period.util';
 import {
   advancePastDue,
   chargeArrived,
@@ -136,8 +137,10 @@ describe('rollForward', () => {
 
     await rollForward([sub], { save: vi.fn() } as never, withRule(false, []), today, quiet);
 
-    expect(sub.nextChargeDate).toEqual(new Date('2026-11-20'));
-    expect(sub.lastChargeDate).toEqual(new Date('2026-10-20'));
+    // Read as local days: the stepped dates are local midnights on a server in any zone.
+    const day = (value: unknown) => localDay(new Date(value as Date));
+    expect(day(sub.nextChargeDate)).toBe('2026-11-20');
+    expect(day(sub.lastChargeDate)).toBe('2026-10-20');
   });
 
   it('goes on to the next subscription when one cannot be saved', async () => {

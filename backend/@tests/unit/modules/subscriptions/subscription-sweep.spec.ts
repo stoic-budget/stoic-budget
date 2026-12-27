@@ -1,5 +1,7 @@
+import { CronExpression } from '@nestjs/schedule';
 import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 import { chargeDayReached } from '@/modules/subscriptions/subscription-sweep';
+import { SubscriptionsService } from '@/modules/subscriptions/subscriptions.service';
 
 /**
  * The daily job moves a subscription's next charge on only once its charge day is over on the
@@ -10,9 +12,10 @@ const CHARGE_DAY = '2026-12-26';
 const due = { id: 'sub-1', workspaceId: 'ws-1', nextChargeDate: CHARGE_DAY };
 
 /** A subscription repository holding `due`, whose workspace keeps its days in `timeZone`. */
+const find = vi.fn(async (_options: { where: { nextChargeDate: { value: unknown } } }) => [due]);
 const repoIn = (timeZone: string | null) =>
   ({
-    find: vi.fn(async () => [due]),
+    find,
     manager: {
       getRepository: () => ({
         findOne: vi.fn(async () => ({ settings: timeZone ? { timeZone } : null, owner: null })),
@@ -46,5 +49,21 @@ describe('chargeDayReached', () => {
     expect(await reachedAt('2026-12-27T06:00:00Z', 'Europe/Berlin')).toEqual([due]);
     // 23:30 UTC on the 26th is already the 27th in Berlin.
     expect(await reachedAt(`${CHARGE_DAY}T23:30:00Z`, 'Europe/Berlin')).toEqual([due]);
+  });
+
+  it('asks the database only for charges up to the UTC day, the latest any zone can have over', async () => {
+    find.mockClear();
+    await reachedAt('2026-12-27T06:00:00Z', null);
+    expect(find.mock.calls[0][0].where.nextChargeDate.value).toBe('2026-12-27');
+  });
+});
+
+describe('the job that moves charge dates on', () => {
+  it('runs every hour, so a day that ends at any zone midnight moves within the hour', () => {
+    const options = Reflect.getMetadata(
+      'SCHEDULE_CRON_OPTIONS',
+      SubscriptionsService.prototype.updatePastDueNextDates,
+    );
+    expect(options.cronTime).toBe(CronExpression.EVERY_HOUR);
   });
 });

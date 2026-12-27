@@ -133,11 +133,18 @@ describe('splitMonthCharges', () => {
     ).toEqual({ paid: 0, unpaid: 1 });
   });
 
-  it('counts a charge due today as paid', () => {
+  it('counts a charge due today as still to come until the day is over (#2104)', () => {
     expect(splitMonthCharges(TODAY, SubscriptionFrequency.MONTHLY, TODAY)).toEqual({
-      paid: 1,
-      unpaid: 0,
+      paid: 0,
+      unpaid: 1,
     });
+  });
+
+  it('counts a charge from the day before as paid at its price (#1693)', () => {
+    // Charged on the 14th, nothing linked: the sweep moved the next charge to 14 Nov.
+    expect(
+      splitMonthCharges(new Date(2026, 10, 14), SubscriptionFrequency.MONTHLY, TODAY),
+    ).toEqual({ paid: 1, unpaid: 0 });
   });
 
   it('splits weekly charges around today', () => {
