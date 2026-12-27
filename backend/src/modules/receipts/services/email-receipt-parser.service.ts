@@ -167,8 +167,7 @@ export class EmailReceiptParserService {
     context: ReceiptParseContext,
   ): Promise<ParsedReceiptResult | null> {
     try {
-      const data = await parsePdf(buffer);
-      const text = data.text;
+      const { text } = await parsePdf(buffer);
 
       if (this.universalExtractor) {
         try {
@@ -196,6 +195,8 @@ export class EmailReceiptParserService {
               lineItems: universal.lineItems,
               confidence: universal.confidence,
               transactionType: universal.transactionType,
+              // Kept as a scan keeps them, so a date read both ways is said.
+              validationIssues: universal.validationIssues,
             };
           }
         } catch (error) {
