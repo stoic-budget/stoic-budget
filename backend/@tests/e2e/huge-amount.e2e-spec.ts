@@ -346,20 +346,24 @@ describe('A too-large amount (e2e)', () => {
     await tryExtra(loan, 100).expect(200);
   });
 
-  // 100% a year over 600 months: the interest adds up past what the currency counts exactly.
+  // 100% a year over 600 months: the interest adds up past what the money code counts exactly.
   it.each([
-    ['CLF', 99_999_999_999, CLF_MAX],
-    ['KWD', 999_999_999_999.999, KWD_MAX],
-  ])('plans %s terms whose interest passes the limit, and refuses their what-if by name', async (
+    ['CLF', 99_999_999_999],
+    ['KWD', 999_999_999_999.999],
+  ])('plans %s terms whose interest is too large to count, and says the saving cannot be shown', async (
     currency,
     principal,
-    max,
   ) => {
     const loan = await loanOf(currency, -1000);
     await loanTerms(loan, principal, 100, 600).expect(200);
-    await schedule(loan).expect(200);
+    const planned = await schedule(loan).expect(200);
+    expect(planned.body.plan.totalInterest).toBeGreaterThan(maxAmountFor(currency));
 
-    expectTooLarge(await tryExtra(loan, 100), 'totalInterest', currency, max);
+    const tried = await tryExtra(loan, 100).expect(200);
+    // No figure rather than one that is nearly right; the rest of the what-if stands.
+    expect(tried.body.interestSaved).toBeNull();
+    expect(typeof tried.body.monthsSaved).toBe('number');
+    expect(tried.body.scenario.periods).toBeGreaterThan(0);
   });
 
   it("projects no plan from a real balance past the currency's limit, instead of failing", async () => {
