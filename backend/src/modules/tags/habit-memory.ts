@@ -90,6 +90,43 @@ export async function applyRememberedHabits(
 }
 
 /**
+ * Before payees merge into the first of `payeeIds`: what each row will be new
+ * to. The answer, called once the rows moved and the target remembers every
+ * habit of the merged payees, gives each row those habits, less the ones its
+ * own payee already remembered: a purchase the owner took out of a habit by
+ * hand stays out. Reads nothing more when no habit remembers any of them.
+ */
+export async function habitsAcrossMerge(
+  manager: EntityManager,
+  workspaceId: string,
+  payeeIds: readonly string[],
+): Promise<() => Promise<void>> {
+  const remembered: Array<{ payee_id: string; tag_id: string }> = await manager.query(
+    'SELECT payee_id, tag_id FROM habit_payees WHERE workspace_id = $1 AND payee_id = ANY($2::uuid[])',
+    [workspaceId, [...payeeIds]],
+  );
+  if (remembered.length === 0) {
+    return async () => undefined;
+  }
+  const rows: Array<{ id: string; payee_id: string }> = await manager.query(
+    'SELECT id, payee_id FROM transactions WHERE workspace_id = $1 AND payee_id = ANY($2::uuid[])',
+    [workspaceId, [...payeeIds]],
+  );
+  const merged = [...new Set(remembered.map(row => row.tag_id))];
+  return async () => {
+    for (const payee of payeeIds) {
+      const own = new Set(remembered.filter(row => row.payee_id === payee).map(row => row.tag_id));
+      const ids = rows.filter(row => row.payee_id === payee).map(row => row.id);
+      await applyRememberedHabits(
+        manager,
+        ids,
+        merged.filter(tag => !own.has(tag)),
+      );
+    }
+  };
+}
+
+/**
  * "Not this payee": the habit forgets it and comes off the payee's rows. A
  * row marked by hand comes off too; the owner asked for the payee as a whole.
  * Answers what came off, so an undo can put exactly that back.

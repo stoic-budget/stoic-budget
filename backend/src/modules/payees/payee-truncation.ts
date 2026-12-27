@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
-import { applyRememberedHabits } from '../tags/habit-memory';
+import { habitsAcrossMerge } from '../tags/habit-memory';
 import { followPayeeFlags } from './payee-flow-rule';
 import { keepLogoOfMerged } from './payee-logo';
 
@@ -83,6 +83,7 @@ export async function movePayeesInto(
   targetId: string,
   sourceIds: string[],
 ): Promise<string[]> {
+  const markHabits = await habitsAcrossMerge(manager, workspaceId, [targetId, ...sourceIds]);
   const moved: unknown[] = await manager.query(
     'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[]) RETURNING id',
     [targetId, workspaceId, sourceIds],
@@ -107,15 +108,6 @@ export async function movePayeesInto(
   );
   // A habit that remembered a source remembers the target: its owner's
   // purchases there keep being marked, and "not this payee" still reaches them.
-  const remembering = async (payees: string[]) =>
-    (
-      (await manager.query(
-        'SELECT DISTINCT tag_id FROM habit_payees WHERE workspace_id = $1 AND payee_id = ANY($2::uuid[])',
-        [workspaceId, payees],
-      )) as Array<{ tag_id: string }>
-    ).map(row => row.tag_id);
-  const targetHabits = await remembering([targetId]);
-  const sourceHabits = (await remembering(sourceIds)).filter(tag => !targetHabits.includes(tag));
   await manager.query(
     `INSERT INTO habit_payees (workspace_id, tag_id, payee_id)
      SELECT workspace_id, tag_id, $1 FROM habit_payees
@@ -123,17 +115,7 @@ export async function movePayeesInto(
      ON CONFLICT (tag_id, payee_id) DO NOTHING`,
     [targetId, workspaceId, sourceIds],
   );
-  // The rows coming in take the target's habits, the target's own rows a
-  // source's: only what each side is new to, so a purchase the owner took
-  // out of a habit by hand stays out.
-  const ownRows = (
-    (await manager.query(
-      'SELECT id FROM transactions WHERE workspace_id = $1 AND payee_id = $2 AND id <> ALL($3::uuid[])',
-      [workspaceId, targetId, movedIds],
-    )) as Array<{ id: string }>
-  ).map(row => row.id);
-  await applyRememberedHabits(manager, movedIds, targetHabits);
-  await applyRememberedHabits(manager, ownRows, sourceHabits);
+  await markHabits();
   // A rule that gave rows one of the sources gives them the target from now on.
   await manager.query(
     `UPDATE categorization_rules SET result = jsonb_set(result, '{payeeId}', to_jsonb($1::text))
