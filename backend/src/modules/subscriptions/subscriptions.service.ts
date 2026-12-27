@@ -16,7 +16,7 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { rankKnown } from '../../common/utils/rank.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { clockDate } from '../../common/utils/workspace-clock.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateSubscriptionBody,
   LinkSubscriptionChargeBody,
@@ -951,7 +951,8 @@ export class SubscriptionsService {
     );
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_6AM)
+  // Hourly, so a charge day that ends at any zone's midnight moves within the hour, not at 06:00 server time.
+  @Cron(CronExpression.EVERY_HOUR)
   async updatePastDueNextDates(): Promise<void> {
     // A past version keeps the charge dates it was copied with.
     const pastDue = await chargeDayReached(this.subscriptionRepository);
@@ -961,8 +962,8 @@ export class SubscriptionsService {
       pastDue,
       this.subscriptionRepository,
       this.chargeRepository,
-      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
-      new Date(),
+      // A long catch-up stops at the first charge not over on the workspace's day, today's included.
+      subscription => clockToday(this.subscriptionRepository, subscription.workspaceId),
       this.logger,
     );
   }

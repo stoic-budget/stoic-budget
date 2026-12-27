@@ -30,7 +30,10 @@ export async function chargingSoon(
   );
 }
 
-/** Active subscriptions whose charge day has passed or come, each against its own workspace's day. */
+/**
+ * Active subscriptions whose charge day is over, each against its own workspace's day. Not one due
+ * today: until the day ends its charge is still to come, in the feed, the reminder and the forecast.
+ */
 export async function chargeDayReached(
   repository: Repository<Subscription>,
 ): Promise<Subscription[]> {
@@ -44,6 +47,6 @@ export async function chargeDayReached(
   return keepByOwnDay(
     repository,
     found,
-    (sub, today) => !!sub.nextChargeDate && chargeDay(sub) <= today,
+    (sub, today) => !!sub.nextChargeDate && chargeDay(sub) < today,
   );
 }
