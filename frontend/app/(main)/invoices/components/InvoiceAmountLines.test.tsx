@@ -20,7 +20,7 @@ vi.mock('@/app/i18n', () => ({
 import { InvoiceSettlementLines } from './InvoiceAmountLines';
 
 /** A €246 invoice with what came off it, as the server answers it. */
-function lines(amounts: Record<string, number | string>) {
+function lines(amounts: object) {
   render(
     <InvoiceSettlementLines
       invoice={{ total: '246.00', status: 'paid', amountDue: 0, amountOwedBack: 0, ...amounts }}
