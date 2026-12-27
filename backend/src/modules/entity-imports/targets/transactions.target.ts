@@ -1,3 +1,4 @@
+import { exceedsAmountLimit } from '../../../common/utils/currency-amount-fit.util';
 import { BankName } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { setAsideTrashedHolders } from '../../transactions/helpers/set-aside-rows';
@@ -116,6 +117,11 @@ export class TransactionsTarget implements ImportTarget {
       const amount = Math.abs(value);
       const currency =
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
+      // Past what its currency is counted exactly in (#1725): named on its row, never booked.
+      if (exceedsAmountLimit(amount, currency)) {
+        results.push({ index, status: 'error', reason: 'amount_too_large' });
+        continue;
+      }
       parsed.push({
         index,
         date,

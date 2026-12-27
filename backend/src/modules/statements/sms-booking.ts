@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../common/errors/app-error';
+import { exceedsAmountLimit } from '../../common/utils/currency-amount-fit.util';
 import { storedDecimal } from '../../common/utils/money.util';
 import type { SmsSkipReason } from '../../contracts';
 import {
@@ -74,6 +75,10 @@ export function bookingOf(
   const currency = (reading.currency ?? account?.currency ?? input.workspaceCurrency).toUpperCase();
   if (account && account.currency.toUpperCase() !== currency) {
     return { reason: 'wallet_currency' };
+  }
+  // Past what its currency is counted exactly in (#1725): a misread figure, never booked.
+  if (exceedsAmountLimit(reading.amount, currency)) {
+    return { reason: 'too_large' };
   }
   return {
     sms: { ...reading, direction, currency },

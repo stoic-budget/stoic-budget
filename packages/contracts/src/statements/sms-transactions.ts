@@ -37,7 +37,8 @@ export type SmsTransactionCreated = Wire<typeof SmsTransactionCreated>;
 /**
  * Why a message made no row: a one-time code, an offer, a payment still to
  * come, a payment that failed, no amount, no word saying which way the money went, a currency its
- * account does not hold, the same message booked before, or past the batch limit.
+ * account does not hold, the same message booked before, past the batch limit, or an amount past what
+ * its currency is counted exactly in (#1725).
  */
 export const SmsSkipReason = Schema.Literals([
   'otp',
@@ -49,6 +50,7 @@ export const SmsSkipReason = Schema.Literals([
   'wallet_currency',
   'duplicate',
   'too_many',
+  'too_large',
 ]);
 export type SmsSkipReason = Wire<typeof SmsSkipReason>;
 

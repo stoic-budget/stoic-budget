@@ -21,12 +21,14 @@ export const UpdateTransactionBody = Schema.Struct({
   counterpartyBin: optionalNullable(Schema.String),
   counterpartyAccount: optionalNullable(Schema.String),
   counterpartyBank: optionalNullable(Schema.String),
-  debit: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
-  credit: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
-  amountForeign: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
+  // No ceiling here (#1725): the editor sends a row's figures back on every edit, and a row stored
+  // past its currency's limit must stay editable. The service checks a figure that changes.
+  debit: optionalNullable(Schema.Finite),
+  credit: optionalNullable(Schema.Finite),
+  amountForeign: optionalNullable(Schema.Finite),
   amountForeignCurrency: optionalNullable(Schema.String.check(Schema.isBetweenLength(3, 10))),
   exchangeRate: optionalNullable(Schema.Finite),
-  amount: optionalNullable(Schema.Finite.check(isWithinAmountLimit)),
+  amount: optionalNullable(Schema.Finite),
   currency: optionalNullable(Schema.String),
   paymentPurpose: optionalNullable(Schema.String),
   categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),

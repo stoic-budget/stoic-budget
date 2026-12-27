@@ -1,4 +1,5 @@
 import type { AxiosError } from 'axios';
+import { formatAmountLimit } from '@/app/lib/amount-limit';
 import { getCachedIntlayer } from '@/app/lib/locale-packs';
 import { DEFAULT_LOCALE, readLocaleFromCookie } from './locale';
 
@@ -89,13 +90,26 @@ export function translateErrorCode(
     // only a genuine string may win over the backend's English message.
     const template = typeof raw === 'string' ? raw : undefined;
 
-    return template && params ? interpolate(template, params) : template;
+    return template && params ? interpolate(template, shownParams(code, params, locale)) : template;
   } catch {
     // An unknown key or a dictionary that failed to load must not mask the
     // original error — fall through to the backend's English message.
     return undefined;
   }
 }
+
+/** A too-large amount names its limit in the currency's own format, not the wire's digits (#1725). */
+const shownParams = (
+  code: string,
+  params: Record<string, string | number>,
+  locale: string,
+): Record<string, string | number> =>
+  code === 'AMOUNT_TOO_LARGE' && params.currency && params.max !== undefined
+    ? {
+        ...params,
+        max: formatAmountLimit(Number(params.max), String(params.currency), locale),
+      }
+    : params;
 
 const interpolate = (template: string, params: Record<string, string | number>): string =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));

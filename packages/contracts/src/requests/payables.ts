@@ -118,6 +118,9 @@ export const UpdatePayableBody = CreatePayableBody.mapFields(
   .mapFields(Struct.map(optionalNullable))
   .mapFields(
     Struct.assign({
+      // The edit form sends the amount back: a bill stored past its currency's limit stays
+      // editable, and the service checks an amount that changes (#1725).
+      amount: optionalNullable(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
       linkedTransactionId: optionalNullable(Schema.String.check(Schema.isUUID())),
       comment: optionalNullable(Schema.String),
       statementId: optionalNullable(Schema.String.check(Schema.isUUID())),

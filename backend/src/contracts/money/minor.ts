@@ -25,17 +25,20 @@ export function minorPerMajor(currency?: string | null): number {
 }
 
 /**
- * The largest amount, in major units and either sign, that `toMinor` counts exactly from typed
- * text, by amount scale (`amountScaleOf`, #1725). Past a power of two, a double read from text
- * times 10^scale can land half a unit off and round the wrong way (275,879,867,457.1904 CLF became
- * …1905): from 2^45 for hundredths, 2^42 for thousandths, 2^38 for four decimals. Each bound is
- * the largest round figure under that line; hundredths stop at 9 trillion, under the 10^13 the
- * `numeric(17,4)` money columns hold. Zero-decimal currencies (JPY) are counted in hundredths.
+ * The largest amount, in major units and either sign, that the money code keeps exactly, by amount
+ * scale (`amountScaleOf`, #1725). Two limits meet here:
+ * - `toMinor` reads typed text through a double: past 2^45 in hundredths, 2^42 in thousandths and
+ *   2^38 in four decimals, a figure can land half a unit off (275,879,867,457.1904 CLF became …1905);
+ * - edits and splits round through `roundToDecimals`, which keeps 15 significant digits of the
+ *   minor units, so 1,000,000,000,000.001 KWD became 1,000,000,000,000.
+ * Each limit is the largest figure under both, to the last minor unit. Hundredths stop at 9
+ * trillion, under the 10^13 the `numeric(17,4)` money columns hold. Zero-decimal currencies (JPY)
+ * are counted in hundredths.
  */
 const MAX_AMOUNT_BY_SCALE: Readonly<Record<number, number>> = {
   2: 9_000_000_000_000,
-  3: 4_000_000_000_000,
-  4: 250_000_000_000,
+  3: 999_999_999_999.999,
+  4: 99_999_999_999.9999,
 };
 
 /** The largest of them: the ceiling a request schema checks before the amount's currency is known. */

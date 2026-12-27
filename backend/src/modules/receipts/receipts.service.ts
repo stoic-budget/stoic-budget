@@ -434,7 +434,7 @@ export class ReceiptsService {
       const currency = await this.workspaceCurrency.resolve(workspaceId);
       const fields = categoryIfEdited(
         edits,
-        receiptTransactionFields(receipt, workspaceId, currency),
+        receiptTransactionFields(receipt, workspaceId, currency, undefined, target),
       );
       await assertWorkspaceOwned(
         this.transactionRepository.manager,

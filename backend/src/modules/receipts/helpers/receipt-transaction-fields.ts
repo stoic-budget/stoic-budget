@@ -13,12 +13,17 @@ import { bookedAmountOf } from '../../e-invoices/einvoice-summary';
  * The row a receipt books, from its fields as they stand. Without a date the
  * transaction date is today's; callers that may lack one leave it out
  * (`scanTransactionUpdate`).
+ *
+ * The amount is held to its currency's limit before tax counts it (#1725): always for a new
+ * booking, and for a row already booked (`booked`) only when its amount or currency changes, so a
+ * vendor edit still reaches a row booked before the limit.
  */
 export function receiptTransactionFields(
   receipt: Receipt,
   workspaceId: string,
   workspaceCurrency: string,
   categoryId?: string,
+  booked?: Pick<Transaction, 'amount' | 'currency'>,
 ): Partial<Transaction> {
   const transactionType =
     receipt.parsedData?.transactionType === 'income'
@@ -29,8 +34,11 @@ export function receiptTransactionFields(
   const paymentPurpose = receipt.parsedData?.vendor || receipt.subject || '';
   const amount = bookedAmountOf(receipt.parsedData ?? {}) ?? null;
   const currency = currencyOrOwn(receipt.parsedData?.currency, workspaceCurrency);
-  // The row in the currency it is booked in, before tax counts it in minor units (#1725).
-  assertAmountsWithinLimit([amount], currency, 'parsedData.amount');
+  const rebooked =
+    !booked || Number(booked.amount) !== Number(amount) || booked.currency !== currency;
+  if (rebooked) {
+    assertAmountsWithinLimit([amount], currency, 'parsedData.amount');
+  }
   return {
     statementId: null,
     workspaceId,
@@ -67,18 +75,43 @@ export function withReceiptEdits(
   { einvoice: _einvoice, ...edits }: Record<string, unknown>,
 ): NonNullable<Receipt['parsedData']> {
   const next = { ...(parsed ?? {}), ...edits } as NonNullable<Receipt['parsedData']>;
-  // The figures this edit typed, or all of them under a new currency, in the receipt's own
-  // currency (#1725). One without a currency is checked again where it is booked.
-  const typed = edits.currency === undefined ? edits : next;
-  const lines = Array.isArray(typed.lineItems) ? (typed.lineItems as { amount?: number }[]) : [];
-  assertAmountsWithinLimit(
-    [typed.amount as number, typed.tax as number, ...lines.map(line => line.amount)],
-    next.currency,
-    'parsedData.amount',
-  );
+  // The form sends the currency back too: only a different one re-checks every figure.
+  const newCurrency =
+    edits.currency !== undefined &&
+    String(edits.currency ?? '').toUpperCase() !== String(parsed?.currency ?? '').toUpperCase();
+  assertChangedFiguresWithinLimit(parsed, next, newCurrency);
   const amountEdited = edits.amount !== undefined && cents(edits.amount) !== cents(parsed?.amount);
   if (amountEdited && next.einvoice) {
     next.einvoice = { ...next.einvoice, amountDue: null, prepaid: null };
   }
   return next;
+}
+
+type ReceiptFigures = { amount?: unknown; tax?: unknown; lineItems?: unknown };
+const lineAmounts = (figures: ReceiptFigures | null | undefined): number[] =>
+  Array.isArray(figures?.lineItems)
+    ? (figures.lineItems as Array<{ amount?: unknown }>).map(line => Number(line?.amount))
+    : [];
+
+/**
+ * The receipt's figures an edit changed, or all of them under a new currency, held to the limit of
+ * the receipt's currency (#1725). Autosave sends every figure back, so one equal to the stored
+ * figure is left alone, past the limit or not. A receipt without a currency is checked again
+ * where it is booked, in the currency it is booked in.
+ */
+function assertChangedFiguresWithinLimit(
+  stored: ReceiptFigures | null | undefined,
+  next: ReceiptFigures & { currency?: string | null },
+  newCurrency: boolean,
+): void {
+  const fresh = (key: 'amount' | 'tax') =>
+    newCurrency || Number(next[key]) !== Number(stored?.[key]) ? [next[key] as number] : [];
+  const storedLines = new Set(newCurrency ? [] : lineAmounts(stored));
+  assertAmountsWithinLimit(fresh('amount'), next.currency, 'parsedData.amount');
+  assertAmountsWithinLimit(fresh('tax'), next.currency, 'parsedData.tax');
+  assertAmountsWithinLimit(
+    lineAmounts(next).filter(amount => !storedLines.has(amount)),
+    next.currency,
+    'parsedData.lineItems.amount',
+  );
 }

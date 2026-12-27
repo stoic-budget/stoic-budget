@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { AMOUNT_TOO_LARGE, fitsCurrencyMinorUnits } from '../../contracts/common/requests';
-import { maxAmountFor } from '../../contracts/money/minor';
+import { maxAmountFor, toMinor } from '../../contracts/money/minor';
 import { appError } from '../errors/app-error';
 
 /**
@@ -35,21 +35,34 @@ export function fittedAmount(
   return amount;
 }
 
+/** Whether an amount is past what its currency is counted exactly in (`maxAmountFor`, #1725). */
+export const exceedsAmountLimit = (
+  amount: number | string | null | undefined,
+  currency: string | null | undefined,
+): boolean => amount != null && Math.abs(Number(amount)) > maxAmountFor(currency);
+
 /**
  * Refuses an amount past what its currency counts exactly (`maxAmountFor`: 9 trillion in
- * hundredths, 4 trillion for KWD, 250 billion for CLF), with the request schemas' own 400 (#1725).
- * Run it before `toMinor`, where the currency is known. Empty values are skipped.
+ * hundredths, 999,999,999,999.999 KWD, 99,999,999,999.9999 CLF), #1725. The 400 names the field,
+ * the currency and the limit (`AMOUNT_TOO_LARGE`), and keeps the schemas' `issues` line. Run it
+ * before `toMinor`, where the currency is known. Empty values are skipped.
  */
 export function assertAmountsWithinLimit(
   amounts: ReadonlyArray<number | string | null | undefined>,
   currency: string | null | undefined,
   field: string,
 ): void {
-  const limit = maxAmountFor(currency);
-  if (amounts.some(amount => amount != null && Math.abs(Number(amount)) > limit)) {
+  if (amounts.some(amount => exceedsAmountLimit(amount, currency))) {
+    const code = (currency ?? '').toUpperCase();
     throw new BadRequestException({
-      ...appError('REQUEST_INVALID'),
+      ...appError('AMOUNT_TOO_LARGE', { field, currency: code, max: String(maxAmountFor(code)) }),
       issues: [`${field}: ${AMOUNT_TOO_LARGE}`],
     });
   }
+}
+
+/** `toMinor`, after `assertAmountsWithinLimit`: the minor units, or the named 400 (#1725). */
+export function minorWithinLimit(amount: number | string, currency: string, field: string): number {
+  assertAmountsWithinLimit([amount], currency, field);
+  return toMinor(amount, currency);
 }
