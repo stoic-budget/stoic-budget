@@ -3,7 +3,7 @@ import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestQueryClient } from '@/app/test/query-wrapper';
 
 const options = vi.hoisted(() => [] as Array<Record<string, unknown>>);
@@ -13,8 +13,13 @@ const fetchMap = vi.hoisted(() => vi.fn());
 const clicks = vi.hoisted(() => ({ current: (_params: object) => {} }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const resolveDocumentsHref = vi.hoisted(() => vi.fn());
+/** The workspace's month rule: the calendar month unless a test sets one. */
+const payPeriods = vi.hoisted(() => ({
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 // The present month, fixed, so September is a past one.
 vi.mock('../use-period-label', () => ({ usePresentPeriod: () => ({ current: '2026-12' }) }));
 vi.mock('@/app/(main)/statements/components/documents-for-rows', () => ({ resolveDocumentsHref }));
@@ -77,6 +82,10 @@ const flowOf = (income: number) => ({
 });
 
 describe('CashFlowFlow', () => {
+  beforeEach(() => {
+    payPeriods.context = undefined;
+  });
+
   it('keeps the last month on screen while the next loads, then draws it in a short take', async () => {
     let finishNext: (value: unknown) => void = () => {};
     fetchMap.mockImplementation(({ params }: { params: { dateFrom: string } }) =>
@@ -195,6 +204,23 @@ describe('CashFlowFlow', () => {
 
     expect(router.push).toHaveBeenCalledWith(
       '/reports?tab=cash-flow&from=2026-09-01&to=2026-09-30&asOf=2026-09',
+    );
+  });
+
+  it("asks for the period's own days when months start on the 20th", async () => {
+    // "January 2027" is 20 Dec 2026 – 19 Jan 2027, not 1–31 January.
+    payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+    fetchMap.mockReset().mockResolvedValue(flowOf(900));
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CashFlowFlow month="2027-01" formatAmount={String} />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(fetchMap).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { dateFrom: '2026-12-20', dateTo: '2027-01-19' } }),
+      ),
     );
   });
 });

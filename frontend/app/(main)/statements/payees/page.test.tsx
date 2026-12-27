@@ -110,11 +110,33 @@ describe('PayeesPage', () => {
     payPeriods.context = day === 1 ? undefined : { monthStart: { kind: 'day', day } };
     renderWithQuery(<PayeesPage />);
 
-    await screen.findByRole('link', { name: store });
+    // The first test of the file pays for warming up MUI: more than findBy's default second under load.
+    await screen.findByRole('link', { name: store }, { timeout: 5000 });
     expect(api.get).toHaveBeenCalledWith(
       '/payees/overview',
       expect.objectContaining({ params: expect.objectContaining({ month }) }),
     );
+  });
+
+  it("names the period's days when months start on the 20th", async () => {
+    // Today 23 December 2026: the current period is 20 Dec – 19 Jan, named January 2027.
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 12), toFake: ['Date'] });
+    nav.params = new URLSearchParams('');
+    payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store }, { timeout: 5000 });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
+      /^Payees Spent · Dec 20, 2026\s*–\s*Jan 19, 2027$/,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: /Dec 20, 2026\s*–\s*Jan 19, 2027/ })).toBeInTheDocument();
+  });
+
+  it('names a calendar month by its name when months start on the 1st', async () => {
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByRole('link', { name: store });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Payees Spent · May 2026');
   });
 
   it('lists who was paid in the month, biggest first, each opening its card', async () => {
