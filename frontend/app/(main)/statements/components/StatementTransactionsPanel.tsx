@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { SwipeableRow } from '@/app/(main)/review/components/SwipeableRow';
 import { hasChosenCategory, NoCategoryBadge } from '@/app/components/categories/NoCategoryBadge';
 import { CategoryIconBadge } from '@/app/components/dashboard/CategoryIconBadge';
 import DetailsDrawer from '@/app/components/transactions/DetailsDrawer';
@@ -30,6 +31,12 @@ const formatAmount = (amount: number, currency: string | undefined): string => {
   return `${new Intl.NumberFormat(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)}${currency ?? ''}`;
 };
 
+/** Review on a phone: a row swiped right is approved, as its own rows are. */
+export type PanelSwipe = { disabled: boolean; onApprove: (id: string) => void };
+
+// A row swiped left stays as it is: still waiting, which is what skipping means.
+const STAY = (): void => undefined;
+
 /**
  * The rows of one statement, opened under its line in Documents. Loaded only
  * when opened; a row opens the same transaction drawer the statement page uses.
@@ -38,9 +45,11 @@ const formatAmount = (amount: number, currency: string | undefined): string => {
 export function StatementTransactionsPanel({
   statementId,
   unconfirmedOnly = false,
+  swipe,
 }: {
   statementId: string;
   unconfirmedOnly?: boolean;
+  swipe?: PanelSwipe;
 }): React.JSX.Element {
   const workspaceId = useWorkspaceId();
   const { locale } = useLocale();
@@ -137,7 +146,7 @@ export function StatementTransactionsPanel({
           {rows.map(tx => {
             const isIncome = tx.credit > 0 && !(tx.debit > 0);
             const icon = categories.find(cat => cat.id === tx.category?.id)?.icon;
-            return (
+            const row = (
               <button
                 key={tx.id}
                 type="button"
@@ -172,6 +181,18 @@ export function StatementTransactionsPanel({
                   {formatAmount(tx.debit || tx.credit, tx.currency)}
                 </span>
               </button>
+            );
+            return swipe ? (
+              <SwipeableRow
+                key={tx.id}
+                disabled={swipe.disabled}
+                onApprove={() => swipe.onApprove(tx.id)}
+                onSkip={STAY}
+              >
+                {row}
+              </SwipeableRow>
+            ) : (
+              row
             );
           })}
         </SnapshotSkeleton>

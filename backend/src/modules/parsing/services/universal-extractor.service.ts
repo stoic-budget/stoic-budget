@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { findDocumentDate } from '../../../common/utils/document-date.util';
+import { dateReadingNotes, findDocumentDate } from '../../../common/utils/document-date.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
 import {
   createReceiptAmountHelpers,
@@ -191,7 +191,8 @@ export class UniversalExtractorService {
       extractionMethod: 'regex',
       rawText: text,
       fieldConfidence,
-      validationIssues: [],
+      // A date that reads both ways is said, not silently guessed.
+      validationIssues: dateReadingNotes(documentDate),
       language: undefined,
     };
   }

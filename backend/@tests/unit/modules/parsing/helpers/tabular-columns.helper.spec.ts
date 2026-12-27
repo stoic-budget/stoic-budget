@@ -3,6 +3,7 @@ import {
   cardSides,
   descriptionAsPayee,
   mostCommonCurrency,
+  settleColumns,
   sideColumn,
 } from '@/modules/parsing/helpers/tabular-columns.helper';
 
@@ -23,6 +24,41 @@ describe('descriptionAsPayee', () => {
   it('keeps a payment purpose a purpose', () => {
     const mapping = { date: 0, purpose: 1, amount: 2 };
     expect(descriptionAsPayee(['дата', 'назначение платежа', 'сумма'], mapping)).toBe(mapping);
+  });
+});
+
+describe('settleColumns', () => {
+  // A stand-in for the parser's own column guesser and date reader.
+  const mapColumns = (headers: string[]) =>
+    Object.fromEntries(
+      headers
+        .map((header, index) => [{ date: 'date', description: 'purpose', amount: 'amount' }[header], index])
+        .filter(([key]) => key !== undefined),
+    ) as Record<string, number>;
+  const readsDate = (cell: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(cell));
+
+  it('reads a lone Description column as the payee (#1775)', () => {
+    const headers = ['date', 'description', 'amount'];
+    const rows = [['2026-03-02', 'ACME Store', '-40.00']];
+    expect(settleColumns(headers, rows, mapColumns(headers), mapColumns, readsDate)).toEqual({
+      date: 0,
+      counterparty: 1,
+      amount: 2,
+    });
+  });
+
+  it('takes a side column out of the guess and still reads Description as the payee', () => {
+    const headers = ['date', 'description', 'amount', 'type'];
+    const rows = [
+      ['2026-03-02', 'ACME Store', '40.00', 'debit'],
+      ['2026-03-03', 'Example Cafe', '12.50', 'credit'],
+    ];
+    expect(settleColumns(headers, rows, mapColumns(headers), mapColumns, readsDate)).toEqual({
+      date: 0,
+      counterparty: 1,
+      amount: 2,
+      direction: 3,
+    });
   });
 });
 

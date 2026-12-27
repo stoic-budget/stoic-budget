@@ -40,6 +40,25 @@ export function clearOpenWorkspaceId(): void {
   localStorage.removeItem(KEY);
 }
 
+const LOST_KEY = 'openWorkspaceLost';
+
+/**
+ * The open workspace refused this account (it was deleted, or they were
+ * removed from it). Kept for the page the browser is sent to, which says so.
+ */
+export function markOpenWorkspaceLost(): void {
+  safely(() => sessionStorage.setItem(LOST_KEY, '1'), undefined);
+}
+
+/** True once after `markOpenWorkspaceLost`: the notice shows a single time. */
+export function takeOpenWorkspaceLost(): boolean {
+  return safely(() => {
+    const lost = sessionStorage.getItem(LOST_KEY) === '1';
+    sessionStorage.removeItem(LOST_KEY);
+    return lost;
+  }, false);
+}
+
 /** The three above as one name, for files that already import the api client. */
 export const tabWorkspace = {
   read: readOpenWorkspaceId,

@@ -5,6 +5,7 @@ import type React from 'react';
 import { useIntlayer } from '@/app/i18n';
 import type { CategoryItem } from '@/app/lib/contracts';
 import { useCategoryName } from '@/app/lib/use-category-name';
+import { tokens } from '@/lib/theme-tokens';
 
 /** Placeholder rows per group while the categories load. */
 const LOADING_ROWS = { expense: 12, income: 3 } as const;
@@ -67,7 +68,7 @@ export function TaxCategoryGroups({
                           variant="rounded"
                           width={18}
                           height={18}
-                          sx={{ borderRadius: '4px' }}
+                          sx={{ borderRadius: tokens.radius.xs }}
                         />
                       </Box>
                       <Skeleton variant="text" width="50%" />
