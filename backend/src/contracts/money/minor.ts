@@ -41,10 +41,15 @@ const MAX_AMOUNT_BY_SCALE: Readonly<Record<number, number>> = {
   4: 99_999_999_999.9999,
 };
 
-/** The largest of them: the ceiling a request schema checks before the amount's currency is known. */
-export const MAX_AMOUNT = MAX_AMOUNT_BY_SCALE[2];
+/**
+ * What a request schema lets through before the amount's currency is known: anything the
+ * `numeric(17,4)` money columns can hold, below 10^13. A row stored before the limits sends its
+ * figure back on every edit and passes; a service then holds a figure that changes to its
+ * currency's own limit (`maxAmountFor`).
+ */
+export const AMOUNT_CEILING = 10_000_000_000_000;
 
-/** The largest amount, either sign, of this currency that `toMinor` counts exactly. */
+/** The largest amount, either sign, of this currency that the money code keeps exactly. */
 export const maxAmountFor = (currency?: string | null): number =>
   MAX_AMOUNT_BY_SCALE[amountScaleOf(currency)] ?? MAX_AMOUNT_BY_SCALE[4];
 

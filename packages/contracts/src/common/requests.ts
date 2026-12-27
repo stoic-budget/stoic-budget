@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
-import { MAX_AMOUNT } from '../money/minor';
+import { AMOUNT_CEILING } from '../money/minor';
 import { amountScaleOf } from './currency-minor-units';
 
 /**
@@ -166,11 +166,11 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
 export const AMOUNT_TOO_LARGE = 'The amount is too large';
 
 /**
- * Money at most `MAX_AMOUNT` either way (#1725): the loosest of the per-currency limits, so an
- * absurd figure never reaches a service, which checks the currency's own (`maxAmountFor`).
+ * Money below `AMOUNT_CEILING` either way (#1725): what a money column holds, so an absurd figure
+ * never reaches a service, which checks the currency's own limit (`maxAmountFor`).
  */
 export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
-  Math.abs(value) <= MAX_AMOUNT ? undefined : AMOUNT_TOO_LARGE,
+  Math.abs(value) < AMOUNT_CEILING ? undefined : AMOUNT_TOO_LARGE,
 );
 
 /**
@@ -179,7 +179,7 @@ export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
  */
 export const isWithinAmountLimitText = Schema.makeFilter<string>(text => {
   const value = Number(text.replace(',', '.').trim());
-  return Number.isFinite(value) && Math.abs(value) > MAX_AMOUNT ? AMOUNT_TOO_LARGE : undefined;
+  return Number.isFinite(value) && Math.abs(value) >= AMOUNT_CEILING ? AMOUNT_TOO_LARGE : undefined;
 });
 
 /**

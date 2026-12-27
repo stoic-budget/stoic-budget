@@ -113,10 +113,7 @@ describe('A too-large amount (e2e)', () => {
   });
 
   it('refuses a EUR amount over the EUR limit, naming the limit', async () => {
-    const response = await manualExpense('9000000000001');
-
-    expect(response.status).toBe(400);
-    expect(response.body.error.details.issues).toContain(TOO_LARGE_ISSUE);
+    expectTooLarge(await manualExpense('9000000000001'), 'amount', 'EUR', '9000000000000');
   });
 
   it('creates an IRR amount past 250 billion, which IRR counts exactly', async () => {
@@ -229,11 +226,40 @@ describe('A too-large amount (e2e)', () => {
     const row = await rowOf((await manualExpense('12.50').expect(201)).body.id);
 
     expectTooLarge(
-      await send('put', `/transactions/${row}`, { amount: 1e15 }),
+      await send('put', `/transactions/${row}`, { amount: 9_500_000_000_000 }),
       'amount',
       'EUR',
       '9000000000000',
     );
+    // Past anything a column holds: the schema refuses it, naming the field.
+    const absurd = await send('put', `/transactions/${row}`, { amount: 1e15 }).expect(400);
+    expect(absurd.body.error.details.issues).toContain(TOO_LARGE_ISSUE);
+    expect(await storedAmount(row)).toBe('12.5000');
+  });
+
+  it('refuses a bill edit past the limit, and lets an old bill keep its amount', async () => {
+    const bill = await post('/payables', {
+      vendor: 'Example Supplier',
+      amount: 100,
+      currency: 'EUR',
+    }).expect(201);
+    expectTooLarge(
+      await send('put', `/payables/${bill.body.id}`, { amount: 9_500_000_000_000 }),
+      'amount',
+      'EUR',
+      '9000000000000',
+    );
+    const absurd = await send('put', `/payables/${bill.body.id}`, { amount: 1e15 }).expect(400);
+    expect(absurd.body.error.details.issues).toContain(TOO_LARGE_ISSUE);
+
+    await dataSource.query('UPDATE payables SET amount = $1 WHERE id = $2', [
+      '9500000000000',
+      bill.body.id,
+    ]);
+    await send('put', `/payables/${bill.body.id}`, {
+      vendor: 'Example Supplier Ltd',
+      amount: 9_500_000_000_000,
+    }).expect(200);
   });
 
   it('refuses a journal line past its currency limit instead of failing', async () => {
@@ -270,32 +296,37 @@ describe('A too-large amount (e2e)', () => {
     );
   });
 
-  it('refuses CLF loan terms past the CLF limit instead of failing', async () => {
+  it('refuses CLF loan terms past the CLF limit instead of failing, and plans one under it', async () => {
     const loan = await post('/wallets', {
       name: 'ACME Bank - Big loan',
       type: 'loan',
       currency: 'CLF',
       initialBalance: -1000,
     }).expect(201);
-
-    expectTooLarge(
-      await send('put', `/wallets/${loan.body.id}/loan-terms`, {
-        principal: 999_999_999_999,
+    const terms = (principal: number, annualRate: number, termMonths: number) =>
+      send('put', `/wallets/${loan.body.id}/loan-terms`, {
+        principal,
         startDate: '2026-01-10',
-        termMonths: 360,
+        termMonths,
         paymentDay: 10,
         method: 'annuity',
         dayCount: '30/360',
-        annualRate: 6,
+        annualRate,
         rateChanges: [],
         extraPayments: [],
         recurringExtra: null,
         extraMode: 'reduce_term',
-      }),
-      'amount',
-      'CLF',
-      CLF_MAX,
-    );
+      });
+
+    expectTooLarge(await terms(999_999_999_999, 6, 360), 'amount', 'CLF', CLF_MAX);
+    // The worst a schedule adds up: 100% a year over 600 months, at the CLF limit.
+    const planned = await terms(99_999_999_999, 100, 600);
+    expect([200, 400]).toContain(planned.status);
+    await request(app.getHttpServer())
+      .get(`/wallets/${loan.body.id}/loan-schedule`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('x-workspace-id', workspaceId)
+      .expect(200);
   });
 
   it('skips an SMS past the limit as too large and books nothing from it', async () => {

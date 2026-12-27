@@ -13,7 +13,7 @@ import {
 } from '@/contracts';
 import { amountScaleOf, minorUnitsOf } from '@/contracts/common/currency-minor-units';
 import { minorFromDecimal } from '@/contracts/money/amount';
-import { fromMinor, MAX_AMOUNT, maxAmountFor, toMinor } from '@/contracts/money/minor';
+import { AMOUNT_CEILING, fromMinor, maxAmountFor, toMinor } from '@/contracts/money/minor';
 import type { Receipt } from '@/entities/receipt.entity';
 import {
   receiptTransactionFields,
@@ -25,8 +25,10 @@ const decode = <S extends Schema.Top & Schema.Codec<unknown, unknown, never, nev
   value: unknown,
 ) => Schema.decodeUnknownSync(schema)(value);
 
-const JUST_OVER = MAX_AMOUNT + 0.01;
-const AT_LIMIT = String(MAX_AMOUNT);
+/** The largest figure a money column holds, which every schema lets through, and one past it. */
+const STORABLE = 9_999_999_999_999.99;
+const JUST_OVER = AMOUNT_CEILING;
+const AT_LIMIT = String(STORABLE);
 const manualExpense = (amount: string) => ({
   amount,
   merchant: 'Huge Example Shop',
@@ -125,8 +127,9 @@ describe('the largest amount a request may carry (#1725)', () => {
     expect(reroundedByEdits(250_000_000_000, 'CLF').length).toBeGreaterThan(1000);
   });
 
-  it('lets the schemas take the loosest of the limits, and no more', () => {
-    expect(MAX_AMOUNT).toBe(Math.max(...BUCKETS.map(bucket => bucket.limit)));
+  it('lets the schemas take what a money column holds, past every currency limit, and no more', () => {
+    expect(AMOUNT_CEILING).toBe(10 ** 13);
+    expect(AMOUNT_CEILING).toBeGreaterThan(Math.max(...BUCKETS.map(bucket => bucket.limit)));
   });
 
   it.each(BUCKETS)('$currency: takes an amount at its limit and refuses one just over it', ({
@@ -155,7 +158,9 @@ describe('the largest amount a request may carry (#1725)', () => {
     expect(decode(UpdateTransactionBody, { amount: 9_500_000_000_000 }).amount).toBe(
       9_500_000_000_000,
     );
-    expect(decode(UpdateTransactionBody, { debit: -JUST_OVER }).debit).toBe(-JUST_OVER);
+    expect(() => decode(UpdateTransactionBody, { debit: -JUST_OVER })).toThrow(
+      'The amount is too large',
+    );
   });
 
   it('reads a typed manual amount with a dot or a comma, and leaves text that is no number to the service', () => {
@@ -163,7 +168,7 @@ describe('the largest amount a request may carry (#1725)', () => {
     expect(decode(CreateManualExpenseBody, manualExpense(`${AT_LIMIT},00`)).amount).toBe(
       `${AT_LIMIT},00`,
     );
-    expect(() => decode(CreateManualExpenseBody, manualExpense(`${AT_LIMIT}.01`))).toThrow(
+    expect(() => decode(CreateManualExpenseBody, manualExpense(String(JUST_OVER)))).toThrow(
       'The amount is too large',
     );
     expect(() => decode(CreateManualExpenseBody, manualExpense('99999999999999999'))).toThrow(
@@ -173,9 +178,9 @@ describe('the largest amount a request may carry (#1725)', () => {
   });
 
   it('holds for split parts and bill payments too', () => {
-    expect(decode(SplitPartInput, { amount: MAX_AMOUNT }).amount).toBe(MAX_AMOUNT);
+    expect(decode(SplitPartInput, { amount: STORABLE }).amount).toBe(STORABLE);
     expect(() => decode(SplitPartInput, { amount: JUST_OVER })).toThrow('The amount is too large');
-    expect(decode(AddPayablePaymentBody, { amount: String(MAX_AMOUNT) }).amount).toBe(MAX_AMOUNT);
+    expect(decode(AddPayablePaymentBody, { amount: String(STORABLE) }).amount).toBe(STORABLE);
     expect(() => decode(AddPayablePaymentBody, { amount: String(JUST_OVER) })).toThrow(
       'The amount is too large',
     );
@@ -185,16 +190,19 @@ describe('the largest amount a request may carry (#1725)', () => {
     // A receipt's own figures are compared with the stored ones by the service: autosave sends all.
     expect(
       decode(ReceiptParsedDataInput, {
-        amount: JUST_OVER,
-        lineItems: [{ description: 'Wireless Buds', amount: JUST_OVER }],
+        amount: STORABLE,
+        lineItems: [{ description: 'Wireless Buds', amount: STORABLE }],
       }).amount,
-    ).toBe(JUST_OVER);
+    ).toBe(STORABLE);
+    expect(() => decode(ReceiptParsedDataInput, { tax: JUST_OVER })).toThrow(
+      'The amount is too large',
+    );
     expect(() =>
       decode(ApplyReceiptSplitBody, { items: [{ description: 'Wireless Buds', amount: JUST_OVER }] }),
     ).toThrow('The amount is too large');
     const row = { transactionDate: '2026-02-20' };
-    expect(decode(ConvertDroppedSampleTransactionInput, { ...row, debit: MAX_AMOUNT }).debit).toBe(
-      MAX_AMOUNT,
+    expect(decode(ConvertDroppedSampleTransactionInput, { ...row, debit: STORABLE }).debit).toBe(
+      STORABLE,
     );
     expect(() => decode(ConvertDroppedSampleTransactionInput, { ...row, credit: JUST_OVER })).toThrow(
       'The amount is too large',
