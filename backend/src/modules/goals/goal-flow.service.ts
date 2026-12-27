@@ -300,8 +300,11 @@ export class GoalFlowService {
         id: goal.id,
         name: goal.name,
         targetAmount,
-        currentAmount: unknownProgress ? null : roundToScale(contributed),
-        remaining: unknownProgress ? null : roundToScale(Math.max(targetAmount - contributed, 0)),
+        // In the goal's currency, to its decimals: the list and this page agree on the fils.
+        currentAmount: unknownProgress ? null : roundToScale(contributed, goal.currency),
+        remaining: unknownProgress
+          ? null
+          : roundToScale(Math.max(targetAmount - contributed, 0), goal.currency),
         targetDate: goal.targetDate,
       },
       month: key,

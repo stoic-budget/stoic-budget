@@ -152,12 +152,20 @@ describe('GoalProgressService', () => {
     // A EUR goal following the same account reads it at 0.5, to the cent as before.
     const euros = createService({
       wallets: [wallet({ currency: 'KWD', initialBalance: 10.004 })],
-      days: [{ date: '2026-02-03', net: 0.001 }],
+      days: [{ date: '2026-02-03', net: 0.004 }],
       rate: 0.5,
     });
     const inEuros = (await euros.service.progress(WORKSPACE_ID, [goal()])).get('goal-1');
     expect(inEuros?.amount).toBe(5);
-    expect(inEuros?.account?.balance).toBe(10.005);
+    expect(inEuros?.account?.balance).toBe(10.008);
+    // The month's 0.004 KWD is 0.002 EUR: rounded in the goal's currency (0), not the account's.
+    const movedInEuros = await euros.service.movedBetween(
+      WORKSPACE_ID,
+      [goal()],
+      '2026-02-01',
+      '2026-03-01',
+    );
+    expect(movedInEuros.get('goal-1')).toBe(0);
   });
 
   it('leaves the contributions of a following goal out of the sum', async () => {
