@@ -37,6 +37,8 @@ export const Payable = Schema.Struct({
   paidAmount: DecimalString,
   /** Of what was paid, how much has no transaction yet; on list rows only. */
   unbookedAmount: Schema.optional(DecimalString),
+  /** A receivable whose invoice issued credit notes took in full: nothing was or will be paid. List rows only. */
+  creditedInFull: Schema.optional(Schema.Boolean),
   linkedTransactionId: Schema.NullOr(Schema.String),
   source: PayableSource,
   isRecurring: Schema.Boolean,

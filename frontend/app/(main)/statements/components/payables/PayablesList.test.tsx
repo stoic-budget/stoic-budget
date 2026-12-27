@@ -157,11 +157,27 @@ describe('PayablesList', () => {
         direction: 'receivable',
         amount: '0.00',
         paidAmount: '0.00',
+        creditedInFull: true,
       }),
     ]);
 
     const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
     expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('Credited in full');
+  });
+
+  it('claims no credit for a receivable set to zero by hand', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'Member One',
+        status: 'paid',
+        direction: 'receivable',
+        amount: '0.00',
+        paidAmount: '0.00',
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')).toBeNull();
   });
 
   it('opens the bill from the row, and keeps edit in the menu', () => {

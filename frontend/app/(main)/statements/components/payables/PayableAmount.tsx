@@ -25,11 +25,8 @@ export function PayableAmount({
   const amount = toNumber(payable.amount);
   const received = receivedOf(payable);
   const settled = payable.status === 'paid' || payable.status === 'partially_paid';
-  const creditedInFull =
-    payable.status === 'paid' &&
-    payable.direction === 'receivable' &&
-    amount === 0 &&
-    received === 0;
+  // Only the server knows credit notes took the invoice: a bill set to zero by hand claims none.
+  const creditedInFull = payable.creditedInFull === true;
   const differs =
     settled && received > 0 && Math.abs(received - amount) >= halfUnitOf(payable.currency);
   return (

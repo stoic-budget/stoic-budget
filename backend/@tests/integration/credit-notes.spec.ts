@@ -182,6 +182,14 @@ describe('credit notes (real Postgres)', () => {
           useValue: {
             getRateQuote: vi.fn().mockResolvedValue({ rate: 0.0065, rateDate: '2026-03-01', stale: false }),
             getRate: vi.fn(),
+            // The summary's day rates: yen at 0.006 in November, 0.007 from December (invented).
+            getRateOrNull: vi.fn(async (from: string, to: string, on?: Date | string) => {
+              if (from === to) return 1;
+              if (from !== 'JPY') return null;
+              const day = typeof on === 'string' ? on : (on?.toISOString().slice(0, 10) ?? '2026-12-26');
+              return day < '2026-12-01' ? 0.006 : 0.007;
+            }),
+            workspaceTimeZone: vi.fn(async () => 'UTC'),
           },
         },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
@@ -384,6 +392,63 @@ describe('credit notes (real Postgres)', () => {
       const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
 
       expect(summary).toMatchObject({ paidTotal: 220, unbookedTotal: 220, overpaidTotal: 20 });
+    });
+
+    it('converts what is owed back at the rates of the payments it came from', async () => {
+      const draft = await invoices.create(workspaceId, {
+        clientId,
+        issueDate: '2026-03-01',
+        dueDate: '2099-03-15',
+        currency: 'JPY',
+        lineItems: [{ description: 'Wireless Buds', quantity: 1, unitPrice: 10000 }],
+      });
+      const invoice = await invoices.send(draft.id, workspaceId, userId);
+      const payableId = invoice.payableId as string;
+      await payables.addPayment(payableId, workspaceId, userId, { amount: 5000, paidOn: '2026-11-10' });
+      await payables.addPayment(payableId, workspaceId, userId, { amount: 5000, paidOn: '2026-12-10' });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 3000 }],
+      });
+
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 5000 × 0.006 + 5000 × 0.007 = 65 came in; 3000 of the 10000 is owed back: 65 × 0.3.
+      expect(summary.paidTotal).toBeCloseTo(65, 6);
+      expect(summary.overpaidTotal).toBeCloseTo(19.5, 6);
+    });
+
+    it('says an invoice was credited in full only when its credit notes took all of it', async () => {
+      const credited = await sentInvoice(246, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: credited.invoice.id, amount: 246 }],
+      });
+      const partly = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: partly.invoice.id, amount: 40 }],
+      });
+      // Set to 0 and paid by hand, with no credit note: nothing was credited.
+      const byHand = await payableRepo.save(
+        payableRepo.create({
+          workspaceId,
+          createdById: userId,
+          vendor: 'Member One',
+          amount: 0,
+          currency: 'EUR',
+          direction: PayableDirection.RECEIVABLE,
+          status: PayableStatus.PAID,
+        }),
+      );
+
+      const { data } = await payables.findAll(workspaceId, {
+        direction: 'receivable',
+        page: 1,
+        limit: 20,
+      } as never);
+      const rowOf = (id: string) => data.find(item => item.id === id) as { creditedInFull?: boolean };
+
+      expect(rowOf(credited.payable.id).creditedInFull).toBe(true);
+      expect(rowOf(partly.payable.id).creditedInFull).toBeFalsy();
+      expect(rowOf(byHand.id).creditedInFull).toBeFalsy();
     });
   });
 
