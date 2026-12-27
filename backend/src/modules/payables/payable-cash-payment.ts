@@ -17,6 +17,7 @@ import {
 import { Wallet } from '../../entities/wallet.entity';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
 import { assertRepaymentLinkKept } from '../transactions/helpers/edited-amounts';
+import { flagBankCopy } from './bank-copy';
 import { outstandingOf, round2 } from './payable-money';
 
 type CashPayload = Pick<MarkPayablePaidBody, 'paidOn' | 'categoryId'> & {
@@ -104,6 +105,10 @@ export async function recordCashPayment(
     }),
   );
   queueEvent('transaction.created', transactionCreatedEvent(transaction, 'payment'));
+  // An account in another currency offers no bank row to link: one already there is found here.
+  if (foreign !== null) {
+    await flagBankCopy(manager, workspaceId, transaction.id);
+  }
   if (loan) {
     await pairWithLoanAccount(manager, transaction, loan);
   }

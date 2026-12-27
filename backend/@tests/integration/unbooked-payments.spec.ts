@@ -715,6 +715,67 @@ describe('payments marked received before the money shows up (real Postgres)', (
       expect(await flagged(copy)).toBe(false);
     });
 
+    /** A row an imported and approved statement left on the account. */
+    const imported = (walletIdOf: string, fields: Partial<Transaction> = {}) =>
+      bankRow({
+        walletId: walletIdOf,
+        currency: 'ILS',
+        amount: 1100,
+        credit: 1100,
+        transactionDate: new Date('2026-10-17'),
+        isVerified: true,
+        ...fields,
+      });
+
+    it('counts the money once when the statement was imported before the payment', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: true,
+        duplicateOfId: (await rowOf(bill.id)).id,
+      });
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      expect(await flagged(row)).toBe(false);
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('takes the statement row of the account a payment is moved to', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('leaves a bank row that is not the same money, or already spoken for, counted', async () => {
+      const ils = await shekels();
+      const spoken = await imported(ils);
+      const rent = await receivable({ amount: 1100, currency: 'ILS', vendor: 'Member One' });
+      await payables.addPayment(rent.id, workspaceId, userId, {
+        amount: 1100,
+        linkedTransactionId: spoken.id,
+      });
+      const others = [
+        await imported(ils, { amount: 1099, credit: 1099 }),
+        await imported(ils, { transactionDate: new Date('2026-10-25') }),
+      ];
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      for (const row of [spoken, ...others]) {
+        expect(await flagged(row)).toBe(false);
+      }
+    });
+
     it('offers nothing to share out of a converted row already on a bill', async () => {
       const { bill, payment } = await marked();
       await moveToShekels(bill.id, payment.id);
