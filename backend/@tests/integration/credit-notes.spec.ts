@@ -42,6 +42,7 @@ import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
+import { stampCreditedInFull } from '../../src/modules/payables/payable-credits';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -449,6 +450,67 @@ describe('credit notes (real Postgres)', () => {
       expect(rowOf(credited.payable.id).creditedInFull).toBe(true);
       expect(rowOf(partly.payable.id).creditedInFull).toBeFalsy();
       expect(rowOf(byHand.id).creditedInFull).toBeFalsy();
+    });
+
+    /** The list row of one receivable, as the receive page reads it. */
+    async function listRow(payableId: string) {
+      const { data } = await payables.findAll(workspaceId, {
+        direction: 'receivable',
+        page: 1,
+        limit: 20,
+      } as never);
+      return data.find(item => item.id === payableId) as Payable & { creditedInFull?: boolean };
+    }
+
+    it("claims no credit for an invoice's receivable set to zero by hand", async () => {
+      const { payable } = await sentInvoice(100, notDue);
+      await payableRepo.update(payable.id, { amount: 0, status: PayableStatus.PAID });
+
+      expect((await listRow(payable.id)).creditedInFull).toBeFalsy();
+    });
+
+    it('keeps what came in on an invoice paid and then credited in full, not "credited in full"', async () => {
+      const paidAll = await sentInvoice(100, notDue);
+      await payables.addPayment(paidAll.payable.id, workspaceId, userId, { amount: 100 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: paidAll.invoice.id, amount: 100 }],
+      });
+      const paidPart = await sentInvoice(100, notDue);
+      await payables.addPayment(paidPart.payable.id, workspaceId, userId, { amount: 30 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: paidPart.invoice.id, amount: 100 }],
+      });
+
+      expect(await listRow(paidAll.payable.id)).toMatchObject({ paidAmount: '100.00' });
+      expect((await listRow(paidAll.payable.id)).creditedInFull).toBeFalsy();
+      expect((await listRow(paidPart.payable.id)).creditedInFull).toBeFalsy();
+    });
+
+    it('stops saying "credited in full" once the receivable is edited back up', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      await payables.update(payable.id, workspaceId, userId, { amount: 60 } as never);
+
+      const row = await listRow(payable.id);
+      expect(row.status).not.toBe(PayableStatus.PAID);
+      expect(row.creditedInFull).toBeFalsy();
+    });
+
+    it("marks only the given workspace's rows", async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      const rowFor = async (workspace: string) => {
+        const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+        await stampCreditedInFull(dataSource.manager, workspace, [bill]);
+        return (bill as Payable & { creditedInFull?: boolean }).creditedInFull;
+      };
+
+      expect(await rowFor(randomUUID())).toBeUndefined();
+      expect(await rowFor(workspaceId)).toBe(true);
     });
   });
 

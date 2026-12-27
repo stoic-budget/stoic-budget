@@ -25,22 +25,22 @@ export function PayableAmount({
   const amount = toNumber(payable.amount);
   const received = receivedOf(payable);
   const settled = payable.status === 'paid' || payable.status === 'partially_paid';
-  // Only the server knows credit notes took the invoice: a bill set to zero by hand claims none.
-  const creditedInFull = payable.creditedInFull === true;
   const differs =
     settled && received > 0 && Math.abs(received - amount) >= halfUnitOf(payable.currency);
+  // Only the server knows credit notes took the invoice (a bill set to zero by hand claims none),
+  // and money that came in is always named: the label never stands in for it.
+  const creditedInFull = payable.creditedInFull === true && received === 0;
   return (
     <>
       <PrivateAmount>{formatMoney(payable.amount, payable.currency, locale)}</PrivateAmount>
-      {creditedInFull ? (
+      {differs && (
+        <span className="seneca-payable-list__amount-note">
+          <PrivateAmount>{formatMoney(received, payable.currency, locale)}</PrivateAmount>{' '}
+          {paidLabel}
+        </span>
+      )}
+      {creditedInFull && (
         <span className="seneca-payable-list__amount-note">{t.creditedInFull.value}</span>
-      ) : (
-        differs && (
-          <span className="seneca-payable-list__amount-note">
-            <PrivateAmount>{formatMoney(received, payable.currency, locale)}</PrivateAmount>{' '}
-            {paidLabel}
-          </span>
-        )
       )}
     </>
   );
