@@ -4,6 +4,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { maxAmountFor } from '../../src/contracts/money/minor';
+import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 import { accessTokenOf, deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
 
 /**
@@ -62,6 +63,7 @@ describe('A too-large amount (e2e)', () => {
 
   afterAll(async () => {
     if (dataSource && workspaceId) {
+      await dataSource.query('DELETE FROM receipts WHERE workspace_id = $1', [workspaceId]);
       await dataSource.query('DELETE FROM payables WHERE workspace_id = $1', [workspaceId]);
       await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [workspaceId]);
       await dataSource.query('DELETE FROM statements WHERE workspace_id = $1', [workspaceId]);
@@ -70,7 +72,7 @@ describe('A too-large amount (e2e)', () => {
     await app.close();
   });
 
-  const send = (method: 'post' | 'put', path: string, body: object) =>
+  const send = (method: 'post' | 'put' | 'patch', path: string, body: object) =>
     request(app.getHttpServer())
       [method](path)
       .set('Authorization', `Bearer ${accessToken}`)
@@ -296,37 +298,102 @@ describe('A too-large amount (e2e)', () => {
     );
   });
 
-  it('refuses CLF loan terms past the CLF limit instead of failing, and plans one under it', async () => {
-    const loan = await post('/wallets', {
-      name: 'ACME Bank - Big loan',
-      type: 'loan',
-      currency: 'CLF',
-      initialBalance: -1000,
-    }).expect(201);
-    const terms = (principal: number, annualRate: number, termMonths: number) =>
-      send('put', `/wallets/${loan.body.id}/loan-terms`, {
-        principal,
-        startDate: '2026-01-10',
-        termMonths,
-        paymentDay: 10,
-        method: 'annuity',
-        dayCount: '30/360',
-        annualRate,
-        rateChanges: [],
-        extraPayments: [],
-        recurringExtra: null,
-        extraMode: 'reduce_term',
+  const loanOf = async (currency: string, initialBalance: number) =>
+    (
+      await post('/wallets', {
+        name: `ACME Bank - ${currency} loan`,
+        type: 'loan',
+        currency,
+        initialBalance,
+      }).expect(201)
+    ).body.id as string;
+  const loanTerms = (loan: string, principal: number, annualRate: number, termMonths: number) =>
+    send('put', `/wallets/${loan}/loan-terms`, {
+      principal,
+      startDate: '2026-01-10',
+      termMonths,
+      paymentDay: 10,
+      method: 'annuity',
+      dayCount: '30/360',
+      annualRate,
+      rateChanges: [],
+      extraPayments: [],
+      recurringExtra: null,
+      extraMode: 'reduce_term',
+    });
+  const schedule = (loan: string) =>
+    request(app.getHttpServer())
+      .get(`/wallets/${loan}/loan-schedule`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('x-workspace-id', workspaceId);
+  const tryExtra = (loan: string, amount: number) =>
+    post(`/wallets/${loan}/loan-schedule/what-if`, {
+      extraPayments: [{ date: '2026-06-10', amount }],
+      mode: 'reduce_term',
+    });
+
+  it('refuses CLF loan terms past the CLF limit instead of failing', async () => {
+    const loan = await loanOf('CLF', -1000);
+
+    expectTooLarge(await loanTerms(loan, 999_999_999_999, 6, 360), 'amount', 'CLF', CLF_MAX);
+  });
+
+  it('refuses a what-if extra payment past the limit', async () => {
+    const loan = await loanOf('CLF', -1000);
+    await loanTerms(loan, 1000, 6, 12).expect(200);
+
+    expectTooLarge(await tryExtra(loan, 100_000_000_000), 'amount', 'CLF', CLF_MAX);
+    await tryExtra(loan, 100).expect(200);
+  });
+
+  // 100% a year over 600 months: the interest adds up past what the currency counts exactly.
+  it.each([
+    ['CLF', 99_999_999_999, CLF_MAX],
+    ['KWD', 999_999_999_999.999, KWD_MAX],
+  ])('plans %s terms whose interest passes the limit, and refuses their what-if by name', async (
+    currency,
+    principal,
+    max,
+  ) => {
+    const loan = await loanOf(currency, -1000);
+    await loanTerms(loan, principal, 100, 600).expect(200);
+    await schedule(loan).expect(200);
+
+    expectTooLarge(await tryExtra(loan, 100), 'totalInterest', currency, max);
+  });
+
+  it("projects no plan from a real balance past the currency's limit, instead of failing", async () => {
+    // Owed 950 billion CLF: under the loan ceiling of a trillion, past the CLF limit.
+    const loan = await loanOf('CLF', -950_000_000_000);
+    await loanTerms(loan, 1000, 6, 12).expect(200);
+
+    const response = await schedule(loan).expect(200);
+    expect(response.body.projection).toBeNull();
+  });
+
+  it('lets a receipt with no currency keep a barcode line read as an amount on a vendor edit', async () => {
+    const [user] = await dataSource.query('SELECT id FROM users WHERE email = $1', [
+      testUser.email,
+    ]);
+    const lines = [
+      { description: 'Widget', amount: 12.5 },
+      { description: 'Code 9780000000000', amount: 9_780_000_000_000 },
+    ];
+    const [receipt] = await dataSource.query(
+      `INSERT INTO receipts (user_id, workspace_id, subject, sender, received_at, parsed_data)
+       VALUES ($1, $2, 'Example Shop receipt', 'shop@example.com', now(), $3) RETURNING id`,
+      [user.id, workspaceId, JSON.stringify({ vendor: 'Example Shop', amount: 12.5, lineItems: lines })],
+    );
+    const own = await app.get(WorkspaceCurrencyService).resolve(workspaceId);
+    const edit = (vendor: string, currency: string) =>
+      send('patch', `/receipts/${receipt.id}`, {
+        parsedData: { vendor, amount: 12.5, currency, date: '2026-02-20', lineItems: lines },
       });
 
-    expectTooLarge(await terms(999_999_999_999, 6, 360), 'amount', 'CLF', CLF_MAX);
-    // The worst a schedule adds up: 100% a year over 600 months, at the CLF limit.
-    const planned = await terms(99_999_999_999, 100, 600);
-    expect([200, 400]).toContain(planned.status);
-    await request(app.getHttpServer())
-      .get(`/wallets/${loan.body.id}/loan-schedule`)
-      .set('Authorization', `Bearer ${accessToken}`)
-      .set('x-workspace-id', workspaceId)
-      .expect(200);
+    // The form sends the workspace currency for a receipt with none of its own.
+    await edit('Example Shop Renamed', own).expect(200);
+    // Another currency re-checks every figure: the barcode line is past the KWD limit.
+    expectTooLarge(await edit('Example Shop', 'KWD'), 'parsedData.lineItems.amount', 'KWD', KWD_MAX);
   });
 
   it('skips an SMS past the limit as too large and books nothing from it', async () => {

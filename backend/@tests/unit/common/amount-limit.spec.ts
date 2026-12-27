@@ -219,23 +219,56 @@ describe('the largest amount a request may carry (#1725)', () => {
       lineItems: [{ description: 'Wireless Buds', amount: CLF_OVER }],
     };
     // Autosave sends every field back: only the vendor changed.
-    expect(withReceiptEdits(stored, { ...stored, vendor: 'ACME Store' }).vendor).toBe('ACME Store');
-    expect(() => withReceiptEdits(stored, { amount: CLF_OVER + 1 })).toThrow(BadRequestException);
+    expect(withReceiptEdits(stored, { ...stored, vendor: 'ACME Store' }, 'EUR').vendor).toBe('ACME Store');
+    expect(() => withReceiptEdits(stored, { amount: CLF_OVER + 1 }, 'EUR')).toThrow(BadRequestException);
     expect(() =>
       withReceiptEdits(stored, {
         lineItems: [...stored.lineItems, { description: 'Case', amount: CLF_OVER + 5 }],
-      }),
+      }, 'EUR'),
     ).toThrow(BadRequestException);
-    expect(() => withReceiptEdits({ ...stored, currency: 'EUR' }, { currency: 'CLF' })).toThrow(
+    expect(() => withReceiptEdits({ ...stored, currency: 'EUR' }, { currency: 'CLF' }, 'EUR')).toThrow(
       BadRequestException,
     );
-    expect(withReceiptEdits({ currency: 'EUR' }, { amount: CLF_OVER }).amount).toBe(CLF_OVER);
+    expect(withReceiptEdits({ currency: 'EUR' }, { amount: CLF_OVER }, 'EUR').amount).toBe(CLF_OVER);
+  });
+
+  it('reads a receipt with no currency of its own as in the workspace currency, as the form does', () => {
+    // A line read by OCR off a barcode (an ISBN starts 978), stored with no currency.
+    const barcode = 9_780_000_000_000;
+    const stored = {
+      vendor: 'Example Shop',
+      amount: 12.5,
+      lineItems: [
+        { description: 'Widget', amount: 12.5 },
+        { description: 'Code 9780000000000', amount: barcode },
+      ],
+    };
+    // The form sends the workspace currency for such a receipt: no change, so no re-check.
+    const renamed = { ...stored, vendor: 'Example Shop Renamed', currency: 'USD' };
+    expect(withReceiptEdits(stored, renamed, 'USD').vendor).toBe('Example Shop Renamed');
+    expect(withReceiptEdits(stored, { ...renamed, currency: 'usd' }, 'USD').vendor).toBe(
+      'Example Shop Renamed',
+    );
+    // Another currency is a change: every figure is held to its limit.
+    expect(() => withReceiptEdits(stored, { ...renamed, currency: 'KWD' }, 'USD')).toThrow(
+      BadRequestException,
+    );
+    // A changed figure of such a receipt is held to the workspace currency's limit.
+    let refusal: unknown;
+    try {
+      withReceiptEdits(stored, { amount: 9_000_000_000_001 }, 'USD');
+    } catch (error) {
+      refusal = error;
+    }
+    expect((refusal as BadRequestException).getResponse()).toMatchObject({
+      params: { field: 'parsedData.amount', currency: 'USD', max: '9000000000000' },
+    });
   });
 
   it('names the receipt field that is too large', () => {
     let refusal: unknown;
     try {
-      withReceiptEdits({ currency: 'CLF' }, { tax: CLF_OVER });
+      withReceiptEdits({ currency: 'CLF' }, { tax: CLF_OVER }, 'EUR');
     } catch (error) {
       refusal = error;
     }
