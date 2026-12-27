@@ -1,6 +1,7 @@
 import { In, IsNull, Not, type Repository } from 'typeorm';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { Transaction } from '../../../entities/transaction.entity';
+import { approvalKept } from './approved-copy';
 import { dropTransferFees } from './transfer-fee';
 import { mirrorLegsOf } from './transfer-mirrors';
 
@@ -104,6 +105,7 @@ async function promoteOne(
         duplicateOfId: null,
         duplicateConfidence: null,
         duplicateMatchType: null,
+        isVerified: approvalKept,
       },
     );
   }

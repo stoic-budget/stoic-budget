@@ -42,6 +42,7 @@ import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
+import { unmarkDuplicate } from '../../src/modules/transactions/helpers/unmark-duplicate';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -734,13 +735,73 @@ describe('payments marked received before the money shows up (real Postgres)', (
 
       await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
 
+      // The amount alone does not tell it from another purchase: Review asks.
       expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
         isDuplicate: true,
         duplicateOfId: (await rowOf(bill.id)).id,
+        isVerified: false,
       });
       await book(bill.id, payment.id, { payFromWalletId: walletId });
-      expect(await flagged(row)).toBe(false);
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: false,
+        isVerified: true,
+      });
       await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('keeps an approved row approved when the answer is that it is separate money', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      await unmarkDuplicate(txRepo, row.id, workspaceId, true);
+
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: false,
+        duplicateOfId: null,
+        isVerified: true,
+      });
+    });
+
+    it('takes no expense typed in by hand, though it is stored as a statement', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      await dataSource
+        .getRepository(Statement)
+        .update({ id: statementId }, { parsingDetails: { detectedBy: 'manual-expense' } });
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(false);
+      await dataSource
+        .getRepository(Statement)
+        .update({ id: statementId }, { parsingDetails: null as never });
+    });
+
+    it('finds a statement imported while the payment was on another account', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const row = await imported(ils);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('takes the statement row once the amount is corrected to the bank’s', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1090 });
+      expect(await flagged(row)).toBe(false);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
       expect(await flagged(row)).toBe(true);
     });
 

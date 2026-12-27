@@ -4,6 +4,7 @@ import { appError } from '../../../common/errors/app-error';
 import { occurrenceFingerprint } from '../../../common/utils/fingerprint.util';
 import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { approvalKept } from './approved-copy';
 
 /** More repeats of one payment than any statement prints; past it the row keeps no fingerprint. */
 const MAX_OCCURRENCE = 50;
@@ -51,6 +52,7 @@ export async function unmarkDuplicate(
         duplicateOfId: null,
         duplicateConfidence: null,
         duplicateMatchType: null,
+        isVerified: approvalKept,
         fingerprint,
       },
     );

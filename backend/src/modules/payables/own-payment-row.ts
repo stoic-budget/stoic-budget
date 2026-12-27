@@ -9,6 +9,7 @@ import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { AuditService } from '../audit/audit.service';
+import { approvalKept } from '../transactions/helpers/approved-copy';
 import { flagBankCopy } from './bank-copy';
 import { syncInvoiceTax } from './invoice-payment-tax';
 import { moveCashPayment } from './payable-cash-payment';
@@ -93,32 +94,41 @@ async function copiesLeftBehind(
   return copies.map(copy => copy.id);
 }
 
+/** The trail's record of the last time the row left this account, if it ever did. */
+async function lastLeaving(
+  manager: EntityManager,
+  workspaceId: string,
+  id: string,
+  account: string,
+): Promise<AuditEvent | undefined> {
+  const moves = await manager.getRepository(AuditEvent).find({
+    select: { id: true, meta: true },
+    where: { workspaceId, entityType: EntityType.TRANSACTION, entityId: id },
+    order: { createdAt: 'DESC' },
+  });
+  return moves.find(move => move.meta?.leftAccount === account);
+}
+
 /**
- * The row is back on an account: the copies it released when it last left are its copies again, or
- * the same money counts twice. Only those the trail names, so a row the person kept beside the
- * payment is never flagged. False when the row never left this account.
+ * The row is back on an account: the copies it released when it left are its copies again, or the
+ * same money counts twice. Only those the trail names, so a row the person kept beside the payment
+ * is never flagged.
  */
 async function flagAgain(
   manager: EntityManager,
   workspaceId: string,
   id: string,
   account: string,
-): Promise<boolean> {
-  const moves = await manager.getRepository(AuditEvent).find({
-    select: { id: true, meta: true },
-    where: { workspaceId, entityType: EntityType.TRANSACTION, entityId: id },
-    order: { createdAt: 'DESC' },
-  });
-  const left = moves.find(move => move.meta?.leftAccount === account);
-  const released = (left?.meta?.releasedCopies ?? []) as string[];
-  if (released.length === 0) return Boolean(left);
+  left: AuditEvent,
+): Promise<void> {
+  const released = (left.meta?.releasedCopies ?? []) as string[];
+  if (released.length === 0) return;
   await manager
     .getRepository(Transaction)
     .update(
       { workspaceId, id: In(released), walletId: account, isDuplicate: false, taxLocked: false },
       { isDuplicate: true, duplicateOfId: id, duplicateMatchType: 'manual_entry' },
     );
-  return true;
 }
 
 async function countAgain(
@@ -134,6 +144,7 @@ async function countAgain(
       duplicateOfId: null,
       duplicateConfidence: null,
       duplicateMatchType: null,
+      isVerified: approvalKept,
     },
   );
 }
@@ -179,9 +190,10 @@ export async function moveOwnPayment(
   const from = moved.before.walletId;
   const released = await copiesLeftBehind(rows, workspaceId, id, from, to);
   await countAgain(rows, workspaceId, released);
-  // Back on an account it left: only what it released, so an answer given since stands.
-  if (to && to !== from && !(await flagAgain(manager, workspaceId, id, to))) {
-    await flagBankCopy(manager, workspaceId, id);
+  const left = to ? await lastLeaving(manager, workspaceId, id, to) : null;
+  if (to && to !== from && left) await flagAgain(manager, workspaceId, id, to, left);
+  if (to && (to !== from || Number(moved.before.amount) !== Number(moved.after.amount))) {
+    await flagBankCopy(manager, workspaceId, id, left?.id ?? null);
   }
   await by.audit?.createEvent(
     {
