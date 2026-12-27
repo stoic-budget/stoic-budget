@@ -11,6 +11,7 @@ vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
     notInAccount: { value: 'not in an account yet' },
     creditedInFull: { value: 'Credited in full' },
+    owedBackOnRow: { value: '{amount} owed back' },
     title: { value: 'Tags' },
     skipThis: { value: 'Skip this payment' },
     moveThis: { value: 'Move this payment' },
@@ -128,6 +129,7 @@ describe('PayablesList', () => {
         vendor: 'ACME Store',
         status: 'paid',
         source: 'invoice',
+        direction: 'receivable',
         amount: '492.00',
         paidAmount: '615.00',
       }),
@@ -135,7 +137,9 @@ describe('PayablesList', () => {
 
     const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
     expect(row.textContent).toContain('$492.00');
-    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$615.00 received');
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(
+      '$615.00 received · $123.00 owed back',
+    );
   });
 
   it('adds no second line to a bill paid exactly, or set paid by hand', () => {
@@ -180,8 +184,38 @@ describe('PayablesList', () => {
     ]);
 
     const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
-    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$100.00 received');
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(
+      '$100.00 received · $100.00 owed back',
+    );
     expect(row.textContent).not.toContain('Credited in full');
+  });
+
+  // Owed back = what came in less what the receivable now asks: the invoice page's figure.
+  it.each([
+    { amount: '0.00', paidAmount: '30.00', note: '$30.00 received · $30.00 owed back' },
+    { amount: '50.00', paidAmount: '60.00', note: '$60.00 received · $10.00 owed back' },
+  ])('names what is owed back to the client: $note', ({ amount, paidAmount, note }) => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount,
+        paidAmount,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
+  });
+
+  it('owes nobody back on a bill paid above what it now asks', () => {
+    renderList([
+      payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', direction: 'payable', amount: '80.00', paidAmount: '100.00' }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$100.00 received');
   });
 
   it('claims no credit for a receivable set to zero by hand', () => {

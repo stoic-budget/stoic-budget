@@ -512,6 +512,47 @@ describe('credit notes (real Postgres)', () => {
       expect(await rowFor(randomUUID())).toBeUndefined();
       expect(await rowFor(workspaceId)).toBe(true);
     });
+
+    it('marks only a receivable settled at zero with nothing paid, each condition on its own', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+      const credited = await payableRepo.findOneByOrFail({ id: payable.id });
+      const flagOf = async (changes: Partial<Payable>) => {
+        const bill = payableRepo.create({ ...credited, ...changes });
+        await stampCreditedInFull(dataSource.manager, workspaceId, [bill]);
+        return (bill as Payable & { creditedInFull?: boolean }).creditedInFull;
+      };
+
+      expect(await flagOf({})).toBe(true);
+      expect(await flagOf({ status: PayableStatus.ARCHIVED })).toBeUndefined();
+      expect(await flagOf({ amount: 60 })).toBeUndefined();
+      expect(await flagOf({ paidAmount: 30 })).toBeUndefined();
+      expect(await flagOf({ direction: PayableDirection.PAYABLE })).toBeUndefined();
+    });
+
+    it('never takes a receivable below zero when a credit note goes past it', async () => {
+      const { invoice, payable } = await sentInvoice(100, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 50 } as never);
+      const note = await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+
+      const bill = await payableRepo.findOneByOrFail({ id: payable.id });
+      expect(Number(bill.amount)).toBe(0);
+      expect(bill.status).toBe(PayableStatus.PAID);
+      expect(await listRow(payable.id)).toMatchObject({ amount: '0.00', paidAmount: '0.00' });
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+      expect(summary).toMatchObject({ toPay: 0, overdue: 0, paidTotal: 0, overpaidTotal: 0 });
+
+      // Voiding adds the whole credit back: the receivable asks the invoice's 100 again, not the
+      // 50 it was edited to by hand (that drift is #2131).
+      await creditNotes.void(note.id, workspaceId, userId);
+      const reopened = await payableRepo.findOneByOrFail({ id: payable.id });
+      expect(Number(reopened.amount)).toBe(100);
+      expect(reopened.status).not.toBe(PayableStatus.PAID);
+    });
   });
 
   describe("the client's share link (#1750)", () => {

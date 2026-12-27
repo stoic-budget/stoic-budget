@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { Payable } from '@/app/lib/payables-api';
 import { formatMoney, halfUnitOf, receivedOf, toNumber } from './payables-utils';
@@ -30,6 +30,12 @@ export function PayableAmount({
   // Only the server knows credit notes took the invoice (a bill set to zero by hand claims none),
   // and money that came in is always named: the label never stands in for it.
   const creditedInFull = payable.creditedInFull === true && received === 0;
+  // Came in past what the receivable now asks (a credit note after payment): the invoice page's
+  // "Owed back to the client", never below zero.
+  const owedBack =
+    payable.direction === 'receivable' && payable.status === 'paid'
+      ? Math.max(received - amount, 0)
+      : 0;
   return (
     <>
       <PrivateAmount>{formatMoney(payable.amount, payable.currency, locale)}</PrivateAmount>
@@ -37,6 +43,14 @@ export function PayableAmount({
         <span className="seneca-payable-list__amount-note">
           <PrivateAmount>{formatMoney(received, payable.currency, locale)}</PrivateAmount>{' '}
           {paidLabel}
+          {owedBack >= halfUnitOf(payable.currency) && (
+            <>
+              {' · '}
+              {fillTemplateNodes(t.owedBackOnRow.value, {
+                amount: formatMoney(owedBack, payable.currency, locale),
+              })}
+            </>
+          )}
         </span>
       )}
       {creditedInFull && (

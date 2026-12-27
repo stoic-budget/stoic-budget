@@ -340,7 +340,8 @@ export class CreditNotesService {
   /**
    * Lowers what the client owes on the invoice, then lets the receivable's own
    * rule decide its status: a part-paid invoice credited down to what has
-   * already arrived is paid, and nothing more is owed on it.
+   * already arrived is paid, and nothing more is owed on it. Never below zero:
+   * a receivable edited down by hand cannot ask a negative amount (#1749).
    */
   private async reduceReceivable(
     manager: EntityManager,
@@ -359,7 +360,7 @@ export class CreditNotesService {
     if (!payable) {
       return;
     }
-    payable.amount = roundToScale(Number(payable.amount) - amount);
+    payable.amount = Math.max(roundToScale(Number(payable.amount) - amount), 0);
     await payables.save(payable);
     await this.payables.recomputeFromPayments(manager, payable.id, workspaceId);
   }
