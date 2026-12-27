@@ -878,10 +878,17 @@ describe('API contracts (e2e)', () => {
           return [
             { ...coin('zzq-coin-one', 'Zzq One'), market_cap_rank: 120, current_price: 3 },
             { ...coin('zzq-coin-two', 'Zzq Two'), market_cap_rank: 200, current_price: 4 },
+            // One QQZ: matched by the import itself, and named in its answer.
+            { id: 'qqz-coin', symbol: 'qqz', name: 'Qqz', market_cap_rank: 90, current_price: 2 },
           ];
         }
-        if (url.pathname.endsWith('/search')) return { coins: [] };
-        if (url.pathname.endsWith('/simple/price')) return {};
+        if (url.pathname.endsWith('/search')) {
+          // A name search finds a coin whatever its ticker: how a renamed coin is found.
+          return url.searchParams.get('query') === 'zzq renamed'
+            ? { coins: [{ id: 'zzq-renamed', symbol: 'zqr', name: 'Zzq Renamed' }] }
+            : { coins: [] };
+        }
+        if (url.pathname.endsWith('/simple/price')) return { 'qqz-coin': { usd: 2 } };
         if (url.pathname.endsWith('/market_chart/range')) {
           return { prices: [2, 1, 0].map(days => [Date.now() - days * 86_400_000, 4]) };
         }
@@ -903,6 +910,9 @@ describe('API contracts (e2e)', () => {
           'zzq-coin-one',
           'zzq-coin-two',
         ]);
+        const byName = await get('/crypto/coins/search?ticker=zzq&name=zzq%20renamed');
+        matches(CryptoCoinSearchResult, byName.body);
+        expect(byName.body.candidates).toMatchObject([{ id: 'zzq-renamed', symbol: 'ZQR' }]);
         const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
         const imported = await request(app.getHttpServer())
           .post('/crypto/import')
@@ -911,13 +921,34 @@ describe('API contracts (e2e)', () => {
           .attach(
             'file',
             Buffer.from(
-              `User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n1,${yesterday} 09:00:00,Spot,Deposit,ZZQ,5,`,
+              [
+                'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+                `1,${yesterday} 09:00:00,Spot,Deposit,ZZQ,5,`,
+                `1,${yesterday} 10:00:00,Spot,Airdrop,ZZQ,1,`,
+                `1,${yesterday} 11:00:00,Spot,Deposit,QQZ,3,`,
+              ].join('\n'),
             ),
             { filename: 'binance.csv', contentType: 'text/csv' },
           )
           .expect(201);
         matches(ExchangeImportResult, imported.body);
-        expect(imported.body).toMatchObject({ imported: 0, unknownCoins: ['ZZQ'] });
+        expect(imported.body).toMatchObject({
+          imported: 1,
+          unknownCoins: ['ZZQ'],
+          matchedCoins: [{ ticker: 'QQZ', coingeckoId: 'qqz-coin', name: 'Qqz' }],
+        });
+        // Before the choice: ZZQ asks, its airdrop leaves income unknown and named, QQZ has its id.
+        const waiting = (await get('/crypto/summary')).body;
+        matches(CryptoSummary, waiting);
+        expect(waiting.unpriced).toContainEqual({ asset: 'ZZQ', amount: '6', needsCoin: true });
+        expect(waiting).toMatchObject({
+          income: null,
+          flowsWaiting: { income: [{ asset: 'ZZQ', waitsFor: 'coin' }], expense: [] },
+          awaitingCoin: ['ZZQ'],
+        });
+        expect(
+          waiting.holdings.find((h: { asset: string }) => h.asset === 'QQZ')?.coinId,
+        ).toBe('qqz-coin');
         const chosen = await request(app.getHttpServer())
           .put('/crypto/coins/ZZQ')
           .set('Authorization', `Bearer ${owner.token}`)
@@ -929,8 +960,12 @@ describe('API contracts (e2e)', () => {
           ticker: 'ZZQ',
           coingeckoId: 'zzq-coin-two',
           name: 'Zzq Two',
-          booked: 1,
+          booked: 2,
         });
+        // After the choice nothing waits for it any more.
+        const after = (await get('/crypto/summary')).body;
+        expect(after).not.toHaveProperty('awaitingCoin');
+        expect(after).not.toHaveProperty('flowsWaiting');
       } finally {
         fetchSpy.mockRestore();
       }

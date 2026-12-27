@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { sendReceiptsBackToReview } from '../transactions/helpers/receipts-on-deleted-rows';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   copiesElsewhere,
@@ -143,6 +144,7 @@ export class StatementTrashService {
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
+      await sendReceiptsBackToReview(manager, workspaceId, rowIds);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
       await transactions.delete({ statementId: id });
       await statements.delete({ id, workspaceId });

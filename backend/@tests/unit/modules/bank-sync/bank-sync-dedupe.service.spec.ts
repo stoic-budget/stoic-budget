@@ -1,4 +1,5 @@
 import { BankSyncDedupeService } from '@/modules/bank-sync/bank-sync-dedupe.service';
+import { IntelligentDeduplicationService } from '@/modules/parsing/services/intelligent-deduplication.service';
 
 /**
  * The tolerant pass compares a pulled row with the account's stored rows: those
@@ -41,5 +42,58 @@ describe('BankSyncDedupeService tolerant pass', () => {
 
     expect(scope()).toMatchObject({ workspaceId: 'ws-1', walletId: 'wallet-1' });
     expect(scope()).not.toHaveProperty('documentNumber');
+  });
+});
+
+/**
+ * The tolerant pass drops a matched row without asking, so two payments for the
+ * same money a few days apart, told apart only by a number, must both stay.
+ */
+describe('BankSyncDedupeService two payments told apart by a number', () => {
+  const config = {
+    getDedupDateToleranceDays: () => 3,
+    getDedupAmountTolerancePercent: () => 2,
+    getDedupTextSimilarityThreshold: () => 0.75,
+  };
+  const account = { id: 'ACT-1', walletId: 'wallet-1' } as never;
+  const storedRow = (text: string) => ({
+    id: 'stored-1',
+    documentNumber: 'OTHER-PROVIDER:R-1',
+    transactionDate: '2026-03-10',
+    counterpartyName: text,
+    paymentPurpose: text,
+    debit: '12.00',
+    credit: null,
+    currency: 'EUR',
+  });
+  const pulled = (text: string) => ({
+    id: 'R-2',
+    posted: new Date('2026-03-12T00:00:00Z'),
+    amount: -12,
+    description: text,
+    payee: text,
+    pending: false,
+  });
+  const pull = (stored: string, incoming: string) => {
+    // The first query looks up provider ids (none known), the second is the tolerant pass.
+    const find = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([storedRow(stored)]);
+    const service = new BankSyncDedupeService(
+      { find } as never,
+      new IntelligentDeduplicationService(config as never),
+      config as never,
+    );
+    return service.withoutKnownRows('ws-1', account, [pulled(incoming)], 'EUR');
+  };
+
+  it.each([
+    ['Taxi 12', 'Taxi 13'],
+    ['Parking zone A1', 'Parking zone B2'],
+    ['Metro line 4', 'Metro line 7'],
+  ])('keeps "%s" and "%s" as two payments', async (stored, incoming) => {
+    expect(await pull(stored, incoming)).toEqual([pulled(incoming)]);
+  });
+
+  it('still drops the same payment the bank sent again under a new id', async () => {
+    expect(await pull('Taxi 12', 'Taxi 12')).toEqual([]);
   });
 });

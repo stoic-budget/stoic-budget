@@ -20,6 +20,7 @@ import { safeInternalPath } from '@/app/lib/safe-path';
 import { getPasskey, isPasskeyPromptDismissed } from '@/app/lib/webauthn';
 import { AuthHero } from '../AuthHero';
 import AuthLayout from '../AuthLayout';
+import { AccountDeletedNote } from './AccountDeletedNote';
 import { completeSignIn } from './complete-sign-in';
 import { usePasskeySignIn } from './hooks/usePasskeySignIn';
 import { useRememberMe } from './hooks/useRememberMe';
@@ -164,6 +165,7 @@ function LoginPageContent(): React.JSX.Element {
         {t.submit}
       </Typography>
 
+      <AccountDeletedNote />
       {searchParams.get('oidc') === 'complete' ? (
         <OidcCompletion nextPath={nextPath} inviteToken={inviteToken} />
       ) : (

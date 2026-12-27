@@ -22,6 +22,7 @@ import { AuditService } from '../../audit/audit.service';
 import type { DataDeletedEvent } from '../../notifications/events/notification-events';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
+import { keepReceiptsOnSplit, sendReceiptsBackToReview } from '../helpers/receipts-on-deleted-rows';
 import { putBackRepaymentsOf } from '../helpers/repayments-on-delete';
 import {
   type DeletedRowLinks,
@@ -52,9 +53,12 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  *
  * Everything else that hangs on a row follows its foreign key and is NOT put
  * back by an undo: tags, attachments, notes, goal contributions, subscription
- * charges and item images are deleted with it (CASCADE); receipts, payables,
- * payable payments and ledger entries lose the link (SET NULL), and the ledger
- * sync reverses the orphaned postings.
+ * charges and item images are deleted with it (CASCADE); payables, payable
+ * payments and ledger entries lose the link (SET NULL), and the ledger sync
+ * reverses the orphaned postings. A receipt approved onto a deleted row goes
+ * back to Review, to be booked or attached again (#1800), unless the row was a
+ * split part and other parts stay: then it moves to one of them. Undo approves
+ * a receipt sent back onto the row again, while it still waits in Review.
  */
 @Injectable()
 export class TransactionDeleteService {
@@ -98,13 +102,15 @@ export class TransactionDeleteService {
     userId: string,
     outer?: EntityManager,
     prepared?: string[],
+    /** The receipt going to the trash with these rows: it keeps its approval for a restore. */
+    leaveReceiptId?: string,
   ): Promise<{ count: number; auditEventIds: string[]; afterCommit: () => Promise<void> }> {
     // With `outer`, the caller asks `rowsFor` before it opens its transaction: reads
     // through other pool connections while it is open can starve the pool.
     const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
-      ? await this.deleteRows(outer, unique, workspaceId, userId)
+      ? await this.deleteRows(outer, unique, workspaceId, userId, { leaveReceiptId })
       : await this.transactionRepository.manager.transaction(manager =>
           this.deleteRows(manager, unique, workspaceId, userId),
         );
@@ -200,6 +206,8 @@ export class TransactionDeleteService {
     ids: string[],
     workspaceId: string,
     userId: string,
+    // An object, not another string beside `userId`: the two cannot be swapped unnoticed.
+    { leaveReceiptId }: { leaveReceiptId?: string } = {},
   ): Promise<RemovedRow[]> {
     const repo = manager.getRepository(Transaction);
 
@@ -229,6 +237,12 @@ export class TransactionDeleteService {
       },
     }));
 
+    await keepReceiptsOnSplit(manager, workspaceId, ids, closure, leaveReceiptId);
+    const sent = await sendReceiptsBackToReview(manager, workspaceId, ids, leaveReceiptId);
+    for (const { row, links } of removed) {
+      const receipts = sent.filter(receipt => receipt.transactionId === row.id);
+      if (receipts.length > 0) links.receipts = receipts;
+    }
     // Before the delete: the foreign key clears the link the put-back looks for.
     await putBackRepaymentsOf(manager, this.auditService, workspaceId, ids, userId);
     await deleteAndDetach(manager, workspaceId, targets);

@@ -96,10 +96,10 @@ function createCategoryRepository(parents: Record<string, string | null>) {
   } as any;
 }
 
-/** The analyzer only reads riskyPercent and the totals shown alongside it. */
+/** The analyzer only reads riskyPercent, the totals shown alongside it and the lines that split it. */
 function createNetWorthService(riskyPercent = 0) {
   return {
-    getNetWorth: vi.fn(async () => ({ riskyPercent, assetsTotal: 1000 })),
+    getNetWorth: vi.fn(async () => ({ riskyPercent, assetsTotal: 1000, assetLines: [], groups: [] })),
   } as any;
 }
 

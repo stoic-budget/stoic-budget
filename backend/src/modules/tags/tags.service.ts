@@ -43,7 +43,7 @@ export class TagsService {
   ): Promise<TagListItemView[]> {
     const [tags, counts] = await Promise.all([
       this.list(workspaceId, viewerMemberId),
-      this.usageCounts(workspaceId),
+      this.usageCounts(workspaceId, viewerMemberId),
     ]);
     return tags.map(tag => ({ ...tag, usageCount: counts.get(tag.id) ?? 0 }));
   }
@@ -158,7 +158,10 @@ export class TagsService {
     return trimmed ? trimmed : null;
   }
 
-  private async usageCounts(workspaceId: string): Promise<Map<string, number>> {
+  private async usageCounts(
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<Map<string, number>> {
     const rows: Array<{ tagId: string; count: string }> = await this.tagRepository.query(
       `SELECT u.tag_id AS "tagId", COUNT(*) AS count
          FROM (
@@ -170,19 +173,21 @@ export class TagsService {
              JOIN receipts r ON r.id = rt.receipt_id AND r.deleted_at IS NULL
             WHERE rt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
            UNION ALL
-           -- A row of a statement in the trash counts nowhere, like the statement.
+           -- A row of a statement in the trash counts nowhere, like the statement;
+           -- another member's private rows stay out, as on the tag page (see perTag).
            SELECT tt.tag_id FROM transaction_tags tt
              JOIN transactions t ON t.id = tt.transaction_id
              LEFT JOIN statements ts ON ts.id = t.statement_id
             WHERE tt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
               AND (t.statement_id IS NULL OR ts.deleted_at IS NULL)
+              AND ${readablePrivateSql('t', '$2')}
            UNION ALL
            SELECT pt.tag_id FROM payable_tags pt
              JOIN payables p ON p.id = pt.payable_id AND p.deleted_at IS NULL
             WHERE pt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
          ) u
         GROUP BY u.tag_id`,
-      [workspaceId],
+      [workspaceId, viewerMemberId],
     );
     return new Map(rows.map(row => [row.tagId, Number(row.count)]));
   }
