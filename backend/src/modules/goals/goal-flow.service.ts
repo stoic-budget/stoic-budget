@@ -48,6 +48,7 @@ import {
   convertWith,
   normalizeCurrency,
   ratesMissing,
+  savedFigures,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -300,11 +301,7 @@ export class GoalFlowService {
         id: goal.id,
         name: goal.name,
         targetAmount,
-        // In the goal's currency, to its decimals: the list and this page agree on the fils.
-        currentAmount: unknownProgress ? null : roundToScale(contributed, goal.currency),
-        remaining: unknownProgress
-          ? null
-          : roundToScale(Math.max(targetAmount - contributed, 0), goal.currency),
+        ...savedFigures(unknownProgress ? null : contributed, targetAmount, goal.currency),
         targetDate: goal.targetDate,
       },
       month: key,
