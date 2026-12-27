@@ -52,3 +52,70 @@ describe('a bank message in a currency with three decimals', () => {
     expect(parseBankSms(text, new Date('2026-11-29T12:00:00Z'))).toMatchObject({ amount });
   });
 });
+
+describe('a three-decimal figure with no thousands separator (#2139)', () => {
+  const RECEIVED = new Date('2026-11-29T12:00:00Z');
+  const SHOP = 'Example Kiosk';
+
+  it.each([
+    ['KWD 1234.567', 1234.567, 'KWD'],
+    ['BHD 25000.125', 25000.125, 'BHD'],
+    ['OMR 1000.005', 1000.005, 'OMR'],
+    ['1234.567 KWD', 1234.567, 'KWD'],
+    ['25000.125 BHD', 25000.125, 'BHD'],
+  ])('keeps the fils of %s', (figure, amount, currency) => {
+    expect(parseBankSms(`${figure} debited from A/c XX0011 at ${SHOP}`, RECEIVED)).toMatchObject({
+      amount,
+      currency,
+      merchant: SHOP,
+    });
+  });
+});
+
+describe('figures the three-decimal fix leaves as they were', () => {
+  const RECEIVED = new Date('2026-11-29T12:00:00Z');
+  const spent = (figure: string) =>
+    parseBankSms(`${figure} spent on your card at ACME Store`, RECEIVED);
+
+  it.each([
+    // Three decimals with a thousands separator.
+    ['KWD 1,234.567', 1234.567],
+    ['KWD 12.345', 12.345],
+    ['1,234.567 KWD', 1234.567],
+    ['KWD 1234.5', 1234.5],
+    ['KWD 1234', 1234],
+    ['KWD 1,234', 1234],
+    // Only a dot carries fils, as before.
+    ['KWD 1234,567', 1234],
+    // Two decimals, either separator, either side.
+    ['EUR 1234.56', 1234.56],
+    ['1.234,56 EUR', 1234.56],
+    ['EUR 1.234,56', 1234.56],
+    ['USD 1,234.56', 1234.56],
+    ['INR 1,02,801.86', 102801.86],
+    ['1 234,56 RUB', 1234.56],
+    // No decimals.
+    ['JPY 1234', 1234],
+    ['JPY 1,234', 1234],
+    ['1.234 JPY', 1234],
+    // A dot then three digits is thousands in a two-decimal currency.
+    ['EUR 1.250', 1250],
+    ['USD 1,234,567', 1234567],
+    // Not a figure a two-decimal currency prints: the old reading stays, never a thousand times more.
+    ['USD 1234.567', 1234],
+    ['INR 1,02,801.865', 102801],
+  ])('reads %s as %s', (figure, amount) => {
+    expect(spent(figure)).toMatchObject({ amount });
+  });
+
+  it('still finds no amount in 1234.567 USD', () => {
+    expect(spent('1234.567 USD')).toEqual({ ignored: 'no_amount' });
+  });
+
+  it.each([
+    ['4521.889 USD 12.50', 12.5, 'USD'],
+    ['4521.889 JPY 1200', 1200, 'JPY'],
+  ])('still reads the money after %s', (figure, amount, currency) => {
+    expect(spent(figure)).toMatchObject({ amount, currency });
+  });
+});
