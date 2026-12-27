@@ -13,6 +13,7 @@ export function closedGains(
   basis: ReadonlyMap<string, AssetBasis>,
   shown: ReadonlySet<string>,
   waiting: AwaitingRow[] = [],
+  waitingCoin: ReadonlyArray<{ asset: string }> = [],
 ): {
   realizedClosed: number | null;
   closedBasisIncomplete: boolean;
@@ -20,8 +21,8 @@ export function closedGains(
 } {
   const closed = [...basis.values()].filter(asset => !shown.has(asset.asset));
   return {
-    // Unknown while a row of a coin no holding shows waits for a rate.
-    realizedClosed: waiting.some(row => !shown.has(row.asset))
+    // Unknown while a row of a coin no holding shows waits for a rate or a price.
+    realizedClosed: [...waiting, ...waitingCoin].some(row => !shown.has(row.asset))
       ? null
       : roundToScale(closed.reduce((sum, asset) => sum + (asset.realized ?? 0), 0)),
     closedBasisIncomplete: closed.some(asset => asset.incomplete && asset.realized !== 0),

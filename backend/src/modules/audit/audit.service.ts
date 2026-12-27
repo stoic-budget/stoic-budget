@@ -65,7 +65,11 @@ export class AuditService {
     private readonly rollbackService: RollbackService,
     private readonly descriptionService: AuditDescriptionService,
     private readonly eventEmitter?: EventEmitter2,
-  ) {}
+  ) {
+    if (rollbackService) {
+      rollbackService.auditWriter = this;
+    }
+  }
 
   async createEvent(dto: CreateAuditEventDto, manager?: EntityManager): Promise<AuditEvent> {
     if (!dto.entityId) {

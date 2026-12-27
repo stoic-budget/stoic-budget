@@ -22,19 +22,19 @@ function received(hash: string, timestamp: number, amount: string): ChainTransfe
   return { hash, timestamp, asset: 'ETH', amount, direction: 'in', counterparty: SENDER };
 }
 
-/** Price cache in memory: what `exchange_rates` would hold. */
+/** Price cache in memory: what `crypto_prices` would hold. */
 function priceRepo(cached: Map<string, number>) {
   return {
-    findOne: vi.fn(async ({ where }: { where: { rateDate: Date } }) => {
-      const rate = cached.get(where.rateDate.toISOString().slice(0, 10));
-      return rate === undefined ? null : { rate: String(rate) };
+    findOne: vi.fn(async ({ where }: { where: { priceDate: string } }) => {
+      const usd = cached.get(where.priceDate);
+      return usd === undefined ? null : { usd: String(usd) };
     }),
     createQueryBuilder: vi.fn(() => ({
       insert: vi.fn().mockReturnThis(),
       into: vi.fn().mockReturnThis(),
-      values: vi.fn((rows: { rateDate: Date; rate: number } | { rateDate: Date; rate: number }[]) => {
+      values: vi.fn((rows: { priceDate: string; usd: string } | { priceDate: string; usd: string }[]) => {
         for (const row of Array.isArray(rows) ? rows : [rows]) {
-          cached.set(row.rateDate.toISOString().slice(0, 10), row.rate);
+          cached.set(row.priceDate, Number(row.usd));
         }
         return { orIgnore: vi.fn().mockReturnThis(), execute: vi.fn().mockResolvedValue({}) };
       }),

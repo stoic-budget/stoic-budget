@@ -18,6 +18,8 @@ type Props = {
   tx: Tx;
   busy: boolean;
   formatPreferences: UserFormatPreferences;
+  /** The profile's zone; empty is "Auto", the device's. Times are read on it and name it. */
+  timeZone: string | null | undefined;
   onRename: (name: string, password: string) => Promise<boolean>;
   onRemove: (password: string) => Promise<boolean>;
 };
@@ -27,7 +29,15 @@ export const isValidPasskeyName = (name: string): boolean =>
   name.trim().length > 0 && name.length <= PASSKEY_NAME_MAX_LENGTH;
 
 /** One passkey: its name and dates, renamed in place or removed, each after the password. */
-export function PasskeyRow({ passkey, tx, busy, formatPreferences, onRename, onRemove }: Props) {
+export function PasskeyRow({
+  passkey,
+  tx,
+  busy,
+  formatPreferences,
+  timeZone,
+  onRename,
+  onRemove,
+}: Props) {
   const t = useIntlayer('settingsPasskeysSection');
   const [mode, setMode] = useState<'view' | 'rename' | 'remove'>('view');
   const [name, setName] = useState(passkey.name);
@@ -47,7 +57,7 @@ export function PasskeyRow({ passkey, tx, busy, formatPreferences, onRename, onR
   };
 
   const lastUsed = passkey.lastUsedAt
-    ? formatDateTime(passkey.lastUsedAt, formatPreferences)
+    ? formatDateTime(passkey.lastUsedAt, formatPreferences, { timeZone })
     : t.neverUsed.value;
 
   return (
@@ -118,7 +128,7 @@ export function PasskeyRow({ passkey, tx, busy, formatPreferences, onRename, onR
             <Typography variant="caption" sx={{ color: 'var(--text-muted)' }}>
               {passkey.deviceType === 'multiDevice' ? t.synced : t.deviceOnly}
               {' · '}
-              {t.addedLabel}: {formatDateTime(passkey.createdAt, formatPreferences)}
+              {t.addedLabel}: {formatDateTime(passkey.createdAt, formatPreferences, { timeZone })}
               {' · '}
               {t.lastUsedLabel}: {lastUsed}
             </Typography>

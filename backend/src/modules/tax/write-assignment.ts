@@ -1,4 +1,4 @@
-import { IsNull, Not, Or, type Repository } from 'typeorm';
+import { In, IsNull, Not, Or, type Repository } from 'typeorm';
 import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 
 /** The figures `resolve` works out, as the row stores them. */
@@ -18,8 +18,9 @@ type Figures = Pick<
  * what they were worked out from: an edit made meanwhile (a new category, a new
  * payee) keeps the figures its own save set, instead of an older read's.
  * Figures read off a document (`PARSED`: the invoice a payment settles) are the
- * document's, not the engine's, and are never written over. Returns how many
- * rows changed: 0 or 1.
+ * document's, not the engine's, and are never written over. Nor is a rate
+ * picked by hand meanwhile: only a row read with that same rate gets its
+ * figures. Returns how many rows changed: 0 or 1.
  */
 export async function writeAssignment(
   transactions: Repository<Transaction>,
@@ -34,7 +35,9 @@ export async function writeAssignment(
       categoryId: row.categoryId ?? IsNull(),
       payeeId: row.payeeId ?? IsNull(),
       transactionType: row.transactionType,
-      taxSource: Or(IsNull(), Not(TaxSource.PARSED)),
+      ...(row.taxSource === TaxSource.MANUAL
+        ? { taxSource: TaxSource.MANUAL, taxRateId: row.taxRateId ?? IsNull() }
+        : { taxSource: Or(IsNull(), Not(In([TaxSource.PARSED, TaxSource.MANUAL]))) }),
     },
     {
       taxRateId: figures.taxRateId,

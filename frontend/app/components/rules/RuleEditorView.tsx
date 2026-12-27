@@ -68,6 +68,7 @@ export function RuleEditorView({ id }: { id: string }) {
     isNew ? null : id,
     draft?.result.walletId ?? null,
     draft?.matchMode,
+    draft?.result.categoryId ?? null,
   );
 
   if (!isNew && saved.isError) {

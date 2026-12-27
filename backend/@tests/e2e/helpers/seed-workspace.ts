@@ -24,6 +24,7 @@ import {
 } from '../../../src/entities/backup-run.entity';
 import { Receipt, ReceiptSource, ReceiptStatus } from '../../../src/entities/receipt.entity';
 import { User, UserRole } from '../../../src/entities/user.entity';
+import { WorkspaceCoin } from '../../../src/entities/workspace-coin.entity';
 import type { E2eAccount } from './e2e-app';
 
 /**
@@ -428,6 +429,13 @@ export async function seedWorkspace(
     sizeBytes: '1024',
     startedAt: new Date(),
     finishedAt: new Date(),
+  });
+  // The coin a ticker outside the built-in list means here (PUT /crypto/coins asks CoinGecko).
+  await dataSource.getRepository(WorkspaceCoin).save({
+    workspaceId: owner.workspaceId,
+    ticker: 'ZZQ',
+    coingeckoId: 'zzq-coin-one',
+    name: `${marker} coin`,
   });
   // A layout taught on a statement the parser could not read (POST /statements/:id/teach needs a PDF).
   await dataSource.getRepository(ParsingLayoutTemplate).save({

@@ -178,6 +178,7 @@ function ResetPasswordContent(): React.JSX.Element {
             remove={removePasskeys}
             onRemoveChange={setRemovePasskeys}
             disabled={loading}
+            zone={{ timeZone: null }}
           />
           {error && errorField === null ? (
             <p role="alert" className="seneca-auth-error">

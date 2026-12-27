@@ -763,6 +763,34 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(flowsSql('t'));
     });
 
+    it('carries the period the budget was created in when that was its last day (#1871)', async () => {
+      // Created on 28 February in the afternoon: February was its first period, as on the day it was made.
+      const createdAt = new Date(2026, 1, 28, 15, 0);
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, createdAt }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue([
+          { date: '2026-02-28', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
+        ]),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('50'))
+        .mockReturnValueOnce(history);
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      // Feb 100 − 30 = 70, Mar 170 − 0 = 170, Apr 270 − 120 = 150 carried → 250 available.
+      expect(budget.carriedAmount).toBe(150);
+      expect(budget.availableAmount).toBe(250);
+      expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+        start: new Date(2026, 1, 1),
+      });
+    });
+
     it.each([
       // Overspent by 300 in the first week, then on the limit: the dent stays until covered.
       { first: '400', rest: '100', carried: -300, available: -200 },
@@ -1202,6 +1230,44 @@ describe('BudgetsService', () => {
       const [fun] = await service.findAll(workspaceId);
 
       expect(fun.subscriptionReserve.amount).toBe(10);
+    });
+
+    it('reserves one charge on the billing day from a next charge clamped to a short month (#1842)', async () => {
+      // A month that starts on its last day: on 30 Apr the running month is 30 Apr - 30 May.
+      vi.setSystemTime(new Date(2027, 3, 30, 12));
+      const payPeriods = { contextFor: vi.fn().mockResolvedValue({ monthStart: { kind: 'day', day: 31 } }) };
+      const lastDayMonth = new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        undefined,
+        exchangeRatesService as any,
+        undefined,
+        subscriptionRepository as any,
+        chargeRepository as any,
+        payPeriods as never,
+      );
+      budgetRepository.find.mockResolvedValue([budget({ currentPeriodStart: new Date(2027, 3, 30) })]);
+      // Billed on the 31st, next due 30 Apr: the one after is 31 May, past the period's end.
+      subscriptionRepository.find.mockResolvedValue([
+        subscription({
+          frequency: SubscriptionFrequency.MONTHLY,
+          billingDay: 31,
+          amount: '10.00',
+          nextChargeDate: '2027-04-30',
+        }),
+      ]);
+
+      const [fun] = await lastDayMonth.findAll(workspaceId);
+
+      expect(fun.subscriptionReserve).toEqual({
+        amount: 10,
+        items: [{ subscriptionId: 'sub-music', vendorName: 'ACME Music', amount: 10 }],
+      });
     });
 
     it('reserves nothing for a budget whose window has closed', async () => {

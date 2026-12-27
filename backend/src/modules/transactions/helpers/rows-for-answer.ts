@@ -2,6 +2,7 @@ import { appDefaultCurrency, fillOwnCurrency } from '../../../common/utils/curre
 import { canReadPrivate, redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { isGeneratedEntryFile } from '../../statements/generated-entry-file';
 
 /** Rows as the caller may read them, a row with no currency in the workspace's (all rows share one workspace). */
 export async function rowsForAnswer(
@@ -10,7 +11,10 @@ export async function rowsForAnswer(
   viewerMemberId: string | null,
 ): Promise<Transaction[]> {
   const own = rows[0] && (await rates.workspaceCurrency(rows[0].workspaceId));
-  for (const row of rows) nameReimbursedExpense(row, viewerMemberId);
+  for (const row of rows) {
+    nameReimbursedExpense(row, viewerMemberId);
+    markGeneratedDocument(row);
+  }
   return fillOwnCurrency(redactPrivateRows(rows, viewerMemberId), own || appDefaultCurrency());
 }
 
@@ -30,6 +34,15 @@ function nameReimbursedExpense(row: Transaction, viewerMemberId: string | null):
     hidden,
   };
   (row as { reimbursementOf: unknown }).reimbursementOf = named;
+}
+
+/** Where the row's statement is loaded: whether it is only a generated file, with nothing to open. */
+function markGeneratedDocument(row: Transaction): void {
+  if (row.statement) {
+    (row as { generatedDocument?: boolean }).generatedDocument = isGeneratedEntryFile(
+      row.statement,
+    );
+  }
 }
 
 export async function rowForAnswer(

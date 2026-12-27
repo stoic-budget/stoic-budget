@@ -87,7 +87,7 @@ export class CalendarFeedEventsService {
       });
       return projectSubscriptionCharges(
         parseLocalDay(toDay(subscription.nextChargeDate)),
-        subscription.frequency,
+        subscription,
         today,
         horizon,
         MAX_CHARGES,

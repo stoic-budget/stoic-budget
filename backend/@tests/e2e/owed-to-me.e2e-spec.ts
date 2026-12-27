@@ -123,6 +123,97 @@ describe('Owed to me (e2e)', () => {
     expect(row.body.owed).toMatchObject({ writtenOff: true, canWriteOff: false });
   });
 
+  const personNamed = async (name: string) =>
+    (await listed(owner)).people.find((person: { person: string }) => person.person === name);
+  const owedOn = async (id: string) =>
+    (await as(owner, request(server()).get(`/owed-to-me/transactions/${id}`)).expect(200)).body.owed;
+
+  it('holds the debt to the expense once the expense is lowered below it, so it can be closed (#1810)', async () => {
+    const dinner = await bookExpense('60', 'Example Cafe', daysAgo(6));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Two', amount: 30 })
+      .expect(200);
+    await as(owner, request(server()).put(`/transactions/${dinner}`)).send({ debit: 20 }).expect(200);
+
+    expect(await personNamed('Member Two')).toMatchObject({ open: 20 });
+    expect(await owedOn(dinner)).toMatchObject({ amount: 20, open: 20 });
+
+    const tooMuch = await bookRepayment(30, daysAgo(5));
+    await as(owner, request(server()).post(`/transactions/${tooMuch}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(409);
+
+    const repaid = await bookRepayment(20, daysAgo(4));
+    await as(owner, request(server()).post(`/transactions/${repaid}/link-reimbursement`))
+      .send({ expenseId: dinner })
+      .expect(200);
+    expect(await personNamed('Member Two')).toBeUndefined();
+    expect(await owedOn(dinner)).toMatchObject({ amount: 20, open: 0, writtenOff: false });
+  });
+
+  it('follows the cost through a bulk edit, gives the amount back when the cost rises, and drops it on a non-expense', async () => {
+    const bakery = await bookExpense('50', 'Example Bakery', daysAgo(3));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${bakery}`))
+      .send({ person: 'Member Three', amount: 50 })
+      .expect(200);
+
+    await as(owner, request(server()).post('/transactions/bulk-update'))
+      .send({ items: [{ id: bakery, updates: { debit: 25 } }] })
+      .expect(200);
+    expect(await personNamed('Member Three')).toMatchObject({ open: 25 });
+
+    await as(owner, request(server()).put(`/transactions/${bakery}`)).send({ debit: 50 }).expect(200);
+    expect(await personNamed('Member Three')).toMatchObject({ open: 50 });
+
+    await as(owner, request(server()).put(`/transactions/${bakery}`))
+      .send({ debit: null, credit: 50 })
+      .expect(200);
+    expect(await personNamed('Member Three')).toBeUndefined();
+    expect(await owedOn(bakery)).toBeNull();
+  });
+
+  it('holds the debt to the whole expense after a split, whatever the order of its parts', async () => {
+    for (const parts of [
+      [10, 50],
+      [50, 10],
+    ]) {
+      const dinner = await bookExpense('60', 'Example Grill', daysAgo(7));
+      await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+        .send({ person: 'Member Three', amount: 30 })
+        .expect(200);
+      await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+        .send({ parts: parts.map(amount => ({ amount, categoryId })) })
+        .expect(200);
+      expect(await owedOn(dinner)).toMatchObject({ amount: 30, open: 30 });
+      await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+    }
+  });
+
+  it("never counts another workspace's row that shares the split's group id", async () => {
+    const dinner = await bookExpense('60', 'Example Diner', daysAgo(7));
+    await as(owner, request(server()).put(`/owed-to-me/transactions/${dinner}`))
+      .send({ person: 'Member Three', amount: 30 })
+      .expect(200);
+    await as(owner, request(server()).post(`/transactions/${dinner}/split`))
+      .send({ parts: [10, 50].map(amount => ({ amount, categoryId })) })
+      .expect(200);
+    // The second part lowered to 5: the expense now costs 15, below the 30 owed.
+    await dataSource.query(
+      `UPDATE transactions SET debit = 5
+        WHERE split_group_id = (SELECT split_group_id FROM transactions WHERE id = $1) AND id <> $1`,
+      [dinner],
+    );
+    // A restore keeps a group id it cannot map, so another workspace's row can carry it.
+    const foreign = await bookExpense('1000', 'Example Foreign', daysAgo(7));
+    await dataSource.query(
+      `UPDATE transactions SET workspace_id = $1,
+         split_group_id = (SELECT split_group_id FROM transactions WHERE id = $2) WHERE id = $3`,
+      [other.workspaceId, dinner, foreign],
+    );
+    expect(await owedOn(dinner)).toMatchObject({ amount: 15, open: 15 });
+    await as(owner, request(server()).delete(`/owed-to-me/transactions/${dinner}`)).expect(200);
+  });
+
   it('is empty for another workspace, which cannot touch the expense either', async () => {
     const lunch = await bookExpense('30', 'ACME Cafe', daysAgo(9));
     await as(owner, request(server()).put(`/owed-to-me/transactions/${lunch}`))

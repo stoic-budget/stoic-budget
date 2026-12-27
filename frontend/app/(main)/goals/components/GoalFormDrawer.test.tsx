@@ -49,4 +49,34 @@ describe('GoalFormDrawer', () => {
 
     expect(screen.getByTestId('picker')).toHaveTextContent('Lisbon trip');
   });
+
+  it('reads the target in the goal currency: 12.345 dinar, not 12,345 (#1816)', () => {
+    const onChange = vi.fn();
+    render(
+      <GoalFormDrawer
+        open
+        title="New goal"
+        form={{ name: 'Kayak', targetAmount: 0, targetDate: '', walletId: null }}
+        currency="KWD"
+        saving={false}
+        currentCover={null}
+        accounts={[]}
+        labels={{
+          name: 'Name',
+          target: 'Target',
+          date: 'Date',
+          save: 'Save',
+          cancel: 'Cancel',
+          cover: 'Cover',
+          chooseCover: 'Choose',
+          picker: {} as React.ComponentProps<typeof GoalFormDrawer>['labels']['picker'],
+        }}
+        onChange={onChange}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Target'), { target: { value: '12.345' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ targetAmount: 12.345 }));
+  });
 });

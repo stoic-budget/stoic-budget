@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
+import { joinPaidBack, payeeRowOf } from '../../common/utils/repayment-payee.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
@@ -48,8 +49,12 @@ export class MonthlyReportGenerator {
     const startDate = new Date(year, month - 1, 1);
     const endDate = new Date(year, month, 0, 23, 59, 59, 999);
 
-    // Get all transactions for the month
-    const transactions = await countedTransactions(this.transactionRepository, workspaceId)
+    // Get all transactions for the month, each repayment with the expense it counts under.
+    const transactions = await joinPaidBack(
+      countedTransactions(this.transactionRepository, workspaceId),
+      'transaction',
+      { select: true },
+    )
       .leftJoinAndSelect('transaction.category', 'category')
       .leftJoinAndSelect('transaction.branch', 'branch')
       .leftJoinAndSelect('transaction.wallet', 'wallet')
@@ -108,11 +113,12 @@ export class MonthlyReportGenerator {
       }))
       .sort((a, b) => b.amount - a.amount);
 
-    // Calculate counterparty distribution
+    // Calculate counterparty distribution: a repayment nets under its expense's (`payeeRowOf`).
     const counterpartyMap = new Map<string, { amount: number; count: number }>();
     transactions.forEach(t => {
-      const existing = counterpartyMap.get(t.counterpartyName) || { amount: 0, count: 0 };
-      counterpartyMap.set(t.counterpartyName, {
+      const name = payeeRowOf(t, viewerMemberId).counterpartyName;
+      const existing = counterpartyMap.get(name) || { amount: 0, count: 0 };
+      counterpartyMap.set(name, {
         amount: existing.amount + Number(t.amount ?? 0),
         count: existing.count + 1,
       });

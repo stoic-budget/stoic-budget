@@ -1,9 +1,17 @@
 import type { Logger } from '@nestjs/common';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
-import type { CryptoPriceService } from './crypto-price.service';
+import { COINGECKO_IDS } from './crypto.constants';
+import type { CoinIds, CryptoPriceService } from './crypto-price.service';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 import type { PricedFee, TransferPrice } from './crypto-transfer-row';
+
+/**
+ * The only coins a chain transfer is priced as: the built-in list, whose tokens the
+ * sync matched by contract. A coin a workspace chose never prices a chain transfer, so
+ * a token calling itself by its ticker stays unpriced and out of every figure.
+ */
+export const CHAIN_COIN_IDS: CoinIds = COINGECKO_IDS;
 
 /** A day with a price but no rate from USD to the workspace currency. */
 export const NO_RATE = Symbol('no rate');
@@ -20,12 +28,12 @@ export async function priceTransfer(
   workspaceId: string,
 ): Promise<TransferPrice | null | undefined | typeof NO_RATE> {
   const date = new Date(transfer.timestamp * 1000);
-  const usdPrice = await deps.prices.getUsdPrice(transfer.asset, date);
+  const usdPrice = await deps.prices.getUsdPrice(CHAIN_COIN_IDS, transfer.asset, date);
   // No price: a token no source knows (spam), or a day the source has not priced
   // yet, is skipped and asked about again next sync. Only a day older than the
   // free tier serves, which will never get a price, is written without one (#692).
   if (usdPrice === null) {
-    return deps.prices.neverPriced(transfer.asset, date) ? null : undefined;
+    return deps.prices.neverPriced(CHAIN_COIN_IDS, transfer.asset, date) ? null : undefined;
   }
   const usdRate = await rateOrNull(deps.rates, 'USD', currency, workspaceId, date);
   if (usdRate === null) {
@@ -46,7 +54,9 @@ async function priceFee(
   if (!transfer.fee) {
     return null;
   }
-  const usdPrice = await prices.getUsdPrice(transfer.fee.asset, date).catch(() => null);
+  const usdPrice = await prices
+    .getUsdPrice(CHAIN_COIN_IDS, transfer.fee.asset, date)
+    .catch(() => null);
   if (usdPrice === null) {
     logger.warn(
       `No price for fee asset ${transfer.fee.asset} in workspace ${workspaceId}; booking the transfer without it`,

@@ -3,7 +3,7 @@ import { topCategories, topMerchants } from '../../../../src/modules/dashboard/t
 /** A query builder that answers `rows`, whatever was asked of it. */
 const queryOf = (rows: unknown[]) => {
   const query: Record<string, unknown> = { getRawMany: async () => rows };
-  for (const method of ['select', 'addSelect', 'andWhere', 'groupBy', 'addGroupBy', 'setParameter']) {
+  for (const method of ['leftJoin', 'leftJoinAndSelect', 'select', 'addSelect', 'andWhere', 'groupBy', 'addGroupBy', 'setParameter']) {
     query[method] = () => query;
   }
   return query as never;

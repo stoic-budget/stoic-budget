@@ -2,7 +2,6 @@ import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
@@ -33,20 +32,13 @@ import { PayPeriodService } from '../pay-period/pay-period.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
-import {
-  categoryNamesOf,
-  monthsTo,
-  NET_AMOUNT_SQL,
-  payeeFlows,
-  SIDE_SQL,
-  TX_DAY,
-  toDateOnly,
-} from './payee-flows';
+import { categoryNamesOf, monthsTo, payeeFlows, toDateOnly } from './payee-flows';
 import { payeeLogoOf } from './payee-logo';
 import { figuresOf, type PayeeDayRow, rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 import {
   overviewRows,
+  payeeMonthRows,
   payeesPeriod,
   paymentsInRows,
   paymentsPerMonth,
@@ -181,24 +173,15 @@ export class PayeesOverviewService {
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const [byMonth, span, aliases, subscriptions, undecided, domains] = await Promise.all([
-      payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
-        .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
-        .addSelect(SIDE_SQL, 'type')
-        .addSelect('transaction.currency', 'currency')
-        .addSelect(TX_DAY, 'day')
-        .addSelect('COUNT(*)', 'count')
-        .addSelect(NET_AMOUNT_SQL, 'amount')
-        .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
-        .andWhere('transaction.payeeId = :payeeId', { payeeId })
-        .andWhere('transaction.transactionDate >= :first', { first: `${months[0]}-01` })
-        .groupBy('1')
-        .addGroupBy('2')
-        .addGroupBy('3')
-        .addGroupBy('4')
-        .addGroupBy('6')
-        .getRawMany<
-          DayRow<'month' | 'count' | 'purchases' | 'amount'> & { type: TransactionType }
-        >(),
+      payeeMonthRows(
+        this.transactionRepository,
+        workspaceId,
+        viewerMemberId,
+        payeeId,
+        `${months[0]}-01`,
+      ).getRawMany<
+        DayRow<'month' | 'count' | 'purchases' | 'amount'> & { type: TransactionType }
+      >(),
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select('COUNT(*)', 'count')
         .addSelect('MIN(transaction.transactionDate)', 'firstSeen')
@@ -243,12 +226,16 @@ export class PayeesOverviewService {
     const received: CurrencyAmounts = new Map();
     const unratedMonths = new Set<string>();
     let spentCount = 0;
+    // What the payments themselves came to: the average is of payments, not of the net, which
+    // refunds and money paid back for them lower (#1688). A bucket is all refunds or all payments.
+    let paid = 0;
     for (const row of byMonth) {
       const value = convertRows(convert, row, target);
       if (wasLeftOut(convert, row, value)) unratedMonths.add(row.month);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
         spentCount += Number(row.purchases);
+        if (Number(row.purchases) > 0) paid += value;
       } else {
         addAmount(received, row.month, value);
       }
@@ -269,7 +256,7 @@ export class PayeesOverviewService {
       ),
       count: Number(span?.count ?? 0),
       spentCount,
-      averageSpent: spentCount > 0 ? known(roundToScale(spentLastYear / spentCount)) : null,
+      averageSpent: spentCount > 0 ? known(roundToScale(paid / spentCount)) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),
       aliases,

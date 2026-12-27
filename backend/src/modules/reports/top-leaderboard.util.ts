@@ -12,7 +12,10 @@ export interface LeaderboardEntry {
   label: string;
   color: string | null;
   icon: string | null;
+  /** The channel of the table row it is filed under. */
   sourceChannel: SourceChannel;
+  /** The row's own channel, when it is filed under another row's (a repayment under its expense). */
+  ownChannel?: SourceChannel;
   /** The document the row belongs to: a statement counts once however many rows it has. */
   documentId: string;
   day: string;

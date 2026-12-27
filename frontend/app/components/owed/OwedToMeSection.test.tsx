@@ -57,6 +57,18 @@ describe('OwedToMeSection', () => {
     );
   });
 
+  it('reads a decimal comma in how much is owed (#1816)', () => {
+    render(<OwedToMeSection transaction={expense()} enabled />);
+    fireEvent.click(screen.getByText('action'));
+    fireEvent.change(screen.getByLabelText('who'), { target: { value: 'Guest One' } });
+    fireEvent.change(screen.getByLabelText('howMuch'), { target: { value: '40,50' } });
+    fireEvent.click(screen.getByText('save'));
+    expect(save.mutate).toHaveBeenCalledWith(
+      { person: 'Guest One', amount: 40.5 },
+      expect.any(Object),
+    );
+  });
+
   it('shows what is still open, and writes off only an old debt', () => {
     owed = {
       person: 'Guest One',

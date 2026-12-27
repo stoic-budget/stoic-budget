@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
+import { builtInCoins } from '../helpers/coins-stub';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -128,7 +129,8 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     walletRepo = dataSource.getRepository(CryptoWallet);
     const workspaceRepo = dataSource.getRepository(Workspace);
     const prices = {
-      getUsdPrice: vi.fn(async (_asset: string, date: Date) => priceOn(date)),
+      getUsdPrice: vi.fn(async (_ids: unknown, _asset: string, date: Date) => priceOn(date)),
+      storedUsdPrice: vi.fn(async () => null),
       getCurrentUsdQuotes: vi.fn(async () => ({ ETH: { price: WORTH_NOW, asOf: null } })),
       primeHistoricalPrices: vi.fn().mockResolvedValue(undefined),
       neverPriced: vi.fn(() => false),
@@ -141,6 +143,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
       workspaceRepo,
       prices as never,
       rates as never,
+      builtInCoins() as never,
     );
     importer = new CryptoImportService(
       walletRepo,
@@ -149,6 +152,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
       rates as never,
       holdings,
       balance as never,
+      builtInCoins() as never,
     );
     sync = new CryptoSyncService(
       walletRepo,

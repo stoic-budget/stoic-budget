@@ -4,9 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { roundToScale } from '../../common/utils/money.util';
 import { clockToday, clockZone } from '../../common/utils/workspace-clock.util';
-import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -19,9 +17,12 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { countedLinkSql } from './counted-contribution';
 import { normalizeCurrency, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
+import { keepingSavedAboveZero, removeContributionKeepingSaved } from './goal-saved-floor';
 import { GoalTransactionLinkService } from './goal-transaction-link.service';
 import {
+  asInMonth,
   contributionSnapshot,
+  doneMarkInMonth,
   type GoalDetail,
   type GoalWithProgress,
   goalSnapshot,
@@ -94,12 +95,9 @@ export class GoalsService {
     const monthly = period
       ? await this.progressService.movedBetween(workspaceId, all, period.from, period.until)
       : null;
-    // A month's card shows the goals still open when it ended: one marked done by then is over.
-    // `until` is the day after the month (exclusive); the mark is read on the workspace's calendar.
-    const zone = end ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
-    const openThen = (goal: Goal) =>
-      !goal.completedAt || !end || dayInZone(goal.completedAt, zone) >= end;
-    const goals = monthly ? all.filter(goal => monthly.has(goal.id) && openThen(goal)) : all;
+    const zone = period ? await clockZone(this.goalRepository, workspaceId) : 'UTC';
+    const mark = (goal: Goal) => (period ? doneMarkInMonth(goal.completedAt, period, zone) : null);
+    const goals = monthly ? all.filter(g => monthly.has(g.id) && mark(g) !== 'before') : all;
 
     if (goals.length === 0) {
       return [];
@@ -113,7 +111,7 @@ export class GoalsService {
       // The whole-list shape stays exactly as it was; only a month-scoped
       // request grows the extra field.
       // Every listed goal is in the map: null there means it moved by an unknown amount.
-      return monthly ? { ...view, contributedInMonth: monthly.get(goal.id) } : view;
+      return monthly ? asInMonth(view, mark(goal), monthly.get(goal.id)) : view;
     });
   }
 
@@ -268,9 +266,16 @@ export class GoalsService {
         dto.contributionDate ?? (await clockToday(this.goalRepository, workspaceId)),
       note: dto.note ?? null,
     });
+    // A withdrawal takes out what was put in, never more (#1365).
     const saved =
       dto.amount < 0
-        ? await this.withdraw(goal, workspaceId, contribution)
+        ? await keepingSavedAboveZero(
+            this.goalRepository.manager,
+            this.progressService,
+            goal,
+            'GOAL_WITHDRAWAL_OVER_SAVED',
+            manager => manager.save(contribution),
+          )
         : await this.contributionRepository.save(contribution);
     await this.audit({
       workspaceId,
@@ -286,23 +291,6 @@ export class GoalsService {
     return this.findOne(goal.id, workspaceId);
   }
 
-  /**
-   * A withdrawal takes out what was put in, never more (#1365). Withdrawals
-   * from one goal queue on its row, so two at once cannot both pass the check.
-   */
-  private withdraw(goal: Goal, workspaceId: string, contribution: GoalContribution) {
-    return this.goalRepository.manager.transaction(async manager => {
-      await manager
-        .getRepository(Goal)
-        .findOne({ where: { id: goal.id }, lock: { mode: 'pessimistic_write' } });
-      const saved = await this.progressService.contributedTotal(workspaceId, goal);
-      if (roundToScale(saved + toNumber(contribution.amount)) < 0) {
-        throw new ConflictException(appError('GOAL_WITHDRAWAL_OVER_SAVED'));
-      }
-      return manager.save(contribution);
-    });
-  }
-
   async removeContribution(
     id: string,
     contributionId: string,
@@ -315,8 +303,11 @@ export class GoalsService {
     assertFound(contribution, 'Contribution');
     const removed = contributionSnapshot(contribution);
 
-    await this.contributionRepository.remove(contribution);
+    const manager = this.goalRepository.manager;
+    const gone = await removeContributionKeepingSaved(manager, this.progressService, contribution);
     const detail = await this.findOne(id, workspaceId);
+    // A second remove of the same row, sent at once, finds it gone: nothing to record.
+    if (!gone) return detail;
     await this.audit({
       workspaceId,
       actorType: ActorType.USER,

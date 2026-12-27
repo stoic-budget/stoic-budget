@@ -49,7 +49,7 @@ import {
   mapWalletBalances,
   withInternalTransfers,
 } from './crypto-transfer.mapper';
-import { NO_RATE, priceTransfer } from './crypto-transfer-price';
+import { CHAIN_COIN_IDS, NO_RATE, priceTransfer } from './crypto-transfer-price';
 import { transferRow } from './crypto-transfer-row';
 import { ownAddressesOf } from './own-addresses';
 import { fetchJsonWithRetry } from './retry.util';
@@ -410,9 +410,9 @@ export class CryptoSyncService {
     // Best effort: a refused window leaves each row to its own lookup.
     await this.priceService
       .primeHistoricalPrices(
+        CHAIN_COIN_IDS,
         served.map(transfer => transfer.asset),
         from,
-        new Date(),
       )
       .catch(error => {
         if (!(error instanceof PriceUnavailableError)) {

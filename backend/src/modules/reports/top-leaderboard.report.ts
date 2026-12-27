@@ -7,6 +7,7 @@ import {
   isRefundRow,
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
+import { joinPaidBack, PAID_BACK, payeeRowOf } from '../../common/utils/repayment-payee.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { TopLeaderboard, TopLeaderboardQuery } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
@@ -114,7 +115,15 @@ export class TopLeaderboardReport {
   ): Promise<Period> {
     const qb = countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
-      .leftJoinAndSelect('transaction.statement', 'statement')
+      .leftJoinAndSelect('transaction.statement', 'statement');
+    // By payee, money paid back for an expense nets into the expense's row: its payee and channel.
+    if (query.groupBy === 'payee') {
+      joinPaidBack(qb, 'transaction', { select: true }).leftJoinAndSelect(
+        `${PAID_BACK}.statement`,
+        `${PAID_BACK}_statement`,
+      );
+    }
+    qb
       // Money back into an expense category lowers spending: it is on the spending side.
       .andWhere(
         query.type === 'income' ? incomeSideSql('transaction') : spendingSideSql('transaction'),
@@ -139,7 +148,7 @@ export class TopLeaderboardReport {
       rows.map(row => row.id),
     );
     const entries = rows.map(row =>
-      entryOf(row, query.groupBy, face.get(row) ?? 0, documented.has(row.id)),
+      entryOf(row, query.groupBy, face.get(row) ?? 0, documented.has(row.id), selfMemberId),
     );
     const expanded = tagging ? expandByTag(entries, tagging.links, tagging.tags) : null;
     return {
@@ -200,22 +209,31 @@ export function labelOf(row: Transaction, groupBy: GroupBy): string {
   );
 }
 
+function channelOf(row: Transaction): LeaderboardEntry['sourceChannel'] {
+  return sourceChannelOf({
+    cryptoWalletId: row.cryptoWalletId ?? null,
+    fileType: row.statement?.fileType ?? null,
+    parsingDetails: row.statement?.parsingDetails,
+  });
+}
+
 function entryOf(
   row: Transaction,
   groupBy: GroupBy,
   faceAmount: number,
   documented: boolean,
+  viewerMemberId: string | null,
 ): LeaderboardEntry {
   const day = toDateKey(row.transactionDate);
+  // By payee a repayment is filed under its expense's row (`payeeRowOf`); its operation keeps its own channel.
+  const filedUnder = groupBy === 'payee' ? payeeRowOf(row, viewerMemberId) : row;
+  const ownChannel = channelOf(row);
   return {
-    label: labelOf(row, groupBy),
+    label: labelOf(filedUnder, groupBy),
     color: groupBy === 'category' ? (row.category?.color ?? null) : null,
     icon: groupBy === 'category' ? (row.category?.icon ?? null) : null,
-    sourceChannel: sourceChannelOf({
-      cryptoWalletId: row.cryptoWalletId ?? null,
-      fileType: row.statement?.fileType ?? null,
-      parsingDetails: row.statement?.parsingDetails,
-    }),
+    sourceChannel: filedUnder === row ? ownChannel : channelOf(filedUnder),
+    ownChannel,
     documentId: row.statementId ?? 'manual',
     day,
     amount: row.amount ?? 0,
@@ -235,7 +253,7 @@ function recordsOf(entries: LeaderboardEntry[], rowId: string): TopLeaderboard['
     .map(entry => ({
       id: entry.id,
       date: entry.day,
-      sourceChannel: entry.sourceChannel,
+      sourceChannel: entry.ownChannel ?? entry.sourceChannel,
       amount: entry.faceAmount,
       currency: entry.currency,
     }));

@@ -3,10 +3,11 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BalanceAccount } from '../../entities/balance-account.entity';
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
+import { CryptoPrice } from '../../entities/crypto-price.entity';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
-import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditModule } from '../audit/audit.module';
 import { BalanceModule } from '../balance/balance.module';
@@ -21,6 +22,9 @@ import { CryptoService } from './crypto.service';
 import { CryptoAddressNamesService } from './crypto-address-names.service';
 import { CryptoAwaitingRateListener } from './crypto-awaiting-rate.listener';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { CryptoCoinChoiceService } from './crypto-coin-choice.service';
+import { CryptoCoinsController } from './crypto-coins.controller';
+import { CryptoCoinsService } from './crypto-coins.service';
 import { CryptoFirstSyncProcessor } from './crypto-first-sync.processor';
 import { CRYPTO_FIRST_SYNC_QUEUE, CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import { CryptoHoldingsService } from './crypto-holdings.service';
@@ -41,7 +45,8 @@ import { TronGridClient } from './tron-grid.client';
       Transaction,
       Workspace,
       WorkspaceMember,
-      ExchangeRate,
+      WorkspaceCoin,
+      CryptoPrice,
       BalanceAccount,
       BalanceSnapshot,
     ]),
@@ -53,7 +58,7 @@ import { TronGridClient } from './tron-grid.client';
     ExchangeRatesModule,
     TransactionsModule,
   ],
-  controllers: [CryptoController],
+  controllers: [CryptoController, CryptoCoinsController],
   providers: [
     CryptoService,
     CryptoAddressNamesService,
@@ -64,6 +69,8 @@ import { TronGridClient } from './tron-grid.client';
     RecalcLeaseService,
     CryptoFirstSyncProcessor,
     CryptoPriceService,
+    CryptoCoinsService,
+    CryptoCoinChoiceService,
     CryptoHoldingsService,
     CryptoBalanceService,
     CryptoOwnMovesSubscriber,

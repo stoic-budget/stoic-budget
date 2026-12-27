@@ -23,8 +23,8 @@ export const NOTHING_REPOINTED: RepointedLinks = {
 /**
  * Moves what hangs on the parts an unsplit is about to delete onto the survivor.
  * Must run BEFORE the delete: the foreign keys at transactions.id null the
- * links (duplicates, receipts, payables) or, for attachments, delete the rows
- * with their files. The survivor represents the whole charge again, so it is
+ * links (duplicates, receipts, payables) or, for attachments and tag links,
+ * delete the rows (an attachment with its files). The survivor represents the whole charge again, so it is
  * the right target for all of them.
  */
 export async function repointSplitParts(
@@ -56,6 +56,19 @@ export async function repointSplitParts(
   const attachments = await manager
     .getRepository(TransactionAttachment)
     .update({ workspaceId, transactionId: In(removedIds) }, { transactionId: survivorId });
+
+  // transaction_tags cascades on delete too: a tag someone put on one part would
+  // go with it (#1852). The survivor carries every part's tags, each once.
+  await manager.query(
+    `INSERT INTO transaction_tags (transaction_id, tag_id)
+     SELECT $3, tt.tag_id
+       FROM transaction_tags tt
+       JOIN tags tg ON tg.id = tt.tag_id AND tg.workspace_id = $1
+       JOIN transactions tx ON tx.id = tt.transaction_id AND tx.workspace_id = $1
+      WHERE tt.transaction_id = ANY($2::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, removedIds, survivorId],
+  );
 
   return {
     duplicates: duplicates.affected ?? 0,

@@ -28,6 +28,8 @@ export interface AppTxn {
   payeeMayBeAccount: boolean;
   /** One row that carries both legs (Firefly): the amount that arrived, in the other account's currency. */
   arrived: { amount: number; currency: string | null } | null;
+  /** The ordinary row an earlier reading booked this transfer as (Firefly loan rows before #1731). */
+  former: { account: string; amount: number; payee: string } | null;
   /** Rows sharing a key are the parts of one split. */
   splitKey: string | null;
   /** The account's opening balance rather than a transaction. */
@@ -75,6 +77,7 @@ export const appTxn = (
   transferTo: null,
   payeeMayBeAccount: false,
   arrived: null,
+  former: null,
   splitKey: null,
   opening: false,
   currency: null,

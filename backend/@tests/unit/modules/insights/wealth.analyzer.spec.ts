@@ -105,6 +105,9 @@ function createNetWorthService(
     high?: number | null;
     highDate?: string;
     missingRates?: string[];
+    assetsTotal?: number | null;
+    crypto?: number;
+    assetLines?: Array<{ amount: number | null }>;
   }>,
 ) {
   const queue = [...answers];
@@ -117,6 +120,10 @@ function createNetWorthService(
         current: series.at(-1)?.value ?? 0,
         series,
         missingRates: answer.missingRates ?? [],
+        assetsTotal: answer.assetsTotal ?? null,
+        assetLines: answer.assetLines ?? [],
+        byAssetClass:
+          answer.crypto === undefined ? [] : [{ key: 'crypto', amount: answer.crypto, percent: 0 }],
         allTimeHigh:
           answer.high === null || answer.high === undefined
             ? null
@@ -126,15 +133,25 @@ function createNetWorthService(
   } as any;
 }
 
+/** What the wallets hold at today's prices, in the workspace currency. */
+function createHoldingsService(
+  holdings: Array<{ asset: string; value: number | null }> = [],
+  unpriced: Array<{ asset: string; amount: string }> = [],
+) {
+  return { getHoldings: vi.fn(async () => ({ currency: 'EUR', holdings, unpriced })) } as any;
+}
+
 function createAnalyzer(
   transactionRepository: any,
   netWorthService = createNetWorthService([]),
+  holdingsService = createHoldingsService(),
 ) {
   return new WealthAnalyzer(
     transactionRepository,
     { findOne: vi.fn(async () => ({ id: 'workspace-1', currency: 'EUR' })) } as any,
     netWorthService,
     { getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? 0.9 : null)) } as any,
+    holdingsService,
   );
 }
 
@@ -309,11 +326,14 @@ describe('WealthAnalyzer', () => {
     });
 
     it('stays quiet without spending history to scale the line by', async () => {
-      const netWorth = createNetWorthService([]);
+      const netWorth = createNetWorthService([
+        { series: [{ date: TODAY, value: 100_400 }], high: 100_400, highDate: TODAY },
+      ]);
       const repository = createTransactionRepository({ rows: [], firstDate: null });
 
       expect(await createAnalyzer(repository, netWorth).analyze(CONTEXT, NOW)).toEqual([]);
-      expect(netWorth.getNetWorth).not.toHaveBeenCalled();
+      // Read once for the coin card; no earlier high is looked up.
+      expect(netWorth.getNetWorth).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -396,6 +416,87 @@ describe('WealthAnalyzer', () => {
       expect(
         keys(await createAnalyzer(createTransactionRepository({ rows: smaller })).analyze(CONTEXT, NOW)),
       ).toEqual(['trend.category_anomaly']);
+    });
+  });
+
+  describe('one coin', () => {
+    const owning = (crypto: number) => createNetWorthService([{ assetsTotal: 10_000, crypto }]);
+
+    it('names the coin holding half of everything owned', async () => {
+      const holdings = createHoldingsService([
+        { asset: 'BTC', value: 6_200 },
+        { asset: 'USDC', value: 800 },
+      ]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      const cards = await createAnalyzer(repository, owning(7_000), holdings).analyze(CONTEXT, NOW);
+
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({
+        type: InsightType.COIN_CONCENTRATION,
+        severity: InsightSeverity.WARN,
+        messageKey: 'pattern.coin_concentration',
+        messageParams: { coin: 'BTC', percent: 62 },
+        deduplicationKey: 'financial:coin_concentration:workspace-1:BTC',
+        data: { priority: 62, asset: 'BTC', share: 0.62 },
+      });
+      expect(holdings.getHoldings).toHaveBeenCalledWith('workspace-1', 'EUR');
+    });
+
+    it('shows a whole percent as it is, 58 and not 57', async () => {
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 5_800 }]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      const [card] = await createAnalyzer(repository, owning(5_800), holdings).analyze(CONTEXT, NOW);
+
+      expect(card?.messageParams).toEqual({ coin: 'BTC', percent: 58 });
+    });
+
+    it('asks for no prices while crypto is under half of the assets', async () => {
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 4_900 }]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      expect(
+        await createAnalyzer(repository, owning(4_900), holdings).analyze(CONTEXT, NOW),
+      ).toEqual([]);
+      expect(holdings.getHoldings).not.toHaveBeenCalled();
+    });
+
+    it('counts an overdrawn account as owing, not as owning less', async () => {
+      // 6 000 of BTC beside an account 4 000 overdrawn: assets add up to 2 000,
+      // yet BTC is everything owned, not three times it.
+      const netWorth = createNetWorthService([
+        { assetsTotal: 2_000, crypto: 6_000, assetLines: [{ amount: 6_000 }, { amount: -4_000 }] },
+      ]);
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 6_000 }]);
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      const [card] = await createAnalyzer(repository, netWorth, holdings).analyze(CONTEXT, NOW);
+
+      expect(card?.messageParams).toEqual({ coin: 'BTC', percent: 100 });
+    });
+
+    it('is not silenced by a spending row in a currency with no rate', async () => {
+      const holdings = createHoldingsService([{ asset: 'BTC', value: 7_000 }]);
+      const repository = createTransactionRepository({
+        rows: [...steadyMonths(), spend(1, 500, { id: null, name: null }, 'XTS')],
+      });
+
+      expect(
+        keys(await createAnalyzer(repository, owning(7_000), holdings).analyze(CONTEXT, NOW)),
+      ).toEqual(['pattern.coin_concentration']);
+    });
+
+    it('stays quiet while a coin has no price', async () => {
+      const holdings = createHoldingsService(
+        [{ asset: 'BTC', value: 7_000 }],
+        [{ asset: 'ACME', amount: '1000' }],
+      );
+      const repository = createTransactionRepository({ rows: [], firstDate: null });
+
+      expect(
+        await createAnalyzer(repository, owning(7_000), holdings).analyze(CONTEXT, NOW),
+      ).toEqual([]);
     });
   });
 });

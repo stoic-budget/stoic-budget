@@ -67,6 +67,7 @@ function build(options: { queue?: ReturnType<typeof fakeQueue> | null; syncWalle
     { createEvent: vi.fn().mockResolvedValue({}), createBatchEvents: vi.fn() } as never,
     {} as never,
     { writePortfolioSnapshot: vi.fn() } as never,
+    {} as never,
     (queue ?? undefined) as never,
   );
   return { service, stored, walletRepo, syncService, queue };

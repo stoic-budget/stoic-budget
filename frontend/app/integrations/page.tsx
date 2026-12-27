@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { openAppPanel } from '@/app/components/panels/app-panels-store';
+import { openAppPanelAt } from '@/app/components/panels/app-panels-store';
 
 /**
  * Integrations live in the plugins panel now. The route stays for deep links —
@@ -12,7 +12,7 @@ export default function IntegrationsRoute(): null {
   const router = useRouter();
 
   useEffect(() => {
-    openAppPanel('plugins');
+    openAppPanelAt('/dashboard', 'plugins');
     router.replace('/dashboard');
   }, [router]);
 

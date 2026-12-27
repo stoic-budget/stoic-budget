@@ -119,3 +119,25 @@ describe('AllTransactionsTable rows waiting for review', () => {
     expect(screen.getAllByText('Not confirmed')).toHaveLength(1);
   });
 });
+
+describe('AllTransactionsTable search links', () => {
+  it('lets a search hit ring its row: each row answers `?focus=transaction:<id>`', () => {
+    renderWithQuery(
+      <AllTransactionsTable
+        rows={[transactionItem({ id: 'tx-found' }) as ListedRow]}
+        categories={[]}
+        budgetByCategory={new Map()}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onSetCategory={vi.fn()}
+        onSetExcluded={vi.fn()}
+        onBulkDone={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    const [, first] = screen.getAllByRole('row');
+    expect(first).toHaveAttribute('data-attention', 'transaction:tx-found');
+  });
+});
