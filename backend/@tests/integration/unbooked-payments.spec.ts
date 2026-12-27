@@ -16,10 +16,11 @@ import * as path from 'node:path';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
-import { DataSource, type Repository } from 'typeorm';
+import { DataSource, type EntityManager, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
+  AuditEvent,
   BankName,
   FileType,
   Payable,
@@ -33,12 +34,15 @@ import {
   User,
   Wallet,
   Workspace,
+  WorkspaceMember,
 } from '../../src/entities';
+import { AuditService } from '../../src/modules/audit/audit.service';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.service';
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
+import { unmarkDuplicate } from '../../src/modules/transactions/helpers/unmark-duplicate';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -85,6 +89,10 @@ describe('payments marked received before the money shows up (real Postgres)', (
   let userId: string;
   let statementId: string;
   let walletId: string;
+  // Writes the trail as the service would: a move reads it back.
+  const audited = vi.fn(async (event: Partial<AuditEvent>, manager: EntityManager) =>
+    manager.getRepository(AuditEvent).insert({ ...event, actorLabel: 'Tester', diff: null }),
+  );
 
   async function errorOf(promise: Promise<unknown>) {
     try {
@@ -162,6 +170,7 @@ describe('payments marked received before the money shows up (real Postgres)', (
         LedgerAccountsService,
         { provide: ExchangeRatesService, useValue: { getRateQuote: vi.fn(), getRate: vi.fn(async () => 1) } },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
+        { provide: AuditService, useValue: { createEvent: audited } },
         { provide: PayablesExportService, useValue: {} },
         ...ENTITIES.map(entity => ({
           provide: getRepositoryToken(entity),
@@ -389,6 +398,464 @@ describe('payments marked received before the money shows up (real Postgres)', (
       expect(again.status).toBe(PayableStatus.PAID);
       expect(await txRepo.countBy({ walletId })).toBe(walletRows);
       expect((await payables.listPayments(bill.id, workspaceId)).map(p => Number(p.amount))).toEqual([100]);
+    });
+  });
+
+  describe('an account kept in another currency than the bill', () => {
+    const shekels = async (name = 'Shekels') =>
+      (await dataSource.getRepository(Wallet).save({ userId, workspaceId, name, currency: 'ILS' }))
+        .id;
+
+    afterEach(async () => {
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(Wallet).delete({ workspaceId, currency: 'ILS' });
+    });
+
+    const marked = async () => {
+      const bill = await receivable({ amount: 300 });
+      await markReceived(bill.id);
+      return { bill, payment: await paymentOf(bill.id) };
+    };
+    const book = (billId: string, paymentId: string, dto: Record<string, unknown>) =>
+      payables.bookPayment(billId, paymentId, workspaceId, userId, dto as never);
+    const rowOf = async (billId: string) =>
+      txRepo.findOneByOrFail({ id: (await paymentOf(billId)).transactionId as string });
+
+    it('books what arrived in the account currency; the bill stays paid in its own', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100.5 });
+
+      expect(await rowOf(bill.id)).toMatchObject({
+        walletId: ils,
+        currency: 'ILS',
+        credit: '1100.50',
+      });
+      expect(await payableRepo.findOneByOrFail({ id: bill.id })).toMatchObject({
+        status: PayableStatus.PAID,
+        paidAmount: '300.00',
+      });
+      expect((await payables.listPayments(bill.id, workspaceId))[0]).toMatchObject({
+        ownTransaction: true,
+        walletId: ils,
+        accountCurrency: 'ILS',
+      });
+    });
+
+    it('refuses without the amount that arrived, and books nothing', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+
+      expect(await errorOf(book(bill.id, payment.id, { payFromWalletId: ils }))).toEqual({
+        status: 400,
+        code: 'PAYABLE_WALLET_CURRENCY_MISMATCH',
+      });
+      expect((await paymentOf(bill.id)).transactionId).toBeNull();
+    });
+
+    it('moves a booked payment to another account and back, on the same row', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const first = await rowOf(bill.id);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      expect(await rowOf(bill.id)).toMatchObject({ id: first.id, walletId: ils, credit: '1100.00' });
+
+      // Another account in that currency: the amount already there stands.
+      const other = await shekels('Second');
+      await book(bill.id, payment.id, { payFromWalletId: other });
+      expect(await rowOf(bill.id)).toMatchObject({ walletId: other, credit: '1100.00' });
+
+      await book(bill.id, payment.id, { inHand: true });
+      expect(await rowOf(bill.id)).toMatchObject({
+        id: first.id,
+        walletId: null,
+        currency: 'USD',
+        credit: '300.00',
+      });
+      expect(await txRepo.count()).toBe(1);
+    });
+
+    it('spends a converted row on one bill only', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      const row = await rowOf(bill.id);
+      const rent = await receivable({ amount: 800, currency: 'ILS', vendor: 'Member One' });
+
+      expect(await payables.findPaymentCandidates(rent.id, workspaceId)).toEqual([]);
+      expect(
+        await errorOf(
+          payables.addPayment(rent.id, workspaceId, userId, {
+            amount: 800,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_SHORT' });
+    });
+
+    it('keeps an amount corrected by hand between accounts of one currency', async () => {
+      const second = (
+        await dataSource
+          .getRepository(Wallet)
+          .save({ userId, workspaceId, name: 'Second dollars', currency: 'USD' })
+      ).id;
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      await txRepo.update({ id: (await rowOf(bill.id)).id }, { amount: 301.5, credit: 301.5 });
+
+      await book(bill.id, payment.id, { payFromWalletId: second });
+
+      expect(await rowOf(bill.id)).toMatchObject({ walletId: second, credit: '301.50' });
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(Wallet).delete({ id: second });
+    });
+
+    it.each([
+      ['split into parts', { splitGroupId: randomUUID() }],
+      ['paired as a transfer', { transferPairId: randomUUID() }],
+      ['on a filed tax return', { taxLocked: true, taxAmount: 0 }],
+    ])('does not move a row %s', async (_, change) => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      await txRepo.update({ id: (await rowOf(bill.id)).id }, change);
+
+      expect(
+        (await errorOf(book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 })))
+          ?.status,
+      ).toBe(409);
+      expect(await rowOf(bill.id)).toMatchObject({ walletId, currency: 'USD' });
+    });
+
+    it('does not move a row another bill stands on', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const other = await receivable({ amount: 5, vendor: 'Member One' });
+      await paymentRepo.insert({
+        payableId: other.id,
+        workspaceId,
+        amount: 5,
+        paidOn: '2026-10-16',
+        transactionId: (await rowOf(bill.id)).id,
+      });
+
+      expect(
+        await errorOf(book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 })),
+      ).toEqual({ status: 409, code: 'PAYABLE_ALREADY_LINKED' });
+    });
+
+    it('keeps the amount while money paid back is linked to the row', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      await bankRow({
+        statementId: null,
+        amount: 10,
+        credit: 10,
+        reimbursementOfId: (await rowOf(bill.id)).id,
+      });
+
+      expect(
+        await errorOf(book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 })),
+      ).toEqual({ status: 409, code: 'TRANSACTION_REIMBURSEMENT_LINKED_EDIT' });
+    });
+
+    it('saves the moved row where its subscribers see it, so its tax is worked out again', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const seen: string[] = [];
+      const listener = {
+        listenTo: () => Transaction,
+        beforeUpdate: (event: { entity?: { currency?: string } }) => {
+          seen.push(String(event.entity?.currency));
+        },
+      };
+      dataSource.subscribers.push(listener);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      dataSource.subscribers.splice(dataSource.subscribers.indexOf(listener), 1);
+      expect(seen).toContain('ILS');
+    });
+
+    const moveToShekels = async (billId: string, paymentId: string) =>
+      book(billId, paymentId, { payFromWalletId: await shekels(), walletAmount: 1100 });
+
+    it('does not move a row from a statement, one the app did not record, or a loan bill', async () => {
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const { id } = await rowOf(bill.id);
+      const refused = async () =>
+        (await errorOf(moveToShekels(bill.id, payment.id)))?.code;
+      const reset = () => dataSource.getRepository(Wallet).delete({ workspaceId, currency: 'ILS' });
+
+      await txRepo.update({ id }, { statementId });
+      expect(await refused()).toBe('PAYABLE_ALREADY_LINKED');
+      await txRepo.update({ id }, { statementId: null });
+      await reset();
+
+      await paymentRepo.update({ id: payment.id }, { ownTransaction: false });
+      expect(await refused()).toBe('PAYABLE_ALREADY_LINKED');
+      await paymentRepo.update({ id: payment.id }, { ownTransaction: true });
+      await reset();
+
+      await payableRepo.update({ id: bill.id }, { loanWalletId: walletId });
+      expect(await refused()).toBe('PAYABLE_ALREADY_LINKED');
+      expect(await rowOf(bill.id)).toMatchObject({ walletId, currency: 'USD' });
+    });
+
+    it('leaves another member’s private row where it is', async () => {
+      const owner = await dataSource
+        .getRepository(WorkspaceMember)
+        .save({ workspaceId, userId });
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      await txRepo.update(
+        { id: (await rowOf(bill.id)).id },
+        { isPrivate: true, ownerMemberId: owner.id },
+      );
+      const ils = await shekels();
+      const dto = { payFromWalletId: ils, walletAmount: 1100 };
+
+      expect(
+        await errorOf(
+          payables.bookPayment(bill.id, payment.id, workspaceId, userId, dto as never, randomUUID()),
+        ),
+      ).toEqual({ status: 404, code: 'TRANSACTION_NOT_FOUND' });
+      expect(await rowOf(bill.id)).toMatchObject({ walletId, currency: 'USD' });
+
+      await payables.bookPayment(bill.id, payment.id, workspaceId, userId, dto as never, owner.id);
+      expect(await rowOf(bill.id)).toMatchObject({ walletId: ils, currency: 'ILS' });
+      await dataSource.getRepository(WorkspaceMember).delete({ id: owner.id });
+    });
+
+    /** A bank copy of `id`, flagged as an import or Review leaves it. */
+    const copyOf = (id: string, fields: Partial<Transaction>) =>
+      bankRow({ amount: 300, credit: 300, isDuplicate: true, duplicateOfId: id, ...fields });
+    const flagged = async (row: Transaction) =>
+      (await txRepo.findOneByOrFail({ id: row.id })).isDuplicate;
+
+    it('counts again only the copies on the account the row left, and keeps what it was', async () => {
+      const ils = await shekels();
+      const trashed = await dataSource.getRepository(Statement).save(
+        dataSource.getRepository(Statement).create({
+          userId,
+          workspaceId,
+          fileName: 'old.pdf',
+          filePath: '/tmp/old.pdf',
+          fileType: FileType.PDF,
+          fileSize: 1,
+          fileHash: randomUUID(),
+          bankName: BankName.OTHER,
+          status: StatementStatus.COMPLETED,
+          currency: 'USD',
+          deletedAt: new Date(),
+        }),
+      );
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const { id } = await rowOf(bill.id);
+      const left = await copyOf(id, { walletId });
+      const stays = [
+        await copyOf(id, { walletId: ils }),
+        await copyOf(id, {}),
+        await copyOf(id, { walletId, taxLocked: true, taxAmount: 0 }),
+        await copyOf(id, { walletId, statementId: trashed.id }),
+      ];
+      audited.mockClear();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(left)).toBe(false);
+      for (const copy of stays) {
+        expect(await flagged(copy)).toBe(true);
+      }
+      expect(audited).toHaveBeenCalledTimes(1);
+      expect(audited.mock.calls[0][0]).toMatchObject({
+        entityId: id,
+        actorId: userId,
+        isUndoable: false,
+        diff: { before: { walletId, currency: 'USD' }, after: { currency: 'ILS' } },
+      });
+
+      // Only the amount is corrected: the row leaves no account, so no copy comes back.
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1101 });
+      expect(await flagged(stays[0])).toBe(true);
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(Statement).delete({ id: trashed.id });
+    });
+
+    it('flags the copy again when the payment moves back, unless it was kept', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const { id } = await rowOf(bill.id);
+      const copy = await copyOf(id, { walletId });
+      const away = () => book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      const back = () => book(bill.id, payment.id, { payFromWalletId: walletId });
+
+      await away();
+      expect(await flagged(copy)).toBe(false);
+      // A new amount on the same account must not forget which account was left.
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1101 });
+      await back();
+      expect(await txRepo.findOneByOrFail({ id: copy.id })).toMatchObject({
+        isDuplicate: true,
+        duplicateOfId: id,
+      });
+
+      // Kept by the person as money of its own: the next moves leave it counted.
+      await txRepo.update({ id: copy.id }, { isDuplicate: false, duplicateOfId: null });
+      await away();
+      await back();
+      expect(await flagged(copy)).toBe(false);
+    });
+
+    /** A row an imported and approved statement left on the account. */
+    const imported = (walletIdOf: string, fields: Partial<Transaction> = {}) =>
+      bankRow({
+        walletId: walletIdOf,
+        currency: 'ILS',
+        amount: 1100,
+        credit: 1100,
+        transactionDate: new Date('2026-10-17'),
+        isVerified: true,
+        ...fields,
+      });
+
+    it('counts the money once when the statement was imported before the payment', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      // The amount alone does not tell it from another purchase: Review asks.
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: true,
+        duplicateOfId: (await rowOf(bill.id)).id,
+        isVerified: false,
+      });
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: false,
+        isVerified: true,
+      });
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('keeps an approved row approved when the answer is that it is separate money', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      await unmarkDuplicate(txRepo, row.id, workspaceId, true);
+
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        isDuplicate: false,
+        duplicateOfId: null,
+        isVerified: true,
+      });
+    });
+
+    it('takes no expense typed in by hand, though it is stored as a statement', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      await dataSource
+        .getRepository(Statement)
+        .update({ id: statementId }, { parsingDetails: { detectedBy: 'manual-expense' } });
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(false);
+      await dataSource
+        .getRepository(Statement)
+        .update({ id: statementId }, { parsingDetails: null as never });
+    });
+
+    it('finds a statement imported while the payment was on another account', async () => {
+      const ils = await shekels();
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+      const row = await imported(ils);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('takes the statement row once the amount is corrected to the bank’s', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1090 });
+      expect(await flagged(row)).toBe(false);
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('takes the statement row of the account a payment is moved to', async () => {
+      const ils = await shekels();
+      const row = await imported(ils);
+      const { bill, payment } = await marked();
+      await book(bill.id, payment.id, { payFromWalletId: walletId });
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      expect(await flagged(row)).toBe(true);
+    });
+
+    it('leaves a bank row that is not the same money, or already spoken for, counted', async () => {
+      const ils = await shekels();
+      const spoken = await imported(ils);
+      const rent = await receivable({ amount: 1100, currency: 'ILS', vendor: 'Member One' });
+      await payables.addPayment(rent.id, workspaceId, userId, {
+        amount: 1100,
+        linkedTransactionId: spoken.id,
+      });
+      const others = [
+        await imported(ils, { amount: 1099, credit: 1099 }),
+        await imported(ils, { transactionDate: new Date('2026-10-25') }),
+      ];
+      const { bill, payment } = await marked();
+
+      await book(bill.id, payment.id, { payFromWalletId: ils, walletAmount: 1100 });
+
+      for (const row of [spoken, ...others]) {
+        expect(await flagged(row)).toBe(false);
+      }
+    });
+
+    it('offers nothing to share out of a converted row already on a bill', async () => {
+      const { bill, payment } = await marked();
+      await moveToShekels(bill.id, payment.id);
+
+      expect(
+        await payables.suggestAllocation(workspaceId, (await rowOf(bill.id)).id),
+      ).toMatchObject({ available: 0, allocations: [] });
+    });
+
+    it('leaves a bank row on its own account', async () => {
+      const row = await bankRow({ amount: 300, credit: 300 });
+      const { bill, payment } = await marked();
+      expect(payment.transactionId).toBe(row.id);
+
+      expect(await errorOf(book(bill.id, payment.id, { payFromWalletId: walletId }))).toEqual({
+        status: 409,
+        code: 'PAYABLE_ALREADY_LINKED',
+      });
+      expect((await txRepo.findOneByOrFail({ id: row.id })).walletId).toBeNull();
     });
   });
 

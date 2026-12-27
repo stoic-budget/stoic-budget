@@ -16,6 +16,7 @@ import {
 } from '@/app/lib/payables-api';
 import { queryKeys } from '@/app/lib/query-keys';
 import type { MarkPaidResult } from '../MarkPaidDialog';
+import type { Booking } from '../PaymentAccounts';
 import type { PayablesLabels } from './usePayablesLabels';
 
 /** Everything a row or the form can do, with the busy state each action shows. */
@@ -66,12 +67,18 @@ export function usePayableActions({
     });
   };
 
-  const handleSave = async (payload: CreatePayableInput | UpdatePayableInput): Promise<void> => {
+  const handleSave = async (
+    payload: CreatePayableInput | UpdatePayableInput,
+    bookings: Booking[] = [],
+  ): Promise<void> => {
     setSaving(true);
 
     await (async () => {
       if (editingPayable) {
         await payablesApi.update(editingPayable.id, payload as UpdatePayableInput);
+        for (const booking of bookings) {
+          await payablesApi.bookPayment(editingPayable.id, booking.paymentId, booking.payload);
+        }
         toast.success(toasts.updateSuccess);
       } else {
         await payablesApi.create(
@@ -82,7 +89,6 @@ export function usePayableActions({
       }
 
       setDrawerOpen(false);
-      setEditingPayable(null);
       await reload();
     })()
       .catch(async error => {
@@ -91,6 +97,13 @@ export function usePayableActions({
         );
       })
       .finally(async () => {
+        // Also after a failure: what was booked before it must not be sent again.
+        if (editingPayable) {
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.payablePayments({ workspaceId, payableId: editingPayable.id }),
+          });
+          if (bookings.length > 0) await reload();
+        }
         setSaving(false);
       });
   };
@@ -193,9 +206,9 @@ export function usePayableActions({
       });
   };
 
+  // The bill stays in the form while the drawer slides out; the next opening replaces it.
   const closeDrawer = (): void => {
     setDrawerOpen(false);
-    setEditingPayable(null);
   };
 
   return {

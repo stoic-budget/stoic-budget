@@ -4,7 +4,7 @@ import type {
   BookPayablePaymentInput,
   MarkPayablePaidInput,
 } from '@/app/lib/payables-api';
-import { type AmountState, type CashState, cashSource } from './MarkPaidFields';
+import { type AmountState, amountMissing, type CashState, cashSource } from './MarkPaidFields';
 import { halfUnitOf, toBillScale } from './payables-utils';
 
 export type { CashState };
@@ -57,11 +57,11 @@ export function buildResult(
         };
   }
   if (mode === 'cash') {
-    const { walletId, paidOn, categoryId } = selected.cash;
-    if (!walletId) {
+    const { walletId, paidOn, categoryId, walletAmount } = selected.cash;
+    if (!walletId || amountMissing(walletAmount)) {
       return null;
     }
-    const source = cashSource(walletId);
+    const source = cashSource(walletId, walletAmount);
     return settlesInFull
       ? {
           kind: 'full',
@@ -94,12 +94,12 @@ export function buildBooking(
       ? { kind: 'book', paymentId, payload: { linkedTransactionId: selected.transactionId } }
       : null;
   }
-  if (mode === 'cash' && selected.cash.walletId) {
+  if (mode === 'cash' && selected.cash.walletId && !amountMissing(selected.cash.walletAmount)) {
     return {
       kind: 'book',
       paymentId,
       payload: {
-        ...cashSource(selected.cash.walletId),
+        ...cashSource(selected.cash.walletId, selected.cash.walletAmount),
         categoryId: selected.cash.categoryId || undefined,
       },
     };

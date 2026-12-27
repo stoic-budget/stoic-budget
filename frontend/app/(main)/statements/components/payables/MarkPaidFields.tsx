@@ -14,13 +14,14 @@ import { CategoryPickerField } from '@/app/components/categories/CategoryPickerF
 import { Trash2 } from '@/app/components/icons';
 import type { Category } from '@/app/components/transactions/types';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
-import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
 import { amountScaleOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { localToday } from '@/app/lib/local-today';
 import type { PayablePayment, PaymentCandidate } from '@/app/lib/payables-api';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { AccountField } from './AccountField';
+import type { AccountAmount } from './hooks/useAccountAmount';
 import { halfUnitOf } from './payables-utils';
 import { RejectButton } from './RejectButton';
 
@@ -102,15 +103,28 @@ function CandidateLabel(props: { candidate: PaymentCandidate; locale: string }):
   );
 }
 
-export type CashState = { walletId: string | null; paidOn: string; categoryId: string };
+export type CashState = {
+  walletId: string | null;
+  paidOn: string;
+  categoryId: string;
+  /** Set when the account is in another currency than the bill: what reached it. */
+  walletAmount?: number;
+};
 
 /** The "wallet" of cash handed over in person and kept nowhere: booked with no wallet. */
 export const IN_HAND = 'in-hand';
 
 /** A wallet the cash went into, or cash in hand kept in none. */
-export function cashSource(walletId: string): { payFromWalletId?: string; inHand?: boolean } {
-  return walletId === IN_HAND ? { inHand: true } : { payFromWalletId: walletId };
+export function cashSource(
+  walletId: string,
+  walletAmount?: number,
+): { payFromWalletId?: string; inHand?: boolean; walletAmount?: number } {
+  return walletId === IN_HAND ? { inHand: true } : { payFromWalletId: walletId, walletAmount };
 }
+
+/** An account in another currency cannot be booked without the amount that reached it. */
+export const amountMissing = (walletAmount: number | undefined): boolean =>
+  walletAmount !== undefined && !(walletAmount > 0);
 
 /** Where and when a cash payment was made; the server records it as a transaction. */
 export function CashFields(props: {
@@ -122,6 +136,8 @@ export function CashFields(props: {
   hideDate?: boolean;
   /** A loan's bill: the money moves into the loan account, with no category. */
   loan?: boolean;
+  billCurrency: string;
+  amount: AccountAmount;
 }): React.JSX.Element {
   const t = useIntlayer('payableMarkPaid');
   const unbookedText = useIntlayer('payablesUnbooked');
@@ -129,26 +145,15 @@ export function CashFields(props: {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {/* Cash in hand is always an option: a sale paid in person needs no wallet. */}
-      <Box>
-        <Typography
-          component="label"
-          id="mark-paid-wallet-label"
-          htmlFor="mark-paid-wallet"
-          variant="caption"
-        >
-          {t.wallet.value}
-        </Typography>
-        <Select
-          id="mark-paid-wallet"
-          labelId="mark-paid-wallet-label"
-          value={value.walletId ?? ''}
-          options={[
-            ...props.wallets.map(wallet => ({ value: wallet.id, label: wallet.name })),
-            { value: IN_HAND, label: unbookedText.inHand.value },
-          ]}
-          onChange={walletId => onChange({ ...value, walletId })}
-        />
-      </Box>
+      <AccountField
+        id="mark-paid-wallet"
+        label={t.wallet.value}
+        wallets={props.wallets}
+        billCurrency={props.billCurrency}
+        value={value.walletId ?? ''}
+        onChange={walletId => onChange({ ...value, walletId })}
+        amount={props.amount}
+      />
       {!props.hideDate && (
         <Box>
           <Typography component="label" htmlFor="mark-paid-date" variant="caption">

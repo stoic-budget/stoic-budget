@@ -57,6 +57,7 @@ export interface CreatePayableInput {
   payment?: {
     payFromWalletId?: string;
     inHand?: boolean;
+    walletAmount?: number;
     paidOn?: string;
     categoryId?: string;
   };
@@ -87,6 +88,7 @@ export interface MarkPayablePaidInput {
   payFromWalletId?: string;
   /** Cash handed over in person, kept in no wallet. */
   inHand?: boolean;
+  walletAmount?: number;
   paidOn?: string;
   categoryId?: string;
 }
@@ -101,6 +103,7 @@ export interface AddPayablePaymentInput {
   payFromWalletId?: string;
   /** Cash handed over in person, kept in no wallet. */
   inHand?: boolean;
+  walletAmount?: number;
   categoryId?: string;
   comment?: string;
 }
@@ -110,6 +113,8 @@ export interface BookPayablePaymentInput {
   linkedTransactionId?: string;
   payFromWalletId?: string;
   inHand?: boolean;
+  /** What reached the account, when it is kept in another currency than the bill. */
+  walletAmount?: number;
   categoryId?: string;
 }
 

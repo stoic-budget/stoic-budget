@@ -10,14 +10,7 @@ describe('PayablesService.suggestAllocation', () => {
         transactionRepository: {
           findOne: async () => ({ id: 'tx-1', currency: '', amount: 0, debit: 0, credit: 0 }),
         },
-        paymentRepository: {
-          createQueryBuilder: () => {
-            const query: Record<string, unknown> = {};
-            for (const method of ['select', 'where', 'andWhere']) query[method] = () => query;
-            query.getRawOne = async () => ({ sum: '0' });
-            return query;
-          },
-        },
+        paymentRepository: { manager: { query: async () => [{ used: '0' }] } },
         workspaceCurrency: workspaceCurrencyStub('KZT'),
       }) as PayablesService;
 

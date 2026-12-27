@@ -66,6 +66,9 @@ export const queryKeys = {
     ['payables', o.workspaceId, o.payableId, 'payment-candidates'] as const,
   payablePayments: (o: { workspaceId: string | null; payableId: string }) =>
     ['payables', o.workspaceId, o.payableId, 'payments'] as const,
+  /** A day's rate in the workspace, its hand-entered ones included. */
+  exchangeRate: (o: { workspaceId: string | null; from: string; to: string; date: string }) =>
+    ['exchange-rates', o.workspaceId, o.from, o.to, o.date] as const,
   // Tile-server configuration is the same in every workspace, hence no workspace segment.
   mapStyles: () => ['map-styles'] as const,
   categoryUsage: (workspaceId: string | null) => ['categories', workspaceId, 'usage'] as const,

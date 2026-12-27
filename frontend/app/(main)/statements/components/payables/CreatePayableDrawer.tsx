@@ -18,15 +18,17 @@ import type {
   PayableStatus,
   UpdatePayableInput,
 } from '@/app/lib/payables-api';
-import { useCashPaymentOptions } from './hooks/useCashPaymentOptions';
-import { type CashState, cashSource, IN_HAND, today } from './MarkPaidFields';
+import { useBookingDrafts } from './hooks/useBookingDrafts';
+import { usePaidNow } from './hooks/usePaidNow';
+import { amountMissing } from './MarkPaidFields';
 import { PaidNowFields } from './PaidNowFields';
 import { PayableScheduleFields } from './PayableScheduleFields';
+import { type Booking, PaymentAccounts } from './PaymentAccounts';
 import {
   type PayableFormState,
   repeatIsComplete,
-  repeatPayload,
   toFormState,
+  toPayload,
 } from './payable-form-state';
 
 interface CreatePayableDrawerProps {
@@ -39,7 +41,11 @@ interface CreatePayableDrawerProps {
   defaultCurrency?: string;
   saving?: boolean;
   onClose: () => void;
-  onSubmit: (payload: CreatePayableInput | UpdatePayableInput) => Promise<void>;
+  onSubmit: (
+    payload: CreatePayableInput | UpdatePayableInput,
+    /** The accounts chosen or changed for payments already recorded. */
+    bookings?: Booking[],
+  ) => Promise<void>;
   labels: {
     createTitle: string;
     editTitle: string;
@@ -59,8 +65,6 @@ interface CreatePayableDrawerProps {
   };
 }
 
-const emptyCash = (): CashState => ({ walletId: null, paidOn: today(), categoryId: '' });
-
 export function CreatePayableDrawer({
   open,
   payable,
@@ -75,20 +79,15 @@ export function CreatePayableDrawer({
   const [form, setForm] = useState<PayableFormState>(() =>
     toFormState(payable, initialValues, defaultCurrency),
   );
-  const [cash, setCash] = useState<CashState>(emptyCash);
+  const { bookings, incomplete, onDraft, reset } = useBookingDrafts();
   // A new entry may be money that has already moved; an edit keeps recording it through Mark paid.
   const paidNow = !payable && form.status === 'paid';
-  const cashOptions = useCashPaymentOptions({
+  const { cash, setCash, account, accountAmount, ...paid } = usePaidNow({
     currency: form.currency || defaultCurrency,
     direction,
+    amount: Number(form.amount),
     enabled: open && paidNow,
   });
-  // The first account until one is picked, and again when the currency rules the picked one out.
-  // No account in this currency: cash in hand is what is left.
-  const account =
-    cash.walletId === IN_HAND || cashOptions.wallets.some(wallet => wallet.id === cash.walletId)
-      ? cash.walletId
-      : (cashOptions.wallets[0]?.id ?? (cashOptions.walletsLoading ? null : IN_HAND));
   const currencyPicker = useCurrencyPickerState(form.currency || defaultCurrency);
   const {
     currencyDrawerOpen,
@@ -110,16 +109,27 @@ export function CreatePayableDrawer({
       return;
     }
     setForm(toFormState(payable, initialValues, defaultCurrency));
-    setCash(emptyCash());
-  }, [defaultCurrency, initialValues, open, payable, setCurrencyDrawerOpen, setCurrencySearch]);
+    paid.reset();
+    reset();
+  }, [
+    defaultCurrency,
+    initialValues,
+    open,
+    payable,
+    reset,
+    paid.reset,
+    setCurrencyDrawerOpen,
+    setCurrencySearch,
+  ]);
 
   const canSubmit = useMemo(
     () =>
       form.vendor.trim().length > 0 &&
       Number(form.amount) > 0 &&
-      (!paidNow || account !== null) &&
+      (!paidNow || (account !== null && !amountMissing(accountAmount.value))) &&
+      !incomplete &&
       repeatIsComplete(form, payable),
-    [account, form, paidNow, payable],
+    [account, accountAmount.value, form, incomplete, paidNow, payable],
   );
 
   const handleSubmit = async (): Promise<void> => {
@@ -127,27 +137,10 @@ export function CreatePayableDrawer({
       return;
     }
 
-    await onSubmit({
-      vendor: form.vendor.trim(),
-      amount: Number(form.amount),
-      currency: form.currency.trim().toUpperCase() || defaultCurrency,
-      // Settled with no due date: the list and its date filter go by the day it was paid.
-      dueDate: form.dueDate || (paidNow ? cash.paidOn : undefined),
-      source: form.source,
-      status: form.status,
-      comment: form.comment.trim() || undefined,
-      tagIds: form.tags.map(tag => tag.id),
-      ...repeatPayload(form, payable),
-      ...(paidNow && account
-        ? {
-            payment: {
-              ...cashSource(account),
-              paidOn: cash.paidOn,
-              categoryId: cash.categoryId || undefined,
-            },
-          }
-        : {}),
-    });
+    const settled =
+      paidNow && account ? { account, accountAmount: accountAmount.value, cash } : null;
+    const payload = toPayload(form, payable, defaultCurrency, settled);
+    await (bookings.length > 0 ? onSubmit(payload, bookings) : onSubmit(payload));
   };
 
   const handleSelectCurrency = (code: string): void => {
@@ -255,11 +248,21 @@ export function CreatePayableDrawer({
 
             {paidNow && (
               <PaidNowFields
-                wallets={cashOptions.wallets}
-                categories={cashOptions.categories}
+                wallets={paid.options.wallets}
+                categories={paid.options.categories}
                 account={account}
                 value={cash}
                 onChange={setCash}
+                billCurrency={form.currency || defaultCurrency}
+                amount={accountAmount}
+              />
+            )}
+
+            {/* In the currency the entry is being saved in, or a typed amount would be dropped. */}
+            {payable && (
+              <PaymentAccounts
+                payable={{ ...payable, currency: form.currency }}
+                onDraft={onDraft}
               />
             )}
 

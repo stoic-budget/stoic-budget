@@ -230,6 +230,35 @@ describe('MarkPaidDialog', () => {
     });
   });
 
+  it('sends what reached an account in another currency than the bill', async () => {
+    apiMocks.apiQuery.mockImplementation(async ({ url }: { url: string }) =>
+      url === '/wallets'
+        ? [walletItem({ id: 'wallet-usd', name: 'Dollars', currency: 'USD' })]
+        : url === '/exchange-rates'
+          ? { from: 'EUR', to: 'USD', rate: 1.1, missing: false, stale: false, date: null, rateDate: null }
+          : [categoryItem({ id: 'cat-out', name: 'Services' })],
+    );
+    apiMocks.paymentCandidates.mockResolvedValue([]);
+    const { onConfirm } = renderDialog();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'modeCash' }));
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'wallet' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Dollars · USD' }));
+    const arrived = await screen.findByRole('spinbutton', { name: 'accountAmount' });
+    await waitFor(() => expect(arrived).toHaveValue(132));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
+
+    expect(onConfirm).toHaveBeenCalledWith(payable, {
+      kind: 'full',
+      payload: {
+        payFromWalletId: 'wallet-usd',
+        walletAmount: 132,
+        paidOn: localToday(),
+        categoryId: undefined,
+      },
+    });
+  });
+
   it('asks where the money of a payment marked without it went, instead of for another payment', async () => {
     apiMocks.paymentCandidates.mockResolvedValue([]);
     apiMocks.payments.mockResolvedValue([

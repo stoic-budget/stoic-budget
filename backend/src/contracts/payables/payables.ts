@@ -115,6 +115,13 @@ export const PayablePayment = Schema.Struct({
   feeAmount: DecimalString,
   paidOn: DateOnly,
   transactionId: Schema.NullOr(Schema.String),
+  /** The transaction was recorded with the payment, so its account can be changed. */
+  ownTransaction: Schema.optional(Schema.Boolean),
+  /** The account of the payment's transaction; null when it has none. */
+  walletId: Schema.optional(Schema.NullOr(Schema.String)),
+  /** What the transaction moved, in its own currency. */
+  accountAmount: Schema.optional(Schema.NullOr(DecimalString)),
+  accountCurrency: Schema.optional(Schema.NullOr(Schema.String)),
   comment: Schema.NullOr(Schema.String),
   createdAt: Timestamp,
 });

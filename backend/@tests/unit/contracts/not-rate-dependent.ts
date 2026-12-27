@@ -50,6 +50,9 @@ export const NOT_RATE_DEPENDENT: Record<string, Record<string, string>> = {
     StorageFileDetails: '.statement.totalCredit .statement.totalDebit .transactions[].amount .transactions[].amountForeign .transactions[].credit .transactions[].debit .transactions[].exchangeRate .transactions[].splitIndex',
     StorageFileList: '[].totalCredit [].totalDebit',
   },
+  "What a payment's own transaction holds, in that account's currency: nothing is converted.": {
+    PayablePaymentList: '[].accountAmount',
+  },
   'A filed or saved figure, written once with the rates of that time.': {
     TaxReturnRecord: '.inputTax .netPayable .notInFiledReturn[].taxAmount .outputTax .snapshot[].ratePercent',
     TaxReturnRecordList: '[].inputTax [].netPayable [].notInFiledReturn[].taxAmount [].outputTax [].snapshot[].ratePercent',

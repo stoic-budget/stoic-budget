@@ -556,6 +556,8 @@ describe('CrossStatementDeduplicationService', () => {
           duplicateOfId: null,
           duplicateConfidence: null,
           duplicateMatchType: null,
+          // A row approved before it was flagged stays approved.
+          isVerified: expect.any(Function),
           fingerprint: null,
         },
       );

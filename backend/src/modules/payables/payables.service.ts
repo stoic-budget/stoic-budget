@@ -40,6 +40,7 @@ import { Statement } from '../../entities/statement.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import {
   type PayableOverdueEvent,
@@ -50,7 +51,7 @@ import { findVisibleTags } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
 import { syncInvoiceTax } from './invoice-payment-tax';
-import { afterPaymentRemoved } from './own-payment-row';
+import { afterPaymentRemoved, moveOwnPayment, paymentsWithAccounts } from './own-payment-row';
 import { deletePayment, recordCashPayment } from './payable-cash-payment';
 import {
   asStored,
@@ -74,6 +75,8 @@ import {
   assertPaymentFits,
   assertRowHasRoomFor,
   assertSomethingOwed,
+  rowUsedOf,
+  rowUsedSql,
 } from './payment-guards';
 import { summaryRates } from './summary-rates';
 import { receivedTotals } from './summary-received';
@@ -135,6 +138,8 @@ export class PayablesService {
     private readonly eventEmitter?: EventEmitter2,
     @Optional()
     private readonly recurrence?: PayableRecurrenceService,
+    @Optional()
+    private readonly auditService?: AuditService,
   ) {}
 
   /** Events of a payment change, keyed by the manager of its transaction. */
@@ -442,12 +447,9 @@ export class PayablesService {
    * Those naming the vendor come first, then the ones closest to the due date.
    */
   /** The payments against a bill, newest first. */
-  async listPayments(id: string, workspaceId: string): Promise<PayablePayment[]> {
+  async listPayments(id: string, workspaceId: string) {
     await this.findOne(id, workspaceId);
-    return this.paymentRepository.find({
-      where: { payableId: id, workspaceId },
-      order: { paidOn: 'DESC', createdAt: 'DESC' },
-    });
+    return paymentsWithAccounts(this.paymentRepository, id, workspaceId);
   }
 
   /**
@@ -487,7 +489,7 @@ export class PayablesService {
           manager,
           payable,
           dto.payFromWalletId ?? null,
-          { paidOn: dto.paidOn, categoryId: dto.categoryId },
+          dto,
           roundFor(payable, amount - Number(dto.feeAmount ?? 0)),
         );
       }
@@ -526,6 +528,7 @@ export class PayablesService {
     workspaceId: string,
     userId: string,
     dto: BookPayablePaymentBody,
+    memberId: string | null = null,
   ): Promise<Payable> {
     assertOneSource(dto);
     if (!(dto.linkedTransactionId || dto.payFromWalletId || dto.inHand)) {
@@ -547,7 +550,9 @@ export class PayablesService {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
       if (payment.transactionId) {
-        throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
+        const by = { userId, memberId, audit: this.auditService };
+        await moveOwnPayment(manager, payable, payment, dto, by);
+        return asStored(payable);
       }
       // What reached the account: the payment less what the processor kept.
       const net = roundFor(payable, Number(payment.amount) - Number(payment.feeAmount ?? 0));
@@ -558,7 +563,7 @@ export class PayablesService {
           manager,
           payable,
           dto.payFromWalletId ?? null,
-          { paidOn: String(payment.paidOn).slice(0, 10), categoryId: dto.categoryId },
+          { ...dto, paidOn: String(payment.paidOn).slice(0, 10) },
           net,
         );
       } else {
@@ -675,13 +680,8 @@ export class PayablesService {
       transaction,
       Number(transaction.amount ?? transaction.debit ?? transaction.credit ?? 0),
     );
-    const spent = await this.paymentRepository
-      .createQueryBuilder('payment')
-      .select('COALESCE(SUM(payment.amount - payment.feeAmount), 0)', 'sum')
-      .where('payment.transactionId = :transactionId', { transactionId })
-      .andWhere('payment.workspaceId = :workspaceId', { workspaceId })
-      .getRawOne<{ sum: string }>();
-    const available = roundFor(transaction, total - Number(spent?.sum ?? 0));
+    const spent = await rowUsedOf(this.paymentRepository.manager, workspaceId, transactionId);
+    const available = roundFor(transaction, total - spent);
 
     const empty: AllocationSuggestion = {
       transactionId,
@@ -943,10 +943,7 @@ export class PayablesService {
              WHERE pp."transaction_id" = t."id" AND pp."payable_id" = $9
           )
           AND ${notRejectedSql('$9', 't."id"')}
-          AND COALESCE((
-                SELECT SUM(pp."amount" - pp."fee_amount") FROM "payable_payments" pp
-                 WHERE pp."transaction_id" = t."id"
-              ), 0) < coalesce(t."amount", t."debit", t."credit") - ${halfUnit(payable.currency)}
+          AND ${rowUsedSql('t')} < coalesce(t."amount", t."debit", t."credit") - ${halfUnit(payable.currency)}
           -- A bill carrying the legacy single link but no payment rows still
           -- has that transaction spoken for.
           AND NOT EXISTS (

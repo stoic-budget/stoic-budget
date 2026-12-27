@@ -4,7 +4,9 @@ import type {
   Payable,
   PayableSource,
   PayableStatus,
+  UpdatePayableInput,
 } from '@/app/lib/payables-api';
+import { type CashState, cashSource } from './MarkPaidFields';
 import { emptyRepeat, type RepeatDraft, toRecurrenceRule, toRepeatDraft } from './recurrence-draft';
 
 /** What the payable drawer's fields hold, and how a bill or a prefill fills them. */
@@ -92,6 +94,36 @@ export function repeatPayload(
   return payable?.recurrence && form.repeat.frequency === 'none'
     ? { recurrence: null, remindDaysBefore }
     : { remindDaysBefore };
+}
+
+/** The request the drawer saves: the fields, and the payment of an entry saved as settled. */
+export function toPayload(
+  form: PayableFormState,
+  payable: Payable | null | undefined,
+  defaultCurrency: string,
+  settled: { account: string; accountAmount: number | undefined; cash: CashState } | null,
+): CreatePayableInput | UpdatePayableInput {
+  return {
+    vendor: form.vendor.trim(),
+    amount: Number(form.amount),
+    currency: form.currency.trim().toUpperCase() || defaultCurrency,
+    // Settled with no due date: the list and its date filter go by the day it was paid.
+    dueDate: form.dueDate || settled?.cash.paidOn,
+    source: form.source,
+    status: form.status,
+    comment: form.comment.trim() || undefined,
+    tagIds: form.tags.map(tag => tag.id),
+    ...repeatPayload(form, payable),
+    ...(settled
+      ? {
+          payment: {
+            ...cashSource(settled.account, settled.accountAmount),
+            paidOn: settled.cash.paidOn,
+            categoryId: settled.cash.categoryId || undefined,
+          },
+        }
+      : {}),
+  };
 }
 
 /** A repeating bill needs a due date and usable numbers before it can be saved. */
