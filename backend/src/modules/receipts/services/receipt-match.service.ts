@@ -12,9 +12,11 @@ import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import { receiptAsSeen, unreadableRowIds } from '../helpers/readable-match';
 import {
+  findMultiChargeMatch,
   type MatchCandidate,
   matchPrepaidReceipt,
   matchReceiptOrAmountDue,
+  RECEIPT_MATCH_DATE_WINDOW_DAYS,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
   RECEIPT_SAME_PAYEE_SIMILARITY,
   type ReceiptMatchInput,
@@ -50,13 +52,28 @@ function bestMatch(
 const suggestionWindow = (receipt: Receipt): number =>
   isFullyPrepaid(receipt.parsedData ?? {}) ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS;
 
-function mayReadAll(
-  match: ReceiptTransactionMatch,
+/**
+ * Whether one of these rows, which the uploader cannot read, could be the
+ * purchase. Decided without their payees, each taken for the seller: an answer
+ * that changed with a payee would tell it to someone who may not read it.
+ */
+function couldBePurchase(
+  receipt: Receipt,
+  input: ReceiptMatchInput,
   rows: CandidateRow[],
-  viewerMemberId: string | null,
 ): boolean {
-  return rows.every(
-    row => !match.transactionIds.includes(row.id) || canReadPrivate(row, viewerMemberId),
+  const unnamed = rows.map(row => ({
+    ...row,
+    counterpartyName: input.vendor ?? '',
+    vendorNormalized: null,
+  }));
+  const window = isFullyPrepaid(receipt.parsedData ?? {})
+    ? PREPAID_LOOKBACK_DAYS
+    : RECEIPT_MATCH_DATE_WINDOW_DAYS;
+  const due = receipt.parsedData?.einvoice?.amountDue;
+  return (
+    scoreCandidatesOrAmountDue(input, unnamed, due, window).length > 0 ||
+    findMultiChargeMatch(input, unnamed) !== null
   );
 }
 
@@ -167,8 +184,9 @@ export class ReceiptMatchService {
   /**
    * Computes the suggestion and stores it on the receipt's metadata (null when
    * nothing fits). It never names a private row the receipt's uploader cannot
-   * read. When the best match is such a row, only that fact is kept: an approve
-   * that names no row must not book the purchase a second time.
+   * read. When nothing they can read fits but such a row could be the purchase,
+   * only that fact is kept: an approve that names no row must not book it a
+   * second time.
    */
   async suggest(receipt: Receipt): Promise<ReceiptTransactionMatch | null> {
     const input = this.inputOf(receipt);
@@ -184,12 +202,10 @@ export class ReceiptMatchService {
           true,
         );
         const uploader = rows.some(row => row.isPrivate) ? await this.memberOf(receipt) : null;
-        const best = bestMatch(receipt, input, rows);
-        withheld = Boolean(best && !mayReadAll(best, rows, uploader));
-        if (!withheld) {
-          const readable = rows.filter(row => canReadPrivate(row, uploader));
-          match = bestMatch(receipt, input, readable);
-        }
+        const readable = rows.filter(row => canReadPrivate(row, uploader));
+        const unreadable = rows.filter(row => !canReadPrivate(row, uploader));
+        match = bestMatch(receipt, input, readable);
+        withheld = !match && couldBePurchase(receipt, input, unreadable);
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -207,10 +223,10 @@ export class ReceiptMatchService {
 
   /**
    * The suggestion `viewerMemberId` may act on: the stored one, or, where it was
-   * withheld from the uploader, the match worked out again for a viewer who may
-   * read its rows (their owner).
+   * withheld from the uploader, the match worked out again over the rows this
+   * viewer reads (the row's owner finds it).
    */
-  private async matchFor(
+  async matchFor(
     receipt: Receipt,
     viewerMemberId: string | null,
   ): Promise<(ReceiptTransactionMatch & { computedAt: string }) | null> {
@@ -219,11 +235,10 @@ export class ReceiptMatchService {
     }
     const input = this.inputOf(receipt);
     if (!input) return null;
-    const rows = await this.loadCandidates(receipt, input, suggestionWindow(receipt));
+    const window = suggestionWindow(receipt);
+    const rows = await this.loadCandidates(receipt, input, window, viewerMemberId);
     const best = bestMatch(receipt, input, rows);
-    return best && mayReadAll(best, rows, viewerMemberId)
-      ? { ...best, computedAt: new Date().toISOString() }
-      : null;
+    return best ? { ...best, computedAt: new Date().toISOString() } : null;
   }
 
   /** Candidates for the manual picker, best first, as `viewerMemberId` may see them. */

@@ -16,7 +16,14 @@ describe('ReviewInboxService', () => {
     findOne: ReturnType<typeof vi.fn>;
     findOneBy: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
-  } = { findOne: vi.fn(), findOneBy: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() };
+  } = {
+    findOne: vi.fn(),
+    findOneBy: vi.fn(),
+    update: vi.fn(),
+    createQueryBuilder: vi.fn(),
+    // No row is on a scan whose receipt's match was withheld.
+    find: vi.fn(async () => []),
+  };
   const transactionsService = { bulkUpdateRows: vi.fn() };
   /** The rows the edit confirmed, every one of them waiting before. */
   const confirmed = (rows: Array<Record<string, unknown>>) => ({

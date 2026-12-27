@@ -3,7 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { Transaction } from '../../src/entities/transaction.entity';
+import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
 import { SCOPE_PRESETS } from '../../src/modules/api-keys/api-key-scopes';
 import { ApiKeysService } from '../../src/modules/api-keys/api-keys.service';
 import { SubscriptionDetectionService } from '../../src/modules/subscriptions/subscription-detection.service';
@@ -417,6 +417,10 @@ describe('Private transactions (e2e)', () => {
       expect(matches.theirs.body.suggestion).toBeNull();
       expect(matches.theirs.body.suggestionUnavailable).toBe(true);
       expect(matches.theirs.text).not.toContain(ids.gift);
+      const [original] = await dataSource.query(
+        'SELECT counterparty_name, transaction_date FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
       // The row's owner is offered it as the suggestion.
       expect(matches.mine.body.suggestion.transactionIds).toEqual([ids.gift]);
       expect(matches.mine.body).not.toHaveProperty('suggestionUnavailable');
@@ -445,7 +449,86 @@ describe('Private transactions (e2e)', () => {
         .expect(201);
       expect(bulk.body).toMatchObject({ approved: 0, failed: 1 });
       expect(await count()).toBe(before);
+
+      // A payee the partner cannot read changes nothing about the answer they get.
+      await dataSource.query(
+        "UPDATE transactions SET counterparty_name = 'Shop', transaction_date = '2026-12-11' WHERE id = $1",
+        [ids.gift],
+      );
+      const shown = await as(partner, request(server()).get(`/receipts/${receiptId}/transaction-matches`));
+      await dataSource.query("UPDATE transactions SET counterparty_name = 'Zzz' WHERE id = $1", [ids.gift]);
+      const renamed = await as(partner, request(server()).get(`/receipts/${receiptId}/transaction-matches`));
+      expect(shown.body.suggestionUnavailable).toBe(true);
+      expect(renamed.body.suggestionUnavailable).toBe(true);
+      await dataSource.query(
+        'UPDATE transactions SET counterparty_name = $2, transaction_date = $3 WHERE id = $1',
+        [ids.gift, original.counterparty_name, original.transaction_date],
+      );
+
+      // A scan of the same purchase: confirming its row in Review would count it twice.
+      const [{ id: statementId }] = await dataSource.query(
+        `INSERT INTO statements
+           (user_id, workspace_id, file_name, file_path, file_type, file_size, file_hash, bank_name,
+            status, currency, parsing_details)
+         SELECT $1, $2, 'scan.jpg', '/tmp/scan-withheld.jpg', file_type, 1, 'withheld-scan', bank_name,
+            'completed', 'EUR', '{"detectedBy":"receipt-scan"}'::jsonb
+           FROM statements WHERE workspace_id = $2 LIMIT 1
+         RETURNING id`,
+        [partner.userId, owner.workspaceId],
+      );
+      const scanRow = await dataSource.getRepository(Transaction).save({
+        workspaceId: owner.workspaceId,
+        statementId,
+        transactionDate: new Date('2026-12-14'),
+        counterpartyName: 'Shop',
+        paymentPurpose: 'Shop',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount: 70,
+        debit: 70,
+        isVerified: false,
+      });
+      await dataSource.query('UPDATE receipts SET statement_id = $2 WHERE id = $1', [
+        receiptId,
+        statementId,
+      ]);
+      const confirm = (account: E2eAccount) =>
+        as(account, request(server()).post('/review-inbox/transactions/approve')).send({
+          ids: [scanRow.id],
+        });
+      const held = await confirm(partner).expect(409);
+      expect(held.body.error?.code ?? held.body.code).toBe('RECEIPT_SUGGESTION_UNAVAILABLE');
+      expect(held.text).not.toContain(ids.gift);
+      const verified = async (id: string) =>
+        (await dataSource.query('SELECT is_verified, is_duplicate FROM transactions WHERE id = $1', [id]))[0];
+      expect(await verified(scanRow.id)).toMatchObject({ is_verified: false });
+
+      // The row's owner settles it onto their own row, on the receipt page's approve too.
+      await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
+        .send({})
+        .expect(201);
+      const [settled] = await dataSource.query(
+        'SELECT transaction_id, metadata FROM receipts WHERE id = $1',
+        [receiptId],
+      );
+      expect(settled.transaction_id).toBe(ids.gift);
+      expect(settled.metadata.transactionMatch).toBeNull();
+      expect(await verified(scanRow.id)).toMatchObject({ is_duplicate: true });
+
+      // And by confirming the scan's row in Review.
+      await dataSource.query(
+        "UPDATE receipts SET transaction_id = NULL, status = 'draft' WHERE id = $1",
+        [receiptId],
+      );
+      await dataSource.query(
+        'UPDATE transactions SET is_duplicate = false, duplicate_of_id = NULL WHERE id = $1',
+        [scanRow.id],
+      );
+      await confirm(owner).expect(200);
+      expect(await verified(scanRow.id)).toMatchObject({ is_duplicate: true });
       await dataSource.query('DELETE FROM receipts WHERE id = $1', [receiptId]);
+      await dataSource.query('DELETE FROM transactions WHERE id = $1', [scanRow.id]);
+      await dataSource.query('DELETE FROM statements WHERE id = $1', [statementId]);
     });
 
     it('keeps the merchant out of the search box, the receipt picker and the documents list', async () => {

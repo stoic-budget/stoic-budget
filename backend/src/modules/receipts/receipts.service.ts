@@ -44,11 +44,11 @@ import { TransactionDeleteService } from '../transactions/services/transaction-d
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookedRowUpdate } from './booked-row-update';
 import type { ReceiptWithCategory } from './helpers/attach-receipt-categories';
-import { attachTarget } from './helpers/attach-target';
 import { attachableRow } from './helpers/attachable-row';
 import { isBookedByReceipt } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptsAsSeen } from './helpers/readable-match';
+import { approveChoice } from './helpers/receipt-for-approve';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval } from './receipt-approval-events';
@@ -540,11 +540,11 @@ export class ReceiptsService {
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
       // `attachTo: null` is the explicit "no, this is a new expense".
-      const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
+      const { asked, attachTo } = await approveChoice(manager, receipt, options, scanTransaction);
       if (attachTo) {
         const found = await transactions.findOne({ where: { id: attachTo, workspaceId } });
         // Another member's private row is not found; a row picked by hand the picker never offers is refused.
-        const target = await attachableRow(manager, found, receipt, options);
+        const target = await attachableRow(manager, found, asked, options);
         const taken = await receipts.findOne({
           where: { transactionId: attachTo, workspaceId },
           select: { id: true },

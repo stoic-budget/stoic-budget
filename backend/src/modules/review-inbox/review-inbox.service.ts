@@ -22,8 +22,9 @@ import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { TransactionsService } from '../transactions/transactions.service';
-import { afterApproval } from './after-approval';
+import { confirmReviewRows } from './confirm-rows';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
+import { receiptIssues } from './receipt-issues';
 import { resolveDuplicate } from './resolve-duplicate';
 import { documentOf, withDocument } from './review-document';
 import {
@@ -317,15 +318,19 @@ export class ReviewInboxService {
     ids: string[],
     categoryId?: string,
   ): Promise<{ approved: number }> {
-    // Another member's private row is theirs to confirm: the update skips it.
-    const confirmed = await this.transactionsService.bulkUpdateRows(
+    return confirmReviewRows(
+      {
+        receipts: this.receiptRepository,
+        transactions: this.transactionRepository,
+        transactionsService: this.transactionsService,
+        events: this.eventEmitter,
+      },
       workspaceId,
       userId,
-      ids.map(id => ({ id, updates: { isVerified: true, ...(categoryId ? { categoryId } : {}) } })),
       viewerMemberId,
+      ids,
+      categoryId,
     );
-    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
-    return { approved: confirmed.updated.length };
   }
 
   /**
@@ -379,12 +384,4 @@ function localDay(date: string, end = false): Date {
   return end
     ? new Date(year, month - 1, day, 23, 59, 59, 999)
     : new Date(year, month - 1, day, 0, 0, 0, 0);
-}
-
-function receiptIssues(receipt: Receipt): string[] {
-  const issues = [...(receipt.parsedData?.validationIssues ?? [])];
-  if (typeof receipt.parsedData?.amount !== 'number') issues.push('missing_amount');
-  if (!receipt.parsedData?.date) issues.push('missing_date');
-  if (receipt.metadata?.potentialDuplicates?.length) issues.push('potential_duplicate');
-  return issues;
 }
