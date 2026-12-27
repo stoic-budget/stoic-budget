@@ -7,6 +7,7 @@ import {
   MetalWeightUnit,
 } from '../../../entities/investment-holding.entity';
 import {
+  currencyProblemRow,
   normalizeCurrencyCode,
   parseImportDate,
   parseImportNumber,
@@ -63,7 +64,15 @@ export class MetalsTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'purity' });
         continue;
       }
-      const { value: cost, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'cost'));
+      const {
+        value: cost,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'cost'), ctx.currency, ctx.cell(row, 'currency'));
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
+        continue;
+      }
 
       if (dryRun || !account) {
         // Without an account there is nowhere to put the lot; the service

@@ -39,6 +39,7 @@ export const EntityImportResult = Schema.Struct({
       index: Schema.Number,
       status: Schema.Literals(['created', 'updated', 'skipped', 'error']),
       reason: Schema.optional(Schema.String),
+      detail: Schema.optional(Schema.String),
       id: Schema.optional(Schema.String),
     }),
   ),
