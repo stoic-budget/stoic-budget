@@ -1,5 +1,4 @@
 import { readTypedMoney } from '@/app/lib/typed-money';
-import { roundToDecimals } from './contracts/money/minor';
 import { currencyOr, minorUnitsOf } from './currency';
 import { formatMoney } from './format-money';
 
@@ -175,27 +174,23 @@ export function sanitizeManualAmountInput(value: string): string {
 const STORED_DECIMALS = 4;
 
 /**
- * The amount as it will be stored: rounded half away from zero at four decimals, as Postgres
- * does. Past 2^53 ten-thousandths a double holds no fourth decimal, so there is nothing to round.
+ * An amount in plain digits as Postgres stores it: rounded half away from zero at the fourth
+ * decimal, never "1e-7" or "1e+21" as String() writes it. Intl rounds the double's shortest
+ * decimal, the same digits the server sends to Postgres, so it rounds once and exactly.
  */
-const storedAmount = (value: number): number =>
-  Math.abs(value) * 10 ** STORED_DECIMALS > Number.MAX_SAFE_INTEGER
-    ? value
-    : roundToDecimals(value, STORED_DECIMALS);
+const STORED_DIGITS = new Intl.NumberFormat('en-US', {
+  useGrouping: false,
+  maximumFractionDigits: STORED_DECIMALS,
+});
 
 /**
  * An amount as the app writes money ("1.234,56 €" in German), as it will be stored: digits finer
  * than the currency's cents are kept up to the fourth decimal ("€12.3457" for 12.345678).
  */
 export function entryAmountLabel(value: number, currency: string, locale: string): string {
-  const stored = storedAmount(value);
-  // Plain digits, never "1e-7" or "1e+21" as String() writes them.
-  const digits = stored.toLocaleString('en-US', {
-    useGrouping: false,
-    maximumFractionDigits: STORED_DECIMALS,
-  });
+  const digits = STORED_DIGITS.format(value);
   const decimals = Math.max(minorUnitsOf(currency), digits.split('.')[1]?.length ?? 0);
-  return formatMoney(stored, currency, locale, { fractionDigits: decimals });
+  return formatMoney(value, currency, locale, { fractionDigits: decimals });
 }
 
 /** What was typed in the amount field, written the same way; nothing typed reads as zero. */
@@ -205,7 +200,7 @@ export function typedAmountLabel(text: string, currency: string, locale: string)
 
 /** An amount that is stored as more than zero: 0.00004 would be saved as 0.0000. */
 export function hasPositiveManualAmount(value: string, currency?: string): boolean {
-  return storedAmount(readTypedMoney(value, currency) ?? 0) > 0;
+  return Number(STORED_DIGITS.format(readTypedMoney(value, currency) ?? 0)) > 0;
 }
 
 export function computeManualAmountFontSize(value: string): number {

@@ -138,13 +138,24 @@ describe('manual amount labels (#1744)', () => {
   it('counts decimals without exponent notation, tiny or huge', () => {
     // String(1e21) is "1e+21" and String(1.2e-7) is "1.2e-7".
     expect(entryAmountLabel(1e21, 'EUR', 'en')).toBe('€1,000,000,000,000,000,000,000.00');
+    // String(1.5e21) is "1.5e+21": its "5e+21" would count as five decimals.
+    expect(entryAmountLabel(1.5e21, 'EUR', 'en')).toBe('€1,500,000,000,000,000,000,000.00');
     expect(entryAmountLabel(1.2e-7, 'EUR', 'en')).toBe('€0.00');
+  });
+
+  it('rounds exactly as numeric(17,4) does, past 15 significant digits too', () => {
+    // Twelve integer digits keep the fourth decimal.
+    expect(typedAmountLabel('123456789012.3456', 'EUR', 'en')).toBe('€123,456,789,012.3456');
+    // Rounded once, at the fourth decimal: …0.000547 is stored as …0.0005.
+    expect(typedAmountLabel('5051014270.000547', 'EUR', 'en')).toBe('€5,051,014,270.0005');
   });
 
   it('refuses an amount that is stored as zero', () => {
     expect(hasPositiveManualAmount('0.0000001', 'EUR')).toBe(false);
     expect(hasPositiveManualAmount('0.00004', 'EUR')).toBe(false);
     expect(hasPositiveManualAmount('0.00005', 'EUR')).toBe(true);
+    // Just under half a ten-thousandth, as the server receives it: stored as 0.0000.
+    expect(hasPositiveManualAmount('0.000049999999999999996', 'EUR')).toBe(false);
   });
 });
 
@@ -159,6 +170,9 @@ describe('moneySign (#1744)', () => {
     ['nl', 'CAD', 'C$', false],
     ['uk', 'EUR', 'EUR', true],
     ['ja', 'JPY', '￥', false],
+    // A code that is not a currency (a row booked in a coin) follows the figure, as formatMoney writes it.
+    ['en', 'USDT', 'USDT', true],
+    ['de', 'USDT', 'USDT', true],
   ])('in %s, %s is written "%s", after the figure: %s', (locale, currency, sign, after) => {
     expect(moneySign(currency, locale)).toEqual({ sign, after });
     // The same sign, on the same side, as the details step's label.
