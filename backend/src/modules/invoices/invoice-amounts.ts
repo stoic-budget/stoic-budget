@@ -23,6 +23,15 @@ export const AMOUNT_CREDITED_SQL = `COALESCE((
      AND note."status" = '${CreditNoteStatus.ISSUED}'
 ), 0)`;
 
+/**
+ * Paid and credited past the total, as far as credit notes caused it: what the issuer owes the
+ * client back. A receivable edited away from the total promises nothing back by itself. The
+ * invoice page, its share link, the receivable's row and the Received card all read this.
+ */
+export function owedBackOf(total: number, paid: number, credited: number): number {
+  return Math.min(Math.max(roundToScale(paid + credited - total), 0), credited);
+}
+
 export function applyAmounts(
   invoice: Invoice,
   paid: unknown,
@@ -40,5 +49,7 @@ export function applyAmounts(
   // back only as far as a credit note caused the overpayment.
   const rest = roundToScale(Number(invoice.total) - amountPaid - amountCredited);
   invoice.amountDue = invoice.status === InvoiceStatus.PAID ? 0 : Math.max(rest, 0);
-  return Object.assign(invoice, { amountOwedBack: Math.min(Math.max(-rest, 0), amountCredited) });
+  return Object.assign(invoice, {
+    amountOwedBack: owedBackOf(Number(invoice.total), amountPaid, amountCredited),
+  });
 }

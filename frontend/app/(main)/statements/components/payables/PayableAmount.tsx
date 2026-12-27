@@ -30,20 +30,23 @@ export function PayableAmount({
   // Only the server knows credit notes took the invoice (a bill set to zero by hand claims none),
   // and money that came in is always named: the label never stands in for it.
   const creditedInFull = payable.creditedInFull === true && received === 0;
-  // Came in past what the receivable now asks (a credit note after payment): the invoice page's
-  // "Owed back to the client", never below zero.
+  // An invoiced receivable owes back its invoice page's "Owed back to the client", sent by the
+  // server: an edit to the receivable promises nothing back by itself. Any other receivable:
+  // what came in past what it now asks, never below zero.
   const owedBack =
-    payable.direction === 'receivable' && payable.status === 'paid'
+    payable.invoiceOwedBack ??
+    (payable.direction === 'receivable' && payable.status === 'paid'
       ? Math.max(received - amount, 0)
-      : 0;
+      : 0);
+  const namesOwedBack = owedBack >= halfUnitOf(payable.currency);
   return (
     <>
       <PrivateAmount>{formatMoney(payable.amount, payable.currency, locale)}</PrivateAmount>
-      {differs && (
+      {(differs || namesOwedBack) && (
         <span className="seneca-payable-list__amount-note">
           <PrivateAmount>{formatMoney(received, payable.currency, locale)}</PrivateAmount>{' '}
           {paidLabel}
-          {owedBack >= halfUnitOf(payable.currency) && (
+          {namesOwedBack && (
             <>
               {' · '}
               {fillTemplateNodes(t.owedBackOnRow.value, {

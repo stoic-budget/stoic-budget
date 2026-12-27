@@ -5,7 +5,7 @@ import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { syncInvoiceTax } from './invoice-payment-tax';
-import { stampCreditedInFull } from './payable-credits';
+import { stampCreditedInFull, stampInvoiceOwedBack } from './payable-credits';
 import { notRejectedSql } from './payable-payments.util';
 
 /** A bank row may post up to a week either side of the day a payment was marked. */
@@ -182,7 +182,8 @@ export class UnbookedPaymentsService {
 
 /**
  * Sets what each list row says came in without the money being in an account, in its own digits,
- * and marks a receivable whose invoice was credited in full.
+ * marks a receivable whose invoice was credited in full, and puts on an invoiced receivable what its
+ * invoice owes back.
  */
 export async function stampUnbooked(
   service: UnbookedPaymentsService | undefined,
@@ -200,5 +201,6 @@ export async function stampUnbooked(
   // A test double of the service may come without a manager: then no row is marked.
   if (service?.manager) {
     await stampCreditedInFull(service.manager, workspaceId, bills);
+    await stampInvoiceOwedBack(service.manager, workspaceId, bills);
   }
 }

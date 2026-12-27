@@ -39,6 +39,8 @@ export const Payable = Schema.Struct({
   unbookedAmount: Schema.optional(DecimalString),
   /** A receivable settled at zero because issued credit notes took its whole invoice, with nothing paid. List rows only. */
   creditedInFull: Schema.optional(Schema.Boolean),
+  /** On a receivable raised by an invoice: what that invoice owes back to the client, its page's figure. List rows only. */
+  invoiceOwedBack: Schema.optional(Schema.Number),
   linkedTransactionId: Schema.NullOr(Schema.String),
   source: PayableSource,
   isRecurring: Schema.Boolean,

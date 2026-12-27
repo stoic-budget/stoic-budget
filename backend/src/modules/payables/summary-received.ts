@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import type { PayablePayment } from '../../entities/payable-payment.entity';
+import { invoiceOwedBack } from './payable-credits';
 import { roundFor } from './payable-money';
 import { parsePayableDate } from './payable-query.util';
 import type { summaryRates } from './summary-rates';
@@ -68,12 +69,18 @@ export async function receivedInWorkspace(
 export async function receivedTotals(
   rates: ReturnType<typeof summaryRates>,
   payments: Pick<Repository<PayablePayment>, 'find'>,
-  unbookedPayments: Pick<UnbookedPaymentsService, 'unbookedByPayable'> | undefined,
+  unbookedPayments:
+    | (Pick<UnbookedPaymentsService, 'unbookedByPayable'> &
+        Partial<Pick<UnbookedPaymentsService, 'manager'>>)
+    | undefined,
   workspaceId: string,
 ) {
-  const [unbooked, byPayable] = await Promise.all([
+  const [unbooked, byPayable, invoiceOwed] = await Promise.all([
     unbookedPayments?.unbookedByPayable(workspaceId) ?? new Map<string, number>(),
     paymentsByPayable(payments, workspaceId),
+    unbookedPayments?.manager
+      ? invoiceOwedBack(unbookedPayments.manager, workspaceId)
+      : new Map<string, number>(),
   ]);
   const paidTotal = rates.sum();
   const unbookedTotal = rates.sum();
@@ -98,8 +105,9 @@ export async function receivedTotals(
         unbookedTotal.add(inWorkspace === null ? null : (inWorkspace * notBooked) / received);
         unbookedCount += 1;
       }
-      // A credit note or an edit lowered the bill after its payments: the rest is owed back.
-      const overpaid = roundFor(bill, received - Number(bill.amount));
+      // An invoiced receivable owes back what its invoice page says: an edit to the receivable
+      // promises nothing back by itself. Any other bill lowered after its payments: the rest.
+      const overpaid = invoiceOwed.get(bill.id) ?? roundFor(bill, received - Number(bill.amount));
       if (overpaid > 0) {
         overpaidTotal.add(inWorkspace === null ? null : (inWorkspace * overpaid) / received);
       }

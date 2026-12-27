@@ -210,6 +210,29 @@ describe('PayablesList', () => {
     expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
   });
 
+  // A receivable raised by an invoice owes back what the invoice page says, whatever the
+  // receivable was edited to: the server sends the invoice's figure (#1749).
+  it.each([
+    { amount: '200.00', paidAmount: '246.00', invoiceOwedBack: 0, note: '$246.00 received' },
+    { amount: '190.00', paidAmount: '240.00', invoiceOwedBack: 44, note: '$240.00 received · $44.00 owed back' },
+    { amount: '246.00', paidAmount: '246.00', invoiceOwedBack: 50, note: '$246.00 received · $50.00 owed back' },
+  ])("owes back the invoice's own figure: $note", ({ amount, paidAmount, invoiceOwedBack, note }) => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount,
+        paidAmount,
+        invoiceOwedBack,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
+  });
+
   it('owes nobody back on a bill paid above what it now asks', () => {
     renderList([
       payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', direction: 'payable', amount: '80.00', paidAmount: '100.00' }),

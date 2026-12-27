@@ -462,6 +462,40 @@ describe('credit notes (real Postgres)', () => {
       return data.find(item => item.id === payableId) as Payable & { creditedInFull?: boolean };
     }
 
+    // The row and the Received card owe back what the invoice page does, whatever the receivable
+    // was edited to: not what came in past the receivable's own amount (#1749).
+    it('owes back nothing on the row or the card for a receivable edited down after payment', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await payables.update(payable.id, workspaceId, userId, { amount: 200 });
+
+      const page = await invoices.findOne(invoice.id, workspaceId);
+      const row = (await listRow(payable.id)) as Payable & { invoiceOwedBack?: number };
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      expect(page.amountOwedBack).toBe(0);
+      expect(row.invoiceOwedBack).toBe(page.amountOwedBack);
+      expect(summary.overpaidTotal).toBe(0);
+    });
+
+    it('owes back on the row and the card what a credit note after an edit left the invoice owing', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 240 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 240 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 50 }],
+      });
+
+      const page = await invoices.findOne(invoice.id, workspaceId);
+      const row = (await listRow(payable.id)) as Payable & { invoiceOwedBack?: number };
+      const summary = await payables.getSummary(workspaceId, PayableDirection.RECEIVABLE);
+
+      // 240 paid + 50 credited − 246 = 44, all of it caused by the credit note.
+      expect(page.amountOwedBack).toBe(44);
+      expect(row.invoiceOwedBack).toBe(44);
+      expect(summary.overpaidTotal).toBe(44);
+    });
+
     it("claims no credit for an invoice's receivable set to zero by hand", async () => {
       const { payable } = await sentInvoice(100, notDue);
       await payableRepo.update(payable.id, { amount: 0, status: PayableStatus.PAID });
