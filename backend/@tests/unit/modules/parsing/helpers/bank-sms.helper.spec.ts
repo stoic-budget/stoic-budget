@@ -262,6 +262,24 @@ describe('parseBankSms', () => {
       });
     });
 
+    it.each([
+      `${PERSON} перевёл вам 5 000 ₸`,
+      `${PERSON} перевела вам 5000р`,
+      `Вам перевёл 5000р ${PERSON}`,
+      'Вам переведено 5000р',
+      `${PERSON} перевел(а) Вам 5 000 ₽. Сообщение: за обед`,
+      `Вам перевёл(а) 5000р ${PERSON}`,
+    ])('reads money a person sent you, in the singular and with "ё", as money in: %s (#1670)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, direction: 'credit' });
+    });
+
+    it.each([`${PERSON} не перевёл вам 5000р`, `Вы перевели 5000р ${PERSON}`])(
+      'reads no money in when nothing was sent to you: %s',
+      text => {
+        expect(read(text).direction).not.toBe('credit');
+      },
+    );
+
     it('reads roubles written "р", glued to the figure or after it, and leaves the balance out (#1600)', () => {
       expect(read(`Покупка 350р ${SHOP}. Карта *${TAIL}. Баланс: 1234.56р`)).toEqual({
         amount: 350,
