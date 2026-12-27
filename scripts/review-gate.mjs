@@ -5,7 +5,7 @@
 
 export const TIERS = ['low', 'feature', 'high'];
 
-// The maintainer sets these; a coding agent may too, on the reviewer's verdict (see below).
+// The maintainer sets these; a coding agent may set `accepted` too, on the reviewer's verdict.
 export const LABELS = {
   accepted: 'accepted',
   db: 'db-approved',
@@ -15,14 +15,16 @@ export const LABELS = {
 // The author asks for the risk reviewer: the tier becomes high whatever the paths say.
 export const RAISE_LABEL = 'risk-review';
 
-// Who may approve. An approval label counts when an approver was the last to add it, or when
-// a coding agent was and the reviewer approved the current head.
+// Who may approve. An approval label counts when an approver was the last to add it. A coding
+// agent's `accepted` counts too when the reviewer approved the current head; database and
+// security approvals stay the approvers'.
 export const APPROVERS = ['symonbaikov'];
 export const AGENTS = ['stoic-budget-agent'];
 // A GitHub App the coding agents do not post as.
 export const REVIEWER = 'orca-bots[bot]';
 
-const FROM_REVIEWER = /^\*\*Reviewer\*\*/;
+// The app's other bots head their comments with their own name; a repeat review has no header.
+const FROM_REVIEWER = /^\*\*(Reviewer\*\*|Verdict:)/;
 // The full stop inside the bold matters: "can be merged, once ..." is a condition, not a yes.
 const MERGEABLE = /^\*\*Verdict: can be merged\.\*\*/m;
 
@@ -51,10 +53,11 @@ const MAINTAINER_ONLY =
 /**
  * The labels the gate may trust: approval labels last added by an approver, and every other
  * label. `events` are the pull request's issue events (`labeled` ones carry label and actor).
- * `delegated` lets an agent's approval label count too: the reviewer approved this head.
+ * `delegated` lets an agent's `accepted` count too: the reviewer approved this head.
  */
 export function trustedLabels(labels, events, { approvers = APPROVERS, delegated = false } = {}) {
-  const allowed = delegated ? [...approvers, ...AGENTS] : approvers;
+  const mayAdd = label =>
+    delegated && label === LABELS.accepted ? [...approvers, ...AGENTS] : approvers;
   const approvals = Object.values(LABELS);
   const lastAdder = new Map();
   for (const event of events) {
@@ -63,7 +66,7 @@ export function trustedLabels(labels, events, { approvers = APPROVERS, delegated
     }
   }
   const ignored = labels.filter(
-    label => approvals.includes(label) && !allowed.includes(lastAdder.get(label)),
+    label => approvals.includes(label) && !mayAdd(label).includes(lastAdder.get(label)),
   );
   return {
     trusted: labels.filter(label => !ignored.includes(label)),

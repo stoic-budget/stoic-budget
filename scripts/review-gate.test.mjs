@@ -238,6 +238,8 @@ const APPROVAL = approval();
 
 test("only the reviewer's last comment approves, unconditionally and for the full commit", () => {
   assert.equal(reviewerApproved([comment(APPROVAL)], HEAD), true);
+  const repeat = APPROVAL.replace('**Reviewer**\n\n', '');
+  assert.equal(reviewerApproved([comment(repeat)], HEAD), true);
   for (const comments of [
     [],
     [comment(APPROVAL, { login: 'stoic-budget-agent' })],
@@ -263,6 +265,10 @@ test("an agent's label counts only when delegated, and never on a change to the 
   const events = [{ event: 'labeled', label: { name: 'accepted' }, actor: { login: 'stoic-budget-agent' } }];
   assert.deepEqual(trustedLabels(['accepted'], events).trusted, []);
   assert.deepEqual(trustedLabels(['accepted'], events, { delegated: true }).trusted, ['accepted']);
+  for (const name of ['db-approved', 'security-approved']) {
+    const added = [{ ...events[0], label: { name } }];
+    assert.deepEqual(trustedLabels([name], added, { delegated: true }).trusted, [], name);
+  }
 
   const approved = [comment(APPROVAL)];
   assert.equal(agentMayApprove([SERVICE, MIGRATION], approved, HEAD), true);

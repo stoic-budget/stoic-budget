@@ -2,7 +2,7 @@ name: Review gate
 
 # The review process (website/docs/contributing/reviewing.md): every pull request gets a
 # risk tier from the files it changes, and may not merge before the labels that tier needs
-# are set, by the maintainer or by an agent the reviewer's verdict backs. Runs again whenever a label,
+# are set by the maintainer (`accepted` also by an agent the reviewer's verdict backs). Runs again whenever a label,
 # the base or the code changes, and when the reviewer bot comments.
 #
 # pull_request_target runs this file from the default branch, and the job checks out the

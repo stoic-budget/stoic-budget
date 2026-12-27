@@ -20,15 +20,15 @@ path rule is fixed in `scripts/review-gate.mjs`, which is itself high risk.
 
 ## Who sets the labels
 
-The maintainer may always set `accepted`, `db-approved` and `security-approved`. A coding agent, under its own
-GitHub account without admin rights, may set them too, and the gate counts such a label only when all of this
-holds:
+The maintainer may always set `accepted`, `db-approved` and `security-approved`. `db-approved` and
+`security-approved` are theirs alone. A coding agent, under its own GitHub account without admin rights, may set
+`accepted`, and the gate counts it only when all of this holds:
 
-- the reviewer bot's (`orca-bots`) last comment on the pull request starts with `**Reviewer**` and says
+- the reviewer bot's (`orca-bots`) last comment on the pull request is the Reviewer's and says
   `**Verdict: can be merged.**`, with no condition after "merged";
 - it names the full head commit, was not edited, and is newer than the last change of the base branch;
 - the pull request changes no agent rules, CI, gate or what they run (scripts, `package.json`, lint, type and
-  test settings). Those labels are the maintainer's alone.
+  test settings).
 
 The maintainer's labels stay when new commits arrive (bots push documentation updates to pull requests); whoever
 pushes after an approval says what changed. An agent's label stops counting until the reviewer approves the new
