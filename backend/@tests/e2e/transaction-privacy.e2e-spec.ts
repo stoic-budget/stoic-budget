@@ -230,10 +230,15 @@ describe('Private transactions (e2e)', () => {
       // The answer echoes the query, so only the results are looked at.
       expect(JSON.stringify(theirs.body.results)).not.toMatch(/jewellery/i);
       expect(theirs.body.results.map((hit: { id: string }) => hit.id)).not.toContain(ids.gift);
+      // No row of it either: a hit's day and amount would name the purchase as plainly.
+      expect(theirs.body.results.filter((hit: { kind: string }) => hit.kind === 'transaction')).toEqual(
+        [],
+      );
 
       const own = await search(owner);
       const hit = own.body.results.find((result: { id: string }) => result.id === ids.gift);
       expect(hit?.title).toBe('Jewellery shop');
+      expect(hit?.transaction?.amount).toBe(-70);
     });
 
     it('keeps the row, its date and its amount in the partner’s list', async () => {
