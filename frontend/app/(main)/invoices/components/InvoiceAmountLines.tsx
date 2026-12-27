@@ -1,8 +1,13 @@
 'use client';
 
 import type React from 'react';
-import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import {
+  fillTemplateNodes,
+  PRIVATE_CLASS,
+  PrivateAmount,
+} from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
+import { amountScaleOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 
 /** What came off an invoice, as the server reads it: paid, credited, still due, owed back. */
@@ -11,6 +16,8 @@ interface Settlement {
   amountCredited?: number | null;
   amountDue?: number | null;
   amountOwedBack?: number | null;
+  total?: number | string | null;
+  status?: string | null;
 }
 
 const figures = (invoice: Settlement) => ({
@@ -45,10 +52,46 @@ function Line({
 }
 
 /**
+ * A paid invoice whose receivable was edited away from its total settles at another figure: the
+ * difference, named neutrally on the owner's page only (the client's link asks for nothing and
+ * promises nothing past a credit note). What is owed back already names its part.
+ */
+function SettlementGap({
+  invoice,
+  currency,
+  money,
+}: {
+  invoice: Settlement;
+  currency: string;
+  money: (amount: number) => string;
+}): React.ReactElement | null {
+  const t = useIntlayer('invoicesPage');
+  const { paid, credited, owedBack } = figures(invoice);
+  const gap = paid + credited - Number(invoice.total ?? 0);
+  if (invoice.status !== 'paid' || Math.abs(gap - owedBack) < 0.5 / 10 ** amountScaleOf(currency)) {
+    return null;
+  }
+  const template =
+    gap < 0
+      ? credited > 0
+        ? t.detail.settledUnderTotal.value
+        : t.detail.receivedUnderTotal.value
+      : credited > 0
+        ? t.detail.settledOverTotal.value
+        : t.detail.receivedOverTotal.value;
+  return (
+    <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+      {fillTemplateNodes(template, { amount: money(Math.abs(gap)) })}
+    </div>
+  );
+}
+
+/**
  * Under an invoice's totals: what credit notes took back, what was paid, and
  * what is still owed, so total − paid − credited is there to check (#1749).
  * Paid and credited past the total is a refund the client is owed, worded as
- * one, never a negative amount due. Nothing while nothing came off.
+ * one, never a negative amount due; a paid invoice settled away from its
+ * total says by how much. Nothing while nothing came off.
  */
 export function InvoiceSettlementLines({
   invoice,
@@ -74,6 +117,7 @@ export function InvoiceSettlementLines({
       ) : (
         <Line label={t.detail.amountDue.value} amount={money(due)} strong />
       )}
+      <SettlementGap invoice={invoice} currency={currency} money={money} />
     </>
   );
 }
