@@ -1,4 +1,6 @@
 import { open } from 'node:fs/promises';
+import * as path from 'node:path';
+import { resolveInUploadsDir, resolveUploadsDir } from '../../common/utils/uploads.util';
 
 const startsWith = (head: Buffer, bytes: number[]) =>
   head.subarray(0, bytes.length).equals(Buffer.from(bytes));
@@ -39,9 +41,17 @@ export function receiptExtensionOf(head: Buffer): string | null {
 export const base64Head = (base64?: string | null) =>
   Buffer.from((base64 ?? '').slice(0, 64), 'base64');
 
-/** The first bytes of a file on disk. */
-export async function fileHead(path: string): Promise<Buffer> {
-  const handle = await open(path, 'r');
+/**
+ * The first bytes of an uploaded file; empty for a path outside the uploads
+ * directory, which only a broken invariant would give (multer writes there).
+ */
+export async function fileHead(filePath: string): Promise<Buffer> {
+  const uploadsRoot = path.resolve(resolveUploadsDir());
+  const resolved = resolveInUploadsDir(filePath, uploadsRoot);
+  if (!resolved?.startsWith(`${uploadsRoot}${path.sep}`)) {
+    return Buffer.alloc(0);
+  }
+  const handle = await open(resolved, 'r');
   try {
     const head = Buffer.alloc(48);
     const { bytesRead } = await handle.read(head, 0, head.length, 0);
