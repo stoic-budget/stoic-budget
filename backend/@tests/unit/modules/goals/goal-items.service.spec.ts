@@ -204,6 +204,33 @@ describe('GoalItemsService', () => {
     await expect(service.estimatedTotal(GOAL_ID, WORKSPACE_ID, 'KZT')).resolves.toBe(0);
   });
 
+  it('adds up the lines of a three-decimal currency to the fils, of EUR to the cent (#2154)', async () => {
+    const kwd = { id: GOAL_ID, currency: 'KWD', targetAmount: '10.000' };
+    const lines = [
+      line({ currency: 'KWD', estimatedAmount: '1.005', status: GoalItemStatus.PAID }),
+      line({ id: 'item-2', currency: 'KWD', estimatedAmount: '2.671', actualAmount: '2.676' }),
+    ];
+    const { summary } = await createService({ goal: kwd, items: lines }).service.list(
+      GOAL_ID,
+      WORKSPACE_ID,
+    );
+    expect(summary).toMatchObject({
+      estimatedTotal: 3.676,
+      committedTotal: 3.681,
+      paidTotal: 1.005,
+      outstanding: 2.676,
+      unallocated: 6.324,
+    });
+    await expect(
+      createService({ goal: kwd, items: lines }).service.estimatedTotal(GOAL_ID, WORKSPACE_ID, 'KWD'),
+    ).resolves.toBe(3.676);
+
+    const eur = { id: GOAL_ID, currency: 'EUR', targetAmount: '100' };
+    const euros = [line({ currency: 'EUR', estimatedAmount: '10.25' }), line({ id: 'item-2', currency: 'EUR', estimatedAmount: '2.5' })];
+    const inEuros = await createService({ goal: eur, items: euros }).service.list(GOAL_ID, WORKSPACE_ID);
+    expect(inEuros.summary).toMatchObject({ estimatedTotal: 12.75, unallocated: 87.25 });
+  });
+
   describe('audit trail', () => {
     const expectGoalEvent = (auditService: { createEvent: Mock }, itemId: string) =>
       expect(auditService.createEvent).toHaveBeenCalledWith(
