@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Budget } from '@/entities/budget.entity';
 import { Goal } from '@/entities/goal.entity';
 import { GoalItem } from '@/entities/goal-item.entity';
+import { Payable } from '@/entities/payable.entity';
 import { Subscription } from '@/entities/subscription.entity';
 import { MoneyFitSubscriber } from '@/modules/wallets/money-fit.subscriber';
 
@@ -48,5 +49,33 @@ describe('MoneyFitSubscriber (#1216)', () => {
 
   it('leaves JPY as it was: two decimals', () => {
     expect(() => insert(row(Budget, { limitAmount: 1500.5, currency: 'JPY' }))).not.toThrow();
+  });
+
+  describe('a bill amount, held to its currency\'s limit (#1725)', () => {
+    const update = (entity: object, databaseEntity: object) =>
+      subscriber.beforeUpdate({ entity, databaseEntity } as never);
+    const over = 250_000_000_001;
+
+    it('refuses a new CLF bill past 250 billion, and takes one at it or a EUR one past it', () => {
+      expect(() => insert(row(Payable, { amount: over, currency: 'CLF' }))).toThrow(
+        BadRequestException,
+      );
+      expect(() => insert(row(Payable, { amount: 250_000_000_000, currency: 'CLF' }))).not.toThrow();
+      expect(() => insert(row(Payable, { amount: over, currency: 'EUR' }))).not.toThrow();
+    });
+
+    it('lets a bill already past the limit be edited while its amount and currency stay', () => {
+      const stored = row(Payable, { amount: String(over), currency: 'CLF' });
+      expect(() =>
+        update(row(Payable, { amount: over, currency: 'CLF', vendor: 'Example Supplier' }), stored),
+      ).not.toThrow();
+      expect(() => update(row(Payable, { amount: over + 1, currency: 'CLF' }), stored)).toThrow(
+        BadRequestException,
+      );
+      const euro = row(Payable, { amount: String(over), currency: 'EUR' });
+      expect(() => update(row(Payable, { amount: over, currency: 'CLF' }), euro)).toThrow(
+        BadRequestException,
+      );
+    });
   });
 });

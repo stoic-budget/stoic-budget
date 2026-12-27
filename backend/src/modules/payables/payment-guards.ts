@@ -19,7 +19,8 @@ export function assertPaymentFits(
   currency?: string | null,
 ): void {
   // Even against a bill stored past the limit: the payment becomes a row tax counts (#1725).
-  assertAmountsWithinLimit([amount, fee], currency, 'amount');
+  assertAmountsWithinLimit([amount], currency, 'amount');
+  assertAmountsWithinLimit([fee], currency, 'feeAmount');
   if (amount <= 0) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_NOT_POSITIVE'));
   }

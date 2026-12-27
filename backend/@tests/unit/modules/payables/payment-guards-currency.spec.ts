@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { assertRowHasRoomFor } from '@/modules/payables/payment-guards';
+import { assertPaymentFits, assertRowHasRoomFor } from '@/modules/payables/payment-guards';
 
 describe('assertRowHasRoomFor in the bill\'s own scale (#1216)', () => {
   const room = (currency: string, total: string, used: string, amount: number) =>
@@ -19,5 +19,15 @@ describe('assertRowHasRoomFor in the bill\'s own scale (#1216)', () => {
 
   it('lets a payment that fits to the fils through', async () => {
     await expect(room('KWD', '12.3440', '0.0000', 12.344)).resolves.toBeUndefined();
+  });
+});
+
+describe('assertPaymentFits against the currency\'s limit (#1725)', () => {
+  it('refuses a CLF payment or fee past 250 billion, even when the bill owes more', () => {
+    const owed = 900_000_000_000;
+    expect(() => assertPaymentFits(250_000_000_001, 0, owed, 'CLF')).toThrow(BadRequestException);
+    expect(() => assertPaymentFits(10, 250_000_000_001, owed, 'CLF')).toThrow(BadRequestException);
+    expect(() => assertPaymentFits(250_000_000_000, 0, owed, 'CLF')).not.toThrow();
+    expect(() => assertPaymentFits(250_000_000_001, 0, owed, 'EUR')).not.toThrow();
   });
 });

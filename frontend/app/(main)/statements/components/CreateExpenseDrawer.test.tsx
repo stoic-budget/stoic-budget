@@ -126,6 +126,41 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     });
   });
 
+  it('names the limit of the entry currency: lower for KWD, counted in thousandths (#1725)', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="manual"
+          defaultCurrency="KWD"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={async () => undefined}
+          onSubmitManual={vi.fn(async () => undefined)}
+        />,
+      );
+    });
+    const amount = document.getElementById('expense-manual-amount') as HTMLInputElement;
+    // Past the KWD limit, though under the EUR one.
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '5000000000000' } });
+    });
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^The amount is too large: at most KWD\s4,000,000,000,000$/,
+    );
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
   it('uses camera-friendly file input in scan mode', async () => {
     const container = document.createElement('div');
     document.body.innerHTML = '';
