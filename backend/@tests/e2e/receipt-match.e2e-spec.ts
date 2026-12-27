@@ -341,4 +341,182 @@ describe('Receipt ↔ transaction (e2e)', () => {
       is_verified: true,
     });
   });
+
+  it('sends a receipt back to Review when its bank row is deleted, and keeps no dead link (#1800)', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '7')
+      .field('currency', 'KZT')
+      .field('merchant', 'EXAMPLE SHOP 77')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-11-28')
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const rowId = listed.body.data[0].id;
+    const receiptId = await insertReceipt({
+      amount: 7,
+      currency: 'KZT',
+      date: '2026-11-28',
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    // As the receipt page does: the match is stored, then approving attaches to it.
+    const matches = await as(request(server()).get(`/receipts/${receiptId}/transaction-matches`)).expect(200);
+    expect(matches.body.suggestion?.transactionIds).toEqual([rowId]);
+    await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+
+    const [receipt] = await dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [receiptId]);
+    expect(receipt).toEqual({ transaction_id: null, status: 'reviewed' });
+    // Review's Approve sends no row: it books a new expense, not the deleted row.
+    const again = await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+    expect(again.body.attached).toBe(false);
+    expect(again.body.transaction.id).not.toBe(rowId);
+  });
+
+  it('sends a receipt back to Review when its statement is deleted for good (#1800)', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '31')
+      .field('currency', 'KZT')
+      .field('merchant', 'EXAMPLE SHOP 31')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-08-05')
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const receiptId = await insertReceipt({
+      amount: 31,
+      currency: 'KZT',
+      date: '2026-08-05',
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    await as(request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({ transactionId: listed.body.data[0].id })
+      .expect(201);
+
+    await as(request(server()).delete(`/statements/${statement.body.id}?permanent=true`)).expect(204);
+
+    const [receipt] = await dataSource.query('SELECT transaction_id, status FROM receipts WHERE id = $1', [receiptId]);
+    expect(receipt).toEqual({ transaction_id: null, status: 'reviewed' });
+  });
+  // A row of its own and a receipt approved onto it (attached, not booked by it).
+  async function approvedOnRow(amount: number, merchant: string, date: string) {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', String(amount))
+      .field('currency', 'KZT')
+      .field('merchant', merchant)
+      .field('categoryId', categoryIds[0])
+      .field('date', date)
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const rowId: string = listed.body.data[0].id;
+    const receiptId = await insertReceipt({
+      amount,
+      currency: 'KZT',
+      date,
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    await as(request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({ transactionId: rowId })
+      .expect(201);
+    return { rowId, receiptId, statementId: statement.body.id as string };
+  }
+  // Undo from the activity log is for admins.
+  async function undoDelete(rowId: string) {
+    await dataSource.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [owner.userId]);
+    const [deleted] = await dataSource.query(
+      `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'delete'`,
+      [rowId],
+    );
+    await as(request(server()).post(`/audit-events/${deleted.id}/rollback`)).expect(201);
+  }
+  const receiptRow = async (id: string) =>
+    (
+      await dataSource.query(
+        'SELECT transaction_id, status, created_transaction FROM receipts WHERE id = $1',
+        [id],
+      )
+    )[0];
+
+  it('undoing the row delete approves the receipt onto it again, so it is not booked twice', async () => {
+    const { rowId, receiptId, statementId } = await approvedOnRow(11, 'EXAMPLE SHOP 11', '2026-06-11');
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+    expect(await receiptRow(receiptId)).toMatchObject({ transaction_id: null, status: 'reviewed' });
+
+    await undoDelete(rowId);
+
+    expect(await receiptRow(receiptId)).toEqual({
+      transaction_id: rowId,
+      status: 'approved',
+      created_transaction: false,
+    });
+    // Approving again finds it approved: nothing is booked.
+    const again = await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+    expect(again.body.transaction.id).toBe(rowId);
+    expect(await transactions().countBy({ statementId })).toBe(1);
+    const [{ count }] = await dataSource.query(
+      `SELECT count(*)::int AS count FROM transactions WHERE workspace_id = $1 AND amount = 11`,
+      [owner.workspaceId],
+    );
+    expect(count).toBe(1);
+  });
+
+  it('an undo leaves a receipt booked meanwhile where it went', async () => {
+    const { rowId, receiptId } = await approvedOnRow(12, 'EXAMPLE SHOP 12', '2026-06-12');
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+    const booked = await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+    await undoDelete(rowId);
+
+    expect(await receiptRow(receiptId)).toMatchObject({
+      transaction_id: booked.body.transaction.id,
+      status: 'approved',
+    });
+  });
+
+  it('a receipt on a deleted split part moves to a part left, and goes to Review with the last one', async () => {
+    const { rowId, receiptId } = await approvedOnRow(100, 'EXAMPLE SHOP 100', '2026-06-13');
+    await as(request(server()).post(`/transactions/${rowId}/split`))
+      .send({ parts: [{ amount: 60 }, { amount: 40 }] })
+      .expect(200);
+    const row = await transactions().findOneByOrFail({ id: rowId });
+    const [other] = (await transactions().findBy({ splitGroupId: row.splitGroupId as string })).filter(
+      part => part.id !== rowId,
+    );
+    expect(await receiptRow(receiptId)).toMatchObject({ transaction_id: rowId, status: 'approved' });
+
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+    expect(await receiptRow(receiptId)).toMatchObject({ transaction_id: other.id, status: 'approved' });
+
+    await as(request(server()).delete(`/transactions/${other.id}`)).expect(204);
+    expect(await receiptRow(receiptId)).toMatchObject({ transaction_id: null, status: 'reviewed' });
+  });
+
+  it('a receipt still in Review loses a stored match to a deleted row, so its Approve books it', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '13')
+      .field('currency', 'KZT')
+      .field('merchant', 'EXAMPLE SHOP 13')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-06-14')
+      .expect(201);
+    const listed = await as(request(server()).get(`/transactions?statementId=${statement.body.id}`)).expect(200);
+    const rowId = listed.body.data[0].id;
+    const receiptId = await insertReceipt({
+      amount: 13,
+      currency: 'KZT',
+      date: '2026-06-14',
+      vendor: 'Example Shop',
+      transactionType: 'expense',
+    });
+    const matches = await as(request(server()).get(`/receipts/${receiptId}/transaction-matches`)).expect(200);
+    expect(matches.body.suggestion?.transactionIds).toEqual([rowId]);
+
+    await as(request(server()).delete(`/transactions/${rowId}`)).expect(204);
+
+    const [stored] = await dataSource.query('SELECT metadata FROM receipts WHERE id = $1', [receiptId]);
+    expect(stored.metadata?.transactionMatch).toBeUndefined();
+    const approved = await as(request(server()).post(`/receipts/${receiptId}/approve`)).send({}).expect(201);
+    expect(approved.body.attached).toBe(false);
+  });
 });
