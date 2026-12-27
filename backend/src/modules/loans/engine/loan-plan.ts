@@ -1,4 +1,5 @@
 import { fromMinor as fromMinorIn, toMinor } from '../../../common/utils/money.util';
+import { minorPerMajor, roundHalfAwayFromZero } from '../../../contracts/money/minor';
 import {
   type AmortizationRun,
   amortize,
@@ -219,13 +220,18 @@ export interface WhatIfResult {
   baseline: ScheduleSummary;
   scenario: ScheduleSummary;
   monthsSaved: number;
-  interestSaved: number;
+  /** Null when the interest is too large to count exactly in minor units (#1725). */
+  interestSaved: number | null;
   /** After the what-if's first extra payment: the payment as planned and as it would be. */
   paymentBefore: number | null;
   paymentAfter: number | null;
 }
 
 const summaryOf = ({ rows: _rows, ...summary }: Schedule): ScheduleSummary => summary;
+
+/** Whether `toMinor` counts this figure exactly: past 2^53 minor units it would throw. */
+const countable = (amount: number, currency: string | undefined) =>
+  Number.isSafeInteger(roundHalfAwayFromZero(amount * minorPerMajor(currency)));
 
 /**
  * The plan against the plan plus some extra payments made in `mode`. The
@@ -263,11 +269,16 @@ export function whatIf(
     baseline: summaryOf(baseline),
     scenario: summaryOf(scenario),
     monthsSaved: baseline.periods - scenario.periods,
-    interestSaved: fromMinorIn(
-      toMinor(baseline.totalInterest, input.currency) -
-        toMinor(scenario.totalInterest, input.currency),
-      input.currency,
-    ),
+    // No saving rather than one that is nearly right.
+    interestSaved:
+      countable(baseline.totalInterest, input.currency) &&
+      countable(scenario.totalInterest, input.currency)
+        ? fromMinorIn(
+            toMinor(baseline.totalInterest, input.currency) -
+              toMinor(scenario.totalInterest, input.currency),
+            input.currency,
+          )
+        : null,
     paymentBefore: after ? (baseline.rows[first + 1]?.payment ?? null) : null,
     paymentAfter: after ? after.payment : null,
   };
