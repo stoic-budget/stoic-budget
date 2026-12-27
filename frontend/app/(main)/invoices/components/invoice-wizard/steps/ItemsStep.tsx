@@ -9,7 +9,13 @@ import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { LineAdjustmentInput, UnitSelect } from '../../XRechnungFields';
-import { type InvoiceForm, type LineFigure, lineAmount, tooFineFigures } from '../useInvoiceForm';
+import {
+  type InvoiceForm,
+  isQuantityMissing,
+  type LineFigure,
+  lineAmount,
+  tooFineFigures,
+} from '../useInvoiceForm';
 import { WizardField, WizardTotals } from '../WizardChrome';
 
 /** The lines of the invoice, one card each, with the amount worked out as you type. */
@@ -42,21 +48,31 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
     unitPrice: t.items.unitPriceDecimals.value,
     adjustmentPercent: t.items.adjustmentDecimals.value,
   };
-  // A figure finer than hundredths: its field reads as invalid and points to the message under it.
+  // What is wrong with a figure the server would refuse: no quantity, or finer than hundredths.
+  const figureProblem = (index: number, field: LineFigure): string | null => {
+    const line = lineItems[index];
+    if (field === 'quantity' && isQuantityMissing(line)) {
+      return t.items.quantityMissing.value.replace('{n}', String(index + 1));
+    }
+    return tooFineFigures(line).includes(field) ? decimalsMessages[field] : null;
+  };
+  // Such a field reads as invalid and points to the message under it.
   const invalid = (index: number, field: LineFigure) => {
-    const tooFine = tooFineFigures(lineItems[index]).includes(field);
+    const wrong = figureProblem(index, field) !== null;
     return {
-      error: tooFine,
-      'aria-invalid': tooFine || undefined,
-      'aria-describedby': tooFine ? decimalsErrorId(index, field) : undefined,
+      error: wrong,
+      'aria-invalid': wrong || undefined,
+      'aria-describedby': wrong ? figureErrorId(index, field) : undefined,
     };
   };
-  const decimalsError = (index: number, field: LineFigure) =>
-    tooFineFigures(lineItems[index]).includes(field) ? (
-      <p id={decimalsErrorId(index, field)} role="alert" className="seneca-invoice-wizard__error">
-        {decimalsMessages[field]}
+  const figureError = (index: number, field: LineFigure) => {
+    const problem = figureProblem(index, field);
+    return problem ? (
+      <p id={figureErrorId(index, field)} role="alert" className="seneca-invoice-wizard__error">
+        {problem}
       </p>
     ) : null;
+  };
 
   return (
     <>
@@ -128,8 +144,8 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               />
             </WizardField>
           </div>
-          {decimalsError(index, 'quantity')}
-          {decimalsError(index, 'unitPrice')}
+          {figureError(index, 'quantity')}
+          {figureError(index, 'unitPrice')}
 
           {discountOpen.has(index) || line.adjustmentPercent ? (
             <WizardField label={einvoice.lineAdjustment.value} hint={t.items.discountHint.value}>
@@ -138,7 +154,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                 errorId={invalid(index, 'adjustmentPercent')['aria-describedby']}
                 onChange={adjustmentPercent => form.updateLine(index, { adjustmentPercent })}
               />
-              {decimalsError(index, 'adjustmentPercent')}
+              {figureError(index, 'adjustmentPercent')}
             </WizardField>
           ) : (
             <button
@@ -187,7 +203,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
   );
 }
 
-const decimalsErrorId = (index: number, field: LineFigure): string =>
+const figureErrorId = (index: number, field: LineFigure): string =>
   `invoice-line-${index}-${field}-error`;
 
 /** "€" for EUR in this locale: the price field's prefix. */

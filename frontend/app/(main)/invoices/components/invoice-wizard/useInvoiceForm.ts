@@ -51,9 +51,15 @@ export const tooFineFigures = (line: InvoiceLineItemInput): LineFigure[] =>
     return value !== undefined && roundToScale(value) !== value;
   });
 
-/** A line is ready once it says what it is for, has a price that is not negative and figures it can be stored with. */
+/** A quantity under the smallest the server takes (0.01), an emptied field included: the line asks for one. */
+export const isQuantityMissing = (line: InvoiceLineItemInput): boolean => !(line.quantity >= 0.01);
+
+/** A line is ready once it says what it is for, has a quantity, a price that is not negative and figures it can be stored with. */
 export const isLineComplete = (line: InvoiceLineItemInput): boolean =>
-  line.description.trim().length > 0 && line.unitPrice >= 0 && tooFineFigures(line).length === 0;
+  line.description.trim().length > 0 &&
+  !isQuantityMissing(line) &&
+  line.unitPrice >= 0 &&
+  tooFineFigures(line).length === 0;
 
 /**
  * The editable fields of an invoice, the clients and tax rates to pick from,

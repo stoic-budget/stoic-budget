@@ -61,6 +61,17 @@ describe('a quantity finer than the stored hundredths', () => {
     expect(answer).toMatchObject({ code: 'INVOICE_LINE_UNIT_PRICE_DECIMALS', params: { line: 2 } });
   });
 
+  it('checks line by line, the quantity before the price, as the form shows them (#2079)', () => {
+    expect(codeOf(() => assertWholeUnitLines('EUR', 3, [line(0.333, 50), line(1, 1.234)]))).toMatchObject({
+      code: 'INVOICE_LINE_QUANTITY_DECIMALS',
+      params: { line: 1 },
+    });
+    expect(codeOf(() => assertWholeUnitLines('EUR', 3, [line(1, 1), line(0.333, 1.234)]))).toMatchObject({
+      code: 'INVOICE_LINE_QUANTITY_DECIMALS',
+      params: { line: 2 },
+    });
+  });
+
   it('takes quantities in hundredths: 1.5 days, 0.25 and 0.1 hours', () => {
     expect(() => assertWholeUnitLines('EUR', 3, [line(1.5, 400), line(0.25, 90), line(0.1, 90)])).not.toThrow();
   });

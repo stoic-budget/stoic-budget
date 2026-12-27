@@ -118,12 +118,17 @@ describe('InvoiceWizard', () => {
     fireEvent.change(quantity, { target: { value: '0.333' } });
     expect(screen.getByRole('alert')).toHaveTextContent('items.quantityDecimals');
     expect(quantity).toHaveAttribute('aria-invalid', 'true');
+    expect(quantity).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+    expect(price).not.toHaveAttribute('aria-invalid');
     expect(next()).toBeDisabled();
 
     fireEvent.change(quantity, { target: { value: '0.25' } });
     fireEvent.change(price, { target: { value: '1.234' } });
     expect(screen.getByRole('alert')).toHaveTextContent('items.unitPriceDecimals');
-    expect(quantity).not.toHaveAttribute('aria-invalid', 'true');
+    expect(price).toHaveAttribute('aria-invalid', 'true');
+    expect(price).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+    expect(quantity).not.toHaveAttribute('aria-invalid');
+    expect(quantity).not.toHaveAttribute('aria-describedby');
     expect(next()).toBeDisabled();
 
     fireEvent.change(price, { target: { value: '90' } });
@@ -133,6 +138,28 @@ describe('InvoiceWizard', () => {
     expect(next()).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText('lineAdjustment'), { target: { value: '-12.5' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(next()).toBeEnabled();
+  });
+
+  it('asks for a quantity when it is emptied or zero, instead of sending it (#2079)', async () => {
+    renderWithQuery(<Harness onSave={vi.fn()} />);
+    await pickClient();
+    fireEvent.click(next());
+    fireEvent.change(screen.getByLabelText('detail.description'), {
+      target: { value: 'Support hours' },
+    });
+    const quantity = screen.getByLabelText('detail.quantity');
+
+    for (const value of ['', '0', '0.005']) {
+      fireEvent.change(quantity, { target: { value } });
+      expect(screen.getByRole('alert')).toHaveTextContent('items.quantityMissing');
+      expect(quantity).toHaveAttribute('aria-invalid', 'true');
+      expect(quantity).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+      expect(next()).toBeDisabled();
+    }
+
+    fireEvent.change(quantity, { target: { value: '0.01' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(next()).toBeEnabled();
   });
