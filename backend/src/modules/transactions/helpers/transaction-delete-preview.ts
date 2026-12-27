@@ -63,6 +63,7 @@ const COUNTED_COLUMNS = [
   'excluded_from_budgets',
   'category_id',
   'transfer_pair_id',
+  'transfer_pair_kind',
   'reimbursement_of_id',
 ];
 
