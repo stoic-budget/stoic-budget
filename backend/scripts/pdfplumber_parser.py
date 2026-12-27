@@ -16,6 +16,7 @@ Returns:
 }
 """
 
+import collections
 import io
 import json
 import mmap
@@ -36,6 +37,7 @@ try:
     )
     from pdfminer.pdfparser import PDFParser  # type: ignore
     from pdfminer.psexceptions import PSException  # type: ignore
+    from pdfminer.utils import nunpack  # type: ignore
 except Exception as exc:  # pragma: no cover - surfaced to caller
     sys.stderr.write(f"pdfplumber is required: {exc}\n")
     sys.exit(1)
@@ -60,8 +62,12 @@ OBJECT = re.compile(rb"(?<=[\r\n])[^%\r\n]*?(?<![0-9])[0-9]++\s++[0-9]++\s++obj\
 ENDS_WITH_STARTXREF = re.compile(rb"startxref\s++([0-9]++)\s*+\Z")
 TABLE = re.compile(rb"\s*+(?:xref\b|[0-9]++\s++[0-9]++\s++obj\b)")
 STARTXREF = re.compile(rb"startxref\s++([0-9]++)")
-# Where a cross-reference section starts: the `xref` of a table, the /XRef of a stream.
-SECTION = re.compile(rb"(?<![A-Za-z])xref\b|/XRef\b")
+# Where a cross-reference section starts: the `xref` of a table, alone on its line, or the /XRef
+# of a stream. An `xref` anywhere in a line would read that line once for each one in it.
+SECTION = re.compile(rb"(?<=[\r\n])xref[ \t]*+(?=[\r\n])|/XRef\b")
+# How many sections from the end are tried for one that lists an object: a whole file needs two or
+# three, and each may be read to the end of the file.
+SECTIONS_TRIED = 8
 HEADER = re.compile(rb"(?<![0-9])[0-9]++\s++[0-9]++\s++obj\b")
 # How far before its /XRef a cross-reference stream's "N G obj" is looked for.
 DICT_BYTES = 4096
@@ -166,7 +172,7 @@ def section_offsets(handle: Any, data: mmap.mmap, found: "re.Match[bytes]") -> D
     parser = PDFParser(handle)
     # It reads a stream only for a document; a cross-reference stream is never encrypted.
     parser.set_document(SimpleNamespace(decipher=None))
-    if found.group() == b"xref":
+    if found.group().startswith(b"xref"):
         parser.seek(found.start())
         parser.nexttoken()
         parser.nextline()
@@ -179,12 +185,36 @@ def section_offsets(handle: Any, data: mmap.mmap, found: "re.Match[bytes]") -> D
         parser.seek(start + headers[-1].start())
         section = PDFXRefStream()
     section.load(parser)
+    if isinstance(section, PDFXRefStream):
+        return stream_offsets(section)
     offsets = {}
     for objid in section.get_objids():
-        stream, offset, _ = section.get_pos(objid)
-        # An object inside an object stream has no offset of its own; the stream has one.
-        if stream is None and offset:
+        _, offset, _ = section.get_pos(objid)
+        if offset:
             offsets[objid] = offset
+    return offsets
+
+
+def stream_offsets(section: Any) -> Dict[int, int]:
+    """
+    The offsets a cross-reference stream gives, its entries read once each, in
+    order: pdfminer's get_objids and get_pos take quadratic time on many index
+    ranges, and go on past the data for a range longer than it.
+    """
+    size = section.entlen
+    if size <= 0 or sum(count for _, count in section.ranges) * size > len(section.data):
+        raise PdfDamaged("its cross-reference stream holds fewer entries than it lists")
+    offsets = {}
+    at = 0
+    for first, count in section.ranges:
+        for objid in range(first, first + count):
+            entry = section.data[at : at + size]
+            at += size
+            # Type 1 is an object at an offset; one inside an object stream has none of its own.
+            if nunpack(entry[: section.fl1], 1) == 1:
+                offset = nunpack(entry[section.fl1 : section.fl1 + section.fl2])
+                if offset:
+                    offsets[objid] = offset
     return offsets
 
 
@@ -198,13 +228,16 @@ def offsets_hold(file_path: pathlib.Path) -> Any:
     with open(file_path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         # Offsets count from the header, which junk may precede.
         base = max(data.find(b"%PDF-", 0, HEAD_BYTES), 0)
-        sections = list(SECTION.finditer(data, 0, data.rfind(b"%%EOF")))
+        found_all = SECTION.finditer(data, 0, data.rfind(b"%%EOF"))
+        sections = collections.deque(found_all, maxlen=SECTIONS_TRIED)
         # An empty table (an update that only points at a stream) says nothing: the one before does.
         for found in reversed(sections):
             try:
                 offsets = section_offsets(handle, data, found)
             except (MemoryError, RecursionError):
                 raise  # the server's failure, not the file's
+            except PdfDamaged:
+                return False
             except Exception:
                 return None
             if not offsets:

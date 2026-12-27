@@ -278,6 +278,29 @@ describe('A damaged PDF statement (e2e)', () => {
     expect(run.status).toBe(12);
   });
 
+  // Small files made to be slow for the check of the cross-reference offsets: each would take
+  // minutes or never end if every `xref` were tried, or a stream's ranges believed.
+  it.each([
+    [
+      'a long line of `xref` words before an empty trailer',
+      () => `%PDF-1.4\n${'xref '.repeat(40_000)}\ntrailer\n<<>>\n%%EOF\n`,
+      12,
+    ],
+    ['many empty tables', () => `%PDF-1.4\n${'xref\ntrailer\n'.repeat(15_000)}%%EOF\n`, 12],
+    [
+      'a stream that claims a billion entries',
+      () =>
+        '%PDF-1.5\n1 0 obj\n<< /Type /XRef /Size 1 /W [1 2 1] /Index [0 1000000000] /Length 0 >>\nstream\n\nendstream\nendobj\n%%EOF\n',
+      11,
+    ],
+  ])('answers within seconds for %s', async (_, bytes, status) => {
+    const file = await scratch(bytes());
+    const started = Date.now();
+    const run = runScript(file);
+    expect(Date.now() - started).toBeLessThan(FAST_MS);
+    expect(run.status).toBe(status);
+  });
+
   it.each([
     // Saved again with a stale /L, 500 bytes more than the file: pdfminer reads it as any other.
     ['its length (/L) is too large', 'statement-linearized-stale-length.pdf'],
