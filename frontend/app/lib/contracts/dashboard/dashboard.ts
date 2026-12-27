@@ -122,9 +122,10 @@ export const DashboardDataHealth = Schema.Struct({
   lastUploadDate: Schema.NullOr(Schema.String),
   /**
    * Whether the workspace has anything the dashboard shows: a statement not in the trash, a
-   * row, an account, a bill or invoice, a goal, a budget, a crypto wallet, a receipt waiting
-   * in Review or a subscription. False only for a workspace with nothing in it, which gets
-   * the empty state instead of the figures.
+   * row, an account, a bill or invoice, a goal, a budget, an investment or metal holding, a
+   * crypto wallet, a subscription the person added or kept, or a receipt waiting in Review.
+   * False only for a workspace with nothing in it, which gets the empty state instead of the
+   * figures.
    */
   hasData: Schema.Boolean,
   parsingWarnings: Schema.Number,

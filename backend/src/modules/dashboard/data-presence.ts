@@ -3,6 +3,7 @@ import type { DashboardDataHealth } from '../../contracts';
 import { Budget } from '../../entities/budget.entity';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Goal } from '../../entities/goal.entity';
+import { InvestmentHolding } from '../../entities/investment-holding.entity';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { Receipt } from '../../entities/receipt.entity';
 import type { Statement } from '../../entities/statement.entity';
@@ -16,12 +17,12 @@ import { pendingReceiptsQuery } from '../review-inbox/review-queue.queries';
  * statement upload, and whether it has anything the dashboard shows. Only a
  * workspace with nothing gets the "upload your first statement" empty state
  * (#1754): one that only sends invoices, keeps an account with its opening
- * balance or owes a bill never uploads, yet has figures to show.
+ * balance, owes a bill or holds shares never uploads, yet has figures to show.
  *
- * An upload settles it, so the other lookups run only without one. Rows on a
- * live statement are then covered by the upload, and every row left with a
- * statement sits on one in the trash, which takes its rows out of every figure:
- * only rows with no statement at all are left to look for.
+ * An upload settles it; without one the lookups below run one at a time and
+ * stop at the first hit. Rows on a live statement are covered by the upload,
+ * and every row left with a statement sits on one in the trash, which takes
+ * its rows out of every figure: only rows with no statement are left to find.
  */
 export async function dataPresence(
   statements: Repository<Statement>,
@@ -35,40 +36,51 @@ export async function dataPresence(
   if (latestStatement) {
     return { lastUploadDate: latestStatement.createdAt.toISOString(), hasData: true };
   }
-  const found = await Promise.all(createdWithoutUpload(statements.manager, workspaceId));
-  return { lastUploadDate: null, hasData: found.some(Boolean) };
+  for (const lookup of createdWithoutUpload(statements.manager, workspaceId)) {
+    if (await lookup()) {
+      return { lastUploadDate: null, hasData: true };
+    }
+  }
+  return { lastUploadDate: null, hasData: false };
 }
 
 /**
  * Everything a person can create before any upload that a dashboard card
- * shows, each one `exists` by workspace. Left out: what the dashboard never
- * shows (an archived bill, a closed account, a cancelled subscription), and
- * investment holdings, which live in an account that already counts.
+ * shows, cheapest and most likely first; the receipts lookup, the one with a
+ * subquery, goes last. Left out: what the dashboard never shows (an archived
+ * bill, a closed account or crypto wallet, a cancelled subscription), a
+ * subscription only detected (it outlives the statements it was found in), and
+ * investment accounts with nothing in them (every workspace gets some seeded).
  */
-function createdWithoutUpload(manager: EntityManager, workspaceId: string): Promise<boolean>[] {
+function createdWithoutUpload(
+  manager: EntityManager,
+  workspaceId: string,
+): Array<() => Promise<boolean>> {
   return [
-    // Cash and invoice payments, approved receipts, goal purchases, balance checks.
-    manager.getRepository(Transaction).exists({ where: { workspaceId, statementId: IsNull() } }),
     // Balances and net worth: an account's opening balance is money already.
-    manager.getRepository(Wallet).exists({ where: { workspaceId, isActive: true } }),
+    () => manager.getRepository(Wallet).exists({ where: { workspaceId, isActive: true } }),
     // Money owed, and invoices marked received with no row ("Just mark it").
-    manager
-      .getRepository(Payable)
-      .exists({ where: { workspaceId, status: Not(PayableStatus.ARCHIVED) } }),
-    manager.getRepository(Goal).exists({ where: { workspaceId } }),
-    manager.getRepository(Budget).exists({ where: { workspaceId } }),
-    manager.getRepository(CryptoWallet).exists({ where: { workspaceId, isActive: true } }),
+    () =>
+      manager
+        .getRepository(Payable)
+        .exists({ where: { workspaceId, status: Not(PayableStatus.ARCHIVED) } }),
+    // Cash and invoice payments, approved receipts, goal purchases, balance checks.
+    () =>
+      manager.getRepository(Transaction).exists({ where: { workspaceId, statementId: IsNull() } }),
+    () => manager.getRepository(Goal).exists({ where: { workspaceId } }),
+    () => manager.getRepository(Budget).exists({ where: { workspaceId } }),
+    // Shares, funds and metal lots: net worth counts them.
+    () => manager.getRepository(InvestmentHolding).exists({ where: { workspaceId } }),
+    () => manager.getRepository(CryptoWallet).exists({ where: { workspaceId, isActive: true } }),
+    // Subscriptions the person added or kept.
+    () =>
+      manager.getRepository(Subscription).exists({
+        where: {
+          workspaceId,
+          status: In([SubscriptionStatus.ACTIVE, SubscriptionStatus.PAUSED]),
+        },
+      }),
     // A receipt waiting in Review, by the queue's own rule: the month close counts it.
-    pendingReceiptsQuery(manager.getRepository(Receipt), workspaceId).getExists(),
-    manager.getRepository(Subscription).exists({
-      where: {
-        workspaceId,
-        status: In([
-          SubscriptionStatus.ACTIVE,
-          SubscriptionStatus.DETECTED,
-          SubscriptionStatus.PAUSED,
-        ]),
-      },
-    }),
+    () => pendingReceiptsQuery(manager.getRepository(Receipt), workspaceId).getExists(),
   ];
 }

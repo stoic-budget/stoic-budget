@@ -3,8 +3,8 @@
  *
  * The Overview shows "Upload your first statement" instead of its figures only
  * to a workspace with nothing in it. A workspace that only sends invoices, keeps
- * an account with its opening balance, owes a bill or saves towards a goal never
- * uploads a statement, yet has money to show. Each case is its own workspace,
+ * an account with its opening balance, owes a bill, holds shares or gold, or
+ * saves towards a goal never uploads a statement, yet has money to show. Each case is its own workspace,
  * next to a neighbour full of data that must never answer for it.
  */
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,9 @@ import { DataSource, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
+  BalanceAccount,
+  BalanceAccountSubType,
+  BalanceAccountType,
   BankName,
   Budget,
   BudgetPeriodType,
@@ -21,6 +24,10 @@ import {
   CryptoWallet,
   FileType,
   Goal,
+  InvestmentAssetClass,
+  InvestmentHolding,
+  InvestmentMetal,
+  MetalWeightUnit,
   Payable,
   PayableDirection,
   PayableStatus,
@@ -188,7 +195,7 @@ describe('dashboard data presence (real Postgres)', () => {
   const subscription = ({ workspaceId }: Ws, status: SubscriptionStatus) =>
     dataSource.getRepository(Subscription).save({
       workspaceId,
-      vendorName: 'ACME Stream',
+      vendorName: `ACME Stream (${status})`,
       amount: 9,
       currency: 'EUR',
       frequency: SubscriptionFrequency.MONTHLY,
@@ -206,6 +213,30 @@ describe('dashboard data presence (real Postgres)', () => {
         receivedAt: new Date(PAID_ON),
         status,
         parsedData: { amount: 12, currency: 'EUR' },
+      }),
+    );
+
+  /** An investment account, as one is seeded empty for every workspace. */
+  const balanceAccount = ({ workspaceId }: Ws) =>
+    dataSource.getRepository(BalanceAccount).save(
+      dataSource.getRepository(BalanceAccount).create({
+        workspaceId,
+        code: `ASSET_TEST_${randomUUID().slice(0, 8)}`,
+        name: 'Brokerage',
+        accountType: BalanceAccountType.ASSET,
+        subType: BalanceAccountSubType.NON_CURRENT_ASSET,
+      }),
+    );
+
+  const holding = async (ws: Ws, fields: Partial<InvestmentHolding>) =>
+    dataSource.getRepository(InvestmentHolding).save(
+      dataSource.getRepository(InvestmentHolding).create({
+        workspaceId: ws.workspaceId,
+        accountId: (await balanceAccount(ws)).id,
+        quantity: 10,
+        price: 100,
+        priceCurrency: 'EUR',
+        ...fields,
       }),
     );
 
@@ -252,6 +283,19 @@ describe('dashboard data presence (real Postgres)', () => {
         .save({ workspaceId: ws.workspaceId, address: '0xabc', label: 'Ledger' }),
     'a receipt waiting in Review': ws => receipt(ws, ReceiptStatus.PARSED),
     'a subscription': ws => subscription(ws, SubscriptionStatus.ACTIVE),
+    'a paused subscription': ws => subscription(ws, SubscriptionStatus.PAUSED),
+    'shares in an investment account': ws =>
+      holding(ws, { name: 'ACME Corp', assetClass: InvestmentAssetClass.STOCK }),
+    'a gold lot': ws =>
+      holding(ws, {
+        name: 'Gold bar',
+        assetClass: InvestmentAssetClass.METAL,
+        metal: InvestmentMetal.GOLD,
+        quantity: 1,
+        unitWeight: 1,
+        weightUnit: MetalWeightUnit.TROY_OUNCE,
+        purity: 0.9999,
+      }),
   };
 
   const presence = ({ workspaceId }: Ws) => dataPresence(statements, workspaceId);
@@ -318,6 +362,27 @@ describe('dashboard data presence (real Postgres)', () => {
     await account(ws, { isActive: false });
     await subscription(ws, SubscriptionStatus.CANCELLED);
     await receipt(ws, ReceiptStatus.REJECTED);
+    await dataSource
+      .getRepository(CryptoWallet)
+      .save({ workspaceId: ws.workspaceId, address: '0xdef', label: 'Old', isActive: false });
+    // An empty investment account, as every workspace gets one seeded.
+    await balanceAccount(ws);
+
+    expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: false });
+  });
+
+  it('a subscription found in statements that went to the trash leaves nothing behind', async () => {
+    const ws = await workspace('Detected then trashed');
+    for (const month of ['2026-01-05', '2026-02-05', '2026-03-05']) {
+      const trashed = await statement(ws, { deletedAt: new Date() });
+      await rowWithoutStatement(ws, {
+        statementId: trashed.id,
+        counterpartyName: 'ACME Stream',
+        transactionDate: new Date(month),
+      });
+    }
+    // Detection never asks the person, and trashing a statement leaves it in place.
+    await subscription(ws, SubscriptionStatus.DETECTED);
 
     expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: false });
   });
