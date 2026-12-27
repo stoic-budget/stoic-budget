@@ -36,6 +36,7 @@ vi.mock('@/app/i18n', () => ({
       crypto: value('Crypto wallet'),
       table: value('Table'),
       fee: value('Transfer fee'),
+      sync: value('Bank feed'),
       file: value('Imported file'),
     },
   }),

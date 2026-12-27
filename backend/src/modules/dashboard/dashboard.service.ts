@@ -71,7 +71,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { type RecentRowLink, recentRowHrefs } from './bill-hrefs';
+import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -94,7 +94,7 @@ import {
 } from './dashboard-window.util';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
-import { RECENT_ROW_KIND_SQL, type RecentSourceRow, recentRowSources } from './recent-row-source';
+import { RECENT_ROW_KIND_SQL, type RecentListedRow, recentRowSources } from './recent-row-source';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
@@ -704,6 +704,7 @@ export class DashboardService {
       .addSelect('COALESCE(tw.name, sw.name)', 'walletName')
       .addSelect('s.id', 'statementId')
       .addSelect(RECENT_ROW_KIND_SQL, 'rowKind')
+      .addSelect('t.splitGroupId', 'splitGroupId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
       .orderBy('t.transactionDate', 'DESC')
@@ -721,8 +722,7 @@ export class DashboardService {
           categoryName: string | null;
           categoryColor: string | null;
           categoryIcon: string | null;
-        } & RecentSourceRow &
-          RecentRowLink
+        } & RecentListedRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for

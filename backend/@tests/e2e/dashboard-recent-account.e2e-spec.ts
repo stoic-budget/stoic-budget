@@ -169,6 +169,15 @@ describe('Dashboard recent transactions account (e2e)', () => {
     await addReceipt(owner, { createdTransaction: true, trashed: true });
     expect(await recentOrigins()).toEqual(['manual']);
 
+    // Approved before the column was kept: it may have booked the row, and counts.
+    await addReceipt(owner, { createdTransaction: null });
+    expect(await recentOrigins()).toEqual(['receipt']);
+    await dataSource.query(
+      'DELETE FROM receipts WHERE transaction_id = $1 AND created_transaction IS NULL',
+      [transactionId],
+    );
+    expect(await recentOrigins()).toEqual(['manual']);
+
     await addReceipt(owner, { createdTransaction: true });
     expect(await recentOrigins()).toEqual(['receipt']);
   });
@@ -189,5 +198,21 @@ describe('Dashboard recent transactions account (e2e)', () => {
       [transactionId, wallet.id],
     );
     expect(await recentOrigins()).toEqual(['crypto']);
+  });
+
+  it('every part of a row a receipt booked reads "Receipt" once it is split', async () => {
+    await dataSource.query(
+      `UPDATE transactions
+          SET crypto_wallet_id = NULL, counts_as_flow = false, transfer_fee_of_id = NULL
+        WHERE id = $1`,
+      [transactionId],
+    );
+    expect(await recentOrigins()).toEqual(['receipt']);
+
+    await as(request(server()).post(`/transactions/${transactionId}/split`))
+      .send({ parts: [{ amount: 7 }, { amount: 5 }] })
+      .expect(200);
+
+    expect(await recentOrigins()).toEqual(['receipt', 'receipt']);
   });
 });

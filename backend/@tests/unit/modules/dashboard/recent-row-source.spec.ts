@@ -16,6 +16,7 @@ const row = (overrides: Partial<RecentSourceRow> = {}): RecentSourceRow => ({
   accountNumber: null,
   statementId: 'st-1',
   rowKind: null,
+  splitGroupId: null,
   parsingDetails: null,
   ...overrides,
 });
@@ -91,8 +92,10 @@ describe('recentRowSource', () => {
 
   describe('recentRowSources', () => {
     const WORKSPACE = 'ws-1';
-    const fakeReceipts = (transactionIds: string[]) => ({
-      find: vi.fn(async () => transactionIds.map(transactionId => ({ transactionId }))),
+    const fakeReceipts = (transactionIds: string[], splitGroupId: string | null = null) => ({
+      find: vi.fn(async () =>
+        transactionIds.map(transactionId => ({ transactionId, transaction: { splitGroupId } })),
+      ),
     });
 
     it('asks only about rows with no statement, in the workspace, and marks the booked ones', async () => {
@@ -103,9 +106,10 @@ describe('recentRowSource', () => {
 
       const sourceOf = await recentRowSources(receipts as never, WORKSPACE, [typed, booked, csv]);
 
-      const [{ where }] = receipts.find.mock.calls[0] as unknown as [{ where: Record<string, any> }];
-      expect(where.workspaceId).toBe(WORKSPACE);
-      expect(where.transactionId.value).toEqual(['tx-typed', 'tx-booked']);
+      const [{ where }] = receipts.find.mock.calls[0] as unknown as [{ where: any[] }];
+      expect(where).toHaveLength(1);
+      expect(where[0].workspaceId).toBe(WORKSPACE);
+      expect(where[0].transactionId.value).toEqual(['tx-typed', 'tx-booked']);
       expect(sourceOf(typed).origin).toBe('manual');
       expect(sourceOf(booked).origin).toBe('receipt');
       expect(sourceOf(csv).origin).toBe('file');
@@ -118,6 +122,32 @@ describe('recentRowSource', () => {
 
       expect(receipts.find).not.toHaveBeenCalled();
       expect(sourceOf({ ...row(), id: 'tx' }).origin).toBe('file');
+    });
+
+    it('a part split off a row a receipt booked is a receipt too', async () => {
+      const part = { ...row({ statementId: null, bankName: null, splitGroupId: 'g-1' }), id: 'part-1' };
+      const other = { ...row({ statementId: null, bankName: null, splitGroupId: 'g-2' }), id: 'x-1' };
+      const receipts = fakeReceipts(['part-0'], 'g-1');
+
+      const sourceOf = await recentRowSources(receipts as never, WORKSPACE, [part, other]);
+
+      const [{ where }] = receipts.find.mock.calls[0] as unknown as [{ where: any[] }];
+      // The group is asked about within the workspace, as the rows are.
+      expect(where[1].workspaceId).toBe(WORKSPACE);
+      expect(where[1].transaction.workspaceId).toBe(WORKSPACE);
+      expect(where[1].transaction.splitGroupId.value).toEqual(['g-1', 'g-2']);
+      expect(sourceOf(part).origin).toBe('receipt');
+      expect(sourceOf(other).origin).toBe('manual');
+    });
+  });
+
+  it('a row a bank feed brought in says so, and shows no digits of the provider\'s account id', () => {
+    const synced = row({ accountNumber: 'ACT-4821', parsingDetails: { bankSync: true } });
+
+    expect(recentRowSource(synced)).toEqual({ account: null, origin: 'sync' });
+    expect(recentRowSource({ ...synced, walletName: WALLET })).toEqual({
+      account: WALLET,
+      origin: 'sync',
     });
   });
 });

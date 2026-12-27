@@ -98,9 +98,9 @@ export const DashboardRecentTransaction = Schema.Struct({
   account: Schema.NullOr(Schema.String),
   /**
    * How the row got in: made in the app, a bank's text message, a receipt, a crypto wallet, a table,
-   * the fee the app booked beside a transfer, a file.
+   * the fee the app booked beside a transfer, a bank feed, a file.
    */
-  origin: Schema.Literals(['manual', 'sms', 'receipt', 'crypto', 'table', 'fee', 'file']),
+  origin: Schema.Literals(['manual', 'sms', 'receipt', 'crypto', 'table', 'fee', 'sync', 'file']),
   categoryId: Schema.NullOr(Schema.String),
   /** `null` means uncategorized — the client supplies the localized label. */
   categoryName: Schema.NullOr(Schema.String),

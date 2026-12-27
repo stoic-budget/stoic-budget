@@ -5,6 +5,7 @@ import type { Receipt } from '../../entities/receipt.entity';
 import { isTypedIn } from '../reports/top-leaderboard.util';
 import { SMS_DETECTOR } from '../statements/sms-booking';
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
+import type { RecentRowLink } from './bill-hrefs';
 
 type Origin = DashboardRecentTransaction['origin'];
 type Source = Pick<DashboardRecentTransaction, 'account' | 'origin'>;
@@ -21,8 +22,13 @@ export interface RecentSourceRow {
   accountNumber: string | null;
   statementId: string | null;
   rowKind: 'crypto' | 'fee' | null;
-  parsingDetails: { detectedBy?: unknown } | null;
+  /** Shared by the parts of a split row. */
+  splitGroupId: string | null;
+  parsingDetails: { detectedBy?: unknown; bankSync?: unknown } | null;
 }
+
+/** A row of the recent-transactions query: what names its source and what links it. */
+export type RecentListedRow = RecentSourceRow & RecentRowLink;
 
 const RECEIPT_SCAN = 'receipt-scan';
 
@@ -39,6 +45,7 @@ function originOf(row: RecentSourceRow, bookedByReceipt: boolean): Origin {
   if (bookedByReceipt) return 'receipt';
   // Without a statement the row was made in the app: a bill paid in cash, a balance fix, a note.
   if (!row.statementId || isTypedIn(row.parsingDetails)) return 'manual';
+  if (row.parsingDetails?.bankSync === true) return 'sync';
   const detectedBy = row.parsingDetails?.detectedBy;
   // Anything else came from a file: a bank's statement, a CSV, an import from another app.
   return (typeof detectedBy === 'string' && MADE_BY[detectedBy]) || 'file';
@@ -48,12 +55,16 @@ function originOf(row: RecentSourceRow, bookedByReceipt: boolean): Origin {
  * What a recent row is shown under: its account's name, else a bank someone knows with the
  * number's last four, else the last four alone. "Other" is not a bank's name, so it is never
  * printed: with nothing to name the account is null and the client names the origin. A scan's
- * bank is only a guess from the vendor's name, so a scan names none.
+ * bank is only a guess from the vendor's name, and a feed's number is the provider's own id for
+ * the account: neither is shown.
  */
 export function recentRowSource(row: RecentSourceRow, bookedByReceipt = false): Source {
   const origin = originOf(row, bookedByReceipt);
   if (row.walletName) {
     return { account: row.walletName, origin };
+  }
+  if (origin === 'sync') {
+    return { account: null, origin };
   }
   const masked = maskAccountNumber(row.accountNumber);
   const named =
@@ -68,25 +79,34 @@ export function recentRowSource(row: RecentSourceRow, bookedByReceipt = false): 
 /**
  * Each row's source. A receipt counts only when it booked the row, which then has no statement:
  * live, of this workspace, and not one attached to a row that already existed
- * (`createdTransaction` false). Null is a receipt approved before that was kept: counted.
+ * (`createdTransaction` false). Null is a receipt approved before that was kept: counted. A part
+ * split off a booked row is booked too: the receipt points at one part of the group only.
  */
 export async function recentRowSources(
   receipts: Repository<Receipt>,
   workspaceId: string,
   rows: Array<RecentSourceRow & { id: string }>,
 ): Promise<(row: RecentSourceRow & { id: string }) => Source> {
-  const ids = rows.filter(row => !row.statementId).map(row => row.id);
+  const own = rows.filter(row => !row.statementId);
+  const ids = own.map(row => row.id);
+  const groups = [...new Set(own.map(row => row.splitGroupId).filter(id => id !== null))];
+  const live = { workspaceId, deletedAt: IsNull(), createdTransaction: Or(IsNull(), Equal(true)) };
+  const inGroups = { workspaceId, statementId: IsNull(), splitGroupId: In(groups) };
   const booked = ids.length
     ? await receipts.find({
-        select: { transactionId: true },
-        where: {
-          workspaceId,
-          transactionId: In(ids),
-          deletedAt: IsNull(),
-          createdTransaction: Or(IsNull(), Equal(true)),
-        },
+        select: { id: true, transactionId: true, transaction: { id: true, splitGroupId: true } },
+        relations: { transaction: true },
+        where: [
+          { ...live, transactionId: In(ids) },
+          ...(groups.length ? [{ ...live, transaction: inGroups }] : []),
+        ],
       })
     : [];
   const bookedIds = new Set(booked.map(receipt => receipt.transactionId));
-  return row => recentRowSource(row, bookedIds.has(row.id));
+  const bookedGroups = new Set(booked.map(receipt => receipt.transaction?.splitGroupId));
+  return row => {
+    const byGroup =
+      !row.statementId && row.splitGroupId !== null && bookedGroups.has(row.splitGroupId);
+    return recentRowSource(row, bookedIds.has(row.id) || byGroup);
+  };
 }
