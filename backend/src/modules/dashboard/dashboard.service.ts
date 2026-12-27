@@ -1087,7 +1087,7 @@ export class DashboardService {
     const { series, shareOf } = await loanBills(
       this.payableRepo.manager,
       workspaceId,
-      { open: payables, newest },
+      { open: payables, newest, today, rates: this.exchangeRatesService },
       inOpening,
     );
     const [payableItems, subscriptionItems] = await Promise.all([
