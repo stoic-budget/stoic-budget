@@ -9,6 +9,7 @@ import { Transaction, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category } from '../../entities/category.entity';
 import { AuditService } from '../audit/audit.service';
+import { assertNoSubcategories } from './category-delete';
 
 type Counts = Omit<CategoryMergePreview, 'conflicts'>;
 type Budget = {
@@ -56,14 +57,10 @@ export class CategoryMergeService {
     if (!(source && target)) {
       throw new NotFoundException(appError('CATEGORY_NOT_FOUND'));
     }
-    if (
-      source.id === target.id ||
-      source.type !== target.type ||
-      source.isSystem ||
-      (source.children?.length ?? 0) > 0
-    ) {
+    if (source.id === target.id || source.type !== target.type || source.isSystem) {
       throw new BadRequestException(appError('CATEGORY_MERGE_INVALID'));
     }
+    assertNoSubcategories(source);
     return { source, target };
   }
 
