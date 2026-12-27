@@ -232,6 +232,10 @@ describe('A damaged PDF statement (e2e)', () => {
     ['commented objects', megabytes => '%1 0 obj\n'.repeat(megabytes * 110_000)],
   ];
 
+  // Budget for the scan alone: 15 s. It takes 0.3–1.6 s on an idle machine and was seen at 4.2 s
+  // on a busy one; the backtracking pattern it replaced needed hours, so 15 s still tells them apart.
+  const SCAN_BUDGET_SECONDS = 15;
+
   it.each(TAILS)('scans 10 MB of %s after the end marker within seconds', async (_, tail) => {
     const file = await scratch(`%PDF-1.4\n%%EOF\n${tail(10)}`);
     const code = [
@@ -245,7 +249,7 @@ describe('A damaged PDF statement (e2e)', () => {
     const run = spawnSync(resolvePythonExecutable(), ['-c', code], { encoding: 'utf8', timeout: 120_000 });
     const [ending, seconds] = run.stdout.trim().split(' ');
     expect(ending).toBe('whole');
-    expect(Number(seconds)).toBeLessThan(5);
+    expect(Number(seconds)).toBeLessThan(SCAN_BUDGET_SECONDS);
   });
 
   it.each(TAILS)('answers within seconds when 1 MB of %s follow the end marker', async (_, tail) => {
