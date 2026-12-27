@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
-import { decodeEntities } from '../parsing/helpers/markup-entities.helper';
+import { decodeXmlText } from '../parsing/helpers/markup-entities.helper';
 import { isCreditNoteType, meetsEn16931 } from './einvoice-types';
 
 /**
@@ -109,7 +109,7 @@ function text(node: unknown, ...path: string[]): string | null {
   const value = at(node, ...path);
   const raw = value !== null && typeof value === 'object' ? (value as Node)['#text'] : value;
   // Entities stay unexpanded on parsing; the five XML ones and &#NNN; are plain text.
-  return raw === undefined || raw === null ? null : decodeEntities(String(raw)).trim() || null;
+  return raw === undefined || raw === null ? null : decodeXmlText(String(raw)).trim() || null;
 }
 
 function amount(node: unknown, ...path: string[]): number | null {
