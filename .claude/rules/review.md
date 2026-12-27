@@ -5,18 +5,16 @@ The process for people: `website/docs/contributing/reviewing.md`. The gate: `scr
 
 ## Labels
 
-- **Set `accepted`, `db-approved` and `security-approved` yourself** when the Reviewer agent's latest verdict
-  (a comment by `orca-bots` starting `**Verdict:`) says "can be merged" and names the pull request's current
-  head. Set exactly the labels the gate waits for. A verdict "after #N": set them once #N is merged.
-- **Never on a pull request that changes agent rules, CI or the gate** (the `process` area in
+- **Set `accepted`, `db-approved` and `security-approved` yourself** when the last comment by `orca-bots` is
+  the Reviewer's, says `**Verdict: can be merged.**` with no condition, and names the pull request's full head
+  commit. Set exactly the labels the gate waits for. Any other wording is not an approval.
+- **Never on a pull request that changes agent rules, CI, the gate or what they run** (`MAINTAINER_ONLY` in
   `scripts/review-gate.mjs`): those labels are the maintainer's. The gate ignores yours there.
-- Never write, edit or delete a verdict, and never set a label without one.
-- A push makes your labels stop counting. After a new verdict, remove the label and add it again, so the gate
-  runs. After a push to a pull request the maintainer labelled, tell them what changed since.
+- Never write, edit or delete a verdict, never ask the reviewer to word one, and never set a label without one.
+- A push, a new base branch or a later reviewer comment makes your labels stop counting. After a push to a
+  pull request the maintainer labelled, tell them what changed: their labels stay.
 - `risk:*` labels belong to the gate, which keeps them in step with the paths. To ask for more review, add
   `risk-review` (the tier becomes high) and say why in the pull request.
-- After a push to a pull request that already has an approval label, tell the maintainer what changed since:
-  the labels stay, and they approved the earlier code.
 
 ## Every pull request
 
@@ -32,5 +30,5 @@ The process for people: `website/docs/contributing/reviewing.md`. The gate: `scr
 
 - Run the `risk-reviewer` agent the same way, in a fresh context with the same inputs. Its brief goes in
   **Review** under "Risk brief", unedited apart from fixes you made because of it (say which).
-- Tell the maintainer, in their language, what the brief says and its verdict. On a change to agent rules,
-  CI or the gate, also say which labels the gate waits for: they decide.
+- Tell the maintainer, in their language, what the brief says and its verdict. On a change only they may
+  approve, also say which labels the gate waits for: they decide.

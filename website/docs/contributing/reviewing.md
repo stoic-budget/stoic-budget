@@ -24,13 +24,15 @@ The maintainer may always set `accepted`, `db-approved` and `security-approved`.
 GitHub account without admin rights, may set them too, and the gate counts such a label only when all of this
 holds:
 
-- the reviewer bot's (`orca-bots`) latest verdict comment says "can be merged";
-- it names the pull request's current head commit and was not edited;
-- the pull request changes no agent rules, CI or the gate itself. Those labels are the maintainer's alone.
+- the reviewer bot's (`orca-bots`) last comment on the pull request starts with `**Reviewer**` and says
+  `**Verdict: can be merged.**`, with no condition after "merged";
+- it names the full head commit, was not edited, and is newer than the last change of the base branch;
+- the pull request changes no agent rules, CI, gate or what they run (scripts, `package.json`, lint, type and
+  test settings). Those labels are the maintainer's alone.
 
 The maintainer's labels stay when new commits arrive (bots push documentation updates to pull requests); whoever
 pushes after an approval says what changed. An agent's label stops counting until the reviewer approves the new
-head and the label is added again.
+head. The check cannot see a deleted comment, and it trusts whoever can post as the bot.
 
 ## Who reviews
 

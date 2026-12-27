@@ -24,7 +24,8 @@ Stoic Budget's pipelines live in `.github/workflows`.
 
 ## Review gate
 
-`review-gate.yml` runs on every pull request, again whenever its code, base or labels change. It gives the pull
+`review-gate.yml` runs on every pull request, again whenever its code, base or labels change or the reviewer bot
+comments. It gives the pull
 request a risk tier from the files it changes (`risk:low`, `risk:feature` or `risk:high`) and posts the commit
 status `review-gate`, which fails until the labels that tier needs are set:
 

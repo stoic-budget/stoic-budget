@@ -22,24 +22,31 @@ export const AGENTS = ['stoic-budget-agent'];
 // A GitHub App the coding agents do not post as.
 export const REVIEWER = 'orca-bots[bot]';
 
-const VERDICT = /^\*\*Verdict:/m;
-const MERGEABLE = /^\*\*Verdict: can be merged/m;
-const REVIEWED_SHA = /(?:Reviewed at head(?: commit)?|Head commit:)\s*`([0-9a-f]{7,40})`/i;
+const FROM_REVIEWER = /^\*\*Reviewer\*\*/;
+// The full stop inside the bold matters: "can be merged, once ..." is a condition, not a yes.
+const MERGEABLE = /^\*\*Verdict: can be merged\.\*\*/m;
 
 /**
- * Whether the reviewer's latest verdict approves this head. `comments` are the pull request's
- * issue comments, oldest first. An edited comment does not count: write access can edit it.
+ * Whether the reviewer approved this head. `comments` are the pull request's issue comments,
+ * oldest first. The bot's last comment must be the approval itself, so anything it says later
+ * withdraws it, whatever the wording. It must name the full commit (a short id can be forged),
+ * be unedited (write access can edit it) and be newer than the last change of the base branch.
  */
-export function reviewerApproved(comments, headSha) {
-  const verdict = comments
-    .filter(({ user, body }) => user?.login === REVIEWER && VERDICT.test(body ?? ''))
-    .at(-1);
-  if (!verdict || verdict.updated_at !== verdict.created_at) {
+export function reviewerApproved(comments, headSha, events = []) {
+  const last = comments.filter(({ user }) => user?.login === REVIEWER).at(-1);
+  if (!last || last.updated_at !== last.created_at) {
     return false;
   }
-  const sha = REVIEWED_SHA.exec(verdict.body)?.[1];
-  return MERGEABLE.test(verdict.body) && Boolean(sha) && headSha.startsWith(sha.toLowerCase());
+  const retargeted = events.some(
+    event => event.event === 'base_ref_changed' && event.created_at >= last.created_at,
+  );
+  const body = last.body ?? '';
+  return !retargeted && FROM_REVIEWER.test(body) && MERGEABLE.test(body) && body.includes(headSha);
 }
+
+// What an agent never approves: the rules, CI and the gate, and what decides what they run.
+const MAINTAINER_ONLY =
+  /^(\.github\/|\.claude\/|\.agents\/|\.husky\/|infra\/policy\/|scripts\/|\.gitleaksignore$|\.mcp\.json$|website\/docs\/(contributing\/reviewing|deployment\/ci-cd)\.md$)|(^|\/)(CLAUDE\.md|AGENTS\.md|package\.json|biome\.jsonc?|tsconfig[^/]*\.json|vitest[^/]*\.config\.[cm]?[jt]s)$/;
 
 /**
  * The labels the gate may trust: approval labels last added by an approver, and every other
@@ -154,12 +161,11 @@ export function requiredLabels(tier, areas, code) {
   return [...required].sort();
 }
 
-/**
- * Whether an agent may approve this pull request. Never one that changes the rules, CI or
- * the gate: an agent could loosen the check and approve itself.
- */
-export function agentMayApprove(files, comments, headSha) {
-  return !classify(files).areas.includes('process') && reviewerApproved(comments, headSha);
+/** Whether an agent may approve this pull request. */
+export function agentMayApprove(files, comments, headSha, events) {
+  return (
+    !files.some(file => MAINTAINER_ONLY.test(file)) && reviewerApproved(comments, headSha, events)
+  );
 }
 
 /** Everything the gate decides, from the changed files and the labels on the pull request. */

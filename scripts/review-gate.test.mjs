@@ -232,24 +232,31 @@ const comment = (body, { login = 'orca-bots[bot]', updated = '1' } = {}) => ({
   created_at: '1',
   updated_at: updated,
 });
-const APPROVAL = `**Reviewer**\n\n**Verdict: can be merged.** Fine.\n\nReviewed at head \`${HEAD}\`.`;
+const approval = (first = 'can be merged.**', sha = HEAD) =>
+  `**Reviewer**\n\n**Verdict: ${first} Fine.\n\nReviewed at head \`${sha}\`.`;
+const APPROVAL = approval();
 
-test("only the reviewer's latest, unedited verdict on the current head approves", () => {
+test("only the reviewer's last comment approves, unconditionally and for the full commit", () => {
   assert.equal(reviewerApproved([comment(APPROVAL)], HEAD), true);
-  for (const wording of ['Reviewed at head commit `d9290ec3e`.', 'Head commit: `d9290ec3e`.']) {
-    assert.equal(reviewerApproved([comment(`**Verdict: can be merged**. ${wording}`)], HEAD), true);
-  }
-  const rework = comment(`**Verdict: needs rework.** Reviewed at head \`${HEAD}\`.`);
   for (const comments of [
     [],
     [comment(APPROVAL, { login: 'stoic-budget-agent' })],
     [comment(APPROVAL, { updated: '2' })],
-    [comment('**Verdict: can be merged.** No commit named.')],
-    [comment(APPROVAL), rework],
+    [comment(APPROVAL.replace('**Reviewer**', '**Reply bot**'))],
+    [comment(approval('can be merged**, once the maintainer accepts it.'))],
+    [comment(approval('can be merged, after #1.**'))],
+    [comment(approval('can be merged.**', HEAD.slice(0, 9)))],
+    [comment(APPROVAL), comment('**Reviewer**\n\n**Needs rework.**')],
   ]) {
     assert.equal(reviewerApproved(comments, HEAD), false);
   }
   assert.equal(reviewerApproved([comment(APPROVAL)], 'a'.repeat(40)), false);
+});
+
+test('a change of the base branch after the verdict withdraws it', () => {
+  const moved = at => [{ event: 'base_ref_changed', created_at: at }];
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD, moved('2')), false);
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD, moved('0')), true);
 });
 
 test("an agent's label counts only when delegated, and never on a change to the rules", () => {
@@ -259,6 +266,15 @@ test("an agent's label counts only when delegated, and never on a change to the 
 
   const approved = [comment(APPROVAL)];
   assert.equal(agentMayApprove([SERVICE, MIGRATION], approved, HEAD), true);
-  assert.equal(agentMayApprove([SERVICE, 'scripts/review-gate.mjs'], approved, HEAD), false);
+  for (const file of [
+    'scripts/review-gate.mjs',
+    'scripts/sync-contracts.mjs',
+    'backend/package.json',
+    'frontend/AGENTS.md',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+    'website/docs/contributing/reviewing.md',
+  ]) {
+    assert.equal(agentMayApprove([SERVICE, file], approved, HEAD), false, file);
+  }
   assert.equal(agentMayApprove([SERVICE], [], HEAD), false);
 });

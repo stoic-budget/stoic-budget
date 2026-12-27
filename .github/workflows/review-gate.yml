@@ -2,7 +2,8 @@ name: Review gate
 
 # The review process (website/docs/contributing/reviewing.md): every pull request gets a
 # risk tier from the files it changes, and may not merge before the labels that tier needs
-# are set, by the maintainer or by an agent the reviewer's verdict backs. Runs again whenever a label, the base or the code changes.
+# are set, by the maintainer or by an agent the reviewer's verdict backs. Runs again whenever a label,
+# the base or the code changes, and when the reviewer bot comments.
 #
 # pull_request_target runs this file from the default branch, and the job checks out the
 # default branch for scripts/review-gate.mjs, so a pull request (a fork's, or a parent in a
@@ -12,20 +13,25 @@ name: Review gate
 "on":
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
   merge_group:
 
 permissions:
   contents: read
 
-concurrency:
-  group: review-gate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   # Not named review-gate, so this job's own check run never stands in for the status.
   classify:
     name: review-gate (classify)
-    if: github.event_name == 'pull_request_target'
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request && github.event.issue.state == 'open' &&
+      github.event.comment.user.login == 'orca-bots[bot]')
+    # On the job, so a skipped run for somebody else's comment cancels nothing.
+    concurrency:
+      group: review-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,7 +51,9 @@ jobs:
           script: |
             const path = require('node:path');
             const { owner, repo } = context.repo;
-            const pr = context.payload.pull_request;
+            const pr = context.payload.pull_request ?? (await github.rest.pulls.get({
+              owner, repo, pull_number: context.payload.issue.number,
+            })).data;
             const sha = pr.head.sha;
             const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
             const post = (state, description) =>
@@ -98,7 +106,7 @@ jobs:
                 owner, repo, issue_number: number, per_page: 100,
               });
               const labels = current.map(label => label.name);
-              const delegated = agentMayApprove(names, comments, sha);
+              const delegated = agentMayApprove(names, comments, sha, events);
               const { trusted, ignored } = trustedLabels(labels, events, { delegated });
               const author = number === pr.number ? pr.user.login : '';
               verdicts.push({
