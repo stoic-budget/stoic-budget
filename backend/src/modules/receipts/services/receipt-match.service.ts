@@ -11,13 +11,9 @@ import { Workspace } from '../../../entities/workspace.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import { receiptAsSeen, unreadableRowIds } from '../helpers/readable-match';
+import { type CandidateRow, suggestionAmong, suggestionWindow } from './receipt-suggestion';
 import {
-  findMultiChargeMatch,
   type MatchCandidate,
-  matchPrepaidReceipt,
-  matchReceiptOrAmountDue,
-  RECEIPT_MATCH_DATE_WINDOW_DAYS,
-  RECEIPT_MULTI_DATE_WINDOW_DAYS,
   RECEIPT_SAME_PAYEE_SIMILARITY,
   type ReceiptMatchInput,
   type ReceiptTransactionMatch,
@@ -35,47 +31,7 @@ const PICKER_LIMIT = 10;
 /** Places kept for rows in another currency: a bank's descriptor may share no word with the receipt. */
 const PICKER_OTHER_CURRENCY = 3;
 
-/** A candidate row with what says who may read it. */
-type CandidateRow = MatchCandidate & Pick<Transaction, 'isPrivate' | 'ownerMemberId'>;
-
-/** The suggestion over `rows`, before anyone's privacy is considered. */
-function bestMatch(
-  receipt: Receipt,
-  input: ReceiptMatchInput,
-  rows: MatchCandidate[],
-): ReceiptTransactionMatch | null {
-  return isFullyPrepaid(receipt.parsedData ?? {})
-    ? matchPrepaidReceipt(input, rows)
-    : matchReceiptOrAmountDue(input, rows, receipt.parsedData?.einvoice?.amountDue);
-}
-
-const suggestionWindow = (receipt: Receipt): number =>
-  isFullyPrepaid(receipt.parsedData ?? {}) ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS;
-
-/**
- * Whether one of these rows, which the uploader cannot read, could be the
- * purchase. Decided without their payees, each taken for the seller: an answer
- * that changed with a payee would tell it to someone who may not read it.
- */
-function couldBePurchase(
-  receipt: Receipt,
-  input: ReceiptMatchInput,
-  rows: CandidateRow[],
-): boolean {
-  const unnamed = rows.map(row => ({
-    ...row,
-    counterpartyName: input.vendor ?? '',
-    vendorNormalized: null,
-  }));
-  const window = isFullyPrepaid(receipt.parsedData ?? {})
-    ? PREPAID_LOOKBACK_DAYS
-    : RECEIPT_MATCH_DATE_WINDOW_DAYS;
-  const due = receipt.parsedData?.einvoice?.amountDue;
-  return (
-    scoreCandidatesOrAmountDue(input, unnamed, due, window).length > 0 ||
-    findMultiChargeMatch(input, unnamed) !== null
-  );
-}
+type StoredMatch = ReceiptTransactionMatch & { computedAt: string };
 
 /**
  * Finds the bank row a parsed receipt documents, so approving the receipt
@@ -202,10 +158,7 @@ export class ReceiptMatchService {
           true,
         );
         const uploader = rows.some(row => row.isPrivate) ? await this.memberOf(receipt) : null;
-        const readable = rows.filter(row => canReadPrivate(row, uploader));
-        const unreadable = rows.filter(row => !canReadPrivate(row, uploader));
-        match = bestMatch(receipt, input, readable);
-        withheld = !match && couldBePurchase(receipt, input, unreadable);
+        ({ match, withheld } = suggestionAmong(receipt, input, rows, uploader));
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -223,22 +176,24 @@ export class ReceiptMatchService {
 
   /**
    * The suggestion `viewerMemberId` may act on: the stored one, or, where it was
-   * withheld from the uploader, the match worked out again over the rows this
-   * viewer reads (the row's owner finds it).
+   * withheld from the uploader, worked out again for this viewer: the row's
+   * owner finds it, and is not refused over rows they can read themselves.
    */
   async matchFor(
     receipt: Receipt,
     viewerMemberId: string | null,
-  ): Promise<(ReceiptTransactionMatch & { computedAt: string }) | null> {
+  ): Promise<{ match: StoredMatch | null; withheld: boolean }> {
     if (!receipt.metadata?.transactionMatchWithheld) {
-      return receipt.metadata?.transactionMatch ?? null;
+      return { match: receipt.metadata?.transactionMatch ?? null, withheld: false };
     }
     const input = this.inputOf(receipt);
-    if (!input) return null;
-    const window = suggestionWindow(receipt);
-    const rows = await this.loadCandidates(receipt, input, window, viewerMemberId);
-    const best = bestMatch(receipt, input, rows);
-    return best ? { ...best, computedAt: new Date().toISOString() } : null;
+    if (!input) return { match: null, withheld: false };
+    const rows = await this.loadCandidates(receipt, input, suggestionWindow(receipt));
+    const { match, withheld } = suggestionAmong(receipt, input, rows, viewerMemberId);
+    return {
+      match: match ? { ...match, computedAt: new Date().toISOString() } : null,
+      withheld,
+    };
   }
 
   /** Candidates for the manual picker, best first, as `viewerMemberId` may see them. */
@@ -253,7 +208,8 @@ export class ReceiptMatchService {
       DAY_MS;
     // The stored suggestion's rows always come along, even a prepaid invoice's payment weeks
     // back: the page shows a suggestion only with its rows, and offers the rest otherwise.
-    const suggested = new Set((await this.matchFor(receipt, viewerMemberId))?.transactionIds ?? []);
+    const own = (await this.matchFor(receipt, viewerMemberId)).match;
+    const suggested = new Set(own?.transactionIds ?? []);
     const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
     const rows = (
       await this.loadCandidates(
@@ -323,12 +279,9 @@ export class ReceiptMatchService {
     receipt: Receipt,
     viewerMemberId: string | null,
   ): Promise<{ suggestion: ReceiptTransactionMatch | null; suggestionUnavailable?: true }> {
-    const match = await this.matchFor(receipt, viewerMemberId);
-    if (!match) {
-      return receipt.metadata?.transactionMatchWithheld
-        ? { suggestion: null, suggestionUnavailable: true }
-        : { suggestion: null };
-    }
+    const { match, withheld } = await this.matchFor(receipt, viewerMemberId);
+    if (withheld) return { suggestion: null, suggestionUnavailable: true };
+    if (!match) return { suggestion: null };
     const hidden = await unreadableRowIds(
       this.transactionRepository,
       receipt.workspaceId,

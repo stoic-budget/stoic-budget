@@ -531,6 +531,63 @@ describe('Private transactions (e2e)', () => {
       await dataSource.query('DELETE FROM statements WHERE id = $1', [statementId]);
     });
 
+    it('holds a receipt back only for one private charge of its price, never for several adding up', async () => {
+      const [gift] = await dataSource.query(
+        'SELECT owner_member_id FROM transactions WHERE id = $1',
+        [ids.gift],
+      );
+      const privateRow = (amount: number, date: string) =>
+        dataSource.getRepository(Transaction).save({
+          workspaceId: owner.workspaceId,
+          transactionDate: new Date(date),
+          counterpartyName: `Private ${amount}`,
+          paymentPurpose: 'Card',
+          currency: 'EUR',
+          transactionType: TransactionType.EXPENSE,
+          amount,
+          debit: amount,
+          isPrivate: true,
+          ownerMemberId: gift.owner_member_id,
+        });
+      const receiptOf = async (amount: number) => {
+        const [{ id }] = await dataSource.query(
+          `INSERT INTO receipts
+             (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+           VALUES ($1, $2, 'upload', 'r.jpg', 'me', now(), $3::jsonb, 'draft')
+           RETURNING id`,
+          [
+            partner.userId,
+            owner.workspaceId,
+            JSON.stringify({ amount, currency: 'EUR', date: '2027-03-10', vendor: 'Example Market' }),
+          ],
+        );
+        await as(partner, request(server()).get(`/receipts/${id}/transaction-matches`)).expect(200);
+        return id as string;
+      };
+      const approve = (account: E2eAccount, id: string) =>
+        as(account, request(server()).post(`/receipts/${id}/approve`)).send({});
+      const rows = [
+        await privateRow(4.2, '2027-03-09'),
+        await privateRow(60.1, '2027-03-10'),
+        await privateRow(12, '2027-03-07'),
+      ];
+
+      // 4.20 + 60.10 is this receipt's price: unrelated rows, so nothing is held back.
+      const summed = await receiptOf(64.3);
+      const booked = await approve(partner, summed).expect(201);
+
+      // One charge of the price, another payee, three days off: held from who cannot read it,
+      // while its owner books the receipt as with any row too weak to suggest.
+      const single = await receiptOf(12);
+      await approve(partner, single).expect(409);
+      const own = await approve(owner, single).expect(201);
+
+      await dataSource.query('DELETE FROM receipts WHERE id = ANY($1)', [[summed, single]]);
+      await dataSource.query('DELETE FROM transactions WHERE id = ANY($1)', [
+        [...rows.map(row => row.id), booked.body.transaction.id, own.body.transaction.id],
+      ]);
+    });
+
     it('keeps the merchant out of the search box, the receipt picker and the documents list', async () => {
       const search = await both(account =>
         as(account, request(server()).get('/search?q=jewel')),

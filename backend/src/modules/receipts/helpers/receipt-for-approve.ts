@@ -21,8 +21,8 @@ export async function approveChoice(
 /**
  * The receipt as an approve that names no row may act on it. Where its match
  * was withheld from the uploader, the match is worked out for this viewer: the
- * row's owner approves onto it, anyone else is refused, since a new expense
- * would count the purchase twice. A copy, never to be saved: the stored receipt
+ * row's owner approves onto it, and one who cannot read a row that could be
+ * the purchase is refused, since a new expense would count it twice. A copy, never to be saved: the stored receipt
  * names no row its uploader cannot read.
  */
 export async function receiptForApprove(
@@ -38,8 +38,8 @@ export async function receiptForApprove(
     manager.getRepository(Transaction),
     manager.getRepository(Receipt),
   );
-  const match = await matcher.matchFor(receipt, viewerMemberId);
-  if (!match) {
+  const { match, withheld } = await matcher.matchFor(receipt, viewerMemberId);
+  if (withheld) {
     throw new ConflictException(appError('RECEIPT_SUGGESTION_UNAVAILABLE'));
   }
   return { ...receipt, metadata: { ...receipt.metadata, transactionMatch: match } } as Receipt;
