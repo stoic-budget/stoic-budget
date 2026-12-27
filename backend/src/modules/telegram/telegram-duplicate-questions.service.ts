@@ -7,6 +7,7 @@ import { hasPermissions } from '../../common/authz/request-permissions';
 import { Permission } from '../../common/enums/permissions.enum';
 import { formatMoney } from '../../common/utils/format-money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { readingLocale } from '../../common/workspaces/reading-locale';
 import {
   NotificationDigestMode,
   NotificationPreference,
@@ -104,7 +105,7 @@ export class TelegramDuplicateQuestionsService implements OnModuleInit {
     // Someone else's private row is shown the way the app shows it to this member.
     redactPrivateRows([...rows, ...originals], member.id);
     const byId = new Map(originals.map(row => [row.id, row]));
-    const locale = user.locale || 'en';
+    const locale = readingLocale(member.locale, user);
 
     let sent = 0;
     for (const row of rows) {
@@ -162,8 +163,7 @@ export class TelegramDuplicateQuestionsService implements OnModuleInit {
     if (!match) return ack();
     const sender = await resolveSender(Permission.TRANSACTION_EDIT);
     if (!sender) return ack();
-    const { user, workspaceId } = sender;
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     const [, choice, id] = match;
     const reply = (key: TelegramMessageKey) => renderTelegramMessage(locale, key);
 
