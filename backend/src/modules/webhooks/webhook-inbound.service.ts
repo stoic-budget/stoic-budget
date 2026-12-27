@@ -18,30 +18,9 @@ import type { WebhookEndpoint } from '../../entities/webhook-endpoint.entity';
 import { WorkspaceMember, WorkspaceRole } from '../../entities/workspace-member.entity';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { StatementsService } from '../statements/statements.service';
+import { base64Head, fileHead, receiptExtensionOf } from './webhook-receipt-type';
 
 const MAX_BASE64_BYTES = 50 * 1024 * 1024; // 50MB
-
-/**
- * The name a base64 receipt sent without one is stored under: a PNG, WebP or
- * PDF by its first bytes, so the checks below take it for what it is; a JPEG
- * otherwise, as before.
- */
-function receiptNameOf(base64?: string | null): string {
-  const head = Buffer.from((base64 ?? '').slice(0, 16), 'base64');
-  if (head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) {
-    return 'receipt.png';
-  }
-  if (head.subarray(0, 4).toString('latin1') === '%PDF') {
-    return 'receipt.pdf';
-  }
-  if (
-    head.subarray(0, 4).toString('latin1') === 'RIFF' &&
-    head.subarray(8, 12).toString('latin1') === 'WEBP'
-  ) {
-    return 'receipt.webp';
-  }
-  return 'receipt.jpg';
-}
 
 @Injectable()
 export class WebhookInboundService {
@@ -160,8 +139,21 @@ export class WebhookInboundService {
     dto: WebhookReceiptUploadBody,
   ) {
     const user = await this.resolveWorkspaceOwner(endpoint.workspaceId);
-    const resolvedFile = await this.resolveFile(file, dto, receiptNameOf(dto.fileBase64));
+    // A receipt sent with no usable name or type is taken for what its first
+    // bytes say; one whose name says otherwise is still refused below.
+    const given = dto.fileName?.trim();
+    const fileName =
+      given && extname(given)
+        ? given
+        : `${given || 'receipt'}${receiptExtensionOf(base64Head(dto.fileBase64)) ?? '.jpg'}`;
+    let resolvedFile = await this.resolveFile(file, { ...dto, fileName }, fileName);
     try {
+      if (file && resolvedFile.mimetype === 'application/octet-stream') {
+        const extension = receiptExtensionOf(await fileHead(resolvedFile.path));
+        if (extension) {
+          resolvedFile = { ...resolvedFile, mimetype: this.getMimeType(`receipt${extension}`) };
+        }
+      }
       // The same checks as the receipt upload in the app: a photo, a PDF or an e-invoice XML.
       validateFile(resolvedFile, { allowEInvoiceXml: true });
       assertReceiptFileSupported(resolvedFile);

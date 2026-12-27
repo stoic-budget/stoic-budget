@@ -184,6 +184,42 @@ describe('WebhookInboundService', () => {
       expect(removeUploadedFile).not.toHaveBeenCalled();
     });
 
+    it('reads the type from the first bytes when the name is missing, empty or has no extension (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(28)]);
+      const bmp = Buffer.concat([Buffer.from('BM'), Buffer.alloc(30)]).toString('base64');
+      const xml = toBase64(
+        '<?xml version="1.0"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>ACME-2</ID></Invoice>',
+      );
+      const accepted = [
+        { fileBase64: xml },
+        { fileBase64: bmp },
+        { fileBase64: jpeg.toString('base64'), fileName: '' },
+        { fileBase64: jpeg.toString('base64'), fileName: 'receipt' },
+      ];
+      for (const dto of accepted) {
+        await service.uploadReceipt(endpoint, null, dto);
+      }
+      // A multipart photo sent as application/octet-stream is read by its bytes too.
+      const sent = path.join(uploadsDir, 'acme-photo');
+      fs.writeFileSync(sent, jpeg);
+      await service.uploadReceipt(
+        endpoint,
+        { path: sent, originalname: 'acme-photo', mimetype: 'application/octet-stream', size: jpeg.length } as any,
+        {},
+      );
+
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['application/xml', 'image/bmp', 'image/jpeg', 'image/jpeg', 'image/jpeg']);
+      expect(removeUploadedFile).not.toHaveBeenCalled();
+    });
+
     it('removes the file when the receipt is refused', async () => {
       receiptsService.createFromUpload.mockRejectedValue(new Error('parse failed'));
 
