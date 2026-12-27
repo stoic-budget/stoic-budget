@@ -42,6 +42,15 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
   return fallback ?? genericMessage();
 }
 
+/**
+ * The translated reason for a refusal the server named by code, or `fallback`: never the
+ * transport's own text ("Network Error") or an untranslated English server message.
+ */
+export function getTranslatedApiError(error: unknown, fallback: string): string {
+  const apiError = isAxiosError(error) ? error.response?.data?.error : undefined;
+  return translateErrorCode(apiError?.code, apiError?.params) ?? fallback;
+}
+
 const genericMessage = (): string => translateErrorCode('fallback', undefined) ?? '';
 
 /**
@@ -97,7 +106,7 @@ const interpolate = (template: string, params: Record<string, string | number>):
  * export reach the user. Anything that is not a JSON error body is returned untouched.
  */
 export async function readBlobError(error: unknown): Promise<unknown> {
-  if (!isAxiosError(error) || !(error.response?.data instanceof Blob)) {
+  if (!(isAxiosError(error) && error.response?.data instanceof Blob)) {
     return error;
   }
   try {

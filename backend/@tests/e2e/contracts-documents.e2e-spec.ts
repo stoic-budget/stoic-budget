@@ -509,7 +509,8 @@ describe('API contracts: documents (e2e)', () => {
       const updated = await send('put', `/invoices/${id}`, { notes: 'Thank you' }).expect(200);
       expect(matches(InvoiceWritten, updated).lineItems).toHaveLength(1);
       const sent = matches(InvoiceWritten, await call('put', `/invoices/${id}/send`).expect(200));
-      expect(sent).toMatchObject({ status: 'sent', invoiceNumber: expect.any(String) });
+      // Due 2026-09-30, so it answers as late at once, as every later read shows it (#1753).
+      expect(sent).toMatchObject({ status: 'overdue', invoiceNumber: expect.any(String) });
       expect(updated.body).not.toHaveProperty('shareToken');
       matches(InvoiceDelivery, await send('post', `/invoices/${id}/deliveries`).expect(201));
       matches(InvoiceReminderResult, await call('post', `/invoices/${id}/remind`).expect(200));

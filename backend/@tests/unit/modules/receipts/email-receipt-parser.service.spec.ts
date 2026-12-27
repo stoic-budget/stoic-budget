@@ -315,6 +315,28 @@ describe('EmailReceiptParserService', () => {
     expect(parsed.amount).toBe(17.61);
     expect(parsed.lineItems).toEqual([]);
   });
+
+  it('keeps the note of a date that reads both ways, as a scan does', async () => {
+    pdfParseMock.mockResolvedValue({
+      text: ['Example Kiosk', 'Date: 07/08/2026', 'Total: 6.00 GBP'].join('\n'),
+    } as any);
+    const pdfService = new EmailReceiptParserService(
+      new UniversalAmountParser(),
+      new UniversalExtractorService(
+        new UniversalAmountParser(),
+        new TransactionTypeDetectorService(),
+        new DocumentClassifierService(),
+        new OcrService(),
+      ),
+    );
+
+    const parsed = await (pdfService as any).parsePdfReceipt(Buffer.from(''), {
+      sender: 'Example Kiosk <shop@example.com>',
+    });
+
+    expect(parsed.date).toBe('2026-08-07');
+    expect(parsed.validationIssues).toEqual(['date_order_guessed:2026-08-07:2026-07-08']);
+  });
 });
 
 describe('EmailReceiptParserService.extractDate', () => {

@@ -98,6 +98,7 @@ export function NetWorthBreakdown({
             savings: t.savingsRate.value,
             kinds: {
               money: t.changeMoney.value,
+              adjustment: t.changeAdjustment.value,
               revaluation: t.changeRevaluation.value,
               fx: t.changeFx.value,
             },

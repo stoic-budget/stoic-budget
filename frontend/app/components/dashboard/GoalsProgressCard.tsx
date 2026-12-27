@@ -19,8 +19,9 @@ interface GoalsProgressCardProps {
 
 /**
  * The goals that were paid into during the shown month, drawn exactly as the
- * goals page draws them — minus the buttons, which belong on that page. A month
- * with no contributions keeps the section and says so.
+ * goals page draws them — minus the buttons, which belong on that page. One
+ * marked done in that month says so in place of its bar. A month with no
+ * contributions keeps the section and says so.
  */
 export function GoalsProgressCard({
   month,
@@ -84,17 +85,22 @@ export function GoalsProgressCard({
                 remaining: goalsText.remaining.value,
                 deadline: goalsText.deadlineOn.value,
                 deadlinePassed: goalsText.deadlinePassed.value,
+                completedOn: goalsText.completedOn.value,
               }}
               note={
-                <GoalMonthNote
-                  amount={goal.contributedInMonth}
-                  currency={goal.currency}
-                  locale={locale}
-                  labels={{
-                    saved: t.goalsSavedInMonth.value,
-                    takenOut: t.goalsTakenOutInMonth.value,
-                  }}
-                />
+                // A done goal that follows an account lost the purchase from it in its last
+                // month: under "Completed" only money that went in is worth a line.
+                goal.completedAt && !((goal.contributedInMonth ?? 0) > 0) ? undefined : (
+                  <GoalMonthNote
+                    amount={goal.contributedInMonth}
+                    currency={goal.currency}
+                    locale={locale}
+                    labels={{
+                      saved: t.goalsSavedInMonth.value,
+                      takenOut: t.goalsTakenOutInMonth.value,
+                    }}
+                  />
+                )
               }
             />
           ))}

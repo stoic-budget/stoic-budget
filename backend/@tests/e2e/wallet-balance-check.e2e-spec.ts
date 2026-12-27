@@ -326,7 +326,7 @@ describe('Account balance check (e2e)', () => {
       .expect(201);
 
     const figures = async () => {
-      const [dashboard, monthly, daily, spent, netWorth, account] = await Promise.all([
+      const [dashboard, monthly, daily, spent, netWorth, account, overview, flows] = await Promise.all([
         as(owner, request(server()).get(`/dashboard?range=month&date=${date}`)).expect(200),
         as(owner, request(server()).get(`/reports/monthly?year=${year}&month=${month}`)).expect(
           200,
@@ -335,7 +335,18 @@ describe('Account balance check (e2e)', () => {
         as(owner, request(server()).get(`/budgets/${budget.body.id}`)).expect(200),
         as(owner, request(server()).get('/reports/net-worth?range=30d')).expect(200),
         as(owner, request(server()).get(`/wallets/${spare.body.id}`)).expect(200),
+        as(owner, request(server()).get('/transactions/overview')).expect(200),
+        as(
+          owner,
+          request(server()).get(`/reports/cash-flow-map?dateFrom=${date}&dateTo=${date}&includeTransfers=true`),
+        ).expect(200),
       ]);
+      const kinds = Object.fromEntries(
+        (netWorth.body.attribution.byKind as Array<{ kind: string; amount: number }>).map(row => [
+          row.kind,
+          row.amount,
+        ]),
+      );
       return {
         spending: [
           dashboard.body.snapshot.expense30d,
@@ -348,6 +359,12 @@ describe('Account balance check (e2e)', () => {
         ],
         netWorth: netWorth.body.current as number,
         balance: account.body.balance as number,
+        // The All transactions pies and the Reports map, transfers shown.
+        pies: { sources: overview.body.sources, destinations: overview.body.destinations },
+        flows: flows.body,
+        moneyIn: kinds.money ?? 0,
+        adjusted: kinds.adjustment ?? 0,
+        kept: netWorth.body.savings.kept as number,
       };
     };
 
@@ -385,6 +402,13 @@ describe('Account balance check (e2e)', () => {
     expect(after.spending).toEqual(before.spending);
     expect(after.balance).toBe(20);
     expect(after.netWorth).toBeCloseTo(before.netWorth - 30, 2);
+    // No money moved: no pie slice, no flow on the map, no money in or kept on net worth;
+    // net worth names the 30 as a balance adjustment instead.
+    expect(after.pies).toEqual(before.pies);
+    expect(after.flows).toEqual(before.flows);
+    expect(after.moneyIn).toBeCloseTo(before.moneyIn, 2);
+    expect(after.kept).toBeCloseTo(before.kept, 2);
+    expect(after.adjusted).toBeCloseTo(before.adjusted - 30, 2);
   });
 
   it('keeps the check inside the workspace and away from a viewer', async () => {

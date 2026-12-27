@@ -21,6 +21,7 @@ vi.mock('@/app/i18n', async () => {
         assets: value('Assets'),
         liabilities: value('Liabilities'),
         changeMoney: value('Money'),
+        changeAdjustment: value('Balance adjustments'),
         changeRevaluation: value('Revaluation'),
         changeFx: value('Exchange rate'),
         savingsRate: value('{{rate}}% of {{income}} kept'),
@@ -152,6 +153,30 @@ describe('NetWorthFigures', () => {
 
     expect(container.textContent).not.toContain('−$0');
     expect(screen.getByText('$0')).toBeInTheDocument();
+  });
+});
+
+describe('Balance adjustments in the change', () => {
+  const adjusted = (): NetWorthData =>
+    netWorth({
+      change: -315,
+      attribution: {
+        byAccount: [{ ...CASH, amount: -315 }],
+        byKind: [
+          { kind: 'money', amount: -15 },
+          { kind: 'adjustment', amount: -300 },
+        ],
+      },
+      savings: { income: 0, kept: -15, rate: null },
+    });
+
+  it('names them apart from money on the figures', () => {
+    render(<NetWorthFigures data={adjusted()} locale="en" />);
+
+    expect(screen.getByText('Money')).toBeInTheDocument();
+    expect(screen.getByText('−$15')).toBeInTheDocument();
+    expect(screen.getByText('Balance adjustments')).toBeInTheDocument();
+    expect(screen.getByText('−$300')).toBeInTheDocument();
   });
 });
 

@@ -47,13 +47,22 @@ const DATE_WINDOW_DAYS = 14;
 const PAID_EARLY_MAX_DAYS = 21;
 const PAID_LATE_MAX_DAYS = 45;
 
+/** A bill and a bank row as `refused` holds them. */
+export const refusalKey = (itemId: string, transactionId: string): string =>
+  `${itemId}:${transactionId}`;
+
 /**
  * One bank row per open item, best confidence first: the amount must match to
  * the cent in the same currency, the direction must agree and the row must
  * fall in the payment window around the due date; a vendor name
  * found in the row's text and a date near the due date raise the confidence.
+ * A row refused for a bill ("not this payment", `refusalKey`) is never offered for it.
  */
-export function matchOpenItems(items: OpenItem[], rows: BankRow[]): ReconciliationMatch[] {
+export function matchOpenItems(
+  items: OpenItem[],
+  rows: BankRow[],
+  refused: ReadonlySet<string> = new Set(),
+): ReconciliationMatch[] {
   const candidates: ReconciliationMatch[] = [];
   for (const item of items) {
     const wanted = item.direction === 'receivable' ? 'income' : 'expense';
@@ -61,6 +70,7 @@ export function matchOpenItems(items: OpenItem[], rows: BankRow[]): Reconciliati
     const anchor = item.dueDate ?? item.createdAt.slice(0, 10);
     for (const row of rows) {
       if (row.type !== wanted) continue;
+      if (refused.has(refusalKey(item.id, row.id))) continue;
       if (row.currency.toUpperCase() !== item.currency.toUpperCase()) continue;
       if (Math.abs(Math.abs(row.amount) - Math.abs(item.amount)) > 0.01) continue;
       const offset = daysBetween(anchor, row.date);
