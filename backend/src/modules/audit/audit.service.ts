@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, LessThan, type Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { getAuditActor } from '../../common/audit-actor.context';
 import { appError } from '../../common/errors/app-error';
 import { normalizePagination } from '../../common/utils/pagination.util';
@@ -19,6 +19,7 @@ import {
 import { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { resolveActorLabel } from './audit-actor-label';
+import { deleteExpiredAuditEvents } from './audit-retention';
 import { announceRollback, reversedDiff } from './audit-rolled-back.event';
 import { isUndoable } from './audit-undoable';
 import {
@@ -368,7 +369,7 @@ export class AuditService {
     const cutoff = new Date();
     cutoff.setFullYear(cutoff.getFullYear() - AUDIT_RETENTION_YEARS);
 
-    const result = await this.auditEventRepository.delete({ createdAt: LessThan(cutoff) });
+    const result = await deleteExpiredAuditEvents(this.auditEventRepository, cutoff);
 
     if ((result.affected ?? 0) > 0) {
       this.logger.log(`Deleted ${result.affected} audit events older than ${cutoff.toISOString()}`);
