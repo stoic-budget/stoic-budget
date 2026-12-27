@@ -1,8 +1,8 @@
 name: Review gate
 
 # The review process (website/docs/contributing/reviewing.md): every pull request gets a
-# risk tier from the files it changes, and may not merge before the maintainer sets the
-# labels that tier needs. Runs again whenever a label, the base or the code changes.
+# risk tier from the files it changes, and may not merge before the labels that tier needs
+# are set, by the maintainer or by an agent the reviewer's verdict backs. Runs again whenever a label, the base or the code changes.
 #
 # pull_request_target runs this file from the default branch, and the job checks out the
 # default branch for scripts/review-gate.mjs, so a pull request (a fork's, or a parent in a
@@ -57,7 +57,7 @@ jobs:
             // First, so an older success on this commit never outlives a run that fails.
             await post('pending', 'Checking the risk tier and labels');
 
-            const { decide, trustedLabels } = await import(
+            const { agentMayApprove, decide, trustedLabels } = await import(
               path.join(process.env.GITHUB_WORKSPACE, 'scripts/review-gate.mjs')
             );
 
@@ -90,12 +90,16 @@ jobs:
               const current = await github.paginate(github.rest.issues.listLabelsOnIssue, {
                 owner, repo, issue_number: number, per_page: 100,
               });
-              // An approval label counts only when the maintainer was the last to add it.
+              // Who added an approval label, and what the reviewer said about this commit.
               const events = await github.paginate(github.rest.issues.listEvents, {
                 owner, repo, issue_number: number, per_page: 100,
               });
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: number, per_page: 100,
+              });
               const labels = current.map(label => label.name);
-              const { trusted, ignored } = trustedLabels(labels, events);
+              const delegated = agentMayApprove(names, comments, sha);
+              const { trusted, ignored } = trustedLabels(labels, events, { delegated });
               const author = number === pr.number ? pr.user.login : '';
               verdicts.push({
                 number, labels, ignored, result: decide(names, trusted, { author, removed }),

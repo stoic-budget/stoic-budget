@@ -3,8 +3,8 @@ title: Reviewing changes
 description: Risk tiers, who reviews what, and how a change is accepted
 ---
 
-Every pull request is reviewed in proportion to what it can break. The maintainer accepts a change by how it
-**behaves**; the code itself is checked by CI and by reviewers that start without the author's conclusions.
+Every pull request is reviewed in proportion to what it can break. It is checked by CI and by reviewers that
+start without the author's conclusions.
 
 ## Risk tiers
 
@@ -15,13 +15,22 @@ path rule is fixed in `scripts/review-gate.mjs`, which is itself high risk.
 | Tier | What falls in it | Needed before merge |
 |---|---|---|
 | `risk:low` | only a fixed list: docs and the website, Markdown, tests, agent skills, issue templates, Dependabot's dependency updates | green CI, a code review |
-| `risk:feature` | everything not on that list and not high: app code, contracts, build and Docker files, scripts, a dependency a person adds | + a "How to accept" scenario, a recorded walk-through, `accepted` |
+| `risk:feature` | everything not on that list and not high: app code, contracts, build and Docker files, scripts, a dependency a person adds | + a "How to accept" scenario, `accepted` |
 | `risk:high` | migrations, entities and the migration runner (`db-approved`); auth, API keys, guards, permissions and roles (`security-approved`); CI workflows, repository guards, git hooks and the rules that steer coding agents (`security-approved`); the shared money code: sums, currencies, counted rows, balances, ledger, tax (`accepted`) | + a risk brief and the area's label; `accepted` too whenever app code changes |
 
-Only the maintainer sets `accepted`, `db-approved` and `security-approved`. Coding agents work under their own
-GitHub account without admin rights, and the gate counts an approval label only when the maintainer was the last to
-add it: a label set by whoever wrote the code checks nothing. Approval labels stay when new commits arrive (bots
-push documentation updates to pull requests); whoever pushes after an approval says what changed.
+## Who sets the labels
+
+The maintainer may always set `accepted`, `db-approved` and `security-approved`. A coding agent, under its own
+GitHub account without admin rights, may set them too, and the gate counts such a label only when all of this
+holds:
+
+- the reviewer bot's (`orca-bots`) latest verdict comment says "can be merged";
+- it names the pull request's current head commit and was not edited;
+- the pull request changes no agent rules, CI or the gate itself. Those labels are the maintainer's alone.
+
+The maintainer's labels stay when new commits arrive (bots push documentation updates to pull requests); whoever
+pushes after an approval says what changed. An agent's label stops counting until the reviewer approves the new
+head and the label is added again.
 
 ## Who reviews
 
@@ -43,25 +52,12 @@ push documentation updates to pull requests); whoever pushes after an approval s
 4. **Copilot** reviews every push as an extra reader. Every review thread is resolved before merge: fixed, or
    answered with why not.
 
-## Acceptance
+## How to accept
 
-For `risk:feature`, and `risk:high` with UI or money code:
-
-- **Scenario.** The pull request has a "How to accept" section: 3 to 7 steps, each "do this, see that", one of
-  them a step that must fail (a refused input, a missing permission).
-- **Stand.** The branch runs on its own port with demo data, never real data. A stack of pull requests gets one
-  stand from its top branch. It stops after the verdict.
-- **Recording.** The walk-through is recorded step by step: a screenshot or short clip per step, the key
-  screens in light and dark at 1366 and 390 px, and always the step that must fail. It lives on a private
-  acceptance page for the maintainer, not in git.
-- **Check yourself.** A step the recorder cannot judge honestly is flagged with a link to that screen on the
-  stand: wording and feel, sums on realistic data, mail, push, Telegram or bank traffic, or a recording that
-  differs from the expectation.
-- **Verdict.** All steps fine: the maintainer sets `accepted`. Something is wrong: it is fixed, the changed
-  steps are recorded again, and the maintainer looks again. The feature is not wanted: the pull request is
-  closed with the reason.
+For `risk:feature`, and `risk:high` with UI or money code, the pull request has a "How to accept" section: 3 to
+7 steps, each "do this, see that", one of them a step that must fail (a refused input, a missing permission).
+The reviewer checks the change against it.
 
 ## Contributors from outside
 
-Write the "How to accept" steps in your pull request; the maintainer's tooling records the walk-through and
-runs the reviewers. You do not need to set or ask for any label.
+Write the "How to accept" steps in your pull request; the maintainer's tooling runs the reviewers. You do not need to set or ask for any label.

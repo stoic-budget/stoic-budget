@@ -5,7 +5,7 @@
 
 export const TIERS = ['low', 'feature', 'high'];
 
-// Only the maintainer sets these; agents and assistants never do.
+// The maintainer sets these; a coding agent may too, on the reviewer's verdict (see below).
 export const LABELS = {
   accepted: 'accepted',
   db: 'db-approved',
@@ -15,15 +15,39 @@ export const LABELS = {
 // The author asks for the risk reviewer: the tier becomes high whatever the paths say.
 export const RAISE_LABEL = 'risk-review';
 
-// Who may approve. Coding agents work under their own account, which can set labels too, so
-// an approval label counts only when an approver was the last to add it.
+// Who may approve. An approval label counts when an approver was the last to add it, or when
+// a coding agent was and the reviewer approved the current head.
 export const APPROVERS = ['symonbaikov'];
+export const AGENTS = ['stoic-budget-agent'];
+// A GitHub App the coding agents do not post as.
+export const REVIEWER = 'orca-bots[bot]';
+
+const VERDICT = /^\*\*Verdict:/m;
+const MERGEABLE = /^\*\*Verdict: can be merged/m;
+const REVIEWED_SHA = /(?:Reviewed at head(?: commit)?|Head commit:)\s*`([0-9a-f]{7,40})`/i;
+
+/**
+ * Whether the reviewer's latest verdict approves this head. `comments` are the pull request's
+ * issue comments, oldest first. An edited comment does not count: write access can edit it.
+ */
+export function reviewerApproved(comments, headSha) {
+  const verdict = comments
+    .filter(({ user, body }) => user?.login === REVIEWER && VERDICT.test(body ?? ''))
+    .at(-1);
+  if (!verdict || verdict.updated_at !== verdict.created_at) {
+    return false;
+  }
+  const sha = REVIEWED_SHA.exec(verdict.body)?.[1];
+  return MERGEABLE.test(verdict.body) && Boolean(sha) && headSha.startsWith(sha.toLowerCase());
+}
 
 /**
  * The labels the gate may trust: approval labels last added by an approver, and every other
  * label. `events` are the pull request's issue events (`labeled` ones carry label and actor).
+ * `delegated` lets an agent's approval label count too: the reviewer approved this head.
  */
-export function trustedLabels(labels, events, approvers = APPROVERS) {
+export function trustedLabels(labels, events, { approvers = APPROVERS, delegated = false } = {}) {
+  const allowed = delegated ? [...approvers, ...AGENTS] : approvers;
   const approvals = Object.values(LABELS);
   const lastAdder = new Map();
   for (const event of events) {
@@ -32,7 +56,7 @@ export function trustedLabels(labels, events, approvers = APPROVERS) {
     }
   }
   const ignored = labels.filter(
-    label => approvals.includes(label) && !approvers.includes(lastAdder.get(label)),
+    label => approvals.includes(label) && !allowed.includes(lastAdder.get(label)),
   );
   return {
     trusted: labels.filter(label => !ignored.includes(label)),
@@ -128,6 +152,14 @@ export function requiredLabels(tier, areas, code) {
     }
   }
   return [...required].sort();
+}
+
+/**
+ * Whether an agent may approve this pull request. Never one that changes the rules, CI or
+ * the gate: an agent could loosen the check and approve itself.
+ */
+export function agentMayApprove(files, comments, headSha) {
+  return !classify(files).areas.includes('process') && reviewerApproved(comments, headSha);
 }
 
 /** Everything the gate decides, from the changed files and the labels on the pull request. */

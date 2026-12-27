@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classify, decide, RAISE_LABEL, requiredLabels, trustedLabels } from './review-gate.mjs';
+import {
+  agentMayApprove,
+  classify,
+  decide,
+  RAISE_LABEL,
+  requiredLabels,
+  reviewerApproved,
+  trustedLabels,
+} from './review-gate.mjs';
 
 const MIGRATION = 'backend/src/migrations/1788440000000-AddSmtpAccountMailUser.ts';
 const SERVICE = 'backend/src/modules/goals/goals.service.ts';
@@ -197,21 +205,60 @@ test('an approval label counts only when an approver added it last', () => {
     labeled('db-approved', 'agent-account'),
     labeled('risk:high', 'github-actions[bot]'),
   ];
-  const { trusted, ignored } = trustedLabels(labels, events, ['symonbaikov']);
+  const { trusted, ignored } = trustedLabels(labels, events, { approvers: ['symonbaikov'] });
   assert.deepEqual(trusted, ['accepted', 'risk:high', 'enhancement']);
   assert.deepEqual(ignored, [{ label: 'db-approved', by: 'agent-account' }]);
 
   // No event at all (e.g. events not readable): the label is not trusted.
-  assert.deepEqual(trustedLabels(['security-approved'], [], ['symonbaikov']).trusted, []);
+  assert.deepEqual(trustedLabels(['security-approved'], [], { approvers: ['symonbaikov'] }).trusted, []);
   assert.deepEqual(
     decide(
       [MIGRATION],
       trustedLabels(
         ['accepted', 'db-approved'],
         [labeled('accepted', 'symonbaikov'), labeled('db-approved', 'agent-account')],
-        ['symonbaikov'],
+        { approvers: ['symonbaikov'] },
       ).trusted,
     ).missing,
     ['db-approved'],
   );
+});
+
+const HEAD = 'd9290ec3e2649367f05f8b6a78c8cf5f38585570';
+
+const comment = (body, { login = 'orca-bots[bot]', updated = '1' } = {}) => ({
+  user: { login },
+  body,
+  created_at: '1',
+  updated_at: updated,
+});
+const APPROVAL = `**Reviewer**\n\n**Verdict: can be merged.** Fine.\n\nReviewed at head \`${HEAD}\`.`;
+
+test("only the reviewer's latest, unedited verdict on the current head approves", () => {
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD), true);
+  for (const wording of ['Reviewed at head commit `d9290ec3e`.', 'Head commit: `d9290ec3e`.']) {
+    assert.equal(reviewerApproved([comment(`**Verdict: can be merged**. ${wording}`)], HEAD), true);
+  }
+  const rework = comment(`**Verdict: needs rework.** Reviewed at head \`${HEAD}\`.`);
+  for (const comments of [
+    [],
+    [comment(APPROVAL, { login: 'stoic-budget-agent' })],
+    [comment(APPROVAL, { updated: '2' })],
+    [comment('**Verdict: can be merged.** No commit named.')],
+    [comment(APPROVAL), rework],
+  ]) {
+    assert.equal(reviewerApproved(comments, HEAD), false);
+  }
+  assert.equal(reviewerApproved([comment(APPROVAL)], 'a'.repeat(40)), false);
+});
+
+test("an agent's label counts only when delegated, and never on a change to the rules", () => {
+  const events = [{ event: 'labeled', label: { name: 'accepted' }, actor: { login: 'stoic-budget-agent' } }];
+  assert.deepEqual(trustedLabels(['accepted'], events).trusted, []);
+  assert.deepEqual(trustedLabels(['accepted'], events, { delegated: true }).trusted, ['accepted']);
+
+  const approved = [comment(APPROVAL)];
+  assert.equal(agentMayApprove([SERVICE, MIGRATION], approved, HEAD), true);
+  assert.equal(agentMayApprove([SERVICE, 'scripts/review-gate.mjs'], approved, HEAD), false);
+  assert.equal(agentMayApprove([SERVICE], [], HEAD), false);
 });
