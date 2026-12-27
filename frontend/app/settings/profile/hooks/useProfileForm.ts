@@ -11,6 +11,8 @@ import { getApiErrorMessage } from '@/app/settings/profile/profileHelpers';
 export type UseProfileFormMessages = {
   successFallback: string;
   errorFallback: string;
+  /** A name of spaces only: the server refuses it as no name. */
+  nameRequired: string;
 };
 
 type ProfileValues = {
@@ -77,6 +79,10 @@ export function useProfileForm(
 
     const normalizedName = profileName.trim();
     if (!hasProfileChanges) return;
+    if (!normalizedName) {
+      setProfileError(messages.nameRequired);
+      return;
+    }
 
     await (async () => {
       setProfileLoading(true);

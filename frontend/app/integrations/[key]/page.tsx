@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { openAppPanel } from '@/app/components/panels/app-panels-store';
+import { openAppPanelAt } from '@/app/components/panels/app-panels-store';
 import { buildSettingsHref } from '@/app/settings/profile/helpers/settings-url-state';
 
 /** Connections that moved from the panel to Settings; old links land on their panel there. */
@@ -27,7 +27,7 @@ export default function IntegrationRoute(): null {
       router.replace(moved);
       return;
     }
-    openAppPanel('plugins', key);
+    openAppPanelAt('/dashboard', 'plugins', key);
     router.replace('/dashboard');
   }, [key, router]);
 

@@ -9,9 +9,8 @@ import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper
 import { tabularAmount } from '../helpers/tabular-amount.helper';
 import {
   amountSidesCheck,
-  descriptionAsPayee,
   mostCommonCurrency,
-  sideColumn,
+  settleColumns,
 } from '../helpers/tabular-columns.helper';
 import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -223,24 +222,17 @@ export class CsvParser extends BaseTabularParser {
     const guessed = this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS);
     const headerIndex = guessed?.index ?? 0;
     const headers = normalize(rows[headerIndex] ?? []);
-    // A side column is read as nothing else: "Debit/Credit" is no money column,
-    // "Transaction Type" no purpose.
-    const guessedMapping = guessed?.mapping ?? this.mapColumns(headers);
-    const side = sideColumn(headers, rows.slice(headerIndex + 1), guessedMapping, cell =>
-      Boolean(this.normalizeCellDate(cell)),
-    );
-    const mapping =
-      side === undefined
-        ? guessedMapping
-        : {
-            ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
-            direction: side,
-          };
     return {
       headerIndex,
       headers,
       preset: null,
-      columnMapping: descriptionAsPayee(headers, mapping, rows.slice(headerIndex + 1)),
+      columnMapping: settleColumns(
+        headers,
+        rows.slice(headerIndex + 1),
+        guessed?.mapping ?? this.mapColumns(headers),
+        cells => this.mapColumns(cells),
+        cell => Boolean(this.normalizeCellDate(cell)),
+      ),
       recognised: guessed !== null,
     };
   }

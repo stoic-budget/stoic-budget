@@ -6,7 +6,7 @@ import { type BankName, FileType } from '../../../entities/statement.entity';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
-import { amountSidesCheck, sideColumn } from '../helpers/tabular-columns.helper';
+import { amountSidesCheck, settleColumns } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -89,18 +89,14 @@ export class ExcelParser extends BaseTabularParser {
     const headerIndex = headerRow?.index ?? 0;
     const headers = (data[headerIndex] || []).map(h => String(h).toLowerCase().trim());
     const rows = data.slice(headerIndex + 1);
-    // A side column is read as nothing else, as for CSV (#1133).
-    const guessedMapping = headerRow?.mapping ?? this.mapColumns(headers);
-    const side = sideColumn(headers, rows, guessedMapping, cell =>
-      Boolean(this.normalizeCellDate(cell)),
+    // Read as a CSV with the same header is: side column, Description as payee (#1775).
+    const columnMapping = settleColumns(
+      headers,
+      rows,
+      headerRow?.mapping ?? this.mapColumns(headers),
+      cells => this.mapColumns(cells),
+      cell => Boolean(this.normalizeCellDate(cell)),
     );
-    const columnMapping =
-      side === undefined
-        ? guessedMapping
-        : {
-            ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
-            direction: side,
-          };
 
     // A currency the file states sits above the table, in upper case: a word in a
     // row is not one (#675). None stated leaves it to the wallet, then the workspace.

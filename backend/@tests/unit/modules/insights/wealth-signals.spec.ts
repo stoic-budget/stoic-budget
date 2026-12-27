@@ -1,6 +1,8 @@
 import {
   ANOMALY_HOUSEHOLD_SHARE,
+  COIN_CONCENTRATION_SHARE,
   type CategoryHistory,
+  concentratedCoin,
   crossedMilestone,
   findCategoryAnomalies,
   IDLE_CASH_MONTHS,
@@ -240,5 +242,90 @@ describe('findCategoryAnomalies', () => {
     });
     expect(eur).toBeDefined();
     expect(jpy?.ratio).toBeCloseTo(eur?.ratio ?? 0);
+  });
+});
+
+describe('concentratedCoin', () => {
+  /** Everything owned; the coins are the crypto line on the same sheet. */
+  const ASSETS = 10_000;
+  const sheet = (coins: Array<{ asset: string; value: number | null }>, unpricedCoins = 0) => ({
+    coins,
+    unpricedCoins,
+    cryptoOnSheet: coins.reduce((sum, coin) => sum + (coin.value ?? 0), 0),
+    assetsTotal: ASSETS,
+  });
+  const atShare = (share: number) => share * ASSETS;
+
+  it('stays quiet at 49%', () => {
+    expect(concentratedCoin(sheet([{ asset: 'BTC', value: atShare(0.49) }]))).toBeNull();
+  });
+
+  it('fires at 50%, naming the coin and its share', () => {
+    expect(concentratedCoin(sheet([{ asset: 'BTC', value: atShare(0.5) }]))).toEqual({
+      asset: 'BTC',
+      share: COIN_CONCENTRATION_SHARE,
+    });
+  });
+
+  it('never names a stablecoin, which still counts in the total', () => {
+    expect(concentratedCoin(sheet([{ asset: 'USDC', value: atShare(0.8) }]))).toBeNull();
+    // Pegged coins that only the top 250 prices count as money too.
+    expect(concentratedCoin(sheet([{ asset: 'RLUSD', value: atShare(0.8) }]))).toBeNull();
+    // The USDC keeps the crypto line large, and BTC is judged against all of it.
+    expect(
+      concentratedCoin(
+        sheet([
+          { asset: 'USDC', value: atShare(0.4) },
+          { asset: 'BTC', value: atShare(0.5) },
+        ]),
+      )?.asset,
+    ).toBe('BTC');
+  });
+
+  it('adds up one coin held in two wallets', () => {
+    const twoWallets = sheet([
+      { asset: 'BTC', value: atShare(0.3) },
+      { asset: 'ETH', value: atShare(0.1) },
+      { asset: 'btc', value: atShare(0.3) },
+    ]);
+    expect(concentratedCoin(twoWallets)).toEqual({ asset: 'BTC', share: 0.6 });
+  });
+
+  it('stays quiet when a price is unknown, not reading it as zero', () => {
+    // The large coin's own price, or another coin's: either way the share is unknown.
+    expect(
+      concentratedCoin({
+        ...sheet([{ asset: 'BTC', value: atShare(0.7) }]),
+        coins: [
+          { asset: 'BTC', value: atShare(0.7) },
+          { asset: 'ETH', value: null },
+        ],
+      }),
+    ).toBeNull();
+    expect(concentratedCoin(sheet([{ asset: 'BTC', value: null }]))).toBeNull();
+    // A coin no source prices at all is missing from the total too.
+    expect(concentratedCoin(sheet([{ asset: 'BTC', value: atShare(0.7) }], 1))).toBeNull();
+  });
+
+  it('stays quiet when the total or the crypto line is unknown', () => {
+    const coins = [{ asset: 'BTC', value: atShare(0.7) }];
+    expect(concentratedCoin({ ...sheet(coins), assetsTotal: null })).toBeNull();
+    expect(concentratedCoin({ ...sheet(coins), cryptoOnSheet: null })).toBeNull();
+  });
+
+  it("splits the crypto line on the sheet at today's prices, so a coin never outgrows it", () => {
+    // The line was written at 6 000; BTC has doubled since and alone prices at 12 000,
+    // more than everything owned. Its part of the line is what counts.
+    const doubled = {
+      coins: [{ asset: 'BTC', value: 12_000 }],
+      unpricedCoins: 0,
+      cryptoOnSheet: 6_000,
+      assetsTotal: ASSETS,
+    };
+    expect(concentratedCoin(doubled)).toEqual({ asset: 'BTC', share: 0.6 });
+    // With ETH beside it BTC is four fifths of the line: 4 800 of 10 000.
+    expect(
+      concentratedCoin({ ...doubled, coins: [...doubled.coins, { asset: 'ETH', value: 3_000 }] }),
+    ).toBeNull();
   });
 });

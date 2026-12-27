@@ -17,6 +17,14 @@ describe('Figure', () => {
     expect(value?.style.getPropertyValue('--figure-chars')).toBe(String(figure.length));
   });
 
+  it('counts a full-width character (CJK, Hangul) as about 1.7 narrow ones', () => {
+    const headline = 'あい 12';
+    render(<Figure>{headline}</Figure>);
+    const value = screen.getByText(headline);
+    // Two wide characters at 1.7 each, then a space and two digits at 1.
+    expect(value.style.getPropertyValue('--figure-chars')).toBe('6.4');
+  });
+
   it('counts at least one character while the figure is a placeholder', () => {
     const { container } = render(<Figure>{null}</Figure>);
     const value = container.querySelector<HTMLElement>('.seneca-figure__value');

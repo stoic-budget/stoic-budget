@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { sendReceiptsBackToReview } from '../transactions/helpers/receipts-on-deleted-rows';
 import { putBackRepaymentsOf } from '../transactions/helpers/repayments-on-delete';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
@@ -146,6 +147,8 @@ export class StatementTrashService {
       // Its rows and the rows linked to them (repayments, pairs, copies) locked first, in id
       // order and before the copies lock, as a row delete takes them (#1849).
       await lockDeleteClosure(manager, workspaceId, rowIds);
+      // Receipts before repayments, as a row delete takes them.
+      await sendReceiptsBackToReview(manager, workspaceId, rowIds);
       // Repayments elsewhere linked to its rows go back to their own category.
       const actorId = options.system ? null : userId;
       await putBackRepaymentsOf(manager, this.auditService, workspaceId, rowIds, actorId);

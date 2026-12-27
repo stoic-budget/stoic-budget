@@ -16,6 +16,7 @@ function createRepoMock<T>() {
   return {
     findOne: vi.fn(),
     find: vi.fn(async () => []),
+    exists: vi.fn(async () => false),
     create: vi.fn((data: Partial<T>) => data as T),
     save: vi.fn(async (data: Partial<T>) => data as T),
     createQueryBuilder: vi.fn(),
@@ -72,6 +73,7 @@ describe('InsightsService', () => {
     wealthAnalyzer.analyze.mockResolvedValue([]);
     latePaymentsAnalyzer.analyze.mockResolvedValue([]);
     insightRepository.find.mockResolvedValue([]);
+    insightRepository.exists.mockResolvedValue(false);
     insightRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock());
     userRepository.findOne.mockResolvedValue({ id: 'user-1', locale: 'ru' });
     service = new InsightsService(
@@ -278,6 +280,68 @@ describe('InsightsService', () => {
     const created = insightRepository.create.mock.calls.map(([row]: any[]) => row);
     expect(created[0].title).toBe('Unusual spending on "Home Repairs"');
     expect(created[1].message).toContain('€30,000');
+  });
+
+  describe('a risky-allocation card only about the coins', () => {
+    const riskyKey = 'financial:risky_allocation:workspace-1';
+    const risky = (outside: number): InsightCandidate => ({
+      type: InsightType.RISKY_ALLOCATION,
+      category: InsightCategory.PATTERN,
+      severity: InsightSeverity.WARN,
+      messageKey: 'pattern.risky_allocation',
+      messageParams: { percent: 49, threshold: 20 },
+      deduplicationKey: riskyKey,
+      data: { priority: 62, riskyPercent: 49, riskyOutsideCrypto: outside, threshold: 20 },
+    });
+    const keptKeys = (qb: ReturnType<typeof createQueryBuilderMock>) =>
+      qb.andWhere.mock.calls.find(([sql]: string[]) => sql.startsWith('deduplication_key NOT IN'))?.[1]
+        ?.currentKeys ?? [];
+
+    beforeEach(() => {
+      operationalAnalyzer.analyze.mockResolvedValue([]);
+      insightRepository.findOne.mockResolvedValue(null);
+    });
+
+    it('stays away, and an open one is retired, while a closed coin card is snoozed', async () => {
+      const qb = createQueryBuilderMock();
+      insightRepository.createQueryBuilder.mockReturnValue(qb);
+      insightRepository.exists.mockResolvedValue(true);
+      financialAnalyzer.analyze.mockResolvedValue([risky(0)]);
+
+      const result = await service.refresh('user-1', 'workspace-1', { locale: 'en' });
+
+      expect(result.newInsights).toEqual([]);
+      expect(qb.delete).toHaveBeenCalled();
+      expect(keptKeys(qb)).not.toContain(riskyKey);
+      expect(insightRepository.exists).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          workspaceId: 'workspace-1',
+          messageKey: 'pattern.coin_concentration',
+          isDismissed: true,
+        }),
+      });
+    });
+
+    it('stays, open row and all, when other assets alone are over the threshold', async () => {
+      const qb = createQueryBuilderMock();
+      insightRepository.createQueryBuilder.mockReturnValue(qb);
+      insightRepository.exists.mockResolvedValue(true);
+      financialAnalyzer.analyze.mockResolvedValue([risky(35)]);
+
+      const result = await service.refresh('user-1', 'workspace-1', { locale: 'en' });
+
+      expect(result.newInsights.map(item => item.messageKey)).toEqual(['pattern.risky_allocation']);
+      expect(keptKeys(qb)).toContain(riskyKey);
+    });
+
+    it('comes back once no closed coin card is snoozed', async () => {
+      financialAnalyzer.analyze.mockResolvedValue([risky(0)]);
+
+      const result = await service.refresh('user-1', 'workspace-1', { locale: 'en' });
+
+      expect(result.newInsights.map(item => item.messageKey)).toEqual(['pattern.risky_allocation']);
+    });
   });
 
   it('updates the row a concurrent refresh created first instead of failing', async () => {

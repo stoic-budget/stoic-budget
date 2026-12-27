@@ -62,3 +62,25 @@ describe('PortfolioSummary and a missing rate', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+/** Imported rows waiting for a coin or its price leave a side incomplete: it says which coin. */
+describe('PortfolioSummary and rows waiting for a coin', () => {
+  it('shows the side as unknown and names the coin and what it waits for', () => {
+    show({
+      income: null,
+      expense: null,
+      flowsWaiting: {
+        income: [{ asset: 'TON', waitsFor: 'coin' }],
+        expense: [
+          { asset: 'TON', waitsFor: 'coin' },
+          { asset: 'ZZQ', waitsFor: 'price' },
+        ],
+      },
+    });
+
+    expect(screen.getAllByText('Without TON: choose the coin')).toHaveLength(1);
+    expect(
+      screen.getByText('Without TON: choose the coin · Without ZZQ: no price yet'),
+    ).toBeInTheDocument();
+  });
+});

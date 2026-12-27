@@ -3,6 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import type React from 'react';
+import {
+  flowsWaitingHint,
+  waitingOnEitherSide,
+} from '@/app/(main)/crypto/components/flows-waiting';
 import { TokenIcon } from '@/app/(main)/crypto/components/TokenIcon';
 import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ChevronRight } from '@/app/components/icons';
@@ -55,6 +59,7 @@ export function CryptoPortfolioCard({
 }: CryptoPortfolioCardProps): React.JSX.Element | null {
   const workspaceId = useWorkspaceId();
   const t = useIntlayer('cryptoPage');
+  const picker = useIntlayer('cryptoCoinPicker');
   const { locale } = useLocale();
   const wide = useIsWideSection();
   // Cached, so the card is drawn at once when Overview is opened again. The
@@ -79,6 +84,11 @@ export function CryptoPortfolioCard({
   }
 
   const change = summary.portfolioChangeSinceYesterday;
+  // A "—" above says why: which coin's rows wait, and for what.
+  const waiting = flowsWaitingHint(waitingOnEitherSide(summary.flowsWaiting), {
+    waitsForCoin: picker.waitsForCoin.value,
+    waitsForPrice: picker.waitsForPrice.value,
+  });
   const coins = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   const percent = (value: number) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}%`;
 
@@ -114,6 +124,7 @@ export function CryptoPortfolioCard({
           {summary.expense === null ? '—' : `−${formatAmount(summary.expense)}`}
         </PrivateAmount>
       </div>
+      {waiting && <div className="seneca-dashboard__card-sub">{waiting}</div>}
       {/* No USD rate: the figures above are USD at face value (#787). */}
       {summary.missingRates?.length ? (
         <div className="seneca-dashboard__card-sub">
@@ -145,7 +156,7 @@ export function CryptoPortfolioCard({
           <tr key={holding.asset}>
             <td>
               <span className="seneca-dashboard__holdings-asset">
-                <TokenIcon asset={holding.asset} size={22} />
+                <TokenIcon asset={holding.asset} coinId={holding.coinId} size={22} />
                 {holding.asset}
               </span>
             </td>

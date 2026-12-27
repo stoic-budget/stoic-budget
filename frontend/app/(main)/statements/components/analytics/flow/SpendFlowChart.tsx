@@ -21,6 +21,7 @@ import {
 import { resolveDocumentsHref } from '@/app/(main)/statements/components/documents-for-rows';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { amountScaleOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -158,10 +159,11 @@ export function SpendFlowChart({
     if (!data) {
       return null;
     }
-    // The app's money format: symbol first, cents only under 100.
+    // The app's money format: symbol first, cents (fils for KWD) only under 100.
     const formatAmount = (value: number): string =>
       formatMoney(value, data.currency, locale, {
-        fractionDigits: Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 2,
+        fractionDigits:
+          Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : amountScaleOf(data.currency),
       });
     return buildSpendFlowSankey(data, resolvedTheme, chartLabels, formatAmount, {
       compact,
