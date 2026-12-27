@@ -6,9 +6,12 @@ import {
   WORLD_CURRENCY_CODES,
   buildCurrencySearchIndex,
   computeManualAmountFontSize,
+  currencyFollowsAmount,
+  entryAmountLabel,
   hasPositiveManualAmount,
   resolveExpenseDrawerMode,
   sanitizeManualAmountInput,
+  typedAmountLabel,
   validateManualExpenseDraft,
 } from '../statement-expense-drawer';
 
@@ -96,5 +99,39 @@ describe('statement expense drawer helpers', () => {
     expect(shortValueSize).toBeGreaterThan(mediumValueSize);
     expect(mediumValueSize).toBeGreaterThan(longValueSize);
     expect(longValueSize).toBeGreaterThanOrEqual(24);
+  });
+});
+
+// Intl's spaces: a no-break one before "€" in German and French, a narrow one grouping French thousands.
+const NBSP = '\u00a0';
+const NNBSP = '\u202f';
+
+describe('manual amount labels (#1744)', () => {
+  const typedInGerman = '1.234,56';
+  const typedWithDot = '1234.56';
+
+  it('shows a typed amount the way the locale writes money', () => {
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'en')).toBe('€1,234.56');
+    expect(typedAmountLabel(typedInGerman, 'EUR', 'de')).toBe(`1.234,56${NBSP}€`);
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'de')).toBe(`1.234,56${NBSP}€`);
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'fr')).toBe(`1${NNBSP}234,56${NBSP}€`);
+  });
+
+  it('shows nothing typed as zero, and a figure finer than cents with all its digits', () => {
+    expect(typedAmountLabel('', 'EUR', 'de')).toBe(`0,00${NBSP}€`);
+    expect(typedAmountLabel('12.3456', 'EUR', 'de')).toBe(`12,3456${NBSP}€`);
+  });
+
+  it('labels a stored amount the same way', () => {
+    expect(entryAmountLabel(60, 'EUR', 'en')).toBe('€60.00');
+    expect(entryAmountLabel(60, 'EUR', 'de')).toBe(`60,00${NBSP}€`);
+    // A stored row finer than cents (a chip's source) keeps all three digits.
+    expect(entryAmountLabel(12.345, 'EUR', 'de')).toBe(`12,345${NBSP}€`);
+  });
+
+  it('knows where the currency goes', () => {
+    expect(currencyFollowsAmount('EUR', 'en')).toBe(false);
+    expect(currencyFollowsAmount('EUR', 'de')).toBe(true);
+    expect(currencyFollowsAmount('EUR', 'fr')).toBe(true);
   });
 });

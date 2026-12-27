@@ -1,5 +1,6 @@
 import { readTypedMoney } from '@/app/lib/typed-money';
-import { currencyOr } from './currency';
+import { currencyOr, minorUnitsOf } from './currency';
+import { formatMoney } from './format-money';
 
 export { DEFAULT_RECENT_CURRENCIES } from './currency';
 export type StatementExpenseMode = 'scan' | 'manual';
@@ -167,6 +168,23 @@ export function buildCurrencySearchIndex(
 /** Keeps digits and the marks people type; what they mean is read once, by `readTypedMoney`. */
 export function sanitizeManualAmountInput(value: string): string {
   return value.replace(/[^\d.,\s]/g, '');
+}
+
+/** An amount as the app writes money ("1.234,56 €" in German); finer than cents keeps every digit. */
+export function entryAmountLabel(value: number, currency: string, locale: string): string {
+  const decimals = String(value).split('.')[1]?.length ?? 0;
+  const finer = decimals > minorUnitsOf(currency) ? { fractionDigits: decimals } : {};
+  return formatMoney(value, currency, locale, finer);
+}
+
+/** What was typed in the amount field, written the same way; nothing typed reads as zero. */
+export function typedAmountLabel(text: string, currency: string, locale: string): string {
+  return entryAmountLabel(readTypedMoney(text, currency) ?? 0, currency, locale);
+}
+
+/** Whether the locale writes the currency after the figure, as German does ("12,50 €"). */
+export function currencyFollowsAmount(currency: string, locale: string): boolean {
+  return /^\d/.test(formatMoney(1, currency, locale));
 }
 
 export function hasPositiveManualAmount(value: string, currency?: string): boolean {
