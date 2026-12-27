@@ -203,6 +203,7 @@ export function AllTransactionsView(): React.JSX.Element {
         loading={overview.isPending}
         overview={overview.data}
         formatAmount={formatAmount}
+        filtered={hasFilters(shownFilters)}
       />
       <div
         className="seneca-all-tx__scope"
