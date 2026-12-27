@@ -259,7 +259,7 @@ export class GoalItemsService {
       items.map(item => item.currency),
     ).map(code => gapOf(code, today, to));
     const { known } = rated(missing);
-    // To the goal currency's own decimals: the fils of KWD, the cent of EUR.
+    // In the goal currency's stored scale: fils for KWD, cents for EUR and JPY (#1216).
     const money = (value: number) => known(roundToScale(value, currency));
     let estimatedTotal = 0;
     let committedTotal = 0;
