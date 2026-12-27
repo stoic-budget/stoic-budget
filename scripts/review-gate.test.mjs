@@ -249,6 +249,7 @@ test("only the reviewer's last comment approves, unconditionally and for the ful
     [comment(approval('can be merged, after #1.**'))],
     [comment(approval('can be merged.**', HEAD.slice(0, 9)))],
     [comment(APPROVAL), comment('**Reviewer**\n\n**Needs rework.**')],
+    [comment(approval('needs rework.**') + '\n\n**Verdict: can be merged.**')],
   ]) {
     assert.equal(reviewerApproved(comments, HEAD), false);
   }
@@ -279,6 +280,13 @@ test("an agent's label counts only when delegated, and never on a change to the 
     'frontend/AGENTS.md',
     '.github/PULL_REQUEST_TEMPLATE.md',
     'website/docs/contributing/reviewing.md',
+    'backend/audit-ci.json',
+    '.hadolint.yaml',
+    '.codex/hooks.json',
+    'Makefile',
+    'frontend/vite.config.ts',
+    'frontend/scripts/build-locale-packs.mjs',
+    'package-lock.json',
   ]) {
     assert.equal(agentMayApprove([SERVICE, file], approved, HEAD), false, file);
   }

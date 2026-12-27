@@ -23,10 +23,10 @@ export const AGENTS = ['stoic-budget-agent'];
 // A GitHub App the coding agents do not post as.
 export const REVIEWER = 'orca-bots[bot]';
 
-// The app's other bots head their comments with their own name; a repeat review has no header.
-const FROM_REVIEWER = /^\*\*(Reviewer\*\*|Verdict:)/;
+// Only the comment's opening counts (a rejection may quote an approval), under the Reviewer's
+// header or none: a repeat review has none, and the app's other bots head theirs with their name.
 // The full stop inside the bold matters: "can be merged, once ..." is a condition, not a yes.
-const MERGEABLE = /^\*\*Verdict: can be merged\.\*\*/m;
+const APPROVAL = /^(\*\*Reviewer\*\*\s+)?\*\*Verdict: can be merged\.\*\*/;
 
 /**
  * Whether the reviewer approved this head. `comments` are the pull request's issue comments,
@@ -43,12 +43,12 @@ export function reviewerApproved(comments, headSha, events = []) {
     event => event.event === 'base_ref_changed' && event.created_at >= last.created_at,
   );
   const body = last.body ?? '';
-  return !retargeted && FROM_REVIEWER.test(body) && MERGEABLE.test(body) && body.includes(headSha);
+  return !retargeted && APPROVAL.test(body) && body.includes(headSha);
 }
 
 // What an agent never approves: the rules, CI and the gate, and what decides what they run.
 const MAINTAINER_ONLY =
-  /^(\.github\/|\.claude\/|\.agents\/|\.husky\/|infra\/policy\/|scripts\/|\.gitleaksignore$|\.mcp\.json$|website\/docs\/(contributing\/reviewing|deployment\/ci-cd)\.md$)|(^|\/)(CLAUDE\.md|AGENTS\.md|package\.json|biome\.jsonc?|tsconfig[^/]*\.json|vitest[^/]*\.config\.[cm]?[jt]s)$/;
+  /(^|\/)(\.[^/]+|scripts)(\/|$)|^infra\/policy\/|^website\/docs\/(contributing\/reviewing|deployment\/ci-cd)\.md$|(^|\/)(Makefile|CLAUDE\.md|AGENTS\.md|package(-lock)?\.json|audit-ci\.json|biome\.jsonc?|tsconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s)$/;
 
 /**
  * The labels the gate may trust: approval labels last added by an approver, and every other
