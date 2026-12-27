@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { moneySign } from '@/app/lib/format-money';
 import {
-  currencyFollowsAmount,
   type ManualExpenseDraft,
   sanitizeManualAmountInput,
 } from '@/app/lib/statement-expense-drawer';
@@ -9,17 +9,16 @@ import { readTypedMoney } from '@/app/lib/typed-money';
 
 /**
  * The amount step's big figure: currency and number centred together, the whole row a tap target.
- * The currency stands where the app language writes it: "€ 12" in English, "12 €" in German.
+ * The currency sign is the one the details step shows, where the app language writes it:
+ * "€ 12" in English, "12 €" in German, "12 $CA" in French.
  */
 export function ExpenseAmountRow({
   inputRef,
-  symbol,
   fontSize,
   draft,
   onChange,
 }: {
   inputRef: React.Ref<HTMLInputElement>;
-  symbol: string;
   fontSize: number | string;
   draft: Pick<ManualExpenseDraft, 'amount' | 'currency'>;
   onChange: (value: string) => void;
@@ -29,7 +28,7 @@ export function ExpenseAmountRow({
   const { amount: value, currency } = draft;
   const unreadable = value.trim() !== '' && readTypedMoney(value, currency) === null;
   const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
-  const after = currencyFollowsAmount(currency, locale);
+  const { sign: symbol, after } = moneySign(currency, locale);
   const sign = <span style={{ ...figure, flexShrink: 0 }}>{symbol}</span>;
   return (
     <>

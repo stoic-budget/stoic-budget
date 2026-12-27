@@ -71,7 +71,6 @@ export type UseExpenseFormReturn = {
   manualAmountInputRef: React.RefObject<HTMLInputElement | null>;
   // Derived
   selectedCurrencyItem: CurrencySearchItem | undefined;
-  selectedCurrencySymbol: string;
   manualAmountFontSize: number;
   flatCategories: ReturnType<typeof flattenStatementCategories>;
   selectedCategoryName: string;
@@ -134,7 +133,6 @@ export function useExpenseForm({
     [currencyItems],
   );
   const selectedCurrencyItem = currencyByCode.get(manualDraft.currency);
-  const selectedCurrencySymbol = selectedCurrencyItem?.symbol ?? manualDraft.currency;
 
   const manualAmountFontSize = useMemo(
     () => computeManualAmountFontSize(manualDraft.amount),
@@ -366,7 +364,6 @@ export function useExpenseForm({
     fileInputRef,
     manualAmountInputRef,
     selectedCurrencyItem,
-    selectedCurrencySymbol,
     manualAmountFontSize,
     flatCategories,
     selectedCategoryName,

@@ -26,12 +26,12 @@ vi.mock('@/app/i18n', async importOriginal => {
 const NBSP = ' ';
 const NNBSP = ' ';
 
-async function typeAndContinue(typed: string) {
+function renderDrawer(currency = 'EUR') {
   render(
     <CreateExpenseDrawer
       open
       initialMode="manual"
-      defaultCurrency="EUR"
+      defaultCurrency={currency}
       categories={[{ id: 'cat-home', name: 'Home' }]}
       taxRates={[]}
       onClose={() => undefined}
@@ -39,16 +39,21 @@ async function typeAndContinue(typed: string) {
       onSubmitManual={async () => undefined}
     />,
   );
+}
+
+async function typeAndContinue(typed: string, currency = 'EUR') {
+  renderDrawer(currency);
   const field = screen.getByLabelText(/amount/i);
   const row = field.closest('label');
   fireEvent.change(field, { target: { value: typed } });
-  // The amount step's currency sign, before or after the typed figure.
-  const sign = row?.querySelector('span')?.textContent ?? '';
-  const signAfter = row?.lastElementChild?.tagName === 'SPAN';
+  // The amount step's row: the typed figure and its one currency sign, in reading order.
+  const parts = [...(row?.children ?? [])].map(node =>
+    node === field ? 'figure' : (node.textContent ?? ''),
+  );
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
   });
-  return { sign, signAfter };
+  return parts;
 }
 
 afterEach(() => {
@@ -58,16 +63,25 @@ afterEach(() => {
 
 describe('CreateExpenseDrawer amount in the app language (#1744)', () => {
   it.each([
-    ['en', '1234.56', '€1,234.56', false],
-    ['de', '1.234,56', `1.234,56${NBSP}€`, true],
-    ['fr', '1234,56', `1${NNBSP}234,56${NBSP}€`, true],
-  ])('in %s, "%s" reads as %s on the details step and its button', async (locale, typed, shown, after) => {
+    ['en', 'EUR', '1234.56', '€1,234.56', ['€', 'figure']],
+    ['de', 'EUR', '1.234,56', `1.234,56${NBSP}€`, ['figure', '€']],
+    ['fr', 'EUR', '1234,56', `1${NNBSP}234,56${NBSP}€`, ['figure', '€']],
+    ['en', 'CAD', '1234.56', 'CA$1,234.56', ['CA$', 'figure']],
+    ['fr', 'CAD', '1234,56', `1${NNBSP}234,56${NBSP}$CA`, ['figure', '$CA']],
+  ])('in %s with %s, "%s" reads as %s on both steps and the button', async (locale, currency, typed, shown, row) => {
     ui.locale = locale;
-    const { sign, signAfter } = await typeAndContinue(typed);
+    const parts = await typeAndContinue(typed, currency);
 
-    expect(sign).toBe('€');
-    expect(signAfter).toBe(after);
+    // One sign, on the side the language writes it, the same sign the details step shows.
+    expect(parts).toEqual(row);
     expect(document.getElementById('expense-manual-amount-edit')?.textContent).toBe(shown);
     expect(screen.getByRole('button', { name: `Create ${shown} expense` })).toBeTruthy();
+  });
+
+  it('keeps Next unavailable for an amount stored as zero', () => {
+    renderDrawer();
+    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '0.0000001' } });
+
+    expect(screen.getByRole('button', { name: /next/i })).toHaveProperty('disabled', true);
   });
 });

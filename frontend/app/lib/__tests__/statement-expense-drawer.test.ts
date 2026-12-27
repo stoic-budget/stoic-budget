@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatMoney, moneySign } from '../format-money';
 
 import {
   ALWAYS_ALLOW_STATEMENT_DUPLICATES,
@@ -6,7 +7,6 @@ import {
   WORLD_CURRENCY_CODES,
   buildCurrencySearchIndex,
   computeManualAmountFontSize,
-  currencyFollowsAmount,
   entryAmountLabel,
   hasPositiveManualAmount,
   resolveExpenseDrawerMode,
@@ -129,9 +129,40 @@ describe('manual amount labels (#1744)', () => {
     expect(entryAmountLabel(12.345, 'EUR', 'de')).toBe(`12,345${NBSP}€`);
   });
 
-  it('knows where the currency goes', () => {
-    expect(currencyFollowsAmount('EUR', 'en')).toBe(false);
-    expect(currencyFollowsAmount('EUR', 'de')).toBe(true);
-    expect(currencyFollowsAmount('EUR', 'fr')).toBe(true);
+  it('shows at most the four decimals an amount is stored with, rounded the same way', () => {
+    expect(typedAmountLabel('12.345678', 'EUR', 'en')).toBe('€12.3457');
+    expect(typedAmountLabel('0.00005', 'EUR', 'en')).toBe('€0.0001');
+    expect(entryAmountLabel(0.00012, 'EUR', 'en')).toBe('€0.0001');
+  });
+
+  it('counts decimals without exponent notation, tiny or huge', () => {
+    // String(1e21) is "1e+21" and String(1.2e-7) is "1.2e-7".
+    expect(entryAmountLabel(1e21, 'EUR', 'en')).toBe('€1,000,000,000,000,000,000,000.00');
+    expect(entryAmountLabel(1.2e-7, 'EUR', 'en')).toBe('€0.00');
+  });
+
+  it('refuses an amount that is stored as zero', () => {
+    expect(hasPositiveManualAmount('0.0000001', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('0.00004', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('0.00005', 'EUR')).toBe(true);
+  });
+});
+
+describe('moneySign (#1744)', () => {
+  it.each([
+    ['en', 'EUR', '€', false],
+    ['de', 'EUR', '€', true],
+    ['fr', 'EUR', '€', true],
+    ['en', 'CAD', 'CA$', false],
+    ['de', 'CAD', 'CA$', true],
+    ['fr', 'CAD', '$CA', true],
+    ['nl', 'CAD', 'C$', false],
+    ['uk', 'EUR', 'EUR', true],
+    ['ja', 'JPY', '￥', false],
+  ])('in %s, %s is written "%s", after the figure: %s', (locale, currency, sign, after) => {
+    expect(moneySign(currency, locale)).toEqual({ sign, after });
+    // The same sign, on the same side, as the details step's label.
+    const label = formatMoney(1234.5, currency, locale);
+    expect(after ? label.endsWith(sign) : label.startsWith(sign)).toBe(true);
   });
 });
