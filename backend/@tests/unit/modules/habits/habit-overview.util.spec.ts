@@ -72,6 +72,27 @@ describe('habit overview', () => {
     expect(card.thisMonth).toBe(0);
   });
 
+  it('keeps a three-decimal currency to the fils (#2108)', () => {
+    const fils = 1.255;
+    const [card] = habitOverview({
+      habits: [habit],
+      rows: [
+        { tagId: 'habit-1', day: '2026-03-02', amount: fils },
+        { tagId: 'habit-1', day: '2026-03-09', amount: 0.75 },
+        { tagId: 'habit-1', day: '2026-02-10', amount: 1.25 },
+      ],
+      lastDates: new Map([['habit-1', '2026-03-09']]),
+      payees: new Map(),
+      month: '2026-03',
+      today: '2026-03-15',
+      currency: 'KWD',
+    });
+    expect(card.thisMonth).toBe(fils + 0.75);
+    expect(card.months.at(-1)?.amount).toBe(fils + 0.75);
+    // 1.25 over twelve months is 0.104166…: thousandths, not hundredths.
+    expect(card.averageMonth).toBe(0.104);
+  });
+
   it('says nothing about days since for a habit never bought', () => {
     const [card] = habitOverview({
       habits: [habit],
