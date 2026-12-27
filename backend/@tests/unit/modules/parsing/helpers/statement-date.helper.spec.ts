@@ -1,6 +1,7 @@
 import {
   detectNumericDateOrder,
   findFullDates,
+  openDateOrder,
   orderWithinPeriod,
   parseDateParts,
   resolveDate,
@@ -134,5 +135,24 @@ describe('a day written with its ordinal', () => {
 describe('a month, a day and a two-digit year', () => {
   it('reads "JUL 31/24"', () => {
     expect(parseDateParts('jul 31/24', 'dmy')).toMatchObject({ day: 31, month: 7, year: 2024 });
+  });
+});
+
+describe('openDateOrder', () => {
+  it('reads a dot day first; only another dotted date on a US document turns it, and still as a guess', () => {
+    expect(openDateOrder('.')).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'mdy', monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
+  });
+
+  it('keeps a dot day first but calls it a guess when a US hint or a dotted date disagrees', () => {
+    expect(openDateOrder('.', { monthFirst: true })).toEqual({ order: 'dmy', guessed: true });
+    expect(openDateOrder('.', { settled: 'mdy' })).toEqual({ order: 'dmy', guessed: true });
+  });
+
+  it('lets other dates settle a slash or a dash, else follows the hint as a guess', () => {
+    expect(openDateOrder('/', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
+    expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
   });
 });

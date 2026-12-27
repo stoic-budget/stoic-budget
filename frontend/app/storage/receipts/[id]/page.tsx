@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { EInvoicePanel } from '@/app/components/receipts/EInvoicePanel';
 import { useReceiptMatchCandidates } from '@/app/components/receipts/hooks/useReceiptMatchCandidates';
 import { ReceiptLocationSection } from '@/app/components/receipts/location/ReceiptLocationSection';
+import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
@@ -15,6 +16,7 @@ import { useIntlayer } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
+import { useConfirmReceiptDate } from './hooks/useConfirmReceiptDate';
 import { useReceiptActions } from './hooks/useReceiptActions';
 import { useReceiptAutosave } from './hooks/useReceiptAutosave';
 import { useReceiptDocument } from './hooks/useReceiptDocument';
@@ -47,6 +49,7 @@ export default function ReceiptDocumentPage() {
   // One read of the bank rows for both the match box and the header's approve.
   const matches = useReceiptMatchCandidates(receipt);
   const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
+  const confirmDate = useConfirmReceiptDate(receipt, setReceipt);
 
   if (loading) {
     return <ReceiptPageSkeleton />;
@@ -239,6 +242,14 @@ export default function ReceiptDocumentPage() {
               categories={categories}
               onChange={handleFormChange}
               receiptId={receipt.id}
+            />
+
+            <ReceiptDateNote
+              issues={receipt.parsedData?.validationIssues}
+              date={formValue.date}
+              confirmed={receipt.parsedData?.dateOrderConfirmed}
+              onUseDate={date => handleFormChange({ ...formValue, date })}
+              onConfirm={confirmDate}
             />
 
             <ReceiptLinks receipt={receipt} />
