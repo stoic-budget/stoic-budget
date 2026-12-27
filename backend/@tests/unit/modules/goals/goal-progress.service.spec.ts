@@ -131,6 +131,35 @@ describe('GoalProgressService', () => {
     }
   });
 
+  it('keeps the fils of a KWD account and goal, and EUR to the cent (#2158)', async () => {
+    const dinars = createService({
+      wallets: [wallet({ currency: 'KWD', initialBalance: 10.004 })],
+      days: [{ date: '2026-02-03', net: 0.001 }],
+      rate: 1,
+    });
+    const kwdGoal = goal({ currency: 'KWD' });
+    const progress = (await dinars.service.progress(WORKSPACE_ID, [kwdGoal])).get('goal-1');
+    expect(progress?.amount).toBe(10.005);
+    expect(progress?.account?.balance).toBe(10.005);
+    const moved = await dinars.service.movedBetween(
+      WORKSPACE_ID,
+      [kwdGoal],
+      '2026-02-01',
+      '2026-03-01',
+    );
+    expect(moved.get('goal-1')).toBe(0.001);
+
+    // A EUR goal following the same account reads it at 0.5, to the cent as before.
+    const euros = createService({
+      wallets: [wallet({ currency: 'KWD', initialBalance: 10.004 })],
+      days: [{ date: '2026-02-03', net: 0.001 }],
+      rate: 0.5,
+    });
+    const inEuros = (await euros.service.progress(WORKSPACE_ID, [goal()])).get('goal-1');
+    expect(inEuros?.amount).toBe(5);
+    expect(inEuros?.account?.balance).toBe(10.005);
+  });
+
   it('leaves the contributions of a following goal out of the sum', async () => {
     const { service } = createService({
       days: [{ date: '2026-02-01', net: 200 }],
