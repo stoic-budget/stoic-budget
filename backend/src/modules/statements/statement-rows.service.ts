@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
-import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import {
+  assertAmountsFitCurrency,
+  assertAmountsWithinLimit,
+} from '../../common/utils/currency-amount-fit.util';
 import type { AddStatementRowBody, StatementRecheck } from '../../contracts';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -57,6 +60,7 @@ export class StatementRowsService {
     });
     const currency = sibling?.currency ?? statement.currency;
     assertAmountsFitCurrency([body.amount], currency, 'amount');
+    assertAmountsWithinLimit([body.amount], currency, 'amount');
     const value = Math.abs(body.amount);
     const out = body.amount < 0;
     await this.transactions.save(

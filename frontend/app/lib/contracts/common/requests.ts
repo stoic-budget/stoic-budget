@@ -164,11 +164,15 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
     : 'Expected at most 3 decimal places',
 );
 
-const TOO_LARGE = 'The amount is too large';
+/** Why an amount past its limit is refused: the schemas' and the services' one wording. */
+export const AMOUNT_TOO_LARGE = 'The amount is too large';
 
-/** Money at most `MAX_AMOUNT` either way, which the money code still counts exactly (#1725). */
+/**
+ * Money at most `MAX_AMOUNT` either way (#1725): the loosest of the per-currency limits, so an
+ * absurd figure never reaches a service, which checks the currency's own (`maxAmountFor`).
+ */
 export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
-  Math.abs(value) <= MAX_AMOUNT ? undefined : TOO_LARGE,
+  Math.abs(value) <= MAX_AMOUNT ? undefined : AMOUNT_TOO_LARGE,
 );
 
 /**
@@ -177,7 +181,7 @@ export const isWithinAmountLimit = Schema.makeFilter<number>(value =>
  */
 export const isWithinAmountLimitText = Schema.makeFilter<string>(text => {
   const value = Number(text.replace(',', '.').trim());
-  return Number.isFinite(value) && Math.abs(value) > MAX_AMOUNT ? TOO_LARGE : undefined;
+  return Number.isFinite(value) && Math.abs(value) > MAX_AMOUNT ? AMOUNT_TOO_LARGE : undefined;
 });
 
 /**

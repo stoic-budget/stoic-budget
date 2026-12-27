@@ -1,4 +1,5 @@
 import { currencyOrOwn } from '../../../common/utils/currency.util';
+import { assertAmountsWithinLimit } from '../../../common/utils/currency-amount-fit.util';
 import { payeeKeyOf } from '../../../common/utils/payee-key.util';
 import type { Receipt } from '../../../entities/receipt.entity';
 import {
@@ -26,6 +27,10 @@ export function receiptTransactionFields(
 
   const counterpartyName = receipt.parsedData?.vendor || receipt.subject || 'Unknown';
   const paymentPurpose = receipt.parsedData?.vendor || receipt.subject || '';
+  const amount = bookedAmountOf(receipt.parsedData ?? {}) ?? null;
+  const currency = currencyOrOwn(receipt.parsedData?.currency, workspaceCurrency);
+  // The row in the currency it is booked in, before tax counts it in minor units (#1725).
+  assertAmountsWithinLimit([amount], currency, 'parsedData.amount');
   return {
     statementId: null,
     workspaceId,
@@ -35,8 +40,8 @@ export function receiptTransactionFields(
     // Set here because a scan's row is confirmed with update(), which skips
     // the entity hook: the vendor may have been corrected since the upload.
     payeeKey: payeeKeyOf({ counterpartyName, paymentPurpose }),
-    amount: bookedAmountOf(receipt.parsedData ?? {}) ?? null,
-    currency: currencyOrOwn(receipt.parsedData?.currency, workspaceCurrency),
+    amount,
+    currency,
     // A category passed in is the one the person picked while approving.
     ...(categoryId
       ? { categoryId, categorySource: TransactionCategorySource.MANUAL, categoryReason: null }
@@ -62,6 +67,15 @@ export function withReceiptEdits(
   { einvoice: _einvoice, ...edits }: Record<string, unknown>,
 ): NonNullable<Receipt['parsedData']> {
   const next = { ...(parsed ?? {}), ...edits } as NonNullable<Receipt['parsedData']>;
+  // The figures this edit typed, or all of them under a new currency, in the receipt's own
+  // currency (#1725). One without a currency is checked again where it is booked.
+  const typed = edits.currency === undefined ? edits : next;
+  const lines = Array.isArray(typed.lineItems) ? (typed.lineItems as { amount?: number }[]) : [];
+  assertAmountsWithinLimit(
+    [typed.amount as number, typed.tax as number, ...lines.map(line => line.amount)],
+    next.currency,
+    'parsedData.amount',
+  );
   const amountEdited = edits.amount !== undefined && cents(edits.amount) !== cents(parsed?.amount);
   if (amountEdited && next.einvoice) {
     next.einvoice = { ...next.einvoice, amountDue: null, prepaid: null };

@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../../common/effect/without-nulls';
 import { appError } from '../../../common/errors/app-error';
+import { assertAmountsWithinLimit } from '../../../common/utils/currency-amount-fit.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { Transaction } from '../../../entities/transaction.entity';
 import { assertNotConfirmingHeld } from './held-statement';
@@ -31,7 +32,11 @@ export async function roundEditedAmounts(
   manager: EntityManager,
   row: Pick<
     Transaction,
-    'currency' | 'workspaceId' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]
+    | 'currency'
+    | 'workspaceId'
+    | 'amountForeign'
+    | 'amountForeignCurrency'
+    | (typeof AMOUNT_KEYS)[number]
   >,
   edited: Partial<
     Record<
@@ -43,12 +48,17 @@ export async function roundEditedAmounts(
   if (edited.amountForeign === null && edited.amountForeignCurrency === undefined) {
     row.amountForeignCurrency = null;
   }
+  if (edited.amountForeign !== undefined) {
+    assertAmountsWithinLimit([row.amountForeign], row.amountForeignCurrency, 'amountForeign');
+  }
   // A row with no code of its own is in the workspace's currency, as the server counts it.
   const currency = await rowCurrency(manager, row);
   for (const key of AMOUNT_KEYS) {
     const value = row[key];
     const touched = edited[key] !== undefined || edited.currency !== undefined;
     if (touched && value !== null && value !== undefined) {
+      // In the row's own currency, before tax counts it in minor units (#1725).
+      assertAmountsWithinLimit([value], currency, key);
       row[key] = roundToCurrency(Number(value), currency);
     }
   }

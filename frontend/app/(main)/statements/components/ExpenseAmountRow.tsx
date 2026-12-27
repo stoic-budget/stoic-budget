@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { MAX_AMOUNT } from '@/app/lib/contracts/money/minor';
+import { maxAmountFor } from '@/app/lib/contracts/money/minor';
 import { formatMoney } from '@/app/lib/format-money';
 import {
   isManualAmountTooLarge,
@@ -34,7 +34,7 @@ export function ExpenseAmountRow({
     ? t.invalidAmount.value
     : tooLarge
       ? drawerText.amountTooLarge.value.replace('{max}', () =>
-          formatMoney(MAX_AMOUNT, currency, locale, { fractionDigits: 0 }),
+          formatMoney(maxAmountFor(currency), currency, locale, { fractionDigits: 0 }),
         )
       : null;
   const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };

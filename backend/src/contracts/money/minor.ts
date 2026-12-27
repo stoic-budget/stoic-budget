@@ -25,13 +25,25 @@ export function minorPerMajor(currency?: string | null): number {
 }
 
 /**
- * The largest amount, in major units and either sign, that a request may carry (#1725): up to it
- * `toMinor` is exact to the minor unit in every currency. The finest amount scale is four decimals
- * (CLF, UYW), and from 2^38 (274,877,906,944) on, a double read from four-decimal text times 10^4
- * can land half a unit off and round the wrong way (275,879,867,457.1904 became …1905). One bound
- * for every currency, so a request is checked before its currency is known.
+ * The largest amount, in major units and either sign, that `toMinor` counts exactly from typed
+ * text, by amount scale (`amountScaleOf`, #1725). Past a power of two, a double read from text
+ * times 10^scale can land half a unit off and round the wrong way (275,879,867,457.1904 CLF became
+ * …1905): from 2^45 for hundredths, 2^42 for thousandths, 2^38 for four decimals. Each bound is
+ * the largest round figure under that line; hundredths stop at 9 trillion, under the 10^13 the
+ * `numeric(17,4)` money columns hold. Zero-decimal currencies (JPY) are counted in hundredths.
  */
-export const MAX_AMOUNT = 250_000_000_000;
+const MAX_AMOUNT_BY_SCALE: Readonly<Record<number, number>> = {
+  2: 9_000_000_000_000,
+  3: 4_000_000_000_000,
+  4: 250_000_000_000,
+};
+
+/** The largest of them: the ceiling a request schema checks before the amount's currency is known. */
+export const MAX_AMOUNT = MAX_AMOUNT_BY_SCALE[2];
+
+/** The largest amount, either sign, of this currency that `toMinor` counts exactly. */
+export const maxAmountFor = (currency?: string | null): number =>
+  MAX_AMOUNT_BY_SCALE[amountScaleOf(currency)] ?? MAX_AMOUNT_BY_SCALE[4];
 
 /**
  * Rounds half away from zero, which is what money expects.

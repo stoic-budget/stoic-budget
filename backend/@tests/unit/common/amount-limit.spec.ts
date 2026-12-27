@@ -1,4 +1,6 @@
+import { BadRequestException } from '@nestjs/common';
 import { Schema } from 'effect';
+import { assertAmountsWithinLimit } from '@/common/utils/currency-amount-fit.util';
 import {
   AddPayablePaymentBody,
   ApplyReceiptSplitBody,
@@ -8,8 +10,14 @@ import {
   SplitPartInput,
   UpdateTransactionBody,
 } from '@/contracts';
+import { amountScaleOf } from '@/contracts/common/currency-minor-units';
 import { minorFromDecimal } from '@/contracts/money/amount';
-import { fromMinor, MAX_AMOUNT, toMinor } from '@/contracts/money/minor';
+import { fromMinor, MAX_AMOUNT, maxAmountFor, toMinor } from '@/contracts/money/minor';
+import type { Receipt } from '@/entities/receipt.entity';
+import {
+  receiptTransactionFields,
+  withReceiptEdits,
+} from '@/modules/receipts/helpers/receipt-transaction-fields';
 
 const decode = <S extends Schema.Top & Schema.Codec<unknown, unknown, never, never>>(
   schema: S,
@@ -25,33 +33,77 @@ const manualExpense = (amount: string) => ({
   date: '2026-02-20',
 });
 
-describe('the largest amount a request may carry (#1725)', () => {
-  it('is one toMinor counts exactly, to the last minor unit, in every currency', () => {
-    // CLF has the finest scale (four decimals), KWD three, JPY is counted in hundredths.
-    for (const currency of ['CLF', 'UYW', 'KWD', 'EUR', 'JPY']) {
-      expect(() => toMinor(MAX_AMOUNT, currency)).not.toThrow();
-      expect(() => toMinor(-MAX_AMOUNT, currency)).not.toThrow();
+/** Texts in the currency's amount scale, across the upper half of `limit`, that `toMinor` reads wrong. */
+function misread(limit: number, currency: string): string[] {
+  const scale = amountScaleOf(currency);
+  const wrong: string[] = [];
+  const steps = 20_000;
+  for (let step = 0; step < steps; step++) {
+    const whole = Math.floor(limit / 2 + ((limit / 2 - 1) * step) / steps);
+    const fraction = String((step * 7547 + 13) % 10 ** scale).padStart(scale, '0');
+    const text = `${whole}.${fraction}`;
+    const minor = minorFromDecimal(text, scale);
+    const read = (value: number) => {
+      try {
+        return toMinor(value, currency);
+      } catch {
+        return Number.NaN;
+      }
+    };
+    if (read(Number(text)) !== minor || read(-Number(text)) !== -minor) {
+      wrong.push(text);
     }
-    expect(toMinor(MAX_AMOUNT + 0.999, 'KWD')).toBe(MAX_AMOUNT * 1000 + 999);
+  }
+  return wrong;
+}
+
+/** Each amount scale's limit; JPY has no decimals but is counted in hundredths (#1216). */
+const BUCKETS = [
+  { currency: 'JPY', limit: 9_000_000_000_000 },
+  { currency: 'EUR', limit: 9_000_000_000_000 },
+  { currency: 'KWD', limit: 4_000_000_000_000 },
+  { currency: 'CLF', limit: 250_000_000_000 },
+  { currency: 'UYW', limit: 250_000_000_000 },
+];
+
+describe('the largest amount a request may carry (#1725)', () => {
+  it.each(BUCKETS)('$currency: toMinor reads typed amounts exactly up to $limit', ({
+    currency,
+    limit,
+  }) => {
+    const scale = amountScaleOf(currency);
+    expect(maxAmountFor(currency)).toBe(limit);
+    expect(misread(limit, currency)).toEqual([]);
+    const atLimit = `${limit - 1}.${'9'.repeat(scale)}`;
+    expect(toMinor(atLimit, currency)).toBe(minorFromDecimal(atLimit, scale));
+    expect(fromMinor(toMinor(atLimit, currency), currency)).toBe(Number(atLimit));
+    expect(toMinor(-limit, currency)).toBe(-limit * 10 ** scale);
   });
 
-  it('round-trips four-decimal CLF amounts up to the limit exactly', () => {
-    // Read digit by digit (minorFromDecimal) against through a double (toMinor), across the upper
-    // half: with the limit at 500 or 900 billion thousands of these come out one unit off.
-    const wrong: string[] = [];
-    const steps = 20_000;
-    for (let step = 0; step < steps; step++) {
-      const whole = Math.floor(MAX_AMOUNT / 2 + ((MAX_AMOUNT / 2 - 1) * step) / steps);
-      const text = `${whole}.${String((step * 7547 + 13) % 10_000).padStart(4, '0')}`;
-      const minor = minorFromDecimal(text, 4);
-      if (toMinor(Number(text), 'CLF') !== minor || toMinor(-Number(text), 'CLF') !== -minor) {
-        wrong.push(text);
-      }
+  it('would misread four-decimal amounts with the limit at 500 billion', () => {
+    expect(misread(500_000_000_000, 'CLF').length).toBeGreaterThan(1000);
+  });
+
+  it('lets the schemas take the loosest of the limits, and no more', () => {
+    expect(MAX_AMOUNT).toBe(Math.max(...BUCKETS.map(bucket => bucket.limit)));
+  });
+
+  it.each(BUCKETS)('$currency: takes an amount at its limit and refuses one just over it', ({
+    currency,
+    limit,
+  }) => {
+    expect(() => assertAmountsWithinLimit([limit, -limit, null], currency, 'amount')).not.toThrow();
+    let refusal: unknown;
+    try {
+      assertAmountsWithinLimit([limit + 1], currency, 'parts.amount');
+    } catch (error) {
+      refusal = error;
     }
-    expect(wrong).toEqual([]);
-    const atLimit = `${MAX_AMOUNT - 1}.9999`;
-    expect(fromMinor(toMinor(atLimit, 'CLF'), 'CLF')).toBe(Number(atLimit));
-    expect(toMinor(atLimit, 'CLF')).toBe(minorFromDecimal(atLimit, 4));
+    expect(refusal).toBeInstanceOf(BadRequestException);
+    expect((refusal as BadRequestException).getResponse()).toMatchObject({
+      code: 'REQUEST_INVALID',
+      issues: ['parts.amount: The amount is too large'],
+    });
   });
 
   it('lets a transaction edit at the limit through and refuses one just over it', () => {
@@ -113,5 +165,22 @@ describe('the largest amount a request may carry (#1725)', () => {
     expect(() => decode(ConvertDroppedSampleTransactionInput, { ...row, credit: JUST_OVER })).toThrow(
       'The amount is too large',
     );
+  });
+
+  it('checks a receipt edit in its currency, and the booked row in the currency it is booked in', () => {
+    const over = maxAmountFor('CLF') + 1;
+    expect(() => withReceiptEdits({ currency: 'CLF' }, { amount: over })).toThrow(
+      BadRequestException,
+    );
+    // A new currency checks the figures already there, not only the typed ones.
+    expect(() => withReceiptEdits({ amount: over, currency: 'EUR' }, { currency: 'CLF' })).toThrow(
+      BadRequestException,
+    );
+    expect(withReceiptEdits({ currency: 'EUR' }, { amount: over }).amount).toBe(over);
+    const receipt = { parsedData: { amount: over }, subject: 'Wireless Buds' } as Receipt;
+    expect(() => receiptTransactionFields(receipt, 'workspace-1', 'CLF')).toThrow(
+      BadRequestException,
+    );
+    expect(receiptTransactionFields(receipt, 'workspace-1', 'EUR').amount).toBe(over);
   });
 });

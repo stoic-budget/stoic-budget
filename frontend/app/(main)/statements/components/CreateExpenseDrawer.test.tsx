@@ -106,7 +106,7 @@ describe('CreateExpenseDrawer mobile uploads', () => {
 
     expect(amount.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByRole('alert').textContent).toMatch(
-      /^The amount is too large: at most €250,000,000,000$/,
+      /^The amount is too large: at most €9,000,000,000,000$/,
     );
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
     await act(async () => {
@@ -115,7 +115,7 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     expect(screen.queryByLabelText('Merchant')).toBeNull();
 
     await act(async () => {
-      fireEvent.change(amount, { target: { value: '250000000000' } });
+      fireEvent.change(amount, { target: { value: '9000000000000' } });
     });
     expect(amount.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByRole('alert')).toBeNull();

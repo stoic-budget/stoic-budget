@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
-import { fitsCurrencyMinorUnits } from '../../contracts/common/requests';
+import { AMOUNT_TOO_LARGE, fitsCurrencyMinorUnits } from '../../contracts/common/requests';
+import { maxAmountFor } from '../../contracts/money/minor';
 import { appError } from '../errors/app-error';
 
 /**
@@ -32,4 +33,23 @@ export function fittedAmount(
 ): number {
   assertAmountsFitCurrency([amount], currency, field);
   return amount;
+}
+
+/**
+ * Refuses an amount past what its currency counts exactly (`maxAmountFor`: 9 trillion in
+ * hundredths, 4 trillion for KWD, 250 billion for CLF), with the request schemas' own 400 (#1725).
+ * Run it before `toMinor`, where the currency is known. Empty values are skipped.
+ */
+export function assertAmountsWithinLimit(
+  amounts: ReadonlyArray<number | string | null | undefined>,
+  currency: string | null | undefined,
+  field: string,
+): void {
+  const limit = maxAmountFor(currency);
+  if (amounts.some(amount => amount != null && Math.abs(Number(amount)) > limit)) {
+    throw new BadRequestException({
+      ...appError('REQUEST_INVALID'),
+      issues: [`${field}: ${AMOUNT_TOO_LARGE}`],
+    });
+  }
 }

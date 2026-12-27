@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_AMOUNT } from '@/app/lib/contracts/money/minor';
+import { maxAmountFor } from '@/app/lib/contracts/money/minor';
 
 import {
   ALWAYS_ALLOW_STATEMENT_DUPLICATES,
@@ -71,11 +71,16 @@ describe('statement expense drawer helpers', () => {
   });
 
   it('takes an amount up to the most the server takes and calls one past it too large (#1725)', () => {
-    const atLimit = String(MAX_AMOUNT);
-    expect(hasPositiveManualAmount(atLimit, 'EUR')).toBe(true);
-    expect(isManualAmountTooLarge(atLimit, 'EUR')).toBe(false);
-    expect(hasPositiveManualAmount(`${atLimit}.01`, 'EUR')).toBe(false);
-    expect(isManualAmountTooLarge(`${atLimit}.01`, 'EUR')).toBe(true);
+    // Each currency's own limit: 9 trillion in hundredths, 250 billion for four-decimal CLF.
+    for (const currency of ['EUR', 'JPY', 'KWD', 'CLF']) {
+      const atLimit = String(maxAmountFor(currency));
+      expect(hasPositiveManualAmount(atLimit, currency)).toBe(true);
+      expect(isManualAmountTooLarge(atLimit, currency)).toBe(false);
+      expect(hasPositiveManualAmount(`${atLimit}1`, currency)).toBe(false);
+      expect(isManualAmountTooLarge(`${atLimit}1`, currency)).toBe(true);
+    }
+    expect(isManualAmountTooLarge('300000000000', 'CLF')).toBe(true);
+    expect(isManualAmountTooLarge('300000000000', 'EUR')).toBe(false);
     expect(isManualAmountTooLarge('99999999999999999', 'JPY')).toBe(true);
     expect(isManualAmountTooLarge('foo', 'EUR')).toBe(false);
   });
