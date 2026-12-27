@@ -109,8 +109,9 @@ function tagged(match: RegExpMatchArray): Money | null {
     end = start + match[0].indexOf(figure) + figure.length;
   }
   const currency = currencyOf(token);
-  // "USD 1234.567": three decimals no thousands group explains, in a currency
-  // that has two. Read it as before, never a thousand times more.
+  // "USD 1234.567": three decimals no thousands group explains, in a currency that
+  // has two. Known wrong, kept for now so no two-decimal currency changes here: the
+  // old reading, 1234, never a thousand times more. #2144 decides what to show.
   if (!THREE_DECIMALS.has(currency) && UNGROUPED_THREE_DECIMALS.test(figure)) {
     figure = figure.slice(0, figure.indexOf('.'));
     end = start + match[0].indexOf(figure) + figure.length;
