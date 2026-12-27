@@ -67,21 +67,22 @@ function SettlementGap({
 }): React.ReactElement | null {
   const t = useIntlayer('invoicesPage');
   const { paid, credited, owedBack } = figures(invoice);
-  const gap = paid + credited - Number(invoice.total ?? 0);
-  if (invoice.status !== 'paid' || Math.abs(gap - owedBack) < 0.5 / 10 ** amountScaleOf(currency)) {
+  // Only the part owed back does not already name. Past the total, owed back takes the whole
+  // credit (or all of the gap), so the rest is what was received past the total; under it,
+  // nothing is owed back and paid and credited together fell short.
+  const rest = paid + credited - Number(invoice.total ?? 0) - owedBack;
+  if (invoice.status !== 'paid' || Math.abs(rest) < 0.5 / 10 ** amountScaleOf(currency)) {
     return null;
   }
   const template =
-    gap < 0
-      ? credited > 0
-        ? t.detail.settledUnderTotal.value
-        : t.detail.receivedUnderTotal.value
+    rest > 0
+      ? t.detail.receivedOverTotal.value
       : credited > 0
-        ? t.detail.settledOverTotal.value
-        : t.detail.receivedOverTotal.value;
+        ? t.detail.settledUnderTotal.value
+        : t.detail.receivedUnderTotal.value;
   return (
     <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-      {fillTemplateNodes(template, { amount: money(Math.abs(gap)) })}
+      {fillTemplateNodes(template, { amount: money(Math.abs(rest)) })}
     </div>
   );
 }
@@ -91,7 +92,7 @@ function SettlementGap({
  * what is still owed, so total − paid − credited is there to check (#1749).
  * Paid and credited past the total is a refund the client is owed, worded as
  * one, never a negative amount due; a paid invoice settled away from its
- * total says by how much. Nothing while nothing came off.
+ * total says by how much. Nothing while nothing came off an unpaid one.
  */
 export function InvoiceSettlementLines({
   invoice,
@@ -104,7 +105,9 @@ export function InvoiceSettlementLines({
 }): React.ReactElement | null {
   const t = useIntlayer('invoicesPage');
   const { paid, credited, due, owedBack } = figures(invoice);
-  if (paid <= 0 && credited <= 0) {
+  // A paid invoice nothing came off (its receivable set to 0 by hand) still names the gap.
+  const settledAtZero = invoice.status === 'paid' && Number(invoice.total ?? 0) > 0;
+  if (paid <= 0 && credited <= 0 && !settledAtZero) {
     return null;
   }
   const money = (amount: number) => formatMoney(amount, currency, locale);

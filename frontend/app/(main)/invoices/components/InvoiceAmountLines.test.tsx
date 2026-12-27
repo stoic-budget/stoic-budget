@@ -12,7 +12,6 @@ vi.mock('@/app/i18n', () => ({
       receivedUnderTotal: { value: '{amount} less than the total was received' },
       receivedOverTotal: { value: '{amount} more than the total was received' },
       settledUnderTotal: { value: '{amount} less than the total was paid and credited' },
-      settledOverTotal: { value: '{amount} more than the total was paid and credited' },
     },
   }),
 }));
@@ -43,12 +42,20 @@ describe('InvoiceSettlementLines, a paid invoice that did not settle at its tota
       amounts: { amountPaid: 190, amountCredited: 50 },
       gap: '€6.00 less than the total was paid and credited',
     },
+    // Received past the total and credited too: owed back names the credit, the line the rest,
+    // which is what came in past the total.
     {
       amounts: { amountPaid: 300, amountCredited: 10, amountOwedBack: 10 },
-      gap: '€64.00 more than the total was paid and credited',
+      gap: '€54.00 more than the total was received',
     },
+    // A receivable set to 0 by hand on a sent invoice: paid, with nothing paid or credited.
+    { amounts: { amountPaid: 0 }, gap: '€246.00 less than the total was received' },
   ])('says "$gap"', ({ amounts, gap }) => {
     expect(lines(amounts)).toContain(gap);
+  });
+
+  it('never repeats the part already shown as owed back', () => {
+    expect(lines({ amountPaid: 300, amountCredited: 10, amountOwedBack: 10 })).not.toContain('64.00');
   });
 
   it.each([
@@ -56,6 +63,8 @@ describe('InvoiceSettlementLines, a paid invoice that did not settle at its tota
     { name: 'paid, then credited: the owed back says it', amounts: { amountPaid: 240, amountCredited: 50, amountOwedBack: 44 } },
     { name: 'part paid, still open', amounts: { status: 'partially_paid', amountPaid: 100, amountDue: 146 } },
     { name: 'less than half a cent apart', amounts: { amountPaid: 245.996 } },
+    { name: 'a sent invoice nothing came off', amounts: { status: 'sent', amountDue: 246 } },
+    { name: 'a paid invoice of nothing', amounts: { total: '0.00' } },
   ])('names no difference when $name', ({ amounts }) => {
     expect(lines(amounts)).not.toMatch(/than the total/);
   });
