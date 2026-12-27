@@ -215,4 +215,65 @@ describe('Dashboard recent transactions account (e2e)', () => {
 
     expect(await recentOrigins()).toEqual(['receipt', 'receipt']);
   });
+
+  it('a part is a receipt by a booked sibling the card does not list, and only by a live one of this workspace', async () => {
+    const [{ split_group_id: group }] = await dataSource.query(
+      'SELECT split_group_id FROM transactions WHERE id = $1',
+      [transactionId],
+    );
+    // The part the receipt points at leaves the card; its sibling stays.
+    await dataSource.query('UPDATE transactions SET is_verified = false WHERE id = $1', [
+      transactionId,
+    ]);
+    const setReceipt = (createdTransaction: boolean, trashed: boolean) =>
+      dataSource.query(
+        `UPDATE receipts SET created_transaction = $3, deleted_at = CASE WHEN $4::boolean THEN now() END
+          WHERE transaction_id = $1 AND workspace_id = $2`,
+        [transactionId, owner.workspaceId, createdTransaction, trashed],
+      );
+    await dataSource.query(
+      'DELETE FROM receipts WHERE transaction_id = $1 AND created_transaction IS NOT TRUE',
+      [transactionId],
+    );
+    expect(await recentOrigins()).toEqual(['receipt']);
+
+    await setReceipt(false, false);
+    expect(await recentOrigins()).toEqual(['manual']);
+    await setReceipt(true, true);
+    expect(await recentOrigins()).toEqual(['manual']);
+
+    // Another workspace's row in the same group, booked there, and a receipt here that points
+    // at it: the group is this workspace's rows only.
+    const asStranger = (req: request.Test) =>
+      req.set('Authorization', `Bearer ${stranger.token}`).set('x-workspace-id', stranger.workspaceId);
+    const theirCategories = await asStranger(request(server()).get('/categories?type=expense')).expect(
+      200,
+    );
+    const theirCategory = (theirCategories.body as Array<{ id: string; parentId: string | null }>).find(
+      item => !item.parentId,
+    );
+    await asStranger(request(server()).post('/statements/manual-expense'))
+      .field('categoryId', theirCategory?.id ?? '')
+      .field('amount', '3')
+      .field('currency', 'USD')
+      .field('merchant', 'ACME Other Shop')
+      .field('date', new Date().toISOString().slice(0, 10))
+      .expect(201);
+    const [{ id: foreignRow }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE workspace_id = $1',
+      [stranger.workspaceId],
+    );
+    await dataSource.query(
+      'UPDATE transactions SET statement_id = NULL, split_group_id = $2 WHERE id = $1',
+      [foreignRow, group],
+    );
+    for (const account of [stranger, owner]) {
+      await dataSource.query(
+        `INSERT INTO receipts (user_id, workspace_id, subject, sender, received_at, transaction_id, created_transaction)
+         VALUES ($1, $2, 'Example receipt', 'receipts@example.com', now(), $3, true)`,
+        [account.userId, account.workspaceId, foreignRow],
+      );
+    }
+    expect(await recentOrigins()).toEqual(['manual']);
+  });
 });

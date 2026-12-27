@@ -2,6 +2,7 @@ import { Equal, In, IsNull, Or, type Repository } from 'typeorm';
 import type { DashboardRecentTransaction } from '../../contracts';
 import { BankName } from '../../entities/bank-name';
 import type { Receipt } from '../../entities/receipt.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { isTypedIn } from '../reports/top-leaderboard.util';
 import { SMS_DETECTOR } from '../statements/sms-booking';
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
@@ -80,7 +81,8 @@ export function recentRowSource(row: RecentSourceRow, bookedByReceipt = false): 
  * Each row's source. A receipt counts only when it booked the row, which then has no statement:
  * live, of this workspace, and not one attached to a row that already existed
  * (`createdTransaction` false). Null is a receipt approved before that was kept: counted. A part
- * split off a booked row is booked too: the receipt points at one part of the group only.
+ * split off a booked row is booked too: the receipt points at one part of the group only. Two
+ * single-table questions, each on a workspace index: the groups' parts, then their receipts.
  */
 export async function recentRowSources(
   receipts: Repository<Receipt>,
@@ -88,25 +90,31 @@ export async function recentRowSources(
   rows: Array<RecentSourceRow & { id: string }>,
 ): Promise<(row: RecentSourceRow & { id: string }) => Source> {
   const own = rows.filter(row => !row.statementId);
-  const ids = own.map(row => row.id);
-  const groups = [...new Set(own.map(row => row.splitGroupId).filter(id => id !== null))];
-  const live = { workspaceId, deletedAt: IsNull(), createdTransaction: Or(IsNull(), Equal(true)) };
-  const inGroups = { workspaceId, statementId: IsNull(), splitGroupId: In(groups) };
+  const groups = [...new Set(own.map(row => row.splitGroupId).filter(id => !!id))];
+  const parts = groups.length
+    ? await receipts.manager.getRepository(Transaction).find({
+        select: { id: true, splitGroupId: true },
+        where: { workspaceId, statementId: IsNull(), splitGroupId: In(groups) },
+      })
+    : [];
+  const ids = [...new Set([...own.map(row => row.id), ...parts.map(part => part.id)])];
   const booked = ids.length
     ? await receipts.find({
-        select: { id: true, transactionId: true, transaction: { id: true, splitGroupId: true } },
-        relations: { transaction: true },
-        where: [
-          { ...live, transactionId: In(ids) },
-          ...(groups.length ? [{ ...live, transaction: inGroups }] : []),
-        ],
+        select: { id: true, transactionId: true },
+        where: {
+          workspaceId,
+          transactionId: In(ids),
+          deletedAt: IsNull(),
+          createdTransaction: Or(IsNull(), Equal(true)),
+        },
       })
     : [];
   const bookedIds = new Set(booked.map(receipt => receipt.transactionId));
-  const bookedGroups = new Set(booked.map(receipt => receipt.transaction?.splitGroupId));
+  const bookedGroups = new Set(
+    parts.filter(part => bookedIds.has(part.id)).map(part => part.splitGroupId),
+  );
   return row => {
-    const byGroup =
-      !row.statementId && row.splitGroupId !== null && bookedGroups.has(row.splitGroupId);
+    const byGroup = !row.statementId && !!row.splitGroupId && bookedGroups.has(row.splitGroupId);
     return recentRowSource(row, bookedIds.has(row.id) || byGroup);
   };
 }

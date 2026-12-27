@@ -60,6 +60,16 @@ describe('Dashboard recent transactions from a bank feed (e2e)', () => {
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
 
+  const recentSources = async () => {
+    const res = await as(request(server()).get('/dashboard?range=month')).expect(200);
+    const rows = res.body.recentTransactions as Array<{
+      description: string;
+      account: string | null;
+      origin: string;
+    }>;
+    return rows.map(({ description, account, origin }) => ({ description, account, origin }));
+  };
+
   const awaitParsed = async (statementId: string) => {
     for (let attempt = 0; attempt < 180; attempt += 1) {
       const res = await as(request(server()).get(`/statements/${statementId}`)).expect(200);
@@ -108,14 +118,19 @@ describe('Dashboard recent transactions from a bank feed (e2e)', () => {
       statementId,
     ]);
 
-    const res = await as(request(server()).get('/dashboard?range=month')).expect(200);
-    const rows = res.body.recentTransactions as Array<{
-      description: string;
-      account: string | null;
-      origin: string;
-    }>;
-    expect(rows.map(({ description, account, origin }) => ({ description, account, origin }))).toEqual(
-      [{ description: PAYEE, account: null, origin: 'sync' }],
-    );
+    expect(await recentSources()).toEqual([{ description: PAYEE, account: null, origin: 'sync' }]);
+
+    // Read again, keeping the person's edits or not: still the feed's document.
+    for (const mode of ['merge', 'replace']) {
+      await as(request(server()).post(`/statements/${statementId}/reprocess?mode=${mode}`)).expect(201);
+      await awaitParsed(statementId);
+      await dataSource.query('UPDATE transactions SET is_verified = true WHERE statement_id = $1', [
+        statementId,
+      ]);
+      expect({ mode, rows: await recentSources() }).toEqual({
+        mode,
+        rows: [{ description: PAYEE, account: null, origin: 'sync' }],
+      });
+    }
   }, 240_000);
 });

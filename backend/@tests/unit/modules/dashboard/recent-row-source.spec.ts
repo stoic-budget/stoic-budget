@@ -92,31 +92,38 @@ describe('recentRowSource', () => {
 
   describe('recentRowSources', () => {
     const WORKSPACE = 'ws-1';
-    const fakeReceipts = (transactionIds: string[], splitGroupId: string | null = null) => ({
-      find: vi.fn(async () =>
-        transactionIds.map(transactionId => ({ transactionId, transaction: { splitGroupId } })),
-      ),
-    });
+    /** Receipts that booked `booked`; the workspace's group parts are `parts`. */
+    const fakeRepos = (booked: string[], parts: Array<{ id: string; splitGroupId: string }> = []) => {
+      const transactions = { find: vi.fn(async () => parts) };
+      return {
+        find: vi.fn(async () => booked.map(transactionId => ({ transactionId }))),
+        manager: { getRepository: () => transactions },
+        transactions,
+      };
+    };
+    const whereOf = (find: { mock: { calls: unknown[][] } }) =>
+      (find.mock.calls[0][0] as { where: Record<string, any> }).where;
 
     it('asks only about rows with no statement, in the workspace, and marks the booked ones', async () => {
       const typed = { ...row({ statementId: null, bankName: null }), id: 'tx-typed' };
       const booked = { ...row({ statementId: null, bankName: null }), id: 'tx-booked' };
       const csv = { ...row(), id: 'tx-csv' };
-      const receipts = fakeReceipts(['tx-booked']);
+      const receipts = fakeRepos(['tx-booked']);
 
       const sourceOf = await recentRowSources(receipts as never, WORKSPACE, [typed, booked, csv]);
 
-      const [{ where }] = receipts.find.mock.calls[0] as unknown as [{ where: any[] }];
-      expect(where).toHaveLength(1);
-      expect(where[0].workspaceId).toBe(WORKSPACE);
-      expect(where[0].transactionId.value).toEqual(['tx-typed', 'tx-booked']);
+      const where = whereOf(receipts.find);
+      expect(where.workspaceId).toBe(WORKSPACE);
+      expect(where.transactionId.value).toEqual(['tx-typed', 'tx-booked']);
+      // No split rows: no question about groups.
+      expect(receipts.transactions.find).not.toHaveBeenCalled();
       expect(sourceOf(typed).origin).toBe('manual');
       expect(sourceOf(booked).origin).toBe('receipt');
       expect(sourceOf(csv).origin).toBe('file');
     });
 
     it('asks nothing when every row has a statement', async () => {
-      const receipts = fakeReceipts([]);
+      const receipts = fakeRepos([]);
 
       const sourceOf = await recentRowSources(receipts as never, WORKSPACE, [{ ...row(), id: 'tx' }]);
 
@@ -127,15 +134,24 @@ describe('recentRowSource', () => {
     it('a part split off a row a receipt booked is a receipt too', async () => {
       const part = { ...row({ statementId: null, bankName: null, splitGroupId: 'g-1' }), id: 'part-1' };
       const other = { ...row({ statementId: null, bankName: null, splitGroupId: 'g-2' }), id: 'x-1' };
-      const receipts = fakeReceipts(['part-0'], 'g-1');
+      const receipts = fakeRepos(
+        ['part-0'],
+        [
+          { id: 'part-0', splitGroupId: 'g-1' },
+          { id: 'part-1', splitGroupId: 'g-1' },
+          { id: 'x-1', splitGroupId: 'g-2' },
+        ],
+      );
 
       const sourceOf = await recentRowSources(receipts as never, WORKSPACE, [part, other]);
 
-      const [{ where }] = receipts.find.mock.calls[0] as unknown as [{ where: any[] }];
-      // The group is asked about within the workspace, as the rows are.
-      expect(where[1].workspaceId).toBe(WORKSPACE);
-      expect(where[1].transaction.workspaceId).toBe(WORKSPACE);
-      expect(where[1].transaction.splitGroupId.value).toEqual(['g-1', 'g-2']);
+      // The group's parts come from this workspace's rows with no statement.
+      const groupWhere = whereOf(receipts.transactions.find);
+      expect(groupWhere.workspaceId).toBe(WORKSPACE);
+      expect(groupWhere.splitGroupId.value).toEqual(['g-1', 'g-2']);
+      expect(groupWhere.statementId).toBeDefined();
+      // One question to receipts, about the listed rows and their groups' parts.
+      expect(whereOf(receipts.find).transactionId.value).toEqual(['part-1', 'x-1', 'part-0']);
       expect(sourceOf(part).origin).toBe('receipt');
       expect(sourceOf(other).origin).toBe('manual');
     });
