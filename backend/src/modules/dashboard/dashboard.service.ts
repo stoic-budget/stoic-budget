@@ -64,6 +64,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { PayPeriodService } from '../pay-period/pay-period.service';
+import { filteredPayables } from '../payables/payable-query.util';
 import {
   pendingReceiptsQuery,
   QUEUE_DATE_COLUMN,
@@ -463,14 +464,12 @@ export class DashboardService {
       });
     }
 
-    const overduePayments = await this.payableRepo.count({
-      where: {
-        workspaceId,
-        status: PayableStatus.OVERDUE,
-        deletedAt: IsNull(),
-        ...this.inWindow('dueDate', window),
-      },
-    });
+    // The bills the Overdue list it links to shows: past their day, part paid ones too (#1753).
+    const overduePayments = await this.withinWindow(
+      await filteredPayables(this.payableRepo, workspaceId, { status: 'overdue' }),
+      'payable.dueDate',
+      window,
+    ).getCount();
 
     if (overduePayments > 0) {
       actions.push({
