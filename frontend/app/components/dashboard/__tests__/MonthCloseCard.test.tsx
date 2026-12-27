@@ -70,7 +70,7 @@ const data: DashboardData = {
     receiptsPendingReview: 0,
     unapprovedCash: -40,
     lastUploadDate: '2026-02-01T00:00:00.000Z',
-    hasRows: true,
+    hasData: true,
     parsingWarnings: 3,
   },
 };

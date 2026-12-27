@@ -13,7 +13,7 @@ const dashboard = (dataHealth: Partial<DashboardData['dataHealth']> = {}): Dashb
       receiptsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
-      hasRows: false,
+      hasData: false,
       parsingWarnings: 0,
       ...dataHealth,
     }

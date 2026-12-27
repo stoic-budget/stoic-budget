@@ -121,11 +121,12 @@ export const DashboardDataHealth = Schema.Struct({
   /** When the newest statement not in the trash was uploaded; null when none was. */
   lastUploadDate: Schema.NullOr(Schema.String),
   /**
-   * Whether the workspace has any row from any source (statement, bank feed, hand entry,
-   * receipt, invoice payment), counted or waiting in Review. With no upload either, the
-   * dashboard shows its empty state instead of the figures.
+   * Whether the workspace has anything the dashboard shows: a statement not in the trash, a
+   * row, an account, a bill or invoice, a goal, a budget, a crypto wallet, a receipt waiting
+   * in Review or a subscription. False only for a workspace with nothing in it, which gets
+   * the empty state instead of the figures.
    */
-  hasRows: Schema.Boolean,
+  hasData: Schema.Boolean,
   parsingWarnings: Schema.Number,
 });
 export type DashboardDataHealth = Wire<typeof DashboardDataHealth>;

@@ -101,7 +101,7 @@ const dashboard = (overrides: Record<string, unknown> = {}) => ({
     receiptsPendingReview: 0,
     unapprovedCash: 0,
     lastUploadDate: null,
-    hasRows: false,
+    hasData: false,
     parsingWarnings: 0,
   },
   ...overrides,

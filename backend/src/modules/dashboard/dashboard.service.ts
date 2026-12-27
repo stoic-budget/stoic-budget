@@ -777,8 +777,8 @@ export class DashboardService {
   /**
    * With a `window`, every queue is limited to items dated inside it (statements by upload,
    * transactions by date, receipts by receipt date); without one the totals are live and
-   * all-time. `lastUploadDate` and `hasRows` are always all-time: together they drive the empty
-   * state, which only a workspace with neither sees (see `dataPresence`).
+   * all-time. `lastUploadDate` and `hasData` are always all-time: the empty state is only for
+   * a workspace with nothing in it (see `dataPresence`).
    */
   private async getDataHealth(
     workspaceId: string,
@@ -825,8 +825,8 @@ export class DashboardService {
       // Parsing warnings of every month: a warning stays until it is dealt with,
       // and the dashboard's link opens all of them (`?has=warnings`).
       this.createParsingWarningsQuery(workspaceId).getCount(),
-      // latest statement upload date, and whether any row exists at all
-      dataPresence(this.statementRepo, this.transactionRepo, workspaceId),
+      // latest statement upload date, and whether the workspace has anything at all
+      dataPresence(this.statementRepo, workspaceId),
       // money in rows nobody has confirmed yet
       this.getUnconfirmedCash(workspaceId, window),
     ]);

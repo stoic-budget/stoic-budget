@@ -1,11 +1,11 @@
 /**
- * Integration test — what the dashboard knows a workspace holds, against a real Postgres (#1754).
+ * Integration test — whether a workspace has anything for the dashboard to show, against a real Postgres (#1754).
  *
  * The Overview shows "Upload your first statement" instead of its figures only
- * to a workspace with nothing in it. A workspace that only sends invoices and
- * records their payments, or only types rows in by hand, never uploads a
- * statement, yet has money to show. Each case is its own workspace, next to a
- * neighbour full of rows that must never answer for it.
+ * to a workspace with nothing in it. A workspace that only sends invoices, keeps
+ * an account with its opening balance, owes a bill or saves towards a goal never
+ * uploads a statement, yet has money to show. Each case is its own workspace,
+ * next to a neighbour full of data that must never answer for it.
  */
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
@@ -14,14 +14,28 @@ import { DataSource, type Repository } from 'typeorm';
 import * as entityIndex from '../../src/entities';
 import {
   BankName,
+  Budget,
+  BudgetPeriodType,
+  Category,
+  CategoryType,
+  CryptoWallet,
   FileType,
+  Goal,
   Payable,
   PayableDirection,
+  PayableStatus,
+  Receipt,
+  ReceiptSource,
+  ReceiptStatus,
   Statement,
   StatementStatus,
+  Subscription,
+  SubscriptionFrequency,
+  SubscriptionStatus,
   Transaction,
   TransactionType,
   User,
+  Wallet,
   Workspace,
 } from '../../src/entities';
 import { dataPresence } from '../../src/modules/dashboard/data-presence';
@@ -64,7 +78,12 @@ describe('dashboard data presence (real Postgres)', () => {
   let statements: Repository<Statement>;
   let transactions: Repository<Transaction>;
 
-  const workspace = async (name: string) => {
+  interface Ws {
+    workspaceId: string;
+    userId: string;
+  }
+
+  const workspace = async (name: string): Promise<Ws> => {
     const workspaceId = (
       await dataSource.getRepository(Workspace).save({ name, currency: 'EUR' })
     ).id;
@@ -81,7 +100,7 @@ describe('dashboard data presence (real Postgres)', () => {
     return { workspaceId, userId };
   };
 
-  const statement = (workspaceId: string, userId: string, fields: Partial<Statement> = {}) =>
+  const statement = ({ workspaceId, userId }: Ws, fields: Partial<Statement> = {}) =>
     statements.save(
       statements.create({
         userId,
@@ -98,8 +117,11 @@ describe('dashboard data presence (real Postgres)', () => {
       }),
     );
 
-  /** A row typed in by hand: no statement behind it, confirmed by whoever typed it. */
-  const handRow = (workspaceId: string, fields: Partial<Transaction> = {}) =>
+  /**
+   * A row with no statement behind it, the way a cash payment, an approved
+   * receipt or a goal purchase books one (hand entry makes a statement of its own).
+   */
+  const rowWithoutStatement = ({ workspaceId }: Ws, fields: Partial<Transaction> = {}) =>
     transactions.save(
       transactions.create({
         workspaceId,
@@ -117,8 +139,22 @@ describe('dashboard data presence (real Postgres)', () => {
       }),
     );
 
+  const bill = ({ workspaceId, userId }: Ws, fields: Partial<Payable> = {}) =>
+    dataSource.getRepository(Payable).save(
+      dataSource.getRepository(Payable).create({
+        workspaceId,
+        createdById: userId,
+        vendor: 'ACME Client Ltd',
+        amount: 700,
+        currency: 'EUR',
+        direction: PayableDirection.PAYABLE,
+        status: PayableStatus.TO_PAY,
+        ...fields,
+      }),
+    );
+
   /** A client's invoice paid in cash, recorded the way "Mark received" records it. */
-  const invoicePayment = async (workspaceId: string, amount: number) => {
+  const invoicePayment = async ({ workspaceId }: Ws, amount: number) => {
     const invoice = dataSource.getRepository(Payable).create({
       workspaceId,
       direction: PayableDirection.RECEIVABLE,
@@ -138,7 +174,87 @@ describe('dashboard data presence (real Postgres)', () => {
     );
   };
 
-  const presence = (workspaceId: string) => dataPresence(statements, transactions, workspaceId);
+  const account = ({ workspaceId, userId }: Ws, fields: Partial<Wallet> = {}) =>
+    dataSource.getRepository(Wallet).save({
+      workspaceId,
+      userId,
+      name: 'Checking',
+      type: 'checking',
+      currency: 'EUR',
+      initialBalance: 1000,
+      ...fields,
+    } as Partial<Wallet>);
+
+  const subscription = ({ workspaceId }: Ws, status: SubscriptionStatus) =>
+    dataSource.getRepository(Subscription).save({
+      workspaceId,
+      vendorName: 'ACME Stream',
+      amount: 9,
+      currency: 'EUR',
+      frequency: SubscriptionFrequency.MONTHLY,
+      status,
+    });
+
+  const receipt = ({ workspaceId, userId }: Ws, status: ReceiptStatus) =>
+    dataSource.getRepository(Receipt).save(
+      dataSource.getRepository(Receipt).create({
+        userId,
+        workspaceId,
+        source: ReceiptSource.IMAP,
+        subject: 'Receipt',
+        sender: 'shop@example.com',
+        receivedAt: new Date(PAID_ON),
+        status,
+        parsedData: { amount: 12, currency: 'EUR' },
+      }),
+    );
+
+  /** Each thing a person may create first, with nothing else in the workspace. */
+  const createdFirst: Record<string, (ws: Ws) => Promise<unknown>> = {
+    'invoices marked received in cash (rows without a statement)': async ws => {
+      for (const amount of [120, 80, 45.5]) {
+        await invoicePayment(ws, amount);
+      }
+    },
+    'invoices marked received with "Just mark it" (no row at all)': ws =>
+      bill(ws, {
+        direction: PayableDirection.RECEIVABLE,
+        status: PayableStatus.PAID,
+        paidAmount: 700,
+      }),
+    'an account with only its opening balance': ws => account(ws),
+    'an open bill': ws => bill(ws),
+    'a row still waiting in Review': ws => rowWithoutStatement(ws, { isVerified: false }),
+    'a goal': ws =>
+      dataSource
+        .getRepository(Goal)
+        .save({ workspaceId: ws.workspaceId, name: 'Bicycle', targetAmount: 500, currency: 'EUR' }),
+    'a budget': async ws => {
+      const category = await dataSource.getRepository(Category).save({
+        workspaceId: ws.workspaceId,
+        userId: ws.userId,
+        name: 'Groceries',
+        type: CategoryType.EXPENSE,
+      });
+      return dataSource.getRepository(Budget).save({
+        workspaceId: ws.workspaceId,
+        name: 'Food',
+        categoryId: category.id,
+        limitAmount: 300,
+        currency: 'EUR',
+        periodType: BudgetPeriodType.MONTHLY,
+        currentPeriodStart: new Date(PAID_ON),
+      } as Partial<Budget>);
+    },
+    'a crypto wallet': ws =>
+      dataSource
+        .getRepository(CryptoWallet)
+        .save({ workspaceId: ws.workspaceId, address: '0xabc', label: 'Ledger' }),
+    'a receipt waiting in Review': ws => receipt(ws, ReceiptStatus.PARSED),
+    'a subscription': ws => subscription(ws, SubscriptionStatus.ACTIVE),
+  };
+
+  const presence = ({ workspaceId }: Ws) => dataPresence(statements, workspaceId);
 
   beforeAll(async () => {
     const admin = new Client({ connectionString: scratchUrl('postgres') });
@@ -160,11 +276,13 @@ describe('dashboard data presence (real Postgres)', () => {
     statements = dataSource.getRepository(Statement);
     transactions = dataSource.getRepository(Transaction);
 
-    // The neighbour has everything: a statement, its rows, rows typed by hand.
+    // The neighbour has one of everything.
     const neighbour = await workspace('Neighbour');
-    const bank = await statement(neighbour.workspaceId, neighbour.userId);
-    await handRow(neighbour.workspaceId, { statementId: bank.id });
-    await handRow(neighbour.workspaceId);
+    const bank = await statement(neighbour);
+    await rowWithoutStatement(neighbour, { statementId: bank.id });
+    for (const create of Object.values(createdFirst)) {
+      await create(neighbour);
+    }
   });
 
   afterAll(async () => {
@@ -175,50 +293,42 @@ describe('dashboard data presence (real Postgres)', () => {
     await admin.end();
   });
 
-  it('a workspace with only invoice payments has rows, though it never uploaded a statement', async () => {
-    const { workspaceId } = await workspace('Invoices only');
-    for (const amount of [120, 80, 45.5]) {
-      await invoicePayment(workspaceId, amount);
-    }
+  it.each(Object.keys(createdFirst))(
+    'a workspace with only %s has something to show, though it never uploaded a statement',
+    async name => {
+      const ws = await workspace(name.slice(0, 60));
+      await createdFirst[name](ws);
 
-    expect(await presence(workspaceId)).toEqual({ lastUploadDate: null, hasRows: true });
-  });
-
-  it('a workspace with only rows typed by hand has rows', async () => {
-    const { workspaceId } = await workspace('By hand only');
-    await handRow(workspaceId);
-
-    expect(await presence(workspaceId)).toEqual({ lastUploadDate: null, hasRows: true });
-  });
-
-  it('a row still waiting in Review is something to show too', async () => {
-    const { workspaceId } = await workspace('Waiting only');
-    await handRow(workspaceId, { isVerified: false });
-
-    expect((await presence(workspaceId)).hasRows).toBe(true);
-  });
+      expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: true });
+    },
+  );
 
   it('an empty workspace has nothing, whatever its neighbour holds', async () => {
-    const { workspaceId } = await workspace('Empty');
+    const ws = await workspace('Empty');
 
-    expect(await presence(workspaceId)).toEqual({ lastUploadDate: null, hasRows: false });
+    expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: false });
   });
 
-  it('a statement in the trash takes its rows with it', async () => {
-    const { workspaceId, userId } = await workspace('Trashed upload');
-    const trashed = await statement(workspaceId, userId, { deletedAt: new Date() });
-    await handRow(workspaceId, { statementId: trashed.id });
+  it('what the dashboard never shows leaves a workspace empty', async () => {
+    const ws = await workspace('Only leftovers');
+    // A statement in the trash takes its rows with it.
+    const trashed = await statement(ws, { deletedAt: new Date() });
+    await rowWithoutStatement(ws, { statementId: trashed.id });
+    await bill(ws, { status: PayableStatus.ARCHIVED });
+    await account(ws, { isActive: false });
+    await subscription(ws, SubscriptionStatus.CANCELLED);
+    await receipt(ws, ReceiptStatus.REJECTED);
 
-    expect(await presence(workspaceId)).toEqual({ lastUploadDate: null, hasRows: false });
+    expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: false });
   });
 
-  it('an uploaded statement still gives its date, before any row is read from it', async () => {
-    const { workspaceId, userId } = await workspace('Just uploaded');
-    const uploaded = await statement(workspaceId, userId, { status: StatementStatus.UPLOADED });
+  it('an uploaded statement is something to show, before any row is read from it', async () => {
+    const ws = await workspace('Just uploaded');
+    const uploaded = await statement(ws, { status: StatementStatus.UPLOADED });
 
-    expect(await presence(workspaceId)).toEqual({
+    expect(await presence(ws)).toEqual({
       lastUploadDate: uploaded.createdAt.toISOString(),
-      hasRows: false,
+      hasData: true,
     });
   });
 });
