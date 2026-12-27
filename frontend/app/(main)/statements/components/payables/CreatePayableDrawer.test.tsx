@@ -217,6 +217,8 @@ describe('CreatePayableDrawer', () => {
         payment: expect.objectContaining({ payFromWalletId: 'wallet-usd', walletAmount: 271.4 }),
       }),
     );
+    // The person is told what a figure other than the bank's costs.
+    expect(screen.getByText('estimateWarning')).toBeInTheDocument();
   });
 
   it('drops a typed account amount once the entry amount changes', async () => {

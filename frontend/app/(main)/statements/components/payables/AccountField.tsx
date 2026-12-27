@@ -1,5 +1,6 @@
 'use client';
 
+import Alert from '@mui/material/Alert';
 import { FORM_CONTROL_SX, Input } from '@/app/components/ui/input';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
@@ -66,8 +67,13 @@ export function AccountField({
             min="0"
             step="any"
             value={amount.text}
+            aria-describedby={`${id}-amount-warning`}
             onChange={event => amount.setText(event.target.value)}
           />
+          {/* A statement row is matched to this one by the exact amount only. */}
+          <Alert severity="warning" id={`${id}-amount-warning`}>
+            {t.estimateWarning.value}
+          </Alert>
         </div>
       )}
     </>
