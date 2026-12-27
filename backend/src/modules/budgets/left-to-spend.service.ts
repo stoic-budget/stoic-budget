@@ -144,9 +144,9 @@ export class LeftToSpendService {
     );
     return {
       ...answer,
-      allowed: known(roundToScale(allowed)),
-      spent: known(roundToScale(spent)),
-      left: known(roundToScale(allowed - spent)),
+      allowed: known(roundToScale(allowed, currency)),
+      spent: known(roundToScale(spent, currency)),
+      left: known(roundToScale(allowed - spent, currency)),
       unconverted: [...unconverted].sort(),
     };
   }
