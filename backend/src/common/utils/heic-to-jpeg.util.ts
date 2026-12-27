@@ -7,6 +7,7 @@ import { unlinkAll } from './file-validator.util';
 import { heicCanvas } from './heic-canvas.util';
 import { heicToJpeg } from './heic-decode.util';
 import { heicKindByBytes } from './heic-file.util';
+import { resolveUploadsDir } from './uploads.util';
 
 /** The largest HEIC photo read: an iPhone's 24-megapixel default fits, a 48-megapixel "HEIF Max" does not. */
 export const MAX_HEIC_MEGAPIXELS = 25;
@@ -79,17 +80,22 @@ const refuse = async (filePath: string, error: HttpException): Promise<never> =>
  * JPEG; the photo as sent stays on disk and in `heicOriginalOf(file)`. Any
  * other file is left as it is. A photo that cannot be decoded, or is over
  * `maxMegapixels`, is refused with a plain reason and removed; so is one the
- * server failed to convert, with a reason that says the server failed.
+ * server failed to convert, with a reason that says the server failed. Only a
+ * file inside the uploads directory is touched.
  */
 export async function jpegFromHeic(
   file: Express.Multer.File,
   maxMegapixels = MAX_HEIC_MEGAPIXELS,
 ): Promise<void> {
   if (heicOriginalOf(file) || !file.path) return;
+  const uploadsRoot = path.resolve(resolveUploadsDir());
+  const source = path.resolve(file.path);
+  if (!source.startsWith(`${uploadsRoot}${path.sep}`)) return;
   // Read by its bytes here too, for routes that do not run validateFile (Telegram):
   // a JPEG, PNG or WebP labelled HEIC is retyped and renamed, not left as image/heic.
-  if (heicKindByBytes(file, await readHeader(file.path)) !== 'heic') return;
-  await oneHeicAtATime(file, () => convert(file, maxMegapixels));
+  if (heicKindByBytes(file, await readHeader(source)) !== 'heic') return;
+  // A HEIC is never renamed above, so `source` is still where it is.
+  await oneHeicAtATime(source, () => convert(file, source, maxMegapixels));
 }
 
 /**
@@ -102,9 +108,9 @@ export async function jpegFromHeic(
 export const MAX_HEIC_WAITING = 3;
 let heicQueue: Promise<unknown> = Promise.resolve();
 let heicJobs = 0;
-async function oneHeicAtATime<T>(file: Express.Multer.File, job: () => Promise<T>): Promise<T> {
+async function oneHeicAtATime<T>(source: string, job: () => Promise<T>): Promise<T> {
   if (heicJobs > MAX_HEIC_WAITING) {
-    return refuse(file.path, new ServiceUnavailableException(appError('FILE_HEIC_BUSY')));
+    return refuse(source, new ServiceUnavailableException(appError('FILE_HEIC_BUSY')));
   }
   heicJobs += 1;
   const run = heicQueue.then(job, job);
@@ -116,16 +122,20 @@ async function oneHeicAtATime<T>(file: Express.Multer.File, job: () => Promise<T
   }
 }
 
-async function convert(file: Express.Multer.File, maxMegapixels: number): Promise<void> {
+async function convert(
+  file: Express.Multer.File,
+  source: string,
+  maxMegapixels: number,
+): Promise<void> {
   // Sized from the file's own boxes before the decoder sees it: a header can lie.
-  const canvas = heicCanvas(await fs.readFile(file.path));
+  const canvas = heicCanvas(await fs.readFile(source));
   if (canvas.kind !== 'size') {
-    return refuse(file.path, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
+    return refuse(source, new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')));
   }
   const tooLarge = (width: number, height: number) => {
     const megapixels = Math.round((width * height) / 100_000) / 10;
     return refuse(
-      file.path,
+      source,
       new BadRequestException(
         appError('FILE_HEIC_TOO_LARGE', { megapixels, limit: maxMegapixels }),
       ),
@@ -135,9 +145,9 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
   if (canvas.width * canvas.height > maxPixels) return tooLarge(canvas.width, canvas.height);
 
   const filename = `${randomUUID()}.jpg`;
-  const jpegPath = path.join(path.dirname(file.path), filename);
+  const jpegPath = path.join(path.dirname(source), filename);
   const converted = await heicToJpeg({
-    source: file.path,
+    source,
     target: jpegPath,
     maxPixels,
     longEdge: JPEG_LONG_EDGE,
@@ -152,7 +162,7 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
       'over-memory': () => new BadRequestException(appError('FILE_HEIC_OVER_MEMORY')),
       unreadable: () => new BadRequestException(appError('FILE_HEIC_UNSUPPORTED')),
     }[converted.kind];
-    return refuse(file.path, refusal());
+    return refuse(source, refusal());
   }
 
   const heicOriginal: HeicOriginal = {
@@ -163,7 +173,7 @@ async function convert(file: Express.Multer.File, maxMegapixels: number): Promis
     size: file.size,
   };
   Object.assign(file, {
-    path: jpegPath,
+    path: path.join(path.dirname(file.path), filename),
     filename,
     originalname: `${path.parse(file.originalname || 'photo').name}.jpg`,
     mimetype: 'image/jpeg',

@@ -11,6 +11,7 @@ import {
   MAX_HEIC_WAITING,
   withHeicOriginals,
 } from '@/common/utils/heic-to-jpeg.util';
+import { resolveUploadsDir } from '@/common/utils/uploads.util';
 
 // The real converter (a child process per photo), watched: which photos reach it, and when.
 vi.mock('@/common/utils/heic-decode.util', async importOriginal => {
@@ -47,7 +48,8 @@ describe('jpegFromHeic', () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'heic-'));
+    // Inside the uploads directory: the converter touches nothing outside it.
+    dir = fs.mkdtempSync(path.join(resolveUploadsDir(), 'heic-'));
   });
 
   afterEach(() => {
@@ -98,6 +100,26 @@ describe('jpegFromHeic', () => {
 
     expect(file).toEqual(before);
     expect(heicOriginalOf(file)).toBeNull();
+  });
+
+  it('touches nothing outside the uploads directory', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'heic-outside-'));
+    try {
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+      const files = [
+        upload(outside, 'IMG_0009.HEIC', fixtureBytes, 'image/heic'),
+        upload(outside, 'IMG_0010.HEIC', jpeg, 'image/heic'),
+      ];
+      const sent = files.map(file => file.path);
+
+      for (const file of files) await jpegFromHeic(file);
+
+      expect(files.map(file => file.path)).toEqual(sent);
+      expect(fs.readdirSync(outside).sort()).toEqual(sent.map(each => path.basename(each)).sort());
+      expect(heicToJpeg).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('refuses a damaged HEIC photo with a plain reason and removes it', async () => {

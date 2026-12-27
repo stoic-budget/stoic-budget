@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import sharp from 'sharp';
 import type { Repository } from 'typeorm';
+import { resolveUploadsDir } from '@/common/utils/uploads.util';
 import { type Receipt, ReceiptSource } from '@/entities';
 import { scaleReceiptImage } from '@/modules/receipts/helpers/scale-receipt-image';
 import { receiptFromFile } from '@/modules/receipts/receipt-from-file';
@@ -15,7 +15,7 @@ describe('receiptFromFile', () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'receipt-heic-'));
+    dir = fs.mkdtempSync(path.join(resolveUploadsDir(), 'receipt-heic-'));
   });
 
   afterEach(() => {

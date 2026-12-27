@@ -1,5 +1,6 @@
 import { constants, copyFileSync, unlinkSync } from 'node:fs';
 import * as path from 'node:path';
+import { resolveUploadsDir } from './uploads.util';
 
 /** The `ftyp` brands of a HEIC/HEIF still image or sequence: the ones the decoder accepts. */
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']);
@@ -78,7 +79,7 @@ function moveToFreeName(from: string, to: string): string {
  * named or typed HEIC (a JPEG renamed IMG_0001.HEIC arrives as image/heic) is
  * retyped to that image and read as one, not refused as a HEIC it is not. Its
  * stored file is renamed to match, since OCR and copies go by the extension.
- * `signature` is only read from files inside the uploads directory.
+ * `signature` is only read, and a file only renamed, inside the uploads directory.
  */
 export const heicKindByBytes = (
   file: Pick<Express.Multer.File, 'mimetype' | 'originalname' | 'path' | 'filename'>,
@@ -91,9 +92,13 @@ export const heicKindByBytes = (
   file.originalname = withExtension(file.originalname || 'photo', actual.extension);
   // Stored as .heic, or as .bin when it came typed octet-stream or with no type.
   if (file.path && path.extname(file.path).toLowerCase() !== actual.extension) {
-    const renamed = moveToFreeName(file.path, withExtension(file.path, actual.extension));
-    file.path = renamed;
-    file.filename = path.basename(renamed);
+    const uploadsRoot = path.resolve(resolveUploadsDir());
+    const stored = path.resolve(file.path);
+    if (stored.startsWith(`${uploadsRoot}${path.sep}`)) {
+      const renamed = moveToFreeName(stored, withExtension(stored, actual.extension));
+      file.filename = path.basename(renamed);
+      file.path = path.join(path.dirname(file.path), file.filename);
+    }
   }
   return null;
 };
