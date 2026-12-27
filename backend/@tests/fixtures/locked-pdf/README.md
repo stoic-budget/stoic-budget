@@ -45,6 +45,9 @@ The rest are made from the same statement, recovered from the owner-locked file,
 | `statement-linearized-packed-no-startxref.pdf` | the linearized, packed file whole, with no `startxref` line (so 14 bytes short of its `/L`) | whole, through PDFium's copy |
 | `statement-update-cut.pdf` | the one-page statement with the three pages added as an update (an incremental save), cut at 50 % | damaged (exit 11): PDF objects after its last `%%EOF` (the first part's) |
 | `statement-update-no-final-eof.pdf` | the same update, whole but for its last line (`%%EOF`) | whole: all four pages read; it ends with the update's `startxref <offset>`, and the offset leads to its table |
+| `statement-hole-in-middle.pdf` | the three pages packed, 100 bytes missing in the middle | damaged (exit 11): its cross-reference table no longer leads to its objects |
+| `statement-crlf-endings.pdf` | the same, every LF turned into CRLF | damaged (exit 11), for the same reason |
+| `statement-stale-linearized-dict.pdf` | the one-page statement linearized, then saved again with PyMuPDF, which keeps the old dictionary | whole: read in full |
 | `statement-html-after-eof.pdf` | `statement-owner-locked.pdf` with a 2 KiB HTML download page after its `%%EOF` | whole: read in full |
 
 ```sh
@@ -69,6 +72,11 @@ python3 break-pdf.py linos.pdf nostartxref statement-linearized-packed-no-startx
 python3 -c "import pypdfium2 as p, pypdfium2.raw as r; d = p.PdfDocument('plain.pdf'); d.import_pages(p.PdfDocument('three.pdf')); d.save(open('update.pdf', 'wb'), flags=r.FPDF_INCREMENTAL)"
 head -c $(( $(stat -c%s update.pdf) / 2 )) update.pdf > statement-update-cut.pdf
 head -c $(grep -abo '%%EOF' update.pdf | tail -1 | cut -d: -f1) update.pdf > statement-update-no-final-eof.pdf
+qpdf --object-streams=generate --compress-streams=y three.pdf packed3.pdf
+{ head -c 700 packed3.pdf; tail -c +801 packed3.pdf; } > statement-hole-in-middle.pdf
+sed 's/$/\r/' packed3.pdf > statement-crlf-endings.pdf
+qpdf --linearize plain.pdf lin1.pdf
+python3 -c "import pymupdf; pymupdf.open('lin1.pdf').save('statement-stale-linearized-dict.pdf')"
 { cat statement-owner-locked.pdf; head -c 2048 download-page.html; } > statement-html-after-eof.pdf   # any HTML page
 ```
 

@@ -148,6 +148,17 @@ describe('A damaged PDF statement (e2e)', () => {
       'statement-update-cut.pdf',
       fixtureBytes('statement-update-cut.pdf'),
     ],
+    // Whole at both ends, so it ends like a whole file: PDFium would rebuild it from what is left.
+    [
+      'a PDF that lost bytes in the middle',
+      'statement-hole-in-middle.pdf',
+      fixtureBytes('statement-hole-in-middle.pdf'),
+    ],
+    [
+      'a PDF whose line endings were converted',
+      'statement-crlf-endings.pdf',
+      fixtureBytes('statement-crlf-endings.pdf'),
+    ],
   ])('files %s as damaged within seconds, with no transaction and no period', async (_, name, bytes) => {
     const statement = await seed(name, bytes());
 
@@ -188,6 +199,12 @@ describe('A damaged PDF statement (e2e)', () => {
     const rows = await rowsOf(statement.id);
     expect(rows.map(row => row.counterpartyName).join(' | ')).toContain('ACME Store');
     expect(rows).toHaveLength(2);
+  });
+
+  // Saved again, a linearized file keeps its old dictionary, whose /T is past the new file's end.
+  it('reads a whole PDF in full when it kept an old linearization dictionary', async () => {
+    const file = path.join(FIXTURES, 'statement-stale-linearized-dict.pdf');
+    expect(await extractTextLayerFromPdf(file)).toContain('ACME Store - Wireless Buds');
   });
 
   // Whole files that end unlike most: none of them is cut.

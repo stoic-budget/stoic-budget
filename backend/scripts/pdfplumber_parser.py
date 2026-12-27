@@ -22,12 +22,19 @@ import mmap
 import re
 import pathlib
 import sys
+from types import SimpleNamespace
 from typing import List, Dict, Any
 
 try:
     import pdfplumber  # type: ignore
     from pdfminer.layout import LTChar, LTContainer, LTCurve  # type: ignore
-    from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect  # type: ignore
+    from pdfminer.pdfdocument import (  # type: ignore
+        PDFEncryptionError,
+        PDFPasswordIncorrect,
+        PDFXRef,
+        PDFXRefStream,
+    )
+    from pdfminer.pdfparser import PDFParser  # type: ignore
     from pdfminer.psexceptions import PSException  # type: ignore
 except Exception as exc:  # pragma: no cover - surfaced to caller
     sys.stderr.write(f"pdfplumber is required: {exc}\n")
@@ -52,6 +59,14 @@ OBJECT = re.compile(rb"(?<=[\r\n])[^%\r\n]*?(?<![0-9])[0-9]++\s++[0-9]++\s++obj\
 # the offset there leads to a cross-reference table or stream; one cut inside the offset does not.
 ENDS_WITH_STARTXREF = re.compile(rb"startxref\s++([0-9]++)\s*+\Z")
 TABLE = re.compile(rb"\s*+(?:xref\b|[0-9]++\s++[0-9]++\s++obj\b)")
+STARTXREF = re.compile(rb"startxref\s++([0-9]++)")
+# Where a cross-reference section starts: the `xref` of a table, the /XRef of a stream.
+SECTION = re.compile(rb"(?<![A-Za-z])xref\b|/XRef\b")
+HEADER = re.compile(rb"(?<![0-9])[0-9]++\s++[0-9]++\s++obj\b")
+# How far before its /XRef a cross-reference stream's "N G obj" is looked for.
+DICT_BYTES = 4096
+# What stands between a linearization dictionary and the first page's table that follows it.
+FIRST_PAGE_TABLE = re.compile(rb"\s*+endobj\s*+")
 # The first bytes of a linearized ("Fast Web View") PDF, where its dictionary is.
 HEAD_BYTES = 1024
 
@@ -101,7 +116,8 @@ def rewritten_by_pdfium(file_path: pathlib.Path, damage: Exception) -> io.BytesI
     the same objects with a table that is right, and that copy is read. A
     file PDFium cannot open either is unreadable here; one it asks a password
     for is locked. Any other PDFium failure is a server problem (exit 1).
-    Only a whole file comes here: PDFium also opens what is left of a cut one.
+    Only a file that ends whole and whose offsets hold comes here: PDFium also
+    opens what is left of a damaged one.
     """
     # Loaded only here: a PDFium that fails to load stops this rare case (exit 1), not every PDF.
     import pypdfium2 as pdfium  # type: ignore
@@ -145,19 +161,95 @@ def ending(file_path: pathlib.Path) -> str:
         return "cut" if OBJECT.search(data, last + len(b"%%EOF")) else "whole"
 
 
+def section_offsets(handle: Any, data: mmap.mmap, found: "re.Match[bytes]") -> Dict[int, int]:
+    """Where one cross-reference section says its objects are, read by pdfminer's own loaders."""
+    parser = PDFParser(handle)
+    # It reads a stream only for a document; a cross-reference stream is never encrypted.
+    parser.set_document(SimpleNamespace(decipher=None))
+    if found.group() == b"xref":
+        parser.seek(found.start())
+        parser.nexttoken()
+        parser.nextline()
+        section: Any = PDFXRef()
+    else:
+        start = max(0, found.start() - DICT_BYTES)
+        headers = list(HEADER.finditer(data[start:found.start()]))
+        if not headers:
+            return {}
+        parser.seek(start + headers[-1].start())
+        section = PDFXRefStream()
+    section.load(parser)
+    offsets = {}
+    for objid in section.get_objids():
+        stream, offset, _ = section.get_pos(objid)
+        # An object inside an object stream has no offset of its own; the stream has one.
+        if stream is None and offset:
+            offsets[objid] = offset
+    return offsets
+
+
+def offsets_hold(file_path: pathlib.Path) -> Any:
+    """
+    Whether the file's last cross-reference section still leads to the objects
+    it names: False when bytes were lost or changed in the middle (a hole, line
+    endings converted), which a wrong or missing `startxref` alone does not do.
+    None when there is no section to check, so nothing says the file is whole.
+    """
+    with open(file_path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        # Offsets count from the header, which junk may precede.
+        base = max(data.find(b"%PDF-", 0, HEAD_BYTES), 0)
+        sections = list(SECTION.finditer(data, 0, data.rfind(b"%%EOF")))
+        # An empty table (an update that only points at a stream) says nothing: the one before does.
+        for found in reversed(sections):
+            try:
+                offsets = section_offsets(handle, data, found)
+            except (MemoryError, RecursionError):
+                raise  # the server's failure, not the file's
+            except Exception:
+                return None
+            if not offsets:
+                continue
+            for objid, offset in offsets.items():
+                named = re.compile(rb"\s*+0*+%d\s++[0-9]++\s++obj\b" % objid)
+                if not any(named.match(data[at : at + 64]) for at in (offset, offset + base)):
+                    return False
+            return True
+    return None
+
+
+def saved_again(data: mmap.mmap, dictionary_end: int) -> bool:
+    """
+    The last `startxref` leads to a table of a later save: not to the one a
+    linearized file has right after its dictionary, for its first page (a
+    file that lost bytes further on still leads there).
+    """
+    last = data.rfind(b"startxref")
+    marker = STARTXREF.match(data[last : last + 64]) if last >= 0 else None
+    if not marker:
+        return False
+    offset = int(marker.group(1))
+    first_page = FIRST_PAGE_TABLE.fullmatch(data[dictionary_end:offset])
+    return bool(TABLE.match(data[offset : offset + 64])) and not first_page
+
+
 def before_main_table(file_path: pathlib.Path) -> bool:
     """
     A linearized file that ends before its main cross-reference table (/T,
     near its end): cut short, here just after the first page's %%EOF. Not the
     length it gives (/L): a tool that saved the file again may have kept a
     stale one, and a file whose `startxref` line was lost is short of it, and
-    both are whole.
+    both are whole. A tool may keep a stale /T too, in a file smaller than it:
+    one saved again is whole. A linearized file cut after its first page ends
+    with `startxref 0`.
     """
     with open(file_path, "rb") as handle:
         head = handle.read(HEAD_BYTES)
     linearized = re.search(rb"<<[^>]*/Linearized\b[^>]*>>", head)
     table = linearized and re.search(rb"/T\s+(\d+)", linearized.group(0))
-    return bool(table) and file_path.stat().st_size <= int(table.group(1))
+    if not table or file_path.stat().st_size > int(table.group(1)):
+        return False
+    with open(file_path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return not saved_again(data, linearized.end())
 
 
 def open_pdf(file_path: pathlib.Path) -> Any:
@@ -181,6 +273,12 @@ def open_pdf(file_path: pathlib.Path) -> Any:
         damage = exc
     if end != "whole":
         raise PdfDamaged(str(damage)) from damage
+    # PDFium rebuilds a file from whatever objects are left: only a file that lost none may go to it.
+    holds = offsets_hold(file_path)
+    if holds is False:
+        raise PdfDamaged("its cross-reference table does not lead to its objects") from damage
+    if holds is None:
+        raise PdfUnreadable(str(damage)) from damage
     return pdfplumber.open(rewritten_by_pdfium(file_path, damage))
 
 
