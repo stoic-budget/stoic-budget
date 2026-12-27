@@ -48,6 +48,34 @@ describe('getApiErrorMessage', () => {
   });
 });
 
+describe('a too-large amount (#1725)', () => {
+  const tooLarge = (currency: string, max: string) => ({
+    isAxiosError: true,
+    response: {
+      status: 400,
+      data: {
+        error: {
+          code: 'AMOUNT_TOO_LARGE',
+          message: `The amount is too large: at most ${currency} ${max}`,
+          params: { field: 'amount', currency, max },
+        },
+      },
+    },
+  });
+
+  it('names the currency and the limit, formatted, to the last minor unit', () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=en`;
+
+    expect(getApiErrorMessage(tooLarge('KWD', '999999999999.999'))).toMatch(
+      /^The amount is too large: at most KWD\s999,999,999,999\.999$/,
+    );
+    expect(getApiErrorMessage(tooLarge('EUR', '9000000000000'))).toBe(
+      'The amount is too large: at most €9,000,000,000,000',
+    );
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+});
+
 describe('readBlobError', () => {
   it('opens the JSON error a blob request failed with, so its message and code are read', async () => {
     const body = { error: { code: 'NOT_A_KNOWN_CODE', message: 'No rate for GBP' } };

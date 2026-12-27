@@ -23,11 +23,25 @@ describe('assertRowHasRoomFor in the bill\'s own scale (#1216)', () => {
 });
 
 describe('assertPaymentFits against the currency\'s limit (#1725)', () => {
-  it('refuses a CLF payment or fee past 250 billion, even when the bill owes more', () => {
-    const owed = 900_000_000_000;
-    expect(() => assertPaymentFits(250_000_000_001, 0, owed, 'CLF')).toThrow(BadRequestException);
-    expect(() => assertPaymentFits(10, 250_000_000_001, owed, 'CLF')).toThrow(BadRequestException);
-    expect(() => assertPaymentFits(250_000_000_000, 0, owed, 'CLF')).not.toThrow();
-    expect(() => assertPaymentFits(250_000_000_001, 0, owed, 'EUR')).not.toThrow();
+  const owed = 900_000_000_000;
+  const over = 100_000_000_001;
+
+  it('refuses a CLF payment past its limit, even when the bill owes more', () => {
+    expect(() => assertPaymentFits(over, 0, owed, 'CLF')).toThrow(BadRequestException);
+    expect(() => assertPaymentFits(99_999_999_999.9999, 0, owed, 'CLF')).not.toThrow();
+    expect(() => assertPaymentFits(over, 0, owed, 'EUR')).not.toThrow();
+  });
+
+  it('names the payment, not a fee, in the refusal', () => {
+    let refusal: unknown;
+    try {
+      assertPaymentFits(over, 10, owed, 'CLF');
+    } catch (error) {
+      refusal = error;
+    }
+    expect((refusal as BadRequestException).getResponse()).toMatchObject({
+      code: 'AMOUNT_TOO_LARGE',
+      params: { field: 'amount', currency: 'CLF' },
+    });
   });
 });

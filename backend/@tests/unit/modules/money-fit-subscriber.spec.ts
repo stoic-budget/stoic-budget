@@ -54,13 +54,15 @@ describe('MoneyFitSubscriber (#1216)', () => {
   describe('a bill amount, held to its currency\'s limit (#1725)', () => {
     const update = (entity: object, databaseEntity: object) =>
       subscriber.beforeUpdate({ entity, databaseEntity } as never);
-    const over = 250_000_000_001;
+    const over = 100_000_000_001;
 
-    it('refuses a new CLF bill past 250 billion, and takes one at it or a EUR one past it', () => {
+    it('refuses a new CLF bill past its limit, and takes one at it or a EUR one past it', () => {
       expect(() => insert(row(Payable, { amount: over, currency: 'CLF' }))).toThrow(
         BadRequestException,
       );
-      expect(() => insert(row(Payable, { amount: 250_000_000_000, currency: 'CLF' }))).not.toThrow();
+      expect(() =>
+        insert(row(Payable, { amount: 99_999_999_999.9999, currency: 'CLF' })),
+      ).not.toThrow();
       expect(() => insert(row(Payable, { amount: over, currency: 'EUR' }))).not.toThrow();
     });
 

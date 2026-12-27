@@ -147,12 +147,12 @@ describe('CreateExpenseDrawer mobile uploads', () => {
       );
     });
     const amount = document.getElementById('expense-manual-amount') as HTMLInputElement;
-    // Past the KWD limit, though under the EUR one.
+    // Past the KWD limit, though under the EUR one; the limit is said to the fils.
     await act(async () => {
-      fireEvent.change(amount, { target: { value: '5000000000000' } });
+      fireEvent.change(amount, { target: { value: '1000000000000' } });
     });
     expect(screen.getByRole('alert').textContent).toMatch(
-      /^The amount is too large: at most KWD\s4,000,000,000,000$/,
+      /^The amount is too large: at most KWD\s999,999,999,999\.999$/,
     );
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
 

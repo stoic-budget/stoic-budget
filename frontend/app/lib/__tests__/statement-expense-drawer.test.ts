@@ -71,14 +71,16 @@ describe('statement expense drawer helpers', () => {
   });
 
   it('takes an amount up to the most the server takes and calls one past it too large (#1725)', () => {
-    // Each currency's own limit: 9 trillion in hundredths, 250 billion for four-decimal CLF.
+    // Each currency's own limit: 9 trillion in hundredths, 999,999,999,999.999 KWD.
     for (const currency of ['EUR', 'JPY', 'KWD', 'CLF']) {
       const atLimit = String(maxAmountFor(currency));
+      const over = String(Math.floor(maxAmountFor(currency)) + 1);
       expect(hasPositiveManualAmount(atLimit, currency)).toBe(true);
       expect(isManualAmountTooLarge(atLimit, currency)).toBe(false);
-      expect(hasPositiveManualAmount(`${atLimit}1`, currency)).toBe(false);
-      expect(isManualAmountTooLarge(`${atLimit}1`, currency)).toBe(true);
+      expect(hasPositiveManualAmount(over, currency)).toBe(false);
+      expect(isManualAmountTooLarge(over, currency)).toBe(true);
     }
+    expect(isManualAmountTooLarge('1000000000000', 'KWD')).toBe(true);
     expect(isManualAmountTooLarge('300000000000', 'CLF')).toBe(true);
     expect(isManualAmountTooLarge('300000000000', 'EUR')).toBe(false);
     expect(isManualAmountTooLarge('99999999999999999', 'JPY')).toBe(true);
