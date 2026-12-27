@@ -1,6 +1,5 @@
-import { roundToScale } from '../../common/utils/money.util';
 import { netRefunds } from '../../common/utils/net-refunds.util';
-import { netAcrossRoots, netOf } from './spend-flow-net';
+import { netAcrossRoots, netOf, roundIn } from './spend-flow-net';
 
 /**
  * The analytics sankey as a pure function over already-converted rows, in
@@ -139,7 +138,7 @@ export function buildSpendFlow(
           key: row.merchantKey?.trim() || NONE,
           name: row.merchantName?.trim() || null,
         });
-  const net = netOf(rows);
+  const net = netOf(rows, options);
   const roots = netAcrossRoots(groupByRoot(rows, tree.pathOf, childOf), net);
   return buildCategoryFlow(roots, tree.byId, options, net);
 }
@@ -168,7 +167,7 @@ function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): Spe
     netRefunds([...byKey.values()]),
     { kind: 'merchant', prefix: 'm' },
     options,
-    netOf(rows),
+    netOf(rows, options),
   );
 }
 
@@ -197,7 +196,7 @@ export function buildTagFlow(rows: SpendFlowTagRow[], options: SpendFlowOptions)
     netRefunds([...byTag.values()]),
     { kind: 'tag', prefix: 'tag' },
     options,
-    netOf(rows),
+    netOf(rows, options),
   );
 }
 
@@ -209,7 +208,7 @@ function buildFlatFlow(
   net: number,
 ): SpendFlow {
   const sorted = sortByAmount(items);
-  const total = roundToScale(sorted.reduce((sum, item) => sum + item.amount, 0));
+  const total = netOf(sorted, options);
   if (total <= 0) {
     return emptyFlow(net);
   }
@@ -221,7 +220,7 @@ function buildFlatFlow(
   const { top, rest } = splitTop(sorted, options.maxMerchants, total * options.minMerchantShare);
   for (const item of top) {
     const id = `${shape.prefix}:${item.key}`;
-    const amount = roundToScale(item.amount);
+    const amount = roundIn(item.amount, options);
     nodes.push({
       id,
       kind: shape.kind,
@@ -234,7 +233,7 @@ function buildFlatFlow(
   }
   if (rest.length > 0) {
     const otherId = `other:${shape.kind}s`;
-    const amount = roundToScale(rest.reduce((sum, item) => sum + item.amount, 0));
+    const amount = netOf(rest, options);
     nodes.push({
       id: otherId,
       kind: 'other',
@@ -255,7 +254,7 @@ function buildCategoryFlow(
   options: SpendFlowOptions,
   net: number,
 ): SpendFlow {
-  const total = roundToScale(roots.reduce((sum, root) => sum + root.amount, 0));
+  const total = netOf(roots, options);
   if (total <= 0) {
     return emptyFlow(net);
   }
@@ -275,7 +274,7 @@ function buildCategoryFlow(
   for (const root of kept) {
     const category = byId.get(root.rootId);
     const categoryNodeId = `cat:${root.rootId}`;
-    const amount = roundToScale(root.amount);
+    const amount = roundIn(root.amount, options);
     nodes.push({
       id: categoryNodeId,
       kind: 'category',
@@ -299,7 +298,7 @@ function buildCategoryFlow(
     );
     for (const child of top) {
       const childNodeId = `${childPrefix}:${root.rootId}:${child.key}`;
-      const childAmount = roundToScale(child.amount);
+      const childAmount = roundIn(child.amount, options);
       nodes.push({
         id: childNodeId,
         kind: childKind,
@@ -311,7 +310,7 @@ function buildCategoryFlow(
       links.push({ source: categoryNodeId, target: childNodeId, value: childAmount });
     }
     if (rest.length > 0) {
-      const restAmount = roundToScale(rest.reduce((sum, child) => sum + child.amount, 0));
+      const restAmount = netOf(rest, options);
       const otherId = `other:${root.rootId}`;
       nodes.push({
         id: otherId,
@@ -329,7 +328,7 @@ function buildCategoryFlow(
   // The category tail stops at the category column: a second column under
   // "other categories" would mix children of unrelated categories.
   if (tail.length > 0) {
-    const tailAmount = roundToScale(tail.reduce((sum, root) => sum + root.amount, 0));
+    const tailAmount = netOf(tail, options);
     nodes.push({
       id: 'cat:__other__',
       kind: 'other',
