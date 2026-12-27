@@ -4,11 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { getWorkspacesRootRedirectPath } from '@/app/lib/workspace-tabs';
+import { useOpenWorkspaceLostNotice } from './components/hooks/useOpenWorkspaceLostNotice';
 import WorkspaceTabShell from './components/WorkspaceTabShell';
 
 export default function WorkspacesPage() {
   const router = useRouter();
   const { currentWorkspace, loading } = useWorkspace();
+  useOpenWorkspaceLostNotice();
 
   useEffect(() => {
     if (loading) {

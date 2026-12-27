@@ -1136,7 +1136,8 @@ export class WorkspacesService {
       key => (dto as Record<string, unknown>)[key] !== undefined,
     );
     Object.assign(workspace, {
-      ...(dto.name !== undefined && { name: dto.name }),
+      // null keeps the name, as on a user: the column is NOT NULL (#1786).
+      ...(dto.name != null && { name: dto.name }),
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.icon !== undefined && { icon: dto.icon }),
       ...(dto.color !== undefined && { color: dto.color }),
