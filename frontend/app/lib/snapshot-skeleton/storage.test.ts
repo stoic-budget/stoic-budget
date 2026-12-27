@@ -72,4 +72,13 @@ describe('skeleton snapshot storage', () => {
     broken.mockRestore();
     brokenSet.mockRestore();
   });
+
+  it('frees what the previous format stored', () => {
+    localStorage.setItem('seneca:skeleton:v1:dashboard:lg', '{}');
+    localStorage.setItem('seneca:skeleton:v1:index', '{"seneca:skeleton:v1:dashboard:lg":[1,2]}');
+
+    writeSnapshot('dashboard', DESKTOP, snapshotOf(100));
+
+    expect(Object.keys(localStorage).filter(key => key.includes(':v1:'))).toEqual([]);
+  });
 });

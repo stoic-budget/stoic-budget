@@ -73,6 +73,19 @@ export function readSnapshot(
   }
 }
 
+/** Frees what the previous format kept: it would sit there outside the budget. */
+function dropOldFormat(storage: Storage): void {
+  const index = 'seneca:skeleton:v1:index';
+  const old = storage.getItem(index);
+  if (old === null) {
+    return;
+  }
+  for (const key of Object.keys(JSON.parse(old) as Index)) {
+    storage.removeItem(key);
+  }
+  storage.removeItem(index);
+}
+
 function evict(storage: Storage, index: Index, room: number, budget: number): void {
   let total = Object.values(index).reduce((sum, [, size]) => sum + size, 0);
   const oldestFirst = Object.entries(index).sort(([, a], [, b]) => a[0] - b[0]);
@@ -102,6 +115,7 @@ export function writeSnapshot(
     return;
   }
   try {
+    dropOldFormat(storage);
     const index = readIndex(storage);
     delete index[key];
     storage.removeItem(key);

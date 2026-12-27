@@ -34,7 +34,14 @@ export function RulesSkeleton({ canEdit }: { canEdit: boolean }) {
         {ROWS.map(row => (
           <tr key={row.name} className="seneca-rules-table__row">
             <td className="seneca-rules-table__grip-cell">
-              {canEdit && <Skeleton variant="rounded" width={18} height={18} />}
+              {canEdit && (
+                <Skeleton
+                  variant="rounded"
+                  width={18}
+                  height={18}
+                  sx={{ borderRadius: tokens.radius.xs }}
+                />
+              )}
             </td>
             <td className="seneca-rules-table__name-cell">
               <Skeleton variant="text" width={row.name} />

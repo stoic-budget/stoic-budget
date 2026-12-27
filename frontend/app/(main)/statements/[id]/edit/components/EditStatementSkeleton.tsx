@@ -118,7 +118,12 @@ export function EditStatementSkeleton(): React.JSX.Element {
           <TableHead>
             <TableRow sx={{ borderBottom: '1px solid', borderBottomColor: 'divider' }}>
               <TableCell padding="checkbox">
-                <Skeleton variant="rounded" width={16} height={16} />
+                <Skeleton
+                  variant="rounded"
+                  width={16}
+                  height={16}
+                  sx={{ borderRadius: tokens.radius.xs }}
+                />
               </TableCell>
               <TableCell sx={HEADER_SX}>{columns.date}</TableCell>
               <TableCell sx={HEADER_SX}>{columns.counterparty}</TableCell>
@@ -136,7 +141,12 @@ export function EditStatementSkeleton(): React.JSX.Element {
             {ROW_KEYS.map((key, row) => (
               <TableRow key={key}>
                 <TableCell padding="checkbox">
-                  <Skeleton variant="rounded" width={16} height={16} />
+                  <Skeleton
+                    variant="rounded"
+                    width={16}
+                    height={16}
+                    sx={{ borderRadius: tokens.radius.xs }}
+                  />
                 </TableCell>
                 <TableCell>
                   <Skeleton variant="text" width={80} />
