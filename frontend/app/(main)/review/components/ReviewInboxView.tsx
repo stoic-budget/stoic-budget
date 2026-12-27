@@ -632,6 +632,7 @@ export function ReviewInboxView({ state }: Props) {
           selectCellSx={SELECT_CELL_SX}
           isMobile={isMobile}
           onOpenPreview={openPreview}
+          swipe={{ disabled: busy, onApprove: id => approveWithCategory([id]) }}
         />
       );
     })
@@ -789,12 +790,7 @@ export function ReviewInboxView({ state }: Props) {
               </Typography>
             ) : null
           ) : kind === 'transaction' ? (
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'text.secondary',
-              }}
-            >
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {t.swipeHint.value}
             </Typography>
           ) : null}
