@@ -163,6 +163,24 @@ describe('statement formats', () => {
     expect(parsed.transactions[1]).toMatchObject({ credit: 3000, paymentPurpose: 'Salary ACME' });
   });
 
+  it('reads a long purpose on into ?60 to ?63, and no further subfield (#1827)', () => {
+    const invoices = Array.from({ length: 13 }, (_, index) => `INV-${String(index + 1).padStart(2, '0')}`);
+    const lines = ['?20Invoices', ...invoices.slice(0, 9).map((invoice, index) => `?2${index + 1}${invoice}`)];
+    const rest = invoices.slice(9).map((invoice, index) => `?6${index}${invoice}`);
+    const parsed = parseMt940(`:20:STARTUMS
+:25:12345678/987654321
+:60F:C260901EUR100,00
+:61:2609030903DR42,50NTRFNONREF
+:86:116?00SEPA-UEBERWEISUNG${lines.join('')}
+?30COBADEFFXXX?31DE89370400440532013000?32ACME Supplies?34000${rest.join('')}?64NOT-PURPOSE
+:62F:C260930EUR57,50
+-`);
+    expect(parsed.transactions[0]).toMatchObject({
+      counterpartyName: 'ACME Supplies',
+      paymentPurpose: ['Invoices', ...invoices].join(' '),
+    });
+  });
+
   it('reads RD (a debit reversed) as money back and RC (a credit reversed) as money out (#1139)', () => {
     const parsed = parseMt940(`:20:STARTUMS
 :25:12345678/987654321
@@ -399,7 +417,7 @@ describe('CSV presets', () => {
     const headers = ['Type', 'Product', 'Started Date', 'Completed Date', 'Description', 'Amount', 'Fee', 'Currency', 'State', 'Balance'];
     const preset = findCsvPreset(headers);
     expect(preset?.name).toBe('Revolut');
-    expect(presetColumnMapping(preset!, headers)).toEqual({ purpose: 0, date: 3, counterparty: 4, amount: 5, currency: 7 });
+    expect(presetColumnMapping(preset!, headers)).toEqual({ purpose: 0, date: 3, counterparty: 4, amount: 5, fee: 6, currency: 7 });
   });
 
   it('leaves unknown layouts to the header guesser', () => {

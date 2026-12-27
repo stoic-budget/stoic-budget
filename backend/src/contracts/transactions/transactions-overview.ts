@@ -16,14 +16,23 @@ const OverviewSlice = Schema.Struct({
 
 /**
  * `GET /transactions/overview`: what the period's money was spent on, which
- * accounts it left and where it went, plus how many rows each of the last twelve
- * months holds. Slices count confirmed rows only; month counts follow the list.
+ * accounts it left and where it went, plus how many rows each of the twelve
+ * months up to this one holds (and the open month, when it is not among them).
+ * Slices count confirmed rows only; month counts follow the list.
  */
 export const TransactionsOverview = Schema.Struct({
   currency: Schema.String,
   /** Currencies with no rate on a row's day: those rows are left out of every slice. */
   missing: Schema.Array(MissingRate),
+  /** Spending by category, a refund taking its share off; income is not in it. */
   categories: Schema.Array(OverviewSlice),
+  /** The period's income, which the categories pie leaves out; null while a row has no rate. */
+  income: Schema.NullOr(Schema.Number),
+  /**
+   * Categories whose refunds came to more than their spending in the period, each with what is
+   * left over as a positive value: not in `categories`, named under the pie. Empty with no rate.
+   */
+  netRefunds: Schema.Array(OverviewSlice),
   sources: Schema.Array(OverviewSlice),
   destinations: Schema.Array(OverviewSlice),
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),

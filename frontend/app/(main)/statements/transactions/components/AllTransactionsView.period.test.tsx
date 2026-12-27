@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { AllTransactionsView } from './AllTransactionsView';
 
-const replace = vi.hoisted(() => vi.fn());
 const search = vi.hoisted(() => ({ value: '' }));
 const overviewCurrency = vi.hoisted(() => ({ value: 'EUR' }));
 const payPeriods = vi.hoisted(() => ({
@@ -13,7 +12,7 @@ const payPeriods = vi.hoisted(() => ({
 const titleSpan = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/statements/transactions',
   useSearchParams: () => new URLSearchParams(search.value),
 }));
@@ -48,14 +47,20 @@ vi.mock('../../components/TransactionsPageTitle', () => ({
 }));
 
 /** The query the page last put in the URL. */
-const lastUrl = () => new URLSearchParams(String(replace.mock.lastCall?.[0]).split('?')[1] ?? '');
+const replaceState = vi.spyOn(window.history, 'replaceState');
+const lastUrl = () =>
+  new URLSearchParams(String(replaceState.mock.lastCall?.[2]).split('?')[1] ?? '');
 
 describe('All transactions period', () => {
   beforeEach(() => {
-    replace.mockReset();
+    replaceState.mockReset();
     titleSpan.mockReset();
     payPeriods.context = undefined;
     overviewCurrency.value = 'EUR';
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("stops naming the dashboard's month once another period is picked", () => {
@@ -76,6 +81,20 @@ describe('All transactions period', () => {
       kind: 'between',
       from: new Date('2026-02-15T00:00:00'),
       to: new Date('2026-03-14T00:00:00'),
+    });
+  });
+
+  it('opens the workspace month today falls in when the address names none', () => {
+    // Months from the 10th, on 5 January: still December's month, 10 Dec – 9 Jan.
+    vi.useFakeTimers({ now: new Date(2027, 0, 5, 12), toFake: ['Date'] });
+    search.value = '';
+    payPeriods.context = { monthStart: { kind: 'day', day: 10 } };
+    renderWithQuery(<AllTransactionsView />);
+
+    expect(titleSpan).toHaveBeenLastCalledWith({
+      kind: 'between',
+      from: new Date('2026-12-10T00:00:00'),
+      to: new Date('2027-01-09T00:00:00'),
     });
   });
 

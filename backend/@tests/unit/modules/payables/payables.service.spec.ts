@@ -289,9 +289,14 @@ describe('PayablesService', () => {
       expect(queryBuilder.andWhere).toHaveBeenCalledWith('payable.status != :archivedStatus', {
         archivedStatus: PayableStatus.ARCHIVED,
       });
-      expect(queryBuilder.andWhere).toHaveBeenCalledWith('payable.status = :status', {
-        status: PayableStatus.TO_PAY,
-      });
+      // "To pay" leaves out a bill past its due date: its row reads overdue. It takes in one stored
+      // overdue whose date moved later and has nothing paid: its row reads to pay (#1753).
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^\(payable\.status = 'to_pay'\s+OR \(payable\.status = 'overdue' AND COALESCE\(payable\.paid_amount, 0\) <= 0\)\) AND NOT \(/,
+        ),
+        { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      );
       expect(queryBuilder.skip).toHaveBeenCalledWith(5);
       expect(queryBuilder.take).toHaveBeenCalledWith(5);
     });
@@ -1131,6 +1136,39 @@ describe('PayablesService', () => {
         expect.stringContaining('payable.remindDaysBefore'),
       );
       expect(queryBuilder.setParameter).toHaveBeenCalledWith('from', '2026-03-16');
+      vi.useRealTimers();
+    });
+
+    it('reminds a partly paid bill of the rest before its day (#1863)', async () => {
+      // Only the status filter of the query is played here: rows outside it are not returned.
+      let statuses: string[] = [];
+      const queryBuilder = {
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn(function (this: unknown, _sql: string, params?: { statuses?: string[] }) {
+          if (params?.statuses) statuses = params.statuses;
+          return this;
+        }),
+        setParameter: vi.fn().mockReturnThis(),
+        getMany: vi.fn(async () => [partlyPaid].filter(row => statuses.includes(row.status))),
+      };
+      vi.spyOn(payableRepository, 'createQueryBuilder').mockReturnValue(queryBuilder as never);
+      vi.useFakeTimers().setSystemTime(new Date('2026-03-18T08:00:00.000Z'));
+      const partlyPaid = {
+        ...payableEntity,
+        vendor: 'ACME Store',
+        amount: '1000',
+        paidAmount: '400',
+        status: PayableStatus.PARTIALLY_PAID,
+        dueDate: new Date('2026-03-20T00:00:00.000Z'),
+        remindDaysBefore: 3,
+      };
+
+      expect(await service.findDueSoonPayables()).toEqual([partlyPaid]);
+      // One marked partly paid with nothing left to pay is not reminded of 0.
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        '(payable.status <> :partly OR payable.amount > payable.paidAmount)',
+        { partly: PayableStatus.PARTIALLY_PAID },
+      );
       vi.useRealTimers();
     });
 

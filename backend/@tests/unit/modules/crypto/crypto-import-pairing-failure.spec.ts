@@ -1,4 +1,5 @@
 import { CryptoImportService } from '@/modules/crypto/crypto-import.service';
+import { builtInCoins } from '../../../helpers/coins-stub';
 import { withLockedWallet } from '../../../helpers/locked-wallet-mock';
 
 /** #695: the rows are saved before exchange moves are paired; a pairing failure must not fail the import. */
@@ -33,10 +34,15 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
     const service = new CryptoImportService(
       withLockedWallet(walletRepo, transactionRepo) as never,
       transactionRepo as never,
-      { getUsdPrice: vi.fn(async () => 1000) } as never,
+      {
+        getUsdPrice: vi.fn(async () => 1000),
+        primeHistoricalPrices: vi.fn(async () => undefined),
+        neverPriced: vi.fn(() => false),
+      } as never,
       { getRateOrNull: vi.fn(async () => 1) } as never,
       { getWorkspaceCurrency: vi.fn(async () => 'USD') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
+      builtInCoins() as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({
@@ -60,10 +66,15 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
     const service = new CryptoImportService(
       withLockedWallet(walletRepo, transactionRepo) as never,
       transactionRepo as never,
-      { getUsdPrice: vi.fn(async () => 1000) } as never,
+      {
+        getUsdPrice: vi.fn(async () => 1000),
+        primeHistoricalPrices: vi.fn(async () => undefined),
+        neverPriced: vi.fn(() => false),
+      } as never,
       { getRateOrNull: vi.fn(async () => null) } as never,
       { getWorkspaceCurrency: vi.fn(async () => 'XTS') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
+      builtInCoins() as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({

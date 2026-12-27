@@ -180,7 +180,7 @@ describe('Booking what waited for a rate (e2e)', () => {
   it('keeps an entry added between an import reading the wallet and writing it', async () => {
     await importRows(reward('r-1', 0.5, 'HUF'));
     const service = app.get(CryptoImportService);
-    const persist = service['persist'].bind(service);
+    const book = service['book'].bind(service);
     const meanwhile = {
       ref: 'other|ETH|value|income',
       asset: 'ETH',
@@ -188,14 +188,14 @@ describe('Booking what waited for a rate (e2e)', () => {
       day: DAY,
       side: 'income' as const,
     };
-    const spy = vi.spyOn(service as never, 'persist' as never).mockImplementationOnce((async (
-      ...args: Parameters<typeof persist>
+    const spy = vi.spyOn(service as never, 'book' as never).mockImplementationOnce((async (
+      ...args: Parameters<typeof book>
     ) => {
       const current = await wallet();
       await wallets.update(current.id, {
         awaitingRate: [...(current.awaitingRate ?? []), meanwhile],
       });
-      return persist(...args);
+      return book(...args);
     }) as never);
 
     await importRows(reward('r-2', 0.3, 'SEK'));

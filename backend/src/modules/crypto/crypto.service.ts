@@ -32,14 +32,14 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
 import { awaitingRows, withAwaitingFlows, withoutAwaitingTotals } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { CryptoCoinsService } from './crypto-coins.service';
 import { createWallets, startFirstSync } from './crypto-connect';
+import { portfolioChangeSinceYesterday } from './crypto-day-change';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import { cryptoFlows } from './crypto-flows';
-import type { CryptoHolding } from './crypto-holdings.service';
 import { CryptoHoldingsService, portfolioTotal, rateNotes } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
 import { recentTransfers } from './crypto-recent-transfers';
@@ -71,6 +71,7 @@ export class CryptoService {
     private readonly auditService: AuditService,
     private readonly holdingsService: CryptoHoldingsService,
     private readonly balanceService: CryptoBalanceService,
+    private readonly coins: CryptoCoinsService,
     @Optional() private readonly firstSyncQueue?: CryptoFirstSyncQueue,
   ) {}
 
@@ -357,7 +358,7 @@ export class CryptoService {
     const notes = rateNotes(portfolio);
     const noRate = [...new Set([...(notes.missingRates ?? []), ...flows.missingRates])].sort();
 
-    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId, this.coins);
     const summary = {
       currency,
       portfolioValue: portfolioTotal(holdings),
@@ -369,13 +370,14 @@ export class CryptoService {
       ...notes,
       ...(noRate.length > 0 ? { missingRates: noRate } : {}),
       ...totalGain(holdings),
-      portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
+      portfolioChangeSinceYesterday: await portfolioChangeSinceYesterday(
+        { prices: this.priceService, rates: this.exchangeRatesService, coins: this.coins },
         holdings,
         currency,
         workspaceId,
       ),
     };
-    return withAwaitingFlows(withoutAwaitingTotals(summary, awaiting), awaiting, window);
+    return withAwaitingFlows(withoutAwaitingTotals(summary, awaiting.rate), awaiting, window);
   }
 
   /**
@@ -410,48 +412,13 @@ export class CryptoService {
       realized: null,
       portfolioChangeSinceYesterday: null,
     };
-    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId, this.coins);
     return withAwaitingFlows(summary, awaiting, window);
   }
 
   /** The most recent booked transfers across the workspace's wallets, newest first. */
   getRecentTransactions(workspaceId: string, limit = 20, viewer: string | null = null) {
     return recentTransfers(this.transactionRepo, this.walletRepo, { workspaceId, limit, viewer });
-  }
-
-  /**
-   * Yesterday's daily price is fetched once and then read from the cache the sync
-   * fills. It is converted at today's rate, the same rate the current values use,
-   * so the ratio is the price move alone. A price that cannot be fetched right now
-   * (rate limit) hides the figure instead of failing the whole summary.
-   */
-  private async getPortfolioChangeSinceYesterday(
-    holdings: CryptoHolding[],
-    currency: string,
-    workspaceId: string,
-  ): Promise<number | null> {
-    if (holdings.length === 0) {
-      return null;
-    }
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const usdToCurrency = await rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId);
-    // No rate: no honest change to show, as when a price is missing (#787).
-    if (usdToCurrency === null) return null;
-
-    let now = 0;
-    let before = 0;
-    for (const holding of holdings) {
-      const pastUsd = await this.priceService.getUsdPrice(holding.asset, dayAgo).catch(() => null);
-      if (pastUsd === null) {
-        return null;
-      }
-      now += holding.value ?? 0;
-      before += Number(holding.amount) * pastUsd * usdToCurrency;
-    }
-    if (before === 0) {
-      return null;
-    }
-    return Math.round(((now - before) / before) * 10000) / 100;
   }
 
   private getFlows(

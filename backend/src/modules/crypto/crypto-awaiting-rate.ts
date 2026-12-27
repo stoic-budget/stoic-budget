@@ -3,6 +3,8 @@ import type { MissingRate } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { type AwaitingCoinRow, flowsWaiting, stillWaiting } from './crypto-awaiting-coin';
+import type { CryptoCoinsService } from './crypto-coins.service';
 import type { ExchangeEntry } from './crypto-exchange-csv';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 
@@ -44,26 +46,10 @@ export function awaitingTransfer(transfer: ChainTransfer): AwaitingRow {
   };
 }
 
-/** What still waits after a sync or an import: the earlier and the new, less those now stored. */
-export async function stillAwaiting(
-  transactions: Repository<Transaction>,
-  wallet: CryptoWallet,
-  added: AwaitingRow[],
-): Promise<AwaitingRow[] | null> {
-  const byRef = new Map([...(wallet.awaitingRate ?? []), ...added].map(row => [row.ref, row]));
-  if (byRef.size === 0) return null;
-  const stored: Array<{ ref: string }> = await transactions.query(
-    `SELECT concat_ws('|', crypto_tx_hash, crypto_asset, crypto_leg, transaction_type) AS ref
-       FROM transactions WHERE workspace_id = $1 AND crypto_wallet_id = $2`,
-    [wallet.workspaceId, wallet.id],
-  );
-  for (const { ref } of stored) byRef.delete(ref);
-  return byRef.size > 0 ? [...byRef.values()] : null;
-}
-
 /**
  * Merges `added` into what the wallet waits with and writes it, with the wallet row locked: a sync,
- * an import and a retry can overlap, and each read its wallet before its own slow lookups.
+ * an import and a retry can overlap, and each read its wallet before its own slow lookups. An
+ * import also hands the rows that wait for their coin (`addedCoin`); both lists are kept in step.
  */
 export async function writeAwaiting(
   wallets: Repository<CryptoWallet>,
@@ -72,7 +58,9 @@ export async function writeAwaiting(
   also?: (
     transactions: Repository<Transaction>,
     waiting: AwaitingRow[],
+    waitingCoin: AwaitingCoinRow[],
   ) => Promise<Partial<Pick<CryptoWallet, 'balances' | 'lastSyncedAt' | 'lastSyncError'>>>,
+  addedCoin: AwaitingCoinRow[] = [],
 ): Promise<void> {
   await wallets.manager.transaction(async manager => {
     const wallet = await manager.findOne(CryptoWallet, {
@@ -81,23 +69,48 @@ export async function writeAwaiting(
     });
     if (!wallet) return;
     const transactions = manager.getRepository(Transaction);
-    const awaitingRate = await stillAwaiting(transactions, wallet, added);
+    const { awaitingRate, awaitingCoin } = await stillWaiting(
+      transactions,
+      wallet,
+      added,
+      addedCoin,
+    );
     await manager.update(CryptoWallet, id, {
       awaitingRate,
-      ...(await also?.(transactions, awaitingRate ?? [])),
+      awaitingCoin,
+      ...(await also?.(transactions, awaitingRate ?? [], awaitingCoin ?? [])),
     });
   });
+}
+
+/** What the workspace's wallets wait with: rows for a rate, and imported rows for a coin or its price. */
+export interface Awaiting {
+  rate: AwaitingRow[];
+  coin: AwaitingCoinRow[];
+  /**
+   * Tickers of waiting rows that no coin is known for, for the person to choose, sorted.
+   * Not those only CoinGecko's silence keeps unknown: a later retry names them.
+   */
+  choose: string[];
 }
 
 export async function awaitingRows(
   wallets: Repository<CryptoWallet>,
   workspaceId: string,
-): Promise<AwaitingRow[]> {
+  coins: Pick<CryptoCoinsService, 'resolve'>,
+): Promise<Awaiting> {
   const found = await wallets.find({
     where: { workspaceId },
-    select: { id: true, awaitingRate: true },
+    select: { id: true, awaitingRate: true, awaitingCoin: true },
   });
-  return found.flatMap(wallet => wallet.awaitingRate ?? []);
+  const coin = found.flatMap(wallet => wallet.awaitingCoin ?? []);
+  const unnamed = [...new Set(coin.filter(row => !row.coinId).map(row => row.asset))];
+  const choose = unnamed.length > 0 ? (await coins.resolve(workspaceId, unnamed)).unknown : [];
+  return {
+    rate: found.flatMap(wallet => wallet.awaitingRate ?? []),
+    coin,
+    choose: [...choose].sort(),
+  };
 }
 
 /** Per currency the earliest day waited for, beside what was already missing. */
@@ -120,26 +133,40 @@ interface Flows {
   missing?: MissingRate[];
 }
 
-/** The window's income and expense, null on a side with a movement still waiting. */
+/**
+ * The window's income and expense, null on a side with a movement still waiting: for a rate
+ * (named in `missingRates`), or an imported row for its coin or its price (named in
+ * `flowsWaiting`, so the page can say which coin the figure lacks).
+ */
 export function withAwaitingFlows<T extends Flows>(
   summary: T,
-  rows: AwaitingRow[],
+  awaiting: Awaiting,
   window: { since: string; until: string | null },
-): T {
-  const waiting = rows.filter(
-    row => row.side && row.day >= window.since && (!window.until || row.day < window.until),
-  );
-  if (waiting.length === 0) return summary;
-  const has = (side: AwaitingRow['side']) => waiting.some(row => row.side === side);
+): T & { flowsWaiting?: ReturnType<typeof flowsWaiting>; awaitingCoin?: string[] } {
+  const inWindow = (row: Pick<AwaitingRow, 'side' | 'day'>) =>
+    row.side && row.day >= window.since && (!window.until || row.day < window.until);
+  const waiting = awaiting.rate.filter(inWindow);
+  const coins = flowsWaiting(awaiting.coin.filter(inWindow), new Set(awaiting.choose));
+  // Whatever the window: a coin sold since, or rows of another month, still wait for the choice.
+  const choose = awaiting.choose.length > 0 ? { awaitingCoin: awaiting.choose } : {};
+  if (waiting.length === 0 && !coins) return { ...summary, ...choose };
+  const has = (side: 'income' | 'expense') =>
+    waiting.some(row => row.side === side) || (coins?.[side].length ?? 0) > 0;
   const missing = gaps(waiting, summary.missing);
   return {
     ...summary,
     income: has('income') ? null : summary.income,
     expense: has('expense') ? null : summary.expense,
-    missingRates: [
-      ...new Set([...(summary.missingRates ?? []), ...missing.map(gap => gap.currency)]),
-    ].sort(),
-    missing,
+    ...(waiting.length > 0
+      ? {
+          missingRates: [
+            ...new Set([...(summary.missingRates ?? []), ...missing.map(gap => gap.currency)]),
+          ].sort(),
+          missing,
+        }
+      : {}),
+    ...(coins ? { flowsWaiting: coins } : {}),
+    ...choose,
   };
 }
 
@@ -181,7 +208,10 @@ interface Basis {
 }
 
 /** A coin with a movement still waiting has no cost basis to state. */
-export function withoutAwaitingBasis<T extends Basis>(holdings: T[], rows: AwaitingRow[]): T[] {
+export function withoutAwaitingBasis<T extends Basis>(
+  holdings: T[],
+  rows: Array<Pick<AwaitingRow, 'asset'>>,
+): T[] {
   const assets = new Set(rows.map(row => row.asset));
   return holdings.map(holding =>
     assets.has(holding.asset)

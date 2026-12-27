@@ -65,6 +65,7 @@ export const NOT_RATE_DEPENDENT: Record<string, Record<string, string>> = {
   },
   'An exchange rate itself, or its lookup for a day the caller names.': {
     BulkConversion: '.results[].converted .results[].rate',
+    CryptoCoinSearchResult: '.candidates[].marketCapRank .candidates[].usdPrice',
     ExchangeRateCoverage: '.currencies[].rate',
     ExchangeRateQuote: '.rate',
     OfficialRatesCheck: '.differences[].official .differences[].ours .dismissed[].official .dismissed[].ours',

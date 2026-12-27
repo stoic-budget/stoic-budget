@@ -52,6 +52,30 @@ const service = (statement: ReturnType<typeof heldStatement>, rowCount: number, 
 const noAmount = 'no debit/credit amount';
 
 describe('StatementRowsService recheck', () => {
+  it('leaves a row the bank has not booked out of the balances (#1821)', async () => {
+    const statement = {
+      ...heldStatement(0),
+      balanceStart: '100.00',
+      balanceEnd: '90.00',
+      parsingDetails: { validation: { passed: false, reasonCodes: ['balance_mismatch'] } },
+    };
+    const stored = [
+      { id: 'booked', debit: '10.00', credit: null, currency: 'EUR', isDuplicate: false, isPending: false },
+      { id: 'pending', debit: '25.00', credit: null, currency: 'EUR', isDuplicate: false, isPending: true },
+    ];
+    const rows = new StatementRowsService(
+      { update: vi.fn(async () => undefined) } as never,
+      { find: vi.fn(async () => stored) } as never,
+      {} as never,
+      { findOne: vi.fn(async () => statement) } as never,
+    );
+
+    expect(await rows.recheck('st-1', 'u-1', 'ws-1')).toMatchObject({
+      status: StatementStatus.COMPLETED,
+      passed: true,
+    });
+  });
+
   it('keeps a statement held for unread rows held when one row is fixed', async () => {
     const { rows, statements } = service(heldStatement(8), 2);
 

@@ -14,6 +14,7 @@ const routerPush = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
 const searchParams = vi.hoisted(() => ({ current: new URLSearchParams() }));
 const setUser = vi.hoisted(() => vi.fn());
+const forgetSession = vi.hoisted(() => vi.fn());
 const authUser = vi.hoisted(() => ({
   id: 'user-1',
   email: 'member-1@example.com',
@@ -50,6 +51,7 @@ vi.mock('@/app/lib/api', () => ({
 vi.mock('@/app/hooks/useAuth', () => ({
   useAuth: () => ({
     loading: false,
+    forgetSession,
     setUser,
     user: authUser,
   }),
@@ -286,6 +288,7 @@ describe('ProfileSettingsPage', { timeout: 15_000 }, () => {
       await flushPromises();
     });
     expect(apiPost).toHaveBeenCalledWith('/auth/logout-all');
+    expect(forgetSession).toHaveBeenCalled();
     expect(routerPush).toHaveBeenCalledWith('/login');
   });
 

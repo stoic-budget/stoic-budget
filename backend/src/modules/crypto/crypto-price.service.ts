@@ -6,12 +6,10 @@ import type { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getWith } from '../../common/effect/http-json';
 import { UnreachableHosts } from '../../common/effect/unreachable-hosts';
-import { ExchangeRate } from '../../entities/exchange-rate.entity';
-import { COINGECKO_IDS } from './crypto.constants';
+import { CryptoPrice } from '../../entities/crypto-price.entity';
 import { requestWithRetry } from './retry.util';
 
 const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
-const PRICE_SOURCE = 'coingecko';
 const DAY_MS = 86_400_000;
 /** How long a "no price for that day" answer stands: about one sync cycle. */
 const NO_PRICE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -46,6 +44,14 @@ const SimplePriceAnswer = Schema.Record(
 /** The provider has the price but would not serve it right now — a retry may work. */
 export class PriceUnavailableError extends Error {}
 
+/**
+ * Ticker → CoinGecko id: the coins a caller may price. A chain sync passes the
+ * built-in list (`COINGECKO_IDS`) and nothing else, so a token on a chain is still
+ * known by its contract alone; an exchange file or a manual holding passes the
+ * workspace's coins as well (`CryptoCoinsService.resolve`).
+ */
+export type CoinIds = Readonly<Record<string, string>>;
+
 /** A USD price, and the day it is from when that is not today. */
 export interface UsdQuote {
   price: number;
@@ -55,21 +61,22 @@ export interface UsdQuote {
 /**
  * Prices crypto assets in USD.
  *
- * Rates land in the existing `exchange_rates` table — it is keyed by an opaque
- * currency pair and a date, which describes `ETH → USD on 2026-08-21` exactly as
- * well as it describes `EUR → USD`. That also makes the cache permanent for past
- * dates: a historical price never changes, so each asset costs one API call ever.
+ * Prices land in `crypto_prices`, keyed by the coin's CoinGecko id and the day, never
+ * in `exchange_rates`: a ticker is no key for a coin (GEL is the lari and a coin).
+ * The cache is permanent for past dates: a historical price never changes, so each
+ * coin costs one API call ever.
  *
- * An asset missing from `COINGECKO_IDS` prices as `null` rather than zero, and the
- * sync drops it. That is the spam filter: airdropped scam tokens are unpriceable,
- * and counting them at face value would invent income the user never received.
+ * An asset missing from the `CoinIds` it is asked with prices as `null` rather than
+ * zero, and the sync drops it. That is the spam filter: airdropped scam tokens are
+ * unpriceable, and counting them at face value would invent income the user never
+ * received.
  */
 @Injectable()
 export class CryptoPriceService {
   private readonly logger = new Logger(CryptoPriceService.name);
 
   /**
-   * `TICKER:YYYY-MM-DD` the provider answered without a price, and until when that
+   * `coingeckoId:YYYY-MM-DD` the provider answered without a price, and until when that
    * answer is trusted. Short-lived on purpose: a day the provider has not priced yet
    * may be priced at the next sync, so the transfer is asked about again then.
    */
@@ -79,8 +86,8 @@ export class CryptoPriceService {
   private readonly unreachable = new UnreachableHosts();
 
   constructor(
-    @InjectRepository(ExchangeRate)
-    private readonly exchangeRateRepo: Repository<ExchangeRate>,
+    @InjectRepository(CryptoPrice)
+    private readonly priceRepo: Repository<CryptoPrice>,
     private readonly effects: EffectRuntime,
   ) {}
 
@@ -89,10 +96,13 @@ export class CryptoPriceService {
    * asset. Call this before pricing a batch of transfers: without it each distinct
    * date costs its own request and the rate limit eats the rest of the sync.
    */
-  async primeHistoricalPrices(assets: string[], from: Date, to: Date): Promise<void> {
-    const tickers = [...new Set(assets.map(asset => asset.toUpperCase()))].filter(
-      ticker => COINGECKO_IDS[ticker],
-    );
+  async primeHistoricalPrices(
+    ids: CoinIds,
+    assets: string[],
+    from: Date,
+    to: Date = new Date(),
+  ): Promise<void> {
+    const coins = [...new Set(assets.map(asset => ids[asset.toUpperCase()]))].filter(Boolean);
     // A window reaching past what the free tier serves is refused whole, which
     // left even last month's prices uncached (#692): ask only for what it serves.
     const floor = freeHistoryFloor();
@@ -101,9 +111,9 @@ export class CryptoPriceService {
       return;
     }
 
-    for (const ticker of tickers) {
-      const prices = await this.fetchPriceRange(COINGECKO_IDS[ticker], start, to);
-      await this.savePrices(ticker, prices);
+    for (const coingeckoId of coins) {
+      const prices = await this.fetchPriceRange(coingeckoId, start, to);
+      await this.savePrices(coingeckoId, prices);
     }
   }
 
@@ -112,33 +122,40 @@ export class CryptoPriceService {
    * serves: no price will ever come for it. Not for a token no source knows
    * (spam), nor for a recent day the source may still price.
    */
-  neverPriced(asset: string, date: Date): boolean {
-    return Boolean(COINGECKO_IDS[asset.toUpperCase()]) && date < freeHistoryFloor();
+  neverPriced(ids: CoinIds, asset: string, date: Date): boolean {
+    return Boolean(ids[asset.toUpperCase()]) && date < freeHistoryFloor();
+  }
+
+  /** The stored price of the day, without asking the provider; null when none is stored. */
+  async storedUsdPrice(ids: CoinIds, asset: string, date: Date): Promise<number | null> {
+    const coingeckoId = ids[asset.toUpperCase()];
+    if (!coingeckoId) return null;
+    const cached = await this.priceRepo.findOne({
+      where: { coingeckoId, priceDate: toDateOnly(date) },
+    });
+    return cached ? Number(cached.usd) : null;
   }
 
   /**
    * USD price of one unit of `asset` on `date`, or null when the asset has no price
-   * at all — it is absent from `COINGECKO_IDS`, the provider has no data for that
+   * at all — it is absent from `ids`, the provider has no data for that
    * day, or the day is older than the free tier serves (not asked: the answer is a
    * known refusal). Throws `PriceUnavailableError` when the price exists but could
    * not be fetched (a rate limit, a refusal), so the sync stops instead of silently
    * dropping the transfer it was pricing.
    */
-  async getUsdPrice(asset: string, date: Date): Promise<number | null> {
-    const ticker = asset.toUpperCase();
-    const coingeckoId = COINGECKO_IDS[ticker];
+  async getUsdPrice(ids: CoinIds, asset: string, date: Date): Promise<number | null> {
+    const coingeckoId = ids[asset.toUpperCase()];
     if (!coingeckoId) {
       return null;
     }
 
     const dateOnly = toDateOnly(date);
-    const cached = await this.exchangeRateRepo.findOne({
-      where: { baseCurrency: ticker, targetCurrency: 'USD', rateDate: new Date(dateOnly) },
-    });
-    if (cached) {
-      return Number(cached.rate);
+    const cached = await this.storedUsdPrice(ids, asset, date);
+    if (cached !== null) {
+      return cached;
     }
-    const key = `${ticker}:${dateOnly}`;
+    const key = `${coingeckoId}:${dateOnly}`;
     if (new Date(dateOnly) < freeHistoryFloor() || (this.noPriceUntil.get(key) ?? 0) > Date.now()) {
       return null;
     }
@@ -149,13 +166,13 @@ export class CryptoPriceService {
       return null;
     }
 
-    await this.savePrice(ticker, price, dateOnly);
+    await this.savePrice(coingeckoId, price, dateOnly);
     return price;
   }
 
   /** Latest USD prices for several assets in one request. Unpriceable ones are absent. */
-  async getCurrentUsdPrices(assets: string[]): Promise<Record<string, number>> {
-    const quotes = await this.getCurrentUsdQuotes(assets);
+  async getCurrentUsdPrices(ids: CoinIds, assets: string[]): Promise<Record<string, number>> {
+    const quotes = await this.getCurrentUsdQuotes(ids, assets);
     return Object.fromEntries(Object.entries(quotes).map(([ticker, { price }]) => [ticker, price]));
   }
 
@@ -164,39 +181,46 @@ export class CryptoPriceService {
    * last stored price stands in when CoinGecko fails, and an old price must not
    * read as a current one (#696).
    */
-  async getCurrentUsdQuotes(assets: string[]): Promise<Record<string, UsdQuote>> {
+  async getCurrentUsdQuotes(ids: CoinIds, assets: string[]): Promise<Record<string, UsdQuote>> {
     const tickers = [...new Set(assets.map(asset => asset.toUpperCase()))].filter(
-      ticker => COINGECKO_IDS[ticker],
+      ticker => ids[ticker],
     );
-    if (tickers.length === 0) {
+    const byId = await this.currentUsdQuotesById(tickers.map(ticker => ids[ticker]));
+    return Object.fromEntries(
+      tickers.flatMap(ticker => (byId[ids[ticker]] ? [[ticker, byId[ids[ticker]]]] : [])),
+    );
+  }
+
+  /** The same, keyed by CoinGecko id: for coins no ticker names yet (a search's candidates). */
+  async currentUsdQuotesById(coinIds: string[]): Promise<Record<string, UsdQuote>> {
+    const coins = [...new Set(coinIds)];
+    if (coins.length === 0) {
       return {};
     }
-
-    const idsByTicker = new Map(tickers.map(ticker => [COINGECKO_IDS[ticker], ticker]));
-    const url = `${COINGECKO_BASE_URL}/simple/price?ids=${[...idsByTicker.keys()].join(',')}&vs_currencies=usd`;
+    const url = `${COINGECKO_BASE_URL}/simple/price?ids=${coins.map(encodeURIComponent).join(',')}&vs_currencies=usd`;
 
     try {
       const data = await this.fetchSimplePrice(url);
       if (data === null) {
-        return this.getLastKnownPrices(tickers);
+        return this.getLastKnownPrices(coins);
       }
 
       const prices: Record<string, UsdQuote> = {};
       const today = toDateOnly(new Date());
 
-      for (const [coingeckoId, ticker] of idsByTicker) {
+      for (const coingeckoId of coins) {
         const price = data[coingeckoId]?.usd;
         if (typeof price === 'number' && Number.isFinite(price)) {
-          prices[ticker] = { price, asOf: null };
-          await this.savePrice(ticker, price, today);
+          prices[coingeckoId] = { price, asOf: null };
+          await this.savePrice(coingeckoId, price, today);
         }
       }
 
-      const missing = tickers.filter(ticker => prices[ticker] === undefined);
+      const missing = coins.filter(coingeckoId => prices[coingeckoId] === undefined);
       return { ...(await this.getLastKnownPrices(missing)), ...prices };
     } catch (error) {
       this.logger.warn(`CoinGecko simple/price failed: ${String(error)}`);
-      return this.getLastKnownPrices(tickers);
+      return this.getLastKnownPrices(coins);
     }
   }
 
@@ -334,23 +358,17 @@ export class CryptoPriceService {
     );
   }
 
-  private async savePrices(ticker: string, prices: Map<string, number>): Promise<void> {
+  private async savePrices(coingeckoId: string, prices: Map<string, number>): Promise<void> {
     if (prices.size === 0) {
       return;
     }
 
-    await this.exchangeRateRepo
+    await this.priceRepo
       .createQueryBuilder()
       .insert()
-      .into(ExchangeRate)
+      .into(CryptoPrice)
       .values(
-        [...prices].map(([dateOnly, price]) => ({
-          baseCurrency: ticker,
-          targetCurrency: 'USD',
-          rate: price,
-          rateDate: new Date(dateOnly),
-          source: PRICE_SOURCE,
-        })),
+        [...prices].map(([priceDate, price]) => ({ coingeckoId, priceDate, usd: usdText(price) })),
       )
       .orIgnore()
       .execute();
@@ -361,37 +379,37 @@ export class CryptoPriceService {
    * A stale portfolio value beats a portfolio that reads as zero, as long as it
    * says from when: a price from before today carries its day.
    */
-  private async getLastKnownPrices(tickers: string[]): Promise<Record<string, UsdQuote>> {
+  private async getLastKnownPrices(coinIds: string[]): Promise<Record<string, UsdQuote>> {
     const prices: Record<string, UsdQuote> = {};
     const today = toDateOnly(new Date());
-    for (const ticker of tickers) {
-      const latest = await this.exchangeRateRepo.findOne({
-        where: { baseCurrency: ticker, targetCurrency: 'USD' },
-        order: { rateDate: 'DESC' },
+    for (const coingeckoId of coinIds) {
+      const latest = await this.priceRepo.findOne({
+        where: { coingeckoId },
+        order: { priceDate: 'DESC' },
       });
       if (latest) {
-        const day = storedDay(latest.rateDate);
-        prices[ticker] = { price: Number(latest.rate), asOf: day && day < today ? day : null };
+        const day = storedDay(latest.priceDate);
+        prices[coingeckoId] = { price: Number(latest.usd), asOf: day && day < today ? day : null };
       }
     }
     return prices;
   }
 
-  private async savePrice(ticker: string, price: number, dateOnly: string): Promise<void> {
-    await this.exchangeRateRepo
+  private async savePrice(coingeckoId: string, price: number, priceDate: string): Promise<void> {
+    await this.priceRepo
       .createQueryBuilder()
       .insert()
-      .into(ExchangeRate)
-      .values({
-        baseCurrency: ticker,
-        targetCurrency: 'USD',
-        rate: price,
-        rateDate: new Date(dateOnly),
-        source: PRICE_SOURCE,
-      })
+      .into(CryptoPrice)
+      .values({ coingeckoId, priceDate, usd: usdText(price) })
       .orIgnore()
       .execute();
   }
+}
+
+/** A price as `numeric(38,18)` text: a tiny one prints as "1e-7", which is no decimal. */
+function usdText(price: number): string {
+  const text = String(price);
+  return text.includes('e') ? price.toFixed(18).replace(/\.?0+$/, '') : text;
 }
 
 function toDateOnly(date: Date): string {

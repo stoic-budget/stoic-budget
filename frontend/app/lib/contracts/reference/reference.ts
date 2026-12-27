@@ -255,7 +255,12 @@ export type AccountStatementList = Wire<typeof AccountStatementList>;
 export const AttachStatementsResult = Schema.Struct({ attached: Schema.Number });
 export type AttachStatementsResult = Wire<typeof AttachStatementsResult>;
 
-/** `GET /categories/:id/usage-count`: what deleting the category would touch. */
+/**
+ * `GET /categories/:id/usage-count`: what deleting the category would touch, so every
+ * row and statement filed under it, suspected copies included; `total` adds the two.
+ * `GET /categories/usage/counts`: how often each category is used, so `transactions`
+ * and `total` count each charge once (no suspected copies, no statements).
+ */
 export const CategoryUsageCount = Schema.Struct({
   transactions: Schema.Number,
   statements: Schema.Number,

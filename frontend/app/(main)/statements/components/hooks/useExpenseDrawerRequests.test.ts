@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import type { ReadonlyURLSearchParams } from 'next/navigation';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   clearManualPrefill,
   peekManualPrefill,
@@ -16,24 +16,24 @@ import { useExpenseDrawerRequests } from './useExpenseDrawerRequests';
 const DRAFT = { ...createDefaultManualDraft('EUR'), amount: '12.5', merchant: 'ACME Store' };
 
 function open(query: string) {
-  const router = { replace: vi.fn() };
+  window.history.replaceState(null, '', `/statements/submit?${query}`);
   const searchParams = new URLSearchParams(query) as unknown as ReadonlyURLSearchParams;
-  const hook = renderHook(() =>
-    useExpenseDrawerRequests({ router: router as never, searchParams }),
-  );
-  return { router, hook };
+  const hook = renderHook(() => useExpenseDrawerRequests({ searchParams }));
+  return { hook };
 }
+
+const address = (): string => `${window.location.pathname}${window.location.search}`;
 
 describe('useExpenseDrawerRequests and a duplicated draft', () => {
   afterEach(() => clearManualPrefill());
 
   it('keeps the draft for a link marked duplicate=1, and drops the marker from the URL', () => {
     stashManualPrefill(DRAFT);
-    const { router, hook } = open('openExpenseDrawer=manual&duplicate=1');
+    const { hook } = open('openExpenseDrawer=manual&duplicate=1');
 
     expect(hook.result.current.expenseDrawerOpen).toBe(true);
     expect(peekManualPrefill()).toEqual(DRAFT);
-    expect(router.replace).toHaveBeenCalledWith('/statements/submit');
+    expect(address()).toBe('/statements/submit');
   });
 
   it('drops a left-over draft when the form is opened any other way', () => {
@@ -81,10 +81,10 @@ describe('useExpenseDrawerRequests: who asked for the drawer', () => {
     });
 
   it('knows a link from the statement upload button, and drops both params', () => {
-    const { router, hook } = open('openExpenseDrawer=scan&statementUpload=1');
+    const { hook } = open('openExpenseDrawer=scan&statementUpload=1');
 
     expect(hook.result.current.statementUpload).toBe(true);
-    expect(router.replace).toHaveBeenCalledWith('/statements/submit');
+    expect(address()).toBe('/statements/submit');
   });
 
   it('forgets it when the drawer is opened from somewhere else', () => {

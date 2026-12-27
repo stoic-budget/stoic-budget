@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classify, decide, RAISE_LABEL, requiredLabels, trustedLabels } from './review-gate.mjs';
+import {
+  agentMayApprove,
+  classify,
+  decide,
+  RAISE_LABEL,
+  requiredLabels,
+  reviewerApproved,
+  trustedLabels,
+} from './review-gate.mjs';
 
 const MIGRATION = 'backend/src/migrations/1788440000000-AddSmtpAccountMailUser.ts';
 const SERVICE = 'backend/src/modules/goals/goals.service.ts';
@@ -197,21 +205,90 @@ test('an approval label counts only when an approver added it last', () => {
     labeled('db-approved', 'agent-account'),
     labeled('risk:high', 'github-actions[bot]'),
   ];
-  const { trusted, ignored } = trustedLabels(labels, events, ['symonbaikov']);
+  const { trusted, ignored } = trustedLabels(labels, events, { approvers: ['symonbaikov'] });
   assert.deepEqual(trusted, ['accepted', 'risk:high', 'enhancement']);
   assert.deepEqual(ignored, [{ label: 'db-approved', by: 'agent-account' }]);
 
   // No event at all (e.g. events not readable): the label is not trusted.
-  assert.deepEqual(trustedLabels(['security-approved'], [], ['symonbaikov']).trusted, []);
+  assert.deepEqual(trustedLabels(['security-approved'], [], { approvers: ['symonbaikov'] }).trusted, []);
   assert.deepEqual(
     decide(
       [MIGRATION],
       trustedLabels(
         ['accepted', 'db-approved'],
         [labeled('accepted', 'symonbaikov'), labeled('db-approved', 'agent-account')],
-        ['symonbaikov'],
+        { approvers: ['symonbaikov'] },
       ).trusted,
     ).missing,
     ['db-approved'],
   );
+});
+
+const HEAD = 'd9290ec3e2649367f05f8b6a78c8cf5f38585570';
+
+const comment = (body, { login = 'orca-bots[bot]', updated = '1' } = {}) => ({
+  user: { login },
+  body,
+  created_at: '1',
+  updated_at: updated,
+});
+const approval = (first = 'can be merged.**', sha = HEAD) =>
+  `**Reviewer**\n\n**Verdict: ${first} Fine.\n\nReviewed at head \`${sha}\`.`;
+const APPROVAL = approval();
+
+test("only the reviewer's last comment approves, unconditionally and for the full commit", () => {
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD), true);
+  const repeat = APPROVAL.replace('**Reviewer**\n\n', '');
+  assert.equal(reviewerApproved([comment(repeat)], HEAD), true);
+  for (const comments of [
+    [],
+    [comment(APPROVAL, { login: 'stoic-budget-agent' })],
+    [comment(APPROVAL, { updated: '2' })],
+    [comment(APPROVAL.replace('**Reviewer**', '**Reply bot**'))],
+    [comment(approval('can be merged**, once the maintainer accepts it.'))],
+    [comment(approval('can be merged, after #1.**'))],
+    [comment(approval('can be merged.**', HEAD.slice(0, 9)))],
+    [comment(APPROVAL), comment('**Reviewer**\n\n**Needs rework.**')],
+    [comment(approval('needs rework.**') + '\n\n**Verdict: can be merged.**')],
+  ]) {
+    assert.equal(reviewerApproved(comments, HEAD), false);
+  }
+  assert.equal(reviewerApproved([comment(APPROVAL)], 'a'.repeat(40)), false);
+});
+
+test('a change of the base branch after the verdict withdraws it', () => {
+  const moved = at => [{ event: 'base_ref_changed', created_at: at }];
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD, moved('2')), false);
+  assert.equal(reviewerApproved([comment(APPROVAL)], HEAD, moved('0')), true);
+});
+
+test("an agent's label counts only when delegated, and never on a change to the rules", () => {
+  const events = [{ event: 'labeled', label: { name: 'accepted' }, actor: { login: 'stoic-budget-agent' } }];
+  assert.deepEqual(trustedLabels(['accepted'], events).trusted, []);
+  assert.deepEqual(trustedLabels(['accepted'], events, { delegated: true }).trusted, ['accepted']);
+  for (const name of ['db-approved', 'security-approved']) {
+    const added = [{ ...events[0], label: { name } }];
+    assert.deepEqual(trustedLabels([name], added, { delegated: true }).trusted, [], name);
+  }
+
+  const approved = [comment(APPROVAL)];
+  assert.equal(agentMayApprove([SERVICE, MIGRATION], approved, HEAD), true);
+  for (const file of [
+    'scripts/review-gate.mjs',
+    'scripts/sync-contracts.mjs',
+    'backend/package.json',
+    'frontend/AGENTS.md',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+    'website/docs/contributing/reviewing.md',
+    'backend/audit-ci.json',
+    '.hadolint.yaml',
+    '.codex/hooks.json',
+    'Makefile',
+    'frontend/vite.config.ts',
+    'frontend/scripts/build-locale-packs.mjs',
+    'package-lock.json',
+  ]) {
+    assert.equal(agentMayApprove([SERVICE, file], approved, HEAD), false, file);
+  }
+  assert.equal(agentMayApprove([SERVICE], [], HEAD), false);
 });

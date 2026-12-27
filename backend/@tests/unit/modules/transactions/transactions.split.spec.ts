@@ -45,6 +45,8 @@ describe('TransactionsService.split', () => {
   // Category ids this workspace owns, counted by the cross-tenant guard.
   // `null` means "every id asked about is owned", the case for most tests.
   let ownedCategoryIds: Set<string> | null;
+  // Raw SQL run inside the split's DB transaction (tag links).
+  let txQuery: Mock;
 
   const makeManager = () => {
     const repo = {
@@ -59,7 +61,7 @@ describe('TransactionsService.split', () => {
       }),
     };
     return {
-      transaction: vi.fn(async (cb: any) => cb({ getRepository: () => repo })),
+      transaction: vi.fn(async (cb: any) => cb({ getRepository: () => repo, query: txQuery })),
       // Used by the guard that rejects another workspace's category ids.
       getRepository: () => ({
         exists: vi.fn(async () => false),
@@ -75,6 +77,7 @@ describe('TransactionsService.split', () => {
     savedRows = [];
     lockedRow = undefined;
     ownedCategoryIds = null;
+    txQuery = vi.fn(async () => []);
     auditService = { createEvent: vi.fn() };
     cacheManager = { set: vi.fn() };
     // Always a FRESH object, never the same instance twice: the unlocked read and
@@ -160,6 +163,22 @@ describe('TransactionsService.split', () => {
     ).rejects.toThrow(NotFoundException);
 
     expect(savedRows).toHaveLength(0);
+  });
+
+  it("gives every new part the original's tags, inside the same DB transaction (#1852)", async () => {
+    const parts = await service.split('tx-1', 'ws-1', 'u-1', {
+      parts: [{ amount: 6000 }, { amount: 4000 }, { amount: 2000 }],
+    });
+
+    const tagCopies = txQuery.mock.calls.filter(([sql]) => /INSERT INTO transaction_tags/.test(sql));
+    expect(tagCopies).toHaveLength(1);
+    const [sql, params] = tagCopies[0] ?? [];
+    // Scoped to the workspace on both the tag and the part, and safe to repeat.
+    expect(sql).toMatch(/tg\.workspace_id = \$1/);
+    expect(sql).toMatch(/part\.workspace_id = \$1/);
+    expect(sql).toMatch(/ON CONFLICT DO NOTHING/);
+    // Copied from the original (part 0 keeps its own links) to the new parts only.
+    expect(params).toEqual(['ws-1', 'tx-1', parts.slice(1).map(part => part.id)]);
   });
 
   it('writes amount, debit and credit consistently for an expense', async () => {
@@ -502,6 +521,8 @@ describe('TransactionsService.unsplit', () => {
   let auditService: any;
   let cacheManager: any;
   let newIdCounter: number;
+  // Raw SQL run inside the DB transaction (tag links), logged in opsLog too.
+  let txQuery: Mock;
 
   const groupRows = (workspaceId: string, splitGroupId: string) =>
     [...store.values()]
@@ -563,7 +584,7 @@ describe('TransactionsService.unsplit', () => {
     };
     return {
       transaction: vi.fn(async (cb: any) =>
-        cb({ getRepository: (entity: any) => repos[entity?.name] ?? txRepo }),
+        cb({ getRepository: (entity: any) => repos[entity?.name] ?? txRepo, query: txQuery }),
       ),
       // The split's fast-path check, before the transaction.
       getRepository: (entity: any) => repos[entity?.name] ?? txRepo,
@@ -580,6 +601,10 @@ describe('TransactionsService.unsplit', () => {
     lockedParts = undefined;
     viewerMemberId = null;
     newIdCounter = 0;
+    txQuery = vi.fn(async (sql: string) => {
+      if (/INSERT INTO transaction_tags/.test(sql)) opsLog.push('insert:transaction_tags');
+      return [];
+    });
     auditService = { createEvent: vi.fn() };
     cacheManager = { set: vi.fn() };
     lockedFind = vi.fn(async (options: any) =>
@@ -864,6 +889,20 @@ describe('TransactionsService.unsplit', () => {
     expect(opsLog.indexOf('update:Payable')).toBeLessThan(opsLog.indexOf('remove'));
   });
 
+  it("moves a deleted part's tags onto the survivor before deleting it (#1852)", async () => {
+    // transaction_tags cascades on delete: without the move, the part's tags go with it.
+    await service.unsplit('tx-1', 'ws-1', 'u-1');
+
+    const tagMoves = txQuery.mock.calls.filter(([sql]) => /INSERT INTO transaction_tags/.test(sql));
+    expect(tagMoves).toHaveLength(1);
+    const [sql, params] = tagMoves[0] ?? [];
+    expect(sql).toMatch(/tg\.workspace_id = \$1/);
+    expect(sql).toMatch(/tx\.workspace_id = \$1/);
+    expect(sql).toMatch(/ON CONFLICT DO NOTHING/);
+    expect(params).toEqual(['ws-1', ['tx-2'], 'tx-1']);
+    expect(opsLog.indexOf('insert:transaction_tags')).toBeLessThan(opsLog.indexOf('remove'));
+  });
+
   it('moves the files pinned to a deleted part onto the survivor before deleting it', async () => {
     // transaction_attachments cascades on delete: without the move, the files go with the part.
     await service.unsplit('tx-1', 'ws-1', 'u-1');
@@ -957,6 +996,7 @@ describe('TransactionsService.unsplit', () => {
     expect(repos.Transaction.update).not.toHaveBeenCalled();
     expect(repos.Receipt.update).not.toHaveBeenCalled();
     expect(repos.Payable.update).not.toHaveBeenCalled();
+    expect(txQuery).not.toHaveBeenCalled();
   });
 
   it('round-trips: split then unsplit restores the original amount exactly', async () => {

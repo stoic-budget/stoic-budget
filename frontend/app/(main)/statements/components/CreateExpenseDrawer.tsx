@@ -38,6 +38,7 @@ import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
 import { ExpenseDirectionTabs } from './ExpenseDirectionTabs';
 import { controlClass } from './expense-control-class';
+import { useExpenseDirty } from './hooks/useExpenseDirty';
 import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
 import { type MoneyDirection, useMoneyDirection } from './hooks/useMoneyDirection';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
@@ -266,10 +267,7 @@ export default function CreateExpenseDrawer({
         isEnabled: created.isEnabled !== false,
       };
       setCreatedTaxRates(prev => [normalizedCreated, ...prev]);
-      setManualDraft(prev => ({
-        ...prev,
-        taxRateId: normalizedCreated.id,
-      }));
+      setManualDraft(prev => ({ ...prev, taxRateId: normalizedCreated.id }));
       setTaxRateDrawerOpen(false);
     })()
       .catch(async (createError: unknown) => {
@@ -277,9 +275,7 @@ export default function CreateExpenseDrawer({
           createError instanceof Error ? createError.message : t.taxRateSaveFailed.value;
         setTaxRateError(message);
       })
-      .finally(async () => {
-        setTaxRateSaving(false);
-      });
+      .finally(() => setTaxRateSaving(false));
   };
 
   return (
@@ -287,6 +283,7 @@ export default function CreateExpenseDrawer({
       <DrawerShell
         isOpen={open}
         onClose={handleClose}
+        dirty={useExpenseDirty({ open, files, manualDraft, manualDate, defaultCurrency })}
         position="right"
         width="lg"
         showCloseButton={false}
@@ -427,23 +424,7 @@ export default function CreateExpenseDrawer({
                 </div>
               ) : (
                 <label
-                  style={{
-                    display: 'flex',
-                    cursor: 'pointer',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: tokens.radius.lg,
-                    border: '2px dashed',
-                    borderColor: dragActive
-                      ? 'var(--primary)'
-                      : 'color-mix(in srgb, var(--primary) 40%, transparent)',
-                    background: dragActive
-                      ? 'color-mix(in srgb, var(--primary) 8%, transparent)'
-                      : 'rgba(0,0,0,0.04)',
-                    padding: '48px 24px',
-                    textAlign: 'center',
-                  }}
+                  className={`seneca-expense-drawer__drop${dragActive ? ' seneca-expense-drawer__drop--active' : ''}`}
                 >
                   <Receipt size={56} style={{ color: 'var(--muted-foreground)' }} />
                   <p
@@ -460,26 +441,14 @@ export default function CreateExpenseDrawer({
                   <p style={{ marginTop: 8, fontSize: 14, color: 'var(--muted-foreground)' }}>
                     {t.dragAndDrop}
                   </p>
-                  <span
-                    style={{
-                      marginTop: 24,
-                      display: 'inline-flex',
-                      borderRadius: tokens.radius.md,
-                      background: 'var(--primary-fill)',
-                      padding: '10px 28px',
-                      fontSize: 14,
-                      fontWeight: 500,
-                      color: '#fff',
-                    }}
-                  >
-                    {t.chooseFiles}
-                  </span>
+                  <span className="seneca-expense-drawer__choose">{t.chooseFiles}</span>
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept={SCAN_FILE_ACCEPT}
                     capture="environment"
-                    style={{ display: 'none' }}
+                    // Reachable with Tab, unlike display: none (#1817); Enter or Space opens the picker.
+                    className="seneca-expense-drawer__attach-input"
                     multiple
                     onChange={event => handleFilesSelected(event.target.files)}
                   />

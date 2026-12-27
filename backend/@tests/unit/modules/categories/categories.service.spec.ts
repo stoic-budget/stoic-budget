@@ -50,6 +50,7 @@ describe('CategoriesService', () => {
             create: vi.fn(),
             save: vi.fn(),
             remove: vi.fn(),
+            manager: { transaction: vi.fn() },
           },
         },
         {
@@ -148,10 +149,11 @@ describe('CategoriesService', () => {
       const usage = await service.getWorkspaceCategoryUsageCounts('ws-1');
 
       expect(usage).toEqual({
-        'cat-1': { transactions: 3, statements: 2, total: 5, lastUsedAt: '2026-10-21' },
+        // "N uses" counts transactions: a manual entry's statement is not a second use (#1726).
+        'cat-1': { transactions: 3, statements: 2, total: 3, lastUsedAt: '2026-10-21' },
         'cat-2': { transactions: 1, statements: 0, total: 1, lastUsedAt: null },
         // A category used only on statements has no transaction date to report.
-        'cat-3': { transactions: 0, statements: 4, total: 4, lastUsedAt: null },
+        'cat-3': { transactions: 0, statements: 4, total: 0, lastUsedAt: null },
       });
       // Formatted in SQL, so the day never shifts with the server's time zone.
       expect(transactionQb.addSelect).toHaveBeenCalledWith(
@@ -161,6 +163,10 @@ describe('CategoriesService', () => {
       expect(transactionQb.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
         workspaceId: 'ws-1',
       });
+      // A suspected copy of a charge is not a second use of its category (#1726).
+      expect(transactionQb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('transaction.isDuplicate = false'),
+      );
     });
   });
 
@@ -582,15 +588,20 @@ describe('CategoriesService', () => {
       vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
     });
 
-    it('should delete category', async () => {
-      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
-      const removeSpy = vi
-        .spyOn(categoryRepository, 'remove')
-        .mockResolvedValue(mockCategory as Category);
+    it('should delete category, clearing it on statements first', async () => {
+      const category = { ...mockCategory, workspaceId: '1', children: [] } as Category;
+      vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(category);
+      const query = vi.fn();
+      (categoryRepository.manager.transaction as Mock).mockImplementation(
+        async (work: (tx: { query: Mock }) => Promise<void>) => work({ query }),
+      );
 
       await service.remove('cat-1', '1', '1');
 
-      expect(removeSpy).toHaveBeenCalledWith(mockCategory);
+      expect(query.mock.calls).toEqual([
+        [expect.stringContaining('UPDATE statements SET category_id = NULL'), ['1', 'cat-1']],
+        [expect.stringContaining('DELETE FROM categories'), ['cat-1', '1']],
+      ]);
       expect(auditService.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           action: AuditAction.DELETE,

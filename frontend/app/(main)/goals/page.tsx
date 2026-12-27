@@ -6,11 +6,13 @@ import { useState } from 'react';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { Plus } from '@/app/components/icons';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
+import { readFormAmount } from '@/app/components/ui/amount-text-field';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { FlagLineIcon } from '@/app/components/ui/empty-state-icons';
 import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
+import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { CompletedGoals } from './components/CompletedGoals';
 import { ContributionDrawer } from './components/ContributionDrawer';
@@ -25,6 +27,7 @@ import { followsAccount } from './lib/goal-account';
 export default function GoalsPage() {
   const t = useIntlayer('goalsPage');
   const { locale } = useLocale();
+  const { currentWorkspace } = useWorkspace();
   const {
     goals,
     isPending,
@@ -87,7 +90,12 @@ export default function GoalsPage() {
     if (!contributing) {
       return;
     }
-    const ok = await addContribution(contributing.id, Number(amount), note, contributionKey);
+    const ok = await addContribution(
+      contributing.id,
+      readFormAmount(amount, contributing.currency, true) ?? 0,
+      note,
+      contributionKey,
+    );
     if (ok) {
       setContributing(null);
     }
@@ -258,6 +266,7 @@ export default function GoalsPage() {
         open={formOpen}
         title={editing ? t.edit.value : t.newGoal.value}
         form={form}
+        currency={editing?.currency ?? currentWorkspace?.currency}
         saving={saving}
         currentCover={editing?.cover ?? null}
         accounts={accounts}
@@ -291,6 +300,7 @@ export default function GoalsPage() {
         open={contributing !== null}
         title={contributing?.name ?? ''}
         amount={amount}
+        currency={contributing?.currency}
         note={note}
         saving={saving}
         labels={{

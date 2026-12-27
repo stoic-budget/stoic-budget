@@ -265,4 +265,10 @@ export const ACCOUNTING_ERRORS = {
   CRYPTO_FILE_NOT_PROVIDED: 'No file provided',
   CRYPTO_IMPORT_UNSUPPORTED_FILE: 'This file is not a Coinbase, Binance or Kraken history export',
   CRYPTO_IMPORT_EMPTY: 'The file holds no coin movements',
+  CRYPTO_COIN_BUILT_IN: 'This coin is already priced and cannot be changed',
+  CRYPTO_COIN_IN_USE:
+    'Rows are already booked at this coin. To choose another, delete the exchange account and the holding with this ticker first',
+  CRYPTO_COIN_NOT_FOUND: 'No such coin',
+  CRYPTO_COIN_TICKER_MISMATCH: 'This coin has a different ticker',
+  CRYPTO_COIN_LOOKUP_UNAVAILABLE: 'Coin lookup is unavailable right now. Try again in a minute',
 } as const;

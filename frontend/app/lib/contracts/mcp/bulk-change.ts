@@ -25,11 +25,19 @@ export type McpChangeExample = Wire<typeof McpChangeExample>;
 
 /**
  * Ids the call leaves alone, by reason: not in this workspace, already as
- * asked, another member's private row, a row a filed tax return locks, or a
- * balance adjustment, which takes no category.
+ * asked, another member's private row, a row a filed tax return locks, a
+ * balance adjustment, which takes no category, or a row of a statement held for
+ * a check, which is not confirmed until its discrepancy is.
  */
 export const McpSkippedRows = Schema.Struct({
-  reason: Schema.Literals(['not_found', 'unchanged', 'private', 'tax_locked', 'adjustment']),
+  reason: Schema.Literals([
+    'not_found',
+    'unchanged',
+    'private',
+    'tax_locked',
+    'adjustment',
+    'statement_held',
+  ]),
   ids: Schema.Array(Schema.String),
 });
 export type McpSkippedRows = Wire<typeof McpSkippedRows>;

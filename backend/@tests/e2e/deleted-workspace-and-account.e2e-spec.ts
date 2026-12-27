@@ -31,6 +31,8 @@ describe('Deleting a workspace and an account (e2e)', () => {
   const wholeHeirEmail = `deleted-whole-heir-${stamp}@example.com`;
   const halfHostEmail = `deleted-half-host-${stamp}@example.com`;
   const halfNamedEmail = `deleted-half-named-${stamp}@example.com`;
+  const aloneEmail = `deleted-alone-${stamp}@example.com`;
+  const besideEmail = `deleted-beside-${stamp}@example.com`;
   let member: E2eAccount;
   let other: E2eAccount;
 
@@ -78,6 +80,8 @@ describe('Deleting a workspace and an account (e2e)', () => {
       for (const address of [wholeOwnerEmail, wholeHeirEmail, halfHostEmail, halfNamedEmail]) {
         await deleteUserByEmail(dataSource, address);
       }
+      await deleteUserByEmail(dataSource, aloneEmail);
+      await deleteUserByEmail(dataSource, besideEmail);
     }
     await app.close();
   });
@@ -238,6 +242,28 @@ describe('Deleting a workspace and an account (e2e)', () => {
       [gone.userId],
     );
     expect(rows).toEqual([{ workspace_id: gone.workspaceId, role: 'owner' }]);
+  });
+
+  it('tells an owner left alone, beside a member whose account is gone, to delete the workspace (#1783)', async () => {
+    const owner = await registerAccount(app, aloneEmail, 'Member Thirteen');
+    const left = await registerAccount(app, besideEmail, 'Member Fourteen');
+    await dataSource.query(
+      `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [owner.workspaceId, left.userId],
+    );
+    const deleteOwner = () =>
+      request(server())
+        .delete('/users/me')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ currentPassword: 'Test123!@#' });
+
+    // While the member is there, there is someone to hand the workspace to.
+    const shared = await deleteOwner().expect(409);
+    expect(shared.body.error.code).toBe('USER_DELETE_ONLY_OWNER');
+
+    await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [left.userId]);
+    const alone = await deleteOwner().expect(409);
+    expect(alone.body.error.code).toBe('USER_DELETE_ONLY_MEMBER');
   });
 
   it('forgets a deleted account, so the same e-mail registers again', async () => {
