@@ -146,6 +146,20 @@ export const Url = Schema.String.check(
   Schema.isPattern(/^https?:\/\/[^\s/$.?#][^\s]*$/i, { message: 'Expected an http(s) URL' }),
 );
 
+/**
+ * Whether a number as written has no more than `decimals` decimal places.
+ * `toFixed` rounds the number's exact binary value, so a binary tail (1.005)
+ * does not pass for 1.01 and no tolerance gives way at large figures: a
+ * fixed one refused 2205042116993.36 (#2138).
+ */
+const hasAtMostDecimals = (value: number, decimals: number): boolean =>
+  Number.isFinite(value) && Number(value.toFixed(decimals)) === value;
+
+const isAtMostDecimals = (decimals: number) =>
+  Schema.makeFilter<number>(value =>
+    hasAtMostDecimals(value, decimals) ? undefined : `Expected at most ${decimals} decimal places`,
+  );
+
 /** Money in a two-decimal currency: no more than two decimal places. Money of any currency takes `isAtMostThreeDecimals` here and `fitsCurrencyMinorUnits` against its row's currency. */
 export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
   Math.abs(Math.round(value * 100) - value * 100) < 1e-6
@@ -157,11 +171,13 @@ export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
  * Money in a three-decimal currency (KWD, BHD) at the finest: the row's own
  * currency decides what it really takes (#1139).
  */
-export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
-  Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6
-    ? undefined
-    : 'Expected at most 3 decimal places',
-);
+export const isAtMostThreeDecimals = isAtMostDecimals(3);
+
+/**
+ * Money in a four-decimal currency (CLF, UYW), the finest any currency
+ * carries: the row's own currency decides what it really takes (#2138).
+ */
+export const isAtMostFourDecimals = isAtMostDecimals(4);
 
 /**
  * Whether an amount has no finer digits than its currency's minor unit: 12.345
