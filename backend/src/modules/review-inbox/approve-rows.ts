@@ -33,9 +33,9 @@ export async function approveRows(
   heldStatementsInTrash: number;
 }> {
   const { workspaceId, userId, viewerMemberId } = scope;
-  const scans = await holdWithheldScans(deps.receipts, workspaceId, viewerMemberId, ids);
-  const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, scans.ids, viewerMemberId);
+  const reviewHeld = await heldRows(deps.receipts.manager, workspaceId, ids, viewerMemberId);
   const held = reviewHeld.ids;
+  const scans = await holdWithheldScans(deps.receipts, workspaceId, viewerMemberId, ids);
   const pick = categoryId ? { categoryId } : {};
   const items = scans.ids.flatMap(id => {
     if (!held.has(id)) return [{ id, updates: { isVerified: true, ...pick } }];
