@@ -153,6 +153,27 @@ describe('CommandPalette', () => {
     expect(second).toMatch(/[-−]\$38\.10/);
   });
 
+  it('names a found row with no payee as the transactions list does (#2170)', async () => {
+    const purpose = 'Transfer to ACME Store';
+    apiMocks.get.mockImplementation((url: string) =>
+      url === '/search'
+        ? envelope([
+            {
+              ...SAME_NAME[0],
+              id: 't-21',
+              title: '',
+              subtitle: purpose,
+              href: '/statements/transactions?day=2026-11-12&q=Transfer&focus=transaction:t-21',
+            },
+          ])
+        : envelope([]),
+    );
+    const input = await open();
+    fireEvent.change(input, { target: { value: 'transfer' } });
+    const row = (await screen.findByText(new RegExp(purpose))).closest('[role="option"]');
+    expect(row?.textContent).toContain('Unknown payee');
+  });
+
   it('opens a found row where it is listed', async () => {
     const input = await open();
     fireEvent.change(input, { target: { value: 'rent' } });
