@@ -3549,16 +3549,13 @@
   }
 }
 
-// Review tab counts: "Receipts 0", the zero greyed out so only real work stands out.
+// Review tab counts: "Receipts 0", the zero in the readable grey even on the open tab,
+// so only real work stands out in ink. A paler grey read at 1.9:1.
 .seneca-review-tab-count {
   font-variant-numeric: tabular-nums;
 
   &--zero {
-    color: $seneca-color-tab-count-zero;
-
-    @include dark {
-      color: $seneca-color-ink-400-dk;
-    }
+    color: var(--text-muted);
   }
 }
 
