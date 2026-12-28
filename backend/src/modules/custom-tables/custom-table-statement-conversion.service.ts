@@ -124,22 +124,23 @@ export class CustomTableStatementConversionService {
         mapping.date ? getRowDataValue(data, mapping.date) : null,
       );
       const rawAmount = mapping.amount ? getRowDataValue(data, mapping.amount) : null;
-      const amount = parsePositiveAmount(rawAmount);
+      const currency = (readScalarString(data, mapping.currency) || defaultCurrency)
+        .trim()
+        .toUpperCase();
+      // To the row currency's stored scale: 1.005 KWD stays 1.005, not 1.01.
+      const amount = parsePositiveAmount(rawAmount, currency);
 
       if (!transactionDate) {
         warnings.push(`row ${row.rowNumber} skipped: invalid date`);
         continue;
       }
       if (!amount) {
-        warnings.push(`row ${row.rowNumber} skipped: ${amountSkipReason(rawAmount)}`);
+        warnings.push(`row ${row.rowNumber} skipped: ${amountSkipReason(rawAmount, currency)}`);
         continue;
       }
 
       const merchant = readScalarString(data, mapping.merchant) || table.name;
       const purpose = readScalarString(data, mapping.purpose) || merchant;
-      const currency = (readScalarString(data, mapping.currency) || defaultCurrency)
-        .trim()
-        .toUpperCase();
       const article = readScalarString(data, mapping.article) || null;
 
       converted.push({
