@@ -165,7 +165,8 @@ describe('SmbService ageing with a converted bill', () => {
   });
   const serviceWith = (workspaceCurrency: string, bills: unknown[], getRateQuote: Mock) =>
     new SmbService(
-      { find: vi.fn(async () => bills) } as never,
+      // `query` reads the refused matches.
+      { find: vi.fn(async () => bills), query: vi.fn(async () => []) } as never,
       { createQueryBuilder: () => queryBuilder() } as never,
       {} as never,
       {} as never,
