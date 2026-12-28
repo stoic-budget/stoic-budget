@@ -168,6 +168,7 @@ describe('DashboardService', () => {
       receiptsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasData: false,
       parsingWarnings: 0,
     };
 
@@ -427,6 +428,7 @@ describe('DashboardService', () => {
       statementsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasData: false,
       parsingWarnings: 0,
     };
 
@@ -2382,6 +2384,9 @@ describe('DashboardService', () => {
         uncategorizedTransactions: 3,
         parsingWarnings: 2,
         unapprovedCash: 10,
+        lastUploadDate: '2026-08-02T10:00:00.000Z',
+        // An upload of any month is data enough (#1754): no other lookup is needed.
+        hasData: true,
       });
     });
 

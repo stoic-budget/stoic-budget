@@ -91,6 +91,7 @@ vi.mock('@/app/hooks/useDashboard', () => ({
       dataHealth: {
         statementsPendingReview: 0,
         lastUploadDate: '2026-01-01T00:00:00.000Z',
+        hasData: true,
       },
       effectiveSince: null,
       effectiveEndDate: null,

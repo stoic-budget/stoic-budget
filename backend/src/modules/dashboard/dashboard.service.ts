@@ -94,6 +94,7 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
+import { dataPresence } from './data-presence';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
@@ -773,7 +774,8 @@ export class DashboardService {
   /**
    * With a `window`, every queue is limited to items dated inside it (statements by upload,
    * transactions by date, receipts by receipt date); without one the totals are live and
-   * all-time. `lastUploadDate` is always all-time — it drives the "never uploaded" empty state.
+   * all-time. `lastUploadDate` and `hasData` are always all-time: the empty state is only for
+   * a workspace with nothing in it (see `dataPresence`).
    */
   private async getDataHealth(
     workspaceId: string,
@@ -786,7 +788,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       parsingWarnings,
-      latestStatement,
+      presence,
       unapprovedCash,
     ] = await Promise.all([
       this.getUncategorizedCount(workspaceId, window),
@@ -820,14 +822,8 @@ export class DashboardService {
       // Parsing warnings of every month: a warning stays until it is dealt with,
       // and the dashboard's link opens all of them (`?has=warnings`).
       this.createParsingWarningsQuery(workspaceId).getCount(),
-      // latest statement upload date
-      this.statementRepo.findOne({
-        where: { workspaceId, deletedAt: IsNull() },
-        order: { createdAt: 'DESC' },
-        select: {
-          createdAt: true,
-        },
-      }),
+      // latest statement upload date, and whether the workspace has anything at all
+      dataPresence(this.statementRepo, workspaceId),
       // money in rows nobody has confirmed yet
       this.getUnconfirmedCash(workspaceId, window),
     ]);
@@ -839,7 +835,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       unapprovedCash,
-      lastUploadDate: latestStatement?.createdAt?.toISOString() ?? null,
+      ...presence,
       parsingWarnings,
     };
   }
