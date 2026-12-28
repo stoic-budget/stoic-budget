@@ -1,6 +1,8 @@
 import {
   detectNumericDateOrder,
   findFullDates,
+  oneMonthBefore,
+  openDateOrder,
   orderWithinPeriod,
   parseDateParts,
   resolveDate,
@@ -24,6 +26,11 @@ describe('statement-date.helper', () => {
     ['02Jul24', 'dmy', { day: 2, month: 7, year: 2024 }],
     ['1er février 2025', 'dmy', { day: 1, month: 2, year: 2025 }],
     ['3 März', 'dmy', { day: 3, month: 3, year: undefined }],
+    ['3. März 2026', 'dmy', { day: 3, month: 3, year: 2026 }],
+    ['3. Mai', 'dmy', { day: 3, month: 5, year: undefined }],
+    ['5 de mayo de 2026', 'dmy', { day: 5, month: 5, year: 2026 }],
+    ['5 de mayo', 'dmy', { day: 5, month: 5, year: undefined }],
+    ['1 de enero del 2026', 'dmy', { day: 1, month: 1, year: 2026 }],
     ['Sep 3, 2025', 'dmy', { day: 3, month: 9, year: 2025 }],
     ['September 7,2017', 'dmy', { day: 7, month: 9, year: 2017 }],
     ['14 dic', 'dmy', { day: 14, month: 12, year: undefined }],
@@ -32,12 +39,35 @@ describe('statement-date.helper', () => {
     expect(parseDateParts(text, order)).toEqual(expected);
   });
 
-  it.each(['8373579', '13/13', '1 Sep Faster', 'Paynow', '38.2gal', '1.450,77', 'Jun 18 4239'])(
+  it.each([
+    '8373579',
+    '13/13',
+    '1 Sep Faster',
+    'Paynow',
+    '38.2gal',
+    '1.450,77',
+    'Jun 18 4239',
+    '16 de Septiembre 2010',
+    '5 de mar',
+    '5 de mei',
+    'Nr. 5 de 2026',
+    '3. Rate 2026',
+  ])(
     'does not read %s as a date',
     text => {
       expect(parseDateParts(text, 'dmy')).toBeNull();
     },
   );
+
+  it.each([
+    ['Kontoauszug vom 1. März 2026 bis 31. März 2026', ['2026-03-01', '2026-03-31']],
+    ['Extracto del 1 de mayo de 2026 al 31 de mayo de 2026', ['2026-05-01', '2026-05-31']],
+    ['Extracto del 1 de enero del 2026 al 31 de enero del 2026', ['2026-01-01', '2026-01-31']],
+    ['Kontoauszug 1.März 2026 bis 31.März 2026', ['2026-03-01', '2026-03-31']],
+    ['ACME AV 16 DE SEPTIEMBRE 2010 CDMX', []],
+  ])('finds the German and Spanish full dates in %s', (text, days) => {
+    expect(findFullDates(text, 'dmy').map(found => iso(found.date))).toEqual(days);
+  });
 
   it('settles day/month order from a component that can only be a day', () => {
     expect(detectNumericDateOrder(['01/01/2025', '17/01/2025'])).toBe('dmy');
@@ -106,5 +136,42 @@ describe('a day written with its ordinal', () => {
 describe('a month, a day and a two-digit year', () => {
   it('reads "JUL 31/24"', () => {
     expect(parseDateParts('jul 31/24', 'dmy')).toMatchObject({ day: 31, month: 7, year: 2024 });
+  });
+});
+
+describe('openDateOrder', () => {
+  it('reads a dot day first; only another dotted date on a US document turns it, and still as a guess', () => {
+    expect(openDateOrder('.')).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('.', { settled: 'mdy', monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
+  });
+
+  it('keeps a dot day first but calls it a guess when a US hint or a dotted date disagrees', () => {
+    expect(openDateOrder('.', { monthFirst: true })).toEqual({ order: 'dmy', guessed: true });
+    expect(openDateOrder('.', { settled: 'mdy' })).toEqual({ order: 'dmy', guessed: true });
+  });
+
+  it('lets other dates settle a slash or a dash, else follows the hint as a guess', () => {
+    expect(openDateOrder('/', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
+    expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
+    expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
+  });
+});
+
+describe('oneMonthBefore', () => {
+  it.each([
+    ['2026-03-31', '2026-02-28'],
+    ['2028-03-31', '2028-02-29'],
+    ['2026-05-31', '2026-04-30'],
+    ['2026-01-31', '2025-12-31'],
+    ['2026-03-15', '2026-02-15'],
+  ])('puts %s one month earlier on %s, held to the month end (#2166)', (day, expected) => {
+    const [year, month, date] = day.split('-').map(Number);
+    expect(iso(oneMonthBefore(new Date(year, month - 1, date)))).toBe(expected);
+  });
+
+  it('keeps the time of day', () => {
+    const before = oneMonthBefore(new Date(2026, 2, 31, 14, 30));
+    expect([iso(before), before.getHours(), before.getMinutes()]).toEqual(['2026-02-28', 14, 30]);
   });
 });

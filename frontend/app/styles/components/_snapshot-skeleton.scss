@@ -42,6 +42,12 @@ body .MuiSkeleton-root {
   background-color: var(--skeleton);
 }
 
+// MUI draws a text placeholder at 60% of its height, so the vertical radius is
+// stretched to come out round: a thin line reads as a pill, a headline as a block.
+body .MuiSkeleton-text {
+  border-radius: #{$seneca-radius-xs} / 10px;
+}
+
 @keyframes seneca-snapshot-skeleton-pulse {
   50% {
     opacity: 0.5;

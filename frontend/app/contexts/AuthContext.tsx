@@ -72,7 +72,14 @@ export interface User {
 export interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  logout: () => Promise<void>;
+  /** Signs out and opens the sign-in page; after a deleted account, the page says so. */
+  logout: (reason?: 'account-deleted') => Promise<void>;
+  /**
+   * Forgets the session here once the server has ended it (logout everywhere,
+   * this session, "log in with another account"): the next page sees no one
+   * signed in instead of the user still held in memory.
+   */
+  forgetSession: () => void;
   setUser: React.Dispatch<React.SetStateAction<User | null>>;
 }
 
@@ -207,20 +214,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       });
   }, [router, pathname, attempt]);
 
-  const logout = useCallback(async () => {
-    // No try/finally: React Compiler skips components containing one.
-    await apiClient.post('/auth/logout').catch((error: unknown) => {
-      console.error('Logout error:', error);
-    });
+  const forgetSession = useCallback(() => {
     loadedSessionRef.current = false;
     clearStoredSession();
     setUser(null);
-    router.push('/login');
-  }, [router]);
+  }, []);
+
+  const logout = useCallback(
+    async (reason?: 'account-deleted') => {
+      // A deleted account's sessions are already revoked: asking the server would
+      // answer 401, and the refresh that follows would open /login without the note.
+      if (reason !== 'account-deleted') {
+        // No try/finally: React Compiler skips components containing one.
+        await apiClient.post('/auth/logout').catch((error: unknown) => {
+          console.error('Logout error:', error);
+        });
+      }
+      forgetSession();
+      if (reason === 'account-deleted') {
+        // A full load, ahead of any request of the dead session sending it to bare /login.
+        window.location.assign('/login?account=deleted');
+        return;
+      }
+      router.push('/login');
+    },
+    [router, forgetSession],
+  );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, logout, setUser }),
-    [user, loading, logout],
+    () => ({ user, loading, logout, forgetSession, setUser }),
+    [user, loading, logout, forgetSession],
   );
 
   return (

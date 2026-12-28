@@ -7,16 +7,16 @@ import type { PayPeriodContext } from '@/app/lib/contracts';
 import { resolveCurrencyCode } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
-import { monthBounds, type Period } from './all-transactions';
+import { type ListPeriod, periodRange } from './all-transactions';
 import { filtersToQuery, type TransactionFilters } from './transaction-filters';
 
 export const PAGE_SIZE = 50;
 
 function periodParams(
-  period: Period,
+  period: ListPeriod,
   payPeriod?: PayPeriodContext,
 ): { from?: string; to?: string } {
-  return period.kind === 'month' ? monthBounds(period.month, payPeriod) : {};
+  return periodRange(period, payPeriod);
 }
 
 /**
@@ -24,7 +24,7 @@ function periodParams(
  * running wallet balance. Under the ['transactions'] prefix, so an edit
  * anywhere refreshes it.
  */
-export function useAllTransactions(period: Period, page: number, filters: TransactionFilters) {
+export function useAllTransactions(period: ListPeriod, page: number, filters: TransactionFilters) {
   const workspaceId = useWorkspaceId();
   const { from, to } = periodParams(period, usePayPeriods().context);
   const params = {
@@ -47,7 +47,7 @@ export function useAllTransactions(period: Period, page: number, filters: Transa
 }
 
 /** The pies and the month counts beside the table, in the workspace currency. */
-export function useTransactionsOverview(period: Period) {
+export function useTransactionsOverview(period: ListPeriod) {
   const workspaceId = useWorkspaceId();
   const { currentWorkspace } = useWorkspace();
   const { from, to } = periodParams(period, usePayPeriods().context);

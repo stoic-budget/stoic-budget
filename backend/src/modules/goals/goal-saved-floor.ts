@@ -4,6 +4,7 @@ import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { Goal, GoalContribution } from '../../entities';
+import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import type { GoalProgressService } from './goal-progress.service';
 
 type FloorCode = 'GOAL_WITHDRAWAL_OVER_SAVED' | 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
@@ -36,6 +37,33 @@ export function keepingSavedAboveZero<T>(
     }
     return result;
   });
+}
+
+/**
+ * Refuses an expense the goal has not saved, unless it pays one of its planned cost
+ * lines (#1937). Asked before it is counted, so a row still pending at the bank is
+ * refused too. Changes to one goal queue on its row; a transaction already on the
+ * goal (the same link sent twice) passes.
+ */
+export async function assertSavedCovers(
+  tx: EntityManager,
+  progress: GoalProgressService,
+  goal: Goal,
+  row: { transactionId: string; amount: number; goalItemId: string | null | undefined },
+): Promise<void> {
+  const { id, workspaceId } = goal;
+  await tx
+    .getRepository(Goal)
+    .findOne({ where: { id, workspaceId }, lock: { mode: 'pessimistic_write' } });
+  const line = row.goalItemId && { id: row.goalItemId, goalId: id, workspaceId };
+  const planned = line && { ...line, status: GoalItemStatus.PLANNED };
+  if (planned && (await tx.getRepository(GoalItem).exists({ where: planned }))) return;
+  const onGoal = { goalId: id, workspaceId, transactionId: row.transactionId };
+  if (await tx.getRepository(GoalContribution).exists({ where: onGoal })) return;
+  const total = await progress.contributedTotal(workspaceId, goal, tx);
+  if (roundToScale(total + row.amount) < 0) {
+    throw new ConflictException(appError('GOAL_WITHDRAWAL_OVER_SAVED'));
+  }
 }
 
 /**

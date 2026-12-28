@@ -4,7 +4,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, type Repository } from 'typeorm';
 import { Insight } from '../../entities/insight.entity';
 import { User } from '../../entities/user.entity';
-import { analysisContext, chooseAdviceCards, skipWhenUnrated } from './advice-cards';
+import {
+  analysisContext,
+  chooseAdviceCards,
+  coinCardClosed,
+  skipWhenUnrated,
+} from './advice-cards';
 import type { InsightCandidate } from './analyzers/analyzer.interface';
 import { FinancialAnalyzer } from './analyzers/financial.analyzer';
 import { LatePaymentsAnalyzer } from './analyzers/late-payments.analyzer';
@@ -12,6 +17,7 @@ import { OperationalAnalyzer } from './analyzers/operational.analyzer';
 import { StoicAnalyzer } from './analyzers/stoic.analyzer';
 import { WealthAnalyzer } from './analyzers/wealth.analyzer';
 import { isUniqueViolation, refreshedData } from './insight-data';
+import { isStillSnoozed } from './insight-snooze';
 import {
   INSIGHT_TRANSLATIONS,
   type InsightMessageKey,
@@ -20,6 +26,8 @@ import {
 import { liveWork } from './live-operational';
 import { QUOTE_TEXTS } from './quotes/texts';
 import { isStoicKey } from './stoic-texts';
+
+export { INSIGHT_SNOOZE_MS, isStillSnoozed } from './insight-snooze';
 
 type ListInsightsParams = {
   userId: string;
@@ -65,7 +73,11 @@ export class InsightsService {
       skipWhenUnrated(this.wealthAnalyzer.analyze(context)),
       this.latePaymentsAnalyzer.analyze(context),
     ]);
-    const advice = chooseAdviceCards([...financial, ...wealth, ...late], stoic);
+    const advice = chooseAdviceCards(
+      [...financial, ...wealth, ...late],
+      stoic,
+      await coinCardClosed(this.insightRepository, userId, workspaceId),
+    );
     const candidates = [...operational, ...advice];
 
     // One refresh writes a handful of insights for the same recipient — read
@@ -395,31 +407,4 @@ export class InsightsService {
     const saved = await this.insightRepository.save(existing);
     return { created: false, insight: saved };
   }
-}
-
-/** How long a closed insight stays away when nothing about it grows. */
-export const INSIGHT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
-
-const countIn = (data: Record<string, unknown> | null | undefined): number | null =>
-  typeof data?.count === 'number' ? data.count : null;
-
-/**
- * Closing an insight means "not now", not "never": it comes back a week after the
- * close, or sooner when the number it counts (unconfirmed rows, duplicates…) grows,
- * so a closed problem cannot be forgotten while it gets worse.
- */
-export function isStillSnoozed(
-  dismissed: Pick<Insight, 'dismissedAt' | 'data'>,
-  candidate: Pick<InsightCandidate, 'data'>,
-  now: Date,
-): boolean {
-  if (
-    !dismissed.dismissedAt ||
-    now.getTime() - dismissed.dismissedAt.getTime() >= INSIGHT_SNOOZE_MS
-  ) {
-    return false;
-  }
-  const before = countIn(dismissed.data);
-  const after = countIn(candidate.data);
-  return before === null || after === null || after <= before;
 }

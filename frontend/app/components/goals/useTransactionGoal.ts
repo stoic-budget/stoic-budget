@@ -1,12 +1,12 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { getApiErrorMessage } from '@/app/lib/api-error';
+import { getApiErrorCode, getApiErrorMessage } from '@/app/lib/api-error';
 import { fetchGoalItems } from '@/app/lib/goals-api';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -39,11 +39,20 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
   });
 
   const linkedGoalId = link.data?.goal?.id ?? null;
+  // A goal that refused the expense for holding too little: paying one of its
+  // planned cost lines is still allowed, so its lines are offered.
+  const [refused, setRefused] = useState<{ transactionId: string; goalId: string } | null>(null);
+  const refusedGoalId = refused?.transactionId === transactionId ? refused.goalId : null;
+  const itemsGoalId = refusedGoalId ?? linkedGoalId;
   const items = useQuery({
-    queryKey: queryKeys.goalItems({ workspaceId, goalId: linkedGoalId ?? '' }),
-    queryFn: ({ signal }) => fetchGoalItems(linkedGoalId ?? '', signal),
-    enabled: Boolean(workspaceId && linkedGoalId),
+    queryKey: queryKeys.goalItems({ workspaceId, goalId: itemsGoalId ?? '' }),
+    queryFn: ({ signal }) => fetchGoalItems(itemsGoalId ?? '', signal),
+    enabled: Boolean(workspaceId && itemsGoalId),
   });
+  const lines = items.data?.items ?? [];
+  const planned = refusedGoalId ? lines.filter(item => item.status === 'planned') : lines;
+  // With no planned line there is nothing to offer: the field stays as linked.
+  const pendingGoalId = planned.length > 0 ? refusedGoalId : null;
 
   const mutation = useMutation({
     // `goalItemId` left out keeps the cost line already linked.
@@ -52,8 +61,16 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
       const response = await apiClient.put(url, body);
       return checkContract('TransactionGoalLink', response.data, url);
     },
-    onSuccess: next => queryClient.setQueryData(linkKey, next),
-    onError: error => toast.error(getApiErrorMessage(error, t.saveFailed.value)),
+    onSuccess: next => {
+      setRefused(null);
+      queryClient.setQueryData(linkKey, next);
+    },
+    onError: (error, body) => {
+      if (transactionId && body.goalId && getApiErrorCode(error) === 'GOAL_WITHDRAWAL_OVER_SAVED') {
+        setRefused({ transactionId, goalId: body.goalId });
+      }
+      toast.error(getApiErrorMessage(error, t.saveFailed.value));
+    },
     // Progress, pace and the goal page all read contributions.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });
@@ -84,10 +101,15 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
         !goal.account ||
         goal.account.status === 'archived',
     ),
-    items: items.data?.items ?? [],
+    items: planned,
+    pendingGoalId,
     loading: link.isPending || goals.isPending,
     saving: mutation.isPending,
-    setGoal: (goalId: string | null) => mutation.mutate({ goalId }),
-    setItem: (goalItemId: string | null) => mutation.mutate({ goalId: linkedGoalId, goalItemId }),
+    setGoal: (goalId: string | null) => {
+      setRefused(null);
+      mutation.mutate({ goalId });
+    },
+    setItem: (goalItemId: string | null) =>
+      mutation.mutate({ goalId: pendingGoalId ?? linkedGoalId, goalItemId }),
   };
 }

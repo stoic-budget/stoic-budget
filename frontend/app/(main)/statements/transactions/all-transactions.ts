@@ -3,7 +3,7 @@ import type {
   TransactionListPage,
   TransactionsOverview,
 } from '@/app/lib/contracts';
-import { periodBounds } from '@/app/lib/contracts/workspaces/pay-period';
+import { periodBounds, periodOf } from '@/app/lib/contracts/workspaces/pay-period';
 
 export type ListedRow = TransactionListPage['data'][number];
 export type OverviewSlice = TransactionsOverview['categories'][number];
@@ -19,19 +19,34 @@ const MAX_SLICES = 9;
 
 /** The period the page shows: one month (`YYYY-MM`) or everything. */
 export type Period = { kind: 'month'; month: string } | { kind: 'all' };
+/**
+ * The transactions list can also show one day (`YYYY-MM-DD`): what a search
+ * hit opens, so its row is on the first page.
+ */
+export type ListPeriod = Period | { kind: 'day'; day: string };
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
-/** `?month=` when valid, else this month; `?all=1` shows everything. */
+/**
+ * `?month=` when valid, else this month: the workspace month today falls in once its
+ * pay period is known (with months from the 10th, 5 January is still December), the
+ * same month the backend lists the cards up to. `?all=1` shows everything.
+ */
 export function periodFromParams(
   params: { get(name: string): string | null },
+  payPeriod?: PayPeriodContext,
   now: Date = new Date(),
 ): Period {
   if (params.get('all') === '1') {
     return { kind: 'all' };
   }
   const month = params.get('month');
-  return { kind: 'month', month: month && MONTH.test(month) ? month : monthOf(now) };
+  if (month && MONTH.test(month)) {
+    return { kind: 'month', month };
+  }
+  const today = `${monthOf(now)}-${String(now.getDate()).padStart(2, '0')}`;
+  return { kind: 'month', month: payPeriod ? periodOf(payPeriod, today) : monthOf(now) };
 }
 
 export function monthOf(date: Date): string {
@@ -49,6 +64,36 @@ export function monthBounds(
   const [year, index] = month.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, index, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` };
+}
+
+/** The transactions list's period: `?day=` when valid (and not `?all=1`), else as `periodFromParams`. */
+export function listPeriodFromParams(
+  params: { get(name: string): string | null },
+  payPeriod?: PayPeriodContext,
+  now: Date = new Date(),
+): ListPeriod {
+  const day = params.get('day');
+  return day && DAY.test(day) && params.get('all') !== '1'
+    ? { kind: 'day', day }
+    : periodFromParams(params, payPeriod, now);
+}
+
+/** The first and last day the list asks for; none for everything. */
+export function periodRange(
+  period: ListPeriod,
+  payPeriod?: PayPeriodContext,
+): { from?: string; to?: string } {
+  if (period.kind === 'day') {
+    return { from: period.day, to: period.day };
+  }
+  return period.kind === 'month' ? monthBounds(period.month, payPeriod) : {};
+}
+
+/** Where a row's "Open document" goes: none without a statement, or with only a generated one. */
+export function documentHrefOf(
+  row: Pick<ListedRow, 'statementId' | 'generatedDocument'>,
+): string | null {
+  return row.statementId && !row.generatedDocument ? `/statements/${row.statementId}/edit` : null;
 }
 
 /** A transfer between own accounts reads as one; a reimbursement stays income. */

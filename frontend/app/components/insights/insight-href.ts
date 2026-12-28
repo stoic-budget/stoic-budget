@@ -22,6 +22,8 @@ const STATIC_ROUTES: Record<string, string> = {
   'operational.uncategorized_count': '/statements/submit?missingCategory=true',
   'operational.duplicate_detected': '/review?kind=duplicate',
   'pattern.risky_allocation': '/net-worth?focus=card:risk',
+  // The coin and the wallets that hold it.
+  'pattern.coin_concentration': '/crypto',
   // Money resting beyond a reserve: give it a task.
   'pattern.idle_cash': '/goals',
   'pattern.net_worth_milestone': '/net-worth',

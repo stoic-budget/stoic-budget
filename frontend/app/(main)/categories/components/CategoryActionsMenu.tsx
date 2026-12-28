@@ -6,8 +6,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/app/components/ui/dropdown-menu';
-import { useIntlayer } from '@/app/i18n';
-import type { Category, CategoryLabels, CategoryRowActions } from '../category-labels';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import {
+  type Category,
+  type CategoryLabels,
+  type CategoryRowActions,
+  subcategoryRefusal,
+} from '../category-labels';
+
+/** Off but readable: MUI fades a disabled item to 38 %, too faint for the reason it carries. */
+const BLOCKED_ITEM = {
+  opacity: 1,
+  whiteSpace: 'normal',
+  maxWidth: 300,
+  alignItems: 'flex-start',
+} as const;
 
 /** A category row's menu: edit, enable or disable, and delete for the workspace's own. */
 export function CategoryActionsMenu({
@@ -22,6 +35,7 @@ export function CategoryActionsMenu({
   tourAnchor: boolean;
 }) {
   const merge = useIntlayer('categoryMerge');
+  const { locale } = useLocale();
   const enabled = category.isEnabled !== false;
   // MUI Menu walks its children for focus; a Fragment would hide them, so the items are an array.
   const items = [
@@ -35,15 +49,25 @@ export function CategoryActionsMenu({
     </DropdownMenuItem>,
   ];
   if (!category.isSystem) {
-    // A category with subcategories is not merged away: groups stay out of the first version.
-    if (category.children.length === 0) {
-      items.push(
+    // A category with subcategories is not merged away (no group merging): the item stays,
+    // off, with the reason under it, so a phone reads it too (#1727).
+    const blocked = subcategoryRefusal(category, locale);
+    items.push(
+      blocked ? (
+        <DropdownMenuItem key="merge" disabled style={BLOCKED_ITEM}>
+          <GitMerge size={14} aria-hidden />
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ color: 'var(--text-muted)' }}>{merge.menu}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{blocked}</span>
+          </span>
+        </DropdownMenuItem>
+      ) : (
         <DropdownMenuItem key="merge" onSelect={() => actions.onMerge(category)}>
           <GitMerge size={14} aria-hidden />
           {merge.menu}
-        </DropdownMenuItem>,
-      );
-    }
+        </DropdownMenuItem>
+      ),
+    );
     items.push(
       <DropdownMenuSeparator key="separator" />,
       <DropdownMenuItem key="delete" onSelect={() => actions.onDelete(category)}>

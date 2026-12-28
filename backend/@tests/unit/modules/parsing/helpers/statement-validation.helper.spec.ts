@@ -92,6 +92,17 @@ describe('validateParsedStatement', () => {
     expect(codes({ balanceStart: 1000, balanceEnd: 1300 }, 1)).toEqual([]);
   });
 
+  it('reconciles the booked rows only: a pending one is in neither balance (#1821)', () => {
+    const pending = row({ debit: 25, pending: true });
+    const result = validateParsedStatement(balances, [...rows, pending], { tolerance: 0.01 });
+    expect(result).toMatchObject({ passed: true, reasonCodes: [] });
+
+    const booked = validateParsedStatement(balances, [...rows, { ...pending, pending: false }], {
+      tolerance: 0.01,
+    });
+    expect(booked.reasonCodes).toContain('balance_mismatch');
+  });
+
   it('does not reconcile rows in several currencies', () => {
     const mixed = [row({ credit: 200 }), row({ debit: 100, currency: 'EUR' })];
     expect(validateParsedStatement(balances, mixed, { tolerance: 0.01 }).reasonCodes).toEqual([

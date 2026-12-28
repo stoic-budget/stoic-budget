@@ -141,6 +141,29 @@ describe('GoalLinkField', () => {
     expect(await screen.findByText(`Takes $2.97 out of ${GOAL_NAME}`)).toBeInTheDocument();
   });
 
+  it('offers the planned cost lines of a goal that holds too little (#1937)', async () => {
+    answer(unlinked);
+    apiPut.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { error: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' } } },
+    });
+    renderWithQuery(<GoalLinkField transactionId="tx-1" />);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Goal' })).not.toHaveAttribute('aria-disabled'),
+    );
+
+    selectOption(screen.getByRole('combobox', { name: 'Goal' }), GOAL_NAME);
+    expect(await screen.findByText(/Pick the planned cost line it pays/)).toBeInTheDocument();
+    selectOption(screen.getByRole('combobox', { name: 'Cost line' }), 'Flights');
+
+    await waitFor(() =>
+      expect(apiPut).toHaveBeenLastCalledWith('/transactions/tx-1/goal', {
+        goalId: 'goal-1',
+        goalItemId: 'item-1',
+      }),
+    );
+  });
+
   it("marks one of the linked goal's cost lines paid", async () => {
     answer(linked())(linked('item-1'));
     renderWithQuery(<GoalLinkField transactionId="tx-1" />);

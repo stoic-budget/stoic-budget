@@ -195,7 +195,7 @@ export async function seedWorkspace(
     targetAmount: 100,
     currency: 'USD',
   });
-  await send('goal contribution', 'post', `/goals/${goal.body.id}/contributions`, { amount: 10 });
+  await send('goal contribution', 'post', `/goals/${goal.body.id}/contributions`, { amount: 100 });
   await send('goal transaction link', 'put', `/transactions/${transaction.id}/goal`, {
     goalId: goal.body.id,
   });

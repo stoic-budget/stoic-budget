@@ -17,7 +17,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
-import { keepingSavedAboveZero } from './goal-saved-floor';
+import { assertSavedCovers, keepingSavedAboveZero } from './goal-saved-floor';
 
 export interface LinkedTransaction {
   id: string;
@@ -27,7 +27,6 @@ export interface LinkedTransaction {
 }
 
 const NO_LINK: TransactionGoalLink = { goal: null, amount: null, itemId: null };
-const DEPOSIT_TAKEN = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
 
 /**
  * Counts a transaction toward a goal by mirroring it as a contribution: income
@@ -90,7 +89,7 @@ export class GoalTransactionLinkService {
       where: { workspaceId, transactionId },
     });
     if (goalId === null) {
-      const removed = await this.guardingFloor(goalOf(current), DEPOSIT_TAKEN, async manager => {
+      const removed = await this.leavingGoal(current, async manager => {
         await this.linkItem(manager, transaction, null, null);
         return manager.getRepository(GoalContribution).delete({ workspaceId, transactionId });
       });
@@ -110,13 +109,16 @@ export class GoalTransactionLinkService {
       await this.progressService.assertCountsContributions(workspaceId, goal);
     }
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
+    // A new expense on a goal takes out what it holds, never more (#1937). A linked row
+    // that grows follows its real amount (`refresh`).
+    const capped = amount < 0 && !isPurchase && current?.goalId !== goal.id;
 
-    // An expense takes out what the goal holds, never more (#1365); a move leaves the old goal.
-    const takesOut = amount < 0 && !isPurchase;
     const moving = current?.goalId === goal.id ? null : current;
-    const guarded = takesOut ? goal : goalOf(moving);
-    const refusal = takesOut ? 'GOAL_WITHDRAWAL_OVER_SAVED' : DEPOSIT_TAKEN;
-    const itemId = await this.guardingFloor(guarded, refusal, async manager => {
+    const itemId = await this.leavingGoal(moving, async manager => {
+      if (capped) {
+        const row = { transactionId: transaction.id, amount, goalItemId };
+        await assertSavedCovers(manager, this.progressService, goal, row);
+      }
       // One statement, so two quick clicks cannot leave two rows for one transaction.
       await manager.query(
         `INSERT INTO goal_contributions
@@ -142,16 +144,20 @@ export class GoalTransactionLinkService {
   }
 
   /**
-   * A write that takes money off `goal` (unlink, a link to another goal, an
-   * expense) leaves that goal at zero or above, as removing it would (#1811).
+   * A write that takes a linked row's contribution off its goal (unlink, or a link
+   * to another goal) leaves that goal at zero or above, as removing it would (#1811).
+   * A deleted goal has no total left to keep: its row reads as linked to nothing (#2071).
    */
-  private guardingFloor<T>(
-    goal: Pick<Goal, 'id' | 'workspaceId'> | null,
-    refusal: Parameters<typeof keepingSavedAboveZero>[3],
+  private async leavingGoal<T>(
+    current: GoalContribution | null,
     write: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     const manager = this.contributionRepository.manager;
-    if (!goal) return manager.transaction(write);
+    const goal = current && { id: current.goalId, workspaceId: current.workspaceId };
+    if (!(goal && (await this.goalRepository.exists({ where: goal })))) {
+      return manager.transaction(write);
+    }
+    const refusal = 'GOAL_DEPOSIT_ALREADY_WITHDRAWN';
     return keepingSavedAboveZero(manager, this.progressService, goal, refusal, write);
   }
 
@@ -340,7 +346,3 @@ export class GoalTransactionLinkService {
 function toLink(goal: Goal, amount: number, itemId: string | null): TransactionGoalLink {
   return { goal: { id: goal.id, name: goal.name, currency: goal.currency }, amount, itemId };
 }
-
-/** The goal a linked row's contribution sits on, if any. */
-const goalOf = (row: GoalContribution | null | undefined) =>
-  row ? { id: row.goalId, workspaceId: row.workspaceId } : null;

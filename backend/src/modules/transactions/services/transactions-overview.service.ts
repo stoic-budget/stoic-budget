@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import {
   flowAmountSql,
   netFlowAmountSql,
   onlyFlows,
+  spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
 import { roundToScale } from '../../../common/utils/money.util';
@@ -12,19 +13,18 @@ import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transa
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
 import { loadWorkspaceTimeZone, todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import type { TransactionsOverview } from '../../../contracts';
-import { formatDay, parseDay } from '../../../contracts/money/day';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { PayPeriodService } from '../../pay-period/pay-period.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
+import { countByMonth, openMonth, overviewMonths } from './overview-months';
 
 /** Slice keys the page names itself: a row with no category, or with no wallet. */
 export const UNCATEGORIZED_SLICE = '__uncategorized__';
 export const NO_ACCOUNT_SLICE = '__no_account__';
-
-const MONTHS_LISTED = 12;
 
 /** The other leg's wallet of a transfer; a self-paired investment row has none. */
 const PAIR_WALLET_SQL = `(SELECT pair.wallet_id FROM transactions pair
@@ -43,6 +43,8 @@ interface FlowGroup {
   party: string | null;
   currency: string;
   day: string;
+  /** An expense or a refund: the side the categories pie shows. */
+  spending: boolean;
   total: string;
   net: string;
 }
@@ -72,6 +74,7 @@ export class TransactionsOverviewService {
     private readonly exchangeRatesService: ExchangeRatesService,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
+    @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
   async getOverview(
@@ -104,15 +107,19 @@ export class TransactionsOverviewService {
     const categories = new Slices();
     const sources = new Slices();
     const destinations = new Slices();
+    let income = 0;
     for (const group of groups) {
       // Both legs of a transfer are one movement: the outgoing leg tells it.
       if (group.transfer && group.type === 'income') {
         continue;
       }
       const value = convert(group.total, group.currency, group.day);
-      if (!group.transfer) {
+      // The categories pie is spending (a refund taking its share off); income has its own total.
+      if (!group.transfer && group.spending) {
         const net = convert(group.net, group.currency, group.day);
         categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', net);
+      } else if (!group.transfer) {
+        income += value;
       }
       const own = walletSide(group.walletId, walletNames);
       const other =
@@ -129,6 +136,8 @@ export class TransactionsOverviewService {
       missing: convert.missingFrom,
       // No rate, no slices: ones summed without the unrated rows would read as the whole.
       categories: convert.missingFrom.length > 0 ? [] : categories.list(),
+      income: convert.missingFrom.length > 0 ? null : roundToScale(income),
+      netRefunds: convert.missingFrom.length > 0 ? [] : categories.list(-1),
       sources: convert.missingFrom.length > 0 ? [] : sources.list(),
       destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
       months,
@@ -211,6 +220,7 @@ export class TransactionsOverviewService {
       )
       .addSelect('transaction.currency', 'currency')
       .addSelect(daySql('transaction'), 'day')
+      .addSelect(spendingSideSql('transaction'), 'spending')
       // What moved, for the two money-movement pies; net of refunds for the category pie.
       .addSelect(`SUM(${flowAmountSql('transaction')})`, 'total')
       .addSelect(`SUM(${netFlowAmountSql('transaction')})`, 'net')
@@ -220,36 +230,47 @@ export class TransactionsOverviewService {
     applyOwnerFilter(query, 'transaction', filters.owner);
     this.applyPeriod(query, filters);
     // By position: an output name such as "type" would bind to a joined column first.
-    return query.groupBy('1, 2, 3, 4, 5, 6, 7, 8, 9').getRawMany<FlowGroup>();
+    return query.groupBy('1, 2, 3, 4, 5, 6, 7, 8, 9, 10').getRawMany<FlowGroup>();
   }
 
-  /** Rows per month, counted the way the list counts them, for the twelve months to the period's end. */
+  /** Rows per month, counted the way the list counts them, for the months beside the list. */
   private async monthCounts(
     workspaceId: string,
     filters: Filters,
     timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
-    // Without a period end it is today, on the workspace's clock.
-    const end = filters.dateTo ?? parseDay(todayInZone(timeZone));
-    const months: string[] = [];
-    for (let back = 0; back < MONTHS_LISTED; back += 1) {
-      const day = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1));
-      months.push(formatDay(day).slice(0, 7));
-    }
-    const first = `${months[months.length - 1]}-01`;
+    // The list ends at this workspace month, on the workspace's clock, whichever month is open.
+    const context = await this.payPeriods?.contextFor(workspaceId);
+    const { months, ranges } = overviewMonths(
+      context,
+      todayInZone(timeZone),
+      openMonth(context, filters),
+    );
     const query = this.transactionRepository
       .createQueryBuilder('transaction')
       .leftJoin('transaction.statement', 'statement')
-      .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
+      .select(`to_char(transaction.transactionDate, 'YYYY-MM-DD')`, 'day')
       .addSelect('COUNT(*)', 'count')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .andWhere('transaction.transactionDate >= :first', { first })
-      .andWhere('transaction.transactionDate <= :end', { end });
+      .andWhere(
+        `(${ranges
+          .map((_, at) => `transaction.transactionDate BETWEEN :first${at} AND :last${at}`)
+          .join(' OR ')})`,
+        Object.fromEntries(
+          ranges.flatMap(({ first, last }, at) => [
+            [`first${at}`, first],
+            [`last${at}`, last],
+          ]),
+        ),
+      );
     applyOwnerFilter(query, 'transaction', filters.owner);
-    const rows = await query.groupBy('1').getRawMany<{ month: string; count: string }>();
-    const counts = new Map(rows.map(row => [row.month, Number(row.count)]));
-    return months.map(month => ({ month, count: counts.get(month) ?? 0 }));
+    // Per day, so each card counts its own workspace month's days.
+    const rows = await query.groupBy('1').getRawMany<{ day: string; count: string }>();
+    return countByMonth(
+      months,
+      rows.map(row => ({ day: row.day, count: Number(row.count) })),
+    );
   }
 
   private applyPeriod(
@@ -283,7 +304,10 @@ export class TransactionsOverviewService {
   }
 }
 
-/** Sums by key, largest first; the name of the first row seen for a key wins. */
+/**
+ * Sums by key, largest first; the name of the first row seen for a key wins. `list(-1)` gives
+ * the keys that came out below zero instead (a refund larger than the spending), turned positive.
+ */
 class Slices {
   private readonly byKey = new Map<string, { key: string; name: string; value: number }>();
 
@@ -296,9 +320,9 @@ class Slices {
     }
   }
 
-  list(): Array<{ key: string; name: string; value: number }> {
+  list(sign: 1 | -1 = 1): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: roundToScale(slice.value) }))
+      .map(slice => ({ ...slice, value: roundToScale(sign * slice.value) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }

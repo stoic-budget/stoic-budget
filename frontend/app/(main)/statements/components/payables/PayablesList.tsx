@@ -27,10 +27,9 @@ import {
   fillTemplate,
   formatMoney,
   formatPayableDate,
-  isPayableOverdue,
   pageRange,
+  statusOf,
   toNumber,
-  toneOf,
 } from './payables-utils';
 
 interface PayablesListProps {
@@ -115,9 +114,7 @@ function PayablesList({
 
   /** A quiet status: a dot and a word; an overdue one says for how long, in terracotta. */
   const renderStatus = (payable: Payable): React.JSX.Element => {
-    const overdue = isPayableOverdue(payable);
-    const tone = toneOf(payable, overdue);
-    const key = overdue ? 'overdue' : payable.skippedAt ? 'skipped' : payable.status;
+    const { overdue, tone, key } = statusOf(payable);
     const label = labels.statusLabels[key] || payable.status;
     return (
       <span className={`seneca-payable-status seneca-payable-status--${tone}`}>

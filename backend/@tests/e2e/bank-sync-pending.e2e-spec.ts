@@ -272,11 +272,14 @@ describe('Bank sync pending rows (e2e)', () => {
     const goal = await as(request(server()).post('/goals'))
       .send({ name: 'New headphones', targetAmount: 100, currency: 'USD' })
       .expect(201);
+    await as(request(server()).post(`/goals/${goal.body.id}/contributions`))
+      .send({ amount: 50 })
+      .expect(201);
     await as(request(server()).put(`/transactions/${budsRow.id}/goal`))
       .send({ goalId: goal.body.id })
       .expect(200);
     const progress = await as(request(server()).get(`/goals/${goal.body.id}`)).expect(200);
-    expect(Number(progress.body.currentAmount)).toBe(0);
+    expect(Number(progress.body.currentAmount)).toBe(50);
 
     // The bank's balance leaves its holds out, and so does ours: they explain
     // no difference, and Review (empty of holds) is not offered as a reason.

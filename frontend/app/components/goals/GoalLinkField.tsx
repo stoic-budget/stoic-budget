@@ -30,11 +30,9 @@ export function GoalLinkField({
 }): React.JSX.Element {
   const t = useIntlayer('goalLinkField');
   const { locale } = useLocale();
-  const { link, goals, items, loading, saving, setGoal, setItem } = useTransactionGoal(
-    transactionId,
-    syncKey,
-  );
-  const goalId = link?.goal?.id ?? NONE;
+  const { link, goals, items, pendingGoalId, loading, saving, setGoal, setItem } =
+    useTransactionGoal(transactionId, syncKey);
+  const goalId = pendingGoalId ?? link?.goal?.id ?? NONE;
 
   // A goal reached or soft-deleted still shows while it is the linked one.
   const options = [
@@ -48,6 +46,9 @@ export function GoalLinkField({
   const hint = (() => {
     if (!transactionId) {
       return t.approveFirst.value;
+    }
+    if (pendingGoalId) {
+      return t.pickPlannedLine.value;
     }
     if (!link?.goal || link.amount === null) {
       return null;
@@ -75,7 +76,7 @@ export function GoalLinkField({
         <Typography sx={{ mt: 0.5, fontSize: 13, color: 'var(--text-muted)' }}>{hint}</Typography>
       ) : null}
       {/* Paying a planned line marks it paid at what it cost; the plan then knows. */}
-      {link?.goal && items.length > 0 ? (
+      {goalId !== NONE && items.length > 0 ? (
         <Box sx={{ mt: 1.5 }}>
           <Box component="label" htmlFor="transaction-goal-item" sx={LABEL_SX}>
             {t.costLine}
@@ -84,7 +85,7 @@ export function GoalLinkField({
             fullWidth
             id="transaction-goal-item"
             inputProps={{ 'aria-label': t.costLine.value }}
-            value={link.itemId ?? NONE}
+            value={pendingGoalId ? NONE : (link?.itemId ?? NONE)}
             disabled={saving}
             onChange={next => setItem(next === NONE ? null : next)}
             options={[

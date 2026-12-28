@@ -262,6 +262,24 @@ describe('parseBankSms', () => {
       });
     });
 
+    it.each([
+      `${PERSON} перевёл вам 5 000 ₸`,
+      `${PERSON} перевела вам 5000р`,
+      `Вам перевёл 5000р ${PERSON}`,
+      'Вам переведено 5000р',
+      `${PERSON} перевел(а) Вам 5 000 ₽. Сообщение: за обед`,
+      `Вам перевёл(а) 5000р ${PERSON}`,
+    ])('reads money a person sent you, in the singular and with "ё", as money in: %s (#1670)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, direction: 'credit' });
+    });
+
+    it.each([`${PERSON} не перевёл вам 5000р`, `Вы перевели 5000р ${PERSON}`])(
+      'reads no money in when nothing was sent to you: %s',
+      text => {
+        expect(read(text).direction).not.toBe('credit');
+      },
+    );
+
     it('reads roubles written "р", glued to the figure or after it, and leaves the balance out (#1600)', () => {
       expect(read(`Покупка 350р ${SHOP}. Карта *${TAIL}. Баланс: 1234.56р`)).toEqual({
         amount: 350,
@@ -286,6 +304,89 @@ describe('parseBankSms', () => {
       expect(read(`Оплата 12 р-н ${SHOP} 100.00 RUB`)).toMatchObject({ amount: 100, currency: 'RUB' });
       expect(read(`Зачисление 5000р на р/с от ${PERSON}`)).toMatchObject({ amount: 5000, currency: 'RUB' });
     });
+
+    it.each([
+      `Отмена покупки 350р ${SHOP}. Баланс 1200р`,
+      `Покупка 350р ${SHOP} отменена. Баланс 1200р`,
+      `Отмена операции: покупка 350р ${SHOP}`,
+      `Операция отменена: покупка 350р ${SHOP}`,
+      `Отмена оплаты 350.00 RUB ${SHOP}. Карта *${TAIL}`,
+    ])('reads a cancelled card charge as money back, the payee without the cancellation: %s (#1667)', text => {
+      expect(read(text)).toMatchObject({ amount: 350, currency: 'RUB', direction: 'credit', merchant: SHOP });
+    });
+
+    it.each([
+      'Отмена списания 350р. Баланс 1200р',
+      `Списание 350р ${SHOP} отменено`,
+      'Отменено списание 350р',
+      'Отмена операции списания 350р',
+      `Покупка 350р ${SHOP} была отменена`,
+      `Отмена: покупка 350р ${SHOP}`,
+    ])('reads a cancelled debit in other words as money back: %s (#1667)', text => {
+      expect(read(text)).toMatchObject({ amount: 350, direction: 'credit' });
+    });
+
+    it('names no payee when the cancellation follows the amount', () => {
+      expect(read('Списание 350р отменено').merchant).toBeNull();
+    });
+
+    it('skips a payment cancelled for lack of money', () => {
+      expect(parseBankSms(`Платёж 5000р ${PERSON} отменён: недостаточно средств`, RECEIVED)).toEqual({
+        ignored: 'failed',
+      });
+    });
+
+    it.each([
+      [`Покупка 350р ${SHOP} не отменена`, 'debit'],
+      [`Покупка 350р ${SHOP}. Отмена возможна в течение 1 часа`, 'debit'],
+      [`Оплата 350р ${SHOP}, подписка отменена`, 'debit'],
+      [`Покупка 350р ${SHOP} подписка отменена`, 'debit'],
+      [`Покупка 350р ${SHOP} заказ №12345 отменен`, 'debit'],
+      [`Покупка 350р ${SHOP} не была отменена`, 'debit'],
+      [`Отмена покупки 350р ${SHOP} невозможна`, null],
+      [`Отмена автоплатежа 500р ${SHOP}`, null],
+    ])('reads no money back from a charge not cancelled, an offer to cancel or another cancelled thing: %s', (text, direction) => {
+      expect(read(text).direction).toBe(direction);
+    });
+
+    it.each([
+      [`Сатып алу 5 000 ₸ ${SHOP}`, 'debit'],
+      [`Сіз ${PERSON}-ге 5 000 ₸ аудардыңыз`, 'debit'],
+      ['Толықтыру 5 000 ₸', 'credit'],
+      [`Түсім 5 000 ₸ ${PERSON}`, 'credit'],
+      ['Шотқа 5 000 ₸ түсті', 'credit'],
+      [`${PERSON} сізге 5 000 ₸ аударды`, 'credit'],
+      [`Сізге ${PERSON} 5000.00 KZT аударды`, 'credit'],
+      [`Сатып алу 5 000 ₸ ${SHOP} қайтарылды`, 'credit'],
+      // A cashback line beside a purchase says nothing of the purchase; money paid to the reader is in.
+      [`Сатып алу. 5 000 ₸ ${SHOP}. Шотқа кэшбэк 50 ₸ түсті`, 'debit'],
+      ['Сізге 5 000 ₸ жалақы төленді', 'credit'],
+      ['Коммуналдық қызмет 5 000 ₸ төленді', 'debit'],
+    ])('reads which way money went from a Kazakh-language SMS: %s (#1674)', (text, direction) => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', direction });
+    });
+
+    it('takes no Kazakh verb as the payee', () => {
+      expect(read('Шотқа 5 000 ₸ түсті').merchant).toBeNull();
+      expect(read(`${PERSON} сізге 5 000 ₸ аударды`).merchant).toBeNull();
+    });
+
+    it.each([
+      'Бағасы түсті! ACME phone 5 000 ₸',
+      'Сатып алуға 10% жеңілдік! 5 000 ₸',
+      'Шотты толықтыруды ұмытпаңыз: 5 000 ₸',
+      'Келесі төлем: 25.12, 5 000 ₸',
+    ])('reads no direction from a Kazakh offer, reminder or notice: %s', text => {
+      const reading = parseBankSms(text, RECEIVED);
+      expect('direction' in reading ? reading.direction : null).toBeNull();
+    });
+
+    it.each(['Сатып алу қабылданбады: 5 000 ₸', 'Төлем жүргізілмеді: 5 000 ₸', 'Сатып алу 5 000 ₸ сәтсіз'])(
+      'skips a refused Kazakh payment: %s',
+      text => {
+        expect(parseBankSms(text, RECEIVED)).toEqual({ ignored: 'failed' });
+      },
+    );
 
     it('reads the old rouble code RUR as roubles', () => {
       expect(read(`Покупка 350.00 RUR ${SHOP}`)).toMatchObject({ amount: 350, currency: 'RUB', merchant: SHOP });
@@ -364,6 +465,20 @@ describe('parseBankSms', () => {
       [`Avl. Lmt. on card INR 50,000.00. Spent INR 500.00 at ${SHOP}`, 500, 'INR'],
     ])('looks for a balance word in the payment\'s own sentence only: %s', (text, amount, currency) => {
       expect(read(text)).toMatchObject({ amount, currency });
+    });
+
+    it.each([
+      `Қалдық: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Карта *${TAIL}. Қолжетімді: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Покупка 5 000 ₸ ${SHOP} Қалдық 12 000 ₸`,
+      `Шот қалдығы: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+      `Қол жетімді: 12 000 ₸. Покупка 5 000 ₸ ${SHOP}`,
+    ])('leaves out a balance the Kazakh way, "Қалдық" or "Қолжетімді": %s (#1672)', text => {
+      expect(read(text)).toMatchObject({ amount: 5000, currency: 'KZT', merchant: SHOP });
+    });
+
+    it('keeps a payee whose name only starts like the balance word', () => {
+      expect(read('Покупка 5 000 ₸ Қалдықсыз Маркет').merchant).toBe('Қалдықсыз Маркет');
     });
 
     it('still reads a word that only starts like an abbreviation as part of the payee', () => {

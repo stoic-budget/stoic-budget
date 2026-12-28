@@ -13,6 +13,8 @@ interface GoalSideDrawerProps {
   onClose: () => void;
   onSave: () => void;
   children: React.ReactNode;
+  /** Unsaved edits: Back asks before it closes the drawer. */
+  dirty?: boolean;
 }
 
 // Same right-hand drawer as the budget form, so the goal forms look like every
@@ -26,11 +28,13 @@ export function GoalSideDrawer({
   onClose,
   onSave,
   children,
+  dirty,
 }: GoalSideDrawerProps) {
   return (
     <DrawerShell
       isOpen={open}
       onClose={onClose}
+      dirty={dirty}
       position="right"
       width="lg"
       showCloseButton={false}
