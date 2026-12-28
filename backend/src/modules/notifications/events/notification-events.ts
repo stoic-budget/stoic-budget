@@ -141,12 +141,7 @@ export interface ReceiptNeedsReviewEvent {
 
 /** Where a single new transaction came from. */
 export type TransactionCreatedSource =
-  | 'manual_expense'
-  | 'receipt_scan'
-  | 'receipt_approval'
-  | 'payment'
-  | 'dropped_sample'
-  | 'sms';
+  'manual_expense' | 'receipt_scan' | 'receipt_approval' | 'payment' | 'dropped_sample' | 'sms';
 
 export interface TransactionCreatedEvent {
   workspaceId: string;
