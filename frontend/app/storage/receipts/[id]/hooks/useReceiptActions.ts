@@ -5,6 +5,7 @@ import { type RefObject, useState } from 'react';
 import toast from 'react-hot-toast';
 import { refusedByServer } from '@/app/components/receipts/helpers/refused-by-server';
 import type { EditableReceiptParsedData } from '@/app/components/receipts/receipt-types';
+import { useHeldToasts } from '@/app/components/review/useHeldToasts';
 import { useIntlayer } from '@/app/i18n';
 import apiClient, { type ReceiptRecord, receiptsApi } from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -23,6 +24,7 @@ export function useReceiptActions(
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useIntlayer('receiptDocumentPage');
+  const heldToasts = useHeldToasts();
   const [saving, setSaving] = useState(false);
   const [exportingToTable, setExportingToTable] = useState(false);
 
@@ -45,8 +47,9 @@ export function useReceiptActions(
         parsedData: currentPayload,
       } satisfies ContractInput<'UpdateReceiptBody'>);
       lastSavedPayloadRef.current = JSON.stringify(currentPayload);
-      await receiptsApi.approveReceipt(receipt.id, options);
-      toast.success(t.approved.value);
+      const approval = await receiptsApi.approveReceipt(receipt.id, options);
+      // Attached to a bank row of a statement held for a check: that row keeps waiting (#1770).
+      if (!heldToasts.receipt(approval)) toast.success(t.approved.value);
       // It leaves the Review queue; both lists are cached for 30s.
       invalidateDocumentLists();
       router.push(searchParams.get('from') === 'review' ? '/review' : '/statements/submit');

@@ -16,6 +16,10 @@ import {
 } from '../exchange-rates/currency-converter';
 import { wasLeftOut } from '../exchange-rates/day-converter';
 import { sumKnown, toNumber } from './net-worth-math';
+import type { LineAdjustments } from './net-worth-moves';
+
+/** The kinds of change, in the order the page lists them. */
+const KINDS = ['money', 'adjustment', 'revaluation', 'fx'] as const;
 
 /**
  * Where the change over the window came from.
@@ -33,10 +37,14 @@ import { sumKnown, toNumber } from './net-worth-math';
  * ever moves when someone types a new value, so that is all revaluation.
  *
  * Money moved between the user's own accounts cancels: it leaves cash and
- * arrives as a contribution, so `money` is what came in from outside.
+ * arrives as a contribution, so `money` is what came in from outside. A
+ * balance adjustment moved cash or a debt without any money coming in or
+ * going out: it is its own kind, `adjustment`, never `money`.
  */
 export function buildAttribution(input: {
   contributions: Map<string, Map<string, number>>;
+  /** Per line code and currency, what balance adjustments did to the line (`adjustedIn`). */
+  adjustments?: LineAdjustments;
   leaves: BalanceAccount[];
   nativeAt: (leaf: BalanceAccount, date: string) => Map<string, number>;
   converter: CurrencyConverter;
@@ -49,12 +57,15 @@ export function buildAttribution(input: {
   locale?: string;
 }): NetWorthAttribution {
   const { contributions, leaves, nativeAt, converter, from, to, change, valueAt, locale } = input;
+  const adjustments = input.adjustments ?? new Map<string, Map<string, number>>();
   let splitUnknown = change === null;
 
   const rate = (code: string, date: string): number => converter.convert(1, code, date);
   const byAccount: NetWorthAttributionRow[] = [];
   let money = 0;
   let revaluation = 0;
+  let adjusted = 0;
+  let anyAdjusted = false;
 
   for (const leaf of leaves) {
     const sign =
@@ -73,8 +84,12 @@ export function buildAttribution(input: {
     let own = 0;
     let rates = 0;
     let contributed = 0;
+    let corrected = 0;
 
-    for (const code of new Set([...opening.keys(), ...closing.keys(), ...paidIn.keys()])) {
+    // An adjustment's currency too, should the line not hold it (yet, or any more).
+    const adjustedCodes = adjustments.get(leaf.code)?.keys() ?? [];
+    const codes = [...opening.keys(), ...closing.keys(), ...paidIn.keys(), ...adjustedCodes];
+    for (const code of new Set(codes)) {
       const before = opening.get(code) ?? 0;
       const after = closing.get(code) ?? 0;
       const opened = rate(code, from);
@@ -93,13 +108,19 @@ export function buildAttribution(input: {
       // What was paid in without a rate is part of the split, not of the line's value.
       splitUnknown ||= paid !== 0 && !(opened > 0 || closed > 0);
       contributed += paid * (opened > 0 ? opened : closed);
+      // Valued as the line's own move is, at the rate the window opened on.
+      corrected += (adjustments.get(leaf.code)?.get(code) ?? 0) * (opened > 0 ? opened : closed);
     }
 
-    // Cash and card or loan debts move with the user's own rows: all of it is money moved.
+    // Cash and card or loan debts move with the user's own rows: all of it is money moved,
+    // but for the balance adjustments, which moved no money.
     const booked = leaf.code === CASH_ACCOUNT_CODE || leaf.code === DEBTS_ACCOUNT_CODE;
-    const moved = booked ? own : contributed;
+    const correction = booked ? corrected : 0;
+    anyAdjusted ||= booked && adjustments.has(leaf.code);
+    const moved = booked ? own - correction : contributed;
     money += sign * moved;
-    revaluation += sign * (own - moved);
+    adjusted += sign * correction;
+    revaluation += sign * (own - moved - correction);
 
     byAccount.push({
       id: leaf.id,
@@ -128,16 +149,22 @@ export function buildAttribution(input: {
   }
 
   if (change === null || splitUnknown) {
-    const kinds = ['money', 'revaluation', 'fx'] as const;
+    // Balance adjustments are named only in a window that had some.
+    const kinds = anyAdjusted ? KINDS : KINDS.filter(kind => kind !== 'adjustment');
     return { byAccount: rows, byKind: kinds.map(kind => ({ kind, amount: null })) };
   }
 
   const movedTotal = roundToScale(money);
+  const adjustedTotal = roundToScale(adjusted);
   const revaluedTotal = roundToScale(revaluation);
   const byKind = [
     { kind: 'money' as const, amount: movedTotal },
+    { kind: 'adjustment' as const, amount: adjustedTotal },
     { kind: 'revaluation' as const, amount: revaluedTotal },
-    { kind: 'fx' as const, amount: roundToScale(change - movedTotal - revaluedTotal) },
+    {
+      kind: 'fx' as const,
+      amount: roundToScale(change - movedTotal - adjustedTotal - revaluedTotal),
+    },
   ].filter(row => row.amount !== 0);
 
   return { byAccount: rows, byKind };

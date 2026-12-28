@@ -171,7 +171,7 @@ describe('review tools', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('approves only the previewed rows, with the category asked for', async () => {
-    review.approveTransactions.mockResolvedValue({ approved: 1 });
+    review.approveTransactions.mockResolvedValue({ approved: 1, held: 0 });
 
     await tool(tools, 'approve_transactions').run(ctx, { ids: ['a', 'b'], categoryId: 'c1' });
 

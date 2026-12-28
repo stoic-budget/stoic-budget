@@ -18,7 +18,7 @@ import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/qu
 import { getApiErrorMessage, isReadOnlyError } from './api-error';
 import { CSRF_HEADER, clearCsrfCookie, getCsrfHeaders, getCsrfToken } from './csrf';
 import { withMultipartBody } from './multipart-request';
-import { clearOpenWorkspaceId, readOpenWorkspaceId } from './open-workspace';
+import { clearOpenWorkspaceId, markOpenWorkspaceLost, readOpenWorkspaceId } from './open-workspace';
 
 export { tabWorkspace } from './open-workspace';
 
@@ -84,6 +84,8 @@ rawClient.interceptors.request.use(
 
 async function handleForbiddenError(error: unknown): Promise<never> {
   clearOpenWorkspaceId();
+  // The workspaces page says why the person landed there (#1786).
+  markOpenWorkspaceLost();
   window.location.href = '/workspaces';
   return Promise.reject(error);
 }

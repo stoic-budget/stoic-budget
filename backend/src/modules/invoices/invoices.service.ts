@@ -11,6 +11,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type {
   CreateInvoiceBody,
@@ -37,30 +38,16 @@ import type { WorkspaceBusinessProfile } from '../../entities/workspace-business
 import { BusinessProfileService } from '../business-profile/business-profile.service';
 import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
+import { isOverdueOn } from '../payables/payable-money';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
+import { applyEffectiveStatus, EFFECTIVE_STATUS_SQL } from './invoice-effective-status';
 import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-pricing';
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
 import { assertDraftWholeUnits, assertWholeUnitLines } from './invoice-whole-units';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
-
-/**
- * The status a user sees, in SQL.
- *
- * A draft or a void'd invoice is what the column says; anything else takes
- * 'paid' and 'overdue' from the receivable the send opened, which is where
- * those two transitions actually happen. Computed in the query rather than per
- * row so a list, its filter and its count can never disagree.
- */
-const EFFECTIVE_STATUS_SQL = `CASE
-  WHEN invoice.status IN ('${InvoiceStatus.DRAFT}', '${InvoiceStatus.VOID}') THEN invoice.status::text
-  WHEN payable.status = '${PayableStatus.PAID}' THEN '${InvoiceStatus.PAID}'
-  WHEN payable.status = '${PayableStatus.PARTIALLY_PAID}' THEN '${InvoiceStatus.PARTIALLY_PAID}'
-  WHEN payable.status = '${PayableStatus.OVERDUE}' THEN '${InvoiceStatus.OVERDUE}'
-  ELSE invoice.status::text
-END`;
 
 /** What has arrived against the invoice, and what is still open. */
 const AMOUNT_PAID_SQL = 'COALESCE(payable.paid_amount, 0)';
@@ -82,13 +69,6 @@ function applyAmounts(invoice: Invoice, paid: unknown, credited: unknown): Invoi
   // What the client still owes: the credited part is not owed and was never
   // paid, so both come off the total.
   invoice.amountDue = roundToScale(Number(invoice.total) - amountPaid - amountCredited);
-  return invoice;
-}
-
-function applyEffectiveStatus(invoice: Invoice, status: unknown): Invoice {
-  if (typeof status === 'string' && status) {
-    invoice.status = status as InvoiceStatus;
-  }
   return invoice;
 }
 
@@ -190,6 +170,7 @@ export class InvoicesService {
       .addSelect(`${EFFECTIVE_STATUS_SQL}`, 'effective_status')
       .addSelect(AMOUNT_PAID_SQL, 'amount_paid')
       .addSelect(AMOUNT_CREDITED_SQL, 'amount_credited')
+      .setParameter('today', await clockToday(this.invoiceRepository, workspaceId))
       .where('invoice.workspaceId = :workspaceId', { workspaceId })
       .andWhere('invoice.deletedAt IS NULL');
 
@@ -238,6 +219,7 @@ export class InvoicesService {
       .addSelect(`${EFFECTIVE_STATUS_SQL}`, 'effective_status')
       .addSelect(AMOUNT_PAID_SQL, 'amount_paid')
       .addSelect(AMOUNT_CREDITED_SQL, 'amount_credited')
+      .setParameter('today', await clockToday(this.invoiceRepository, workspaceId))
       .where('invoice.id = :id AND invoice.workspaceId = :workspaceId', { id, workspaceId })
       .orderBy('lineItem.sortOrder', 'ASC')
       .getRawAndEntities();
@@ -386,7 +368,12 @@ export class InvoicesService {
       invoice.fileHash = fileHash;
 
       invoice.status = InvoiceStatus.SENT;
-      return invoices.save(invoice);
+      const sent = await invoices.save(invoice);
+      // Answered as the next read will show it: one sent already late is overdue at once (#1753).
+      if (isOverdueOn(payable, await clockToday({ manager }, workspaceId))) {
+        sent.status = InvoiceStatus.OVERDUE;
+      }
+      return sent;
     });
   }
 

@@ -15,6 +15,8 @@ type Props = {
   remove: boolean;
   onRemoveChange: (remove: boolean) => void;
   disabled?: boolean;
+  /** The zone the dates are read on and named by: the profile's, or the device's (`null`) where nobody is signed in. */
+  zone?: { timeZone: string | null | undefined };
 };
 
 /**
@@ -22,7 +24,7 @@ type Props = {
  * each one's name and dates, and one choice to remove them all with it. The
  * list shows whether or not the box is ticked, so nothing is removed unseen.
  */
-export function PasskeyReviewList({ passkeys, remove, onRemoveChange, disabled }: Props) {
+export function PasskeyReviewList({ passkeys, remove, onRemoveChange, disabled, zone }: Props) {
   const t = useIntlayer('passkeyReviewList');
   const row = useIntlayer('settingsPasskeysSection');
   const { preferences } = useUserFormat();
@@ -59,11 +61,11 @@ export function PasskeyReviewList({ passkeys, remove, onRemoveChange, disabled }
             <Typography variant="caption" sx={{ color: 'var(--text-muted)' }}>
               {passkey.deviceType === 'multiDevice' ? row.synced : row.deviceOnly}
               {' · '}
-              {row.addedLabel}: {formatDateTime(passkey.createdAt, preferences)}
+              {row.addedLabel}: {formatDateTime(passkey.createdAt, preferences, zone)}
               {' · '}
               {row.lastUsedLabel}:{' '}
               {passkey.lastUsedAt
-                ? formatDateTime(passkey.lastUsedAt, preferences)
+                ? formatDateTime(passkey.lastUsedAt, preferences, zone)
                 : row.neverUsed.value}
             </Typography>
           </Box>

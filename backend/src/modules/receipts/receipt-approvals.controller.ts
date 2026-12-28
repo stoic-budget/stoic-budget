@@ -77,7 +77,8 @@ export class ReceiptApprovalsController {
     if (hidden && !(result.attached || result.created)) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
-    return { receipt, transaction: hidden ? null : result.transaction, attached: result.attached };
+    const { attached, rowHeld } = result;
+    return { receipt, transaction: hidden ? null : result.transaction, attached, rowHeld };
   }
 
   @Post('bulk-approve')

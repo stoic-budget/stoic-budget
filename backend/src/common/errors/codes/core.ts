@@ -45,6 +45,8 @@ export const CORE_ERRORS = {
   // ── statements ──────────────────────────────────────────────────────────
   STATEMENT_NOT_FOUND: 'Statement not found',
   STATEMENT_NOT_AWAITING_BALANCE: 'The statement is not awaiting balance confirmation',
+  STATEMENT_AWAITS_CHECK:
+    'This statement is waiting for your check. Press “Confirm discrepancy” on its page.',
   STATEMENT_DUPLICATE_FILE: 'This statement has already been uploaded (duplicate file)',
   STATEMENT_DUPLICATE_RECENT: 'A similar statement was uploaded recently',
   STATEMENT_EDIT_FORBIDDEN: 'Not enough permissions to edit this statement',

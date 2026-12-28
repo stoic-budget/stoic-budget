@@ -3,6 +3,8 @@
  * Reimplemented for Seneca; no Aurum source code was copied.
  */
 
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
+
 /**
  * Keys (`YYYY-MM` or `YYYY-MM-DD`, ascending) where a new calendar year starts. Charts show an
  * X axis only for these year landmarks, so the list is empty when the data sits inside one year.
@@ -27,12 +29,13 @@ export function formatMonthLabel(key: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(parseKey(key));
 }
 
+/** A whole day in the date format chosen in settings: `Jan 1, 2026` on "Auto", `01.01.2026` on day.month.year. */
 export function formatDayLabel(key: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(parseKey(key));
+  return formatStoredDateWithOptions(
+    parseKey(key),
+    { day: 'numeric', month: 'short', year: 'numeric' },
+    locale,
+  );
 }
 
 /** `3 Oct` — no year, for dense X axis ticks on a daily chart. */
