@@ -205,8 +205,9 @@ describe('Balance adjustments in the change', () => {
           { kind: 'money', amount: -15 },
           { kind: 'adjustment', amount: -300 },
         ],
+        missing: [],
       },
-      savings: { income: 0, kept: -15, rate: null },
+      savings: { income: 0, kept: -15, rate: null, missing: [] },
     });
 
   it('names them apart from money on the figures', () => {
