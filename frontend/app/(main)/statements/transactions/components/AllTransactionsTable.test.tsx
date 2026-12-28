@@ -183,7 +183,6 @@ describe('AllTransactionsTable search links', () => {
       <AllTransactionsTable
         rows={[transactionItem({ id: 'tx-found' }) as ListedRow]}
         categories={[]}
-        budgetByCategory={new Map()}
         selected={new Set()}
         onToggle={vi.fn()}
         onToggleAll={vi.fn()}

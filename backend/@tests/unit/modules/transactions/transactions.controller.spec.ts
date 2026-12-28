@@ -116,6 +116,7 @@ describe('TransactionsController', () => {
       {} as any,
       {} as any,
       {} as any,
+      {} as any,
       repository as any,
     );
     const result = await controller.bulkUpdate(
