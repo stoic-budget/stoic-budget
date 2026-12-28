@@ -60,6 +60,8 @@ export function summarize(
   rows: SummaryRow[],
   months: string[],
   payeeNames: Map<string, string>,
+  /** The summary's currency: amounts are rounded in its own digits (#2117). */
+  currency?: string,
 ): Pick<
   CategorySummary,
   'months' | 'thisMonth' | 'averagePerMonth' | 'lastYearTotal' | 'subcategories' | 'topPayees'
@@ -90,26 +92,27 @@ export function summarize(
     .map(month => byMonth.get(month) ?? 0);
   const names = new Map(categories.map(category => [category.id, category.name]));
   const hasChildren = categories.some(category => category.parentId === root.id);
+  const money = (value: number) => roundToScale(value, currency);
 
   return {
-    months: months.map(month => ({ month, amount: roundToScale(byMonth.get(month) ?? 0) })),
-    thisMonth: roundToScale(byMonth.get(current) ?? 0),
+    months: months.map(month => ({ month, amount: money(byMonth.get(month) ?? 0) })),
+    thisMonth: money(byMonth.get(current) ?? 0),
     averagePerMonth:
       withData.length > 0
-        ? roundToScale(withData.reduce((sum, amount) => sum + amount, 0) / withData.length)
+        ? money(withData.reduce((sum, amount) => sum + amount, 0) / withData.length)
         : null,
-    lastYearTotal: roundToScale([...byMonth.values()].reduce((sum, amount) => sum + amount, 0)),
+    lastYearTotal: money([...byMonth.values()].reduce((sum, amount) => sum + amount, 0)),
     subcategories: hasChildren
       ? [...byBranch]
           .map(([id, amount]) => ({
             id,
             name: names.get(id) ?? root.name,
-            amount: roundToScale(amount),
+            amount: money(amount),
           }))
           .filter(entry => entry.amount !== 0)
           .sort((a, b) => b.amount - a.amount)
       : [],
-    topPayees: rankPayees(byPayee, payeeNames),
+    topPayees: rankPayees(byPayee, payeeNames, currency),
   };
 }
 

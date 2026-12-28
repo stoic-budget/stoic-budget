@@ -2,10 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
+import { isOverdueOn } from '../payables/payable-money';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
 import { docDecimals, lineAmount } from './invoice-pricing';
 
@@ -166,21 +168,29 @@ export class PublicInvoicesService {
     return invoice;
   }
 
-  /** Paid and overdue live on the receivable, as everywhere else. */
+  /**
+   * Paid lives on the receivable, overdue on its due date and the workspace's
+   * day: the same rule the invoice pages read (#1753).
+   */
   private async publicStatus(invoice: Invoice): Promise<'sent' | 'paid' | 'overdue'> {
     if (!invoice.payableId) {
       return 'sent';
     }
     const payable = await this.payableRepository.findOne({
-      where: { id: invoice.payableId },
+      where: { id: invoice.payableId, workspaceId: invoice.workspaceId },
       select: {
         status: true,
+        dueDate: true,
       },
     });
-    if (payable?.status === PayableStatus.PAID) {
+    if (!payable) {
+      return 'sent';
+    }
+    if (payable.status === PayableStatus.PAID) {
       return 'paid';
     }
-    return payable?.status === PayableStatus.OVERDUE ? 'overdue' : 'sent';
+    const today = await clockToday(this.payableRepository, invoice.workspaceId);
+    return isOverdueOn(payable, today) ? 'overdue' : 'sent';
   }
 
   /**

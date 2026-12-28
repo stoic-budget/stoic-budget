@@ -52,3 +52,45 @@ describe('amountsByDate', () => {
     expect(rows.some(row => row.extra > 0)).toBe(true);
   });
 });
+
+describe('amountsByDate: extras paid on another day (#1836)', () => {
+  const loan: LoanPlanInput = {
+    ...base,
+    principal: 12_000,
+    startDate: '2026-02-25',
+    termMonths: 12,
+    paymentDay: 25,
+    annualRate: 6,
+    extraMode: 'reduce_payment',
+    currency: 'USD',
+  };
+  const extra = 2_000;
+
+  it('leaves an extra dated inside the period off the next bill', () => {
+    const rows = buildSchedule({ ...loan, extraPayments: [{ date: '2026-04-10', amount: extra }] }).rows;
+    const amounts = amountsByDate(rows, 'USD');
+    const april = rows.find(row => row.date === '2026-04-25');
+    expect(april?.extra).toBe(extra);
+    expect(amounts.get('2026-04-25')).toBe(april?.payment);
+  });
+
+  it('leaves an extra paid on the start day off the first bill', () => {
+    const rows = buildSchedule({ ...loan, extraPayments: [{ date: loan.startDate, amount: extra }] }).rows;
+    const amounts = amountsByDate(rows, 'USD');
+    expect(rows[0]?.extra).toBe(extra);
+    expect(amounts.get(rows[0]?.date ?? '')).toBe(rows[0]?.payment);
+  });
+
+  it('still asks for extras dated on the payment date and recurring ones', () => {
+    const recurring = 100;
+    const rows = buildSchedule({
+      ...loan,
+      extraPayments: [{ date: '2026-04-25', amount: extra }],
+      recurringExtras: [{ from: '2026-03-25', amount: recurring }],
+    }).rows;
+    const amounts = amountsByDate(rows, 'USD');
+    const april = rows.find(row => row.date === '2026-04-25');
+    expect(amounts.get('2026-04-25')).toBeCloseTo((april?.payment ?? 0) + extra + recurring, 2);
+    expect(amounts.get('2026-03-25')).toBeCloseTo((rows[0]?.payment ?? 0) + recurring, 2);
+  });
+});

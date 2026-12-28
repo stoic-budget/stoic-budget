@@ -5,7 +5,7 @@
 
 export const TIERS = ['low', 'feature', 'high'];
 
-// Only the maintainer sets these; agents and assistants never do.
+// The maintainer sets these; a coding agent may set `accepted` too, on the reviewer's verdict.
 export const LABELS = {
   accepted: 'accepted',
   db: 'db-approved',
@@ -15,15 +15,49 @@ export const LABELS = {
 // The author asks for the risk reviewer: the tier becomes high whatever the paths say.
 export const RAISE_LABEL = 'risk-review';
 
-// Who may approve. Coding agents work under their own account, which can set labels too, so
-// an approval label counts only when an approver was the last to add it.
+// Who may approve. An approval label counts when an approver was the last to add it. A coding
+// agent's `accepted` counts too when the reviewer approved the current head; database and
+// security approvals stay the approvers'.
 export const APPROVERS = ['symonbaikov'];
+export const AGENTS = ['stoic-budget-agent'];
+// A GitHub App the coding agents do not post as.
+export const REVIEWER = 'orca-bots[bot]';
+
+// Only the comment's opening counts (a rejection may quote an approval), under the Reviewer's
+// header or none: a repeat review has none, and the app's other bots head theirs with their name.
+// The full stop inside the bold matters: "can be merged, once ..." is a condition, not a yes.
+const APPROVAL = /^(\*\*Reviewer\*\*\s+)?\*\*Verdict: can be merged\.\*\*/;
+
+/**
+ * Whether the reviewer approved this head. `comments` are the pull request's issue comments,
+ * oldest first. The bot's last comment must be the approval itself, so anything it says later
+ * withdraws it, whatever the wording. It must name the full commit (a short id can be forged),
+ * be unedited (write access can edit it) and be newer than the last change of the base branch.
+ */
+export function reviewerApproved(comments, headSha, events = []) {
+  const last = comments.filter(({ user }) => user?.login === REVIEWER).at(-1);
+  if (!last || last.updated_at !== last.created_at) {
+    return false;
+  }
+  const retargeted = events.some(
+    event => event.event === 'base_ref_changed' && event.created_at >= last.created_at,
+  );
+  const body = last.body ?? '';
+  return !retargeted && APPROVAL.test(body) && body.includes(headSha);
+}
+
+// What an agent never approves: the rules, CI and the gate, and what decides what they run.
+const MAINTAINER_ONLY =
+  /(^|\/)(\.[^/]+|scripts)(\/|$)|^infra\/policy\/|^website\/docs\/(contributing\/reviewing|deployment\/ci-cd)\.md$|(^|\/)(Makefile|CLAUDE\.md|AGENTS\.md|package(-lock)?\.json|audit-ci\.json|biome\.jsonc?|tsconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s)$/;
 
 /**
  * The labels the gate may trust: approval labels last added by an approver, and every other
  * label. `events` are the pull request's issue events (`labeled` ones carry label and actor).
+ * `delegated` lets an agent's `accepted` count too: the reviewer approved this head.
  */
-export function trustedLabels(labels, events, approvers = APPROVERS) {
+export function trustedLabels(labels, events, { approvers = APPROVERS, delegated = false } = {}) {
+  const mayAdd = label =>
+    delegated && label === LABELS.accepted ? [...approvers, ...AGENTS] : approvers;
   const approvals = Object.values(LABELS);
   const lastAdder = new Map();
   for (const event of events) {
@@ -32,7 +66,7 @@ export function trustedLabels(labels, events, approvers = APPROVERS) {
     }
   }
   const ignored = labels.filter(
-    label => approvals.includes(label) && !approvers.includes(lastAdder.get(label)),
+    label => approvals.includes(label) && !mayAdd(label).includes(lastAdder.get(label)),
   );
   return {
     trusted: labels.filter(label => !ignored.includes(label)),
@@ -128,6 +162,13 @@ export function requiredLabels(tier, areas, code) {
     }
   }
   return [...required].sort();
+}
+
+/** Whether an agent may approve this pull request. */
+export function agentMayApprove(files, comments, headSha, events) {
+  return (
+    !files.some(file => MAINTAINER_ONLY.test(file)) && reviewerApproved(comments, headSha, events)
+  );
 }
 
 /** Everything the gate decides, from the changed files and the labels on the pull request. */

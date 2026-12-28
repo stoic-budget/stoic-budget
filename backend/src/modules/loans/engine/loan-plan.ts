@@ -38,7 +38,9 @@ export interface ScheduleRow {
   payment: number;
   interest: number;
   principal: number;
+  /** Every extra paid in the period; `extraDue` is the part paid on `date` itself. */
   extra: number;
+  extraDue: number;
   balance: number;
 }
 
@@ -124,6 +126,7 @@ function toSchedule(
       interest: fromMinor(row.interest),
       principal: fromMinor(row.principal),
       extra: fromMinor(row.extra),
+      extraDue: fromMinor(row.extraDue),
       balance: fromMinor(row.balance),
     })),
     periods: rows.length,

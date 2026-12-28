@@ -72,6 +72,38 @@ describe('CrossStatementDeduplicationService', () => {
   });
 
   describe('findDuplicates', () => {
+    // An XLSX row stored before #1775 read "Unknown" with the description as its purpose;
+    // the same row read now names the payee and leaves the purpose empty.
+    it('flags a re-read row against the same row stored with an "Unknown" payee (#1775)', async () => {
+      const date = new Date('2026-03-02');
+      const description = 'ACME Store purchase';
+      const transactions = [
+        createMockTransaction('new', date, 40, description, '', 'stmt2'),
+        createMockTransaction('old', date, 40, 'Unknown', description, 'stmt1'),
+      ];
+      mockRepository.find.mockResolvedValueOnce(transactions.slice(0, 1));
+      mockRepository.find.mockResolvedValueOnce(transactions);
+
+      const groups = await service.findDuplicates('workspace-123');
+
+      expect(groups.map(group => [group.master.id, group.duplicates[0].transaction.id])).toEqual([
+        ['new', 'old'],
+      ]);
+      expect(groups[0].duplicates[0].similarity).toBe(1);
+    });
+
+    it('leaves two "Unknown" rows of different payees apart (#1775)', async () => {
+      const date = new Date('2026-03-02');
+      const transactions = [
+        createMockTransaction('cafe', date, 40, 'Unknown', 'Example Cafe', 'stmt2'),
+        createMockTransaction('store', date, 40, 'Unknown', 'ACME Store purchase', 'stmt1'),
+      ];
+      mockRepository.find.mockResolvedValueOnce(transactions.slice(0, 1));
+      mockRepository.find.mockResolvedValueOnce(transactions);
+
+      expect(await service.findDuplicates('workspace-123')).toEqual([]);
+    });
+
     it('should find exact duplicates with same date, amount, and counterparty', async () => {
       const date = new Date('2024-01-15');
       const transactions = [

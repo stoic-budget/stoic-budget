@@ -1,4 +1,5 @@
 import { roundToScale } from '../../common/utils/money.util';
+import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import type { GoalAccount } from '../../contracts';
 import type { Goal, GoalContribution } from '../../entities';
 import { toNumber } from './goal-money.util';
@@ -106,4 +107,28 @@ export function contributionSnapshot(contribution: GoalContribution) {
     contributionDate: contribution.contributionDate,
     note: contribution.note ?? null,
   };
+}
+
+/**
+ * Where a goal's done mark falls against a month (`until` is the day after its last day), read
+ * on the workspace's calendar: a month's card leaves out a goal marked done before it, shows one
+ * marked done in it as done, and shows one marked done later as still open, as it was then.
+ */
+export function doneMarkInMonth(
+  completedAt: Date | null,
+  period: { from: string; until: string },
+  zone: string,
+): 'before' | 'during' | 'later' {
+  const day = completedAt ? dayInZone(completedAt, zone) : null;
+  if (day === null || day >= period.until) return 'later';
+  return day < period.from ? 'before' : 'during';
+}
+
+/** A goal on a month's card: done only if marked done in that month, with what it got in it. */
+export function asInMonth(
+  view: GoalWithProgress,
+  mark: 'before' | 'during' | 'later' | null,
+  contributedInMonth: number | null | undefined,
+): GoalWithProgress {
+  return { ...view, completedAt: mark === 'during' ? view.completedAt : null, contributedInMonth };
 }

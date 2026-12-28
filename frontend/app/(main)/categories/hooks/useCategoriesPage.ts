@@ -5,6 +5,7 @@ import { useAuth } from '@/app/hooks/useAuth';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getTranslatedApiError } from '@/app/lib/api-error';
 import type { CategoryUsageCount } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -117,7 +118,8 @@ export function useCategoriesPage() {
     })()
       .catch(async error => {
         console.error('Failed to delete category:', error);
-        toast.error(t.toasts.deleteFailed.value);
+        // Why it was refused (subcategories, a filed tax return), not only that it failed.
+        toast.error(getTranslatedApiError(error, t.toasts.deleteFailed.value));
       })
       .finally(() => setDeleting(false));
   };
