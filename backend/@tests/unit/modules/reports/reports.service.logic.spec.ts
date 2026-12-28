@@ -384,6 +384,53 @@ describe('ReportsService — generateMonthlyReport', () => {
     expect(result.comparison.change.incomeChange).toBe(3000);
   });
 
+  it('nets a refund in the month before as it does in the month itself (#1940)', async () => {
+    // Money back into an expense category lowers spending in both months. A query
+    // without the category join loads no category, as TypeORM would, so the refund
+    // could not be told apart from income.
+    const groceries = { id: 'cat-groceries', name: 'Groceries', type: 'expense' };
+    const tx = (id: string, type: TransactionType, amount: number, day: string) => ({
+      id,
+      amount,
+      transactionType: type,
+      transactionDate: new Date(day),
+      counterpartyName: 'ACME Store',
+      categoryId: groceries.id,
+      category: groceries,
+      reimbursementOfId: null,
+    });
+    const month = [
+      tx('mar-buy', TransactionType.EXPENSE, 300, '2025-03-05'),
+      tx('mar-refund', TransactionType.INCOME, 100, '2025-03-08'),
+    ];
+    const before = [
+      tx('feb-buy', TransactionType.EXPENSE, 300, '2025-02-05'),
+      tx('feb-refund', TransactionType.INCOME, 100, '2025-02-08'),
+    ];
+    const queries = [month, before];
+    const transactionRepo = {
+      createQueryBuilder: vi.fn(() => {
+        const rows = queries.shift() ?? [];
+        let joinsCategory = false;
+        const qb = createQbMock(async () =>
+          rows.map(row => ({ ...row, category: joinsCategory ? row.category : undefined })),
+        );
+        qb.leftJoinAndSelect = vi.fn((property: string) => {
+          if (property === 'transaction.category') joinsCategory = true;
+          return qb;
+        });
+        return qb;
+      }),
+    };
+    const service = makeService(transactionRepo);
+
+    const result = await service.generateMonthlyReport(WS_ID, 2025, 3);
+
+    expect(result.comparison.currentPeriod).toEqual({ income: 0, expense: 200, difference: -200 });
+    expect(result.comparison.previousPeriod).toEqual({ income: 0, expense: 200, difference: -200 });
+    expect(result.comparison.change.expenseChange).toBe(0);
+  });
+
   it('builds dailyTrends with one entry per transaction date', async () => {
     const tx = (type: TransactionType, amount: number, dateStr: string) => ({
       id: dateStr + type,
