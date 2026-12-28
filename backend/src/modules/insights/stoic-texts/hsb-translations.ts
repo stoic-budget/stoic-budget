@@ -382,27 +382,27 @@ export const hsb: StoicTextMap = {
     {
       title: 'Dźěl wudawkow hišće pohódnoćeny njeje',
       message:
-        '{{count}} kategorijow nima klasu. W Budgetach rozsudźće, što je potrjeba, dźěło, čestnosć abo wotpočink.',
+        'Kategorije bjez klasy: {{count}}. W Budgetach rozsudźće, što je potrjeba, dźěło, čestnosć abo wotpočink.',
     },
     {
-      title: '{{count}} kategorijow na waše pohódnoćenje čaka',
+      title: 'Kategorije, kotrež na waše pohódnoćenje čakaja: {{count}}',
       message:
         'Maja wudawki, ale žanu klasu, tohodla porady je zwažić njemóžeja. Minuta w Budgetach to rozrisa.',
     },
     {
       title: 'Pomjenujće to, čemuž waše pjenjezy słuža',
       message:
-        '{{count}} kategorijow je hišće nkategorizowanych. Pohódnoćenje so z tym započina, zo wěcy z prawymi mjenami pomjenujemy.',
+        'Hišće njekategorizowane kategorije: {{count}}. Pohódnoćenje so z tym započina, zo wěcy z prawymi mjenami pomjenujemy.',
     },
     {
-      title: 'Njepohódnoćene wudawki: {{count}} kategorijow',
+      title: 'Njepohódnoćene wudawki — kategorije: {{count}}',
       message:
         'Je to potrjeba, waše dźěło, čestnosć abo wjesełosć? Prajić móžeće jenož wy — a plan so z tym wujasni.',
     },
     {
       title: 'Někotre kategorije nimaja klasu',
       message:
-        '{{count}} kategorijow steji zwonka štyrjoch klasow. Kategorizujće je w Budgetach, zo by so kóždy wudawk widźał tak, kajkiž je.',
+        'Kategorije zwonka štyrjoch klasow: {{count}}. Kategorizujće je w Budgetach, zo by so kóždy wudawk widźał tak, kajkiž je.',
     },
   ],
   'stoic.small_purchases': [

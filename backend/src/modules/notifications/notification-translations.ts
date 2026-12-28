@@ -85,7 +85,7 @@ const ru: TranslationMap = {
   },
   'import.committed': {
     title: 'Импорт завершен',
-    message: '{{actorName}} импортировал(а) {{transactionCount}} транзакций',
+    message: '{{actorName}} импортировал(а) транзакций: {{transactionCount}}',
   },
   'category.created': {
     title: 'Создана категория',
@@ -257,7 +257,7 @@ const en: TranslationMap = {
   },
   'import.committed': {
     title: 'Import completed',
-    message: '{{actorName}} imported {{transactionCount}} transactions',
+    message: 'Transactions imported by {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Category created',
@@ -600,7 +600,7 @@ const de: TranslationMap = {
   },
   'import.committed': {
     title: 'Import abgeschlossen',
-    message: '{{actorName}} hat {{transactionCount}} Transaktionen importiert',
+    message: 'Von {{actorName}} importierte Transaktionen: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorie erstellt',
@@ -786,7 +786,7 @@ const fr: TranslationMap = {
   },
   'import.committed': {
     title: 'Import terminé',
-    message: '{{actorName}} a importé {{transactionCount}} transactions',
+    message: 'Transactions importées par {{actorName}} : {{transactionCount}}',
   },
   'category.created': {
     title: 'Catégorie créée',
@@ -968,7 +968,7 @@ const es: TranslationMap = {
   },
   'import.committed': {
     title: 'Importación completada',
-    message: '{{actorName}} importó {{transactionCount}} transacciones',
+    message: 'Transacciones importadas por {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categoría creada',
@@ -1150,7 +1150,7 @@ const pt: TranslationMap = {
   },
   'import.committed': {
     title: 'Importação concluída',
-    message: '{{actorName}} importou {{transactionCount}} transações',
+    message: 'Transações importadas por {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categoria criada',
@@ -1507,7 +1507,7 @@ const uk: TranslationMap = {
   },
   'import.committed': {
     title: 'Імпорт завершено',
-    message: '{{actorName}} імпортував(ла) {{transactionCount}} транзакцій',
+    message: '{{actorName}} імпортував(ла) транзакцій: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорія створена',
@@ -1828,7 +1828,7 @@ const pl: TranslationMap = {
   },
   'import.committed': {
     title: 'Import zakończony',
-    message: '{{actorName}} zaimportował(a) {{transactionCount}} transakcji',
+    message: 'Transakcje zaimportowane przez {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoria utworzona',
@@ -2012,7 +2012,7 @@ const it: TranslationMap = {
   },
   'import.committed': {
     title: 'Importazione completata',
-    message: '{{actorName}} ha importato {{transactionCount}} transazioni',
+    message: 'Transazioni importate da {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categoria creata',
@@ -2194,7 +2194,7 @@ const sk: TranslationMap = {
   },
   'import.committed': {
     title: 'Import dokončený',
-    message: '{{actorName}} importoval(a) {{transactionCount}} transakcií',
+    message: 'Transakcie importované používateľom {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategória vytvorená',
@@ -2724,7 +2724,7 @@ const hi: TranslationMap = {
   },
   'import.committed': {
     title: 'आयात पूर्ण',
-    message: '{{actorName}} ने {{transactionCount}} लेनदेन आयात किए',
+    message: '{{actorName}} द्वारा आयात किए गए लेनदेन: {{transactionCount}}',
   },
   'category.created': {
     title: 'श्रेणी बनाई गई',
@@ -2894,7 +2894,7 @@ const nl: TranslationMap = {
   },
   'import.committed': {
     title: 'Import voltooid',
-    message: '{{actorName}} heeft {{transactionCount}} transacties geïmporteerd',
+    message: 'Transacties geïmporteerd door {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Categorie aangemaakt',
@@ -3079,7 +3079,7 @@ const sv: TranslationMap = {
   },
   'import.committed': {
     title: 'Import slutförd',
-    message: '{{actorName}} importerade {{transactionCount}} transaktioner',
+    message: 'Transaktioner importerade av {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori skapad',
@@ -3611,7 +3611,7 @@ const da: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fuldført',
-    message: '{{actorName}} importerede {{transactionCount}} posteringer',
+    message: 'Posteringer importeret af {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oprettet',
@@ -3799,7 +3799,7 @@ const nb: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fullført',
-    message: '{{actorName}} importerte {{transactionCount}} transaksjoner',
+    message: 'Transaksjoner importert av {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori opprettet',
@@ -3987,7 +3987,7 @@ const nn: TranslationMap = {
   },
   'import.committed': {
     title: 'Import fullført',
-    message: '{{actorName}} importerte {{transactionCount}} transaksjonar',
+    message: 'Transaksjonar importerte av {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategori oppretta',
@@ -4175,7 +4175,7 @@ const fi: TranslationMap = {
   },
   'import.committed': {
     title: 'Tuonti valmis',
-    message: '{{actorName}} toi {{transactionCount}} tapahtumaa',
+    message: '{{actorName}} toi tapahtumia: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoria luotu',
@@ -4363,7 +4363,7 @@ const is: TranslationMap = {
   },
   'import.committed': {
     title: 'Innflutningi lokið',
-    message: '{{actorName}} flutti inn {{transactionCount}} færslur',
+    message: 'Færslur sem {{actorName}} flutti inn: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategoría búin til',
@@ -4552,7 +4552,7 @@ const fo: TranslationMap = {
   },
   'import.committed': {
     title: 'Innflutningur fullfíggjaður',
-    message: '{{actorName}} flutti {{transactionCount}} posteringar inn',
+    message: 'Posteringar, ið {{actorName}} flutti inn: {{transactionCount}}',
   },
   'category.created': {
     title: 'Bólkur stovnaður',
@@ -4740,7 +4740,7 @@ const cs: TranslationMap = {
   },
   'import.committed': {
     title: 'Import dokončen',
-    message: '{{actorName}} naimportoval {{transactionCount}} transakcí',
+    message: 'Transakce importované uživatelem {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorie vytvořena',
@@ -4927,7 +4927,7 @@ const bg: TranslationMap = {
   },
   'import.committed': {
     title: 'Импортът е завършен',
-    message: '{{actorName}} импортира {{transactionCount}} транзакции',
+    message: 'Транзакции, импортирани от {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорията е създадена',
@@ -5115,7 +5115,7 @@ const hr: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je dovršen',
-    message: '{{actorName}} je uvezao {{transactionCount}} transakcija',
+    message: 'Transakcije koje je uvezao {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je napravljena',
@@ -5303,7 +5303,7 @@ const sr: TranslationMap = {
   },
   'import.committed': {
     title: 'Увоз је завршен',
-    message: '{{actorName}} је увезао {{transactionCount}} трансакција',
+    message: 'Трансакције које је увезао {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категорија је направљена',
@@ -5491,7 +5491,7 @@ const sl: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je končan',
-    message: '{{actorName}} je uvozil {{transactionCount}} transakcij',
+    message: 'Transakcije, ki jih je uvozil {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je ustvarjena',
@@ -5678,7 +5678,7 @@ const mk: TranslationMap = {
   },
   'import.committed': {
     title: 'Увозот е завршен',
-    message: '{{actorName}} увезе {{transactionCount}} трансакции',
+    message: 'Трансакции увезени од {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Категоријата е создадена',
@@ -5866,7 +5866,7 @@ const be: TranslationMap = {
   },
   'import.committed': {
     title: 'Імпарт завершаны',
-    message: '{{actorName}} імпартаваў {{transactionCount}} транзакцый',
+    message: '{{actorName}} імпартаваў транзакцый: {{transactionCount}}',
   },
   'category.created': {
     title: 'Катэгорыя створана',
@@ -6053,7 +6053,7 @@ const bs: TranslationMap = {
   },
   'import.committed': {
     title: 'Uvoz je završen',
-    message: '{{actorName}} je uvezao {{transactionCount}} transakcija',
+    message: 'Transakcije koje je uvezao {{actorName}}: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je napravljena',
@@ -6240,7 +6240,7 @@ const hsb: TranslationMap = {
   },
   'import.committed': {
     title: 'Import je dokónčeny',
-    message: '{{actorName}} je {{transactionCount}} transakcijow importował',
+    message: 'Transakcije, kotrež je {{actorName}} importował: {{transactionCount}}',
   },
   'category.created': {
     title: 'Kategorija je załožena',
