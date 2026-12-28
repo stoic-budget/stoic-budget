@@ -141,9 +141,10 @@ export class WebhookInboundService {
     const user = await this.resolveWorkspaceOwner(endpoint.workspaceId);
     // A receipt sent with no usable name or type is taken for what its first
     // bytes say; one whose name says otherwise is still refused below.
+    // A dot alone is no extension: "Scan 12.05" or "receipt.2026" name no type.
     const given = dto.fileName?.trim();
     const fileName =
-      given && extname(given)
+      given && this.getMimeType(given) !== 'application/octet-stream'
         ? given
         : `${given || 'receipt'}${receiptExtensionOf(base64Head(dto.fileBase64)) ?? '.jpg'}`;
     let resolvedFile = await this.resolveFile(file, { ...dto, fileName }, fileName);

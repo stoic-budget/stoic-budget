@@ -220,6 +220,29 @@ describe('WebhookInboundService', () => {
       expect(removeUploadedFile).not.toHaveBeenCalled();
     });
 
+    it('takes a dot in a time, date or year for part of the name, not an extension (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(28)]);
+      const fileBase64 = jpeg.toString('base64');
+
+      for (const fileName of ['Screenshot 2026-12-05 at 12.05.33', 'Scan 12.05', 'receipt.2026']) {
+        await service.uploadReceipt(endpoint, null, { fileBase64, fileName });
+      }
+      // An extension the webhook knows is still held against the bytes.
+      await expect(
+        service.uploadReceipt(endpoint, null, { fileBase64, fileName: 'receipt.xlsx' }),
+      ).rejects.toThrow(BadRequestException);
+
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['image/jpeg', 'image/jpeg', 'image/jpeg']);
+    });
+
     it('removes the file when the receipt is refused', async () => {
       receiptsService.createFromUpload.mockRejectedValue(new Error('parse failed'));
 
