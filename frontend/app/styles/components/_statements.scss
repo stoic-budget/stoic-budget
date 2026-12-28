@@ -1817,6 +1817,14 @@
     font-size: 14px;
   }
 
+  // A line figure the server would refuse, said under its field.
+  &__error {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--destructive);
+  }
+
   &__muted {
     color: var(--muted-foreground);
   }
