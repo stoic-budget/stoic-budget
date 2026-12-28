@@ -35,6 +35,7 @@ import {
   mapPdfTableRowsToTransactions,
   pickReconciledTransactions,
 } from '../helpers/pdf-table.helper';
+import { isRealDate } from '../helpers/row-date.helper';
 import {
   accountStatements,
   accountTexts,
@@ -169,7 +170,7 @@ export class GenericPdfParser extends BaseParser {
         : (findHeaderPeriod(text, dateOrder) ?? findBalanceRowPeriod(text, dateOrder)),
       transactions,
     );
-    const transactionDates = transactions.map(t => t.transactionDate).filter(Boolean);
+    const transactionDates = transactions.map(t => t.transactionDate).filter(isRealDate);
     const minDate =
       transactionDates.length > 0
         ? new Date(Math.min(...transactionDates.map(d => d.getTime())))

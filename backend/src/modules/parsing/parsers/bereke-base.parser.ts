@@ -10,6 +10,7 @@ import {
   mapPdfTableRowsToTransactions,
   pickReconciledTransactions,
 } from '../helpers/pdf-table.helper';
+import { rowDate } from '../helpers/row-date.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
 
@@ -355,8 +356,7 @@ export abstract class BerekeBaseParser<ColumnKey extends string> extends BasePar
       ? this.extractCellsByColumn(items, columnBoundaries)
       : this.createEmptyCells();
 
-    const dateRaw = (cells.date || this.extractFirstDate(combinedText)) ?? '';
-    const transactionDate = this.normalizeDate(dateRaw);
+    const transactionDate = rowDate(cells.date || this.extractFirstDate(combinedText));
     if (!transactionDate) {
       return null;
     }

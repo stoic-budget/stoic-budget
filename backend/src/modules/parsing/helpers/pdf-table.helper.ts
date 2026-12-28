@@ -1,7 +1,8 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
-import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
+import { rowDate } from './row-date.helper';
 
 type TableColumnKey =
   | 'date'
@@ -67,8 +68,7 @@ export function mapPdfTableRowsToTransactions(
       break;
     }
 
-    const dateValue = pickDateValue(row, columnMap);
-    const parsedDate = dateValue ? normalizeDate(dateValue) : null;
+    const parsedDate = rowDate(pickDateValue(row, columnMap));
 
     if (parsedDate) {
       if (current) {

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { BankName, FileType } from '../../../entities/statement.entity';
+import { isRealDate, rowDate } from '../helpers/row-date.helper';
 import { CURRENCY_CODES } from '../helpers/statement-currency-codes.helper';
 import type {
   ParsedStatement,
@@ -94,6 +95,15 @@ export class HapoalimParser extends BaseParser {
     if (confidence >= MIN_OCR_CONFIDENCE) {
       transactions = this.parseTransactionsFromText(text);
       this.logger.debug(`OCR text parsing: ${transactions.length} transactions`);
+    }
+
+    // No billing date read (none printed, or a day its month lacks): the rows' own days, not today.
+    const days = transactions
+      .filter(row => isRealDate(row.transactionDate))
+      .map(row => row.transactionDate.getTime());
+    if (!this.extractStatementPeriod(text).to && days.length > 0) {
+      metadata.dateFrom = new Date(Math.min(...days));
+      metadata.dateTo = new Date(Math.max(...days));
     }
 
     // Clear OCR cache
@@ -267,7 +277,7 @@ export class HapoalimParser extends BaseParser {
     const dateMatch = line.match(/(\d{2}\/\d{2}\/\d{2})(?!\d)/);
     if (!dateMatch) return null;
 
-    const transactionDate = normalizeDate(dateMatch[1]);
+    const transactionDate = rowDate(dateMatch[1]);
     if (!transactionDate) return null;
 
     // Extract merchant name — typically English text between date and amounts
@@ -349,7 +359,7 @@ export class HapoalimParser extends BaseParser {
     const dateMatch = line.match(/(\d{2}\/\d{2}\/\d{2})(?!\d)/);
     if (!dateMatch) return null;
 
-    const transactionDate = normalizeDate(dateMatch[1]);
+    const transactionDate = rowDate(dateMatch[1]);
     if (!transactionDate) return null;
 
     // Extract amounts — look for numbers with decimals. A leading minus
