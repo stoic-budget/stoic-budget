@@ -2,6 +2,7 @@ import type React from 'react';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { moneySign } from '@/app/lib/format-money';
 import {
+  computeManualAmountFontSize,
   type ManualExpenseDraft,
   sanitizeManualAmountInput,
 } from '@/app/lib/statement-expense-drawer';
@@ -14,12 +15,10 @@ import { readTypedMoney } from '@/app/lib/typed-money';
  */
 export function ExpenseAmountRow({
   inputRef,
-  fontSize,
   draft,
   onChange,
 }: {
   inputRef: React.Ref<HTMLInputElement>;
-  fontSize: number | string;
   draft: Pick<ManualExpenseDraft, 'amount' | 'currency'>;
   onChange: (value: string) => void;
 }): React.JSX.Element {
@@ -27,8 +26,9 @@ export function ExpenseAmountRow({
   const { locale } = useLocale();
   const { amount: value, currency } = draft;
   const unreadable = value.trim() !== '' && readTypedMoney(value, currency) === null;
-  const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
   const { sign: symbol, after } = moneySign(currency, locale);
+  const fontSize = computeManualAmountFontSize(value, symbol);
+  const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
   const sign = <span style={{ ...figure, flexShrink: 0 }}>{symbol}</span>;
   return (
     <>

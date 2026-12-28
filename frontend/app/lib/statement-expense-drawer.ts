@@ -203,16 +203,20 @@ export function hasPositiveManualAmount(value: string, currency?: string): boole
   return Number(STORED_DIGITS.format(readTypedMoney(value, currency) ?? 0)) > 0;
 }
 
-export function computeManualAmountFontSize(value: string): number {
+/** The amount step's figure, sized so it and the sign ("€", "USD", "CA$") fit the row together. */
+export function computeManualAmountFontSize(value: string, sign = ''): number {
   const BASE_FONT_SIZE = 76;
   const MIN_FONT_SIZE = 24;
   const LAYOUT_WIDTH = 290;
-  const SYMBOL_WIDTH_UNITS = 1.2;
+  const MIN_SIGN_WIDTH_UNITS = 1.2;
+  // Capitals are wider than digits: in the app's font "USD" measures 2.06 units, "MWK" 2.48.
+  const SIGN_CHAR_WIDTH_UNITS = 0.83;
   const GAP_WIDTH_UNITS = 0.35;
   const DIGIT_WIDTH_UNITS = 0.62;
 
   const amountText = value.trim().length > 0 ? value.trim() : '0';
-  const widthUnits = SYMBOL_WIDTH_UNITS + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
+  const signUnits = Math.max(MIN_SIGN_WIDTH_UNITS, sign.length * SIGN_CHAR_WIDTH_UNITS);
+  const widthUnits = signUnits + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
   const fittedFontSize = Math.floor(LAYOUT_WIDTH / widthUnits);
 
   return Math.max(MIN_FONT_SIZE, Math.min(BASE_FONT_SIZE, fittedFontSize));

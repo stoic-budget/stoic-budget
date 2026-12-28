@@ -16,7 +16,6 @@ import {
   ALWAYS_ALLOW_STATEMENT_DUPLICATES,
   buildCurrencySearchIndex,
   type CurrencySearchItem,
-  computeManualAmountFontSize,
   createDefaultManualDraft,
   DEFAULT_RECENT_CURRENCIES,
   hasPositiveManualAmount,
@@ -71,7 +70,6 @@ export type UseExpenseFormReturn = {
   manualAmountInputRef: React.RefObject<HTMLInputElement | null>;
   // Derived
   selectedCurrencyItem: CurrencySearchItem | undefined;
-  manualAmountFontSize: number;
   flatCategories: ReturnType<typeof flattenStatementCategories>;
   selectedCategoryName: string;
   defaultTaxRate: TaxRateOption | null;
@@ -134,10 +132,6 @@ export function useExpenseForm({
   );
   const selectedCurrencyItem = currencyByCode.get(manualDraft.currency);
 
-  const manualAmountFontSize = useMemo(
-    () => computeManualAmountFontSize(manualDraft.amount),
-    [manualDraft.amount],
-  );
   const flatCategories = useMemo(
     () => flattenStatementCategories(categories, '', locale),
     [categories, locale],
@@ -364,7 +358,6 @@ export function useExpenseForm({
     fileInputRef,
     manualAmountInputRef,
     selectedCurrencyItem,
-    manualAmountFontSize,
     flatCategories,
     selectedCategoryName,
     defaultTaxRate,

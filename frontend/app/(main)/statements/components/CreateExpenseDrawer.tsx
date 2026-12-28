@@ -176,7 +176,6 @@ export default function CreateExpenseDrawer({
     fileInputRef,
     manualAmountInputRef,
     selectedCurrencyItem,
-    manualAmountFontSize,
     selectedCategoryName,
     defaultTaxRate,
     selectedTaxRate,
@@ -484,7 +483,6 @@ export default function CreateExpenseDrawer({
                   <div style={{ margin: '0 auto', width: 290, maxWidth: '100%' }}>
                     <ExpenseAmountRow
                       inputRef={manualAmountInputRef}
-                      fontSize={manualAmountFontSize}
                       draft={manualDraft}
                       onChange={amount => setManualDraft(prev => ({ ...prev, amount }))}
                     />

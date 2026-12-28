@@ -100,6 +100,15 @@ describe('statement expense drawer helpers', () => {
     expect(mediumValueSize).toBeGreaterThan(longValueSize);
     expect(longValueSize).toBeGreaterThanOrEqual(24);
   });
+
+  it('leaves room for a three-letter sign next to a short amount (#1744)', () => {
+    // The largest sizes at which the figure and the sign fit the 290px row, measured in Chromium.
+    expect(computeManualAmountFontSize('1500', 'USD')).toBeLessThanOrEqual(63);
+    expect(computeManualAmountFontSize('500', 'EUR')).toBeLessThanOrEqual(71);
+    expect(computeManualAmountFontSize('0000', 'MWK')).toBeLessThanOrEqual(54);
+    // A one-character sign keeps the size it had.
+    expect(computeManualAmountFontSize('1500', '€')).toBe(computeManualAmountFontSize('1500'));
+  });
 });
 
 // Intl's spaces: a no-break one before "€" in German and French, a narrow one grouping French thousands.
