@@ -55,7 +55,7 @@ export const TrimmedLowercase = Schema.String.pipe(
 );
 
 /** A string stored without the spaces around it. */
-const Trimmed = Schema.String.pipe(
+export const Trimmed = Schema.String.pipe(
   Schema.decodeTo(
     Schema.String,
     SchemaTransformation.transform({
