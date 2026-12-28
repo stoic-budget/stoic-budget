@@ -1,4 +1,4 @@
-import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { extractTablesFromPdf, extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { BankName, FileType } from '../../../entities/statement.entity';
 import {
