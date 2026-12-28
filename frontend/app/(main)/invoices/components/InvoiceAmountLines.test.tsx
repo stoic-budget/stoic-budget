@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/i18n', () => ({
@@ -67,5 +67,18 @@ describe('InvoiceSettlementLines, a paid invoice that did not settle at its tota
     { name: 'a paid invoice of nothing', amounts: { total: '0.00' } },
   ])('names no difference when $name', ({ amounts }) => {
     expect(lines(amounts)).not.toMatch(/than the total/);
+  });
+});
+
+describe('InvoiceSettlementLines layout', () => {
+  afterEach(cleanup);
+
+  it('keeps a long label apart from its amount', () => {
+    lines({ amountPaid: 246, amountCredited: 123, amountOwedBack: 123 });
+
+    const amount = screen.getAllByText('€123.00', { selector: 'span' }).at(-1) as HTMLElement;
+    expect(amount.previousElementSibling?.textContent).toBe('Owed back to the client');
+    expect(amount.style.whiteSpace).toBe('nowrap');
+    expect((amount.parentElement as HTMLElement).style.gap).toBe('16px');
   });
 });

@@ -41,12 +41,16 @@ function Line({
       style={{
         display: 'flex',
         justifyContent: 'space-between',
+        // Keeps a long label off its amount when the row sets the box's width.
+        gap: 16,
         fontSize: 14,
         fontWeight: strong ? 500 : undefined,
       }}
     >
       <span>{label}</span>
-      <span className={PRIVATE_CLASS}>{amount}</span>
+      <span className={PRIVATE_CLASS} style={{ whiteSpace: 'nowrap' }}>
+        {amount}
+      </span>
     </div>
   );
 }
