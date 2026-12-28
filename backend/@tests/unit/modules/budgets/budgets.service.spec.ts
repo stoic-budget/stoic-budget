@@ -613,6 +613,29 @@ describe('BudgetsService', () => {
       expect(pastNotices().map(payload => payload.meta.periodStarts)).toEqual([['2026-04-01']]);
     });
 
+    it('does not tell a month again after the alert sent while it was current was cleaned up (#2037)', async () => {
+      // April, while it is current: the budget goes over and its alert goes out.
+      vi.setSystemTime(new Date('2026-04-20T12:00:00.000Z'));
+      budgetRepository.find.mockResolvedValue([
+        budget({ currentPeriodStart: new Date('2026-04-01T00:00:00.000Z') }),
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      budgetRepository.update.mockResolvedValue({ affected: 1 });
+      await service.checkBudgetAlerts('workspace-1');
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledWith(
+        expect.objectContaining({ messageKey: 'budget.exceeded' }),
+      );
+
+      // Notifications older than 90 days are deleted; in August a late April row starts counting.
+      sent = [];
+      vi.setSystemTime(new Date('2026-08-08T12:00:00.000Z'));
+      budgetRepository.find.mockResolvedValue([budget()]);
+      budgetRepository.update.mockResolvedValue({ affected: 0 });
+      await service.checkBudgetAlerts('workspace-1', undefined, [april]);
+
+      expect(pastNotices()).toEqual([]);
+    });
+
     it('tells a month once when two checks claim it at the same time, holding no transaction', async () => {
       budgetRepository.find.mockResolvedValue([budget()]);
       transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
@@ -658,7 +681,10 @@ describe('BudgetsService', () => {
           meta: expect.objectContaining({ periodStart: '2026-05-01' }),
         }),
       );
-      expect(manager.query).not.toHaveBeenCalled();
+      // Only this month's claim, kept for when its notification is gone: no past notice.
+      expect(manager.query).toHaveBeenCalledTimes(1);
+      expect(manager.query.mock.calls[0][1]).toEqual(['budget-1', ['2026-05-01'], 'workspace-1']);
+      expect(pastNotices()).toEqual([]);
     });
   });
 
