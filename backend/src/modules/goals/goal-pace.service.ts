@@ -64,6 +64,7 @@ export class GoalPaceService {
       target,
       unit: rate * smallestPayment(goal.currency),
       step: 10 ** -amountScaleOf(plan.currency),
+      converted: goal.currency !== plan.currency,
     };
     const evidence = await this.evidence(goal, now, payment, payPeriod);
     return {
@@ -76,7 +77,7 @@ export class GoalPaceService {
   private async evidence(
     goal: Goal,
     now: Date,
-    payment: Pick<PaymentRounding, 'target' | 'unit' | 'step'>,
+    payment: Pick<PaymentRounding, 'target' | 'unit' | 'step' | 'converted'>,
     payPeriod?: PayPeriodContext,
   ): Promise<GoalPaceEvidence> {
     const { workspaceId } = goal;

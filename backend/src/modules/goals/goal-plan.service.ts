@@ -163,6 +163,7 @@ export class GoalPlanService {
       unit: fromGoal(smallestPayment(goalCurrency)),
       months: monthsSaved + 1,
       step: 10 ** -amountScaleOf(currency),
+      converted: goalCurrency !== currency,
     });
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.

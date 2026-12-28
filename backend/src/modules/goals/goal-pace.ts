@@ -18,6 +18,8 @@ export interface PaymentRounding {
   months: number;
   /** What the pace is rounded to: a fils in a KWD plan, a cent otherwise (the default). */
   step?: number;
+  /** The goal saves in another currency: the sum asked is rounded once more, in the plan's. */
+  converted?: boolean;
 }
 
 /**
@@ -28,14 +30,15 @@ export interface PaymentRounding {
 export function monthsToSave(
   remaining: number,
   perMonth: number,
-  { target, unit, months, step = 0.01 }: PaymentRounding,
+  { target, unit, months, step = 0.01, converted = false }: PaymentRounding,
 ): number | null {
   if (remaining === 0) return 0;
   if (perMonth <= 0) return null;
   // Payments made and to come: a goal mostly filled by one large sum has had few of them.
   const payments = Math.min(target / perMonth, months + remaining / perMonth);
-  // The pace itself is rounded too: to a fils in a KWD plan, to a cent otherwise.
-  const short = payments * (unit / 2 + step / 2);
+  // The pace itself is rounded too: to a fils in a KWD plan, to a cent otherwise. A goal in
+  // another currency also pays a sum rounded in the plan's before it is rounded in its own.
+  const short = payments * (unit / 2 + (converted ? step : step / 2));
   return Math.max(Math.ceil((remaining - Math.min(short, perMonth / 2)) / perMonth), 1);
 }
 

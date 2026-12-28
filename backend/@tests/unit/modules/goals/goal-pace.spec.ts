@@ -147,6 +147,26 @@ describe('monthsToSave', () => {
     expect(monthsToSave(10.06, 1, { target: 20, unit: 0.001, months: 4 })).toBe(10);
   });
 
+  it('adds no month for a EUR goal paid as a KWD plan asks, rounded twice (#2157)', () => {
+    const fils = (value: number) => Math.round(value * 1000) / 1000;
+    const cents = (value: number) => Math.round(value * 100) / 100;
+    // KWD per EUR, KWD left at the start, months to go: large goals, where the fils add up.
+    for (const [rate, start, months] of [
+      [0.3531, 11_609.998, 32],
+      [0.3179, 12_107.719, 19],
+      [0.3484, 6_797.496, 9],
+    ]) {
+      const asked = fils(start / months);
+      const paid = cents(asked / rate) * rate;
+      for (let month = 1; month < months; month++) {
+        const left = fils(start - paid * month);
+        const rounding = { target: start, unit: 0.01 * rate, months: month + 1, step: 0.001 };
+        const needed = monthsToSave(left, fils(paid), { ...rounding, converted: true });
+        expect(needed).toBeLessThanOrEqual(months - month);
+      }
+    }
+  });
+
   // In the plan's currency: a goal in dollars is worth `rate` times as much there.
   it.each([
     ['USD over a year', 1000, 12, 0.01, 1],
