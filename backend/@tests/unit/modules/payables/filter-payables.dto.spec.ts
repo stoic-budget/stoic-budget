@@ -46,6 +46,9 @@ describe('Payables request validation', () => {
     expect(rejectedFields(CreatePayableBody, { vendor: 'x'.repeat(256), amount: 10 })).toEqual([
       'vendor',
     ]);
+    expect(rejectedFields(CreatePayableBody, { vendor: ` ${'x'.repeat(255)} `, amount: 10 })).toEqual(
+      [],
+    );
   });
 
   it('rejects invalid dates in the list query too', () => {
