@@ -15,7 +15,10 @@ describe('TelegramScheduler.pushInsightDigests', () => {
   const build = (stored: ReturnType<typeof row>[], users = [{ id: 'user-1', workspaceId: 'ws-1' }]) => {
     const telegramService = {
       pushInsightDigest: vi.fn(async (_user: unknown, insights: unknown[]) => insights),
-      resolveWorkspaceId: vi.fn(async (u: any) => u.workspaceId),
+      // The bot's workspace, where the user picked German in the app.
+      linkedMembership: vi.fn(async (u: any) =>
+        u.workspaceId ? { workspaceId: u.workspaceId, member: { locale: 'de' } } : null,
+      ),
     };
     const insightsService = { refresh: vi.fn(async () => ({ newInsights: [] })) };
     const insights = {
@@ -37,12 +40,16 @@ describe('TelegramScheduler.pushInsightDigests', () => {
 
   it('pushes a warning raised before the cron ran, once', async () => {
     // Created when the Advice page was opened: the cron's own refresh finds nothing new.
-    const { scheduler, telegramService, insights } = build([row('i-1')]);
+    const { scheduler, telegramService, insightsService, insights } = build([row('i-1')]);
 
     await scheduler.pushInsightDigests();
     await scheduler.pushInsightDigests();
 
     expect(telegramService.pushInsightDigest).toHaveBeenCalledTimes(1);
+    // The insights and the digest header in that language, from one membership lookup.
+    expect(insightsService.refresh).toHaveBeenCalledWith('user-1', 'ws-1', { locale: 'de' });
+    expect(telegramService.pushInsightDigest).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'de');
+    expect(telegramService.linkedMembership).toHaveBeenCalledTimes(2);
     expect(insights.find.mock.calls[0][0].where).toMatchObject({
       userId: 'user-1',
       workspaceId: 'ws-1',
