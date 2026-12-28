@@ -15,6 +15,7 @@ import {
   type PayPeriodContext,
   shiftMonth,
 } from '../../contracts';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
@@ -161,6 +162,7 @@ export class GoalPlanService {
       target: declared,
       unit: fromGoal(smallestPayment(goalCurrency)),
       months: monthsSaved + 1,
+      step: 10 ** -amountScaleOf(currency),
     });
     // The first of those months is this one, so N contributions land in month
     // N-1 from now — not N, which would push every forecast a month late.

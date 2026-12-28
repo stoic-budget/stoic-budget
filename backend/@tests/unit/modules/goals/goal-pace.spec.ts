@@ -137,6 +137,16 @@ describe('monthsToSave', () => {
     expect(monthsToSave(1000, 0.01, cents)).toBeGreaterThan(99_000);
   });
 
+  it('forgives a KWD pace only the fils it was rounded by (#2157)', () => {
+    const fils = { target: 20, unit: 0.001, months: 4, step: 0.001 };
+    // Ten payments of 1.000 leave 60 fils of 10.060: an eleventh month.
+    expect(monthsToSave(10.06, 1, fils)).toBe(11);
+    // Paying the 1.006 the plan asks, ten months are enough.
+    expect(monthsToSave(10.06, 1.006, fils)).toBe(10);
+    // A pace rounded to cents is forgiven half a cent a payment, as before.
+    expect(monthsToSave(10.06, 1, { target: 20, unit: 0.001, months: 4 })).toBe(10);
+  });
+
   // In the plan's currency: a goal in dollars is worth `rate` times as much there.
   it.each([
     ['USD over a year', 1000, 12, 0.01, 1],
