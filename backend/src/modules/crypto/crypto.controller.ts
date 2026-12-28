@@ -35,6 +35,7 @@ import {
   CryptoHistoryQuery,
   CryptoHoldingParams,
   CryptoIconParams,
+  CryptoIconQuery,
   CryptoNetworkList,
   CryptoRemoved,
   CryptoSummary,
@@ -73,8 +74,12 @@ export class CryptoController {
    */
   @Get('icon/:asset')
   @SkipThrottle()
-  async getIcon(@SchemaParams(CryptoIconParams) { asset }: CryptoIconParams, @Res() res: Response) {
-    const icon = await this.iconsService.fetchIcon(asset);
+  async getIcon(
+    @SchemaParams(CryptoIconParams) { asset }: CryptoIconParams,
+    @SchemaQuery(CryptoIconQuery) { id }: CryptoIconQuery,
+    @Res() res: Response,
+  ) {
+    const icon = await this.iconsService.fetchIcon(asset, id);
     if (icon.status === 'invalid') {
       throw new BadRequestException(appError('CRYPTO_TICKER_INVALID'));
     }

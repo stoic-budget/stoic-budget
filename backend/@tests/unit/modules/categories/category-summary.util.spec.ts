@@ -141,3 +141,48 @@ describe('summarize', () => {
     expect(result.lastYearTotal).toBe(144);
   });
 });
+
+describe('summarize in a three-decimal currency (#2117)', () => {
+  it('keeps the fils of every figure instead of rounding them to cents', () => {
+    const result = summarize(
+      food,
+      categories,
+      [
+        row('2026-05-03', 'groceries', 12.346, 'p-store'),
+        row('2026-05-09', 'cafes', 3.457, 'p-cafe'),
+        row('2026-06-02', 'food', 1.001),
+      ],
+      months,
+      payees,
+      'KWD',
+    );
+
+    expect(result.months.find(entry => entry.month === '2026-05')?.amount).toBe(15.803);
+    expect(result.thisMonth).toBe(1.001);
+    expect(result.averagePerMonth).toBe(15.803);
+    expect(result.lastYearTotal).toBe(16.804);
+    expect(result.subcategories).toEqual([
+      { id: 'groceries', name: 'Groceries', amount: 12.346 },
+      { id: 'cafes', name: 'Cafes', amount: 3.457 },
+      { id: 'food', name: 'Food', amount: 1.001 },
+    ]);
+    expect(result.topPayees.map(payee => payee.amount)).toEqual([12.346, 3.457]);
+  });
+
+  it('rounds to cents as before when the currency has two decimals', () => {
+    const result = summarize(food, categories, [row('2026-06-02', 'food', 1.005)], months, payees, 'EUR');
+
+    expect(result.thisMonth).toBe(roundTwo(1.005));
+  });
+
+  it('still rounds a zero-decimal currency to hundredths, as before', () => {
+    const amount = 1234.567;
+    const result = summarize(food, categories, [row('2026-06-02', 'food', amount)], months, payees, 'JPY');
+
+    expect(result.thisMonth).toBe(roundTwo(amount));
+  });
+});
+
+function roundTwo(value: number) {
+  return Math.round(value * 100) / 100;
+}

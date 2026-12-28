@@ -52,10 +52,44 @@ export function LoanTermsCard({
   const nextRow = plan?.rows.find(row => row.date > (schedule?.today ?? ''));
   const rate = nextRow?.annualRate ?? Number(terms.annualRate);
   const actual = schedule?.actual;
+  const projection = schedule?.projection ?? null;
+  // The payment due next, as the terms ask it (and the reminder bills take it): after a
+  // rate change it is no longer the first one, and the first payment of a broken first
+  // period carries its odd days, so the regular one is quoted until it is paid.
+  const planned = nextRow && nextRow.period > 1 ? nextRow.payment : plan?.regularPayment;
+  // Ahead of plan with extra payments that lower the payment, the real balance asks less
+  // (as the payoff date and interest beside it assume). Behind plan the projection would
+  // raise it to catch up; the terms' payment is still what is due, so it stays.
+  const payment =
+    planned !== undefined && projection ? Math.min(planned, projection.regularPayment) : planned;
+  // When it ends and the interest left are worked out from the real balance (extra
+  // payments in it); the plan stands for them only while there is no real balance.
+  // Paid off, nothing is left to show.
+  const left = projection
+    ? {
+        payoffDate: projection.payoffDate,
+        interest: projection.totalInterest,
+        interestLabel: t.interestLeft,
+      }
+    : plan && !actual
+      ? {
+          payoffDate: plan.payoffDate,
+          interest: plan.totalInterest,
+          interestLabel: t.totalInterest,
+        }
+      : null;
+  // Still owed with nothing projected: past the last payment date, or past what a loan can be.
+  const noPayoff =
+    actual && !projection && actual.balance >= 0.005
+      ? nextRow
+        ? t.tooLargeToPlan.value
+        : t.noDateLeft.value.replace('{{amount}}', money(actual.balance))
+      : null;
   const unconverted = schedule?.unconvertedCurrencies ?? [];
   const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
 
   let standing: string | null = null;
+  const isAhead = !!actual && actual.difference <= -0.005;
   if (actual) {
     const gap = Math.abs(actual.difference);
     standing =
@@ -89,26 +123,28 @@ export function LoanTermsCard({
         ].join(' · ')}
       </span>
       <div style={statGrid}>
-        {plan && (
-          // The payment due next: after a rate change it is no longer the first one.
-          // The first payment of a broken first period carries its odd days: the
-          // regular one is quoted until it is paid.
-          <Stat
-            label={t.regularPayment}
-            value={money(nextRow && nextRow.period > 1 ? nextRow.payment : plan.regularPayment)}
-          />
+        {left && payment !== undefined && <Stat label={t.regularPayment} value={money(payment)} />}
+        {left?.payoffDate && (
+          <Stat label={t.payoffDate} value={formatDay(left.payoffDate, locale)} />
         )}
-        {plan?.payoffDate && (
-          <Stat label={t.payoffDate} value={formatDay(plan.payoffDate, locale)} />
-        )}
-        {plan && <Stat label={t.totalInterest} value={money(plan.totalInterest)} />}
+        {left && <Stat label={left.interestLabel} value={money(left.interest)} />}
         {actual && <Stat label={t.owedToday} value={money(actual.balance)} />}
       </div>
+      {noPayoff && <span style={mutedStyle}>{noPayoff}</span>}
+      {actual && plan?.payoffDate && (
+        // The figures above follow the real balance: the plan's own stay in view, named as such.
+        <span style={mutedStyle}>
+          {t.originalPlan.value
+            .replace('{{date}}', formatDay(plan.payoffDate, locale))
+            .replace('{{amount}}', money(plan.totalInterest))}
+        </span>
+      )}
       {standing && (
         <div style={{ display: 'grid', gap: 2 }}>
           <span style={mutedStyle}>{standing}</span>
-          {/* A payment counts whole as repaid debt: the interest inside it is not split off yet. */}
-          <span style={mutedStyle}>{t.standingHint}</span>
+          {/* A payment counts whole as repaid debt: the interest inside it is not split off
+              yet, which makes the loan look ahead; it says nothing of being behind. */}
+          {isAhead && <span style={mutedStyle}>{t.standingHint}</span>}
         </div>
       )}
       {unconverted.length > 0 && (

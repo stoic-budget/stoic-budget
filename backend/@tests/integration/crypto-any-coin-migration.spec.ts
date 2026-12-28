@@ -23,12 +23,19 @@ const ENTITIES = Object.values(entityIndex).filter(
   (value): value is Function => typeof value === 'function',
 );
 
+const THIS_MIGRATION = '1796254000000-AddCryptoAnyCoin.ts';
+
+// Only the migrations up to and including this one, so whatever main adds later
+// (even with the same timestamp) never runs here and the last one is this one.
 function loadMigrations(): Function[] {
   const modules = import.meta.glob<Record<string, unknown>>('../../src/migrations/*.ts', {
     eager: true,
   });
-  return Object.keys(modules)
-    .sort()
+  const files = Object.keys(modules).sort();
+  const last = files.findIndex(file => file.endsWith(`/${THIS_MIGRATION}`));
+  if (last < 0) throw new Error(`${THIS_MIGRATION} not found`);
+  return files
+    .slice(0, last + 1)
     .flatMap(file =>
       Object.values(modules[file]).filter(
         (value): value is Function => typeof value === 'function',
@@ -81,12 +88,10 @@ describe('AddCryptoAnyCoin migration (real Postgres, with rows)', () => {
          FROM exchange_rates ORDER BY base_currency, rate_date`,
     );
 
-  // Another migration shares this one's timestamp and may run after it, so undo
-  // until this one is undone, not just the last (#1917).
   const undoAddCryptoAnyCoin = async () => {
-    for (let step = 0; step < 5 && (await tableExists('crypto_prices')); step++) {
-      await dataSource.undoLastMigration();
-    }
+    await dataSource.undoLastMigration();
+    const [last] = await dataSource.query(`SELECT name FROM migrations ORDER BY id DESC LIMIT 1`);
+    expect(last?.name).not.toMatch(/AddCryptoAnyCoin/);
   };
 
   it('copies the built-in coin prices, keeps every rate, and goes down and up again', async () => {

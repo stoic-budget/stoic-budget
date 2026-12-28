@@ -9,6 +9,7 @@ export function builtInCoins() {
         ticker => !COINGECKO_IDS[ticker],
       ),
       pending: [] as string[],
+      matched: [] as Array<{ ticker: string; coingeckoId: string; name: string }>,
     })),
   };
 }

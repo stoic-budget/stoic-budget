@@ -12,8 +12,8 @@ import { formatDayLabel } from '@/app/components/charts/chart-format';
 import { Plus } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
-import { formatMoney } from '@/app/lib/format-money';
 import type { CryptoHolding } from '../hooks/useCrypto';
+import { formatCoinPrice } from './coin-price';
 import { TokenIcon } from './TokenIcon';
 
 type HoldingsTableLabels = {
@@ -40,21 +40,6 @@ type HoldingsTableProps = {
   /** Opens the hand-kept holdings; a ghost button in the header, not a card of its own. */
   onAddHolding: () => void;
 };
-
-/** Pegged coins: their price only moves in the third and fourth decimals. */
-const STABLECOINS = new Set([
-  'USDT',
-  'USDC',
-  'DAI',
-  'BUSD',
-  'TUSD',
-  'USDP',
-  'FDUSD',
-  'PYUSD',
-  'USDE',
-  'EURC',
-  'EURT',
-]);
 
 /** A gain or loss under this share of the cost is noise and stays uncoloured. */
 const SIGNAL_PERCENT = 0.5;
@@ -142,15 +127,8 @@ export function HoldingsTable({
   const total = holdings.some(holding => holding.value === null)
     ? null
     : holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
-  // A stablecoin at "$1.00" bought at "$1.00" showing a loss looks like a bug;
-  // four decimals ($0.9991) say where it comes from.
-  // No USD rate to the workspace currency: a dash, never a USD figure under the wrong symbol.
   const unitPrice = (asset: string, value: number | null) =>
-    value === null
-      ? '—'
-      : STABLECOINS.has(asset.toUpperCase())
-        ? formatMoney(value, currency, locale, { fractionDigits: 4 })
-        : money(value);
+    formatCoinPrice(asset, value, currency, locale, money);
 
   return (
     <Paper variant="outlined" sx={{ overflow: 'hidden', pb: 3 }}>
@@ -210,7 +188,7 @@ export function HoldingsTable({
                 <TableRow key={holding.asset} sx={{ '&:last-child td': { borderBottom: 0 } }}>
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                      <TokenIcon asset={holding.asset} />
+                      <TokenIcon asset={holding.asset} coinId={holding.coinId} />
                       <Typography
                         variant="inherit"
                         sx={{
