@@ -85,6 +85,25 @@ export const formatMoney = (
   }).format(value);
 };
 
+/**
+ * The currency sign `formatMoney` writes in this language, and whether it follows the figure:
+ * "€" before it in English and after it in German ("12,50 €"), "CA$" or "$CA" for Canadian dollars.
+ */
+export const moneySign = (currency: string, locale = 'en'): { sign: string; after: boolean } => {
+  const stated = String(currency ?? '')
+    .trim()
+    .toUpperCase();
+  // A code that is not a currency follows the figure, as `formatMoney` writes it.
+  if (stated && !/^[A-Z]{3}$/.test(stated)) return { sign: stated, after: true };
+  const parts = new Intl.NumberFormat(resolveLocale(locale), {
+    style: 'currency',
+    currency: resolveCurrencyCode(currency),
+  }).formatToParts(1);
+  const at = parts.findIndex(part => part.type === 'currency');
+  const figure = parts.findIndex(part => part.type === 'integer');
+  return { sign: parts[at]?.value ?? stated, after: at > figure };
+};
+
 /** A stored exchange rate with the four decimals its column keeps. */
 export const formatStoredRate = (rate: number | string, locale?: string): string =>
   Number(rate).toLocaleString(resolveLocale(locale), {
