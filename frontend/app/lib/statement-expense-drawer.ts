@@ -69,7 +69,10 @@ export type TaxRateOption = {
   validTo?: string | null;
 };
 
-/** The enabled rates in force on `day` (YYYY-MM-DD), as the server picks them for a row. */
+/**
+ * The enabled rates in force on `day` (YYYY-MM-DD), both ends included, as the server picks them
+ * for a row (`backend/src/modules/tax/rates-in-force.ts`).
+ */
 export const ratesInForceOn = <T extends TaxRateOption>(rates: T[], day: string): T[] =>
   rates.filter(
     rate =>

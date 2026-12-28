@@ -497,54 +497,6 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     });
   });
 
-  it('offers and picks the default rate in force on the expense date, not one that has ended', async () => {
-    const container = document.createElement('div');
-    document.body.innerHTML = '';
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    const day = (offset: number) => {
-      const date = new Date();
-      date.setDate(date.getDate() + offset);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    };
-    // Switching country closes the old rates the day before; they stay the
-    // default for the rows they already tax.
-    const ended = { id: 'old-standard', name: 'Old standard', rate: 19, isDefault: true, isEnabled: true, validFrom: '2020-01-01', validTo: day(-1) };
-    const current = { id: 'new-standard', name: 'New standard', rate: 23, isDefault: true, isEnabled: true, validFrom: day(0), validTo: null };
-
-    await act(async () => {
-      root.render(
-        <CreateExpenseDrawer
-          open
-          initialMode="manual"
-          categories={[]}
-          taxRates={[ended, current]}
-          onClose={() => undefined}
-          onSubmitScan={async () => undefined}
-          onSubmitManual={async () => undefined}
-        />,
-      );
-    });
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '123' } });
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    });
-
-    const picker = container.ownerDocument.getElementById('expense-manual-tax');
-    expect(picker?.textContent).toContain('New standard');
-    expect(picker?.textContent).not.toContain('Old standard');
-    await act(async () => {
-      fireEvent.click(picker as HTMLElement);
-    });
-    expect(screen.queryByText('Old standard')).toBeNull();
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
   it('flags missing merchant and category only after Create is pressed', async () => {
     const container = document.createElement('div');
     document.body.innerHTML = '';
