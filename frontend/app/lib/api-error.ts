@@ -1,6 +1,6 @@
 import type { AxiosError } from 'axios';
 import { formatAmountLimit } from '@/app/lib/amount-limit';
-import { AMOUNT_TOO_LARGE } from '@/app/lib/contracts/common/requests';
+import { AMOUNT_TOO_LARGE } from '@/app/lib/contracts/money/minor';
 import { getCachedIntlayer } from '@/app/lib/locale-packs';
 import { DEFAULT_LOCALE, readLocaleFromCookie } from './locale';
 

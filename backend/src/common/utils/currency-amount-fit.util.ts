@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
-import { AMOUNT_TOO_LARGE, fitsCurrencyMinorUnits } from '../../contracts/common/requests';
-import { maxAmountFor, toMinor } from '../../contracts/money/minor';
+import { fitsCurrencyMinorUnits } from '../../contracts/common/requests';
+import { AMOUNT_TOO_LARGE, maxAmountFor, toMinor } from '../../contracts/money/minor';
 import { appError } from '../errors/app-error';
 
 /**

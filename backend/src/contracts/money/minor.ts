@@ -49,6 +49,9 @@ const MAX_AMOUNT_BY_SCALE: Readonly<Record<number, number>> = {
  */
 export const AMOUNT_CEILING = 10_000_000_000_000;
 
+/** Why an amount past its limit is refused: the schemas' and the services' one wording. */
+export const AMOUNT_TOO_LARGE = 'The amount is too large';
+
 /** The largest amount, either sign, of this currency that the money code keeps exactly. */
 export const maxAmountFor = (currency?: string | null): number =>
   MAX_AMOUNT_BY_SCALE[amountScaleOf(currency)] ?? MAX_AMOUNT_BY_SCALE[4];

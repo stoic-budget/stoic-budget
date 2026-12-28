@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
-import { AMOUNT_CEILING } from '../money/minor';
+import { AMOUNT_CEILING, AMOUNT_TOO_LARGE } from '../money/minor';
 import { amountScaleOf } from './currency-minor-units';
 
 /**
@@ -161,9 +161,6 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
     ? undefined
     : 'Expected at most 3 decimal places',
 );
-
-/** Why an amount past its limit is refused: the schemas' and the services' one wording. */
-export const AMOUNT_TOO_LARGE = 'The amount is too large';
 
 /**
  * Money below `AMOUNT_CEILING` either way (#1725): what a money column holds, so an absurd figure
