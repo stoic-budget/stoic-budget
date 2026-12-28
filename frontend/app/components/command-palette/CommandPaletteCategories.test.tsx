@@ -49,6 +49,8 @@ const category = (id: string, name: string, isSystem: boolean) => ({
 });
 const CATEGORY = category('cat-ads', STORED, true);
 const OWN = category('cat-own', 'ACME Club', false);
+/** The user's own category that happens to carry a system name keeps it, as everywhere else. */
+const OWN_NAMED_LIKE_SYSTEM = category('cat-own-ads', STORED, false);
 
 const found = (title: string, id: string) => ({
   kind: 'category',
@@ -105,15 +107,33 @@ describe('CommandPalette: categories in the reader\'s language', () => {
   it('lists a category the server found and the app also matches only once', async () => {
     apiMocks.get.mockImplementation((url: string) =>
       url === '/search'
-        ? envelope({ query: 'acme', results: [found(OWN.name, OWN.id)] })
+        ? envelope({ query: 'рек', results: [found(STORED, CATEGORY.id)] })
         : envelope(url === '/categories' ? [CATEGORY, OWN] : { query: '', results: [] }),
     );
-    await search('acme');
-    await screen.findByText(OWN.name);
+    await search('рек');
+    await screen.findByText(SHOWN_RU);
     await waitFor(() =>
       expect(apiMocks.get.mock.calls.some(([url]) => url === '/categories')).toBe(true),
     );
-    expect(screen.getAllByText(OWN.name)).toHaveLength(1);
+    // The list arrives after the search: the row stays one row.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(screen.getAllByText(SHOWN_RU)).toHaveLength(1);
+  });
+
+  it("keeps the user's own category under its own name, and does not find it translated", async () => {
+    apiMocks.get.mockImplementation((url: string) =>
+      url === '/search'
+        ? envelope({ query: 'adv', results: [found(STORED, OWN_NAMED_LIKE_SYSTEM.id)] })
+        : envelope(
+            url === '/categories' ? [OWN_NAMED_LIKE_SYSTEM] : { query: '', results: [] },
+          ),
+    );
+    await search('adv');
+    await waitFor(() =>
+      expect(apiMocks.get.mock.calls.some(([url]) => url === '/categories')).toBe(true),
+    );
+    expect(await screen.findByText(STORED)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(SHOWN_RU)).toBeNull());
   });
 
   it('leaves an English reader\'s results as they were', async () => {

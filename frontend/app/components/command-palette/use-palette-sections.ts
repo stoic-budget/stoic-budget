@@ -9,7 +9,7 @@ import { useLocale } from '@/app/i18n';
 import { useExperimentalMode } from '@/app/lib/experimental-mode';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
-import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
+import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import type { Command, CommandGroup } from './command-registry';
 import type { PageCommands } from './page-commands-store';
 import { withShownCategoryNames } from './palette-category-names';
@@ -115,6 +115,7 @@ export function usePaletteSections(
     queryFn: ({ signal }) =>
       apiQueryDecoded({ url: '/categories', signal, contract: 'CategoryList' }),
     enabled: searching,
+    staleTime: 5 * 60_000,
   });
   const { locale } = useLocale();
 
@@ -149,7 +150,7 @@ export function usePaletteSections(
           results: searchQuery.data?.results ?? [],
           categories: categoriesQuery.data ?? [],
           needle: query.toLowerCase(),
-          shownName: (name: string): string => localizeStatementCategoryName(name, locale),
+          shownName: category => getCategoryDisplayName(category, locale),
         })
       : [];
     const recent = needle === '' ? (recentQuery.data?.results ?? []) : [];

@@ -1,7 +1,16 @@
+import type { StatementCategorySource } from '@/app/lib/statement-categories';
 import type { SearchResult } from './use-palette-sections';
 
 /** At most this many categories the server did not find are added, as it sends at most five. */
 const ADDED_CATEGORIES = 5;
+
+/** What decides a category's shown name: a system one is translated, the user's own is not. */
+type NamedCategory = {
+  id: string;
+  name: string;
+  source?: StatementCategorySource;
+  isSystem?: boolean;
+};
 
 /**
  * Found categories under the name the app shows them by. System categories
@@ -15,26 +24,32 @@ export function withShownCategoryNames({
   shownName,
 }: {
   results: readonly SearchResult[];
-  categories: ReadonlyArray<{ id: string; name: string }>;
+  categories: readonly NamedCategory[];
   /** The typed text, lower case. */
   needle: string;
-  shownName: (name: string) => string;
+  /** `getCategoryDisplayName` with the reader's locale. */
+  shownName: (category: Pick<NamedCategory, 'name' | 'source' | 'isSystem'>) => string;
 }): SearchResult[] {
+  const byId = new Map(categories.map(category => [category.id, category]));
   const named = results.map(result =>
-    result.kind === 'category' ? { ...result, title: shownName(result.title) } : result,
+    result.kind === 'category'
+      ? // Before the list is in, a known system name is translated by itself.
+        { ...result, title: shownName(byId.get(result.id) ?? { name: result.title }) }
+      : result,
   );
   const listed = new Set(named.filter(r => r.kind === 'category').map(r => r.id));
   const added = categories
     .filter(category => !listed.has(category.id))
-    .filter(category => {
-      const shown = shownName(category.name);
-      return shown !== category.name && shown.toLowerCase().includes(needle);
-    })
+    .map(category => ({ category, title: shownName(category) }))
+    .filter(
+      ({ category, title }) => title !== category.name && title.toLowerCase().includes(needle),
+    )
+    .sort((a, b) => a.title.localeCompare(b.title))
     .slice(0, ADDED_CATEGORIES)
-    .map(category => ({
+    .map(({ category, title }) => ({
       kind: 'category' as const,
       id: category.id,
-      title: shownName(category.name),
+      title,
       subtitle: null,
       href: '/categories',
       document: null,
