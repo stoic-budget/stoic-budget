@@ -101,6 +101,29 @@ describe('TransactionsOverviewService.getOverview', () => {
     });
   });
 
+  it('shown in KWD, keeps the fils, a slice under half a cent and a refund in fils (#2162)', async () => {
+    const tiny = { ...group('KWD', '0.004'), categoryId: 'fees', categoryName: 'Fees' };
+    const refund = {
+      ...group('KWD', '0.006'),
+      type: 'income' as const,
+      categoryId: 'clothing',
+      categoryName: 'Clothing',
+      net: '-0.006',
+    };
+    const overview = await serviceWith([
+      group('KWD', '1.005'),
+      group('KWD', '2.671'),
+      tiny,
+      refund,
+    ]).getOverview('ws-1', { ...filters, convertTo: 'KWD' }, null);
+
+    expect(overview.categories).toEqual([
+      { key: 'food', name: 'Food', value: 3.676 },
+      { key: 'fees', name: 'Fees', value: 0.004 },
+    ]);
+    expect(overview.netRefunds).toEqual([{ key: 'clothing', name: 'Clothing', value: 0.006 }]);
+  });
+
   it('has nothing missing when every row converts', async () => {
     const overview = await serviceWith([group('EUR', '40')]).getOverview('ws-1', filters, null);
 
