@@ -88,6 +88,8 @@ export class OwedToMeService {
       this.exchangeRates,
       workspaceId,
       new Map(rows.map(row => [row.transaction_id, row.currency])),
+      undefined,
+      true,
     );
     return rows.map(row => ({
       ...row,
