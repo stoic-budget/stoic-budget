@@ -231,6 +231,8 @@ describe('StatementProcessingService', () => {
         paymentPurpose: 'Invoice payment',
       }),
       statement.userId,
+      undefined,
+      undefined,
     );
 
     // No account number in parser metadata falls back to 'Unknown', never to
@@ -678,6 +680,20 @@ describe('StatementProcessingService', () => {
     expect(savedTransactions[0].categoryId).toBeUndefined();
     expect(savedTransactions[1].categoryId).toBeUndefined();
     expect(statement.categoryId).toBeNull();
+  });
+
+  it('files the rows under the branch the upload named (#1967)', async () => {
+    const uploadBranchId = 'branch-north';
+    statement.parsingDetails = { uploadBranchId } as Statement['parsingDetails'];
+
+    await service.processStatement(statement.id);
+
+    expect(classificationService.classifyTransaction).toHaveBeenCalledTimes(2);
+    for (const call of classificationService.classifyTransaction.mock.calls as unknown[][]) {
+      expect(call[3]).toBe(uploadBranchId);
+    }
+    // A re-read keeps it, as it keeps the other choices made at upload.
+    expect(statement.parsingDetails?.uploadBranchId).toBe(uploadBranchId);
   });
 
   it('returns completed statement when import preview missing', async () => {

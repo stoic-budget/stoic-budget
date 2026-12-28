@@ -310,6 +310,8 @@ export class Statement {
     processingTime?: number; // milliseconds
     logEntries?: Array<{ timestamp: string; level: string; message: string }>;
     manualCategorySelectionRequired?: boolean;
+    /** The branch the upload named (API, webhook, MCP): its rows' branch unless a rule names one. */
+    uploadBranchId?: string;
   } | null;
 
   // Relations

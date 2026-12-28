@@ -63,6 +63,18 @@ describe('StatementSiblingsService', () => {
     expect(queue.enqueue.mock.calls).toEqual([['sibling-1'], ['sibling-2']]);
   });
 
+  it('gives each other account the branch the upload named (#1967)', async () => {
+    statements.findOne.mockResolvedValue({
+      ...UPLOAD,
+      parsingDetails: { ...UPLOAD.parsingDetails, uploadBranchId: 'branch-north' },
+    });
+
+    await service().importOtherAccounts(UPLOAD.id);
+
+    const made = statements.create.mock.calls.map(([value]) => (value as { parsingDetails: unknown }).parsingDetails);
+    expect(made).toEqual([{ uploadBranchId: 'branch-north' }, { uploadBranchId: 'branch-north' }]);
+  });
+
   it('looks for existing ones within the upload’s workspace and skips them', async () => {
     statements.find.mockResolvedValueOnce([{ id: 'sibling-old', sourceAccountIndex: 1 }]);
 
