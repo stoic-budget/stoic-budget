@@ -1,6 +1,7 @@
 import {
   detectNumericDateOrder,
   findFullDates,
+  oneMonthBefore,
   openDateOrder,
   orderWithinPeriod,
   parseDateParts,
@@ -154,5 +155,16 @@ describe('openDateOrder', () => {
     expect(openDateOrder('/', { settled: 'dmy', monthFirst: true })).toEqual({ order: 'dmy', guessed: false });
     expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
     expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
+  });
+
+  it.each([
+    ['2026-03-31', '2026-02-28'],
+    ['2028-03-31', '2028-02-29'],
+    ['2026-05-31', '2026-04-30'],
+    ['2026-01-31', '2025-12-31'],
+    ['2026-03-15', '2026-02-15'],
+  ])('puts %s one month earlier on %s, held to the month end (#2166)', (day, expected) => {
+    const [year, month, date] = day.split('-').map(Number);
+    expect(iso(oneMonthBefore(new Date(year, month - 1, date)))).toBe(expected);
   });
 });
