@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { HttpException } from '@nestjs/common';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -36,6 +36,7 @@ import { CreditNotesService } from '../../src/modules/invoices/credit-notes.serv
 import { InvoiceSettingsService } from '../../src/modules/invoices/invoice-settings.service';
 import { InvoiceXRechnungService } from '../../src/modules/invoices/invoice-xrechnung.service';
 import { InvoicesService } from '../../src/modules/invoices/invoices.service';
+import { PublicInvoicesService } from '../../src/modules/invoices/public-invoices.service';
 import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.service';
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
@@ -78,6 +79,7 @@ describe('credit notes (real Postgres)', () => {
   let invoices: InvoicesService;
   let creditNotes: CreditNotesService;
   let payables: PayablesService;
+  let publicInvoices: PublicInvoicesService;
   let payableRepo: Repository<Payable>;
   let noteRepo: Repository<CreditNote>;
   let profiles: BusinessProfileService;
@@ -162,6 +164,7 @@ describe('credit notes (real Postgres)', () => {
       providers: [
         InvoicesService,
         CreditNotesService,
+        PublicInvoicesService,
         InvoiceXRechnungService,
         InvoiceSettingsService,
         BusinessProfileService,
@@ -189,6 +192,7 @@ describe('credit notes (real Postgres)', () => {
     invoices = moduleRef.get(InvoicesService);
     creditNotes = moduleRef.get(CreditNotesService);
     payables = moduleRef.get(PayablesService);
+    publicInvoices = moduleRef.get(PublicInvoicesService);
     payableRepo = dataSource.getRepository(Payable);
     noteRepo = dataSource.getRepository(CreditNote);
 
@@ -315,6 +319,139 @@ describe('credit notes (real Postgres)', () => {
       });
       expect((await invoices.findOne(invoice.id, workspaceId)).status).not.toBe(InvoiceStatus.VOID);
     }
+  });
+
+  describe("the client's share link (#1750)", () => {
+    // Not yet due, so the status is about the money, not the date.
+    const notDue = { taxRateId: null, dueDate: '2099-03-15' };
+
+    it('shows a part payment and what is still owed, with the part-paid status', async () => {
+      const { invoice, payable } = await sentInvoice(12.3, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 5 });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view.status).toBe('partially_paid');
+      expect(view.total).toBe('12.30');
+      expect(view).toMatchObject({ amountPaid: '5.00', amountCredited: '0.00', amountDue: '7.30' });
+    });
+
+    it('takes an issued credit note off what is owed', async () => {
+      const { invoice } = await sentInvoice(246, notDue);
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view.total).toBe('246.00');
+      expect(view).toMatchObject({ amountPaid: '0.00', amountCredited: '46.00', amountDue: '200.00' });
+      // Nothing was paid: still awaiting payment, of the smaller amount.
+      expect(view.status).toBe('sent');
+    });
+
+    it('says paid, with nothing due, once the rest arrives', async () => {
+      const { invoice, payable } = await sentInvoice(12.3, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 5 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 7.3 });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view.status).toBe('paid');
+      expect(view).toMatchObject({ amountPaid: '12.30', amountDue: '0.00', amountOwedBack: '0.00' });
+    });
+
+    it('words a credit on a paid invoice as owed back, never as a negative amount due', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 246 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 46 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({
+        status: 'paid',
+        amountPaid: '246.00',
+        amountCredited: '46.00',
+        amountDue: '0.00',
+        amountOwedBack: '46.00',
+      });
+    });
+
+    it('owes back what a part payment and a larger credit together pay past the total', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 200 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 100 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({
+        amountPaid: '200.00',
+        amountCredited: '100.00',
+        amountDue: '0.00',
+        amountOwedBack: '54.00',
+      });
+    });
+
+    it.each([240, 300])(
+      'asks for nothing and promises nothing back once a receivable edited to %i is settled',
+      async asked => {
+        const { invoice, payable } = await sentInvoice(246, notDue);
+        await payables.update(payable.id, workspaceId, userId, { amount: asked });
+        await payables.addPayment(payable.id, workspaceId, userId, { amount: asked });
+
+        const view = await publicInvoices.view(invoice.shareToken as string);
+
+        expect(view).toMatchObject({ status: 'paid', amountDue: '0.00', amountOwedBack: '0.00' });
+      },
+    );
+
+    it('owes back no more than the credit note when more was asked for than invoiced', async () => {
+      const { invoice, payable } = await sentInvoice(246, notDue);
+      await payables.update(payable.id, workspaceId, userId, { amount: 300 });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 300 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 10 }],
+      });
+
+      const view = await publicInvoices.view(invoice.shareToken as string);
+
+      expect(view).toMatchObject({ amountDue: '0.00', amountOwedBack: '10.00' });
+    });
+
+    it('withdraws an invoice voided while the page was loading', async () => {
+      const { invoice } = await sentInvoice(246, notDue);
+      const owner = await invoices.findOne(invoice.id, workspaceId);
+      const read = vi
+        .spyOn(invoices, 'findOne')
+        .mockResolvedValueOnce(Object.assign(owner, { status: InvoiceStatus.VOID }));
+
+      await expect(publicInvoices.view(invoice.shareToken as string)).rejects.toThrow(
+        NotFoundException,
+      );
+      read.mockRestore();
+    });
+
+    it('agrees with the invoice page on every figure', async () => {
+      const { invoice, payable } = await sentInvoice(1000, { dueDate: '2099-03-15' });
+      await payables.addPayment(payable.id, workspaceId, userId, { amount: 500 });
+      await creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: invoice.id, amount: 560 }],
+      });
+
+      const [owner, view] = await Promise.all([
+        invoices.findOne(invoice.id, workspaceId),
+        publicInvoices.view(invoice.shareToken as string),
+      ]);
+
+      expect(view.status).toBe(owner.status);
+      expect(Number(view.amountPaid)).toBe(owner.amountPaid);
+      expect(Number(view.amountCredited)).toBe(owner.amountCredited);
+      expect(Number(view.amountDue)).toBe(owner.amountDue);
+    });
   });
 
   it('voids the invoice once its credit note is voided', async () => {
