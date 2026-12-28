@@ -25,11 +25,10 @@ export async function rollbackDeleteWithin(
   userId: string,
   workspaceId: string,
 ): Promise<{ result: RollbackResult; announce: () => Promise<void> }> {
-  const event = await manager.getRepository(AuditEvent).findOne({ where: { id: eventId } });
+  const event = await manager
+    .getRepository(AuditEvent)
+    .findOne({ where: { id: eventId, workspaceId } });
   if (!event) throw new NotFoundException(appError('AUDIT_EVENT_NOT_FOUND'));
-  if (event.workspaceId && event.workspaceId !== workspaceId) {
-    throw new BadRequestException(appError('AUDIT_EVENT_OUT_OF_SCOPE'));
-  }
   if (!event.isUndoable) throw new BadRequestException(appError('AUDIT_EVENT_NOT_UNDOABLE'));
   const undone: RollbackResult = await deps.rollbackService.undoTransactionDelete(
     event,

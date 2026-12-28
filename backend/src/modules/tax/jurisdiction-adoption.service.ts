@@ -164,6 +164,8 @@ export class JurisdictionAdoptionService {
           after: { taxJurisdiction: jurisdiction.code },
         },
         meta: { effectiveFrom, adopted: result.adopted, retired: result.retired },
+        // Adopting a jurisdiction swaps its tax rates: Tax settings undoes it, not the log.
+        isUndoable: false,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
