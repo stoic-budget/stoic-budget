@@ -15,10 +15,12 @@ import { getApiErrorMessage } from '@/app/lib/api-error';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { syncLocaleFromUser } from '@/app/lib/locale';
 import { writeOpenWorkspaceId } from '@/app/lib/open-workspace';
+import { PERSON_NAME_MAX_LENGTH } from '@/app/lib/person-name';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { safeInternalPath } from '@/app/lib/safe-path';
 import { AuthHero } from '../AuthHero';
 import AuthLayout from '../AuthLayout';
+import { useRedirectIfSignedIn } from '../hooks/useRedirectIfSignedIn';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -27,6 +29,7 @@ function RegisterPageContent(): React.JSX.Element {
   const nextPath = safeInternalPath(searchParams.get('next'));
   const inviteToken = searchParams.get('invite');
   const presetEmail = searchParams.get('email');
+  useRedirectIfSignedIn({ nextPath, inviteToken });
   const t = useIntlayer('registerPage');
   // The show/hide password labels are the login page's: one wording for both.
   const tl = useIntlayer('loginPage');
@@ -82,6 +85,12 @@ function RegisterPageContent(): React.JSX.Element {
     e.preventDefault();
     setError('');
 
+    // `required` lets "   " through; the server would refuse it as no name.
+    if (!formData.name.trim()) {
+      setError(t.nameRequired.value);
+      return;
+    }
+
     if (formData.password.length < MIN_PASSWORD_LENGTH) {
       setError(t.passwordHelper.value);
       return;
@@ -122,7 +131,8 @@ function RegisterPageContent(): React.JSX.Element {
   const sideContent = <AuthHero />;
   // A too-short password is told under its own field, in place of the hint.
   const passwordError = error !== '' && error === t.passwordHelper.value;
-  const formError = error !== '' && !passwordError;
+  const nameError = error !== '' && error === t.nameRequired.value;
+  const formError = error !== '' && !passwordError && !nameError;
 
   const loginHref = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
 
@@ -174,7 +184,19 @@ function RegisterPageContent(): React.JSX.Element {
             autoFocus
             value={formData.name}
             onChange={handleChange}
+            error={nameError}
+            slotProps={{
+              htmlInput: {
+                maxLength: PERSON_NAME_MAX_LENGTH,
+                'aria-describedby': nameError ? 'name-error' : undefined,
+              },
+            }}
           />
+          {nameError ? (
+            <p id="name-error" role="alert" className="seneca-auth-error">
+              {t.nameRequired}
+            </p>
+          ) : null}
         </div>
         <div className="seneca-auth-field">
           <label htmlFor="email" className="seneca-auth-field__label">

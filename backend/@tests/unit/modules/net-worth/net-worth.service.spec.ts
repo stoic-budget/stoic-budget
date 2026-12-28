@@ -58,7 +58,7 @@ function createService(options: {
   /** Cash per currency; a function of the day when it has to move. */
   cash?: Record<string, number | ((date: string) => number)>;
   /** What cards and loans owe per currency, the same on every day. */
-  debts?: Record<string, number>;
+  debts?: Record<string, number | ((date: string) => number)>;
   /** Rows left out of cash, or of the debts, for want of a rate: currency to its first such day. */
   cashLeftOut?: Record<string, string>;
   debtsLeftOut?: Record<string, string>;
@@ -66,6 +66,8 @@ function createService(options: {
   unratedHoldings?: Record<string, { currency: string; added: string }>;
   /** Money that came in, by day. */
   income?: Record<string, { amount: number; currency?: string }>;
+  /** Balance adjustments dated in the window, per currency: on a cash account, or on a debt. */
+  adjustments?: Array<{ debt: boolean; currency: string; amount: number }>;
   /** What was paid into an account during the window, by currency. */
   contributions?: Record<string, Record<string, number>>;
   /** Ids of the accounts set not to count in net worth. */
@@ -151,11 +153,36 @@ function createService(options: {
     getDebtSeries: vi.fn(async (_workspaceId: string, dates: string[], _scope?: unknown, missing?: Map<string, string>) => {
       for (const [code, day] of Object.entries(options.debtsLeftOut ?? {})) missing?.set(code, day);
       return {
-        total: new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
-        cards: new Map(dates.map(date => [date, new Map()])),
+      total: new Map(
+        dates.map(date => [
+          date,
+          new Map(
+            Object.entries(options.debts ?? {}).map(([code, owed]) => [
+              code,
+              typeof owed === 'function' ? owed(date) : owed,
+            ]),
+          ),
+        ]),
+      ),
+      cards: new Map(dates.map(date => [date, new Map()])),
       };
     }),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
+    // The adjustments query reads the rows the way the cash and debt series do.
+    cashSources: {
+      transactions: {
+        query: vi.fn(async () =>
+          (options.adjustments ?? []).map(row => ({
+            debt: row.debt,
+            accountCurrency: row.currency,
+            currency: row.currency,
+            date: daysAgo(10),
+            net: String(row.amount),
+          })),
+        ),
+      },
+      exchangeRates: {},
+    },
   } as any;
 
   const exchangeRates = {
@@ -663,6 +690,39 @@ describe('NetWorthService', () => {
       // Paying a debt down raises the number, so the line counts positively.
       const debt = result.attribution.byAccount.find(row => row.code === 'LIABILITY_BORROWED');
       expect(debt?.amount).toBe(150);
+    });
+
+    it('names a balance adjustment apart from money, so it is not money kept', async () => {
+      // Cash went 1000 → 685: 15 spent and a 300 adjustment down to the bank's balance. A card
+      // owed 100 until it was adjusted to the bank's 60, which raises the number by 40.
+      const { service } = createService({
+        accounts: [
+          ...ACCOUNTS,
+          {
+            id: 'l-debts',
+            code: 'LIABILITY_ACCOUNT_DEBTS',
+            name: 'Cards and loans',
+            accountType: BalanceAccountType.LIABILITY,
+          },
+        ],
+        cash: { KZT: date => (date >= daysAgo(20) ? 685 : 1000) },
+        debts: { KZT: date => (date >= daysAgo(20) ? 60 : 100) },
+        adjustments: [
+          { debt: false, currency: 'KZT', amount: -300 },
+          { debt: true, currency: 'KZT', amount: 40 },
+        ],
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.change).toBe(-275);
+      const byKind = Object.fromEntries(
+        result.attribution.byKind.map(row => [row.kind, row.amount]),
+      );
+      // Only the 15 spent is money; the rate and the market did nothing.
+      expect(byKind).toEqual({ money: -15, adjustment: -260 });
+      expect(sum(result.attribution.byKind)).toBe(result.change);
+      expect(result.savings.kept).toBe(-15);
     });
 
     it('tells the rate moving apart from the line moving', async () => {

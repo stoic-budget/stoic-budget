@@ -8,7 +8,12 @@ const labels = {
   title: 'What changed it',
   hint: 'The rows add up to the change.',
   savings: '{{rate}}% of {{income}} kept',
-  kinds: { money: 'Money', revaluation: 'Revaluation', fx: 'Exchange rate' },
+  kinds: {
+    money: 'Money',
+    adjustment: 'Balance adjustments',
+    revaluation: 'Revaluation',
+    fx: 'Exchange rate',
+  },
 };
 
 const money = (value: number) => `${value} T`;

@@ -1,6 +1,7 @@
 'use client';
 
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -8,6 +9,8 @@ import type React from 'react';
 import { useState } from 'react';
 import { Trash2 } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
+import { useWorkspacePermission } from '@/app/hooks/useWorkspacePermission';
+import { useIntlayer } from '@/app/i18n';
 import { readTypedPrice, typedDecimalText } from '@/app/lib/typed-price';
 import type { ManualHoldingInput } from '../hooks/useCrypto';
 
@@ -28,6 +31,9 @@ type ManualHoldingsDialogProps = {
   };
   onSave: (holding: ManualHoldingInput) => Promise<boolean>;
   onRemove: (asset: string) => void;
+  /** Tickers no coin is known for yet: their line offers "Choose coin". */
+  needsCoin?: readonly string[];
+  onChooseCoin?: (asset: string) => void;
 };
 
 /** Labels stay above the fields, so a filled-in form still says what each value is. */
@@ -47,7 +53,11 @@ export function ManualHoldingsDialog({
   labels,
   onSave,
   onRemove,
+  needsCoin = [],
+  onChooseCoin,
 }: ManualHoldingsDialogProps): React.JSX.Element | null {
+  const picker = useIntlayer('cryptoCoinPicker');
+  const canChoose = useWorkspacePermission('wallet.edit') && Boolean(onChooseCoin);
   const [asset, setAsset] = useState('');
   const [amount, setAmount] = useState('');
   const [cost, setCost] = useState('');
@@ -107,9 +117,22 @@ export function ManualHoldingsDialog({
                 borderColor: 'divider',
               }}
             >
-              <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', flex: 1 }}>
                 {balance.amount} {balance.asset}
               </Typography>
+              {canChoose && needsCoin.includes(balance.asset) && (
+                <Button
+                  size="small"
+                  variant="text"
+                  aria-label={picker.chooseCoinFor.value.replace('{{ticker}}', balance.asset)}
+                  onClick={() => {
+                    onClose();
+                    onChooseCoin?.(balance.asset);
+                  }}
+                >
+                  {picker.chooseCoin}
+                </Button>
+              )}
               <IconButton
                 size="small"
                 aria-label={`${labels.remove} ${balance.asset}`}

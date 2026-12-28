@@ -16,3 +16,17 @@ export function useInvoiceStatusLabels(): Record<InvoiceStatus, string> {
     void: String(t.statusLabels.void.value),
   };
 }
+
+/**
+ * Whether Void is offered: until it is paid, money has come in or a credit note is applied, as
+ * the server allows (`invoiceSettled`). An overdue invoice nothing was paid on or credited can
+ * still be withdrawn (#1753).
+ */
+export function canVoidInvoice(invoice: {
+  status: InvoiceStatus;
+  amountPaid?: number | null;
+  amountCredited?: number | null;
+}): boolean {
+  if (invoice.status === 'void' || invoice.status === 'paid') return false;
+  return !(invoice.amountPaid || invoice.amountCredited);
+}

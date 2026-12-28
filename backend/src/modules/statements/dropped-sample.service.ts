@@ -9,7 +9,7 @@ import type { ConvertDroppedSampleBody } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
 import { Wallet, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
-import { Statement } from '../../entities/statement.entity';
+import { Statement, StatementStatus } from '../../entities/statement.entity';
 import {
   Transaction,
   TransactionCategorySource,
@@ -148,7 +148,8 @@ export class DroppedSampleService {
       article: payload.transaction.article || (originalTransaction?.article as string) || null,
       comments: payload.transaction.comments || (originalTransaction?.comments as string) || null,
       transactionType,
-      isVerified: true,
+      // On a statement held for a check it waits in Review, as the statement's other rows do.
+      isVerified: statement.status !== StatementStatus.NEEDS_REVIEW,
     });
 
     const savedTransaction = await this.transactionRepository.save(transaction);
