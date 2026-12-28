@@ -1,3 +1,4 @@
+import { isDateReadingNote } from '@/common/utils/document-date.util';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -298,7 +299,8 @@ describe('scanned PDF receipt pages', () => {
     const parsed = await readScan(2);
 
     expect(parsed.totalAmount).toBe(55);
-    expect(parsed.validationIssues).toEqual([]);
+    // A date that reads both ways has its own note; nothing else is said.
+    expect(parsed.validationIssues?.filter(issue => !isDateReadingNote(issue))).toEqual([]);
   });
 
   it('keeps the page-limit note when no text is found at all', async () => {

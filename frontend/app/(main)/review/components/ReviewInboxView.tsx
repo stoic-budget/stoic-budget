@@ -43,7 +43,6 @@ import {
   localizeStatementCategoryName,
 } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
-import { useReceiptIssueLabel } from '../hooks/useReceiptIssueLabel';
 import { useReviewDateFilter } from '../hooks/useReviewDateFilter';
 import type { UseReviewInboxResult } from '../hooks/useReviewInbox';
 import {

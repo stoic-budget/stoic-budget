@@ -1,4 +1,5 @@
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { fillNote, formatNoteDate, parseDateOrderNote } from '@/app/lib/receipt-date-note';
 
 export type ReceiptIssueLabels = {
   missingAmount: string;
@@ -40,11 +41,20 @@ export function receiptIssueLabel(issue: string, labels: ReceiptIssueLabels): st
   return fixed[issue] ?? issue;
 }
 
-/** {@link receiptIssueLabel} with the labels of the current language. */
+/**
+ * {@link receiptIssueLabel} with the labels of the current language, and a date
+ * that reads both ways said with its other reading.
+ */
 export function useReceiptIssueLabel(): (issue: string) => string {
   const t = useIntlayer('receiptIssues');
-  return issue =>
-    receiptIssueLabel(issue, {
+  const dateNote = useIntlayer('receiptDateNote');
+  const { locale } = useLocale();
+  return issue => {
+    const note = parseDateOrderNote(issue);
+    if (note) {
+      return fillNote(dateNote.inboxNote.value, { other: formatNoteDate(note.other, locale) });
+    }
+    return receiptIssueLabel(issue, {
       missingAmount: t.missingAmount.value,
       missingDate: t.missingDate.value,
       potentialDuplicate: t.potentialDuplicate.value,
@@ -52,4 +62,5 @@ export function useReceiptIssueLabel(): (issue: string) => string {
       pageUnreadable: t.pageUnreadable.value,
       moreThanOneReceipt: t.moreThanOneReceipt.value,
     });
+  };
 }
