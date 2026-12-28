@@ -217,6 +217,14 @@ describe('normalizeDate', () => {
     expect(normalizeDate('27.11.2025 09:22')).toEqual(new Date(2025, 10, 27, 9, 22, 0));
   });
 
+  it('reads a dotted date with a one-digit day or month day first, as with two digits', () => {
+    // V8 reads "5.11.2025" month first (11 May); dots are a day-first spelling.
+    expect(normalizeDate('5.11.2025')).toEqual(new Date(2025, 10, 5));
+    expect(normalizeDate('1.02.2026')).toEqual(new Date(2026, 1, 1));
+    expect(normalizeDate('01.2.2026')).toEqual(new Date(2026, 1, 1));
+    expect(normalizeDate('Paid 5.11.2025')).toEqual(new Date(2025, 10, 5));
+  });
+
   it('does not read a bare number as a date', () => {
     // V8 parses "2" as 2001-02-01 — a column-numbering cell became a row.
     expect(normalizeDate('2')).toBeNull();
