@@ -22,6 +22,7 @@ import {
   hasPositiveManualAmount,
   type ManualExpenseDraft,
   type ManualStep,
+  ratesInForceOn,
   resolveDefaultCurrency,
   resolveExpenseDrawerMode,
   type StatementExpenseMode,
@@ -148,21 +149,19 @@ export function useExpenseForm({
     () => flatCategories.find(category => category.id === manualDraft.categoryId)?.name ?? '',
     [flatCategories, manualDraft.categoryId],
   );
-  const defaultTaxRate = useMemo(
-    () =>
-      taxRates.find(taxRate => taxRate.isEnabled && taxRate.isDefault) ||
-      taxRates.find(taxRate => taxRate.isEnabled) ||
-      null,
-    [taxRates],
+  // Only the rates in force on the expense's date: the server taxes the row by them.
+  const enabledTaxRates = useMemo(
+    () => ratesInForceOn(taxRates, manualDate),
+    [taxRates, manualDate],
   );
+  const defaultTaxRate =
+    enabledTaxRates.find(taxRate => taxRate.isDefault) ?? enabledTaxRates[0] ?? null;
   const selectedTaxRate = useMemo(() => {
     if (!manualDraft.taxRateId) {
       return defaultTaxRate;
     }
     return taxRates.find(taxRate => taxRate.id === manualDraft.taxRateId) || null;
   }, [manualDraft.taxRateId, taxRates, defaultTaxRate]);
-
-  const enabledTaxRates = useMemo(() => taxRates.filter(taxRate => taxRate.isEnabled), [taxRates]);
 
   const currencyQuery = currencySearch.trim().toLowerCase();
 
