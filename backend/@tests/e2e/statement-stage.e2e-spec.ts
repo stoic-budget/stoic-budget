@@ -238,8 +238,8 @@ describe('POST /statements/stage (e2e)', () => {
 
     const confirm = (id: string) =>
       as(request(server()).post(`/review-inbox/statements/${id}/approve`)).expect(200);
-    expect((await confirm(inFallback)).body).toEqual({ approved: 0, uncategorized: 1 });
-    expect((await confirm(inSwitchedOff)).body).toEqual({ approved: 1, uncategorized: 0 });
+    expect((await confirm(inFallback)).body).toEqual({ approved: 0, uncategorized: 1, held: 0 });
+    expect((await confirm(inSwitchedOff)).body).toEqual({ approved: 1, uncategorized: 0, held: 0 });
   });
 
   it('walks approve → pay → approve → submit and refuses skipping a stage', async () => {

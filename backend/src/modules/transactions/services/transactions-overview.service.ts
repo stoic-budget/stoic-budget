@@ -5,6 +5,7 @@ import {
   flowAmountSql,
   netFlowAmountSql,
   onlyFlows,
+  spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
 import { roundToScale } from '../../../common/utils/money.util';
@@ -42,6 +43,8 @@ interface FlowGroup {
   party: string | null;
   currency: string;
   day: string;
+  /** An expense or a refund: the side the categories pie shows. */
+  spending: boolean;
   total: string;
   net: string;
 }
@@ -104,15 +107,19 @@ export class TransactionsOverviewService {
     const categories = new Slices();
     const sources = new Slices();
     const destinations = new Slices();
+    let income = 0;
     for (const group of groups) {
       // Both legs of a transfer are one movement: the outgoing leg tells it.
       if (group.transfer && group.type === 'income') {
         continue;
       }
       const value = convert(group.total, group.currency, group.day);
-      if (!group.transfer) {
+      // The categories pie is spending (a refund taking its share off); income has its own total.
+      if (!group.transfer && group.spending) {
         const net = convert(group.net, group.currency, group.day);
         categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', net);
+      } else if (!group.transfer) {
+        income += value;
       }
       const own = walletSide(group.walletId, walletNames);
       const other =
@@ -129,6 +136,8 @@ export class TransactionsOverviewService {
       missing: convert.missingFrom,
       // No rate, no slices: ones summed without the unrated rows would read as the whole.
       categories: convert.missingFrom.length > 0 ? [] : categories.list(),
+      income: convert.missingFrom.length > 0 ? null : roundToScale(income),
+      netRefunds: convert.missingFrom.length > 0 ? [] : categories.list(-1),
       sources: convert.missingFrom.length > 0 ? [] : sources.list(),
       destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
       months,
@@ -211,6 +220,7 @@ export class TransactionsOverviewService {
       )
       .addSelect('transaction.currency', 'currency')
       .addSelect(daySql('transaction'), 'day')
+      .addSelect(spendingSideSql('transaction'), 'spending')
       // What moved, for the two money-movement pies; net of refunds for the category pie.
       .addSelect(`SUM(${flowAmountSql('transaction')})`, 'total')
       .addSelect(`SUM(${netFlowAmountSql('transaction')})`, 'net')
@@ -220,7 +230,7 @@ export class TransactionsOverviewService {
     applyOwnerFilter(query, 'transaction', filters.owner);
     this.applyPeriod(query, filters);
     // By position: an output name such as "type" would bind to a joined column first.
-    return query.groupBy('1, 2, 3, 4, 5, 6, 7, 8, 9').getRawMany<FlowGroup>();
+    return query.groupBy('1, 2, 3, 4, 5, 6, 7, 8, 9, 10').getRawMany<FlowGroup>();
   }
 
   /** Rows per month, counted the way the list counts them, for the months beside the list. */
@@ -294,7 +304,10 @@ export class TransactionsOverviewService {
   }
 }
 
-/** Sums by key, largest first; the name of the first row seen for a key wins. */
+/**
+ * Sums by key, largest first; the name of the first row seen for a key wins. `list(-1)` gives
+ * the keys that came out below zero instead (a refund larger than the spending), turned positive.
+ */
 class Slices {
   private readonly byKey = new Map<string, { key: string; name: string; value: number }>();
 
@@ -307,9 +320,9 @@ class Slices {
     }
   }
 
-  list(): Array<{ key: string; name: string; value: number }> {
+  list(sign: 1 | -1 = 1): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: roundToScale(slice.value) }))
+      .map(slice => ({ ...slice, value: roundToScale(sign * slice.value) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }

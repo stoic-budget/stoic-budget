@@ -98,6 +98,7 @@ const WORD_END = new RegExp(
   '\\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\\p{L}])' +
     `|\\s+(?:${RESULT_WORD})(?=(?:\\s+(?:${RESULT_WORD})(?![\\p{L}]))*\\s*(?:$|[.,;!]|\\s(?:to|from|in|into|on|at|via|by|with)(?![\\p{L}])))` +
     '|\\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)' +
+    '|\\s+(?:не\\s+)?(?:был[аио]?\\s+)?отмен[её]н[аоы]?(?![\\p{L}])' +
     '|\\s+[\\u200e\\u200f]*(?:לא[\\s\\u200e\\u200f]+)?[וש]?בוטל[הו]?(?![\\p{L}])' +
     '|[;,!\\n(]|\\.(?:\\s|$)|\\s\\+?\\d{6,}|\\s\\d{1,2}[./-]\\d{1,2}',
   'iu',
@@ -111,9 +112,9 @@ const PAYEE_END = new RegExp(
     '|\\s+(?:(?:received|credited|deposited)\\s+)?(?:in|into)\\s+(?:(?:your|the)\\s+)?(?:[\\p{L}\\d]+\\s+){0,3}?(?:a\\/c|acc|acct|account)(?![\\p{L}])',
   'iu',
 );
-/** A payee does not start with a word that only joins: "on 09-Sep-2025", "of airtime". */
+/** A payee does not start with a word that only joins or reports: "on 09-Sep-2025", "of airtime", "отменено". */
 const FUNCTION_WORD =
-  /^(?:on|of|at|to|for|from|via|is|was|the|and|in|аударды(?:ңыз)?|түсті|қайтарылды)(?![\p{L}])/iu;
+  /^(?:on|of|at|to|for|from|via|is|was|the|and|in|отмен[её]н[аоы]?|аударды(?:ңыз)?|түсті|қайтарылды)(?![\p{L}])/iu;
 const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;
 /** What a bank names after "from" or "to" that is the person's own account, not the other side. */
 const OWN_ACCOUNT =

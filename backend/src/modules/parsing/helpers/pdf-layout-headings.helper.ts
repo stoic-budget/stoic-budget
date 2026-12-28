@@ -15,6 +15,8 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
     'booking date',
     'transaction date',
     'datum',
+    'buchungstag',
+    'buchungsdatum',
     'dia',
     'data',
     'boekdatum',
@@ -39,6 +41,7 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
     'value dt',
     'rentedatum',
     'valutadatum',
+    'wertstellung',
     'date valeur',
     'valeur',
     'valuta',
@@ -142,6 +145,8 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
     'vydaj',
     'debet',
     'odepsano',
+    // German ledger sides: "Soll" is money out, "Haben" money in.
+    'soll',
   ],
   credit: [
     'deposit',
@@ -173,6 +178,7 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
     'prijem',
     'kredit',
     'pripsano',
+    'haben',
   ],
   amount: [
     'amount',
@@ -210,6 +216,9 @@ export const HEADINGS: Record<ColumnRole, string[]> = {
   // category label ("Credit", "Debit") beside the amount.
   fee: ['fee', 'fees'],
   other: [
+    // German S/H marker column headed "Soll / Haben": neither money in nor out.
+    'soll haben',
+    'soll / haben',
     'no.',
     'mena',
     'tran id',

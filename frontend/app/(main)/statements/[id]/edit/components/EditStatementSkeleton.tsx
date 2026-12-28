@@ -17,6 +17,7 @@ import { StatementTagsField } from '@/app/components/tags/RecordTagsField';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { DetailActionButton } from '@/app/components/ui/detail-action-button';
 import { useIntlayer } from '@/app/i18n';
+import { tokens } from '@/lib/theme-tokens';
 import { getColumnLabels } from '../helpers/transactionDisplayHelpers';
 
 const HEADER_SX = { fontWeight: 400, fontSize: 13, color: 'var(--text-muted)' } as const;
@@ -73,7 +74,7 @@ export function EditStatementSkeleton(): React.JSX.Element {
         </Box>
       </Box>
 
-      <Skeleton variant="rounded" height={42} sx={{ mb: 3, borderRadius: 1.5 }} />
+      <Skeleton variant="rounded" height={42} sx={{ mb: 3, borderRadius: tokens.radius.md }} />
 
       {/* The tags load on their own, so they show for real. */}
       <Box sx={{ mb: 2 }}>
@@ -117,7 +118,12 @@ export function EditStatementSkeleton(): React.JSX.Element {
           <TableHead>
             <TableRow sx={{ borderBottom: '1px solid', borderBottomColor: 'divider' }}>
               <TableCell padding="checkbox">
-                <Skeleton variant="rounded" width={16} height={16} />
+                <Skeleton
+                  variant="rounded"
+                  width={16}
+                  height={16}
+                  sx={{ borderRadius: tokens.radius.xs }}
+                />
               </TableCell>
               <TableCell sx={HEADER_SX}>{columns.date}</TableCell>
               <TableCell sx={HEADER_SX}>{columns.counterparty}</TableCell>
@@ -135,7 +141,12 @@ export function EditStatementSkeleton(): React.JSX.Element {
             {ROW_KEYS.map((key, row) => (
               <TableRow key={key}>
                 <TableCell padding="checkbox">
-                  <Skeleton variant="rounded" width={16} height={16} />
+                  <Skeleton
+                    variant="rounded"
+                    width={16}
+                    height={16}
+                    sx={{ borderRadius: tokens.radius.xs }}
+                  />
                 </TableCell>
                 <TableCell>
                   <Skeleton variant="text" width={80} />

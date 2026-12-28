@@ -13,6 +13,7 @@ const search = vi.hoisted(() => ({ value: '', listeners: new Set<() => void>() }
 const useAllTransactions = vi.hoisted(() => vi.fn());
 const preference = vi.hoisted(() => vi.fn());
 const apiPut = vi.hoisted(() => vi.fn());
+const pies = vi.hoisted(() => ({ filtered: undefined as boolean | undefined }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: navigate, push: navigate }),
@@ -65,7 +66,12 @@ vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
 }));
 vi.mock('@/app/components/transactions/DetailsDrawer', () => ({ default: () => null }));
-vi.mock('./OverviewPies', () => ({ OverviewPies: () => null }));
+vi.mock('./OverviewPies', () => ({
+  OverviewPies: (props: { filtered?: boolean }) => {
+    pies.filtered = props.filtered;
+    return null;
+  },
+}));
 vi.mock('../../components/TransactionsPageTitle', () => ({ TransactionsPageTitle: () => null }));
 
 /** The query the page last put in the URL. */
@@ -123,6 +129,20 @@ describe('All transactions filters and the URL', () => {
     expect(screen.getByText(/The Payees page counts payments only/)).toBeTruthy();
     fireEvent.click(chip);
     expect(Object.fromEntries(lastUrl())).toEqual({ month: '2026-06', noPayee: '1' });
+  });
+
+  it('tells the pies a filter is on, so they leave the income to the totals under the list', () => {
+    preference.mockReturnValue(new Promise(() => undefined));
+    search.value = 'month=2026-06&q=ACME';
+    const { unmount } = renderWithQuery(<AllTransactionsView />);
+    // The totals under the list count the filtered rows; the pie's income note would contradict them.
+    expect(screen.getByText(/Rows:/)).toBeTruthy();
+    expect(pies.filtered).toBe(true);
+    unmount();
+
+    search.value = 'month=2026-06';
+    renderWithQuery(<AllTransactionsView />);
+    expect(pies.filtered).toBe(false);
   });
 
   it('says nothing about Payees under a filter that names no side', () => {

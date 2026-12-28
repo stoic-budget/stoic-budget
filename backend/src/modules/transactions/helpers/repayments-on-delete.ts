@@ -36,6 +36,23 @@ export async function putBackRepaymentsOf(
 }
 
 /**
+ * Undo of a repayment's delete while its expense is still gone (both deleted
+ * together, only the repayment undone): it comes back unlinked, so it goes back
+ * to the category the link replaced, as a delete of the expense alone puts it.
+ * Undoing the expense's delete later links and files it again (#1849).
+ */
+export async function putBackRestoredAlone(
+  manager: EntityManager,
+  audit: AuditWriter,
+  restored: Transaction,
+  expenseId: string,
+  actorId: string | null,
+): Promise<void> {
+  const asLinked = { ...restored, reimbursementOfId: expenseId } as Transaction;
+  await putBackCategoryOnUnlink(manager, audit, asLinked, actorId, { byDelete: true });
+}
+
+/**
  * Undo of that delete: a repayment linked to the expense again is filed as linking
  * files it, if the delete is what moved it and nobody changed its category since.
  */
