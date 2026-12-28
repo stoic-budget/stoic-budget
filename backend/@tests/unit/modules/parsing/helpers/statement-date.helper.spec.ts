@@ -156,7 +156,9 @@ describe('openDateOrder', () => {
     expect(openDateOrder('/', { monthFirst: true })).toEqual({ order: 'mdy', guessed: true });
     expect(openDateOrder('-')).toEqual({ order: 'dmy', guessed: true });
   });
+});
 
+describe('oneMonthBefore', () => {
   it.each([
     ['2026-03-31', '2026-02-28'],
     ['2028-03-31', '2028-02-29'],
@@ -166,5 +168,10 @@ describe('openDateOrder', () => {
   ])('puts %s one month earlier on %s, held to the month end (#2166)', (day, expected) => {
     const [year, month, date] = day.split('-').map(Number);
     expect(iso(oneMonthBefore(new Date(year, month - 1, date)))).toBe(expected);
+  });
+
+  it('keeps the time of day', () => {
+    const before = oneMonthBefore(new Date(2026, 2, 31, 14, 30));
+    expect([iso(before), before.getHours(), before.getMinutes()]).toEqual(['2026-02-28', 14, 30]);
   });
 });
