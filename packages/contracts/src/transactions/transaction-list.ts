@@ -35,6 +35,12 @@ export type TransactionCategorySource = Wire<typeof TransactionCategorySource>;
 export const TransactionListItem = Schema.Struct({
   id: Schema.String,
   statementId: Schema.NullOr(Schema.String),
+  /**
+   * True when the statement is only the one-line CSV generated for a row typed
+   * in by hand without a file: there is no document to open. Absent where the
+   * statement was not loaded.
+   */
+  generatedDocument: Schema.optional(Schema.Boolean),
   /** Set when the row came from a synced crypto wallet instead of a statement. */
   cryptoWalletId: Schema.NullOr(Schema.String),
   transactionDate: DateOnly,

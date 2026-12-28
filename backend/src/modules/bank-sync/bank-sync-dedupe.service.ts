@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, type FindOptionsWhere, In, Like, type Repository } from 'typeorm';
+import { comparableWords } from '../../common/utils/payee-key.util';
 import { Transaction } from '../../entities';
 import { ImportConfigService } from '../import/config/import.config';
 import type { ParsedTransaction } from '../parsing/interfaces/parsed-statement.interface';
@@ -45,9 +46,13 @@ export function asParsedTransaction(row: BankSyncTransaction, currency: string):
   };
 }
 
-/** The words of a row's text and the tokens with a digit in them (numbers, codes), apart. */
+/**
+ * The words of a row's text, as the tolerant score compares them, and the tokens
+ * with a digit in them (numbers, codes), apart.
+ */
 function wordsAndCodes(row: ParsedTransaction): { words: string; codes: string } {
-  const tokens = `${row.counterpartyName} ${row.paymentPurpose}`.toLowerCase().split(/\s+/);
+  const { name, rest } = comparableWords(row);
+  const tokens = `${name} ${rest}`.toLowerCase().split(/\s+/);
   const isCode = (token: string) => /\d/.test(token);
   return {
     words: tokens.filter(token => token && !isCode(token)).join(' '),

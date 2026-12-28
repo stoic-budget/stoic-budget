@@ -5,6 +5,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import { Kpi } from '@/app/components/ui/kpi';
 import { useIntlayer } from '@/app/i18n';
+import { tokens } from '@/lib/theme-tokens';
 import type { ForecastScenario } from '../hooks/useForecast';
 import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
@@ -82,7 +83,12 @@ export function ForecastSkeleton({
         {ROW_KEYS.map(key => (
           <Box key={key} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
             <Box sx={{ width: 28, height: 28, display: 'grid', placeItems: 'center' }}>
-              <Skeleton variant="rounded" width={16} height={16} sx={{ borderRadius: 0.5 }} />
+              <Skeleton
+                variant="rounded"
+                width={16}
+                height={16}
+                sx={{ borderRadius: tokens.radius.xs }}
+              />
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body2">

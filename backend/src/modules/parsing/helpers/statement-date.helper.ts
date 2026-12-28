@@ -147,6 +147,40 @@ export function detectNumericDateOrder(samples: string[]): NumericDateOrder | nu
   return dayFirst ? 'dmy' : 'mdy';
 }
 
+/**
+ * The order of a numeric date whose two numbers could both be the month
+ * ("05.10.2026", "07/08/2026"), from what else its document says: `settled`
+ * is the order its other dates with the same separator take (one has a day
+ * over 12), `monthFirst` a hint that the document is from the US.
+ *
+ * A dot is the day-first convention wherever it is printed, so it reads day
+ * first, and nothing turns it month first unsaid. On a US document another
+ * dotted date with a day over 12 turns it month first; a US hint alone, or such
+ * a date elsewhere ("1.13.2026", maybe a version number), leaves it day first.
+ * Either way it is a guess the reader is told about. A slash
+ * or a dash follows the other dates, else the hint (month first in the US,
+ * day first anywhere else), and then it is a guess too.
+ */
+export function openDateOrder(
+  separator: string,
+  {
+    monthFirst = false,
+    settled = null,
+  }: { monthFirst?: boolean; settled?: NumericDateOrder | null } = {},
+): { order: NumericDateOrder; guessed: boolean } {
+  if (separator === '.') {
+    // Turned month first, it is still said: "v1.13.2026" may be a version number.
+    if (settled === 'mdy' && monthFirst) {
+      return { order: 'mdy', guessed: true };
+    }
+    return { order: 'dmy', guessed: settled !== 'dmy' && (settled === 'mdy' || monthFirst) };
+  }
+  if (settled) {
+    return { order: settled, guessed: false };
+  }
+  return { order: monthFirst ? 'mdy' : 'dmy', guessed: true };
+}
+
 /** Days a row's date may sit outside the printed period and still count as inside it. */
 const PERIOD_SLACK_DAYS = 3;
 
@@ -235,4 +269,17 @@ export function resolveDate(parts: DateParts, anchor: Date | null): Date {
   const date = toDate(parts, year);
   const monthMs = 31 * 24 * 60 * 60 * 1000;
   return anchor && date.getTime() - anchor.getTime() > monthMs ? toDate(parts, year - 1) : date;
+}
+
+/**
+ * The same day a month earlier, held to that month's last day: 31 March gives
+ * 28 (or 29) February, not 3 March, as `setMonth` would roll it over.
+ */
+export function oneMonthBefore(date: Date): Date {
+  const before = new Date(date);
+  before.setDate(1);
+  before.setMonth(before.getMonth() - 1);
+  const lastDay = new Date(before.getFullYear(), before.getMonth() + 1, 0).getDate();
+  before.setDate(Math.min(date.getDate(), lastDay));
+  return before;
 }

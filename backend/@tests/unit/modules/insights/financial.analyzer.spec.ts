@@ -2,7 +2,9 @@ import { flowsSql } from '@/common/utils/counted-transactions.util';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import { InsightSeverity, InsightType } from '@/entities/insight.entity';
 import { FinancialAnalyzer } from '@/modules/insights/analyzers/financial.analyzer';
+import { monthBounds } from '@/modules/insights/analyzers/month-bounds';
 import { renderInsight } from '@/modules/insights/insight-translations';
+import { localMidnight } from '@/modules/pay-period/pay-period-dates';
 
 const CONTEXT = { userId: 'user-1', workspaceId: 'workspace-1' };
 
@@ -350,6 +352,88 @@ describe('FinancialAnalyzer', () => {
     const results = await analyzer.analyze(CONTEXT);
 
     expect(results.some(item => item.type === InsightType.SPENDING_TREND_UP)).toBe(false);
+  });
+
+  it('averages over the months the workspace has data for, not over months before its first row (#2020)', async () => {
+    // Data starts on the 1st of last month: the same 300 a month is no rise.
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [
+          categoryRow('cat-1', 'ACME Groceries', 0, 300),
+          categoryRow('cat-1', 'ACME Groceries', 1, 300),
+        ],
+      }),
+      createBudgetRepository(['cat-1']),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+
+    expect(results.some(item => item.type === InsightType.SPENDING_TREND_UP)).toBe(false);
+  });
+
+  it('still flags a rise against the one month the workspace has data for (#2020)', async () => {
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [
+          categoryRow('cat-1', 'ACME Groceries', 0, 300),
+          categoryRow('cat-1', 'ACME Groceries', 1, 100),
+        ],
+      }),
+      createBudgetRepository(['cat-1']),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+    const rising = results.find(item => item.type === InsightType.SPENDING_TREND_UP);
+
+    expect(rising).toMatchObject({ messageParams: { category: 'ACME Groceries', percent: 200 } });
+    expect(rising?.data).toMatchObject({ current: 300, average: 100 });
+  });
+
+  it('does not take a month the data begins halfway through as a baseline (#2020)', async () => {
+    const now = new Date();
+    const midLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString();
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [
+          categoryRow('cat-1', 'ACME Groceries', 0, 300),
+          { ...categoryRow('cat-1', 'ACME Groceries', 1, 150), month: midLastMonth },
+        ],
+      }),
+      createBudgetRepository(['cat-1']),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+
+    expect(results.some(item => item.type === InsightType.SPENDING_TREND_UP)).toBe(false);
+  });
+
+  it('reads one month before the oldest trailing month, to tell whether the data begins in it (#2020)', async () => {
+    const today = '2026-12-22';
+    const transactions = createTransactionRepository({});
+    const analyzer = new FinancialAnalyzer(
+      transactions,
+      createBudgetRepository([]),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    await analyzer.analyze({ ...CONTEXT, today });
+
+    // Three trailing months plus the one before them: August for December.
+    const categoryQuery = transactions.builders.find((builder: any) => builder.innerJoin.mock.calls.length > 0);
+    expect(categoryQuery.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+      start: monthBounds(localMidnight(today), 4).start,
+    });
   });
 
   it('names the largest current-month category that no budget covers', async () => {

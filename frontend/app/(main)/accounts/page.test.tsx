@@ -52,7 +52,7 @@ vi.mock('@/app/i18n', async () => {
         groupEveryday: value('Everyday'),
         groupDebts: value('Debts'),
         summaryAssets: value('On accounts'),
-        summaryOutside: value('Including outside accounts'),
+        summaryOutside: value('Outside accounts'),
         owed: value('{{amount}} owed'),
         mismatch: value('Differs from the statement by {{amount}}'),
         asOf: value('as of {{date}}'),
@@ -180,7 +180,7 @@ describe('AccountsPage', () => {
     expect(within(debts).getByText(/Differs from the statement by/)).toHaveTextContent('€10.00');
   });
 
-  it('names what no account holds beside the total, only when there is any', async () => {
+  it('names what no account holds beside the accounts, only when there is any', async () => {
     serve(
       [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
       [],
@@ -189,8 +189,42 @@ describe('AccountsPage', () => {
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('€40');
-    expect(screen.getByText(/On accounts/)).toHaveTextContent('€110');
+    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent(
+      /^Outside accounts\s*[−-]€40$/,
+    );
+    // On accounts is what the listed accounts add up to, not the total with the outside money.
+    expect(screen.getByText(/On accounts/)).toHaveTextContent(/^On accounts\s*€150$/);
+  });
+
+  it('never shows a part larger than its whole when an account is overdrawn', async () => {
+    const everyday = 700;
+    const overdrawn = -1600;
+    const outside = 1470;
+    serve(
+      [
+        walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'USD', balance: everyday }),
+        walletItem({ id: 'w-over', name: 'ACME Checking', currency: 'USD', balance: overdrawn }),
+      ],
+      [],
+      {
+        currency: 'USD',
+        assets: everyday + overdrawn + outside,
+        debts: 0,
+        outsideAccounts: outside,
+        unconverted: [],
+      },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    // The accounts' own sum (−$900) is shown, and the $1,470 sits beside it, not "including".
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent(
+      /^On accounts\s*[−-]\$900$/,
+    );
+    expect(screen.getByText(/Outside accounts/)).toHaveTextContent(
+      /^Outside accounts\s*\$1,470$/,
+    );
+    expect(screen.queryByText(/Including/)).toBeNull();
   });
 
   it('shows dashes, not nothing, for the totals a currency has no rate for', async () => {
@@ -208,7 +242,8 @@ describe('AccountsPage', () => {
 
     renderWithQuery(<AccountsPage />);
 
-    expect(await screen.findByText(/Including outside accounts/)).toHaveTextContent('—');
+    expect(await screen.findByText(/On accounts/)).toHaveTextContent('—');
+    expect(screen.getByText(/Outside accounts/)).toHaveTextContent('—');
     expect(screen.getByText(/summaryDebts/)).toHaveTextContent('—');
     expectRateLink();
   });
