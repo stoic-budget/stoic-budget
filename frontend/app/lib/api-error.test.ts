@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { getApiErrorMessage, readBlobError } from './api-error';
+import { getApiErrorMessage, getTranslatedApiError, readBlobError } from './api-error';
 import documents from './api-errors/documents.content';
 import apiErrors from './apiErrors.content';
 import { LOCALE_COOKIE_NAME } from './locale';
@@ -72,6 +72,24 @@ describe('a too-large amount (#1725)', () => {
     expect(getApiErrorMessage(tooLarge('EUR', '9000000000000'))).toBe(
       'The amount is too large: at most €9,000,000,000,000',
     );
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+
+  it("says so for the schema's refusal too, which names it only in the issues", () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=en`;
+    const refused = (issue: string) => {
+      const error = failure('REQUEST_INVALID', 'The request is invalid');
+      Object.assign(error.response.data.error, { details: { issues: [issue] } });
+      return error;
+    };
+
+    expect(getApiErrorMessage(refused('amount: The amount is too large'))).toBe(
+      'The amount is too large',
+    );
+    expect(getTranslatedApiError(refused('debit: The amount is too large'), 'x')).toBe(
+      'The amount is too large',
+    );
+    expect(getApiErrorMessage(refused('amount: Expected a number'))).toBe('The request is invalid');
     document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
   });
 });

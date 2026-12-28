@@ -1,5 +1,6 @@
 import type { AxiosError } from 'axios';
 import { formatAmountLimit } from '@/app/lib/amount-limit';
+import { AMOUNT_TOO_LARGE } from '@/app/lib/contracts/common/requests';
 import { getCachedIntlayer } from '@/app/lib/locale-packs';
 import { DEFAULT_LOCALE, readLocaleFromCookie } from './locale';
 
@@ -27,7 +28,7 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
     const apiError = error.response?.data?.error;
 
     return (
-      translateErrorCode(apiError?.code, apiError?.params) ??
+      translateErrorCode(shownCode(apiError), apiError?.params) ??
       apiError?.message ??
       error.response?.data?.message ??
       error.message ??
@@ -49,8 +50,21 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
  */
 export function getTranslatedApiError(error: unknown, fallback: string): string {
   const apiError = isAxiosError(error) ? error.response?.data?.error : undefined;
-  return translateErrorCode(apiError?.code, apiError?.params) ?? fallback;
+  return translateErrorCode(shownCode(apiError), apiError?.params) ?? fallback;
 }
+
+/**
+ * A figure past what any money column holds is stopped by the request schema (#1725):
+ * `REQUEST_INVALID`, with the reason only in `details.issues`. Say that reason.
+ */
+const shownCode = (apiError: ApiErrorResponse['error']): string | undefined => {
+  const issues = (apiError?.details as { issues?: unknown } | undefined)?.issues;
+  const tooLarge =
+    apiError?.code === 'REQUEST_INVALID' &&
+    Array.isArray(issues) &&
+    issues.some(issue => String(issue).endsWith(AMOUNT_TOO_LARGE));
+  return tooLarge ? 'AMOUNT_TOO_LARGE_UNNAMED' : apiError?.code;
+};
 
 const genericMessage = (): string => translateErrorCode('fallback', undefined) ?? '';
 
