@@ -252,6 +252,21 @@ describe('AccountsPage', () => {
     expect(screen.getByText(/^(Owed|summaryDebts)/)).toHaveTextContent('€200');
   });
 
+  it('keeps the overpaid line next to On accounts, ahead of Outside accounts (#1984)', async () => {
+    serve(
+      [walletItem({ id: 'w-paid', name: 'ACME Card', type: 'credit_card', currency: 'EUR', balance: 50 })],
+      [],
+      { currency: 'EUR', assets: 1950, debts: 200, outsideAccounts: 900, overpaidDebts: 50, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    const overpaid = await screen.findByText(/Including overpaid cards and loans|summaryOverpaid/);
+    expect(overpaid.previousElementSibling).toHaveTextContent(/On accounts.*€1,050/);
+    expect(overpaid).toHaveTextContent('€50');
+    expect(overpaid.nextElementSibling).toHaveTextContent(/Outside accounts.*€900/);
+  });
+
   it('names no overpaid line when no card or loan is past zero', async () => {
     serve(
       [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],

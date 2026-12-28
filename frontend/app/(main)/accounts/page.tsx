@@ -51,9 +51,10 @@ const cardStyle = {
 
 /**
  * "On accounts €12,340 · Outside accounts €900 · Owed €1,200": one calm line instead of a row of
- * KPI cards. On accounts is what the listed active accounts outside Debts add up to (credit cards
- * and loans are under Owed); the money no account holds sits beside it, not inside it, so neither
- * reads as part of the other when one is negative.
+ * KPI cards. On accounts is what the listed active accounts outside Debts add up to, plus what
+ * overpaid cards and loans hold, named right after it (what they owe is under Owed). The money no
+ * account holds sits beside it, not inside it, so neither reads as part of the other when one is
+ * negative.
  */
 function Summary({
   summary,
@@ -72,7 +73,8 @@ function Summary({
     fontVariantNumeric: 'tabular-nums',
     color: 'var(--foreground)',
   };
-  // `assets` holds the outside money too; without it, it is what the non-debt accounts add up to.
+  // `assets` holds the outside money too; without it, it is the money on the accounts,
+  // overpaid cards and loans included.
   const onAccounts =
     summary.assets === null || summary.outsideAccounts === null
       ? null
@@ -86,16 +88,6 @@ function Summary({
             <span style={figure}>{onAccounts === null ? '—' : money(onAccounts)}</span>
           </PrivateAmount>
         </span>
-        {summary.outsideAccounts !== 0 && (
-          <span style={{ color: 'var(--text-muted)' }}>
-            {t.summaryOutside}{' '}
-            <PrivateAmount>
-              <span style={figure}>
-                {summary.outsideAccounts === null ? '—' : money(summary.outsideAccounts)}
-              </span>
-            </PrivateAmount>
-          </span>
-        )}
         {((summary.overpaidDebts ?? 0) > 0 ||
           (summary.overpaidDebts === null && mayBeOverpaid)) && (
           <span style={{ color: 'var(--text-muted)' }}>
@@ -103,6 +95,16 @@ function Summary({
             <PrivateAmount>
               <span style={figure}>
                 {summary.overpaidDebts == null ? '—' : money(summary.overpaidDebts)}
+              </span>
+            </PrivateAmount>
+          </span>
+        )}
+        {summary.outsideAccounts !== 0 && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOutside}{' '}
+            <PrivateAmount>
+              <span style={figure}>
+                {summary.outsideAccounts === null ? '—' : money(summary.outsideAccounts)}
               </span>
             </PrivateAmount>
           </span>
