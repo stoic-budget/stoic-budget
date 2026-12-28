@@ -21,6 +21,7 @@ import { DataSource, type Repository } from 'typeorm';
 import * as entityIndex from '../../src/entities';
 import {
   Category,
+  CategoryType,
   Goal,
   GoalContribution,
   Notification,
@@ -375,6 +376,31 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       const ids = result.receipts.map(item => item.id);
       expect(ids).toContain(live);
       expect(ids).not.toContain(gone);
+    });
+
+    it('receipt documents filtered by category: by its own pick or its expense', async () => {
+      const documents = new ReceiptDocumentsService(
+        { get: vi.fn(), set: vi.fn(), del: vi.fn() } as never,
+        receiptRepo,
+        dataSource.getRepository(Category),
+      );
+      const { id: categoryId } = await dataSource
+        .getRepository(Category)
+        .save({ workspaceId, name: 'Services', type: CategoryType.EXPENSE });
+      const picked = await receipt({ parsedData: { categoryId } });
+      const booked = await receipt({ transactionId: await row({ categoryId }) });
+      const other = await receipt();
+
+      const result = (await documents.list(workspaceId, {
+        categoryId,
+        includeInvalid: true,
+        includeLinkedScans: true,
+        limit: 100,
+      } as never)) as { receipts: Array<{ id: string }> };
+
+      const ids = result.receipts.map(item => item.id);
+      expect(ids.sort()).toEqual([picked, booked].sort());
+      expect(ids).not.toContain(other);
     });
 
     it('duplicate detection does not flag a trashed receipt as the original', async () => {

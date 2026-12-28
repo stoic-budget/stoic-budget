@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import { describe, expect, it, vi } from 'vitest';
 import { type Passkey, PasskeyRenameBody } from '@/app/lib/contracts';
 import type { UsePasskeysReturn } from '@/app/settings/profile/hooks/usePasskeys';
+import type { UserFormatPreferences } from '@/app/lib/user-format';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { isValidPasskeyName } from './PasskeyRow';
 import { PasskeysSection } from './PasskeysSection';
@@ -32,9 +33,18 @@ const hook = (overrides: Partial<UsePasskeysReturn> = {}): UsePasskeysReturn => 
   ...overrides,
 });
 
-const render = (passkeys: UsePasskeysReturn) =>
+const render = (
+  passkeys: UsePasskeysReturn,
+  formatPreferences: UserFormatPreferences = {},
+  timeZone: string | null = 'UTC',
+) =>
   renderWithQuery(
-    <PasskeysSection tx={path => path.join('.')} passkeys={passkeys} formatPreferences={{}} />,
+    <PasskeysSection
+      tx={path => path.join('.')}
+      passkeys={passkeys}
+      formatPreferences={formatPreferences}
+      timeZone={timeZone}
+    />,
   );
 
 describe('PasskeysSection', () => {
@@ -51,6 +61,19 @@ describe('PasskeysSection', () => {
     expect(screen.getByText('Work laptop')).toBeInTheDocument();
     expect(screen.getByText(/Synced/)).toBeInTheDocument();
     expect(screen.getByText(/Not used yet/)).toBeInTheDocument();
+  });
+
+  it('reads its dates on the profile zone, as Sessions does, and names it', () => {
+    // 22:30 UTC on 1 November is 03:30 on 2 November in Almaty (UTC+5).
+    const moment = '2026-11-01T22:30:00.000Z';
+    render(
+      hook({ passkeys: [passkey({ createdAt: moment, lastUsedAt: moment })] }),
+      { locale: 'en', dateFormat: 'dmy' },
+      'Asia/Almaty',
+    );
+    // "Added" and "Last used", both in the one caption.
+    const caption = screen.getByText(/GMT\+5/).textContent ?? '';
+    expect(caption.match(/02\.11\.2026, 3:30\sAM GMT\+5/g)).toHaveLength(2);
   });
 
   it('says when there are none, and that the browser cannot make one', () => {

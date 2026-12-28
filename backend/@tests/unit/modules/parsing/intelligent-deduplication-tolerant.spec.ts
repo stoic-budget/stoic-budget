@@ -35,6 +35,30 @@ describe('IntelligentDeduplicationService - Tolerant Matching', () => {
   });
 
   describe('applyTolerantRules', () => {
+    it('matches a re-read row to the same row stored with an "Unknown" payee (#1775)', () => {
+      const description = 'ACME Store purchase';
+      const day = new Date('2026-03-02');
+      const reread: ParsedTransaction = {
+        transactionDate: day,
+        counterpartyName: description,
+        paymentPurpose: '',
+        debit: 40,
+        currency: 'EUR',
+      };
+      const stored: ParsedTransaction = {
+        transactionDate: day,
+        counterpartyName: 'Unknown',
+        paymentPurpose: description,
+        debit: 40,
+        currency: 'EUR',
+      };
+
+      const result = service.applyTolerantRules(reread, stored);
+
+      expect(result.isMatch).toBe(true);
+      expect(result.details.textSimilarity).toBe(1);
+    });
+
     describe('exact matches', () => {
       it('should detect exact match with confidence 1.0', () => {
         const tx1: ParsedTransaction = {

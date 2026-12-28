@@ -12,6 +12,7 @@ import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { formatMoney } from '../../common/utils/format-money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
+import { readingLocale } from '../../common/workspaces/reading-locale';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
@@ -32,7 +33,7 @@ import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
 import { localDay } from './report-period';
 import { sendEach } from './send-each';
-import { callBotApi, type TelegramButtonHandler } from './telegram-bot-api';
+import { callBotApi, type TelegramButtonHandler, type TelegramSender } from './telegram-bot-api';
 import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
@@ -204,7 +205,13 @@ export class TelegramService {
     return (await this.linkedMembership(user))?.workspaceId ?? null;
   }
 
-  private async linkedMembership(
+  /** The language the user reads the bot's workspace in (#1780). */
+  async localeOf(user: User): Promise<string> {
+    return readingLocale((await this.linkedMembership(user))?.member.locale, user);
+  }
+
+  /** The bot's workspace and the user's membership there; the scheduler reuses it. */
+  async linkedMembership(
     user: User,
   ): Promise<{ workspaceId: string; member: WorkspaceMember } | null> {
     const workspaceId = user.telegramWorkspaceId ?? user.workspaceId;
@@ -268,13 +275,13 @@ export class TelegramService {
    * tomorrow does not page the user again, but one that reappears after
    * being dismissed does.
    */
-  async pushInsightDigest(user: User, insights: Insight[]): Promise<Insight[]> {
+  async pushInsightDigest(user: User, insights: Insight[], locale: string): Promise<Insight[]> {
     const chatId = user.telegramChatId;
     if (!chatId || insights.length === 0 || !(await this.isEnabled(user))) {
       return [];
     }
 
-    const header = renderTelegramMessage(user.locale || 'en', 'insight_digest_header');
+    const header = renderTelegramMessage(locale, 'insight_digest_header');
     return sendEach(insights, async insight => {
       try {
         await this.sendMessage(chatId, `${header}\n\n${insight.title}\n${insight.message}`, user);
@@ -295,7 +302,7 @@ export class TelegramService {
     const existing = await this.findExisting(user.id, ReportType.DAILY, reportDate);
 
     const dailyReport = await this.reportsService.generateDailyReport(workspaceId, date);
-    const message = formatDailyReportMessage(user.locale || 'en', date, dailyReport);
+    const message = formatDailyReportMessage(await this.localeOf(user), date, dailyReport);
 
     return this.persistAndSend(user, chatId, ReportType.DAILY, reportDate, message, existing);
   }
@@ -313,7 +320,12 @@ export class TelegramService {
     const existing = await this.findExisting(user.id, ReportType.MONTHLY, reportDate);
 
     const monthlyReport = await this.reportsService.generateMonthlyReport(workspaceId, year, month);
-    const message = formatMonthlyReportMessage(user.locale || 'en', year, month, monthlyReport);
+    const message = formatMonthlyReportMessage(
+      await this.localeOf(user),
+      year,
+      month,
+      monthlyReport,
+    );
 
     return this.persistAndSend(user, chatId, ReportType.MONTHLY, reportDate, message, existing);
   }
@@ -379,7 +391,7 @@ export class TelegramService {
     key: TelegramMessageKey,
     params?: Record<string, string | number>,
   ): Promise<TelegramSendResult> {
-    const text = renderTelegramMessage(user?.locale || 'en', key, params);
+    const text = renderTelegramMessage(user ? await this.localeOf(user) : 'en', key, params);
     return this.sendMessage(chatId, text, user);
   }
 
@@ -479,15 +491,15 @@ export class TelegramService {
     const telegramId = message.from?.id ? String(message.from.id) : null;
 
     // Telegram's own client language is the only signal available before a
-    // user is matched to an account — once matched, their in-app locale
-    // choice (User.locale) always wins, see resolveLocale().
+    // user is matched to an account — once matched, the language they picked
+    // in the app for the bot's workspace always wins (readingLocale).
     const fallbackLocale = resolveTelegramLocale(message.from?.language_code);
-    const knownUser = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
+    const known = telegramId ? await this.findLinkedSender(telegramId, chatId) : null;
     // A chat connected in a workspace that switched Telegram off is not answered.
-    if (knownUser && !(await this.isEnabled(knownUser))) {
+    if (known && !(await this.isEnabled(known.user))) {
       return;
     }
-    const locale = knownUser?.locale || fallbackLocale;
+    const locale = known ? readingLocale(known.member.locale, known.user) : fallbackLocale;
 
     if (text?.startsWith('/start')) {
       // A Connect link opens the bot with `/start <code>`.
@@ -498,8 +510,8 @@ export class TelegramService {
       }
       await this.sendMessage(
         chatId,
-        renderTelegramMessage(locale, knownUser ? 'connected' : 'start_greeting'),
-        knownUser,
+        renderTelegramMessage(locale, known ? 'connected' : 'start_greeting'),
+        known?.user,
       );
       return;
     }
@@ -508,7 +520,7 @@ export class TelegramService {
       await this.sendMessage(
         chatId,
         `${renderTelegramMessage(locale, 'help')}\n\n${renderTelegramMessage(locale, 'inbound_help')}`,
-        knownUser,
+        known?.user,
       );
       return;
     }
@@ -555,7 +567,7 @@ export class TelegramService {
     }
 
     if (text?.startsWith('/')) {
-      await this.sendMessage(chatId, renderTelegramMessage(locale, 'unknown_command'), knownUser);
+      await this.sendMessage(chatId, renderTelegramMessage(locale, 'unknown_command'), known?.user);
       return;
     }
 
@@ -600,11 +612,15 @@ export class TelegramService {
     const released = { telegramId: null, telegramChatId: null, telegramWorkspaceId: null };
     await this.userRepository.update({ telegramId }, released);
     await this.userRepository.update({ telegramChatId: chatId }, released);
-    await this.userRepository.update(
-      { id: user.id },
-      { telegramId, telegramChatId: chatId, telegramWorkspaceId: claim.workspaceId },
-    );
-    await this.send(chatId, user, 'connected');
+    const linked = { telegramId, telegramChatId: chatId, telegramWorkspaceId: claim.workspaceId };
+    await this.userRepository.update({ id: user.id }, linked);
+    // The confirmation goes through, and speaks the language of, the workspace just linked.
+    // That workspace may have Telegram switched off: the link stands, only the reply is lost.
+    await this.send(chatId, Object.assign(user, linked), 'connected').catch((error: unknown) => {
+      this.logger.warn(
+        `Telegram link reply to user ${user.id} not sent: ${getErrorMessage(error)}`,
+      );
+    });
   }
 
   /**
@@ -621,7 +637,7 @@ export class TelegramService {
     permission: Permission,
     deniedKey: TelegramMessageKey,
     updateId?: number,
-  ): Promise<{ user: User; workspaceId: string } | null> {
+  ): Promise<TelegramSender | null> {
     if (!telegramId) {
       await this.sendMessage(
         chatId,
@@ -649,7 +665,7 @@ export class TelegramService {
       this.logger.log(`Telegram update ${updateId} was already handled; skipping the redelivery`);
       return null;
     }
-    return { user, workspaceId };
+    return { user, workspaceId, locale: readingLocale(member.locale, user) };
   }
 
   /** Inserts the update's key; the unique (key, user, workspace) constraint makes the claim atomic. */
@@ -702,8 +718,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     if (!this.receiptsService) {
       await this.sendMessage(chatId, renderTelegramMessage(locale, 'receipt_photo_failed'), user);
       return;
@@ -764,12 +779,10 @@ export class TelegramService {
   ): Promise<void> {
     const parsed = parseExpenseText(text);
     if (!parsed || typeof parsed === 'string') {
-      const user = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
-      await this.sendMessage(
-        chatId,
-        renderTelegramMessage(user?.locale || fallbackLocale, parsed || 'expense_text_unparsed'),
-        user,
-      );
+      const known = telegramId ? await this.findLinkedSender(telegramId, chatId) : null;
+      const locale = known ? readingLocale(known.member.locale, known.user) : fallbackLocale;
+      const reply = renderTelegramMessage(locale, parsed || 'expense_text_unparsed');
+      await this.sendMessage(chatId, reply, known?.user);
       return;
     }
     const sender = await this.resolveSender(
@@ -783,8 +796,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
 
     try {
       const categoryId = await this.classificationService?.ensureCategory(
@@ -890,8 +902,7 @@ export class TelegramService {
       await this.answerCallbackQuery(query.id);
       return;
     }
-    const { user, workspaceId } = sender;
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     try {
       const target = { kind, id, workspaceId, userId: user.id };
       const services = { receipts: this.receiptsService, statements: this.statementsService };
@@ -934,7 +945,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
+    const { user, workspaceId, locale } = sender;
 
     const args = text.split(' ').filter(Boolean);
     const arg = args[1];
@@ -976,11 +987,7 @@ export class TelegramService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Error handling /report command: ${message}`);
-      await this.sendMessage(
-        chatId,
-        renderTelegramMessage(user.locale || 'en', 'report_failed'),
-        user,
-      );
+      await this.sendMessage(chatId, renderTelegramMessage(locale, 'report_failed'), user);
     }
   }
 
@@ -1004,9 +1011,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
-
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     const goals = await this.goalsService.findAll(workspaceId);
     await this.sendMessage(chatId, formatGoalsReply(locale, goals), user);
   }
@@ -1031,9 +1036,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
-
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' }, locale);
 
     const text = formatNetWorthMessage(locale, netWorth);
@@ -1059,9 +1062,7 @@ export class TelegramService {
     if (!sender) {
       return;
     }
-    const { user, workspaceId } = sender;
-
-    const locale = user.locale || 'en';
+    const { user, workspaceId, locale } = sender;
     const fileName = this.sanitizeFileName(
       document.file_name || `statement-${document.file_id}.pdf`,
     );
@@ -1117,10 +1118,6 @@ export class TelegramService {
       await this.userRepository.save(user);
     }
     return { user, ...linked };
-  }
-
-  private async findLinkedUser(telegramId: string, chatId: string): Promise<User | null> {
-    return (await this.findLinkedSender(telegramId, chatId))?.user ?? null;
   }
 
   /** Whether the bot the update being handled came in on is the bot of `workspaceId`. */

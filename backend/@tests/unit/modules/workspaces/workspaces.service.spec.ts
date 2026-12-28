@@ -376,7 +376,7 @@ describe('WorkspacesService', () => {
         role: WorkspaceRole.OWNER,
       } as WorkspaceMember);
       vi.spyOn(invitationRepository, 'find').mockResolvedValue([]);
-      vi.spyOn(service as any, 'sendInvitationEmail').mockResolvedValue(undefined);
+      vi.spyOn(service as any, 'sendInvitationEmail').mockResolvedValue('sent');
     });
 
     it('should create invitation', async () => {
