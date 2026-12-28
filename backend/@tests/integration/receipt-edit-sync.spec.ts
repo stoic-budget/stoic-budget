@@ -481,6 +481,42 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
     await txRepo.delete({ splitGroupId: group });
   });
 
+  it("keeps each part's own category on a scan split by items when the receipt's category changes (#2073)", async () => {
+    const scan = await statement({
+      fileName: 'scan.jpg',
+      parsingDetails: { detectedBy: 'receipt-scan' } as Statement['parsingDetails'],
+    });
+    const group = randomUUID();
+    const first = await row({
+      statementId: scan,
+      amount: 30,
+      debit: 30,
+      splitGroupId: group,
+      splitIndex: 0,
+      categoryId: softwareId,
+    });
+    await row({
+      statementId: scan,
+      amount: 20,
+      debit: 20,
+      splitGroupId: group,
+      splitIndex: 1,
+      categoryId: travelId,
+    });
+    const receiptId = await approvedReceipt({
+      statementId: scan,
+      transactionId: first,
+      parsedData: { date: LAST_MONTH, amount: 50, currency: 'USD', vendor: 'ACME Store', categoryId: softwareId },
+    });
+
+    await receipts.update(receiptId, workspaceId, { parsedData: { categoryId: travelId } }, userId);
+
+    const parts = await txRepo.find({ where: { splitGroupId: group }, order: { splitIndex: 'ASC' } });
+    expect(parts.map(part => Number(part.debit))).toEqual([30, 20]);
+    expect(parts.map(part => part.categoryId)).toEqual([softwareId, travelId]);
+    await txRepo.delete({ splitGroupId: group });
+  });
+
   it("keeps each part's own purpose and leaves a filed part as filed (#686)", async () => {
     const group = randomUUID();
     const first = await row({

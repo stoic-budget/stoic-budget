@@ -62,6 +62,10 @@ export function normalizeNumber(
     normalized = normalized.slice(1, -1);
   }
 
+  // A dash in place of the cents is none, not a minus: "25,-", "1.234,-", "Fr. 25.--". The
+  // separator stays: in "1.234,-" the comma is what makes the dot a grouping.
+  normalized = normalized.replace(/(?<=\d)([.,])[-–]{1,2}$/, '$1');
+
   // Trailing minus: "100-" = -100
   if (normalized.endsWith('-')) {
     negative = true;

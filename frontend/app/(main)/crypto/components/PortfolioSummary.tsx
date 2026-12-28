@@ -9,6 +9,7 @@ import { LazyNetWorthArea } from '@/app/components/charts/lazy-charts';
 import { ArrowDownRight, ArrowUpRight } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { tokens } from '@/lib/theme-tokens';
 import {
@@ -17,6 +18,7 @@ import {
   type CryptoHistoryDays,
   type CryptoSummary,
 } from '../hooks/useCrypto';
+import { flowsWaitingHint } from './flows-waiting';
 
 /** A move smaller than this is noise, not news: it stays uncoloured. */
 const SIGNAL_PERCENT = 0.5;
@@ -200,6 +202,8 @@ function Stats({
   money: (value: number) => string;
   sx?: SxProps<Theme>;
 }): React.JSX.Element {
+  const { waitsForCoin, waitsForPrice } = useIntlayer('cryptoCoinPicker');
+  const picker = { waitsForCoin: waitsForCoin.value, waitsForPrice: waitsForPrice.value };
   return (
     <Box
       sx={[
@@ -233,10 +237,16 @@ function Stats({
           )
         }
       />
-      <Stat label={labels.income} value={summary.income === null ? '—' : money(summary.income)} />
+      {/* A side with rows waiting for a coin or its price is unknown, and says which coin. */}
+      <Stat
+        label={labels.income}
+        value={summary.income === null ? '—' : money(summary.income)}
+        hint={flowsWaitingHint(summary.flowsWaiting?.income, picker)}
+      />
       <Stat
         label={labels.expense}
         value={summary.expense === null ? '—' : money(summary.expense)}
+        hint={flowsWaitingHint(summary.flowsWaiting?.expense, picker)}
       />
     </Box>
   );

@@ -3,11 +3,9 @@ import TextField from '@mui/material/TextField';
 import { useState } from 'react';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
-import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
-import { minorUnitsOf } from '@/app/lib/currency';
 import type { Transaction } from '../editHelpers';
 import type { RowValues } from '../hooks/useRowFixes';
-import { signedRowAmount } from './row-amount';
+import { readRowFigure, signedRowAmount } from './row-amount';
 
 export type RowEditLabels = {
   editRow: string;
@@ -74,7 +72,7 @@ export function RowEditDialog({
   const value =
     figure === stored && stored !== ''
       ? Number(stored)
-      : (parseTypedAmount(figure, currency ? minorUnitsOf(currency) : 3) ?? Number.NaN);
+      : (readRowFigure(figure, currency) ?? Number.NaN);
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && counterparty.trim() !== '' && value > 0;
 
   const save = async () => {

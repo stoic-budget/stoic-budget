@@ -1,7 +1,7 @@
 import { TransactionsOverviewService } from '@/modules/transactions/services/transactions-overview.service';
 
 const group = (currency: string, total: string) => ({
-  type: 'expense' as const,
+  type: 'expense' as 'expense' | 'income',
   transfer: false,
   categoryId: 'food',
   categoryName: 'Food',
@@ -10,7 +10,9 @@ const group = (currency: string, total: string) => ({
   party: 'ACME Store',
   currency,
   day: '2026-10-03',
+  spending: true,
   total,
+  net: total,
 });
 
 /** The service with its three reads answered from memory; EUR is the workspace, XTS has no rate. */
@@ -44,6 +46,59 @@ describe('TransactionsOverviewService.getOverview', () => {
     expect(overview.missing).toEqual([{ currency: 'XTS', firstDay: '2026-10-03' }]);
     // No rate, no slices: 40 alone would read as everything.
     expect(overview.categories.map(slice => slice.value)).toEqual([]);
+    expect(overview.income).toBeNull();
+    expect(overview.netRefunds).toEqual([]);
+  });
+
+  it('draws spending only in the categories pie, never income beside it', async () => {
+    const salary = {
+      ...group('EUR', '1500'),
+      type: 'income' as const,
+      spending: false,
+      categoryId: 'other-income',
+      categoryName: 'Other income',
+    };
+    const overview = await serviceWith([salary, group('EUR', '15')]).getOverview(
+      'ws-1',
+      filters,
+      null,
+    );
+
+    expect(overview.categories).toEqual([{ key: 'food', name: 'Food', value: 15 }]);
+    // Left out of the pie, named beside it.
+    expect(overview.income).toBe(1500);
+    // Money still came in from somewhere: the movement pies keep it.
+    expect(overview.sources.reduce((sum, slice) => sum + slice.value, 0)).toBe(1515);
+  });
+
+  describe('a refund larger than what its category spent', () => {
+    // Clothing: nothing bought this month, 30 back for last month's jacket.
+    const refund = {
+      ...group('EUR', '30'),
+      type: 'income' as const,
+      categoryId: 'clothing',
+      categoryName: 'Clothing',
+      net: '-30',
+    };
+
+    it('keeps it out of the pie and names it apart, beside the spending', async () => {
+      const overview = await serviceWith([group('EUR', '100'), refund]).getOverview(
+        'ws-1',
+        filters,
+        null,
+      );
+
+      expect(overview.categories).toEqual([{ key: 'food', name: 'Food', value: 100 }]);
+      expect(overview.netRefunds).toEqual([{ key: 'clothing', name: 'Clothing', value: 30 }]);
+      expect(overview.income).toBe(0);
+    });
+
+    it('names it when it is the only spending-side row of the period', async () => {
+      const overview = await serviceWith([refund]).getOverview('ws-1', filters, null);
+
+      expect(overview.categories).toEqual([]);
+      expect(overview.netRefunds).toEqual([{ key: 'clothing', name: 'Clothing', value: 30 }]);
+    });
   });
 
   it('has nothing missing when every row converts', async () => {

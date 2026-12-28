@@ -66,6 +66,66 @@ describe('parseClosesCsv', () => {
     ]);
   });
 
+  it.each([
+    ['Data,Otwarcie,Najwyzszy,Najnizszy,Zamkniecie,Wolumen', '2026-03-02,10,11,9,10.5,1000'],
+    ['Date,Open,High,Low,Close*,Adj Close**,Volume', '2026-03-02,10,11,9,10.5,9.9,1000'],
+    ['Date;Ouverture;Plus haut;Plus bas;Dernier;Volume', '02/03/2026;10;11;9;10,5;1000'],
+  ])('reads the close, not the open, under %s (#1843)', (header, line) => {
+    expect(parseClosesCsv([header, line].join('\n'), TODAY).rows).toEqual([
+      { line: 2, date: '2026-03-02', close: 10.5 },
+    ]);
+  });
+
+  it('takes no column as the close when the header names none of several prices (#1843)', () => {
+    const csv = ['Date,Opening,Top,Bottom,Final', '2026-03-02,10,11,9,10.5', '2026-03-03,10.5,12,10,11'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY)).toEqual({
+      rows: [],
+      skipped: [
+        { line: 2, reason: 'unreadable_close' },
+        { line: 3, reason: 'unreadable_close' },
+      ],
+    });
+  });
+
+  it.each([
+    ['a first line with blank cells', '2026-03-01,,,,10.4'],
+    ['a dividend line first', '2026-03-03,0.24 Dividend'],
+  ])('takes no column when only a later line shows several prices, after %s (#1843)', (_case, first) => {
+    const csv = ['Date,Opening,Top,Bottom,Final', first, '2026-03-02,10,11,9,10.5'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY)).toEqual({
+      rows: [],
+      skipped: [
+        { line: 2, reason: 'unreadable_close' },
+        { line: 3, reason: 'unreadable_close' },
+      ],
+    });
+  });
+
+  it.each([
+    ['Date,Value,Change %', '2026-03-02,10.5,-1.2%'],
+    ['Datum;Value;Volumen', '2026-03-02;10,5;1.000'],
+    ['Date,Value,Vol.', '2026-03-02,10.5,1000'],
+  ])('reads the one value column beside a volume or change under %s (#1843)', (header, line) => {
+    expect(parseClosesCsv([header, line].join('\n'), TODAY).rows).toEqual([
+      { line: 2, date: '2026-03-02', close: 10.5 },
+    ]);
+  });
+
+  it('matches a close name written with combining marks (#1843)', () => {
+    const header = 'Data,Otwarcie,Najwyższy,Najniższy,Zamknięcie'.normalize('NFD');
+    const csv = [header, '2026-03-02,10,11,9,10.5'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY).rows).toEqual([{ line: 2, date: '2026-03-02', close: 10.5 }]);
+  });
+
+  it('still reads a dated two-column file with any value header (#1843)', () => {
+    const csv = ['Date,Value', '2026-03-02,10.5'].join('\n');
+
+    expect(parseClosesCsv(csv, TODAY).rows).toEqual([{ line: 2, date: '2026-03-02', close: 10.5 }]);
+  });
+
   it('has nothing for an empty file', () => {
     expect(parseClosesCsv('\n\n', TODAY)).toEqual({ rows: [], skipped: [] });
   });

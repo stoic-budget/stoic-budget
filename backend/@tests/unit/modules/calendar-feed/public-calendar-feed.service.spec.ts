@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Permission } from '@/common/enums/permissions.enum';
+import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 import { UserRole } from '@/entities/user.entity';
 import { WorkspaceRole } from '@/entities/workspace-member.entity';
 import type { FeedKinds } from '@/modules/calendar-feed/calendar-feed-events.service';
@@ -87,6 +88,23 @@ describe('PublicCalendarFeedService', () => {
       taxDeadlines: false,
       invoices: true,
     });
+  });
+
+  it('dates the feed by the workspace’s day, not the server’s (#2097)', async () => {
+    resetWorkspaceZoneCache();
+    const workspaces = { findOne: vi.fn(async () => ({ settings: { timeZone: 'America/Los_Angeles' }, owner: null })) };
+    members = Object.assign(createRepoMock(), { manager: { getRepository: () => workspaces } });
+    members.findOne.mockResolvedValue(member());
+    service = new PublicCalendarFeedService(feeds as never, events as never, members as never);
+    // The real clock on another day, so the day can only come from the time asked for.
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-03-01T12:00:00Z'));
+    try {
+      // 18:00 on 26 December in Los Angeles is already 27 December in UTC.
+      await service.render('token-for-member-one', new Date('2026-12-27T02:00:00Z'));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(events.events.mock.calls[0][0]).toEqual(expect.objectContaining({ today: '2026-12-26' }));
   });
 
   it('answers 404 for an unknown token, a missing member or a disabled account', async () => {

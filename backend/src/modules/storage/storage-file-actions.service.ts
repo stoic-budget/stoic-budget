@@ -4,7 +4,11 @@ import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { withHiddenTags } from '../../common/utils/tag-privacy.util';
-import { assertRowsRemovable, plainTaxLock } from '../../common/utils/tax-lock.util';
+import {
+  assertRepaymentsUnlocked,
+  assertRowsRemovable,
+  plainTaxLock,
+} from '../../common/utils/tax-lock.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { Category, Statement, Tag, Transaction, WorkspaceMember } from '../../entities';
 import { lockStatements } from '../statements/helpers/statement-totals';
@@ -240,9 +244,9 @@ export class StorageFileActionsService {
     // leaves none trashed. Files already in the trash stay as they are.
     const toTrash = statements.filter(item => !item.deletedAt);
     if (toTrash.length) {
-      await assertRowsRemovable(this.transactionRepository, {
-        statementId: In(toTrash.map(st => st.id)),
-      });
+      const rows = { statementId: In(toTrash.map(st => st.id)) };
+      await assertRowsRemovable(this.transactionRepository, rows);
+      await assertRepaymentsUnlocked(this.transactionRepository, rows);
     }
     for (const st of toTrash) {
       await this.statementsService.remove(st.id, userId, st.workspaceId);

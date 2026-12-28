@@ -1232,6 +1232,44 @@ describe('BudgetsService', () => {
       expect(fun.subscriptionReserve.amount).toBe(10);
     });
 
+    it('reserves one charge on the billing day from a next charge clamped to a short month (#1842)', async () => {
+      // A month that starts on its last day: on 30 Apr the running month is 30 Apr - 30 May.
+      vi.setSystemTime(new Date(2027, 3, 30, 12));
+      const payPeriods = { contextFor: vi.fn().mockResolvedValue({ monthStart: { kind: 'day', day: 31 } }) };
+      const lastDayMonth = new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        undefined,
+        exchangeRatesService as any,
+        undefined,
+        subscriptionRepository as any,
+        chargeRepository as any,
+        payPeriods as never,
+      );
+      budgetRepository.find.mockResolvedValue([budget({ currentPeriodStart: new Date(2027, 3, 30) })]);
+      // Billed on the 31st, next due 30 Apr: the one after is 31 May, past the period's end.
+      subscriptionRepository.find.mockResolvedValue([
+        subscription({
+          frequency: SubscriptionFrequency.MONTHLY,
+          billingDay: 31,
+          amount: '10.00',
+          nextChargeDate: '2027-04-30',
+        }),
+      ]);
+
+      const [fun] = await lastDayMonth.findAll(workspaceId);
+
+      expect(fun.subscriptionReserve).toEqual({
+        amount: 10,
+        items: [{ subscriptionId: 'sub-music', vendorName: 'ACME Music', amount: 10 }],
+      });
+    });
+
     it('reserves nothing for a budget whose window has closed', async () => {
       budgetRepository.find.mockResolvedValue([budget({ endsOn: '2026-04-30' })]);
       subscriptionRepository.find.mockResolvedValue([subscription({})]);

@@ -125,6 +125,47 @@ describe('Merging categories (e2e)', () => {
     await as(owner, request(server()).get(`/categories/${from}`)).expect(404);
   });
 
+  it('moves a receipt waiting for approval, and its lines, to the survivor (#2083)', async () => {
+    const from = await category(owner, 'Coffee');
+    const into = await category(owner, 'Cafes');
+    const parsed = {
+      amount: 4.2,
+      currency: 'EUR',
+      date: '2026-12-11',
+      vendor: 'ACME Coffee',
+      categoryId: from,
+      lineItems: [
+        { description: 'Flat white', amount: 3.2, categoryId: from },
+        { description: 'Cookie', amount: 1, categoryId: null },
+      ],
+    };
+    const [{ id: receiptId }] = await dataSource.query(
+      `INSERT INTO receipts (user_id, workspace_id, source, subject, sender, received_at, parsed_data, status)
+       VALUES ($1, $2, 'imap', 'ACME Coffee', 'shop@example.com', now(), $3::jsonb, 'draft') RETURNING id`,
+      [owner.userId, owner.workspaceId, JSON.stringify(parsed)],
+    );
+
+    await as(owner, request(server()).post(`/categories/${from}/merge`))
+      .send({ intoId: into })
+      .expect(201);
+
+    const [receipt] = await dataSource.query('SELECT parsed_data FROM receipts WHERE id = $1', [
+      receiptId,
+    ]);
+    expect(receipt.parsed_data.categoryId).toBe(into);
+    expect(receipt.parsed_data.lineItems.map((line: { categoryId: string | null }) => line.categoryId)).toEqual([
+      into,
+      null,
+    ]);
+    const approved = await as(owner, request(server()).post(`/receipts/${receiptId}/approve`))
+      .send({})
+      .expect(201);
+    const [booked] = await dataSource.query('SELECT category_id FROM transactions WHERE id = $1', [
+      approved.body.transaction.id,
+    ]);
+    expect(booked.category_id).toBe(into);
+  });
+
   it('refuses a category of another workspace, itself and a different type', async () => {
     const mine = await category(owner, 'Pets');
     const theirs = await category(stranger, 'Pets');

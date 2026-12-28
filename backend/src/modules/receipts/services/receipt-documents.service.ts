@@ -143,7 +143,7 @@ export class ReceiptDocumentsService {
         );
       } else {
         queryBuilder.andWhere(
-          "(transaction.category_id = :categoryId OR receipt.parsed_data ->> 'categoryId' = :categoryId)",
+          "(transaction.category_id::text = :categoryId OR receipt.parsed_data ->> 'categoryId' = :categoryId)",
           { categoryId },
         );
       }

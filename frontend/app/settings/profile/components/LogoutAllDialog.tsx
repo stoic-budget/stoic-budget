@@ -13,6 +13,8 @@ import { getApiErrorMessage } from '@/app/settings/profile/profileHelpers';
 
 type Props = {
   passkeys: readonly Passkey[];
+  /** The profile's zone the passkeys' dates are read on and named by. */
+  zone: { timeZone: string | null | undefined };
   tx: (path: string[]) => string;
   onClose: () => void;
   /** Logs out everywhere and keeps every passkey, as before. */
@@ -28,6 +30,7 @@ type Props = {
  */
 export function LogoutAllDialog({
   passkeys,
+  zone,
   tx,
   onClose,
   onLogoutAll,
@@ -82,6 +85,7 @@ export function LogoutAllDialog({
           remove={remove}
           onRemoveChange={setRemove}
           disabled={busy}
+          zone={zone}
         />
         {remove ? (
           <Stack spacing={1}>

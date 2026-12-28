@@ -46,6 +46,13 @@ describe('BudgetLimitField', () => {
     expect(onChange).toHaveBeenCalledWith(212);
   });
 
+  it('reads a limit typed with a decimal comma, not as a whole number (#1816)', () => {
+    const onChange = vi.fn();
+    render(<BudgetLimitField {...props} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Limit'), { target: { value: '150,50' } });
+    expect(onChange).toHaveBeenLastCalledWith(150.5);
+  });
+
   it('says nothing for a weekly budget or another currency', () => {
     const { rerender } = render(<BudgetLimitField {...props} periodType="weekly" onChange={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Use this' })).toBeNull();

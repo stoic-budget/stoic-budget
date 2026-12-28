@@ -6,6 +6,7 @@ import { roundToCurrency } from '../../../common/utils/money.util';
 import type { UpdateTransactionBody } from '../../../contracts';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
+import { assertNotConfirmingHeld } from './held-statement';
 import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
@@ -60,12 +61,16 @@ type EditedRow = Pick<
   'id' | 'workspaceId' | 'amount' | 'currency' | 'transactionType' | 'reimbursementOfId'
 >;
 
-/** Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. */
+/**
+ * Puts an edit on the row: writes it (`assignEdit`) and rounds the amounts it touched. An edit
+ * that confirms a waiting row of a statement held for a check is refused (`assertNotConfirmingHeld`).
+ */
 export async function applyEdit(
   repository: Repository<Transaction>,
   row: Transaction,
-  edit: Parameters<typeof roundEditedAmounts>[2],
+  edit: Parameters<typeof roundEditedAmounts>[2] & { isVerified?: boolean | null },
 ): Promise<void> {
+  await assertNotConfirmingHeld(repository.manager, row, edit);
   assignEdit(repository.metadata, row, edit);
   await roundEditedAmounts(repository.manager, row, edit);
 }
