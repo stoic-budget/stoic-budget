@@ -1,4 +1,4 @@
-# What users of finance apps expect in 2026 and the plan for Lumio
+# What users of finance apps expect in 2026 and the plan for Stoic Budget
 
 Date: 2026-10-01. Status: research + plan, nothing implemented.
 
@@ -6,7 +6,7 @@ Date: 2026-10-01. Status: research + plan, nothing implemented.
 
 The main user pains in 2026 are not about “one more feature” but about **trust and effort**: broken sync, AI categorization that spoils data and cannot be turned off, duplicates and transfers counted as expenses, fatigue from sorting transactions by hand, subscriptions with rising prices, tiers and ads inside a paid product, constant UI changes. In parallel, over the year the market (Monarch, YNAB, Copilot, Actual, Sure) has standardised a set: an AI assistant on top of the data, MCP access for external agents, receipt scanning with a line-item breakdown, cash flow forecasting with scenarios, goals with flexible funding, a public roadmap and release notes.
 
-Lumio has a strong base: file import, receipt OCR, rules + AI + learning, dedup, subscriptions, goals, budgets, invoices, ledger, VAT/income tax, an MCP server, a local LLM, 21 locales, self-hosting. The holes are exactly where people hurt most: there is no matching of transfers between accounts, no “inbox queue” with quick triage, no rollover in budgets, no cash flow forecast, no investments outside crypto, no push/offline, no expense capture via Telegram, no bank sync even as an option, and the interface shows 16 sections to everyone at once.
+Stoic Budget has a strong base: file import, receipt OCR, rules + AI + learning, dedup, subscriptions, goals, budgets, invoices, ledger, VAT/income tax, an MCP server, a local LLM, 21 locales, self-hosting. The holes are exactly where people hurt most: there is no matching of transfers between accounts, no “inbox queue” with quick triage, no rollover in budgets, no cash flow forecast, no investments outside crypto, no push/offline, no expense capture via Telegram, no bank sync even as an option, and the interface shows 16 sections to everyone at once.
 
 The plan below is split into four phases. Phase 0 (3–4 weeks) closes “trust in the data” and breaks nothing in the positioning. Phase 1 (6–8 weeks) removes the fatigue of manual work. Phase 2 (8–10 weeks) adds forward planning. Phase 3 (by decision) opens optional bank sync and a mobile layer.
 
@@ -39,7 +39,7 @@ The most frequent theme in all communities, and nobody is happy with any provide
 - HN: “the moat that I can't cross is the integration with my bank accounts”; Plaid pay-as-you-go ≈ $0.30/connection/month, SimpleFIN Bridge $15/year, Enable Banking is free in “restricted production” for your own accounts.
 - A positive example: Monarch “switch provider without starting over” — the provider is chosen at account level. [181↑/47](https://www.reddit.com/r/MonarchMoney/comments/1wsfbv1/now_live_get_the_best_connection_for_your_bank/)
 
-Lumio: no banking APIs by design (README “What Lumio is NOT”). This is a deliberate position, but it has to be compensated by best-in-class file import and, at a minimum, by discussing optional “bring your own provider” sync (section 6, phase 3).
+Stoic Budget: no banking APIs by design (README “What Stoic Budget is NOT”). This is a deliberate position, but it has to be compensated by best-in-class file import and, at a minimum, by discussing optional “bring your own provider” sync (section 6, phase 3).
 
 ### 3.2 AI categorization and merchant renaming spoil data, and cannot be turned off
 
@@ -49,7 +49,7 @@ Lumio: no banking APIs by design (README “What Lumio is NOT”). This is a del
 - Copilot: rules cannot be seen or edited in the UI, only through support.
 - Expectation: rules are deterministic and primary, AI is a fallback, the answer to “why was it categorized this way” is visible, there is a global off switch, the original merchant is kept.
 
-Lumio: has rules, an AI classifier, per-merchant learning (`category-learning`), embeddings. Missing: an explicit priority order in the UI, a “why” explanation, a global AI switch for categorization, protection of learning against one-off exceptions, bulk reclassification (TODO in `backend/src/modules/classification/services/classification.service.ts:658`).
+Stoic Budget: has rules, an AI classifier, per-merchant learning (`category-learning`), embeddings. Missing: an explicit priority order in the UI, a “why” explanation, a global AI switch for categorization, protection of learning against one-off exceptions, bulk reclassification (TODO in `backend/src/modules/classification/services/classification.service.ts:658`).
 
 ### 3.3 Duplicates and transfers between own accounts are counted as expenses
 
@@ -59,7 +59,7 @@ Lumio: has rules, an AI classifier, per-merchant learning (`category-learning`),
 - Sure issues: “Expenses doubling (transfers to a credit account counted as expenses)”, “Treat investment contributions as transfers”. Firefly: “Money Transfer Fees”.
 - YNAB: “pair transactions for reimbursements” (I paid, my partner returned half). [32↑/45](https://www.reddit.com/r/ynab/comments/1q49vl9/wishlist_of_features_for_2026/)
 
-Lumio: fingerprint and cross-statement dedup exist. Missing: pair matching of transfers between accounts (a search for `transfer` in `modules/transactions` comes up empty), no “expense ↔ reimbursement” link.
+Stoic Budget: fingerprint and cross-statement dedup exist. Missing: pair matching of transfers between accounts (a search for `transfer` in `modules/transactions` comes up empty), no “expense ↔ reimbursement” link.
 
 ### 3.4 Fatigue from manual triage: “keeping everything categorized feels like work”
 
@@ -68,7 +68,7 @@ Lumio: fingerprint and cross-statement dedup exist. Missing: pair matching of tr
 - r/personalfinance: “the ones that expect constant manual input tend to get abandoned”. [27↑/113](https://www.reddit.com/r/personalfinance/comments/1v6d2jj/if_you_actually_stuck_with_a_budgeting_app_what/)
 - The market's answer: YNAB Card Mode (swipe to approve/skip), bulk select on the approve screen. [157↑/77](https://www.reddit.com/r/ynab/comments/1wivgst/introducing_card_mode_an_additional_way_to_review/)
 
-Lumio: statement/receipt stages exist on the server (“Needs review”). Missing: a single inbox with keyboard/swipe triage, bulk actions by payee, confidence-based auto-approve and an “N waiting for review” digest.
+Stoic Budget: statement/receipt stages exist on the server (“Needs review”). Missing: a single inbox with keyboard/swipe triage, bulk actions by payee, confidence-based auto-approve and an “N waiting for review” digest.
 
 ### 3.5 Receipts, splits and family purchases
 
@@ -77,7 +77,7 @@ Lumio: statement/receipt stages exist on the server (“Needs review”). Missin
 - r/Bookkeeping: invoices pasted into the body of an email rather than attached. [12↑](https://www.reddit.com/r/Bookkeeping/comments/1tdz2c2/best_way_to_extract_invoices_embedded_in_email/)
 - r/selfhosted: people look for a tool that pulls line items out of a receipt and calculates grocery spending by category (29↑).
 
-Lumio: receipts with line items, GPS, Gmail/IMAP, `receipt.transactionId`. Need to verify that receipt-to-transaction matching and auto-split by line-item category work end to end, and that an HTML email body is parsed as a receipt.
+Stoic Budget: receipts with line items, GPS, Gmail/IMAP, `receipt.transactionId`. Need to verify that receipt-to-transaction matching and auto-split by line-item category work end to end, and that an HTML email body is parsed as a receipt.
 
 ### 3.6 Subscriptions, annual bills and price increases
 
@@ -88,7 +88,7 @@ Lumio: receipts with line items, GPS, Gmail/IMAP, `receipt.transactionId`. Need 
 - Irregular large bills break a monthly budget; the UK answer is “pots” and saving every month. [r/budget, 106↑/84](https://www.reddit.com/r/budget/comments/1wghyuv/how_do_you_budget_for_the_huge_expenses_that_only/), [r/UKPF](https://www.reddit.com/r/UKPersonalFinance/comments/1rnws4f/how_do_people_deal_with_bills_that_all_fall_on/)
 - People want a calendar of upcoming charges. [r/ynab, 60↑/34](https://www.reddit.com/r/ynab/comments/1shkqxe/calendar_feature/)
 
-Lumio: subscription detection and the `price_changed` status exist. Missing: notifications about the delta and the annual effect, duplicate subscription detection, “cost per use”, an accumulating (“sinking fund”) budget, a charge calendar, a switch for suggestions.
+Stoic Budget: subscription detection and the `price_changed` status exist. Missing: notifications about the delta and the annual effect, duplicate subscription detection, “cost per use”, an accumulating (“sinking fund”) budget, a charge calendar, a switch for suggestions.
 
 ### 3.7 Budget mechanics
 
@@ -97,7 +97,7 @@ Lumio: subscription detection and the `price_changed` status exist. Missing: not
 - Subcategories/sub-goals. [155↑/66](https://www.reddit.com/r/ynab/comments/1pjga6j/feature_request_subcategories/)
 - “Vacation mode”, a “buffer” category, a warning that an operation will take the account negative.
 
-Lumio: category limits per period with 80/100% alerts, goals with a plan. Missing: rollover, a “refill up to” goal; subcategories exist in the entity (`category.parentId`) but are not used in budgets.
+Stoic Budget: category limits per period with 80/100% alerts, goals with a plan. Missing: rollover, a “refill up to” goal; subcategories exist in the entity (`category.parentId`) but are not used in budgets.
 
 ### 3.8 Forward planning: forecast, retirement, net worth
 
@@ -106,14 +106,14 @@ Lumio: category limits per period with 80/100% alerts, goals with a plan. Missin
 - Net worth: date ranges between 1Y and All (248↑/50), all-time high (90↑/38), “Mint-style history”.
 - UK: “model my known future cashflows and play with scenarios” before retirement.
 
-Lumio: net worth over balance accounts, trends and “commitments” on the dashboard, a goal plan. Missing: cash flow forecast, scenarios, investments outside crypto, ranges/ATH on the net worth chart.
+Stoic Budget: net worth over balance accounts, trends and “commitments” on the dashboard, a goal plan. Missing: cash flow forecast, scenarios, investments outside crypto, ranges/ATH on the net worth chart.
 
 ### 3.9 Partner/family
 
 - “Wife approved finance app”: the partner is overwhelmed by Actual; the answers that work are a monthly “money meeting” with 10–15 transactions to go through, and a Telegram bot the wife forwards receipts and screenshots to (42↑). [r/selfhosted, 132↑/84](https://www.reddit.com/r/selfhosted/comments/1uv0pze/)
 - r/personalfinance: “app I can use with my wife, both phones synced”. Monarch family sharing produces duplicates on shared cards.
 
-Lumio: workspaces, roles, invites exist. Telegram only sends reports, it does not accept expenses. No “simple mode” for the second member.
+Stoic Budget: workspaces, roles, invites exist. Telegram only sends reports, it does not accept expenses. No “simple mode” for the second member.
 
 ### 3.10 Trust: tiers, ads, UI churn, transparency
 
@@ -131,13 +131,13 @@ For self-hosted OSS this is an advantage by default, but it has to be spelled ou
 - Monarch MCP + Claude: delight (142↑/90, 107↑/81) and worry (“AI guessing numbers”, “can't undo changes”), then MCP was paused (271↑/71). Copilot launched MCP, an unofficial MCP appeared. [1](https://www.reddit.com/r/MonarchMoney/comments/1u3yv9u/i_have_claude_connected_to_my_account/), [2](https://www.reddit.com/r/MonarchMoney/comments/1vsrcyg/mcp_update_still_paused/)
 - r/personalfinance: “budgeting app that does not sell data?”. r/selfhosted harshly rejects “vibe-coded” finance apps after reviewing authentication code (Monize, 204 comments).
 
-Lumio: MCP server, local LLM in the browser, egress guard, secret encryption, account export/deletion. Needed: documented MCP with read/write scopes, an audit of AI actions with rollback, “AI does not make up numbers” as an explicit property, a public security posture page.
+Stoic Budget: MCP server, local LLM in the browser, egress guard, secret encryption, account export/deletion. Needed: documented MCP with read/write scopes, an audit of AI actions with rollback, “AI does not make up numbers” as an explicit property, a public security posture page.
 
 ### 3.12 Reports
 
 - “Analytics are lacking… I'd appreciate Sankeys” (38↑), “Sankey diagram plz” (31↑), Actual Sankey feedback (11 +1). Monarch added a treemap and cash flow home. Income comparison widgets (112↑). “Select all/none” filters (35↑). Excluding transfers and investments from income vs expense.
 
-Lumio: reports, spend-over-time, Sankey exists for goals (plan-vs-actual). Missing: cash flow Sankey, treemap, period comparison, a “without transfers” toggle.
+Stoic Budget: reports, spend-over-time, Sankey exists for goals (plan-vs-actual). Missing: cash flow Sankey, treemap, period comparison, a “without transfers” toggle.
 
 ### 3.13 Small business and bookkeeping
 
@@ -147,14 +147,14 @@ Lumio: reports, spend-over-time, Sankey exists for goals (plan-vs-actual). Missi
 - “Recurring vendors mess my cash flow”, “how many subscriptions to run a business”, double payments.
 - Friday admin takes 3.5 hours instead of “an hour”: collecting data from the CRM/invoices/bank.
 
-Lumio: invoices, payables/receivables, VAT, ledger. Missing: a reconciliation screen (statement row ↔ invoice/bill), AR aging, runway, duplicate payables detection.
+Stoic Budget: invoices, payables/receivables, VAT, ledger. Missing: a reconciliation screen (statement row ↔ invoice/bill), AR aging, runway, duplicate payables detection.
 
 ### 3.14 Simplicity and mobile
 
 - “almost all budgeting apps are super complicated”, “beginner free simple”. Firefly: “painful to maintain”, Actual: “fast, clean, intuitive”. Actual on mobile is PWA only, Firefly has no official app, Copilot has no Android.
 - Monarch's answer on tiers: split Home and Business.
 
-Lumio: 16 navigation items for everyone, no service worker/offline/push, `electron/` is empty.
+Stoic Budget: 16 navigation items for everyone, no service worker/offline/push, `electron/` is empty.
 
 ## 4. Where the market is going (2026 releases)
 
@@ -167,9 +167,9 @@ Lumio: 16 navigation items for everyone, no service worker/offline/push, `electr
 | Sure (Maybe fork) | SimpleFIN/Enable Banking/SnapTrade, requests: rollover, manual exchange rates, sub-accounts, several ledgers per user |
 | Indie/HN | local-first, E2E, MCP-only, “forecast instead of track”, no-subscription |
 
-## 5. Map “expectation → Lumio → action”
+## 5. Map “expectation → Stoic Budget → action”
 
-| # | Expectation | Lumio today | Action (phase) |
+| # | Expectation | Stoic Budget today | Action (phase) |
 |---|---|---|---|
 | 1 | Transfers between accounts are not an expense | no pair matching | Transfer pairing (F0) |
 | 2 | Rules are primary, AI can be turned off, “why” is visible | components exist, no order/explanation/switch | Categorization trust (F0) |
@@ -276,7 +276,7 @@ Where: `modules/invoices`, `modules/payables`, `modules/ledger`, new page `state
 ### Phase 3. By the owner's decision
 
 **3.1 Optional bank sync through the user's provider (L).** Pain 3.1.
-This contradicts the current README. Proposed wording: “Lumio does not run its own bank integration; you can connect your own provider account”. A `BankSyncProvider` interface with a first implementation SimpleFIN (open protocol, $15/year, North America, already the standard for Actual/Sure) and a second one Enable Banking (EU/UK, free restricted production for your own accounts, the user's keys). Import goes through the existing `import` pipeline as a “virtual statement”, so dedup/rules/stages are reused. The provider is chosen at account level (as in Monarch). Mandatory: SSRF protection (Actual had such a bug), keys in encrypted settings, the ability to turn it off.
+This contradicts the current README. Proposed wording: “Stoic Budget does not run its own bank integration; you can connect your own provider account”. A `BankSyncProvider` interface with a first implementation SimpleFIN (open protocol, $15/year, North America, already the standard for Actual/Sure) and a second one Enable Banking (EU/UK, free restricted production for your own accounts, the user's keys). Import goes through the existing `import` pipeline as a “virtual statement”, so dedup/rules/stages are reused. The provider is chosen at account level (as in Monarch). Mandatory: SSRF protection (Actual had such a bug), keys in encrypted settings, the ability to turn it off.
 Where: new `modules/bank-sync`, `modules/import`.
 
 **3.2 Mobile layer (M).** Pain 3.14.
