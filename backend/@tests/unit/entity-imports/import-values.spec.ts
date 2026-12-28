@@ -366,6 +366,43 @@ describe('parseImportNumber and statedCurrency with currency symbols (#1732, #17
     expect(parseImportNumber('tbd', 'EUR')).toEqual({ value: null, currency: null });
   });
 
+  // The figure, not only the currency: a word may not hide the minus, the brackets or a dot.
+  it.each([
+    ['usd -40.00', -40],
+    ['(40.00) usd', -40],
+    ['40.00- eur', -40],
+    ['lei -40', -40],
+    ['LEI -40', -40],
+    ['(40.00) lei', -40],
+    ['RMB -40', -40],
+    ['NIS -40.00', -40],
+    ['cad -$40', -40],
+    ['net -40', -40],
+    ['1e3 usd', 1000],
+    ['-40.00 zł.', -40],
+    ['100,00 zł.', 100],
+    ['29,99 zł.', 29.99],
+    ['zł.40', 40],
+    ['40zł.', 40],
+  ])('"%s" reads %d', (cell, value) => {
+    expect(parseImportNumber(cell, 'EUR').value).toBe(value);
+  });
+
+  it.each(['$40 TOP UP', '$40 ALL', '40$ ALL'])(
+    '"%s" keeps the capital word as a note: "$" is never that currency',
+    cell => {
+      expect(parseImportNumber(cell, 'CAD')).toEqual({ value: 40, currency: 'CAD' });
+      expect(statedCurrency('', cell)).toBeNull();
+    },
+  );
+
+  it.each([
+    ['$40.000 COP', 'COP'],
+    ['$5 CUP', 'CUP'],
+  ])('"%s" names %s: "$" is that currency too', (cell, currency) => {
+    expect(statedCurrency('', cell)).toBe(currency);
+  });
+
   it('lets the currency column win over the amount', () => {
     expect(statedCurrency('usd', '₪ 75.00')).toBe('USD');
   });

@@ -103,6 +103,10 @@ const WORD_CODES = [
   'TRY',
 ];
 
+/** Whether a code in capitals beside a shared sign counts: not an English word it cannot mean ("$40 ALL"). */
+const capitalsCount = (sign: string, key: string): boolean =>
+  SHARED_SIGNS[sign].includes(key) || !WORD_CODES.includes(key);
+
 /** Whether letters in lower case beside a shared sign still name it: a code it stands for, or "us". */
 const lowerCounts = (sign: string, key: string): boolean =>
   (SHARED_SIGNS[sign].includes(key) && !WORD_CODES.includes(key)) || (sign === '$' && key === 'US');
@@ -133,7 +137,7 @@ function sideClaim(sign: string, side: Side): { claim?: Claim; problem?: AmountP
   if (key.length === 1) {
     return plain === key && side.first && SIGN_PREFIXES[sign][key] ? { problem: unknown } : {};
   }
-  const counts = plain === key || lowerCounts(sign, key);
+  const counts = plain === key ? capitalsCount(sign, key) : lowerCounts(sign, key);
   const named = counts ? (SIGN_PREFIXES[sign][key] ?? namedBy(key)) : null;
   return named ? { claim: toClaim(named, side.written) } : {};
 }
@@ -201,9 +205,9 @@ function settle(claims: Claim[]): { common: readonly string[]; problem?: AmountP
 
 /**
  * Codes, common words and, beside a shared sign, its prefixes elsewhere in the cell ("$40 CDN").
- * Capitals always count. In lower case a word counts beside a shared sign when the sign stands for
- * it ("$40 usd"); in a cell with no sign when set apart by spaces, as on main ("40 usd net"), an
- * English word only as the cell's one word. "$40 all", "29 all-in", "40/cup" and "40 USD all"
+ * Capitals count, except an English word beside a shared sign that cannot mean it. In lower case
+ * a word counts beside a shared sign when the sign stands for it ("$40 usd"); in a cell with no
+ * sign when set apart by spaces, as on main ("40 usd net"), an English word only as its one word. "$40 all", "29 all-in", "40/cup" and "40 USD all"
  * keep their notes as notes.
  */
 function wordClaims(
@@ -216,7 +220,7 @@ function wordClaims(
   const apart = new Set(cleaned.split(/\s+/));
   const counts = (word: string, key: string): boolean => {
     if (word === key) {
-      return true;
+      return !sign || capitalsCount(sign, key);
     }
     if (sign) {
       return lowerCounts(sign, key);
@@ -266,7 +270,8 @@ export function readAmount(raw: string): {
   const symbols = Object.keys(CURRENCY_SYMBOLS).filter(symbol => text.includes(symbol));
   for (const symbol of symbols.sort((a, b) => text.indexOf(a) - text.indexOf(b))) {
     claims.push({ named: [CURRENCY_SYMBOLS[symbol]], written: symbol });
-    cleaned = cleaned.split(symbol).join('');
+    // "zł." is the sign with its dot: left behind, the dot would read as a thousands separator.
+    cleaned = cleaned.split(symbol === 'zł' ? /zł\.?/ : symbol).join('');
   }
   const sign = Object.keys(SHARED_SIGNS).find(mark => cleaned.includes(mark));
   if (sign) {
@@ -281,7 +286,9 @@ export function readAmount(raw: string): {
   const settled = claims.length ? settle(claims) : null;
   problem ??= settled?.problem ?? null;
   const common = settled ? settled.common : sign ? SHARED_SIGNS[sign] : null;
-  const value = normalizeNumber(cleaned.replace(/%/g, '').trim(), { loneDotIsDecimal: true });
+  // Three-letter words leave before the figure is read: left in, they hide a minus or brackets.
+  const figureText = cleaned.replace(/(?<!\S)[A-Za-z]{3}(?!\S)/g, ' ').replace(/%/g, '');
+  const value = normalizeNumber(figureText.trim(), { loneDotIsDecimal: true });
   // A word only matters beside a figure: an empty or unreadable cell is reported for itself.
   const figure = value !== null;
   return {
