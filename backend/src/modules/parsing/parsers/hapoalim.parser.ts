@@ -3,6 +3,7 @@ import { normalizeDate, normalizeNumber } from '../../../common/utils/number-nor
 import { BankName, FileType } from '../../../entities/statement.entity';
 import { isRealDate, rowDate } from '../helpers/row-date.helper';
 import { CURRENCY_CODES } from '../helpers/statement-currency-codes.helper';
+import { oneMonthBefore } from '../helpers/statement-date.helper';
 import type {
   ParsedStatement,
   ParsedStatementMetadata,
@@ -202,9 +203,7 @@ export class HapoalimParser extends BaseParser {
       const to = normalizeDate(billingMatch[1]);
       if (to) {
         // Billing cycle is typically one month
-        const from = new Date(to);
-        from.setMonth(from.getMonth() - 1);
-        return { from, to };
+        return { from: oneMonthBefore(to), to };
       }
     }
 
