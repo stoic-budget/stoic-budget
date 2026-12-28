@@ -150,6 +150,7 @@ export function usePaletteSections(
           results: searchQuery.data?.results ?? [],
           categories: categoriesQuery.data ?? [],
           needle: query.toLowerCase(),
+          adding: searchQuery.isFetched && !searchQuery.isPlaceholderData,
           shownName: category => getCategoryDisplayName(category, locale),
         })
       : [];
@@ -167,6 +168,8 @@ export function usePaletteSections(
     needle,
     searching,
     searchQuery.data,
+    searchQuery.isFetched,
+    searchQuery.isPlaceholderData,
     categoriesQuery.data,
     query,
     locale,

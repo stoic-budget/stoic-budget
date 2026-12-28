@@ -136,6 +136,51 @@ describe('CommandPalette: categories in the reader\'s language', () => {
     await waitFor(() => expect(screen.queryByText(SHOWN_RU)).toBeNull());
   });
 
+  it('adds a category matched by its shown name only once the server has answered, below its rows', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const transaction = {
+      ...found('ACME Store', 't-1'),
+      kind: 'transaction',
+      subtitle: 'Invoice 7',
+      transaction: { date: '2026-03-01', amount: -5, currency: 'EUR', account: null },
+    };
+    apiMocks.get.mockImplementation((url: string) =>
+      url === '/search'
+        ? new Promise(resolve => {
+            answer = resolve;
+          })
+        : envelope(url === '/categories' ? [CATEGORY] : { query: '', results: [] }),
+    );
+    await search('рекл');
+    await waitFor(() =>
+      expect(apiMocks.get.mock.calls.some(([url]) => url === '/categories')).toBe(true),
+    );
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(screen.queryByText(SHOWN_RU)).toBeNull();
+
+    act(() => answer({ data: { data: { query: 'рекл', results: [transaction] } } }));
+    const options = await waitFor(() => {
+      const rows = screen.getAllByRole('option').map(row => row.textContent ?? '');
+      expect(rows.some(text => text.includes(SHOWN_RU))).toBe(true);
+      return rows;
+    });
+    const at = (text: string) => options.findIndex(row => row.includes(text));
+    expect(at('ACME Store')).toBeLessThan(at(SHOWN_RU));
+  });
+
+  it("keeps the user's own category under its stored name when the list fails to load", async () => {
+    apiMocks.get.mockImplementation((url: string) =>
+      url === '/search'
+        ? envelope({ query: 'adv', results: [found(STORED, OWN_NAMED_LIKE_SYSTEM.id)] })
+        : url === '/categories'
+          ? Promise.reject(new Error('offline'))
+          : envelope({ query: '', results: [] }),
+    );
+    await search('adv');
+    expect(await screen.findByText(STORED)).toBeTruthy();
+    expect(screen.queryByText(SHOWN_RU)).toBeNull();
+  });
+
   it('leaves an English reader\'s results as they were', async () => {
     appLocale.current = 'en';
     apiMocks.get.mockImplementation((url: string) =>

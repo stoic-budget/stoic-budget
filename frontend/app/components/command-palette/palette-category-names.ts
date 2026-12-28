@@ -21,24 +21,30 @@ export function withShownCategoryNames({
   results,
   categories,
   needle,
+  adding,
   shownName,
 }: {
   results: readonly SearchResult[];
   categories: readonly NamedCategory[];
   /** The typed text, lower case. */
   needle: string;
+  /** Whether the server has answered for `needle`: added rows wait for it, so none lands above the cursor later. */
+  adding: boolean;
   /** `getCategoryDisplayName` with the reader's locale. */
   shownName: (category: Pick<NamedCategory, 'name' | 'source' | 'isSystem'>) => string;
 }): SearchResult[] {
   const byId = new Map(categories.map(category => [category.id, category]));
   const named = results.map(result =>
     result.kind === 'category'
-      ? // Before the list is in, a known system name is translated by itself.
-        { ...result, title: shownName(byId.get(result.id) ?? { name: result.title }) }
+      ? // Until the list says it is a system one, a name stays as stored: it may be the user's own.
+        {
+          ...result,
+          title: shownName(byId.get(result.id) ?? { name: result.title, source: 'user' }),
+        }
       : result,
   );
   const listed = new Set(named.filter(r => r.kind === 'category').map(r => r.id));
-  const added = categories
+  const added = (adding ? categories : [])
     .filter(category => !listed.has(category.id))
     .map(category => ({ category, title: shownName(category) }))
     .filter(
