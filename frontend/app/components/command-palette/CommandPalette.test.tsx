@@ -163,7 +163,7 @@ describe('CommandPalette', () => {
               id: 't-21',
               title: '',
               subtitle: purpose,
-              href: '/statements/transactions?day=2026-11-12&q=Transfer&focus=transaction:t-21',
+              href: `/statements/transactions?day=2026-11-12&q=${encodeURIComponent(purpose)}&focus=transaction:t-21`,
             },
           ])
         : envelope([]),
