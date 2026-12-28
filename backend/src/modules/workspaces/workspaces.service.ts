@@ -47,12 +47,12 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
-import { openWorkspaceOf, workspaceOverview } from './workspace-overview';
 import {
   type InvitationMail,
   type InvitationMailParams,
   InvitationMailService,
 } from './invitation-mail.service';
+import { openWorkspaceOf, workspaceOverview } from './workspace-overview';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
