@@ -11,7 +11,7 @@ vi.mock('@/app/i18n', async () => {
       { value: (entry as unknown as { translation: Record<string, string> }).translation.en },
     ]),
   );
-  return { useIntlayer: () => english };
+  return { useIntlayer: () => english, useLocale: () => ({ locale: 'en' }) };
 });
 
 import { ReceiptReadingNotes } from './ReceiptReadingNotes';
