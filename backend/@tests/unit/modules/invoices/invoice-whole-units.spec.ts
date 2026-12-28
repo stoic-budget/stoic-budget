@@ -45,3 +45,15 @@ describe('a unit price finer than the stored hundredths', () => {
     expect(() => assertWholeUnitLines('KWD', 3, [line(1, 1.23), line(3, 0.1)])).not.toThrow();
   });
 });
+
+describe('a quantity finer than the stored hundredths', () => {
+  it('refuses 0.333 hours instead of issuing the line for 0.33 (#2072)', () => {
+    const answer = codeOf(() => assertWholeUnitLines('EUR', 3, [line(1, 50), line(0.333, 90)]));
+
+    expect(answer).toMatchObject({ code: 'REQUEST_INVALID', issues: [expect.stringContaining('lineItems.1.quantity')] });
+  });
+
+  it('takes quantities in hundredths: 1.5 days, 0.25 and 0.1 hours', () => {
+    expect(() => assertWholeUnitLines('EUR', 3, [line(1.5, 400), line(0.25, 90), line(0.1, 90)])).not.toThrow();
+  });
+});

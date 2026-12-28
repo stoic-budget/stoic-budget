@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import {
   WorkspaceServiceSettings,
@@ -13,7 +14,6 @@ import type {
   TaxDeadlineUpcomingEvent,
 } from '../notifications/events/notification-events';
 import { PublicHolidaysService } from '../reference-data/public-holidays.service';
-import { toDateOnly } from '../tax/jurisdictions.service';
 import {
   TAX_DEADLINE_SOURCE,
   type TaxDeadline,
@@ -64,10 +64,9 @@ export class TaxDeadlinesService {
     return Boolean(this.source);
   }
 
-  async getUpcoming(
-    workspaceId: string,
-    today: string = toDateOnly(new Date()),
-  ): Promise<TaxDeadline[]> {
+  /** `today` is the workspace's own day: a sweep at 07:00 UTC is still the day before in Honolulu. */
+  async getUpcoming(workspaceId: string, today?: string): Promise<TaxDeadline[]> {
+    const day = today ?? (await clockToday(this.workspaceRepository, workspaceId));
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
@@ -78,13 +77,13 @@ export class TaxDeadlinesService {
     }
     const elsewhere = new Set((await this.reminderState(workspaceId)).filedElsewhere);
     // Due dates around today fall in these years; a deadline on a holiday moves past it.
-    const thisYear = Number(today.slice(0, 4));
+    const thisYear = Number(day.slice(0, 4));
     const holidays = await this.publicHolidaysService.holidaysFor(country, [
       thisYear - 1,
       thisYear,
       thisYear + 1,
     ]);
-    return (await this.source.deadlinesFor(workspace, country, today, holidays))
+    return (await this.source.deadlinesFor(workspace, country, day, holidays))
       .map(item => {
         const filedElsewhere = elsewhere.has(returnKey(item));
         return { ...item, filedElsewhere, done: item.done || filedElsewhere };
@@ -147,10 +146,7 @@ export class TaxDeadlinesService {
    * return. The keys sent are kept per workspace, so re-running the sweep
    * the same day sends nothing new.
    */
-  async remindWorkspace(
-    workspaceId: string,
-    today: string = toDateOnly(new Date()),
-  ): Promise<number> {
+  async remindWorkspace(workspaceId: string, today?: string): Promise<number> {
     const deadlines = (await this.getUpcoming(workspaceId, today)).filter(item => !item.done);
     if (deadlines.length === 0) {
       return 0;

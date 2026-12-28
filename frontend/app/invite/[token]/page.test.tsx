@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -10,9 +10,13 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
   checkContract: (_name: string, data: unknown) => data,
   reportContractDrift: (_name: string, data: unknown) => data,
 }));
+const nav = vi.hoisted(() => ({ steps: [] as string[] }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ token: 'invite-token' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: (path: string) => nav.steps.push(`push ${path}`) }),
+}));
+vi.mock('@/app/hooks/useAuth', () => ({
+  useAuth: () => ({ forgetSession: () => nav.steps.push('forget session') }),
 }));
 vi.mock('@/app/i18n', () => {
   // Rendered keys read as their own name ("subtitle", "accept"); others as { value: name }.
@@ -60,5 +64,26 @@ describe('invite page', () => {
     expect(screen.queryByText('subtitle')).toBeNull();
     expect(await screen.findByText('accept')).toBeTruthy();
     expect(screen.queryByText('subtitle')).toBeNull();
+  });
+
+  // #1786: /login sends a signed-in person on, so the app-wide user must be
+  // gone before the push, or "log in with another account" never shows the form.
+  it('forgets the session before sending a wrong account to log in again', async () => {
+    session.signedIn = true;
+    nav.steps = [];
+    api.post.mockResolvedValue({ data: {} });
+    api.get.mockImplementation(async (url: string) =>
+      url === '/auth/me'
+        ? { data: { id: 'u-2', email: 'member-2@example.com', name: 'Member Two' } }
+        : { data: invitation },
+    );
+    render(<AcceptInvitePage />);
+
+    fireEvent.click(await screen.findByText('loginAnother'));
+
+    await waitFor(() => expect(nav.steps).toHaveLength(2));
+    expect(api.post).toHaveBeenCalledWith('/auth/logout');
+    expect(nav.steps[0]).toBe('forget session');
+    expect(nav.steps[1]).toMatch(/^push \/login/);
   });
 });

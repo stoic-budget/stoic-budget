@@ -34,6 +34,7 @@ import {
 } from '../../src/entities';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
+import { PayableRecurrenceService } from '../../src/modules/payables/payable-recurrence.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -149,6 +150,8 @@ describe('partial payments (real Postgres)', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         PayablesService,
+        // As in the app: an edit of a bill of a series is saved through it.
+        PayableRecurrenceService,
         WorkspaceCurrencyService,
         { provide: ExchangeRatesService, useValue: { getRateQuote: vi.fn(), getRate: vi.fn() } },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
@@ -347,6 +350,156 @@ describe('partial payments (real Postgres)', () => {
 
     expect(reopened.status).toBe(PayableStatus.OVERDUE);
     expect(Number(reopened.paidAmount)).toBe(0);
+  });
+
+  it('files a late bill under Overdue before the morning sweep marks it, not under its stored status (#1753)', async () => {
+    const late = await bill({ dueDate: new Date(daysAgo(1)) });
+    const partlyLate = await bill({
+      dueDate: new Date(daysAgo(1)),
+      status: PayableStatus.PARTIALLY_PAID,
+      paidAmount: 100,
+    });
+    const dueToday = await bill({ dueDate: new Date(daysAgo(0)) });
+    const undated = await bill({ dueDate: null as unknown as Date });
+    const listed = async (status: PayableStatus) =>
+      (await payables.findAll(workspaceId, { status, page: 1, limit: 20 } as never)).data
+        .map(row => row.id)
+        .sort();
+
+    expect(await listed(PayableStatus.OVERDUE)).toEqual([late.id, partlyLate.id].sort());
+    expect(await listed(PayableStatus.TO_PAY)).toEqual([dueToday.id, undated.id].sort());
+    expect(await listed(PayableStatus.PARTIALLY_PAID)).toEqual([]);
+  });
+
+  describe('a bill the sweep marked overdue, its due date edited (#1753)', () => {
+    const storedStatus = async (id: string) =>
+      (await payableRepo.findOneByOrFail({ id })).status;
+    // As the morning sweep leaves it.
+    const markedOverdue = async (fields: Partial<Payable> = {}) => {
+      const payable = await bill({ dueDate: new Date(daysAgo(1)), ...fields });
+      expect((await payables.markOverduePayables()).map(row => row.id)).toContain(payable.id);
+      return payable;
+    };
+    // Only the date, as a custom table's Due date cell or an API client sends it.
+    const moveDue = (id: string, dueDate: string | null) =>
+      payables.update(id, workspaceId, userId, { dueDate } as never);
+
+    it('reopens it as to pay when only the due date is sent, moved later', async () => {
+      const payable = await markedOverdue();
+
+      expect((await moveDue(payable.id, daysAgo(-14))).status).toBe(PayableStatus.TO_PAY);
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.TO_PAY);
+    });
+
+    it('reopens it when the due date is cleared', async () => {
+      const payable = await markedOverdue();
+
+      await moveDue(payable.id, null);
+
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.TO_PAY);
+    });
+
+    it('reopens a part-paid one as part paid', async () => {
+      const payable = await markedOverdue({ status: PayableStatus.TO_PAY, paidAmount: 40 });
+
+      await moveDue(payable.id, daysAgo(-14));
+
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.PARTIALLY_PAID);
+    });
+
+    it('reopens a bill of a series, saved through the series', async () => {
+      const payable = await markedOverdue();
+      await payableRepo.update(
+        { id: payable.id },
+        { seriesId: payable.id, occurrenceDate: daysAgo(1) as unknown as Date },
+      );
+
+      await moveDue(payable.id, daysAgo(-14));
+
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.TO_PAY);
+    });
+
+    it('reopens it when the edit form sends the old status back with the new date', async () => {
+      const payable = await markedOverdue();
+
+      await payables.update(payable.id, workspaceId, userId, {
+        status: PayableStatus.OVERDUE,
+        dueDate: daysAgo(-14),
+      } as never);
+
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.TO_PAY);
+    });
+
+    it('is marked again, and its notice goes out, once the new date has passed too', async () => {
+      const payable = await markedOverdue();
+      await moveDue(payable.id, daysAgo(-14));
+      // Two weeks on: the new date is behind us.
+      await payableRepo.update({ id: payable.id }, { dueDate: daysAgo(1) as unknown as Date });
+
+      // The sweep answers what it marked, each with its `payable.overdue` event.
+      expect((await payables.markOverduePayables()).map(row => row.id)).toContain(payable.id);
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.OVERDUE);
+    });
+
+    it('never marks a bill overdue itself: moved into the past, it waits for the sweep', async () => {
+      const payable = await bill({ dueDate: new Date(daysAgo(-14)) });
+
+      await moveDue(payable.id, daysAgo(3));
+
+      expect(await storedStatus(payable.id)).toBe(PayableStatus.TO_PAY);
+    });
+  });
+
+  it('files every bill under exactly one status, and the cards count the same bills (#1753)', async () => {
+    const bills = {
+      partlyLate: await bill({
+        dueDate: new Date(daysAgo(1)),
+        status: PayableStatus.PARTIALLY_PAID,
+        paidAmount: 40,
+      }),
+      late: await bill({ dueDate: new Date(daysAgo(1)) }),
+      // Stored overdue, then the due date moved later or cleared by an older edit or an import.
+      overdueMoved: await bill({ dueDate: new Date(daysAgo(-14)), status: PayableStatus.OVERDUE }),
+      overdueUndated: await bill({ dueDate: null as unknown as Date, status: PayableStatus.OVERDUE }),
+      overdueMovedPartly: await bill({
+        dueDate: new Date(daysAgo(-14)),
+        status: PayableStatus.OVERDUE,
+        paidAmount: 40,
+      }),
+      scheduled: await bill({ dueDate: new Date(daysAgo(-3)), status: PayableStatus.SCHEDULED }),
+      archived: await bill({ dueDate: new Date(daysAgo(5)), status: PayableStatus.ARCHIVED }),
+      paid: await bill({ dueDate: new Date(daysAgo(5)), status: PayableStatus.PAID, paidAmount: 1000 }),
+    };
+    const listed = async (status: PayableStatus) =>
+      (await payables.findAll(workspaceId, { status, page: 1, limit: 20 } as never)).data
+        .map(row => row.id)
+        .sort();
+    const buckets = {
+      overdue: await listed(PayableStatus.OVERDUE),
+      toPay: await listed(PayableStatus.TO_PAY),
+      partlyPaid: await listed(PayableStatus.PARTIALLY_PAID),
+      scheduled: await listed(PayableStatus.SCHEDULED),
+      archived: await listed(PayableStatus.ARCHIVED),
+      paid: await listed(PayableStatus.PAID),
+    };
+
+    expect(buckets).toEqual({
+      overdue: [bills.partlyLate.id, bills.late.id].sort(),
+      toPay: [bills.overdueMoved.id, bills.overdueUndated.id].sort(),
+      partlyPaid: [bills.overdueMovedPartly.id],
+      scheduled: [bills.scheduled.id],
+      archived: [bills.archived.id],
+      paid: [bills.paid.id],
+    });
+    const all = Object.values(buckets).flat();
+    expect(new Set(all).size).toBe(Object.keys(bills).length);
+    expect(all).toHaveLength(Object.keys(bills).length);
+
+    const summary = await payables.getSummary(workspaceId, PayableDirection.PAYABLE);
+    expect(summary.overdueCount).toBe(buckets.overdue.length);
+    expect(summary.toPayCount).toBe(
+      buckets.toPay.length + buckets.partlyPaid.length + buckets.scheduled.length,
+    );
   });
 
   it('takes back the wallet transaction a payment booked when the payment is undone, not a bank row', async () => {
