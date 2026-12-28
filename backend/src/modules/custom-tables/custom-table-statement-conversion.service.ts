@@ -14,13 +14,15 @@ import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { BankName, FileType, Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { AuditService } from '../audit/audit.service';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
 import { CustomTableSupportService } from './custom-table-support.service';
-import { convertedRowFingerprint, flagRepeatedRows } from './helpers/converted-repeats';
+import { convertedRowFingerprint } from './helpers/converted-repeats';
+import { writeConvertedStatement } from './helpers/converted-statement-write';
 import { getRowDataValue, toRowDataRecord } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
 import {
@@ -49,6 +51,7 @@ export class CustomTableStatementConversionService {
     private readonly transactionRepository: Repository<Transaction>,
     private readonly support: CustomTableSupportService,
     private readonly convertedStatements: CustomTableConvertedStatementsService,
+    private readonly auditService: AuditService,
     // Optional for the same reason: only converting rows to a statement needs it.
     @Optional() private readonly workspaceCurrency?: WorkspaceCurrencyService,
     // Optional: converted rows are assessed when the tax module is wired in.
@@ -232,24 +235,10 @@ export class CustomTableStatementConversionService {
     const statement = existingStatement
       ? Object.assign(existingStatement, statementPayload)
       : this.statementRepository.create(statementPayload);
-    const savedStatement = await this.statementRepository.save(statement);
 
-    try {
-      await this.statementRepository.update(savedStatement.id, { fileData: csv });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to persist converted table file in DB: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-
-    if (existingStatement) {
-      await this.transactionRepository.delete({ statementId: savedStatement.id });
-    }
-
-    const transactions = converted.map(row =>
+    const drafts = converted.map(row =>
       this.transactionRepository.create({
         workspaceId,
-        statementId: savedStatement.id,
         transactionDate: new Date(toDateOnly(row.transactionDate)),
         counterpartyName: row.merchant,
         paymentPurpose: row.purpose,
@@ -265,12 +254,30 @@ export class CustomTableStatementConversionService {
         fingerprint: convertedRowFingerprint(workspaceId, row),
       }),
     );
-    // Identical rows import as identical statement lines do: kept, the repeat flagged.
-    warnings.push(
-      ...(await flagRepeatedRows(this.transactionRepository, workspaceId, transactions, converted)),
+    const written = await writeConvertedStatement(
+      this.transactionRepository.manager,
+      this.auditService,
+      {
+        workspaceId,
+        userId,
+        replacedStatementId: beforeStatement?.id,
+        statement,
+        drafts,
+        rows: converted,
+      },
     );
+    const { savedStatement, savedTransactions } = written;
+    warnings.push(...written.warnings);
 
-    const savedTransactions = await this.transactionRepository.save(transactions);
+    // Outside the transaction: a failed statement inside one would abort the whole write.
+    try {
+      await this.statementRepository.update(savedStatement.id, { fileData: csv });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to persist converted table file in DB: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
     await this.convertedStatements.categorizeConvertedTransactions(userId, savedTransactions);
     // Converted rows are created without tax and categorised with update(),
     // which the tax subscriber never sees: assess them once they have a category.
