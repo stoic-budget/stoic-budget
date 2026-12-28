@@ -223,6 +223,9 @@ describe('normalizeDate', () => {
     expect(normalizeDate('1.02.2026')).toEqual(new Date(2026, 1, 1));
     expect(normalizeDate('01.2.2026')).toEqual(new Date(2026, 1, 1));
     expect(normalizeDate('Paid 5.11.2025')).toEqual(new Date(2025, 10, 5));
+    // Not read at all before; a middle part over 12 still swaps, as for padded dates.
+    expect(normalizeDate('13.5.2025')).toEqual(new Date(2025, 4, 13));
+    expect(normalizeDate('5.13.2025')).toEqual(new Date(2025, 4, 13));
   });
 
   it('does not read a bare number as a date', () => {
