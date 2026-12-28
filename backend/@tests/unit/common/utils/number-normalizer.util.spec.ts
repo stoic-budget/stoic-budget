@@ -209,6 +209,8 @@ describe('normalizeDate', () => {
     expect(day(normalizeDate('29/02/2028'))).toEqual([2028, 2, 29]);
     expect(day(normalizeDate('30/04/26'))).toEqual([2026, 4, 30]);
     expect(day(normalizeDate('31.12.2026 23:59'))).toEqual([2026, 12, 31]);
+    // A clock time a zone skips on its spring-forward night is still that day.
+    expect(day(normalizeDate('29.03.2026 02:30'))).toEqual([2026, 3, 29]);
   });
 
   it('returns null for empty/falsy input', () => {
