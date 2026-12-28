@@ -111,12 +111,13 @@ export class GoalTransactionLinkService {
     const amount = sign * (await this.magnitudeIn(transaction, goal.currency));
     // A new expense on a goal takes out what it holds, never more (#1937). A linked row
     // that grows follows its real amount (`refresh`).
-    const capped = amount < 0 && !isPurchase && current?.goalId !== goal.id;
+    const capped = amount < 0 && !isPurchase;
 
     const moving = current?.goalId === goal.id ? null : current;
     const itemId = await this.leavingGoal(moving, async manager => {
       if (capped) {
-        const row = { transactionId: transaction.id, amount, goalItemId };
+        const { id: transactionId, isPending } = transaction;
+        const row = { transactionId, isPending, amount, goalItemId };
         await assertSavedCovers(manager, this.progressService, goal, row);
       }
       // One statement, so two quick clicks cannot leave two rows for one transaction.

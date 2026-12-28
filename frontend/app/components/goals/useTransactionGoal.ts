@@ -66,7 +66,9 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
       queryClient.setQueryData(linkKey, next);
     },
     onError: (error, body) => {
-      if (transactionId && body.goalId && getApiErrorCode(error) === 'GOAL_WITHDRAWAL_OVER_SAVED') {
+      const over = getApiErrorCode(error) === 'GOAL_WITHDRAWAL_OVER_SAVED';
+      // Only a goal not yet linked: a refused change of line leaves the link as it was.
+      if (over && transactionId && body.goalId && body.goalId !== linkedGoalId) {
         setRefused({ transactionId, goalId: body.goalId });
       }
       toast.error(getApiErrorMessage(error, t.saveFailed.value));
@@ -84,6 +86,8 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
       return;
     }
     lastSync.current = syncKey;
+    // Another amount may fit, so the refused goal can be picked again.
+    setRefused(null);
     if (linkedGoalId) {
       mutation.mutate({ goalId: linkedGoalId });
     }
@@ -107,6 +111,8 @@ export function useTransactionGoal(transactionId: string | null, syncKey?: strin
     saving: mutation.isPending,
     setGoal: (goalId: string | null) => {
       setRefused(null);
+      // Backing out of a refused goal leaves the link there is.
+      if (pendingGoalId && (goalId === null || goalId === linkedGoalId)) return;
       mutation.mutate({ goalId });
     },
     setItem: (goalItemId: string | null) =>

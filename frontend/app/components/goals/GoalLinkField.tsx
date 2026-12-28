@@ -47,15 +47,14 @@ export function GoalLinkField({
     if (!transactionId) {
       return t.approveFirst.value;
     }
-    if (pendingGoalId) {
-      return t.pickPlannedLine.value;
-    }
     if (!link?.goal || link.amount === null) {
-      return null;
+      return pendingGoalId ? t.pickPlannedLine.value : null;
     }
     const amount = formatMoney(Math.abs(link.amount), link.goal.currency, locale);
     const template = link.amount < 0 ? t.takesFrom.value : t.addsTo.value;
-    return template.replace('{amount}', amount).replace('{goal}', link.goal.name);
+    const counted = template.replace('{amount}', amount).replace('{goal}', link.goal.name);
+    // A refused goal is showing: say what still counts where it was.
+    return pendingGoalId ? `${t.pickPlannedLine.value} ${counted}` : counted;
   })();
 
   return (

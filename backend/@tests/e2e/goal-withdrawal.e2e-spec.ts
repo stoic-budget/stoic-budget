@@ -148,6 +148,11 @@ describe('Goal withdrawals (e2e)', () => {
     expect(await savedOn(goalId)).toBe(-500);
     // The same link again (a saved edit in the drawer) is not a second expense.
     await link().expect(200);
+    // Giving up the line would leave an ordinary expense larger than what was saved.
+    const cleared = await as(request(server()).put(`/transactions/${row.id}/goal`))
+      .send({ goalId, goalItemId: null })
+      .expect(409);
+    expect(cleared.body.error.code).toBe('GOAL_WITHDRAWAL_OVER_SAVED');
   });
 
   it('removes a deposit once when two removes of it arrive at once', async () => {

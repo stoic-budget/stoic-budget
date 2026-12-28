@@ -406,6 +406,31 @@ describe('GoalTransactionLinkService', () => {
       expect(link.amount).toBe(-800);
     });
 
+    it('keeps the line of an expense the goal cannot cover without it', async () => {
+      const { service } = createService({
+        transactions: [transaction({ debit: 800, amount: 800 })],
+        contribution: { goalId: 'goal-1', workspaceId: WORKSPACE_ID, amount: -800 },
+        items: [{ ...line(GoalItemStatus.PAID), transactionId: 'tx-1' }],
+        saved: -500,
+      });
+
+      await expect(
+        service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1', null),
+      ).rejects.toMatchObject({ response: { code: 'GOAL_WITHDRAWAL_OVER_SAVED' } });
+    });
+
+    it('counts a three-decimal currency to its own places', async () => {
+      const { service } = createService({
+        goals: [goal({ currency: 'KWD' })],
+        transactions: [transaction({ currency: 'KWD', debit: 10.004, amount: 10.004 })],
+        saved: 10,
+      });
+
+      await expect(service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
     it("still links the purchase of a goal marked done, whatever it held", async () => {
       const { service } = createService({
         goals: [goal({ completedAt: new Date('2026-10-30') })],
