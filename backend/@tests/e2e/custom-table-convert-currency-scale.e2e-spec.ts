@@ -65,10 +65,10 @@ describe('Custom table to statement: amounts to the currency’s own decimals (e
   });
 
   it('books KWD rows to the fils, a row of 0.004 included', async () => {
-    expect(await convert('Dinar costs', 'KWD', [1.005, 2.671, 0.004])).toEqual({
+    expect(await convert('Dinar costs', 'KWD', [1.005, 2.676, 0.004])).toEqual({
       imported: 3,
-      amounts: [0.004, 1.005, 2.671],
-      total: 3.68,
+      amounts: [0.004, 1.005, 2.676],
+      total: 3.685,
     });
   });
 
