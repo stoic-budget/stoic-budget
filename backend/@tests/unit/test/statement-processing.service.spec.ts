@@ -7,10 +7,8 @@ import { occurrenceFingerprint } from '@/common/utils/fingerprint.util';
 import { BankName, FileType, type Statement, StatementStatus } from '@/entities/statement.entity';
 import type { Transaction } from '@/entities/transaction.entity';
 import type { ParsedStatement } from '@/modules/parsing/interfaces/parsed-statement.interface';
-import {
-  StatementProcessingService,
-  StatementRejected,
-} from '@/modules/parsing/services/statement-processing.service';
+import { StatementProcessingService } from '@/modules/parsing/services/statement-processing.service';
+import { StatementRejected } from '@/modules/parsing/services/statement-rejected';
 import { StatementRowHintsService } from '@/modules/parsing/services/statement-row-hints.service';
 
 describe('StatementProcessingService', () => {

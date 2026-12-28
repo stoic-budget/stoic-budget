@@ -242,6 +242,8 @@ export class Statement {
     transactionsFlaggedDuplicate?: number;
     errors?: string[];
     warnings?: string[];
+    /** A PDF that does not open without its password: nothing was read from it. */
+    passwordRequired?: boolean;
     /** The accounts after the first in a file that prints several; each is imported on its own. */
     otherAccounts?: Array<{
       index: number;
