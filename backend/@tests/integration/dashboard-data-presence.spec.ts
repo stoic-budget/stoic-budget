@@ -3,8 +3,9 @@
  *
  * The Overview shows "Upload your first statement" instead of its figures only
  * to a workspace with nothing in it. A workspace that only sends invoices, keeps
- * an account with its opening balance, owes a bill, holds shares or gold, or
- * saves towards a goal never uploads a statement, yet has money to show. Each case is its own workspace,
+ * an account with its opening balance, owes a bill, holds shares or gold,
+ * types a value on the balance sheet or saves towards a goal never uploads a
+ * statement, yet has money to show. Each case is its own workspace,
  * next to a neighbour full of data that must never answer for it.
  */
 import { randomUUID } from 'node:crypto';
@@ -16,6 +17,7 @@ import {
   BalanceAccount,
   BalanceAccountSubType,
   BalanceAccountType,
+  BalanceSnapshot,
   BankName,
   Budget,
   BudgetPeriodType,
@@ -240,6 +242,17 @@ describe('dashboard data presence (real Postgres)', () => {
       }),
     );
 
+  /** A value entered by hand on a balance sheet line, as of a day. */
+  const typedValue = (
+    { workspaceId }: Ws,
+    accountId: string,
+    amount: number,
+    snapshotDate = PAID_ON,
+  ) =>
+    dataSource
+      .getRepository(BalanceSnapshot)
+      .save({ workspaceId, accountId, snapshotDate, amount, currency: 'EUR' });
+
   /** Each thing a person may create first, with nothing else in the workspace. */
   const createdFirst: Record<string, (ws: Ws) => Promise<unknown>> = {
     'invoices marked received in cash (rows without a statement)': async ws => {
@@ -284,6 +297,8 @@ describe('dashboard data presence (real Postgres)', () => {
     'a receipt waiting in Review': ws => receipt(ws, ReceiptStatus.PARSED),
     'a subscription': ws => subscription(ws, SubscriptionStatus.ACTIVE),
     'a paused subscription': ws => subscription(ws, SubscriptionStatus.PAUSED),
+    'a value typed on the balance sheet': async ws =>
+      typedValue(ws, (await balanceAccount(ws)).id, 300_000),
     'shares in an investment account': ws =>
       holding(ws, { name: 'ACME Corp', assetClass: InvestmentAssetClass.STOCK }),
     'a gold lot': ws =>
@@ -367,6 +382,10 @@ describe('dashboard data presence (real Postgres)', () => {
       .save({ workspaceId: ws.workspaceId, address: '0xdef', label: 'Old', isActive: false });
     // An empty investment account, as every workspace gets one seeded.
     await balanceAccount(ws);
+    // A balance line set back to 0 keeps its older values.
+    const emptied = await balanceAccount(ws);
+    await typedValue(ws, emptied.id, 5000);
+    await typedValue(ws, emptied.id, 0, '2026-04-10');
 
     expect(await presence(ws)).toEqual({ lastUploadDate: null, hasData: false });
   });

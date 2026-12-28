@@ -228,11 +228,11 @@ export function OverviewTab({
   // Viewers can't create budgets or goals, so the checklist isn't theirs.
   const gettingStarted = data.role === 'viewer' ? null : <GettingStartedCard />;
 
-  // A workspace with nothing in it (no upload, row, account, bill, goal or
-  // budget, #1754) gets the onboarding CTA; a month without transactions still
-  // shows zeroed KPIs and empty cards. The activity
-  // feed stays either way: someone who just joined a household should see that
-  // their partner has been working, not an invitation to start from scratch.
+  // A workspace with nothing in it (see `dataHealth.hasData`, #1754) gets the
+  // onboarding CTA; a month without transactions still shows zeroed KPIs and
+  // empty cards. The activity feed stays either way: someone who just joined a
+  // household should see that their partner has been working, not an invitation
+  // to start from scratch.
   if (!data.dataHealth?.hasData) {
     return (
       <div className="seneca-dashboard__tab">

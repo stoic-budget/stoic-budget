@@ -121,7 +121,8 @@ export const DashboardDataHealth = Schema.Struct({
   /**
    * Whether the workspace has anything the dashboard shows: a statement not in the trash, a
    * row, an account, a bill or invoice, a goal, a budget, an investment or metal holding, a
-   * crypto wallet, a subscription the person added or kept, or a receipt waiting in Review.
+   * value on the balance sheet, a crypto wallet, a subscription the person added or kept, or a
+   * receipt waiting in Review.
    * False only for a workspace with nothing in it, which gets the empty state instead of the
    * figures.
    */

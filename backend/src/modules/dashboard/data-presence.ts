@@ -1,5 +1,6 @@
 import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import type { DashboardDataHealth } from '../../contracts';
+import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
 import { Budget } from '../../entities/budget.entity';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Goal } from '../../entities/goal.entity';
@@ -71,6 +72,8 @@ function createdWithoutUpload(
     () => manager.getRepository(Budget).exists({ where: { workspaceId } }),
     // Shares, funds and metal lots: net worth counts them.
     () => manager.getRepository(InvestmentHolding).exists({ where: { workspaceId } }),
+    // A home, a mortgage, a car or fixed assets typed on the balance sheet.
+    () => hasTypedBalance(manager, workspaceId),
     () => manager.getRepository(CryptoWallet).exists({ where: { workspaceId, isActive: true } }),
     // Subscriptions the person added or kept.
     () =>
@@ -83,4 +86,29 @@ function createdWithoutUpload(
     // A receipt waiting in Review, by the queue's own rule: the month close counts it.
     () => pendingReceiptsQuery(manager.getRepository(Receipt), workspaceId).getExists(),
   ];
+}
+
+/**
+ * A balance line whose latest value is not zero. Older values are history: a
+ * line set back to 0, like the crypto line once its last wallet is removed,
+ * keeps them.
+ */
+function hasTypedBalance(manager: EntityManager, workspaceId: string): Promise<boolean> {
+  return manager
+    .getRepository(BalanceSnapshot)
+    .createQueryBuilder('snapshot')
+    .where('snapshot.workspaceId = :workspaceId', { workspaceId })
+    .andWhere('snapshot.amount <> 0')
+    .andWhere(query => {
+      const later = query
+        .subQuery()
+        .select('1')
+        .from(BalanceSnapshot, 'later')
+        .where('later.workspaceId = snapshot.workspaceId')
+        .andWhere('later.accountId = snapshot.accountId')
+        .andWhere('later.snapshotDate > snapshot.snapshotDate')
+        .getQuery();
+      return `NOT EXISTS ${later}`;
+    })
+    .getExists();
 }
