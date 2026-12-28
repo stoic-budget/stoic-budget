@@ -45,15 +45,10 @@ import { StatementStage } from '../../entities/statement.entity';
 import type { User } from '../../entities/user.entity';
 import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { sendThumbnailError } from './helpers/statement-thumbnail-error';
 import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { StatementStageService } from './services/statement-stage.service';
 import { StatementsService } from './statements.service';
-
-interface ThumbnailErrorLike {
-  getStatus?: () => number;
-  response?: { message?: string };
-  message?: string;
-}
 
 @Controller('statements')
 @UseInterceptors(HideInternalColumnsInterceptor, MixedTotalsInterceptor)
@@ -65,16 +60,16 @@ export class StatementsController {
     private readonly statementStageService: StatementStageService,
   ) {}
 
-  private getThumbnailError(error: unknown): ThumbnailErrorLike {
-    return typeof error === 'object' && error !== null ? (error as ThumbnailErrorLike) : {};
-  }
-
   @Get('export-zip')
   @WorkspaceAuth(Permission.STATEMENT_VIEW)
-  async exportZip(@WorkspaceId() workspaceId: string, @Res() res: Response) {
+  async exportZip(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
+    @Res() res: Response,
+  ) {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${APP_SLUG}-export.zip"`);
-    await this.statementsService.exportZip(workspaceId, res);
+    await this.statementsService.exportZip(workspaceId, viewerMemberId, res);
   }
 
   @Get()
@@ -102,11 +97,13 @@ export class StatementsController {
     @SchemaParams(StatementParams) { id }: StatementParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
     @Res() res: Response,
   ) {
     const { stream, fileName, mimeType } = await this.statementsService.getFileStream(
       id,
       workspaceId,
+      viewerMemberId,
     );
 
     pipeFileStreamResponse(res, stream, {
@@ -123,11 +120,13 @@ export class StatementsController {
     @SchemaParams(StatementParams) { id }: StatementParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
     @Res() res: Response,
   ) {
     const { stream, fileName, mimeType } = await this.statementsService.getFileStream(
       id,
       workspaceId,
+      viewerMemberId,
     );
 
     pipeFileStreamResponse(res, stream, {
@@ -145,10 +144,16 @@ export class StatementsController {
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(StatementThumbnailQuery) { width }: StatementThumbnailQuery,
+    @WorkspaceMemberId() viewerMemberId: string | null,
     @Res() res: Response,
   ) {
     try {
-      const thumbnail = await this.statementsService.getThumbnail(id, workspaceId, width);
+      const thumbnail = await this.statementsService.getThumbnail(
+        id,
+        workspaceId,
+        viewerMemberId,
+        width,
+      );
       res.setHeader('Content-Type', 'image/png');
       // Cache successful thumbnails for one week
       res.setHeader('Cache-Control', 'public, max-age=604800');
@@ -156,53 +161,7 @@ export class StatementsController {
     } catch (error) {
       // Log full error details for diagnostics (includes stack when available)
       this.logger.error(`Thumbnail generation error for statement ${id}:`, error);
-      const thumbnailError = this.getThumbnailError(error);
-
-      // Try to infer HTTP status from Nest HttpException if present
-      const statusCode =
-        typeof thumbnailError.getStatus === 'function' ? thumbnailError.getStatus() : null;
-      // Prefer structured response message when available, otherwise fallback to generic message
-      const message =
-        thumbnailError.response?.message || thumbnailError.message || 'Thumbnail not available';
-
-      // If generation failed on the server side (transient), tell client to retry later and cache briefly
-      if (
-        (statusCode === HttpStatus.BAD_REQUEST &&
-          String(message).toLowerCase().includes('failed to generate')) ||
-        String(message).toLowerCase().includes('failed to generate')
-      ) {
-        // Suggest client to retry after 60 seconds and cache the negative result briefly to avoid hammering
-        res.setHeader('Retry-After', '60');
-        res.setHeader('Cache-Control', 'public, max-age=60');
-        res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
-          error: {
-            code: 'THUMBNAIL_GENERATION_FAILED',
-            message: String(message),
-          },
-        });
-        return;
-      }
-
-      // If the service indicated a bad request (e.g. not a PDF), forward a 400 with message
-      if (statusCode === HttpStatus.BAD_REQUEST) {
-        res.status(HttpStatus.BAD_REQUEST).json({
-          error: {
-            code: 'BAD_REQUEST',
-            message: String(message),
-          },
-        });
-        return;
-      }
-
-      // Default fallback: not found (thumbnail not available). Cache briefly to reduce repeated attempts.
-      res.setHeader('Cache-Control', 'public, max-age=60');
-      res.setHeader('Retry-After', '60');
-      res.status(HttpStatus.NOT_FOUND).json({
-        error: {
-          code: 'NOT_FOUND',
-          message: 'Thumbnail not available',
-        },
-      });
+      sendThumbnailError(res, error);
     }
   }
 
@@ -257,7 +216,7 @@ export class StatementsController {
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    const statement = await this.statementsService.findOneForAnswer(id, workspaceId);
+    const statement = await this.statementsService.findOneForAnswer(id, workspaceId, selfMemberId);
     // A private row reads as a placeholder to all but its owner, here as in the list.
     redactPrivateRows(statement.transactions ?? [], selfMemberId);
     return statement;

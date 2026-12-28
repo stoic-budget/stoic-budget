@@ -36,7 +36,7 @@ query.
 ## Product name
 
 `APP_NAME` in the root `.env` (default `Stoic Budget`) is the name people see: the UI and all its
-translations, page titles, e-mails, Telegram replies, PDF/DATEV/e-invoice metadata, and export file
+translations, page titles, e-mails, Telegram replies, PDF and e-invoice metadata, and export file
 names created from then on. The backend reads it at startup; the frontend bakes it in at build time
 (`docker-compose.yml` passes it as `NEXT_PUBLIC_APP_NAME`), so restart the dev stack or rebuild the
 frontend image after changing it.

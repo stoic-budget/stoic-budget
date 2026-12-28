@@ -3,6 +3,7 @@ import { countedSql } from '@/common/utils/counted-transactions.util';
 import { TransactionType } from '../../../../src/entities/transaction.entity';
 import { CryptoService } from '../../../../src/modules/crypto/crypto.service';
 import { CryptoHoldingsService } from '../../../../src/modules/crypto/crypto-holdings.service';
+import { builtInCoins } from '../../../helpers/coins-stub';
 
 const WORKSPACE = 'ws-1';
 
@@ -69,7 +70,7 @@ function build(options: {
         ]),
       ),
     ),
-    getUsdPrice: vi.fn(async (asset: string) => {
+    getUsdPrice: vi.fn(async (_ids: unknown, asset: string) => {
       const price = options.yesterday?.[asset];
       if (price === undefined) {
         throw new Error('rate limited');
@@ -93,6 +94,7 @@ function build(options: {
     workspaceRepo as never,
     priceService as never,
     exchangeRatesService as never,
+    builtInCoins() as never,
   );
 
   const service = new CryptoService(
@@ -104,6 +106,7 @@ function build(options: {
     { createEvent: vi.fn(), createBatchEvents: vi.fn() } as never,
     holdingsService,
     balanceService as never,
+    builtInCoins() as never,
   );
   return { service, transactionRepo, balanceService, holdingsService };
 }

@@ -10,6 +10,7 @@ import {
   WorkspaceMember,
   WorkspaceRole,
 } from '../../entities';
+import { readableStatementIds } from '../statements/document-visibility';
 
 export type StorageAction = 'view' | 'download' | 'edit' | 'share';
 
@@ -63,6 +64,22 @@ export class StorageAccessService {
     // workspace the caller registered with.
     const membership = await this.findMembership(statement.workspaceId, userId);
 
+    await this.checkRole(userId, statement, membership, requiredAction);
+    // After the role check, so someone who may not have the file at all gets
+    // the same answer whatever the file holds.
+    if (requiredAction !== 'edit') {
+      await this.ensureReadable(statement, membership?.id ?? null);
+    }
+  }
+
+  /** Whether the caller's role or an explicit grant allows the action on the file. */
+  private async checkRole(
+    userId: string,
+    statement: Statement,
+    membership: Awaited<ReturnType<StorageAccessService['findMembership']>>,
+    requiredAction: StorageAction,
+  ): Promise<void> {
+    const statementId = statement.id;
     // Uploading the file does not outrank the role: a viewer who dropped a
     // statement in still only reads it. Nor does it outlast the membership: an
     // uploader who left the workspace is just anyone, down to an explicit grant.
@@ -121,6 +138,22 @@ export class StorageAccessService {
 
     if (!hasPermission) {
       throw new ForbiddenException(appError('STORAGE_ACTION_DENIED', { action: requiredAction }));
+    }
+  }
+
+  /**
+   * A file whose document holds a row another member keeps private is not
+   * there for the viewer, whoever uploaded it or was granted it.
+   */
+  private async ensureReadable(statement: Statement, viewerMemberId: string | null) {
+    const readable = await readableStatementIds(
+      this.statementRepository,
+      statement.workspaceId,
+      [statement.id],
+      viewerMemberId,
+    );
+    if (!readable.has(statement.id)) {
+      throw new NotFoundException(appError('STORAGE_FILE_NOT_FOUND'));
     }
   }
 

@@ -24,6 +24,7 @@ import { Category, CategorySource, CategoryType, StoicClass } from '../../entiti
 import { AuditService } from '../audit/audit.service';
 import type { CategoryChangedEvent } from '../notifications/events/notification-events';
 import { categoryChangesOf } from './category-changes';
+import { deleteCategory } from './category-delete';
 import { type CategoryUsage, mergeCategoryUsage } from './category-usage';
 import { seedSystemCategories } from './system-category-seed';
 
@@ -196,9 +197,10 @@ export class CategoriesService {
         .addSelect('COUNT(transaction.id)', 'count')
         // A date column: formatted in SQL so no time zone shifts the day.
         .addSelect("TO_CHAR(MAX(transaction.transactionDate), 'YYYY-MM-DD')", 'lastUsedAt')
-        // Every row of the workspace, a receipt's or a cash payment's too.
+        // Every row of the workspace, a receipt's or a cash payment's too, but not a
+        // suspected copy of one: that charge is already counted once (#1726).
         .where('transaction.workspaceId = :workspaceId', { workspaceId })
-        .andWhere('transaction.categoryId IS NOT NULL')
+        .andWhere('transaction.categoryId IS NOT NULL AND transaction.isDuplicate = false')
         .groupBy('transaction.categoryId')
         .getRawMany(),
       this.statementRepository
@@ -337,17 +339,13 @@ export class CategoriesService {
   async remove(id: string, workspaceId: string, userId: string): Promise<void> {
     await this.ensureCanEditCategories(workspaceId, userId);
     const category = await this.findOne(id, workspaceId);
-
-    if (category.isSystem) {
-      throw new ForbiddenException(appError('CATEGORY_SYSTEM_UNDELETABLE'));
-    }
     // Deleting the category would clear it on rows a filed return was built from.
     await assertNoTaxLockedTransactions(this.transactionRepository, {
       categoryId: category.id,
       workspaceId,
     });
 
-    await this.categoryRepository.remove(category);
+    await deleteCategory(this.categoryRepository.manager, category);
 
     // Audit: track category deletion for potential rollback.
     await this.auditService.createEvent({
@@ -355,7 +353,6 @@ export class CategoriesService {
       actorType: ActorType.USER,
       actorId: userId,
       entityType: EntityType.CATEGORY,
-      // `remove` clears the entity's id: the event had none, and every delete was a 400.
       entityId: id,
       action: AuditAction.DELETE,
       diff: { before: category, after: null },

@@ -122,8 +122,8 @@ Stoic Budget is a full-stack platform for importing, categorizing and analyzing 
 
 - **Invoicing** — clients, itemized invoices with tax per line, PDFs, recurring invoices and credit notes; e-invoices in XRechnung, Peppol BIS and ZUGFeRD / Factur-X, sent and received over Peppol.
 - **Payables and receivables** — matched against statement rows, with ageing and payment reminders.
-- **VAT** — rates, rules and returns, EU VAT numbers checked against VIES, reminders before deadlines.
-- **For your accountant** — a tax pack with the year's rows and every receipt behind them, and a DATEV export for Germany and Austria.
+- **VAT** — rates, rules and returns, EU VAT numbers checked against VIES.
+- **For your accountant** — a tax pack with the year's rows and every receipt behind them.
 - **Double-entry ledger** (opt-in) — every transaction posted as a balanced entry; trial balance, profit and loss, balance sheet and reconciliation against statements.
 
 ### Work together

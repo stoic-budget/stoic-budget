@@ -199,6 +199,7 @@ export class SpendFlowService {
         maxMerchants: MAX_MERCHANTS,
         maxCategories: MAX_CATEGORIES,
         minMerchantShare: MIN_MERCHANT_SHARE,
+        currency,
       },
     );
     return this.withRates(markIncompleteNodes(flow, rows, convert, currency, categories), convert);
@@ -242,6 +243,7 @@ export class SpendFlowService {
         maxMerchants: MAX_MERCHANTS,
         maxCategories: MAX_CATEGORIES,
         minMerchantShare: MIN_MERCHANT_SHARE,
+        currency,
       },
     );
     return this.withRates(markIncompleteTags(flow, rows, convert, currency), convert);

@@ -3,16 +3,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
 import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
-import {
-  formatMoney as formatTaxMoney,
-  type TaxDeadline,
-} from '@/app/(main)/reports/components/tax-return.helpers';
-import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
+import type { TaxDeadline } from '@/app/(main)/reports/components/tax-return.helpers';
+import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { useDashboardTaxRows } from '@/app/extensions/slots';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import apiClient from '@/app/lib/api';
 import { formatMoney } from '@/app/lib/format-money';
-import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
+import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { useTodayNote } from './overview-month';
@@ -35,14 +32,13 @@ const DEADLINE_HREF: Record<TaxDeadline['kind'], string> = {
 };
 
 /**
- * What the tax side asks of the user now: how much to keep aside, how close
- * turnover is to the VAT threshold, and the next returns due. Each part shows
- * only when the workspace's tax setup makes it apply; with none, no card.
+ * What the tax side asks of the user now: how much to keep aside, and the next
+ * returns due, plus any rows an edition adds. Each part shows only when the
+ * workspace's tax setup makes it apply; with none, no card.
  */
 export function TaxesCard(): React.JSX.Element | null {
   const t = useIntlayer('overviewWidgets');
   const today = useTodayNote();
-  const taxText = useIntlayer('taxReturnView');
   const { locale } = useLocale();
   const workspaceId = useWorkspaceId();
   // Same requests and keys as the reports page, so the two share one cache.
@@ -50,17 +46,6 @@ export function TaxesCard(): React.JSX.Element | null {
     queryKey: queryKeys.taxReserve(workspaceId),
     queryFn: ({ signal }) =>
       apiQueryDecoded({ url: '/tax/settings/reserve/amount', signal, contract: 'TaxReserve' }),
-    enabled: Boolean(workspaceId),
-  });
-  const threshold = useQuery({
-    queryKey: queryKeys.taxThreshold(workspaceId),
-    queryFn: ({ signal }) =>
-      apiClient
-        .get('/tax/settings/threshold', { signal })
-        // No status (not a business, or registered already): null, sent as an empty body.
-        .then(response =>
-          checkContract('TaxThresholdStatus', response.data || null, '/tax/settings/threshold'),
-        ),
     enabled: Boolean(workspaceId),
   });
   const deadlines = useQuery({
@@ -72,12 +57,12 @@ export function TaxesCard(): React.JSX.Element | null {
 
   // Nothing set up to reserve for: neither VAT nor a share of earnings.
   const held = reserve.data && (reserve.data.vat || reserve.data.incomeTax) ? reserve.data : null;
-  const status = threshold.data?.threshold ? threshold.data : null;
+  const extraRows = useDashboardTaxRows();
   const due = (deadlines.data ?? [])
     .filter(item => !item.done && item.daysLeft >= -OVERDUE_WINDOW_DAYS)
     .slice(0, VISIBLE_DEADLINES);
 
-  if (!(held || status || due.length > 0)) {
+  if (!(held || extraRows.length > 0 || due.length > 0)) {
     return null;
   }
 
@@ -101,39 +86,7 @@ export function TaxesCard(): React.JSX.Element | null {
             }
           />
         )}
-        {status && (
-          <ListRow
-            href={
-              status.percentUsed === null
-                ? ratesHref(earliestDay(status.missing), status.missing)
-                : '/reports?tab=tax'
-            }
-            primary={taxText.registrationThreshold.value}
-            // The share of a known threshold gives the turnover away: it is redacted too.
-            secondary={
-              status.turnover === null || status.percentUsed === null
-                ? // Unknown: a sale has no exchange rate, so no figure, and the currencies are named.
-                  taxText.thresholdMissingRates.value.replace(
-                    '{currencies}',
-                    status.missingRateCurrencies.join(', '),
-                  )
-                : fillTemplateNodes(taxText.thresholdProgress.value, {
-                    turnover: formatTaxMoney(status.turnover, status.currency),
-                    threshold: formatTaxMoney(status.threshold ?? 0, status.currency),
-                    percent: String(Math.round(status.percentUsed)),
-                  })
-            }
-            trailing={
-              <PrivateAmount
-                className={
-                  (status.percentUsed ?? 0) >= 80 ? 'seneca-dashboard__amount--negative' : undefined
-                }
-              >
-                {status.percentUsed === null ? '—' : `${Math.round(status.percentUsed)}%`}
-              </PrivateAmount>
-            }
-          />
-        )}
+        {extraRows}
         {due.map(item => (
           <ListRow
             key={`${item.kind}-${item.periodEnd}`}

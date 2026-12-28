@@ -22,6 +22,7 @@ import {
   recordedLinks,
   restoreDeletedTransaction,
 } from '../../transactions/helpers/transaction-undo-delete';
+import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
 type SnapshotRecord = Record<string, unknown>;
@@ -67,6 +68,9 @@ export class RollbackService {
     @InjectRepository(AuditEvent)
     private readonly auditEventRepository: Repository<AuditEvent>,
   ) {}
+
+  /** Set by the audit service: undo writes history of its own (a repayment filed again). */
+  auditWriter?: AuditWriter;
 
   static supports(entityType: EntityType): boolean {
     return ROLLBACK_ENTITY_TYPES.has(entityType);
@@ -120,7 +124,7 @@ export class RollbackService {
     if (event.action !== AuditAction.DELETE) {
       return this.applyRollback(event, this.transactionRepository);
     }
-    return this.undoTransactionDelete(event, this.transactionRepository.manager);
+    return this.undoTransactionDelete(event, this.transactionRepository.manager, userId);
   }
 
   /**
@@ -128,14 +132,15 @@ export class RollbackService {
    * the duplicate flags, the split and the statement's totals. With a `manager` that
    * is a caller's open transaction it all happens in that transaction.
    */
-  async undoTransactionDelete(event: AuditEvent, manager: EntityManager): Promise<RollbackResult> {
+  async undoTransactionDelete(event: AuditEvent, manager: EntityManager, actor: string) {
     const before = this.extractSnapshots(event.diff)?.before;
     const workspaceId = event.workspaceId ?? (before?.workspaceId as string | undefined);
     if (!(before && workspaceId)) {
       return { success: false, message: 'Missing before state for rollback' };
     }
     try {
-      await restoreDeletedTransaction(manager, workspaceId, before, recordedLinks(event.meta));
+      const links = recordedLinks(event.meta);
+      await restoreDeletedTransaction(manager, workspaceId, before, links, this.auditWriter, actor);
       return { success: true, message: 'Delete rolled back' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -132,25 +132,6 @@ describe('The pair a missing rate is asked for (e2e)', () => {
     await app.close();
   });
 
-  it('a workspace-currency row in a German non-euro workspace: UStVA and DATEV need it in euros', async () => {
-    const ws = await workspace('ISK', true);
-    await ws.spend('119', 'ISK', '2026-03-10', await ws.category('expense'));
-    const period = 'periodStart=2026-03-01&periodEnd=2026-03-31';
-    const preview = 'from=2026-03-01&to=2026-03-31';
-
-    let ustva = await ws.get(`/tax/returns/ustva?${period}`);
-    expect(ustva.missingRates).toEqual([expect.objectContaining({ currency: 'ISK', to: 'EUR' })]);
-    const datev = await ws.get(`/tax/datev/preview?${preview}`);
-    expect(datev.skipped.missing).toEqual([{ currency: 'ISK', to: 'EUR', firstDay: '2026-03-10' }]);
-
-    await ws.setOffered('ISK', 'EUR', 0.5);
-
-    ustva = await ws.get(`/tax/returns/ustva?${period}`);
-    expect(ustva.missingRates).toEqual([]);
-    expect(ustva.form.fields).toContainEqual(expect.objectContaining({ kz: '66', amount: 9.5 }));
-    expect((await ws.get(`/tax/datev/preview?${preview}`)).skipped.missing).toEqual([]);
-  });
-
   it('a paid foreign invoice no row carries the currency of', async () => {
     const ws = await workspace('EUR', true);
     const row = await ws.income('500', 'EUR', '2026-04-06');

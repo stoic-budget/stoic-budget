@@ -6,6 +6,8 @@ export const DOCUMENTS_ERRORS = {
   CATEGORY_SYSTEM_READ_ONLY: 'Cannot modify system category',
   CATEGORY_OWN_PARENT: 'A category cannot be its own parent',
   CATEGORY_SYSTEM_UNDELETABLE: 'Cannot delete system category',
+  CATEGORY_HAS_SUBCATEGORIES:
+    '{{name}} has subcategories: {{names}}. Delete them or merge them into another category first.',
   CATEGORY_MERGE_INVALID:
     'These categories cannot be merged: pick another category of the same type, and choose what to do with budgets for the same period',
   // ── payees ──────────────────────────────────────────────────────────────
@@ -29,6 +31,8 @@ export const DOCUMENTS_ERRORS = {
   TAG_PRIVATE_NOT_SHARED_HERE:
     'A private tag cannot be used here: everyone in the workspace sees it',
   STORAGE_FOLDER_NOT_FOUND: 'Folder not found',
+  STORAGE_FOLDER_NAME_EMPTY: 'Folder name cannot be empty',
+  STORAGE_FOLDER_NAME_TAKEN: 'A folder with this name already exists',
   STORAGE_FILE_NOT_IN_TRASH: 'File is not in trash',
   STORAGE_FILE_IN_TRASH: 'File is in trash',
   STORAGE_VIEW_NOT_FOUND: 'View not found',
@@ -38,6 +42,7 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_SHARED_LINK_NOT_FOUND: 'Shared link not found',
   STORAGE_SHARED_LINK_INACTIVE: 'Shared link is not active',
   STORAGE_SHARED_LINK_EXPIRED: 'Shared link has expired',
+  STORAGE_SHARED_LINK_EXPIRY_PASSED: 'The end time of a shared link must be in the future',
   STORAGE_SHARED_LINK_AUTH_REQUIRED: 'Shared link requires authenticated access',
   STORAGE_PASSWORD_REQUIRED: 'Password required',
   STORAGE_PASSWORD_INVALID: 'Invalid password',
@@ -208,6 +213,8 @@ export const DOCUMENTS_ERRORS = {
   GOAL_FOLLOWS_ACCOUNT:
     "This goal follows an account: its progress is the account's balance, so it takes no contributions",
   GOAL_WITHDRAWAL_OVER_SAVED: 'A withdrawal cannot take out more than the goal has saved',
+  GOAL_DEPOSIT_ALREADY_WITHDRAWN:
+    'Withdrawals have already taken out the money this deposit put in. Remove them first',
   GOAL_CURRENCY_HAS_CONTRIBUTIONS:
     'This goal has contributions, so its currency cannot change. Remove them first',
   GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS:

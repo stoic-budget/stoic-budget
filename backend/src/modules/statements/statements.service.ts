@@ -129,8 +129,9 @@ export class StatementsService {
   }
 
   /** `findOne` for an answer: a row with no currency is in the workspace's, not the installation's. */
-  async findOneForAnswer(id: string, workspaceId: string): Promise<Statement> {
+  async findOneForAnswer(id: string, workspaceId: string, viewer: string | null) {
     const statement = await this.findOne(id, workspaceId);
+    await this.list.withhold([statement], workspaceId, viewer);
     const own =
       (await loadCurrency(
         this.statementRepository.manager.getRepository(Workspace),
@@ -309,27 +310,31 @@ export class StatementsService {
     return saved;
   }
 
-  async getFileStream(
-    id: string,
-    workspaceId: string,
-  ): Promise<{
-    stream: NodeJS.ReadableStream;
-    fileName: string;
-    mimeType: string;
-  }> {
-    return this.statementFiles.fileStream(await this.findOne(id, workspaceId));
+  async getFileStream(id: string, workspaceId: string, viewer: string | null) {
+    return this.statementFiles.fileStream(await this.list.findReadable(id, workspaceId, viewer));
   }
 
   async restoreFile(id: string, userId: string, workspaceId: string) {
     return this.statementTrash.restore(id, userId, workspaceId);
   }
 
-  async getThumbnail(id: string, workspaceId: string, requestedWidth?: number): Promise<Buffer> {
-    return this.statementFiles.thumbnail(await this.findOne(id, workspaceId), requestedWidth);
+  async getThumbnail(
+    id: string,
+    workspaceId: string,
+    viewer: string | null,
+    requestedWidth?: number,
+  ): Promise<Buffer> {
+    const statement = await this.list.findReadable(id, workspaceId, viewer);
+    return this.statementFiles.thumbnail(statement, requestedWidth);
   }
 
-  async exportZip(workspaceId: string, outputStream: NodeJS.WritableStream): Promise<void> {
-    const { data: statements } = await this.findAll(workspaceId, {});
+  async exportZip(
+    workspaceId: string,
+    viewer: string | null,
+    outputStream: NodeJS.WritableStream,
+  ): Promise<void> {
+    const { data } = await this.findAll(workspaceId, {}, viewer);
+    const statements = await this.list.readable(data, workspaceId, viewer);
     await this.statementFiles.exportZip(statements, outputStream);
   }
 }

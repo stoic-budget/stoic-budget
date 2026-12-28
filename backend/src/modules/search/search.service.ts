@@ -1,16 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import {
-  PRIVACY_VIEWER_PARAM,
-  readablePrivateSql,
-} from '../../common/utils/transaction-privacy.util';
 import { Category } from '../../entities/category.entity';
 import { Payable, PayableDirection } from '../../entities/payable.entity';
 import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import {
+  fileWithheld,
+  hiddenRowParams,
+  statementHoldsHiddenRowSql,
+  withholdDescriptors,
+} from '../statements/document-visibility';
 import { type DocumentFile, documentFile, documentHref, findScanReceipts } from './document-href';
+import { type SearchResultTransaction, searchTransactions } from './transaction-search';
 
 export type SearchResultKind = 'transaction' | 'statement' | 'payable' | 'receivable' | 'category';
 
@@ -22,6 +25,8 @@ export interface SearchResult {
   href: string;
   /** What holding Space over the result previews; null when there is no file to show. */
   document: DocumentFile | null;
+  /** A found row's day, amount and account; null for every other kind. */
+  transaction: SearchResultTransaction | null;
 }
 
 export interface SearchResponse {
@@ -64,7 +69,7 @@ export class SearchService {
 
     const [transactions, statements, payables, categories] = await Promise.all([
       this.searchTransactions(workspaceId, needle, viewerMemberId),
-      this.searchStatements(workspaceId, needle),
+      this.searchStatements(workspaceId, needle, viewerMemberId),
       this.searchPayables(workspaceId, needle),
       this.searchCategories(workspaceId, needle),
     ]);
@@ -77,58 +82,45 @@ export class SearchService {
     needle: string,
     viewerMemberId: string | null,
   ): Promise<SearchResult[]> {
-    const rows = await this.transactionRepo
-      .createQueryBuilder('t')
-      .leftJoinAndSelect('t.statement', 's')
-      .where('t.workspaceId = :workspaceId', { workspaceId })
-      // Rows entered by hand have no statement; a row of a trashed one stays hidden.
-      .andWhere('(t.statementId IS NULL OR s.deletedAt IS NULL)')
-      .andWhere(
-        '(LOWER(t.counterpartyName) LIKE :needle OR LOWER(t.paymentPurpose) LIKE :needle)',
-        { needle },
-      )
-      // Matching on what another member's private row was would give it away
-      // even with the text blanked: the hit itself is the answer.
-      .andWhere(readablePrivateSql('t'), { [PRIVACY_VIEWER_PARAM]: viewerMemberId })
-      .orderBy('t.transactionDate', 'DESC')
-      .take(PER_KIND_LIMIT)
-      .getMany();
-
-    const receipts = await findScanReceipts(
-      this.receiptRepo,
+    const deps = {
+      transactionRepo: this.transactionRepo,
+      statementRepo: this.statementRepo,
+      receiptRepo: this.receiptRepo,
+    };
+    const hits = await searchTransactions(
+      deps,
       workspaceId,
-      rows.flatMap(row => (row.statement ? [row.statement] : [])),
+      needle,
+      PER_KIND_LIMIT,
+      viewerMemberId,
     );
-    return rows.map(row => ({
-      kind: 'transaction' as const,
-      id: row.id,
-      title: row.counterpartyName,
-      subtitle: row.paymentPurpose || null,
-      // A row lives in its document; one without a document, on its account.
-      href: row.statement
-        ? documentHref(row.statement, receipts)
-        : row.walletId
-          ? `/accounts/${row.walletId}`
-          : '/statements/transactions',
-      document: row.statement ? documentFile(row.statement, receipts) : null,
-    }));
+    return hits.map(hit => ({ kind: 'transaction' as const, ...hit }));
   }
 
-  private async searchStatements(workspaceId: string, needle: string): Promise<SearchResult[]> {
+  private async searchStatements(
+    workspaceId: string,
+    needle: string,
+    viewerMemberId: string | null,
+  ): Promise<SearchResult[]> {
     const rows = await this.statementRepo
       .createQueryBuilder('s')
       .where('s.workspaceId = :workspaceId', { workspaceId })
       .andWhere('s.deletedAt IS NULL')
       .andWhere('LOWER(s.fileName) LIKE :needle', { needle })
+      // Matching on the name of a document this viewer may not read would give it away.
+      .andWhere(
+        `NOT ${statementHoldsHiddenRowSql('s')}`,
+        await hiddenRowParams(this.statementRepo, workspaceId, viewerMemberId),
+      )
       .orderBy('s.createdAt', 'DESC')
       .take(PER_KIND_LIMIT)
       .getMany();
 
-    return this.toStatementResults(workspaceId, rows);
+    return this.toStatementResults(workspaceId, rows, viewerMemberId);
   }
 
   /** Latest uploads, newest first — what the search panel shows before anything is typed. */
-  async recent(workspaceId: string): Promise<SearchResponse> {
+  async recent(workspaceId: string, viewerMemberId: string | null): Promise<SearchResponse> {
     const rows = await this.statementRepo
       .createQueryBuilder('s')
       .where('s.workspaceId = :workspaceId', { workspaceId })
@@ -137,13 +129,15 @@ export class SearchService {
       .take(PER_KIND_LIMIT)
       .getMany();
 
-    return { query: '', results: await this.toStatementResults(workspaceId, rows) };
+    return { query: '', results: await this.toStatementResults(workspaceId, rows, viewerMemberId) };
   }
 
   private async toStatementResults(
     workspaceId: string,
     rows: Statement[],
+    viewerMemberId: string | null,
   ): Promise<SearchResult[]> {
+    await withholdDescriptors(this.statementRepo, workspaceId, rows, viewerMemberId);
     const receipts = await findScanReceipts(this.receiptRepo, workspaceId, rows);
     return rows.map(row => ({
       kind: 'statement' as const,
@@ -152,7 +146,8 @@ export class SearchService {
       // 'other' is the stored word for "no parser knows this bank", not a name.
       subtitle: row.bankName === 'other' ? null : row.bankName,
       href: documentHref(row, receipts),
-      document: documentFile(row, receipts),
+      document: fileWithheld(row) ? null : documentFile(row, receipts),
+      transaction: null,
     }));
   }
 
@@ -177,6 +172,7 @@ export class SearchService {
         subtitle: row.comment ?? null,
         href: isReceivable ? '/statements/receive' : '/statements/pay',
         document: null,
+        transaction: null,
       };
     });
   }
@@ -197,6 +193,7 @@ export class SearchService {
       subtitle: null,
       href: '/categories',
       document: null,
+      transaction: null,
     }));
   }
 }

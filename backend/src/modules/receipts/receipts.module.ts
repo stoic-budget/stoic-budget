@@ -19,6 +19,7 @@ import { TransactionsModule } from '../transactions/transactions.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
 import { ReceiptApprovalsController } from './receipt-approvals.controller';
 import { ReceiptCurrencySubscriber } from './receipt-currency.subscriber';
+import { ReceiptFilesController } from './receipt-files.controller';
 import { ReceiptLocationController } from './receipt-location.controller';
 import { ReceiptTagsController } from './receipt-tags.controller';
 import { ReceiptTrashController } from './receipt-trash.controller';
@@ -66,6 +67,7 @@ import { ReceiptTrashListService } from './services/receipt-trash-list.service';
     ReceiptApprovalsController,
     ReceiptTagsController,
     ReceiptLocationController,
+    ReceiptFilesController,
   ],
   providers: [
     ReceiptsService,

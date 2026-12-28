@@ -8,6 +8,7 @@ import {
 } from '../categories/uncategorized-category';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
 import { SUBSCRIPTION_EXPENSE_SQL } from '../subscriptions/subscription-documents.sql';
+import { statementHoldsHiddenRowSql } from './document-visibility';
 import { statementIsMixedSql } from './helpers/mixed-totals';
 import { getDatePresetRange } from './statement-date-presets.util';
 import { buildStatementSearchClause } from './statement-search.util';
@@ -228,7 +229,7 @@ export function applyStatementFilters(
   if (filters.keywords?.trim()) {
     qb.andWhere(
       `(
-        statement.fileName ILIKE :keywords OR
+        (statement.fileName ILIKE :keywords AND NOT ${statementHoldsHiddenRowSql('statement')}) OR
         CAST(statement.bankName AS text) ILIKE :keywords OR
         CAST(statement.status AS text) ILIKE :keywords OR
         COALESCE(user.name, '') ILIKE :keywords OR

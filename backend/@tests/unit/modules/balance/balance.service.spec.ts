@@ -718,6 +718,37 @@ describe('BalanceService', () => {
       expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
     });
 
+    it('moves a card payment from a checking account to the day the money left (#1861)', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-card', initialBalance: '-1200', currency: 'ILS', type: 'credit_card' },
+      ]);
+      // Checking sent 1,200 on the 10th; the card posted it on the 12th. The
+      // checking leg is in the cash walk, so this walk sees only the card's.
+      const cardLeg = { walletId: 'w-card', date: '2026-01-12', currency: 'ILS', credit: '1200', debit: '0' };
+      const legs = queryBuilderReturning([{ ...cardLeg, pairId: 'p-1', start: '2026-01-10' }]);
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(queryBuilderReturning([cardLeg]))
+        .mockReturnValueOnce(legs);
+
+      const { total } = await service.getDebtSeries('ws-1', ['2026-01-09', '2026-01-10', '2026-01-11']);
+
+      expect(total.get('2026-01-09')?.get('ILS')).toBe(1200);
+      // Paid off the day cash fell, or net worth dips by 1,200 for two days.
+      expect(total.get('2026-01-10')?.get('ILS')).toBeCloseTo(0, 6);
+      expect(total.get('2026-01-11')?.get('ILS')).toBeCloseTo(0, 6);
+      // The pair's first day is read over every leg, not only this walk's accounts.
+      expect(legs.addSelect).toHaveBeenCalledWith(
+        expect.stringContaining('MIN(leg.transaction_date)'),
+        'start',
+      );
+      // Only counted legs set the day: a duplicate, pending or trashed earlier copy never does.
+      const start = legs.addSelect.mock.calls.find((call: unknown[]) => call[1] === 'start')?.[0];
+      expect(start).toContain('leg.workspace_id');
+      expect(start).toContain('leg.is_duplicate = false');
+      expect(start).toContain('leg.is_pending = false');
+      expect(start).toContain('trashed.deleted_at IS NOT NULL');
+    });
+
     it('holds a transfer whose legs post on different days at one date', async () => {
       walletRepository.find.mockResolvedValue([
         { id: 'w-a', initialBalance: '1000', currency: 'KZT' },

@@ -1,3 +1,4 @@
+import { statementHoldsHiddenRowSql } from './document-visibility';
 import { statementIsMixedSql } from './helpers/mixed-totals';
 
 /**
@@ -49,7 +50,7 @@ export function buildStatementSearchClause(rawSearch: string): {
       : '';
 
   const clause = `(
-    statement.fileName ILIKE :search OR
+    (statement.fileName ILIKE :search AND NOT ${statementHoldsHiddenRowSql('statement')}) OR
     CAST(statement.bankName AS text) ILIKE :search OR
     COALESCE(category.name, '') ILIKE :search OR
     EXISTS (

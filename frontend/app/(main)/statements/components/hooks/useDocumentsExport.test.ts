@@ -53,6 +53,18 @@ beforeEach(() => {
 });
 
 describe('useDocumentsExport', () => {
+  it('asks for no file the viewer may not open', async () => {
+    const withheld = { ...statement, id: 'statement-2', fileAvailable: false } as StatementLike;
+    mocks.get.mockResolvedValue({ data: new Blob(['file']) });
+
+    expect(await run([withheld])).toBe(false);
+    expect(await run([withheld, receipt])).toBe(true);
+
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    expect(mocks.get).toHaveBeenCalledWith('/receipts/receipt-1/file', { responseType: 'blob' });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it('saves a single document as its own file', async () => {
     mocks.get.mockResolvedValue({ data: new Blob(['receipt']) });
     expect(await run([receipt])).toBe(true);

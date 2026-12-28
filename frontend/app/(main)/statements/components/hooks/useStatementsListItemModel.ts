@@ -2,7 +2,11 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { DEFAULT_STATEMENT_COLUMNS } from '../columns/statement-columns';
-import { isDocumentApproved } from '../StatementsListView.utils';
+import {
+  isDocumentApproved,
+  isFileWithheld,
+  resolveStatementViewAction,
+} from '../StatementsListView.utils';
 import { getBankDisplayName } from '../statement-state';
 import {
   firstNonEmpty,
@@ -72,8 +76,11 @@ export function useStatementsListItemModel({
     : isReceipt
       ? resolvedTypeLabel
       : resolvedTypeLabel?.toUpperCase();
+  // The storage page of a file that is withheld would only answer "not found".
+  const pageWithheld =
+    isFileWithheld(statement) && resolveStatementViewAction(statement).href.startsWith('/storage/');
   const handleView = () => {
-    if (viewDisabled) {
+    if (viewDisabled || pageWithheld) {
       return;
     }
     onView();

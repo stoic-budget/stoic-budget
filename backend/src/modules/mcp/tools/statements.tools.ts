@@ -59,12 +59,16 @@ export function statementTools(
       output: StatementListPage,
       readOnly: true,
       run: (ctx, args) =>
-        statements.findAll(ctx.workspaceId, {
-          search: args.search,
-          statuses: args.statuses ? [...args.statuses] : undefined,
-          page: args.page ?? 1,
-          limit: args.limit ?? 20,
-        } satisfies StatementsQuery),
+        statements.findAll(
+          ctx.workspaceId,
+          {
+            search: args.search,
+            statuses: args.statuses ? [...args.statuses] : undefined,
+            page: args.page ?? 1,
+            limit: args.limit ?? 20,
+          } satisfies StatementsQuery,
+          ctx.memberId,
+        ),
     }),
     defineTool({
       name: 'get_statement',
@@ -74,7 +78,7 @@ export function statementTools(
       output: StatementDetail,
       readOnly: true,
       run: async (ctx, args) => {
-        const statement = await statements.findOneForAnswer(args.id, ctx.workspaceId);
+        const statement = await statements.findOneForAnswer(args.id, ctx.workspaceId, ctx.memberId);
         redactPrivateRows(statement.transactions ?? [], ctx.memberId);
         return statement;
       },

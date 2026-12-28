@@ -7,3 +7,34 @@
 [[IgnoredVulns]]
 id = "GHSA-gcqx-w48m-w2h4"
 reason = "website build only: @svgr/plugin-svgo merges the repo's own SVGO config; no fixed deepmerge exists"
+
+# domutils is fixed only in 4.1.0. Its users here are svgo (css-select 5), pretty-error
+# (css-select 4, webpack's error page) and cheerio (Docusaurus' blog feed; the blog is off).
+# Forcing 4.x breaks css-select 4 and 5; forcing css-select 7 as well repairs everything but
+# cheerio, which has no release for the new line, so turning the blog on would break its feed.
+# All six findings are slow or crashing work on hostile HTML. This tree sees only the repo's
+# own files at build time and nothing of it ships in the static site, so they are ignored.
+# Drop these once no domutils below 4.1.0 is left in the lockfile.
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+reason = "website build only: no outside HTML reaches domutils; the fixed 4.x breaks cheerio"

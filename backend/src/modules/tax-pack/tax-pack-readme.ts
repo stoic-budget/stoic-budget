@@ -8,6 +8,8 @@ export function readme(input: {
   currency: string;
   rows: number;
   documents: readonly unknown[];
+  /** Documents kept out because they hold a row only another member can read. */
+  leftOut: number;
   missing: string[];
 }): string {
   const lines = [
@@ -30,6 +32,9 @@ export function readme(input: {
     'Only transactions confirmed in Review are included; duplicates and trashed statements are not.',
     'Bank CSV/XLSX exports are not repeated here: their rows are in transactions.csv.',
   ];
+  if (input.leftOut > 0) {
+    lines.push('', `${input.leftOut} document(s) could not be added to this pack.`);
+  }
   if (input.missing.length > 0) {
     lines.push(
       '',

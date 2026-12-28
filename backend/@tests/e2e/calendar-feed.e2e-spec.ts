@@ -336,11 +336,11 @@ describe('Calendar feed (e2e)', () => {
     }
   });
 
-  it('carries subscription charges, tax deadlines and invoice due dates', async () => {
+  // Tax deadlines come from a deadline source (a paid edition): each one listed is in the feed.
+  it('carries subscription charges, any tax deadlines and invoice due dates', async () => {
     const text = await fetchFeed(ownerToken);
     expect(summaryOf(eventWith(text, 'Example Streaming') ?? [])).toMatch(/^Abo-Abbuchung: Example Streaming/);
     const deadlines = await as(owner, request(server()).get('/tax/deadlines')).expect(200);
-    expect(deadlines.body.length).toBeGreaterThan(0);
     type Deadline = { kind: string; periodEnd: string; returnName: string; dueDate: string };
     for (const deadline of deadlines.body as Deadline[]) {
       const event = eventsOf(text).find(lines =>

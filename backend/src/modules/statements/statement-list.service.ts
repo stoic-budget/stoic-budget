@@ -10,6 +10,7 @@ import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { hiddenRowParams, readableStatementIds, withholdDescriptors } from './document-visibility';
 import { hideTotals } from './helpers/mixed-totals';
 import {
   applyStatementFilters,
@@ -73,6 +74,8 @@ export class StatementListService {
   }> {
     const page = filters.page;
     const limit = filters.limit ?? (page ? 20 : undefined);
+    // Read once: the filters below and the file names withheld after them use the same answer.
+    const hidden = await hiddenRowParams(this.statementRepository, workspaceId, viewerMemberId);
     const qb = this.statementRepository
       .createQueryBuilder('statement')
       .leftJoinAndSelect('statement.user', 'user')
@@ -83,6 +86,7 @@ export class StatementListService {
       })
       .where('statement.deletedAt IS NULL')
       .andWhere('statement.workspaceId = :workspaceId', { workspaceId })
+      .setParameters(hidden)
       .orderBy('statement.createdAt', 'DESC');
 
     if (page && limit) {
@@ -119,6 +123,7 @@ export class StatementListService {
       }),
     );
 
+    await withholdDescriptors(this.statementRepository, workspaceId, data, viewerMemberId, hidden);
     const total = page ? totalCount : data.length;
 
     return {
@@ -187,5 +192,34 @@ export class StatementListService {
     attachFileAvailability(statement, availability);
 
     return statement;
+  }
+
+  /** `findOne` for a file: a document with a row only another member can read is not there. */
+  async findReadable(id: string, workspaceId: string, viewerMemberId: string | null) {
+    const [readable] = await this.readable([{ id }], workspaceId, viewerMemberId);
+    if (!readable) {
+      throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
+    }
+    return this.findOne(id, workspaceId);
+  }
+
+  /** Takes the descriptors off those of these the viewer may not read the file of. */
+  withhold(statements: Statement[], workspaceId: string, viewerMemberId: string | null) {
+    return withholdDescriptors(this.statementRepository, workspaceId, statements, viewerMemberId);
+  }
+
+  /** The documents of these the viewer may take the file of. */
+  async readable<T extends { id: string }>(
+    documents: T[],
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<T[]> {
+    const ids = await readableStatementIds(
+      this.statementRepository,
+      workspaceId,
+      documents.map(document => document.id),
+      viewerMemberId,
+    );
+    return documents.filter(document => ids.has(document.id));
   }
 }

@@ -113,7 +113,7 @@ export function ReceiptPageSkeleton(): React.JSX.Element {
               </Typography>
             </Box>
             <Box sx={{ flex: 1, p: 2, bgcolor: 'var(--surface-soft)' }}>
-              <Skeleton variant="rectangular" height="100%" sx={{ minHeight: 360 }} />
+              <Skeleton variant="rounded" height="100%" sx={{ minHeight: 360 }} />
             </Box>
           </Box>
 

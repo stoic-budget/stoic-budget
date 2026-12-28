@@ -25,6 +25,7 @@ import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
+import { ExtensionSlot } from '@/app/extensions/slots';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -35,10 +36,8 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { tokens } from '@/lib/theme-tokens';
-import { DatevExportCard } from './DatevExportCard';
 import { ReserveFigures } from './ReserveFigures';
 import { TaxCategoryGroups } from './TaxCategoryGroups';
-import { TaxThresholdCard } from './TaxThresholdCard';
 import { taxMoney } from './tax-money';
 import { saveBlob } from './tax-return.helpers';
 
@@ -159,7 +158,7 @@ export function TaxYearView(): React.ReactElement {
         <Typography sx={HINT_SX}>{t.intro.value}</Typography>
       </Stack>
 
-      <TaxThresholdCard />
+      <ExtensionSlot name="tax-year.top" />
 
       {/* What to hold back */}
       <Box
@@ -375,7 +374,7 @@ export function TaxYearView(): React.ReactElement {
         </Stack>
       </Box>
 
-      <DatevExportCard year={year} />
+      <ExtensionSlot name="tax-year.bottom" year={year} />
     </Stack>
   );
 }

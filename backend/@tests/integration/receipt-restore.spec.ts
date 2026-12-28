@@ -729,7 +729,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     });
 
     expect((await stored(id)).deletedAt).not.toBeNull();
-    expect((await trashList.list(otherWorkspaceId, {})).receipts).toEqual([]);
+    expect((await trashList.list(otherWorkspaceId, {}, null)).receipts).toEqual([]);
   });
 
   it('needs the scope that books a row on a scoped API key, only when an expense comes back', async () => {
@@ -846,7 +846,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
 
   describe('the trash list', () => {
     it('lists this workspace\'s trashed receipts only, newest delete first, paginated', async () => {
-      const list = await trashList.list(workspaceId, { limit: 100 } as never);
+      const list = await trashList.list(workspaceId, { limit: 100 } as never, null);
       const before = list.total;
       const liveOne = await receipt({ subject: 'List live' });
       const withExpense = await trashedWithExpense();
@@ -865,7 +865,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
       );
       await receiptRepo.update({ id: foreign.id }, { deletedAt: new Date() });
 
-      const page = await trashList.list(workspaceId, { limit: 100 } as never);
+      const page = await trashList.list(workspaceId, { limit: 100 } as never, null);
 
       const ids = page.receipts.map(row => row.id);
       expect(ids).toContain(withExpense.id);
@@ -878,8 +878,8 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
       expect(row).toMatchObject({ vendor: 'ACME Store', amount: AMOUNT, currency: 'EUR', date: DAY, hadExpense: true });
       expect(page.receipts.find(item => item.id === without)?.hadExpense).toBe(false);
 
-      const firstPage = await trashList.list(workspaceId, { limit: 1, offset: 0 } as never);
-      const secondPage = await trashList.list(workspaceId, { limit: 1, offset: 1 } as never);
+      const firstPage = await trashList.list(workspaceId, { limit: 1, offset: 0 } as never, null);
+      const secondPage = await trashList.list(workspaceId, { limit: 1, offset: 1 } as never, null);
       expect(firstPage.receipts).toHaveLength(1);
       expect(secondPage.receipts[0]?.id).not.toBe(firstPage.receipts[0]?.id);
       expect(firstPage.total).toBe(page.total);

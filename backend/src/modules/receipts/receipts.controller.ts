@@ -9,14 +9,12 @@ import {
   Post,
   Put,
   Req,
-  Res,
   UploadedFile,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
-import type { Response } from 'express';
 import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
@@ -44,7 +42,6 @@ import {
   ReceiptSplitSuggestion,
   ReceiptsQuery,
   ReceiptTax,
-  ReceiptThumbnailQuery,
   ReceiptTransactionMatches,
   ReceiptUploadResult,
   SetReceiptTaxBody,
@@ -55,7 +52,6 @@ import { ReceiptDocumentsPage } from '../../contracts/receipts/receipt-documents
 import type { User } from '../../entities';
 import { ReceiptStatus } from '../../entities/receipt.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { sendReceiptFile, sendReceiptThumbnail } from './receipt-file-response';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptDocumentsService } from './services/receipt-documents.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
@@ -169,8 +165,9 @@ export class ReceiptsController {
   async findAll(
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(ReceiptsQuery) query: ReceiptsQuery,
+    @WorkspaceMemberId() viewerMemberId: string | null,
   ) {
-    return this.receiptsService.findAll(workspaceId, query);
+    return this.receiptsService.findAll(workspaceId, query, viewerMemberId);
   }
 
   /** Receipts of every source as the Documents list and analytics read them. Before `:id`. */
@@ -192,8 +189,9 @@ export class ReceiptsController {
   async findOne(
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() viewerMemberId: string | null,
   ) {
-    const receipt = await this.receiptsService.findOne(id, workspaceId);
+    const receipt = await this.receiptsService.findOne(id, workspaceId, viewerMemberId);
     if (!receipt) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }
@@ -318,28 +316,5 @@ export class ReceiptsController {
     @Req() { apiKey }: AuthenticatedRequest,
   ) {
     await this.receiptsService.delete(id, workspaceId, user.id, { withExpense, apiKey });
-  }
-
-  @Get(':id/thumbnail')
-  @WorkspaceAuth(Permission.STATEMENT_VIEW)
-  @ApiOperation({ summary: 'Get receipt thumbnail' })
-  async getThumbnail(
-    @WorkspaceId() workspaceId: string,
-    @SchemaParams(ReceiptParams) { id }: ReceiptParams,
-    @SchemaQuery(ReceiptThumbnailQuery) { width }: ReceiptThumbnailQuery,
-    @Res() res: Response,
-  ) {
-    const thumbnail = await this.documentsService.thumbnail(id, workspaceId, width);
-    return sendReceiptThumbnail(res, thumbnail);
-  }
-
-  @Get(':id/file')
-  @WorkspaceAuth(Permission.STATEMENT_VIEW)
-  async getFile(
-    @SchemaParams(ReceiptParams) { id }: ReceiptParams,
-    @WorkspaceId() workspaceId: string,
-    @Res() res: Response,
-  ) {
-    return sendReceiptFile(res, await this.receiptsService.getFilePayload(id, workspaceId));
   }
 }

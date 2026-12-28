@@ -6,12 +6,13 @@ import { type BankName, FileType } from '../../../entities/statement.entity';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
+import { tabularAmount } from '../helpers/tabular-amount.helper';
 import {
   amountSidesCheck,
-  descriptionAsPayee,
   mostCommonCurrency,
-  sideColumn,
+  settleColumns,
 } from '../helpers/tabular-columns.helper';
+import { joinTwoRowHeader } from '../helpers/tabular-header-rows.helper';
 import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
@@ -37,8 +38,14 @@ export class CsvParser extends BaseTabularParser {
   ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
-    const rows = await this.readRows(text);
-    const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(rows);
+    // A merged "Amount" over "Debit | Credit", saved as CSV: read as one header row (#1772).
+    const read = await this.readRows(text);
+    const joined = joinTwoRowHeader(read, cells => this.mapColumns(cells));
+    const { rows } = joined;
+    const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(
+      rows,
+      joined.headerIndex,
+    );
     // A currency the file states sits above the table, in upper case: a word in a
     // row ("Try Fitness") is not Turkish lira (#675). None stated leaves it empty,
     // so the statement's own (its wallet's) and then the workspace's apply.
@@ -68,6 +75,8 @@ export class CsvParser extends BaseTabularParser {
       invertSign: preset?.amountSign === 'inverted',
     };
     const transactions: ParsedTransaction[] = [];
+    // The file's own rows: the fee rows booked beside them say nothing of its currency or sides.
+    const own: ParsedTransaction[] = [];
     for (const row of dataRows) {
       const transaction = this.parseRow(
         row,
@@ -79,7 +88,11 @@ export class CsvParser extends BaseTabularParser {
         reading,
       );
       if (transaction) {
-        transactions.push(transaction);
+        own.push(transaction);
+        transactions.push(
+          transaction,
+          ...this.feeRow(transaction, row, columnMapping, reading, preset?.name),
+        );
       }
     }
 
@@ -94,7 +107,7 @@ export class CsvParser extends BaseTabularParser {
     const amountIndex = columnMapping.amount;
     const sides = amountSidesCheck(
       columnMapping,
-      transactions,
+      own,
       amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
       preset?.amountSign === 'inverted' ? 'debit' : undefined,
     );
@@ -104,7 +117,13 @@ export class CsvParser extends BaseTabularParser {
       accountCurrency,
       reading.decimalMark,
     );
-    const headerText = headers.join(' ').trim();
+    // A joined header keeps the text of the row read as the header before: its
+    // layout key and locale stay what they were (#1772).
+    const headerText = (
+      joined.headerIndex === null ? headers : this.locateHeader(read, null).headers
+    )
+      .join(' ')
+      .trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);
     return {
@@ -113,7 +132,7 @@ export class CsvParser extends BaseTabularParser {
         dateFrom,
         dateTo,
         currency:
-          (columnMapping.currency !== undefined ? mostCommonCurrency(transactions) : null) ??
+          (columnMapping.currency !== undefined ? mostCommonCurrency(own) : null) ??
           preset?.currency ??
           detectedCurrency,
         institution: preset?.name,
@@ -129,6 +148,40 @@ export class CsvParser extends BaseTabularParser {
         .length,
       ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
+  }
+
+  /**
+   * The fee a preset's Fee column prints beside a row (Revolut: "Amount -100.00,
+   * Fee 2.00"), as money out of its own on the row's day, paid to the bank whose
+   * export it is, as the PDF reader books it (#1831). None when the file has no
+   * such column or the fee is nothing.
+   */
+  private feeRow(
+    transaction: ParsedTransaction,
+    row: string[],
+    columnMapping: Record<string, number>,
+    reading: { decimalMark?: DecimalMark },
+    bank?: string,
+  ): ParsedTransaction[] {
+    const feeIndex = columnMapping.fee;
+    const fee =
+      feeIndex === undefined
+        ? null
+        : tabularAmount(row[feeIndex], transaction.currency, reading.decimalMark);
+    // A row whose date is lost is counted once, not once more for its fee.
+    if (!fee || Number.isNaN(transaction.transactionDate.getTime())) {
+      return [];
+    }
+    return [
+      {
+        transactionDate: transaction.transactionDate,
+        counterpartyName: bank || transaction.counterpartyName,
+        paymentPurpose: `Fee: ${transaction.counterpartyName}`,
+        // A fee printed below zero is one given back.
+        ...(fee > 0 ? { debit: fee } : { credit: -fee }),
+        currency: transaction.currency,
+      },
+    ];
   }
 
   private readRows(text: string): Promise<string[][]> {
@@ -148,7 +201,10 @@ export class CsvParser extends BaseTabularParser {
    * known bank layout, else the row the generic guesser scores highest, else
    * the first row.
    */
-  private locateHeader(rows: string[][]): {
+  private locateHeader(
+    rows: string[][],
+    joinedAt: number | null,
+  ): {
     headerIndex: number;
     headers: string[];
     preset: CsvPreset | null;
@@ -179,28 +235,23 @@ export class CsvParser extends BaseTabularParser {
       }
     }
 
-    const guessed = this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS);
-    const headerIndex = guessed?.index ?? 0;
+    // A joined two-row header is the header, though its upper row alone may score the same.
+    const guessed =
+      joinedAt === null ? this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS) : null;
+    const headerIndex = joinedAt ?? guessed?.index ?? 0;
     const headers = normalize(rows[headerIndex] ?? []);
-    // A side column is read as nothing else: "Debit/Credit" is no money column,
-    // "Transaction Type" no purpose.
-    const guessedMapping = guessed?.mapping ?? this.mapColumns(headers);
-    const side = sideColumn(headers, rows.slice(headerIndex + 1), guessedMapping, cell =>
-      Boolean(this.normalizeCellDate(cell)),
-    );
-    const mapping =
-      side === undefined
-        ? guessedMapping
-        : {
-            ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
-            direction: side,
-          };
     return {
       headerIndex,
       headers,
       preset: null,
-      columnMapping: descriptionAsPayee(headers, mapping, rows.slice(headerIndex + 1)),
-      recognised: guessed !== null,
+      columnMapping: settleColumns(
+        headers,
+        rows.slice(headerIndex + 1),
+        guessed?.mapping ?? this.mapColumns(headers),
+        cells => this.mapColumns(cells),
+        cell => Boolean(this.normalizeCellDate(cell)),
+      ),
+      recognised: joinedAt !== null || guessed !== null,
     };
   }
 

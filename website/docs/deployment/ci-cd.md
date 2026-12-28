@@ -24,7 +24,8 @@ Stoic Budget's pipelines live in `.github/workflows`.
 
 ## Review gate
 
-`review-gate.yml` runs on every pull request, again whenever its code, base or labels change. It gives the pull
+`review-gate.yml` runs on every pull request, again whenever its code, base or labels change or the reviewer bot
+comments. It gives the pull
 request a risk tier from the files it changes (`risk:low`, `risk:feature` or `risk:high`) and posts the commit
 status `review-gate`, which fails until the labels that tier needs are set:
 
@@ -39,13 +40,15 @@ checked before it joined. The rules live in `scripts/review-gate.mjs`.
 The workflow runs on `pull_request_target` and checks out the default branch: the workflow and the rules always
 come from `main`, so a pull request, a fork's or a parent in a stack included, cannot change the rules it is
 judged by. It never checks out or runs the pull request's code. A commit status belongs to a commit, so when
-several open pull requests share a head commit, each is judged and the strictest verdict is posted. An approval label counts only when the last person to add it is on the `APPROVERS` list in the rules (the
-maintainer); coding agents use their own account, so a label they add is ignored and named in the status. What it
+several open pull requests share a head commit, each is judged and the strictest verdict is posted. An approval label counts when the last person to add it is on the `APPROVERS` list in the rules (the
+maintainer), or is a coding agent whose `accepted` the reviewer's verdict on the current head backs (see
+[Reviewing changes](../contributing/reviewing#who-sets-the-labels)); otherwise it is ignored and named in the
+status. What it
 does not stop: someone with write access to the repository can post a status of the same name from another
 workflow. The gate guards against mistakes, agents and outside pull requests, not against people who can already
 push.
 
-Only the maintainer sets the approval labels. The process behind them: [Reviewing changes](../contributing/reviewing).
+The process behind the labels: [Reviewing changes](../contributing/reviewing).
 
 ## CD pipeline
 

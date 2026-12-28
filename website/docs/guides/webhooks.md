@@ -37,8 +37,8 @@ must be public (no private or loopback addresses). Every body has `event`, `work
 | `invoice.paid` / `bill.paid` | Money owed to the workspace (an invoice) or by it (a bill) was paid in full | `payableId`, `direction`, `source`, `vendor`, `amount`, `currency`, `paidAt` |
 | `invoice.overdue` / `bill.overdue` | It passed its due date unpaid | `payableId`, `direction`, `source`, `vendor`, `outstanding`, `currency`, `dueDate` |
 | `budget.exceeded` | A budget's spending reached its limit this period (once per period) | `budgetId`, `name`, `categoryId`, `limitAmount`, `spentAmount`, `percentUsed`, `currency` |
-| `tax.deadline.upcoming` | A VAT or income-tax return is due soon | `kind`, `returnName`, `periodStart`, `periodEnd`, `dueDate`, `daysLeft` |
-| `tax.threshold.reached` | Taxable turnover crossed a registration-threshold step | `level`, `turnover`, `threshold`, `currency`, `percentUsed`, `periodStart`, `periodEnd` |
+| `tax.deadline.upcoming` | A VAT or income-tax return is due soon (paid edition) | `kind`, `returnName`, `periodStart`, `periodEnd`, `dueDate`, `daysLeft` |
+| `tax.threshold.reached` | Taxable turnover crossed a registration-threshold step (paid edition) | `level`, `turnover`, `threshold`, `currency`, `percentUsed`, `periodStart`, `periodEnd` |
 
 A large batch lists the first 500 ids and sets `truncated`; read the rest with
 `GET /api/v1/transactions?statementId=…`.

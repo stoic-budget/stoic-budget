@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -28,7 +29,8 @@ export function useGoalDetail(goalId: string) {
     mutationFn: async (contributionId: string) => {
       await apiClient.delete(`/goals/${goalId}/contributions/${contributionId}`);
     },
-    onError: () => toast.error(t.removeFailed.value),
+    // A refusal says why (a deposit withdrawals already took from); anything else, the fallback.
+    onError: error => toast.error(getApiErrorMessage(error, t.removeFailed.value)),
     // Progress, the plan and the dashboard all read contributions.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });

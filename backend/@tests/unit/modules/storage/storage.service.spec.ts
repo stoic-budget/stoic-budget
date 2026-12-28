@@ -103,7 +103,17 @@ describe('StorageService', () => {
           useValue: {
             find: vi.fn(),
             findOne: vi.fn(),
-            createQueryBuilder: vi.fn(),
+            // The privacy check: no row here is private, so the file is readable.
+            query: vi.fn(async () => [{ hidden: false }]),
+            createQueryBuilder: vi.fn(() => {
+              const builder: any = {
+                select: () => builder,
+                where: () => builder,
+                andWhere: () => builder,
+                getRawMany: async () => [{ id: 'stmt-1' }],
+              };
+              return builder;
+            }),
           },
         },
         {
@@ -239,6 +249,9 @@ describe('StorageService', () => {
 
       const mockQueryBuilder = {
         createQueryBuilder: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        getRawMany: vi.fn().mockResolvedValue([{ id: 'stmt-1' }]),
         leftJoinAndSelect: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),
         orderBy: vi.fn().mockReturnThis(),
@@ -249,6 +262,7 @@ describe('StorageService', () => {
       vi
         .spyOn(statementRepository, 'createQueryBuilder')
         .mockReturnValue(mockQueryBuilder as any);
+      (statementRepository as any).query = vi.fn(async () => [{ hidden: false }]);
     });
 
     it('should return all files for user', async () => {
@@ -297,6 +311,7 @@ describe('StorageService', () => {
         ...mockSharedLink,
         allowAnonymous: false,
         status: ShareLinkStatus.ACTIVE,
+        statement: mockStatement as Statement,
       } as SharedLink);
 
       await expect(service.accessSharedLink('abc123')).rejects.toThrow(ForbiddenException);

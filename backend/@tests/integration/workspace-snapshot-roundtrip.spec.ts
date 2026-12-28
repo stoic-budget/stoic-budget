@@ -79,6 +79,7 @@ const TABLES_WITHOUT_WORKSPACE: Record<string, string> = {
   // Market data from the price feed; a workspace's own closes are in workspace_security_prices.
   security_price_symbols: 'global market data',
   security_prices: 'global market data',
+  crypto_prices: 'global market data: coin prices by CoinGecko id',
   tax_jurisdiction_rates: 'global reference data',
   tax_jurisdictions: 'global reference data',
   // Instance-wide settings (the shared Telegram bot), owned by the server admin.

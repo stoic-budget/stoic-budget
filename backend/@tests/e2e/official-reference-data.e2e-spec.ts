@@ -25,7 +25,7 @@ const json = (body: unknown) =>
 /**
  * Reference data from outside, against a real database, with the network
  * replaced by fixed answers: VAT numbers checked in VIES, the EU's official
- * VAT rates compared and applied, and deadlines moved off public holidays.
+ * VAT rates compared and applied.
  */
 describe('Official reference data (e2e)', () => {
   let app: INestApplication;
@@ -43,7 +43,7 @@ describe('Official reference data (e2e)', () => {
     type: 'Public',
     nationwide: true,
   });
-  let holidays: Array<{ startDate: string; endDate: string; type: string; nationwide: boolean }> =
+  const holidays: Array<{ startDate: string; endDate: string; type: string; nationwide: boolean }> =
     [2025, 2026, 2027].map(christmas);
 
   const api = () => request(app.getHttpServer());
@@ -241,32 +241,6 @@ describe('Official reference data (e2e)', () => {
       await auth(api().post('/tax/settings/official-rates/apply'))
         .send({ key: 'not a key' })
         .expect(400);
-    });
-  });
-
-  describe('deadlines and public holidays', () => {
-    it('moves a VAT deadline past a holiday', async () => {
-      await auth(api().put('/tax/settings/vat-status')).send({ status: 'registered' }).expect(200);
-      await auth(api().put('/tax/settings/vat-filing'))
-        .send({ frequency: 'annual', extension: false })
-        .expect(200);
-      const annualReturn = (body: unknown) =>
-        (body as Array<{ kind: string; periodEnd: string; dueDate: string }>).find(
-          item => item.kind === 'vat_return' && item.periodEnd === '2026-12-31',
-        );
-
-      // The 2026 annual return is due 31 July 2027, a Saturday: Monday 2 August.
-      const plain = await auth(api().get('/tax/deadlines')).expect(200);
-      expect(annualReturn(plain.body)?.dueDate).toBe('2027-08-02');
-
-      // Say Monday 2 August 2027 were a nationwide holiday.
-      holidays = [
-        ...holidays,
-        { startDate: '2027-08-02', endDate: '2027-08-02', type: 'Public', nationwide: true },
-      ];
-      await dataSource.query(`DELETE FROM reference_data WHERE source = 'openholidays'`);
-      const moved = await auth(api().get('/tax/deadlines')).expect(200);
-      expect(annualReturn(moved.body)?.dueDate).toBe('2027-08-03');
     });
   });
 });

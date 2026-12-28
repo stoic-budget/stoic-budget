@@ -25,6 +25,8 @@ export interface CsvPreset {
     | 'document'
     // Which side an unsigned amount is on: "Af"/"Bij", "Debit"/"Credit".
     | 'direction'
+    // A charge printed apart from the row's amount, booked as money out of its own.
+    | 'fee'
   >;
   /**
    * A card export prints a purchase as plus and a payment or refund as minus,
@@ -47,6 +49,7 @@ export const CSV_PRESETS: CsvPreset[] = [
       'completed date': 'date',
       description: 'counterparty',
       amount: 'amount',
+      fee: 'fee',
       currency: 'currency',
       type: 'purpose',
     },

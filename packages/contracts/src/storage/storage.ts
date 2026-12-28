@@ -129,6 +129,8 @@ export const StorageFile = Schema.Struct({
   canReshare: Schema.Boolean,
   sharedLinksCount: Schema.Number,
   fileAvailability: FileAvailability,
+  /** False when the file is not the viewer's to open: its name reads as a placeholder. */
+  fileAvailable: Schema.optional(Schema.Boolean),
 });
 export type StorageFile = Wire<typeof StorageFile>;
 

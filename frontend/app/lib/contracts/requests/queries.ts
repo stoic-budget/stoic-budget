@@ -135,10 +135,6 @@ export type SearchBackgroundsQuery = Wire<typeof SearchBackgroundsQuery>;
 
 // Tax
 
-/** `GET /tax/datev/export` and its preview: a closed period. */
-export const DatevPeriodQuery = Schema.Struct({ from: IsoDateString, to: IsoDateString });
-export type DatevPeriodQuery = Wire<typeof DatevPeriodQuery>;
-
 /** `GET /tax/returns/preview`: the period a return would cover, as filing takes it. */
 export const TaxReturnPeriodQuery = TaxReturnPeriodBody;
 export type TaxReturnPeriodQuery = Wire<typeof TaxReturnPeriodQuery>;
@@ -156,10 +152,6 @@ export const TaxReturnExportQuery = Schema.Struct({
   ),
 );
 export type TaxReturnExportQuery = Wire<typeof TaxReturnExportQuery>;
-
-/** `GET /tax/datev/mapping`. */
-export const DatevMappingQuery = Schema.Struct({ year: Year });
-export type DatevMappingQuery = Wire<typeof DatevMappingQuery>;
 
 /** `GET /tax/year-report`. */
 export const TaxYearReportQuery = Schema.Struct({ year: Year });

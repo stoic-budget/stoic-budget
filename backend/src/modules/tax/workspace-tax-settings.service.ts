@@ -14,7 +14,6 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { TaxAssignmentService } from './tax-assignment.service';
 import { taxPaymentsCategoryId } from './tax-payments-category';
-import { VAT_DEADLINE_RULES } from './vat-deadlines';
 import { historyAfterSwitch } from './vat-status-history';
 
 export interface VatFilingSettings {
@@ -22,14 +21,12 @@ export interface VatFilingSettings {
   frequency: TaxFilingPeriod | null;
   /** Whether that frequency was chosen, rather than taken from the jurisdiction. */
   isDefault: boolean;
-  /** A standing extension is held (Germany's Dauerfristverlängerung). */
+  /**
+   * The workspace said it holds a standing filing extension (Germany's
+   * Dauerfristverlängerung). Stored as given: the deadline rules that read it
+   * are not part of the core.
+   */
   extension: boolean;
-  /** The extension the country offers, if any; NULL hides the switch. */
-  extensionName: string | null;
-  /** Whether deadlines for this country were verified, so reminders can be sent. */
-  deadlinesKnown: boolean;
-  /** The frequencies the verified rule covers. */
-  knownFrequencies: TaxFilingPeriod[];
 }
 
 export interface TaxReserveSettings {
@@ -144,16 +141,10 @@ export class WorkspaceTaxSettingsService {
     const chosen = Object.values(TaxFilingPeriod).includes(config.frequency as TaxFilingPeriod)
       ? (config.frequency as TaxFilingPeriod)
       : null;
-    const rule = workspace?.taxJurisdiction
-      ? VAT_DEADLINE_RULES[workspace.taxJurisdiction.code.toUpperCase()]
-      : undefined;
     return {
       frequency: chosen ?? workspace?.taxJurisdiction?.filingPeriod ?? null,
       isDefault: chosen === null,
-      extension: config.extension === true && Boolean(rule?.extension),
-      extensionName: rule?.extension?.name ?? null,
-      deadlinesKnown: Boolean(rule),
-      knownFrequencies: rule ? (Object.keys(rule.frequencies) as TaxFilingPeriod[]) : [],
+      extension: config.extension === true,
     };
   }
 

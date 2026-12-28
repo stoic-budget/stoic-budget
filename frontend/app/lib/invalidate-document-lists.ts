@@ -33,7 +33,7 @@ export const FINANCIAL_QUERY_ROOTS = [
   'tax-return',
   'tax-settings',
   'tax-year',
-  // The paid edition's income tax declaration; its keys live with its pages.
+  // The paid edition's income tax declaration and DATEV export; their keys live with their pages.
   'income-tax',
   'datev',
   // How each bank's statements parsed (the instance admin's parser health page).

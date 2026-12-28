@@ -11,16 +11,21 @@ export function taxTools(deps: {
   taxPack: TaxPackService;
 }): McpTool[] {
   return [
-    defineTool({
-      name: 'get_tax_deadlines',
-      description:
-        'VAT and income-tax returns around today: period, due date, days left and whether each is done.',
-      input: Schema.Struct({}),
-      permissions: [Permission.REPORT_VIEW],
-      output: TaxDeadlineList,
-      readOnly: true,
-      run: ctx => deps.deadlines.getUpcoming(ctx.workspaceId),
-    }),
+    // Only a build with a deadline source knows any; the open-source one has none.
+    ...(deps.deadlines.available
+      ? [
+          defineTool({
+            name: 'get_tax_deadlines',
+            description:
+              'Tax returns around today: period, due date, days left and whether each is done.',
+            input: Schema.Struct({}),
+            permissions: [Permission.REPORT_VIEW],
+            output: TaxDeadlineList,
+            readOnly: true,
+            run: ctx => deps.deadlines.getUpcoming(ctx.workspaceId),
+          }),
+        ]
+      : []),
     defineTool({
       name: 'get_tax_year_report',
       description:

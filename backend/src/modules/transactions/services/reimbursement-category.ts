@@ -12,8 +12,31 @@ import type { AuditService } from '../../audit/audit.service';
 /** Meta keys of the history entries linking and unlinking write about the category. */
 const SET_BY_LINK = 'categorySetByReimbursement';
 const PUT_BACK_BY_UNLINK = 'categoryPutBackByUnlink';
+const PUT_BACK_BY_DELETE = 'categoryPutBackByDelete';
 
 type CategoryState = Pick<Transaction, 'categoryId' | 'categorySource'>;
+
+/**
+ * SQL, for an audit event row `alias`: the entry a link wrote about the category
+ * of a repayment still linked to that expense, while no later link or unlink
+ * entry answers it. Unlink and a delete of the expense read it to put the
+ * category back, so it outlives the audit retention (#1849). An answered one
+ * expires: kept alone, it would pass for the latest once its unlink is gone.
+ */
+export function linkEntryInUseSql(alias: string): string {
+  return `(${alias}.meta ->> '${SET_BY_LINK}' = 'true' AND EXISTS (
+    SELECT 1 FROM transactions linked
+     WHERE linked.workspace_id = ${alias}.workspace_id AND linked.id = ${alias}.entity_id
+       AND linked.reimbursement_of_id::text = ${alias}.meta ->> 'reimbursementOf')
+   AND NOT EXISTS (
+    SELECT 1 FROM audit_events later
+     WHERE later.workspace_id = ${alias}.workspace_id AND later.entity_type = ${alias}.entity_type
+       AND later.entity_id = ${alias}.entity_id AND later.created_at > ${alias}.created_at
+       AND (later.meta ->> '${SET_BY_LINK}' = 'true' OR later.meta ->> '${PUT_BACK_BY_UNLINK}' = 'true')))`;
+}
+
+/** What writes the history entries: the audit service, or what undo hands in for it. */
+export type AuditWriter = Pick<AuditService, 'createEvent'>;
 
 /**
  * The category a repayment takes when it is linked: the expense's, so it lowers
@@ -42,7 +65,7 @@ export async function categoryForRepayment(
 /** Files the repayment under `categoryId` (none when null) and says so in its history, with the category it had. */
 export async function setCategoryByLink(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   expenseId: string,
   categoryId: string | null,
@@ -76,27 +99,13 @@ export async function setCategoryByLink(
  */
 export async function putBackCategoryOnUnlink(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   actorId: string | null,
+  options: { byDelete?: boolean } = {},
 ): Promise<void> {
-  const latest = await manager
-    .getRepository(AuditEvent)
-    .createQueryBuilder('event')
-    .where('event.workspace_id = :workspaceId', { workspaceId: repayment.workspaceId })
-    .andWhere('event.entity_type = :type', { type: EntityType.TRANSACTION })
-    .andWhere('event.entity_id = :id', { id: repayment.id })
-    .andWhere(
-      `(event.meta ->> '${SET_BY_LINK}' = 'true' OR event.meta ->> '${PUT_BACK_BY_UNLINK}' = 'true')`,
-    )
-    .orderBy('event.created_at', 'DESC')
-    .getOne();
-  const meta = latest?.meta as Record<string, unknown> | null | undefined;
-  if (
-    !latest ||
-    meta?.[SET_BY_LINK] !== true ||
-    meta.reimbursementOf !== repayment.reimbursementOfId
-  ) {
+  const latest = await linkEntryAnswered(manager, repayment);
+  if (!latest) {
     return;
   }
   const now: CategoryState = {
@@ -109,9 +118,71 @@ export async function putBackCategoryOnUnlink(
       .getRepository(Transaction)
       .update({ id: repayment.id, workspaceId: repayment.workspaceId }, back);
   }
+  // Put back by a delete, it is undone with the delete, never on its own (#1808).
   await record(manager, audit, repayment, now, back ?? now, actorId, {
     [PUT_BACK_BY_UNLINK]: true,
+    ...(options.byDelete ? { [PUT_BACK_BY_DELETE]: true } : {}),
   });
+}
+
+/**
+ * The category unlinking (or deleting its expense) would put the repayment back
+ * to, without writing anything; null when it keeps the one it has. The delete
+ * preview counts the repayment under it.
+ */
+export async function categoryPutBackOnUnlink(
+  manager: EntityManager,
+  repayment: Transaction,
+): Promise<CategoryState | null> {
+  const latest = await linkEntryAnswered(manager, repayment);
+  return latest ? categoryBefore(manager, repayment, latest) : null;
+}
+
+/** The entry of the link the repayment still has, when that link set its category. */
+async function linkEntryAnswered(
+  manager: EntityManager,
+  repayment: Transaction,
+): Promise<AuditEvent | null> {
+  const latest = await latestLinkEntry(manager, repayment);
+  const meta = latest?.meta as Record<string, unknown> | null | undefined;
+  return latest &&
+    meta?.[SET_BY_LINK] === true &&
+    meta.reimbursementOf === repayment.reimbursementOfId
+    ? latest
+    : null;
+}
+
+/** The repayment's latest history entry about a link setting or putting back its category. */
+function latestLinkEntry(manager: EntityManager, repayment: Transaction) {
+  return manager
+    .getRepository(AuditEvent)
+    .createQueryBuilder('event')
+    .where('event.workspace_id = :workspaceId', { workspaceId: repayment.workspaceId })
+    .andWhere('event.entity_type = :type', { type: EntityType.TRANSACTION })
+    .andWhere('event.entity_id = :id', { id: repayment.id })
+    .andWhere(
+      `(event.meta ->> '${SET_BY_LINK}' = 'true' OR event.meta ->> '${PUT_BACK_BY_UNLINK}' = 'true')`,
+    )
+    .orderBy('event.created_at', 'DESC')
+    .getOne();
+}
+
+/**
+ * On undo of a delete: whether the delete put this repayment's category back and
+ * nobody changed it since. A category picked by hand stays as it is.
+ */
+export async function putBackByDelete(
+  manager: EntityManager,
+  repayment: Transaction,
+): Promise<boolean> {
+  const latest = await latestLinkEntry(manager, repayment);
+  const meta = latest?.meta as Record<string, unknown> | null | undefined;
+  const diff = latest?.diff as { before?: CategoryState; after?: CategoryState } | null;
+  return (
+    meta?.[PUT_BACK_BY_DELETE] === true &&
+    diff?.before?.categoryId !== diff?.after?.categoryId &&
+    diff?.after?.categoryId === repayment.categoryId
+  );
 }
 
 /** What the link's entry says the category was, while the one it set is still there. */
@@ -137,7 +208,7 @@ async function categoryBefore(
 
 function record(
   manager: EntityManager,
-  audit: AuditService,
+  audit: AuditWriter,
   repayment: Transaction,
   before: CategoryState,
   after: CategoryState,
@@ -147,15 +218,17 @@ function record(
   return audit.createEvent(
     {
       workspaceId: repayment.workspaceId,
-      actorType: ActorType.USER,
+      // No person behind it (the nightly purge of the trash): the system did it.
+      actorType: actorId ? ActorType.USER : ActorType.SYSTEM,
       actorId,
       entityType: EntityType.TRANSACTION,
       entityId: repayment.id,
       action: AuditAction.UPDATE,
       diff: { before, after },
       meta: { updatedFields: ['categoryId'], ...meta },
-      // Nothing to put back when the unlink left the category as it was.
-      isUndoable: before.categoryId !== after.categoryId,
+      // Nothing to put back when the unlink left the category as it was; a put-back
+      // by a delete comes back with the delete's undo.
+      isUndoable: before.categoryId !== after.categoryId && meta[PUT_BACK_BY_DELETE] !== true,
     },
     manager,
   );

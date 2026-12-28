@@ -7,7 +7,7 @@ import {
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { Transaction } from '../../entities/transaction.entity';
-import { chargeAt } from '../subscriptions/charge-calendar.util';
+import { occurrenceAt } from '../subscriptions/charge-calendar.util';
 import type { AveragedParty } from './forecast.engine';
 import { partyKey } from './forecast-parties';
 
@@ -42,6 +42,8 @@ export interface PlacedSubscription {
 /** What a subscription row says about when it is charged. */
 export interface SubscriptionSchedule {
   frequency: SubscriptionFrequency;
+  /** The day of the month it is billed on; a clamped next charge goes back to it. */
+  billingDay?: number | null;
   nextChargeDate: Date | null;
   lastChargeDate: Date | null;
   createdAt: Date;
@@ -66,7 +68,7 @@ export function chargedInWindow(
     lastChargeDate && lastChargeDate < schedule.createdAt ? lastChargeDate : schedule.createdAt;
   const knownDay = new Date(known.getFullYear(), known.getMonth(), known.getDate());
   for (let index = 0; ; index -= 1) {
-    const date = chargeAt(nextChargeDate, schedule.frequency, index);
+    const date = occurrenceAt(nextChargeDate, schedule, index);
     if (date < since || date < knownDay) return false;
     if (date <= until) return true;
   }
@@ -87,11 +89,12 @@ async function readSchedules(
   const rows: Array<{
     id: string;
     frequency: SubscriptionFrequency;
+    billingDay: number | null;
     next: string | null;
     last: string | null;
     created: string;
   }> = await repo.query(
-    `SELECT id, frequency::text AS frequency,
+    `SELECT id, frequency::text AS frequency, billing_day AS "billingDay",
             TO_CHAR(next_charge_date, 'YYYY-MM-DD') AS next,
             TO_CHAR(last_charge_date, 'YYYY-MM-DD') AS last,
             TO_CHAR(created_at, 'YYYY-MM-DD') AS created
@@ -104,6 +107,7 @@ async function readSchedules(
       row.id,
       {
         frequency: row.frequency,
+        billingDay: row.billingDay,
         nextChargeDate: row.next ? localDay(row.next) : null,
         lastChargeDate: row.last ? localDay(row.last) : null,
         createdAt: localDay(row.created),

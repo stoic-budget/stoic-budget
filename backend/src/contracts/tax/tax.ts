@@ -68,28 +68,6 @@ export const WorkspaceTaxSettings = Schema.Struct({
 });
 export type WorkspaceTaxSettings = Wire<typeof WorkspaceTaxSettings>;
 
-/**
- * `GET /tax/settings/threshold`: null without a jurisdiction, and for a
- * workspace that is VAT-registered already or a household (sent as an empty body).
- */
-export const TaxThresholdStatus = Schema.NullOr(
-  Schema.Struct({
-    threshold: Schema.NullOr(Schema.Number),
-    /** Null while a counted sale has no exchange rate: the figure would be partial. */
-    turnover: Schema.NullOr(Schema.Number),
-    currency: Schema.String,
-    percentUsed: Schema.NullOr(Schema.Number),
-    periodStart: Schema.String,
-    periodEnd: Schema.String,
-    window: Schema.String,
-    /** Currencies of sales left out for want of an exchange rate on their day. */
-    missingRateCurrencies: Schema.Array(Schema.String),
-    /** Each with the first day a rate is missing for. */
-    missing: Schema.Array(MissingRate),
-  }),
-);
-export type TaxThresholdStatus = Wire<typeof TaxThresholdStatus>;
-
 /** One row of `GET /tax/rules`: which rate a category's rows get. */
 export const TaxRuleItem = Schema.Struct({
   id: Schema.String,

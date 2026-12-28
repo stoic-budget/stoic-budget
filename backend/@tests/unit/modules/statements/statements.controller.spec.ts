@@ -257,9 +257,15 @@ describe('StatementsController', () => {
       mimeType: 'application/pdf',
     });
 
-    await controller.getFile({ id: 'stmt-1' }, currentUser, 'ws-1', response as unknown as Response);
+    await controller.getFile(
+      { id: 'stmt-1' },
+      currentUser,
+      'ws-1',
+      'member-1',
+      response as unknown as Response,
+    );
 
-    expect(statementsService.getFileStream).toHaveBeenCalledWith('stmt-1', 'ws-1');
+    expect(statementsService.getFileStream).toHaveBeenCalledWith('stmt-1', 'ws-1', 'member-1');
     expect(response.setHeader).toHaveBeenCalledWith('Content-Type', 'application/pdf');
     expect(response.setHeader).toHaveBeenCalledWith(
       'Content-Disposition',

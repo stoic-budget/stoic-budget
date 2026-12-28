@@ -3,14 +3,12 @@ import type {
   TaxReturnLine,
   TaxReturnPreview,
   TaxReturnRecord,
-  TaxThresholdStatus,
   VatFilingSettings,
 } from '@/app/lib/contracts';
 
 export type { TaxDeadline, TaxReturnLine, TaxReturnRecord };
 /** `GET /tax/returns/preview`: the period computed live. */
 export type TaxReturnTotals = TaxReturnPreview;
-export type ThresholdStatus = NonNullable<TaxThresholdStatus>;
 export type VatFiling = VatFilingSettings;
 
 const pad = (value: number) => `${value}`.padStart(2, '0');

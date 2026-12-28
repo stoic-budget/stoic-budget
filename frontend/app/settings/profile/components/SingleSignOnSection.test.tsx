@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiResponse } from '@/app/test/api-response';
+import type { UserFormatPreferences } from '@/app/lib/user-format';
 
 const { apiGet, apiPost, apiDelete, params } = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -75,12 +76,16 @@ describe('SingleSignOnSection', () => {
     container.remove();
   });
 
-  const render = async () => {
+  const render = async (
+    formatPreferences: UserFormatPreferences = {},
+    timeZone: string | null = 'UTC',
+  ) => {
     await act(async () => {
       root.render(
         <SingleSignOnSection
           openSection="single-sign-on"
-          formatPreferences={{} as never}
+          formatPreferences={formatPreferences}
+          timeZone={timeZone}
           tx={path => (path.at(-1) === 'cancelButton' ? 'Cancel' : 'Current password')}
         />,
       );
@@ -93,6 +98,16 @@ describe('SingleSignOnSection', () => {
     apiGet.mockResolvedValue(apiResponse(listOf({ providerEnabled: false, identities: [] })));
     await render();
     expect(container.textContent).toBe('');
+  });
+
+  it('reads when an account was linked and last used on the profile zone, and names it', async () => {
+    // 22:30 UTC on 1 November is 03:30 on 2 November in Almaty (UTC+5).
+    const moment = '2026-11-01T22:30:00.000Z';
+    apiGet.mockResolvedValue(
+      apiResponse(listOf({ identities: [{ ...identity, createdAt: moment, lastUsedAt: moment }] })),
+    );
+    await render({ locale: 'en', dateFormat: 'dmy' }, 'Asia/Almaty');
+    expect(container.textContent?.match(/02\.11\.2026, 3:30\sAM GMT\+5/g)).toHaveLength(2);
   });
 
   it('keeps the last way in of an account without a password', async () => {

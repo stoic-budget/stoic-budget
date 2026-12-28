@@ -51,6 +51,15 @@ describe('SplitTransactionDialog', () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it('reads parts typed with a decimal comma (#1816)', () => {
+    const { onSubmit } = renderDialog();
+    fireEvent.change(amountFields()[0] as HTMLElement, { target: { value: '12,50' } });
+    expect(screen.getByTestId('split-remaining')).toHaveTextContent('87.50');
+    fireEvent.change(amountFields()[1] as HTMLElement, { target: { value: '87,50' } });
+    fireEvent.click(saveButton());
+    expect(onSubmit).toHaveBeenCalledWith([{ amount: 12.5 }, { amount: 87.5 }]);
+  });
+
   it('enables save once the parts sum to the total', () => {
     renderDialog();
     fireEvent.change(amountFields()[0] as HTMLElement, { target: { value: '30' } });

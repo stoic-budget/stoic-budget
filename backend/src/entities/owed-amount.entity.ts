@@ -12,9 +12,10 @@ import { Transaction } from './transaction.entity';
 
 /**
  * "Someone owes me for this expense": who, and how much of it. One per
- * expense. What is still open is not stored: it is `amount` less the
- * repayments linked to the expense (`reimbursement_of_id`), so linking a
- * repayment closes the debt without touching this row.
+ * expense. What is still open is not stored: it is `amount`, held to what the
+ * expense costs now (`heldAmount`), less the repayments linked to the expense
+ * (`reimbursement_of_id`), so linking a repayment closes the debt without
+ * touching this row.
  */
 @Entity('owed_amounts')
 @Index('IDX_owed_amounts_workspace', ['workspaceId'])

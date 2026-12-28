@@ -64,7 +64,6 @@ import { ReviewInboxScheduler } from '../../src/modules/review-inbox/review-inbo
 import { StorageTrashScheduler } from '../../src/modules/storage/storage-trash.scheduler';
 import { SubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service';
 import { OfficialVatRatesService } from '../../src/modules/tax/official-vat-rates.service';
-import { TaxThresholdService } from '../../src/modules/tax/tax-threshold.service';
 import { TaxDeadlinesService } from '../../src/modules/tax-reminders/tax-deadlines.service';
 import { TelegramService } from '../../src/modules/telegram/telegram.service';
 import { SubscriptionCharge } from '../../src/entities/subscription-charge.entity';
@@ -414,17 +413,17 @@ describe('background jobs leave a past version alone (real Postgres)', () => {
     );
   });
 
-  it('checks tax thresholds, deadlines and official VAT rates for the live workspace only', async () => {
+  it('checks tax deadlines and official VAT rates for the live workspace only', async () => {
     await dataSource.query(`UPDATE workspaces SET vat_status = 'small_business'`);
-    const threshold = job(TaxThresholdService, { workspaceRepository: repo(Workspace) });
-    const checkWorkspace = vi.spyOn(threshold, 'checkWorkspace').mockResolvedValue(null);
-    const deadlines = job(TaxDeadlinesService, { workspaceRepository: repo(Workspace) });
+    // A deadline source, as a paid edition gives one: without it the sweep has nothing to do.
+    const deadlines = job(TaxDeadlinesService, {
+      workspaceRepository: repo(Workspace),
+      source: { deadlinesFor: async () => [] },
+    });
     const remindWorkspace = vi.spyOn(deadlines, 'remindWorkspace').mockResolvedValue(0);
 
-    await threshold.checkAll();
     await deadlines.remindAll();
 
-    expect(checkWorkspace.mock.calls.map(([id]) => id)).toEqual([standardId]);
     expect(remindWorkspace.mock.calls.map(([id]) => id)).toEqual([standardId]);
 
     await dataSource.query(`UPDATE workspaces SET vat_status = 'registered'`);

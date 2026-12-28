@@ -243,7 +243,6 @@ describe('StatementsController (e2e)', () => {
       };
 
       for (const hit of [
-        'test-statement',
         'zephyr',
         'for the office',
         'quokka',
@@ -254,8 +253,9 @@ describe('StatementsController (e2e)', () => {
       ]) {
         expect([hit, await found(hit)]).toEqual([hit, true]);
       }
-      // A private transaction must not reveal itself through search.
-      for (const miss of ['hidden clinic', '999.99', '42.38', 'no-such-term']) {
+      // A private transaction must not reveal itself through search, nor the name of the
+      // file it sits in: that name reads as a placeholder for someone who cannot read the row.
+      for (const miss of ['test-statement', 'hidden clinic', '999.99', '42.38', 'no-such-term']) {
         expect([miss, await found(miss)]).toEqual([miss, false]);
       }
 

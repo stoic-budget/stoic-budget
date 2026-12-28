@@ -129,6 +129,66 @@ describe('ReportsService — exportReport', () => {
     );
   });
 
+  it('quotes a custom report cell holding a comma or a quote, so no column shifts (#1745)', async () => {
+    const service = buildReportsService();
+    const counterparty = 'ACME Store, Inc.';
+    const category = 'Food "to go"';
+    const [group] = custom.groups;
+    const report = {
+      ...custom,
+      groups: [
+        {
+          ...group,
+          transactions: [{ ...group.transactions[0], counterparty, category }],
+        },
+      ],
+    };
+
+    const result = await service.exportReport(
+      WS_ID,
+      { format: ExportFormat.CSV } as any,
+      report as any,
+    );
+
+    // Read back as a spreadsheet would, every cell as typed.
+    const book = xlsx.read(fs.readFileSync(result.filePath, 'utf-8'), { type: 'string', raw: true });
+    const [, row] = xlsx.utils.sheet_to_json<string[]>(book.Sheets[book.SheetNames[0]], {
+      header: 1,
+      defval: '',
+    });
+    expect(row).toEqual(['Groceries', '2025-03-02', counterparty, '300', category, '', 'Main card']);
+    // Inner quotes are doubled, as RFC 4180 asks; a lenient reader hides a missing one.
+    expect(fs.readFileSync(result.filePath, 'utf-8')).toContain(
+      ',"ACME Store, Inc.",300,"Food ""to go""",',
+    );
+  });
+
+  it('quotes a custom report cell holding a line break, and opens a formula-like name as text (#1745)', async () => {
+    const service = buildReportsService();
+    const [group] = custom.groups;
+    const report = {
+      ...custom,
+      groups: [
+        {
+          ...group,
+          transactions: [
+            { ...group.transactions[0], counterparty: 'ACME Store\r\nBranch 2', category: '=1+1' },
+          ],
+        },
+      ],
+    };
+
+    const result = await service.exportReport(
+      WS_ID,
+      { format: ExportFormat.CSV } as any,
+      report as any,
+    );
+
+    expect(fs.readFileSync(result.filePath, 'utf-8')).toContain(
+      ",\"ACME Store\r\nBranch 2\",300,'=1+1,",
+    );
+  });
+
   it('writes a daily report as Excel', async () => {
     const service = buildReportsService();
 

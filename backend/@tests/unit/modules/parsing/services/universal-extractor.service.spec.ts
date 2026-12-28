@@ -25,6 +25,19 @@ describe('UniversalExtractorService', () => {
       expect(result.currency).toBeUndefined();
     });
 
+    it.each([
+      ['ACME Konbini\nRice Ball ¥300\nTea ¥900\nTOTAL ¥1,200', 1200, 'JPY'],
+      ['ACME Mart\nLatte ₩4,500\nBagel ₩7,500\nTOTAL ₩12,000', 12000, 'KRW'],
+      ['ACME Shop\nTotal 1,234,567 VND', 1234567, 'VND'],
+      ['ACME Konbini\nTOTAL ¥1.200', 1200, 'JPY'],
+      ['ACME Store\nTotal $1,234,567.00', 1234567, 'USD'],
+      ['ACME Store\nTotal: 12,345,678 IDR', 12345678, 'IDR'],
+    ])('reads thousands in a currency without decimals, and two commas as thousands: %s', async (text, amount, currency) => {
+      const result = await service.extractFromText(text);
+      expect(result.totalAmount).toBe(amount);
+      expect(result.currency).toBe(currency);
+    });
+
     it('extracts amount and expense type from receipt text', async () => {
       const text = 'Payment Receipt\nStore ABC\nItem 1  $10.00\nItem 2  $20.49\nTotal: $30.49';
       const result = await service.extractFromText(text);
@@ -164,6 +177,34 @@ describe('UniversalExtractorService', () => {
 
       expect(result.date?.toISOString().slice(0, 10)).toBe('2026-07-08');
       expect(result.fieldConfidence.date).toBe(0.5);
+    });
+
+    it('says a dollar receipt date that reads both ways was guessed, naming the other reading', async () => {
+      const result = await service.extractFromText('Receipt\nStore ABC\nDate: 07/08/2026\nTotal: $10.00');
+
+      expect(result.validationIssues).toContain('date_order_guessed:2026-07-08:2026-08-07');
+    });
+
+    it.each([
+      ['05.10.2026', '2026-10-05', '2026-05-10'],
+      ['03.11.2026', '2026-11-03', '2026-03-11'],
+      ['12.11.2026', '2026-11-12', '2026-12-11'],
+      ['09.11.2026', '2026-11-09', '2026-09-11'],
+    ])('reads the dotted date %s on a dollar receipt day first, noting the US reading', async (printed, iso, other) => {
+      const result = await service.extractFromText(`ACME Store\nDate: ${printed}\nTOTAL 30.00 USD`);
+
+      expect(result.currency).toBe('USD');
+      expect(result.date?.toISOString().slice(0, 10)).toBe(iso);
+      expect(result.fieldConfidence.date).toBe(0.5);
+      expect(result.validationIssues).toContain(`date_order_guessed:${iso}:${other}`);
+    });
+
+    it('reads a dotted date on a euro receipt day first, with nothing to note', async () => {
+      const result = await service.extractFromText('ACME Store\nDate: 05.10.2026\nTOTAL 30.00 EUR');
+
+      expect(result.date?.toISOString().slice(0, 10)).toBe('2026-10-05');
+      expect(result.fieldConfidence.date).toBe(0.8);
+      expect(result.validationIssues.filter(issue => issue.startsWith('date_order'))).toEqual([]);
     });
 
     it('ignores a date with an implausible year', async () => {

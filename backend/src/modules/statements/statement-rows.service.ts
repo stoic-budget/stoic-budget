@@ -132,9 +132,17 @@ export class StatementRowsService {
   private async recheckStatement(statement: Statement): Promise<StatementRecheck> {
     const all = await this.transactions.find({
       where: { workspaceId: statement.workspaceId, statementId: statement.id },
-      select: { id: true, debit: true, credit: true, currency: true, isDuplicate: true },
+      select: {
+        id: true,
+        debit: true,
+        credit: true,
+        currency: true,
+        isDuplicate: true,
+        isPending: true,
+      },
     });
-    const rows = all.filter(row => !row.isDuplicate);
+    // A row the bank has not booked is in neither balance (#1821).
+    const rows = all.filter(row => !(row.isDuplicate || row.isPending));
     const moved = rows.map(row => ({
       debit: toNumber(row.debit),
       credit: toNumber(row.credit),

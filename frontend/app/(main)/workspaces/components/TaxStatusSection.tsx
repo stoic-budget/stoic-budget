@@ -1,21 +1,13 @@
 'use client';
 
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { Select } from '@/app/components/ui/select';
+import { ExtensionSlot } from '@/app/extensions/slots';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -190,30 +182,13 @@ export function TaxStatusSection(): React.ReactElement {
                 }))}
                 sx={{ minWidth: 220 }}
               />
-              {filing.data.extensionName ? (
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      size="small"
-                      checked={filing.data.extension}
-                      disabled={saveFiling.isPending}
-                      onChange={event =>
-                        saveFiling.mutate({
-                          frequency: filing.data?.isDefault
-                            ? null
-                            : (filing.data?.frequency ?? null),
-                          extension: event.target.checked,
-                        })
-                      }
-                    />
-                  }
-                  label={fill(t.extensionLabel.value, { name: filing.data.extensionName })}
-                />
-              ) : null}
             </Stack>
-            <Typography sx={{ mt: 0.75, fontSize: 12, color: 'text.secondary', maxWidth: 560 }}>
-              {filing.data.deadlinesKnown ? t.remindersOn.value : t.remindersUnknown.value}
-            </Typography>
+            <ExtensionSlot
+              name="tax-settings.vat-filing"
+              filing={filing.data}
+              saving={saveFiling.isPending}
+              save={body => saveFiling.mutate(body)}
+            />
           </Box>
         ) : null}
 

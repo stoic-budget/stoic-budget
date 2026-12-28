@@ -38,7 +38,9 @@ import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interf
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
 import { resolvePayeeId } from '../payees/payee-resolution';
+import { readableReceiptFind, readableReceiptWhere } from '../statements/document-visibility';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { confirmDocumentedRow } from '../transactions/helpers/held-statement';
 import { TransactionAttachmentsService } from '../transactions/services/transaction-attachments.service';
 import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
@@ -51,7 +53,7 @@ import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
-import { announceReceiptApproval } from './receipt-approval-events';
+import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
 import {
   categoryChangesOnly,
   categoryIfEdited,
@@ -185,22 +187,16 @@ export class ReceiptsService {
     return result;
   }
 
-  async findAll(workspaceId: string, query: ReceiptsQuery) {
+  async findAll(workspaceId: string, query: ReceiptsQuery, viewerMemberId: string | null) {
     const { page, limit, skip } = normalizePagination(query);
-    const where: Record<string, unknown> = { workspaceId };
-
-    if (query.source) {
-      where.source = query.source;
-    }
-    if (query.status) {
-      where.status = query.status;
-    }
-    if (query.statementId) {
-      where.statementId = query.statementId;
-    }
-
     const [data, total] = await this.receiptRepository.findAndCount({
-      where,
+      where: {
+        workspaceId,
+        id: await readableReceiptWhere(this.receiptRepository, workspaceId, viewerMemberId),
+        ...(query.source && { source: query.source }),
+        ...(query.status && { status: query.status }),
+        ...(query.statementId && { statementId: query.statementId }),
+      } as Record<string, unknown>,
       order: { receivedAt: 'DESC' },
       skip,
       take: limit,
@@ -212,8 +208,11 @@ export class ReceiptsService {
   async findOne(
     id: string,
     workspaceId: string,
+    viewerMemberId: string | null,
   ): Promise<(ReceiptWithCategory & { transactionSplit: boolean }) | null> {
-    const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
+    const receipt = await this.receiptRepository.findOne({
+      where: await readableReceiptFind(this.receiptRepository, workspaceId, viewerMemberId, id),
+    });
     if (!receipt) {
       return null;
     }
@@ -510,7 +509,7 @@ export class ReceiptsService {
     if (result.created || result.attached) {
       await this.recordAudit(this.approveEvent(result, userId, workspaceId));
     }
-    return { receipt: result.receipt, transaction: result.transaction, attached: result.attached };
+    return approvalAnswer(result);
   }
 
   /**
@@ -608,16 +607,11 @@ export class ReceiptsService {
             workspaceId,
           );
         }
-        await transactions.update(
-          { id: target.id, workspaceId },
-          takesCategory
-            ? {
-                isVerified: true,
-                categoryId: receipt.parsedData.categoryId,
-                categorySource: receipt.parsedData.categorySource ?? null,
-                categoryReason: receipt.parsedData.categoryReason ?? null,
-              }
-            : { isVerified: true },
+        // Not on a statement held for a check: the row keeps waiting, with the category filed.
+        const confirmed = await confirmDocumentedRow(
+          manager,
+          target,
+          takesCategory ? receipt.parsedData : null,
         );
         const previousStatus = receipt.status;
         receipt.status = ReceiptStatus.APPROVED;
@@ -633,7 +627,7 @@ export class ReceiptsService {
             ? 'confirmed_scan'
             : 'attached_to_bank_row') as ApproveMode,
           previousStatus,
-          confirmed: !target.isVerified,
+          confirmed,
         };
       }
 

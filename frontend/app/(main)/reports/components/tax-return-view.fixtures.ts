@@ -64,8 +64,5 @@ export function vatFiling(frequency: VatFilingSettings['frequency']): VatFilingS
     frequency,
     isDefault: frequency === null,
     extension: false,
-    extensionName: null,
-    deadlinesKnown: true,
-    knownFrequencies: ['monthly', 'quarterly'],
   };
 }

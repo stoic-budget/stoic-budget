@@ -7,12 +7,16 @@ import type { OwedForTransaction, OwedToMeList } from '../../contracts';
 import { OwedAmount } from '../../entities/owed-amount.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { groupByPerson, type OwedRow, toOwedItem } from './owed-items';
+import { groupByPerson, heldAmount, type OwedRow, toOwedItem } from './owed-items';
 import { repaidByExpense } from './repaid';
 
 const OWED_SQL = `
   SELECT o.transaction_id, o.person_name, o.amount, o.written_off_at,
-         t.transaction_date, t.counterparty_name, t.currency
+         t.transaction_date, t.counterparty_name, t.currency, t.transaction_type,
+         -- A split keeps the debt on its first part: the expense costs all its parts.
+         COALESCE((SELECT SUM(part.debit) FROM transactions part
+                    WHERE part.workspace_id = t.workspace_id
+                      AND part.split_group_id = t.split_group_id), t.debit) AS debit
     FROM owed_amounts o
     JOIN transactions t ON t.id = o.transaction_id AND t.workspace_id = o.workspace_id
    WHERE o.workspace_id = $1
@@ -60,7 +64,8 @@ export class OwedToMeService {
         transactionId,
       ]),
     );
-    return { owed: rows[0] ? toOwedItem(rows[0], now) : null };
+    // An expense lowered to nothing, or turned into income, has nothing owed on it.
+    return { owed: rows[0] && heldAmount(rows[0]) > 0 ? toOwedItem(rows[0], now) : null };
   }
 
   private async openItems(workspaceId: string, viewerMemberId: string | null, now = new Date()) {

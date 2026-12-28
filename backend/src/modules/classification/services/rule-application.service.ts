@@ -8,8 +8,12 @@ import { CategorizationRule } from '../../../entities/categorization-rule.entity
 import { Transaction, TransactionCategorySource } from '../../../entities/transaction.entity';
 import { AuditService } from '../../audit/audit.service';
 import { TaxAssignmentService } from '../../tax/tax-assignment.service';
-import { keepsCategoryOnRerun } from '../engine/category-decision';
-import { movesToWallet, planRuleApply, rowsMatching } from '../engine/rule-apply-plan';
+import {
+  movesToWallet,
+  planRuleApply,
+  refilesCategory,
+  rowsMatching,
+} from '../engine/rule-apply-plan';
 import { conditionsUse } from '../engine/rule-condition-tree';
 import { explainMatch } from '../engine/rule-conditions';
 import { ownsRuleRefs } from '../engine/rule-refs';
@@ -104,7 +108,12 @@ export class RuleApplicationService {
   private async rulesAround(
     workspaceId: string,
     ruleId?: string,
-  ): Promise<{ above: CategorizationRule[]; active: CategorizationRule[] }> {
+  ): Promise<{
+    above: CategorizationRule[];
+    below: CategorizationRule[];
+    active: CategorizationRule[];
+    self?: CategorizationRule;
+  }> {
     const rules = await this.transactionRepository.manager.getRepository(CategorizationRule).find({
       where: { workspaceId },
       order: { priority: 'DESC', createdAt: 'DESC' },
@@ -112,7 +121,10 @@ export class RuleApplicationService {
     const index = ruleId ? rules.findIndex(rule => rule.id === ruleId) : -1;
     return {
       above: index < 0 ? [] : rules.slice(0, index).filter(rule => rule.isActive),
+      // A rule not saved yet goes on top: every active rule is below it.
+      below: rules.slice(index + 1).filter(rule => rule.isActive),
       active: rules.filter(rule => rule.isActive),
+      self: rules[index],
     };
   }
 
@@ -147,11 +159,15 @@ export class RuleApplicationService {
     ruleId?: string;
     /** The account the rule sets: matches elsewhere would move there. */
     walletId?: string;
+    /** The category the draft sets; without it, the saved rule's. */
+    categoryId?: string;
   }) {
     const { rows, truncated } = await this.rowsForRule(input.workspaceId, input.transactionIds);
-    const { above, active } = await this.rulesAround(input.workspaceId, input.ruleId);
+    const { above, below, active, self } = await this.rulesAround(input.workspaceId, input.ruleId);
+    // Which rows applying would refile: the draft's category, as it will be saved, else the saved one.
+    const refiling = { below, categoryId: input.categoryId ?? self?.result.categoryId };
     const readable = rows.filter(row => canReadPrivate(row, input.viewerMemberId));
-    const tagIds = await this.tagsFor(input.workspaceId, readable, [input, ...above]);
+    const tagIds = await this.tagsFor(input.workspaceId, readable, [input, ...above, ...below]);
     const matches = rowsMatching(readable, input, {
       above,
       written: active,
@@ -160,16 +176,18 @@ export class RuleApplicationService {
     }).map(({ row, above: matchingAbove, state }) => {
       // Rules add up, so only a rule that sets a category takes that from this one.
       const winner = matchingAbove.find(rule => rule.result.categoryId);
-      return { row, state, wonBy: winner ? { id: winner.id, name: winner.name } : null };
+      const refiles = refilesCategory(row, state, refiling);
+      return { row, state, refiles, wonBy: winner ? { id: winner.id, name: winner.name } : null };
     });
     return {
       totalTransactions: readable.length,
       matchedTransactions: matches.length,
-      overridable: matches.filter(({ row }) => !keepsCategoryOnRerun(row)).length,
+      // As an apply counts them: a row won by a rule above is not refiled either.
+      overridable: matches.filter(({ refiles, wonBy }) => refiles && !wonBy).length,
       shadowed: matches.filter(({ wonBy }) => wonBy).length,
       movable: matches.filter(({ row }) => movesToWallet(row, input.walletId)).length,
       truncated,
-      matches: matches.slice(0, RULE_PREVIEW_MATCHES).map(({ row, state, wonBy }) => ({
+      matches: matches.slice(0, RULE_PREVIEW_MATCHES).map(({ row, state, refiles, wonBy }) => ({
         id: row.id,
         date: row.transactionDate ? String(row.transactionDate) : null,
         amount: Number(row.debit) ? row.debit : Number(row.credit) ? row.credit : row.amount,
@@ -179,7 +197,7 @@ export class RuleApplicationService {
         direction: row.transactionType ?? null,
         currency: row.currency,
         categoryId: row.categoryId ?? null,
-        decided: keepsCategoryOnRerun(row),
+        decided: !refiles,
         wonBy,
       })),
     };
@@ -221,14 +239,16 @@ export class RuleApplicationService {
     if (!(owned && writes)) {
       return totals;
     }
-    const { above, active } = await this.rulesAround(workspaceId, rule.id);
+    const { above, below, active } = await this.rulesAround(workspaceId, rule.id);
     let touchedRows = 0;
     for await (const rows of this.pagesForRule(workspaceId)) {
       const plan = planRuleApply(rows, rule, {
         above,
+        below,
+        categoryId,
         written: [rule, ...active],
         viewerMemberId,
-        tagIds: await this.tagsFor(workspaceId, rows, [rule, ...above]),
+        tagIds: await this.tagsFor(workspaceId, rows, [rule, ...above, ...below]),
         setsCategory: Boolean(categoryId),
         setsTags: tagIds.length > 0,
         walletId,

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   directionOf,
+  documentHrefOf,
   type ListedRow,
   monthBounds,
   OTHER_SLICE,
   paymentTypeFromParams,
+  listPeriodFromParams,
   periodFromParams,
+  periodRange,
   rollUpSlices,
   rowSides,
   signedAmount,
@@ -34,15 +37,48 @@ const params = (query: string) => new URLSearchParams(query);
 
 describe('periodFromParams', () => {
   const now = new Date(2026, 9, 23);
+  const startingOn = (day: number) => ({ monthStart: { kind: 'day' as const, day } });
+
+  it('reads one day, what a search hit opens, whatever the workspace month', () => {
+    expect(listPeriodFromParams(params('day=2026-09-01'), startingOn(25), now)).toEqual({ kind: 'day', day: '2026-09-01' });
+    // Other pages that read a period (Payees) keep months only.
+    expect(periodFromParams(params('day=2026-09-01'), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(periodRange({ kind: 'day', day: '2026-09-01' }, startingOn(25))).toEqual({ from: '2026-09-01', to: '2026-09-01' });
+    // Not a day: the month falls back as before.
+    expect(listPeriodFromParams(params('day=2026-09-41'), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(listPeriodFromParams(params('all=1&day=2026-09-01'), undefined, now)).toEqual({ kind: 'all' });
+  });
 
   it('reads a valid month and falls back to this one', () => {
-    expect(periodFromParams(params('month=2026-07'), now)).toEqual({ kind: 'month', month: '2026-07' });
-    expect(periodFromParams(params('month=2026-13'), now)).toEqual({ kind: 'month', month: '2026-10' });
-    expect(periodFromParams(params(''), now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(periodFromParams(params('month=2026-07'), undefined, now)).toEqual({ kind: 'month', month: '2026-07' });
+    expect(periodFromParams(params('month=2026-13'), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+    expect(periodFromParams(params(''), undefined, now)).toEqual({ kind: 'month', month: '2026-10' });
+  });
+
+  it('falls back to the workspace month today falls in', () => {
+    // Months from the 10th: 5 January is still December's (10 Dec – 9 Jan).
+    expect(periodFromParams(params(''), startingOn(10), new Date(2027, 0, 5))).toEqual({
+      kind: 'month',
+      month: '2026-12',
+    });
+    expect(periodFromParams(params(''), startingOn(10), new Date(2027, 0, 10))).toEqual({
+      kind: 'month',
+      month: '2027-01',
+    });
+    // Months from the 16th: 20 December is already January's (16 Dec – 15 Jan).
+    expect(periodFromParams(params(''), startingOn(16), new Date(2026, 11, 20))).toEqual({
+      kind: 'month',
+      month: '2027-01',
+    });
+    // A month in the address stays as it is.
+    expect(periodFromParams(params('month=2026-07'), startingOn(16), new Date(2026, 11, 20))).toEqual({
+      kind: 'month',
+      month: '2026-07',
+    });
   });
 
   it('shows everything with all=1', () => {
-    expect(periodFromParams(params('all=1&month=2026-07'), now)).toEqual({ kind: 'all' });
+    expect(periodFromParams(params('all=1&month=2026-07'), undefined, now)).toEqual({ kind: 'all' });
   });
 });
 
@@ -131,5 +167,14 @@ describe('paymentTypeFromParams', () => {
   it('ignores a type the page does not offer, and a missing one', () => {
     expect(paymentTypeFromParams(new URLSearchParams('paymentType=cash'))).toBeUndefined();
     expect(paymentTypeFromParams(new URLSearchParams(''))).toBeUndefined();
+  });
+});
+
+describe('documentHrefOf', () => {
+  it('opens the statement, and offers nothing for a row with none or only a generated file', () => {
+    expect(documentHrefOf({ statementId: 's-1' })).toBe('/statements/s-1/edit');
+    expect(documentHrefOf({ statementId: 's-1', generatedDocument: false })).toBe('/statements/s-1/edit');
+    expect(documentHrefOf({ statementId: 's-1', generatedDocument: true })).toBeNull();
+    expect(documentHrefOf({ statementId: null })).toBeNull();
   });
 });

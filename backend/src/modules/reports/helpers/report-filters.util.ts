@@ -1,5 +1,6 @@
 import type { SelectQueryBuilder } from 'typeorm';
 import { incomeSideSql, spendingSideSql } from '../../../common/utils/counted-transactions.util';
+import { payeeNameLookupSql } from '../../../common/utils/repayment-payee.util';
 import { applyOwnerFilter, parseOwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../../common/utils/transaction-privacy.util';
 import type { ReportFiltersQuery } from '../../../contracts';
@@ -35,11 +36,12 @@ export function applyReportFilters(
       .filter(Boolean);
     if (counterparties.length > 0) {
       // Matched as the viewer reads it: a merchant filter must not answer
-      // yes or no about another member's private row.
-      qb.andWhere(
-        `${redactedSql('transaction', 'transaction.counterparty_name')} IN (:...counterparties)`,
-        { counterparties, [PRIVACY_VIEWER_PARAM]: selfMemberId },
-      );
+      // yes or no about another member's private row. A repayment is matched
+      // by the merchant it counts under, its expense's (`payeeNameLookupSql`).
+      qb.andWhere(`${payeeNameLookupSql('transaction')} IN (:...counterparties)`, {
+        counterparties,
+        [PRIVACY_VIEWER_PARAM]: selfMemberId,
+      });
     }
   }
 

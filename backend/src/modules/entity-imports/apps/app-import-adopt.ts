@@ -19,7 +19,8 @@ import type { PlannedTxn } from './app-plan-transactions';
  * rather than written again, so one transfer never ends up as an expense plus
  * a pair:
  * - an Actual leg booked earlier as an ordinary row, when its payee named an
- *   account the workspace did not know yet (found by that row's fingerprint);
+ *   account the workspace did not know yet, or a Firefly loan payment or
+ *   payout read before #1731 (found by that row's fingerprint);
  * - the leg written for an account the files do not cover, when that account
  *   already has a row of the same day, amount and direction that is no
  *   transfer yet: its own export read before, or its bank statement.

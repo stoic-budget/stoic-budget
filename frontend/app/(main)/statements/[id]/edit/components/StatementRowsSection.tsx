@@ -26,6 +26,8 @@ type StatementRowsSectionProps = EditTransactionsTableProps & {
    * added and deleted by hand, and this reloads the page after each change.
    */
   fixRows?: () => Promise<void>;
+  /** The statement's own currency, for a row typed while it has no rows to take it from. */
+  currency?: string;
 };
 
 function text(labels: EditTransactionsTableProps['labels'], key: string, fallback: string): string {
@@ -59,6 +61,7 @@ function rowEditLabels(
 export function StatementRowsSection({
   onPickRows,
   fixRows,
+  currency,
   ...tableProps
 }: StatementRowsSectionProps): React.ReactElement {
   const { transactions, labels, columns, locale, formatNumber } = tableProps;
@@ -159,7 +162,7 @@ export function StatementRowsSection({
       {editing !== undefined ? (
         <RowEditDialog
           row={editing}
-          currency={transactions[0]?.currency}
+          currency={transactions[0]?.currency ?? currency}
           labels={rowEditLabels(labels, columns)}
           onClose={() => setEditing(undefined)}
           onSave={values => fixes.saveRow(editing, values)}

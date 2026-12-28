@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
@@ -236,8 +236,14 @@ export class GoalProgressService {
   }
 
   /** What the goal's own contributions add up to, counted as its card counts them. */
-  async contributedTotal(workspaceId: string, goal: ProgressGoal): Promise<number> {
-    return (await this.sumContributions(workspaceId, [goal])).get(goal.id) ?? 0;
+  /** With `manager` (an open transaction) the sum sees that transaction's own writes. */
+  async contributedTotal(
+    workspaceId: string,
+    goal: ProgressGoal,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const totals = await this.sumContributions(workspaceId, [goal], undefined, undefined, manager);
+    return totals.get(goal.id) ?? 0;
   }
 
   /** Contributions per goal, optionally inside [`from`, `before`), in one query. */
@@ -246,11 +252,12 @@ export class GoalProgressService {
     goals: ProgressGoal[],
     from?: string,
     before?: string,
+    manager?: EntityManager,
   ): Promise<Map<string, number>> {
     if (goals.length === 0) {
       return new Map();
     }
-    const query = this.contributionRepository
+    const query = (manager?.getRepository(GoalContribution) ?? this.contributionRepository)
       .createQueryBuilder('contribution')
       .select('contribution.goal_id', 'goalId')
       .addSelect('COALESCE(SUM(contribution.amount), 0)', 'total')

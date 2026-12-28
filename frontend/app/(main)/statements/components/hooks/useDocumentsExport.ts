@@ -6,6 +6,7 @@ import { APP_SLUG } from '@/app/lib/brand';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import {
   getExportEndpoint,
+  isFileWithheld,
   isScanReceiptStatement,
   type StatementLike,
 } from '../StatementsListView.utils';
@@ -80,7 +81,9 @@ export function useDocumentsExport(): (documents: StatementLike[]) => Promise<bo
     }
   };
 
-  return async documents => {
+  return async all => {
+    // A file that is not this viewer's to open is left out, as the server leaves it out.
+    const documents = all.filter(document => !isFileWithheld(document));
     if (documents.length === 0) {
       return false;
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { readFormAmount } from '@/app/components/ui/amount-text-field';
 import { checkSplit, distributeEvenAmounts } from '@/app/lib/contracts/money/split';
 import { minorUnitsOf } from '@/app/lib/currency';
 import type { SplitPartInput } from './useTransactionSplit';
@@ -29,7 +30,6 @@ export interface UseSplitRowsResult {
 
 const emptyRow = (): SplitPartRow => ({ amount: '', categoryId: '' });
 const emptyRows = (): SplitPartRow[] => [emptyRow(), emptyRow()];
-const parseAmount = (value: string): number => Number.parseFloat(value) || 0;
 
 export { distributeEvenAmounts };
 
@@ -47,7 +47,11 @@ export function useSplitRows(
     }
   }, [open]);
 
-  const amounts = useMemo(() => rows.map(row => parseAmount(row.amount)), [rows]);
+  // Unreadable text counts as 0, so the split cannot be saved until it reads.
+  const amounts = useMemo(
+    () => rows.map(row => readFormAmount(row.amount, currency) ?? 0),
+    [rows, currency],
+  );
   // The server's own check, from the money core: within one minor unit of the currency.
   const { remaining, balanced } = checkSplit(totalAmount, amounts, currency);
 
@@ -72,11 +76,11 @@ export function useSplitRows(
 
   const buildParts = useCallback(
     (): SplitPartInput[] =>
-      rows.map(row => ({
-        amount: parseAmount(row.amount),
+      rows.map((row, i) => ({
+        amount: amounts[i],
         ...(row.categoryId ? { categoryId: row.categoryId } : {}),
       })),
-    [rows],
+    [rows, amounts],
   );
 
   return {

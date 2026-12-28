@@ -7,6 +7,7 @@ import { useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
+import { ExtensionSlot } from '@/app/extensions/slots';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -17,7 +18,6 @@ import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
 import { ReturnLines } from './ReturnLines';
 import { FiledNotice, mayFile, ReturnWarnings } from './ReturnWarnings';
-import { TaxThresholdCard } from './TaxThresholdCard';
 import {
   exportFileName,
   formatMoney,
@@ -26,7 +26,6 @@ import {
   periodFor,
   saveBlob,
 } from './tax-return.helpers';
-import { UstvaCard } from './UstvaCard';
 
 const QUARTER_PRESETS = [
   { key: 'thisQuarter', label: 'presetThisQuarter' },
@@ -221,7 +220,7 @@ export function TaxReturnView(): React.ReactElement {
         <Alert severity="error">{error ?? t.buildFailed}</Alert>
       ) : null}
 
-      <TaxThresholdCard />
+      <ExtensionSlot name="tax-return.top" />
 
       {vatDeadlines.length > 0 ? (
         <Stack spacing={1} data-testid="vat-deadlines">
@@ -358,7 +357,7 @@ export function TaxReturnView(): React.ReactElement {
 
           {isFiled && record ? <FiledNotice record={record} /> : null}
 
-          <UstvaCard period={period} lines={totals?.lines ?? []} />
+          <ExtensionSlot name="tax-return.period" period={period} lines={totals?.lines ?? []} />
 
           {isFiled ? null : <ReturnWarnings totals={totals} />}
 

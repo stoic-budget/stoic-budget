@@ -1,7 +1,7 @@
 /**
  * Integration test — the VAT on an invoice's payment, against a real Postgres.
  *
- * The VAT return, the UStVA and the tax reserve are summed from transactions.
+ * The VAT return and the tax reserve are summed from transactions.
  * A payment recorded on an invoice's receivable is a transaction too, and it
  * must carry the VAT the invoice charged: a reverse-charged sale none, a 7 %
  * invoice 7 %, whatever the workspace's default rate or the row's category
@@ -44,9 +44,7 @@ import {
   User,
   Wallet,
   Workspace,
-  WorkspaceServiceSettings,
 } from '../../src/entities';
-import { DatevService } from '../../src/modules/datev/datev.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
@@ -56,7 +54,6 @@ import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { TaxReserveService } from '../../src/modules/tax/tax-reserve.service';
-import { TaxThresholdService } from '../../src/modules/tax/tax-threshold.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
 import { fillMissing, gapsWithoutDays, withGapLog } from '../../src/common/utils/gap-log';
@@ -64,9 +61,6 @@ import { notInFiledReturn } from '../../src/modules/tax/filed-periods';
 import { applyArrivedRates } from '../../src/modules/tax/rated-invoice-rows';
 import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
-import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
-import type { UstvaResult } from '../../src/contracts';
-import { UstvaService } from '../../src/modules/tax/ustva/ustva.service';
 import { vatRowsOf } from '../../src/modules/tax/vat-parts';
 import { TransactionTaxSubscriber } from '../../src/modules/tax/transaction-tax.subscriber';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -106,6 +100,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   let dataSource: DataSource;
   let payables: PayablesService;
   let taxAssignment: TaxAssignmentService;
+  let taxSubscriber: TransactionTaxSubscriber;
   let rateService: { getRateOrNull: ReturnType<typeof vi.fn> };
   let unbooked: UnbookedPaymentsService;
   let occurrences: PayableOccurrencesService;
@@ -290,28 +285,6 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   /** The rate service failing, as a network error or a crash would leave it. */
   let rateFails = false;
 
-  /** What the UStVA of March reads, every row in euros. */
-  async function ustvaRows() {
-    const service = new UstvaService(
-      {} as never,
-      txRepo,
-      { getRateOrNull: async () => 1 } as never,
-      {} as never,
-    );
-    return (
-      service as unknown as {
-        rowsOf: (
-          id: string,
-          from: string,
-          to: string,
-          currency: string,
-        ) => Promise<{ rows: UstvaRow[]; missingRates: UstvaResult['missingRates'] }>;
-      }
-    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31', 'EUR');
-  }
-
-  const ustvaOf = async () => buildUstva(2026, (await ustvaRows()).rows);
-
   const returnOf = (usdRate: number | null = 1) =>
     new TaxReturnsService(
       {} as never,
@@ -379,7 +352,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     payables = moduleRef.get(PayablesService);
     unbooked = moduleRef.get(UnbookedPaymentsService);
     occurrences = moduleRef.get(PayableOccurrencesService);
-    moduleRef.get(TransactionTaxSubscriber);
+    taxSubscriber = moduleRef.get(TransactionTaxSubscriber);
     rateService = moduleRef.get(ExchangeRatesService) as never;
     taxAssignment = moduleRef.get(TaxAssignmentService);
     txRepo = dataSource.getRepository(Transaction);
@@ -917,23 +890,6 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       const totals = await returnOf();
       expect(totals.missingRates).toMatchObject([{ transactionId: row.id, currency: 'EUR' }]);
       expect(totals.invoiceVatPending).toBe(1);
-      // The advance return gives no figures either: it is short of this row.
-      expect((await ustvaRows()).missingRates).toMatchObject([
-        { transactionId: row.id, currency: 'EUR', date: '2026-03-10' },
-      ]);
-      // Booked without its VAT key the file would be wrong: DATEV leaves the row out and says so.
-      const datev = new DatevService(
-        txRepo,
-        dataSource.getRepository(Category),
-        dataSource.getRepository(Workspace),
-        dataSource.getRepository(WorkspaceServiceSettings),
-        { getRateOrNull: async () => 1 } as never,
-      );
-      const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
-      expect(preview.skipped).toMatchObject({
-        foreignCurrency: 1,
-        missing: [{ currency: 'EUR', firstDay: '2026-03-10' }],
-      });
     } finally {
       dayRate = 1.12;
     }
@@ -943,16 +899,9 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
   });
 
-  /** DATEV, the tax reserve's earnings and the registration threshold, as their pages read March. */
+  /** The tax reserve's earnings, as its page reads March. */
   async function otherFigures() {
     const rates = { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never;
-    const datev = new DatevService(
-      txRepo,
-      dataSource.getRepository(Category),
-      dataSource.getRepository(Workspace),
-      dataSource.getRepository(WorkspaceServiceSettings),
-      rates,
-    );
     const reserve = new TaxReserveService(
       txRepo,
       dataSource.getRepository(Workspace),
@@ -964,35 +913,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       } as never,
       rates,
     );
-    const threshold = new TaxThresholdService(
-      { findOne: async () => ({ id: workspaceId, vatStatus: 'not_registered' }) } as never,
-      txRepo,
-      {
-        getCurrentJurisdiction: async () => ({
-          currency: 'EUR',
-          code: 'DE',
-          registrationThreshold: 1_000_000,
-          thresholdPeriod: 'calendar_year',
-        }),
-      } as never,
-      rates,
-      {} as never,
-    );
-    await datev.saveSettings(workspaceId, {
-      chart: '03',
-      consultantNumber: 1001,
-      clientNumber: 1,
-      bankAccount: null,
-      accounts: { [salesId]: '8400' },
-    });
-    const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
-    return {
-      datev: preview.skipped,
-      bookings: preview.bookings,
-      file: () => datev.exportFile(workspaceId, '2026-03-01', '2026-03-31', null),
-      reserve: await reserve.getReserve(workspaceId, new Date('2026-03-31T12:00:00Z')),
-      threshold: await threshold.getStatus(workspaceId, new Date('2026-03-31T12:00:00Z')),
-    };
+    return { reserve: await reserve.getReserve(workspaceId, new Date('2026-03-31T12:00:00Z')) };
   }
 
   it('puts a waiting row on the return once the rate arrives without anyone entering it', async () => {
@@ -1010,35 +931,24 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     try {
       expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
       const short = await otherFigures();
-      expect(short.datev).toMatchObject({ foreignCurrency: 1 });
-      await expect(short.file()).rejects.toThrow();
       expect(short.reserve.incomeTax).toMatchObject({ earnings: null, amount: null });
-      expect(short.threshold).toMatchObject({ turnover: null });
     } finally {
       rateFails = false;
       // The feed has it now: no event fires.
       dayRate = 1.12;
     }
-    // The return and the advance return state what the rate gives at once, and write nothing.
+    // The return states what the rate gives at once, and writes nothing.
     const read = await returnOf();
     expect(read.missingRates).toEqual([]);
     expect(read.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
     expect(read.invoiceVatPending).toBe(0);
-    const advance = await ustvaRows();
-    expect(advance.missingRates).toEqual([]);
-    expect(advance.rows).toHaveLength(1);
     expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
 
-    // So do DATEV, the reserve and the threshold, and still nothing is written.
+    // So does the reserve, and still nothing is written.
     const before = await txRepo.findOneByOrFail({ id: row.id });
     const shown = await otherFigures();
-    expect(shown.datev).toMatchObject({ foreignCurrency: 0, missing: [] });
-    expect(shown.bookings).toBeGreaterThan(0);
-    expect((await shown.file()).buffer.toString('latin1')).toContain('117,70;"S"');
     expect(shown.reserve.missing).toEqual([]);
     expect(shown.reserve.incomeTax?.earnings).toBeGreaterThanOrEqual(110);
-    expect(shown.threshold?.missing).toEqual([]);
-    expect(shown.threshold?.turnover).toBeGreaterThanOrEqual(110);
     expect(await txRepo.findOneByOrFail({ id: row.id })).toEqual(before);
 
     await new InvoiceRateListener(dataSource).sweep();
@@ -1121,7 +1031,6 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
       // It still says from which day the rate was missing: the contract asks for it.
       expect(await daylessGaps(returnOf)).toEqual([]);
-      expect(await daylessGaps(ustvaRows)).toEqual([]);
     } finally {
       await dataSource.query(`UPDATE workspaces SET kind = 'standard' WHERE id = $1`, [workspaceId]);
     }
@@ -1219,30 +1128,6 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     }
   });
 
-  it('boxes a mixed row by rate on the UStVA', async () => {
-    const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
-    const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
-    const row = await bankRow(226);
-    await txRepo.update({ id: row.id }, { isVerified: true });
-    await payables.allocateTransaction(workspaceId, userId, {
-      transactionId: row.id,
-      paidOn: '2026-03-10',
-      allocations: [
-        { payableId: first.id, amount: 107 },
-        { payableId: second.id, amount: 119 },
-      ],
-    } as never);
-    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
-
-    const form = await ustvaOf();
-
-    expect(form?.fields.map(field => [field.kz, field.amount])).toEqual([
-      ['81', 100],
-      ['86', 100],
-    ]);
-    expect(form?.kz83).toBe(26);
-  });
-
   it('keeps a filed mixed row at its stored figures when its payments change after filing', async () => {
     const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
@@ -1265,11 +1150,6 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
 
       expect(await returnOf()).toMatchObject({ outputTax: 26 });
-      const form = await ustvaOf();
-      expect(form?.fields).toEqual([]);
-      expect(form?.open).toEqual([
-        expect.objectContaining({ reason: 'rate_unknown', net: 200, tax: 26, transactionIds: [row.id] }),
-      ]);
     }
   });
 
@@ -1352,6 +1232,85 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
 
     expect(await stored(row.id)).toMatchObject(byHand);
+  });
+
+  describe('a reassessment that read the row before the user changed its rate', () => {
+    const byHand = (rate: 'reduced' | 'twenty') => ({
+      taxRateId: rates[rate],
+      taxSource: TaxSource.MANUAL,
+    });
+
+    /** Reassesses the row while `change` lands between its read and its write. */
+    async function reassessDuring(row: Transaction, change: object): Promise<number> {
+      const resolve = taxAssignment.resolve.bind(taxAssignment);
+      const spy = vi.spyOn(taxAssignment, 'resolve').mockImplementation(async (...args) => {
+        const figures = await resolve(...args);
+        await txRepo.update({ id: row.id }, change);
+        return figures;
+      });
+      try {
+        return await taxAssignment.reassess(workspaceId, { ids: [row.id] });
+      } finally {
+        spy.mockRestore();
+      }
+    }
+
+    /** A bank row with no assessment of its own still running. */
+    async function quietRow(): Promise<Transaction> {
+      const row = await bankRow(107);
+      await taxSubscriber.settled();
+      return row;
+    }
+
+    it('keeps the rate picked by hand meanwhile', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, { taxRateId: null, taxSource: null, taxAmount: null });
+
+      expect(await reassessDuring(row, byHand('reduced'))).toBe(0);
+      expect(await stored(row.id)).toMatchObject(byHand('reduced'));
+    });
+
+    it('keeps the second of two rates picked by hand', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await reassessDuring(row, byHand('twenty'))).toBe(0);
+      expect(await stored(row.id)).toMatchObject(byHand('twenty'));
+    });
+
+    it('does not bring back a rate the user just took off', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await reassessDuring(row, { taxRateId: null, taxSource: null })).toBe(0);
+      expect(await stored(row.id)).toMatchObject({ taxRateId: null, taxSource: null });
+    });
+
+    it('keeps the figures of an invoice at the same rate the row came to pay meanwhile', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+      const invoiced = { taxRateId: rates.reduced, taxSource: TaxSource.PARSED, taxAmount: 3.5 };
+
+      expect(await reassessDuring(row, invoiced)).toBe(0);
+      expect(await stored(row.id)).toMatchObject(invoiced);
+    });
+
+    it('still works out the figures of a rate picked by hand that nobody changes', async () => {
+      const row = await quietRow();
+      await txRepo.update({ id: row.id }, byHand('reduced'));
+
+      expect(await taxAssignment.reassess(workspaceId, { ids: [row.id] })).toBe(1);
+      expect(await stored(row.id)).toMatchObject({ ...byHand('reduced'), taxAmount: 7 });
+    });
+
+    it('hands a row whose rate picked by hand was deleted back to the engine', async () => {
+      const row = await quietRow();
+      // What deleting the rate leaves: its foreign key clears the id alone.
+      await txRepo.update({ id: row.id }, { taxRateId: null, taxSource: TaxSource.MANUAL, taxAmount: 7 });
+
+      expect(await taxAssignment.reassess(workspaceId, { ids: [row.id] })).toBe(1);
+      expect(await stored(row.id)).toMatchObject(engine(107));
+    });
   });
 
   it('names on the return a payment in another currency still waiting for its VAT', async () => {

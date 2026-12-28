@@ -35,10 +35,13 @@ const hostOf = (issuer: string): string => {
 export function SingleSignOnSection({
   openSection,
   formatPreferences,
+  timeZone,
   tx,
 }: {
   openSection: SettingsSectionId;
   formatPreferences: UserFormatPreferences;
+  /** The profile's zone; empty is "Auto", the device's. Times are read on it and name it. */
+  timeZone: string | null | undefined;
   /** The settings text, for the password prompt shared with two-factor. */
   tx: Tx;
 }): React.JSX.Element | null {
@@ -98,10 +101,11 @@ export function SingleSignOnSection({
                   sx={{ fontSize: 13, color: 'var(--text-muted)', overflowWrap: 'anywhere' }}
                 >
                   {hostOf(identity.issuer)} · {t.linkedLabel}{' '}
-                  {formatDateTime(identity.createdAt, formatPreferences)} ·{' '}
+                  {formatDateTime(identity.createdAt, formatPreferences, { timeZone })} ·{' '}
                   {identity.lastUsedAt ? (
                     <>
-                      {t.lastUsedLabel} {formatDateTime(identity.lastUsedAt, formatPreferences)}
+                      {t.lastUsedLabel}{' '}
+                      {formatDateTime(identity.lastUsedAt, formatPreferences, { timeZone })}
                     </>
                   ) : (
                     t.neverUsed

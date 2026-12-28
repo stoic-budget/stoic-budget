@@ -102,6 +102,8 @@ const ReceiptParsedData = Schema.Struct({
   transactionType: Schema.optional(Schema.Literals(['unknown', 'income', 'expense', 'transfer'])),
   confidence: Schema.optional(Schema.Number),
   validationIssues: Schema.optional(Schema.Array(Schema.String)),
+  /** The date someone said is right after it was read both ways (YYYY-MM-DD). */
+  dateOrderConfirmed: Schema.optional(Schema.NullOr(Schema.String)),
   /** Set when the file is a structured e-invoice, read from its XML. */
   einvoice: Schema.optional(EInvoiceSummary),
 });
@@ -257,6 +259,11 @@ export const ReceiptApproval = Schema.Struct({
   transaction: Schema.Struct({ id: Schema.String }),
   /** True when the receipt was attached to an existing bank row. */
   attached: Schema.Boolean,
+  /**
+   * The row it was attached to stays waiting in Review: its statement is held for a check
+   * until the discrepancy is confirmed on its page (#1770).
+   */
+  rowHeld: Schema.Boolean,
 });
 export type ReceiptApproval = Wire<typeof ReceiptApproval>;
 

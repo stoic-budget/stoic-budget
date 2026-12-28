@@ -9,7 +9,7 @@ describe('StatementsService.findOneForAnswer', () => {
     const statement = { transactions: [{ currency: '' }, { currency: 'USDT' }] };
     const service = Object.create(StatementsService.prototype) as StatementsService;
     Object.assign(service, {
-      list: { findOne: vi.fn().mockResolvedValue(statement) },
+      list: { findOne: vi.fn().mockResolvedValue(statement), withhold: vi.fn() },
       statementRepository: { manager: { getRepository: () => workspaces } },
     });
 

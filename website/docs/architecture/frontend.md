@@ -21,6 +21,10 @@ Key entry points live in `frontend/app`.
 ## Component system
 
 - `frontend/app/components/ui` provides reusable UI primitives.
+- `frontend/app/extensions/` is where a paid build plugs in: `nav-items.ts` adds menu entries, and
+  `slots.tsx` fills the named slots in core pages (`<ExtensionSlot name="…" />`, typed in
+  `slot-types.ts`), adds dashboard tax rows and names the features it brings. The open-source build
+  renders nothing there.
 - Feature components live in folders such as `components/dashboard`, `components/transactions`
   and `components/receipts`.
 

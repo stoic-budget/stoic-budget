@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../../../src/common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../../../src/common/guards/permissions.guard';
 import { WorkspaceContextGuard } from '../../../../src/common/guards/workspace-context.guard';
 import { ReceiptApprovalsController } from '../../../../src/modules/receipts/receipt-approvals.controller';
+import { ReceiptFilesController } from '../../../../src/modules/receipts/receipt-files.controller';
 import { ReceiptLocationController } from '../../../../src/modules/receipts/receipt-location.controller';
 import { ReceiptTagsController } from '../../../../src/modules/receipts/receipt-tags.controller';
 import { ReceiptsController } from '../../../../src/modules/receipts/receipts.controller';
@@ -21,6 +22,7 @@ import { ReceiptTagsService } from '../../../../src/modules/receipts/services/re
 describe('ReceiptsController', () => {
   let controller: ReceiptsController;
   let locationController: ReceiptLocationController;
+  let files: ReceiptFilesController;
   let approvals: ReceiptApprovalsController;
   let locationService: { setManual: Mock; resetToAuto: Mock };
   let placeSuggestionService: { suggest: Mock };
@@ -75,6 +77,7 @@ describe('ReceiptsController', () => {
         ReceiptApprovalsController,
         ReceiptTagsController,
         ReceiptLocationController,
+        ReceiptFilesController,
       ],
       providers: [
         { provide: ReceiptsService, useValue: service },
@@ -83,7 +86,7 @@ describe('ReceiptsController', () => {
         { provide: ReceiptMatchService, useValue: { refresh: vi.fn(), candidates: vi.fn() } },
         { provide: ReceiptSplitService, useValue: { suggest: vi.fn(), apply: vi.fn() } },
         { provide: ReceiptPlaceSuggestionService, useValue: placeSuggestionService },
-        { provide: ReceiptDocumentsService, useValue: {} },
+        { provide: ReceiptDocumentsService, useValue: { isReadable: vi.fn().mockResolvedValue(true) } },
         { provide: ReceiptDuplicateService, useValue: {} },
         { provide: ReceiptTagsService, useValue: tagsService },
       ],
@@ -100,6 +103,7 @@ describe('ReceiptsController', () => {
     const module: TestingModule = await moduleBuilder.compile();
 
     controller = module.get(ReceiptsController);
+    files = module.get(ReceiptFilesController);
     approvals = module.get(ReceiptApprovalsController);
     tagsController = module.get(ReceiptTagsController);
     locationController = module.get(ReceiptLocationController);
@@ -220,7 +224,7 @@ describe('ReceiptsController', () => {
       send: vi.fn(),
     } as any;
 
-    await controller.getFile({ id: 'receipt-1' }, 'workspace-1', response);
+    await files.getFile('workspace-1', 'member-1', { id: 'receipt-1' }, response);
 
     expect(service.getFilePayload).toHaveBeenCalledWith('receipt-1', 'workspace-1');
     expect(response.setHeader).toHaveBeenCalledWith('Content-Type', 'image/jpeg');
@@ -237,7 +241,7 @@ describe('ReceiptsController', () => {
       json: vi.fn(),
     } as any;
 
-    await controller.getFile({ id: 'receipt-1' }, 'workspace-1', response);
+    await files.getFile('workspace-1', 'member-1', { id: 'receipt-1' }, response);
 
     expect(response.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
   });

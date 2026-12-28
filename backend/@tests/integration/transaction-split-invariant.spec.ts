@@ -37,6 +37,7 @@ import {
   FileType,
   Statement,
   StatementStatus,
+  Tag,
   Transaction,
   TransactionType,
   User,
@@ -67,6 +68,7 @@ import { StatementsSummaryReport } from '../../src/modules/reports/statements-su
 import { TemplateReportRowsLoader } from '../../src/modules/reports/template-report-rows.loader';
 import { TopCategoriesReport } from '../../src/modules/reports/top-categories.report';
 import { WorkspaceExportReport } from '../../src/modules/reports/workspace-export.report';
+import { TagSummaryService } from '../../src/modules/tags/tag-summary.service';
 import { TransactionsService } from '../../src/modules/transactions/transactions.service';
 import { TaxAssignmentService } from '@/modules/tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -118,6 +120,7 @@ describe('split() preserves every money aggregate (real Postgres)', () => {
   let dashboardService: DashboardService;
   let budgetsService: BudgetsService;
   let reportsService: ReportsService;
+  let tagSummaryService: TagSummaryService;
 
   let txRepo: Repository<Transaction>;
 
@@ -233,6 +236,7 @@ describe('split() preserves every money aggregate (real Postgres)', () => {
         ReportsService,
         TopCategoriesReport,
         TemplateReportRowsLoader,
+        TagSummaryService,
         { provide: TaxAssignmentService, useValue: { resolve: vi.fn(async () => ({ taxRateId: null, taxRuleId: null, taxSource: null, taxAmount: null, taxNetAmount: null, taxReverseCharge: false })) } },
         { provide: AuditService, useValue: auditStub },
         { provide: CACHE_MANAGER, useValue: cacheStub },
@@ -266,6 +270,7 @@ describe('split() preserves every money aggregate (real Postgres)', () => {
     dashboardService = moduleRef.get(DashboardService);
     budgetsService = moduleRef.get(BudgetsService);
     reportsService = moduleRef.get(ReportsService);
+    tagSummaryService = moduleRef.get(TagSummaryService);
     txRepo = dataSource.getRepository(Transaction);
 
     // ---- seed --------------------------------------------------------------
@@ -524,6 +529,64 @@ describe('split() preserves every money aggregate (real Postgres)', () => {
     expect(after.budgetSpendTotal).toBe(before.budgetSpendTotal);
     expect(after.reportTotals).toEqual(before.reportTotals);
     expect(after.balanceSheet).toEqual(before.balanceSheet);
+  });
+
+  it('keeps the tags on every part through split and unsplit (#1852)', async () => {
+    const amount = 9000;
+    const partAmounts = [2000, 3000, 4000];
+    const { id: _id, ...base } = await txRepo.findOneByOrFail({ id: targetTransactionId });
+    const row = await txRepo.save(
+      txRepo.create({
+        ...base,
+        counterpartyName: 'ACME Travel',
+        paymentPurpose: 'ACME Travel',
+        amount,
+        debit: amount,
+        splitGroupId: null,
+        splitIndex: null,
+        fingerprint: null,
+      }),
+    );
+    const tagRepo = dataSource.getRepository(Tag);
+    const trip = await tagRepo.save(tagRepo.create({ workspaceId, userId, name: 'Trip' }));
+    const work = await tagRepo.save(tagRepo.create({ workspaceId, userId, name: 'Work' }));
+    const tagRow = (transactionId: string, tagId: string) =>
+      dataSource.query('INSERT INTO transaction_tags (transaction_id, tag_id) VALUES ($1, $2)', [
+        transactionId,
+        tagId,
+      ]);
+    const tagIdsOf = async (transactionId: string): Promise<string[]> =>
+      (
+        await dataSource.query(
+          'SELECT tag_id FROM transaction_tags WHERE transaction_id = $1 ORDER BY tag_id',
+          [transactionId],
+        )
+      ).map((link: { tag_id: string }) => link.tag_id);
+    const tripSpent = async () =>
+      (await tagSummaryService.summary(workspaceId, trip.id, null)).spent;
+
+    await tagRow(row.id, trip.id);
+    // Sanity: the tag counts the whole row before anything is split.
+    expect(await tripSpent()).toBe(amount);
+
+    await transactionsService.split(row.id, workspaceId, userId, {
+      parts: partAmounts.map(partAmount => ({ amount: partAmount })),
+    });
+    const parts = await transactionsService.getSplitParts(row.id, workspaceId);
+    expect(parts.map(part => num(part.amount))).toEqual(partAmounts);
+    for (const part of parts) {
+      expect(await tagIdsOf(part.id)).toEqual([trip.id]);
+    }
+    // The tag's total still holds every part's money, not only part 0's.
+    expect(await tripSpent()).toBe(amount);
+
+    const second = parts[1];
+    if (!second) throw new Error('expected a second part');
+    await tagRow(second.id, work.id);
+
+    await transactionsService.unsplit(row.id, workspaceId, userId);
+    expect(await tagIdsOf(row.id)).toEqual([trip.id, work.id].sort());
+    expect(await tripSpent()).toBe(amount);
   });
 
   it("splits and rejoins a row with no currency in the workspace's three digits", async () => {

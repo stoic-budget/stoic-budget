@@ -3,6 +3,7 @@ import * as nodeFs from 'node:fs';
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { IsNull } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Category,
@@ -34,6 +35,7 @@ describe('ReceiptsService', () => {
     rowsFor: vi.fn(async (ids: string[]) => ids),
   };
   let receiptRepository: {
+    query: Mock;
     create: Mock;
     save: Mock;
     findAndCount: Mock;
@@ -50,6 +52,7 @@ describe('ReceiptsService', () => {
     save: Mock;
     update: Mock;
     findOne: Mock;
+    find: Mock;
   };
   let statementRepository: {
     findOne: Mock;
@@ -64,6 +67,7 @@ describe('ReceiptsService', () => {
 
   beforeEach(async () => {
     receiptRepository = {
+      query: vi.fn().mockResolvedValue([{ hidden: false }]),
       create: vi.fn().mockImplementation(payload => payload),
       save: vi.fn().mockImplementation(async payload => ({ id: 'receipt-1', ...payload })),
       findAndCount: vi.fn().mockResolvedValue([[{ id: 'receipt-1' }], 1]),
@@ -96,6 +100,8 @@ describe('ReceiptsService', () => {
       save: vi.fn().mockImplementation(async payload => ({ id: 'tx-1', ...payload })),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
       findOne: vi.fn().mockResolvedValue(null),
+      // assertRepaymentsUnlocked: no rows, so no repayment of them to check.
+      find: vi.fn().mockResolvedValue([]),
     };
     // approveOnce runs inside a DB transaction; the fake manager hands back the same mocks.
     // Categories are looked up through it too; every one the tests name is the workspace's.
@@ -298,7 +304,7 @@ describe('ReceiptsService', () => {
       limit: 10,
       source: ReceiptSource.SCAN,
       status: ReceiptStatus.NEEDS_REVIEW,
-    });
+    }, null);
 
     expect(receiptRepository.findAndCount).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -320,11 +326,11 @@ describe('ReceiptsService', () => {
   });
 
   it('finds the receipt behind a scan’s statement', async () => {
-    await service.findAll('workspace-1', { statementId: 'statement-1', limit: 1 });
+    await service.findAll('workspace-1', { statementId: 'statement-1', limit: 1 }, null);
 
     expect(receiptRepository.findAndCount).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { workspaceId: 'workspace-1', statementId: 'statement-1' },
+        where: expect.objectContaining({ workspaceId: 'workspace-1', statementId: 'statement-1' }),
         take: 1,
       }),
     );
@@ -337,7 +343,7 @@ describe('ReceiptsService', () => {
     ]);
     categoryRepository.find.mockResolvedValue([{ id: 'cat-1', name: 'Interest income' }]);
 
-    const result = await service.findAll('workspace-1', {});
+    const result = await service.findAll('workspace-1', {}, null);
 
     expect(result.data[0]).toMatchObject({
       id: 'receipt-1',
@@ -372,7 +378,12 @@ describe('ReceiptsService', () => {
     // The person picked it, so it is recorded as theirs and teaches the payee.
     // Rows on a filed tax return keep the category they were filed under.
     expect(transactionRepository.update).toHaveBeenCalledWith(
-      { statementId: 'statement-1', workspaceId: 'workspace-1', taxLocked: false },
+      {
+        statementId: 'statement-1',
+        workspaceId: 'workspace-1',
+        taxLocked: false,
+        splitGroupId: IsNull(),
+      },
       { categoryId: 'cat-1', categorySource: 'manual', categoryReason: null },
     );
   });
@@ -722,6 +733,8 @@ describe('ReceiptsService', () => {
       'user-1',
       expect.anything(),
       ['tx-booked'],
+      // The receipt going to the trash keeps its approval for its restore (#1800).
+      'receipt-mail-1',
     );
     expect(receiptRepository.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'receipt-mail-1', workspaceId: 'workspace-1' }),

@@ -31,7 +31,11 @@ export async function rollbackDeleteWithin(
     throw new BadRequestException(appError('AUDIT_EVENT_OUT_OF_SCOPE'));
   }
   if (!event.isUndoable) throw new BadRequestException(appError('AUDIT_EVENT_NOT_UNDOABLE'));
-  const undone = await deps.rollbackService.undoTransactionDelete(event, manager);
+  const undone: RollbackResult = await deps.rollbackService.undoTransactionDelete(
+    event,
+    manager,
+    userId,
+  );
   if (!undone.success) return { result: undone, announce: async () => {} };
   const entry = await deps.createEvent(
     {

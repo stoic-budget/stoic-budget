@@ -16,6 +16,15 @@ vi.mock('@/app/lib/api', () => ({
   },
 }));
 
+// The paid edition's parts of the page: here only what they are handed.
+const slots = vi.hoisted(() => ({ seen: new Map<string, Record<string, unknown>>() }));
+vi.mock('@/app/extensions/slots', () => ({
+  ExtensionSlot: (props: { name: string }) => {
+    slots.seen.set(props.name, props);
+    return null;
+  },
+}));
+
 import { TaxReturnView } from './TaxReturnView';
 import { APP_NAME } from '@/app/lib/brand';
 import { returnRecord, TOTALS, vatFiling } from './tax-return-view.fixtures';
@@ -23,7 +32,6 @@ import { returnRecord, TOTALS, vatFiling } from './tax-return-view.fixtures';
 function mockApi({
   status = 'draft' as 'draft' | 'filed',
   totals = TOTALS,
-  threshold = null as unknown,
   filing = vatFiling(null) as unknown,
   deadlines = [] as unknown[],
   record = {} as Partial<ReturnType<typeof returnRecord>>,
@@ -40,9 +48,6 @@ function mockApi({
     }
     if (url.startsWith('/tax/returns/preview')) {
       return { data: totals };
-    }
-    if (url === '/tax/settings/threshold') {
-      return { data: threshold };
     }
     throw new Error(`unexpected ${url}`);
   });
@@ -271,47 +276,16 @@ describe('TaxReturnView', () => {
     expect(await screen.findByText(/tax jurisdiction/)).toBeInTheDocument();
   });
 
-  it('shows the threshold gauge only when there is a threshold', async () => {
-    mockApi({
-      threshold: {
-        threshold: 90000,
-        turnover: 72000,
-        currency: 'GBP',
-        percentUsed: 80,
-        periodStart: '2025-06-16',
-        periodEnd: '2026-06-15',
-        window: 'r2026-06-15',
-        missingRateCurrencies: [],
-        missing: [],
-      },
-    });
-    renderWithQuery(<TaxReturnView />);
-
-    expect(await screen.findByText('Registration threshold')).toBeInTheDocument();
-    // The percent is its own element (hidden in privacy mode), the sign beside it.
-    expect(
-      screen.getByText((_, element) => element?.tagName === 'P' && /80%/.test(element.textContent ?? '')),
-    ).toBeInTheDocument();
-  });
-
-  it('omits the gauge when the jurisdiction publishes none', async () => {
-    mockApi({
-      threshold: {
-        threshold: null,
-        turnover: 0,
-        currency: 'KZT',
-        percentUsed: 0,
-        periodStart: '2026-01-01',
-        periodEnd: '2026-12-31',
-        window: '2026',
-        missingRateCurrencies: [],
-        missing: [],
-      },
-    });
+  it('hands the picked period and its lines to the extension slot', async () => {
+    mockApi();
     renderWithQuery(<TaxReturnView />);
 
     await screen.findByText('Output tax');
-    expect(screen.queryByText('Registration threshold')).not.toBeInTheDocument();
+    expect(slots.seen.get('tax-return.top')).toEqual({ name: 'tax-return.top' });
+    expect(slots.seen.get('tax-return.period')).toMatchObject({
+      period: { periodStart: expect.any(String), periodEnd: expect.any(String) },
+      lines: TOTALS.lines,
+    });
   });
 
   it('says so when nothing in the period was taxed', async () => {
