@@ -9,6 +9,7 @@ interface EarnRow {
   day: string;
   operation: string;
   amount: string;
+  incoming: boolean;
 }
 
 /**
@@ -23,12 +24,17 @@ export function isSimpleEarn(exchange: ExchangeName, entry: ExchangeEntry): bool
 }
 
 const isRedemption = (row: EarnRow) => /redemption/i.test(row.operation);
+const isEarnSide = (row: EarnRow) =>
+  (isRedemption(row) && !row.incoming) || (/subscription/i.test(row.operation) && row.incoming);
 
 /**
  * The coins redemptions bring back beyond what the files show going into Earn: an export that
  * starts after the subscription holds them in the redemption row only. Each coin's Simple Earn
  * rows are walked by day, a day's redemptions last: subscriptions and Simple Earn rewards are
  * what Earn is known to hold, and only what a redemption returns above that is added.
+ *
+ * Only the Spot side is walked (a subscription leaving, a redemption arriving): some files also
+ * state the Earn side with the opposite sign, which would count the move twice.
  */
 export async function redeemedBeyond(
   transactions: Repository<Transaction>,
@@ -41,7 +47,8 @@ export async function redeemedBeyond(
   const stored: EarnRow[] = await transactions.query(
     `SELECT "crypto_asset" AS "asset", split_part("document_number", '|', 1) AS "day",
             split_part("document_number", '|', 2) AS "operation",
-            "crypto_amount"::text AS "amount"
+            "crypto_amount"::text AS "amount",
+            "transaction_type" = 'income' AS "incoming"
        FROM "transactions"
       WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
         AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
@@ -56,9 +63,12 @@ export async function redeemedBeyond(
       day: entry.date,
       operation: entry.description,
       amount: String(Math.abs(entry.amount)),
+      incoming: entry.amount > 0,
     }));
   const rows = [...stored, ...waiting]
-    .filter(row => /subscription|redemption|interest|reward/i.test(row.operation))
+    .filter(
+      row => /subscription|redemption|interest|reward/i.test(row.operation) && !isEarnSide(row),
+    )
     .sort(
       (a, b) => a.day.localeCompare(b.day) || Number(isRedemption(a)) - Number(isRedemption(b)),
     );

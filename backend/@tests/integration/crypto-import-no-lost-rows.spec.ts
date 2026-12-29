@@ -959,6 +959,41 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       expect(await held(workspaceId, 'ETH')).toBe('1');
     });
 
+    // Some files list both sides of a move: the Spot row and the Earn row with the opposite sign.
+    it('counts a two-sided redemption with no subscription once', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance(
+          [daysAgo(30), 'Simple Earn Flexible Redemption', 'ETH', -1],
+          [daysAgo(30), 'Simple Earn Flexible Redemption', 'ETH', 1],
+        ),
+      );
+
+      expect(await held(workspaceId, 'ETH')).toBe('1');
+    });
+
+    it('adds no coins for a two-sided subscription, interest and redemption', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance(
+          [daysAgo(60), 'Buy', 'ETH', 1],
+          [daysAgo(50), 'Simple Earn Flexible Subscription', 'ETH', -1],
+          [daysAgo(50), 'Simple Earn Flexible Subscription', 'ETH', 1],
+          [daysAgo(40), 'Simple Earn Flexible Interest', 'ETH', 0.1],
+          [daysAgo(30), 'Simple Earn Flexible Redemption', 'ETH', -1.1],
+          [daysAgo(30), 'Simple Earn Flexible Redemption', 'ETH', 1.1],
+        ),
+      );
+
+      expect(await held(workspaceId, 'ETH')).toBe('1.1');
+    });
+
     it('adds only what a redemption returns beyond the subscriptions and rewards seen', async () => {
       const { workspaceId, userId } = await newWorkspace();
 
