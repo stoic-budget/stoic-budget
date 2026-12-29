@@ -76,6 +76,7 @@ export function StatementsListItem(props: StatementsListItemProps) {
     approvedLabel,
     billableLabel,
     exportedLabel,
+    fromLabel,
   } = useStatementsListItemModel(props);
   const rowsToggle = (
     <RowsToggle
@@ -118,13 +119,7 @@ export function StatementsListItem(props: StatementsListItemProps) {
           rowsToggle={rowsToggle}
         />
       );
-    if (columnId === 'from')
-      return (
-        <PlainCell
-          columnId={columnId}
-          value={firstNonEmpty(statement.user?.name, statement.user?.email, statement.sender)}
-        />
-      );
+    if (columnId === 'from') return <PlainCell columnId={columnId} value={fromLabel} />;
     if (columnId === 'to') return <PlainCell columnId={columnId} value={sourceLabel} />;
     if (columnId === 'category')
       return (
@@ -217,7 +212,7 @@ export function StatementsListItem(props: StatementsListItemProps) {
         dateLabel={dateLabel}
         isProcessing={isProcessing}
         hasError={hasError}
-        danger={isNegativeAmount || hasError || isMissingAmount}
+        danger={isNegativeAmount || hasError || (isMissingAmount && !isReceipt)}
         showAmountLoader={showAmountLoader}
         caption={isPossibleDuplicate ? duplicateCaption : categoryText || sourceLabel}
         selected={selected}

@@ -5,6 +5,7 @@ import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { syncInvoiceTax } from './invoice-payment-tax';
+import { stampCreditedInFull, stampInvoiceOwedBack } from './payable-credits';
 import { notRejectedSql } from './payable-payments.util';
 
 /** A bank row may post up to a week either side of the day a payment was marked. */
@@ -30,6 +31,11 @@ export class UnbookedPaymentsService {
     @InjectRepository(PayablePayment)
     private readonly paymentRepository: Repository<PayablePayment>,
   ) {}
+
+  /** For the list's other per-page reads. */
+  get manager(): EntityManager {
+    return this.paymentRepository.manager;
+  }
 
   /**
    * Links every unbooked payment of the workspace to a row of the same money:
@@ -158,7 +164,12 @@ export class UnbookedPaymentsService {
           0) AS unbooked
       FROM payables p
       CROSS JOIN LATERAL (
-        SELECT CASE WHEN p.status = 'paid' THEN p.amount ELSE LEAST(p.paid_amount, p.amount) END AS amount
+        -- What came in, as the summary counts it (receivedOf): a paid bill credited or edited
+        -- down after its payments still brought in all of them (#1749).
+        SELECT CASE
+          WHEN p.status = 'paid' THEN GREATEST(p.amount, p.paid_amount)
+          ELSE LEAST(p.paid_amount, p.amount)
+        END AS amount
       ) received
       WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND p.status <> 'archived'
         AND ($2::uuid[] IS NULL OR p.id = ANY($2::uuid[]))
@@ -169,7 +180,11 @@ export class UnbookedPaymentsService {
   }
 }
 
-/** Sets what each bill says came in without the money being in an account, in its own digits. */
+/**
+ * Sets what each list row says came in without the money being in an account, in its own digits,
+ * marks a receivable whose invoice was credited in full, and puts on an invoiced receivable what its
+ * invoice owes back.
+ */
 export async function stampUnbooked(
   service: UnbookedPaymentsService | undefined,
   workspaceId: string,
@@ -182,5 +197,10 @@ export async function stampUnbooked(
     )) ?? new Map<string, number>();
   for (const bill of bills) {
     bill.unbookedAmount = (unbooked.get(bill.id) ?? 0).toFixed(amountScaleOf(bill.currency));
+  }
+  // A test double of the service may come without a manager: then no row is marked.
+  if (service?.manager) {
+    await stampCreditedInFull(service.manager, workspaceId, bills);
+    await stampInvoiceOwedBack(service.manager, workspaceId, bills);
   }
 }

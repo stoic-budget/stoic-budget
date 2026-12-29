@@ -25,7 +25,8 @@ export function amountState(statement: StatementListItem, amountLabel: string, i
     isPendingStatement,
     isZeroAmountLabel,
     isMissingAmount,
-    danger: isNegativeAmount || hasError || isMissingAmount,
+    // A receipt with no amount read is no error: it says so in words (MissingAmount).
+    danger: isNegativeAmount || hasError || (isMissingAmount && !isReceipt),
     showAmountLoader: !isReceipt && isPendingStatement && (isZeroAmountLabel || isMissingAmount),
   };
 }
@@ -125,6 +126,16 @@ export function StatusBadge({
   return null;
 }
 
+/** A receipt whose amount was not read: a dash with the reason, in place of a red "-". */
+export function MissingAmount() {
+  const listText = useIntlayer('statementsListUi');
+  return (
+    <span className="seneca-stmt-list-item__no-total" data-testid="statement-amount-missing">
+      {'\u2014'} · {listText.amountNotRead}
+    </span>
+  );
+}
+
 /** In place of the amount of a statement the parser could not read: teach it the layout. */
 export function TeachButton({ onTeach }: { onTeach: () => void }) {
   const t = useIntlayer('pdfTeach');
@@ -167,7 +178,11 @@ export function StatementAmountCell({
 }): React.JSX.Element {
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
-  const { danger, showAmountLoader } = amountState(statement, amountLabel, isReceipt);
+  const { danger, showAmountLoader, isMissingAmount } = amountState(
+    statement,
+    amountLabel,
+    isReceipt,
+  );
   const noRows = hasNoRows(statement);
   const { locale } = useLocale();
   const listText = useIntlayer('statementsListUi');
@@ -206,6 +221,8 @@ export function StatementAmountCell({
             <Spinner style={{ width: 16, height: 16, color: c.ink400 }} />
           ) : noTotal ? (
             <span className="seneca-stmt-list-item__no-total">{noTotal}</span>
+          ) : isReceipt && isMissingAmount ? (
+            <MissingAmount />
           ) : (
             <>
               {amountFigure}

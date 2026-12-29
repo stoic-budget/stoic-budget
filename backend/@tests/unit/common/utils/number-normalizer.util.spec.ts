@@ -217,6 +217,17 @@ describe('normalizeDate', () => {
     expect(normalizeDate('27.11.2025 09:22')).toEqual(new Date(2025, 10, 27, 9, 22, 0));
   });
 
+  it('reads a dotted date with a one-digit day or month day first, as with two digits', () => {
+    // V8 reads "5.11.2025" month first (11 May); dots are a day-first spelling.
+    expect(normalizeDate('5.11.2025')).toEqual(new Date(2025, 10, 5));
+    expect(normalizeDate('1.02.2026')).toEqual(new Date(2026, 1, 1));
+    expect(normalizeDate('01.2.2026')).toEqual(new Date(2026, 1, 1));
+    expect(normalizeDate('Paid 5.11.2025')).toEqual(new Date(2025, 10, 5));
+    // Not read at all before; a middle part over 12 still swaps, as for padded dates.
+    expect(normalizeDate('13.5.2025')).toEqual(new Date(2025, 4, 13));
+    expect(normalizeDate('5.13.2025')).toEqual(new Date(2025, 4, 13));
+  });
+
   it('does not read a bare number as a date', () => {
     // V8 parses "2" as 2001-02-01 — a column-numbering cell became a row.
     expect(normalizeDate('2')).toBeNull();
@@ -245,6 +256,29 @@ describe('normalizeDate', () => {
     const result = normalizeDate('25/04/95');
     expect(result).not.toBeNull();
     expect(result!.getFullYear()).toBe(1995);
+  });
+
+  it('reads a dotted two-digit year day first, as a full dotted year', () => {
+    const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    expect(day(normalizeDate('05.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('5.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('15.11.25'))).toEqual([2025, 11, 15]);
+    expect(day(normalizeDate('Paid 05.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('31.12.95'))).toEqual([1995, 12, 31]);
+    // A middle part over 12 swaps, as for DD.MM.YYYY.
+    expect(day(normalizeDate('05.13.25'))).toEqual([2025, 5, 13]);
+    // A day the month lacks is not a date; a leap day only in a leap year.
+    expect(normalizeDate('31.02.25')).toBeNull();
+    expect(day(normalizeDate('29.02.24'))).toEqual([2024, 2, 29]);
+    expect(normalizeDate('29.02.25')).toBeNull();
+    // A time after it is kept, as for DD.MM.YYYY.
+    expect(normalizeDate('05.11.25 14:30')?.getHours()).toBe(14);
+    // A dotted time after another date is not a short-year date.
+    expect(normalizeDate('2025-11-05 10.30.00')).toBeNull();
+    expect(normalizeDate('Nov 5, 2025 10.30.00')).toBeNull();
+    // Full years and year-first dates are read as before.
+    expect(day(normalizeDate('05.11.2025'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('2025.11.05'))).toEqual([2025, 11, 5]);
   });
 
   it('reads year-first dates, not a short year found inside them (#674)', () => {

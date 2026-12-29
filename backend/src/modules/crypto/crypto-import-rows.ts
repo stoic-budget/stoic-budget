@@ -12,10 +12,13 @@ import { WorkspaceCoin } from '../../entities/workspace-coin.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { COINGECKO_IDS } from './crypto.constants';
-import { type AwaitingCoinRow, isSimpleEarnMove } from './crypto-awaiting-coin';
+import type { AwaitingCoinRow } from './crypto-awaiting-coin';
 import { type AwaitingRow, awaitingRef } from './crypto-awaiting-rate';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
+import { type Correction, correctStored } from './crypto-import-corrections';
 import type { CoinIds, CryptoPriceService } from './crypto-price.service';
+import { isReward } from './crypto-rewards';
+import { isSimpleEarn, redeemedBeyond } from './crypto-simple-earn';
 import { addDecimals } from './crypto-transfer.mapper';
 
 const DAY_MS = 86_400_000;
@@ -23,8 +26,8 @@ const DAY_MS = 86_400_000;
 /** What became of one row of a file. */
 export type RowOutcome =
   | { stored: string }
-  /** The unique index refused it: imported before. */
-  | { repeat: true }
+  /** Imported before; `correction` when this reading changed the stored row. */
+  | { repeat: true; correction?: Correction }
   /** No rate from `currency` to the workspace currency on its day. */
   | { noRate: string }
   /** No coin known for its ticker (`coinId` absent), or no price for it now. */
@@ -104,6 +107,15 @@ export async function persistRow(
 ): Promise<RowOutcome> {
   const date = new Date(`${entry.date}T00:00:00.000Z`);
   const amount = Math.abs(entry.amount);
+  // Before pricing: a stored row needs none, and an unpriced day must not keep it uncorrected.
+  const before = await correctStored(
+    deps.transactions,
+    wallet,
+    entry,
+    exchange,
+    reference(exchange, entry.reference),
+  );
+  if (before) return { repeat: true, ...before };
   let fiat: number | null;
   if (entry.value) {
     const rate =
@@ -168,21 +180,6 @@ async function insertRow(
   const amount = Math.abs(entry.amount);
   const isIncome = entry.amount > 0;
   const cryptoTxHash = reference(exchange, entry.reference);
-  // A Simple Earn move a file booked as earnings before #1928 is a repeat: the
-  // leg is part of the unique key, so the index alone would store it twice.
-  const bookedAsValue =
-    isSimpleEarnMove(entry) &&
-    (await transactions.exists({
-      where: {
-        workspaceId: wallet.workspaceId,
-        cryptoWalletId: wallet.id,
-        cryptoTxHash,
-        cryptoAsset: entry.asset,
-        transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
-        cryptoLeg: 'value',
-      },
-    }));
-  if (bookedAsValue) return null;
   // A trade and a move are not income and not spending; a one-leg transfer is
   // exactly how the rest of Seneca already says that about a row.
   const neutral = entry.kind === 'trade' || entry.kind === 'move';
@@ -198,6 +195,7 @@ async function insertRow(
       cryptoAmount: String(amount),
       cryptoTxHash,
       cryptoLeg: legOf(entry),
+      cryptoReward: isReward(exchange, entry),
       transactionDate: new Date(`${entry.date}T00:00:00.000Z`),
       counterpartyName: exchange,
       counterpartyBank: exchange,
@@ -230,7 +228,8 @@ async function insertRow(
 
 /**
  * Each coin's net amount over the wallet's stored rows, plus the rows that
- * are not stored; what is gone (zero or less) is left out.
+ * are not stored; what is gone (zero or less) is left out. A Simple Earn
+ * subscription or redemption counts only as far as `redeemedBeyond` says.
  */
 export async function storedBalances(
   transactions: Repository<Transaction>,
@@ -244,12 +243,18 @@ export async function storedBalances(
        FROM "transactions"
       WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
         AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
+        -- The document number is the file's own row: date|operation|coin|change. One still
+        -- stored as a trade counts until its file is read again.
+        AND NOT ("crypto_tx_hash" LIKE 'csv:binance:%' AND COALESCE("crypto_leg", '') = 'move'
+                 AND COALESCE("document_number", '')
+                     ~* '^[0-9-]{10}\\|simple earn [^|]*(subscription|redemption)')
       GROUP BY "crypto_asset"
       ORDER BY "crypto_asset"`,
     [wallet.workspaceId, wallet.id],
   );
   const byAsset = new Map(rows.map(row => [row.asset, row.amount]));
-  for (const entry of unstored) {
+  const exchange = wallet.label as ExchangeName;
+  for (const entry of unstored.filter(entry => !isSimpleEarn(exchange, entry))) {
     // String keeps 0.3 as 0.3; an exponent (1e-18) would not parse as a decimal.
     const text = String(entry.amount);
     byAsset.set(
@@ -259,6 +264,9 @@ export async function storedBalances(
         text.includes('e') ? entry.amount.toFixed(18) : text,
       ),
     );
+  }
+  for (const [asset, amount] of await redeemedBeyond(transactions, wallet, unstored)) {
+    byAsset.set(asset, addDecimals(byAsset.get(asset) ?? '0', amount));
   }
   // `numeric` prints every decimal place: 1.500000000000000000 is kept as 1.5.
   const plain = (amount: string) => (amount.includes('.') ? amount.replace(/\.?0+$/, '') : amount);

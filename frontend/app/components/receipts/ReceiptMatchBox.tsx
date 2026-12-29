@@ -8,6 +8,7 @@ import { useIntlayer } from '@/app/i18n';
 import type { ReceiptMatchCandidate, ReceiptTransactionMatch } from '@/app/lib/api';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 
 interface Props {
   match: ReceiptTransactionMatch;
@@ -38,7 +39,8 @@ export function ReceiptMatchBox({ match, candidates, saving, onApprove }: Props)
       </Typography>
       {candidates.map(row => (
         <Typography key={row.id} variant="body2">
-          {row.transactionDate.slice(0, 10)} · {payeeName(row.counterpartyName)} ·{' '}
+          {formatStoredDate(row.transactionDate.slice(0, 10))} ·{' '}
+          {payeeName(row.counterpartyName)} ·{' '}
           <PrivateAmount>{formatMoney(row.amount, row.currency, locale)}</PrivateAmount>
         </Typography>
       ))}

@@ -7,16 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Import your Kraken and Binance files again** to correct rows stored before: coins moved into Earn or staking stop counting as received and spent, a coin that left the balance comes back, and Kraken rewards are recognised. Importing again adds no duplicates and keeps your categories, notes and "Count in income and spending".
+
 ### Added
+
+- **The coin card says what a coin earned over the year**: the interest and staking rewards of the last 365 days, in coins and at the price of the day each arrived.
 
 - **A goal marked done can name the purchase that finished it.** After "Mark done", an optional question offers recent expenses close to the target, "Add expense" (the manual form, filled in and linked to the goal) and "Skip". A done goal with linked expenses shows "Bought for <amount> · <date>" instead of its progress, and a done goal that follows an account can have one too. `POST /statements/manual-expense` takes an optional `goalId`.
 
 ### Fixed
 
+- **Kraken moves into Earn and staking are no longer income or spending**, and a coin held in Binance Simple Earn stays in the balance.
 - **A goal's page no longer names another member's private transaction.** Its amount and day still count and show; the payee does not.
 
 ### Changed
 
+- **Website icons are off unless the administrator turns them on.** After this upgrade an existing server stops showing the website icons of payees and subscriptions: they show an uploaded logo, a brand mark the app ships, or their first letter, and transactions fall back to their category or item icon. To get the icons back, add `WEBSITE_ICONS_ENABLED=true` to `.env` and recreate the backend container (`docker compose up -d`); the server then asks DuckDuckGo for them, which sees each site's address.
 - **Trash is in the menu**, the last item of the Transactions group in the sidebar and in the phone menu, instead of Settings → Advanced. The delete dialog on Statements now says that deleted documents can be restored from there.
 - **The Type filter on Statements no longer offers Expense, Expense Report, Chat, Trip and Task**, which no document ever had. A saved filter with one of them shows every type.
 - **A row or receipt with no currency code is in the workspace currency everywhere.** Duplicating a row, the transactions table and the row drawer, a receipt's form, and rounding an edited row used the app's default currency (USD), or two decimals, in a workspace of another currency.

@@ -26,8 +26,8 @@ import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
-import { assertReceiptFileSupported, validateFile } from '../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
+import { prepareAllOrNone } from '../../common/utils/heic-to-jpeg.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ApplyReceiptSplitBody,
@@ -53,6 +53,7 @@ import { ReceiptDocumentsPage } from '../../contracts/receipts/receipt-documents
 import type { User } from '../../entities';
 import { ReceiptStatus } from '../../entities/receipt.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { prepareReceiptFile } from './helpers/prepare-receipt-file';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptDocumentsService } from './services/receipt-documents.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
@@ -85,10 +86,7 @@ export class ReceiptsController {
       throw new BadRequestException(appError('UPLOAD_NO_FILES'));
     }
 
-    files.forEach(file => {
-      validateFile(file, { allowEInvoiceXml: true });
-      assertReceiptFileSupported(file);
-    });
+    await prepareAllOrNone(files, prepareReceiptFile);
 
     const receipts = await Promise.all(
       files.map(file =>
@@ -121,8 +119,7 @@ export class ReceiptsController {
       throw new BadRequestException(appError('UPLOAD_NO_FILE'));
     }
 
-    validateFile(file, { allowEInvoiceXml: true });
-    assertReceiptFileSupported(file);
+    await prepareAllOrNone([file], prepareReceiptFile);
 
     const receipt = await this.receiptsService.createFromScan({
       userId: user.id,

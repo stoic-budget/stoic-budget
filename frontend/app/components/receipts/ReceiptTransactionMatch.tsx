@@ -15,14 +15,13 @@ import apiClient, {
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
-import { getApiErrorMessage } from '@/app/lib/api-error';
 import { rowCurrency } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { tokens } from '@/lib/theme-tokens';
 import { previewParts } from './helpers/receipt-split-groups';
-import { refusedByServer } from './helpers/refused-by-server';
+import { refusalText } from './helpers/refused-by-server';
 import type { ReceiptMatches } from './hooks/useReceiptMatchCandidates';
 import { ReceiptMatchBox } from './ReceiptMatchBox';
 import { ReceiptRowPicker } from './ReceiptRowPicker';
@@ -129,13 +128,7 @@ export function ReceiptTransactionMatch({
       // The server's reason when it refused (a filed tax return, parts counted
       // differently); our own text when no answer came ("Network Error") or the
       // server failed (a generic server text).
-      .catch(error =>
-        toast.error(
-          refusedByServer(error)
-            ? getApiErrorMessage(error, t.splitFailed.value)
-            : t.splitFailed.value,
-        ),
-      );
+      .catch(error => toast.error(refusalText(error, t.splitFailed.value)));
     setBusy(false);
   }, [receipt.transactionId, onChanged, t.splitUndone.value, t.splitFailed.value]);
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User, WorkspaceMember } from '../../entities';
+import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -18,6 +19,7 @@ import { PayPeriodModule } from '../pay-period/pay-period.module';
 import { PayeesModule } from '../payees/payees.module';
 import { TaxModule } from '../tax/tax.module';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
+import { ListedRowBudgetsService } from './services/listed-row-budgets.service';
 import { ManualRowDuplicateService } from './services/manual-row-duplicate.service';
 import { ReimbursementService } from './services/reimbursement.service';
 import { TransactionActivityUndoService } from './services/transaction-activity-undo.service';
@@ -50,6 +52,7 @@ import { TransactionsService } from './transactions.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      Budget,
       Transaction,
       Statement,
       User,
@@ -95,6 +98,7 @@ import { TransactionsService } from './transactions.service';
     TransferToAccountService,
     TransferFeeService,
     TransactionsOverviewService,
+    ListedRowBudgetsService,
     TransactionTotalsService,
     TransactionHomeValueService,
     TransactionHistoryService,
@@ -111,6 +115,7 @@ import { TransactionsService } from './transactions.service';
     TransferPairingService,
     TransactionAttachmentsService,
     TransactionDeleteService,
+    ListedRowBudgetsService,
   ],
 })
 export class TransactionsModule {}

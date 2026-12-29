@@ -18,6 +18,8 @@ export function resolveAvailable(
   mode: BudgetRolloverMode | undefined,
   previous: PastPeriod[],
   carriedIn = 0,
+  /** The budget's currency: the amounts are rounded in its own digits, fils for KWD (#2124). */
+  currency?: string,
 ): { carriedAmount: number | null; availableAmount: number | null } {
   if (!mode || mode === BudgetRolloverMode.NONE) {
     return { carriedAmount: 0, availableAmount: limit };
@@ -31,9 +33,22 @@ export function resolveAvailable(
   }
   const availableAmount = availableWith(limit, mode, carried);
   return {
-    carriedAmount: roundToScale(availableAmount - limit),
-    availableAmount: roundToScale(availableAmount),
+    carriedAmount: roundToScale(availableAmount - limit, currency),
+    availableAmount: roundToScale(availableAmount, currency),
   };
+}
+
+/**
+ * `resolveAvailable` for a budget's current period, in the budget's own currency.
+ * It keeps the call in budgets.service.ts on one line: that file is over the
+ * size limit and must not grow.
+ */
+export function availableFor(
+  budget: { rolloverMode?: BudgetRolloverMode; currency: string },
+  limit: number,
+  previous: PastPeriod[],
+): { carriedAmount: number | null; availableAmount: number | null } {
+  return resolveAvailable(limit, budget.rolloverMode, previous, 0, budget.currency);
 }
 
 /**

@@ -16,6 +16,8 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   'image/tiff': '.tiff',
   'image/bmp': '.bmp',
   'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
   'application/x-ofx': '.ofx',
   'application/qif': '.qif',
   'application/xml': '.xml',

@@ -54,6 +54,22 @@ export function getTranslatedApiError(error: unknown, fallback: string): string 
 const genericMessage = (): string => translateErrorCode('fallback', undefined) ?? '';
 
 /**
+ * The reason the server gave, in the reader's language, or `fallback` when its
+ * code has no translation: never the backend's English text or a transport
+ * message. For a refusal the person reads as the app words it.
+ */
+export function translatedApiError(error: unknown, fallback: string): string {
+  const apiError = isAxiosError(error) ? error.response?.data?.error : undefined;
+  return translateErrorCode(apiError?.code, apiError?.params) ?? fallback;
+}
+
+/** `translatedApiError` for the first request of these that was refused. */
+export function firstRefusal(results: PromiseSettledResult<unknown>[], fallback: string): string {
+  const refused = results.find(result => result.status === 'rejected');
+  return translatedApiError(refused?.reason, fallback);
+}
+
+/**
  * Dictionaries of backend error codes: apiErrors, then one per catalogue file in
  * backend/src/common/errors/codes (app/lib/api-errors/*.content.ts).
  */

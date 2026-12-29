@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptRecord, ReceiptSplitSuggestion } from '@/app/lib/api';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { useReceiptMatchCandidates } from './hooks/useReceiptMatchCandidates';
 import { ReceiptTransactionMatch as MatchView } from './ReceiptTransactionMatch';
 
@@ -255,7 +256,10 @@ describe('ReceiptTransactionMatch attach', () => {
       />,
     );
 
-    await screen.findByText(/ACME Store/);
+    const line = await screen.findByText(/ACME Store/);
+    // The day in the reader's date format, not the stored "2026-11-01".
+    expect(line.textContent).toContain(formatStoredDate(new Date(2026, 10, 1)));
+    expect(line.textContent).not.toContain('2026-11-01');
     fireEvent.click(screen.getByRole('button', { name: 'Approve & attach' }));
 
     expect(onApprove).toHaveBeenCalledWith({ transactionId: 'bank-row' });
