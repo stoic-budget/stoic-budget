@@ -527,7 +527,7 @@ describe('BudgetsService', () => {
     const pastNotices = () =>
       notificationsService.createForWorkspaceMembers.mock.calls
         .map(([payload]) => payload)
-        .filter(payload => payload.messageKey === 'budget.exceeded.past');
+        .filter(payload => Array.isArray(payload.meta?.periodStarts));
 
     beforeEach(() => {
       sent = [];
@@ -555,7 +555,7 @@ describe('BudgetsService', () => {
       vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-05-08T12:00:00.000Z'));
     });
 
-    it("warns about last month's overspend, naming that month", async () => {
+    it("warns about last month's overspend, naming that month and how much of how much", async () => {
       budgetRepository.find.mockResolvedValue([budget()]);
       transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
 
@@ -564,8 +564,12 @@ describe('BudgetsService', () => {
       expect(pastNotices()).toEqual([
         expect.objectContaining({
           type: 'budget.exceeded',
+          messageKey: 'budget.exceeded',
           messageParams: {
             budgetName: 'Groceries',
+            percentUsed: 150,
+            spent: { kind: 'money', amount: 150, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
             period: { kind: 'periods', items: [{ start: '2026-04-01', end: '2026-04-30', days: false }] },
           },
           entityId: 'budget-1',
@@ -613,6 +617,9 @@ describe('BudgetsService', () => {
 
       expect(pastNotices()).toHaveLength(1);
       expect(pastNotices()[0].meta.periodStarts).toEqual(['2026-02-01', '2026-03-01', '2026-04-01']);
+      // Three periods, each with its own figures: named by period, no single amount.
+      expect(pastNotices()[0].messageKey).toBe('budget.exceeded.past');
+      expect(Object.keys(pastNotices()[0].messageParams)).toEqual(['budgetName', 'period']);
     });
 
     it('leaves out a month told before: claimed by a past notice, or told while it was current', async () => {
@@ -700,6 +707,15 @@ describe('BudgetsService', () => {
         expect.objectContaining({
           messageKey: 'budget.exceeded',
           meta: expect.objectContaining({ periodStart: '2026-05-01' }),
+          // How much of how much, in the budget's currency, and for which month.
+          messageParams: expect.objectContaining({
+            spent: { kind: 'money', amount: 150, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
+            period: {
+              kind: 'periods',
+              items: [{ start: '2026-05-01', end: '2026-05-31', days: false }],
+            },
+          }),
         }),
       );
       // Only this month's claim, kept for when its notification is gone: no past notice.
@@ -813,6 +829,44 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(expect.stringContaining(flowsSql('t')));
       expect(history.andWhere).toHaveBeenCalledWith(
         expect.stringContaining('t.transfer_pair_id IS NULL AND'),
+      );
+    });
+
+    it('alerts with the limit and the carry named apart, never their sum as its limit', async () => {
+      budgetRepository.find.mockResolvedValue([monthly({ rolloverMode: BudgetRolloverMode.CARRY })]);
+      budgetRepository.update.mockResolvedValue({ affected: 1 });
+      // The alerted period is claimed once the notice is written.
+      Object.assign(budgetRepository, { manager: { query: vi.fn().mockResolvedValue([]) } });
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        select: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        andWhere: vi.fn().mockReturnThis(),
+        groupBy: vi.fn().mockReturnThis(),
+        addGroupBy: vi.fn().mockReturnThis(),
+        // As above: 150 carried in, 250 available this month.
+        getRawMany: vi.fn().mockResolvedValue([
+          { date: '2026-02-20', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
+        ]),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('260'))
+        .mockReturnValueOnce(history);
+
+      await withTree().checkBudgetAlerts('workspace-1');
+
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageKey: 'budget.exceeded.carried_in',
+          messageParams: expect.objectContaining({
+            spent: { kind: 'money', amount: 260, currency: 'USD' },
+            available: { kind: 'money', amount: 250, currency: 'USD' },
+            limit: { kind: 'money', amount: 100, currency: 'USD' },
+            carried: { kind: 'money', amount: 150, currency: 'USD' },
+          }),
+        }),
       );
     });
 

@@ -508,9 +508,12 @@ describe('ReceiptStatementService', () => {
     } as Express.Multer.File;
     const filed = { id: 'stmt-filed', fileHash: 'abc123' } as Statement;
 
+    beforeEach(() => {
+      vi.mocked(fileValidatorUtil.unlinkAll).mockResolvedValue(undefined);
+    });
+
     it('hands back the document already filed instead of booking it again', async () => {
       vi.spyOn(statementRepository, 'findOne').mockResolvedValue(filed);
-      const unlink = vi.spyOn(fs.promises, 'unlink').mockResolvedValue(undefined);
 
       const result = await service.createFromReceiptScan({
         user: mockUser as User,
@@ -524,7 +527,36 @@ describe('ReceiptStatementService', () => {
       });
       expect(receiptsService.createFromScan).not.toHaveBeenCalled();
       expect(transactionRepository.create).not.toHaveBeenCalled();
-      expect(unlink).toHaveBeenCalledWith('/tmp/invoice.pdf');
+      expect(fileValidatorUtil.unlinkAll).toHaveBeenCalledWith([file]);
+    });
+
+    it('drops the HEIC photo a JPEG was made from too, when the JPEG was filed already', async () => {
+      vi.spyOn(statementRepository, 'findOne').mockResolvedValue(filed);
+      const original = {
+        path: '/tmp/IMG_0001.HEIC',
+        filename: 'IMG_0001.HEIC',
+        originalname: 'IMG_0001.HEIC',
+        mimetype: 'image/heic',
+        size: 4096,
+      };
+      const jpeg = {
+        ...file,
+        path: '/tmp/IMG_0001.jpg',
+        mimetype: 'image/jpeg',
+        heicOriginal: original,
+      } as Express.Multer.File;
+
+      const result = await service.createFromReceiptScan({
+        user: mockUser as User,
+        workspaceId: 'ws-1',
+        files: [jpeg],
+      });
+
+      expect(result).toEqual([filed]);
+      expect(fileValidatorUtil.unlinkAll).toHaveBeenCalledWith([
+        jpeg,
+        expect.objectContaining({ path: '/tmp/IMG_0001.HEIC' }),
+      ]);
     });
 
     it('drops its own copy when the same file was filed while it was being read', async () => {
