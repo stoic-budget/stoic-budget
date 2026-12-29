@@ -13,17 +13,17 @@ vi.mock('@/app/i18n', async () => {
   const dateNote = await vi.importActual<{ default: { content: Record<string, unknown> } }>(
     '@/app/components/receipts/receipt-date-note.content',
   );
-  const review = await vi.importActual<{ default: { content: Record<string, unknown> } }>(
-    '../page.content',
+  const issues = await vi.importActual<{ default: { content: Record<string, unknown> } }>(
+    './receipt-issues.content',
   );
   const dictionaries: Record<string, unknown> = {
     receiptDateNote: english(dateNote.default),
-    reviewInbox: english(review.default),
+    receiptIssues: english(issues.default),
   };
   return { useIntlayer: (key: string) => dictionaries[key], useLocale: () => ({ locale: 'en' }) };
 });
 
-import { useReceiptIssueLabel } from './useReceiptIssueLabel';
+import { useReceiptIssueLabel } from './receipt-issue-label';
 
 describe('useReceiptIssueLabel', () => {
   afterEach(() => window.localStorage.removeItem('user'));

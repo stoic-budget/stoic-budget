@@ -8,6 +8,7 @@ import { ReceiptLocationSection } from '@/app/components/receipts/location/Recei
 import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
+import { ReceiptReadingNotes } from '@/app/components/receipts/ReceiptReadingNotes';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
@@ -260,6 +261,8 @@ export default function ReceiptDocumentPage() {
             />
 
             <ReceiptLinks receipt={receipt} />
+
+            <ReceiptReadingNotes issues={receipt.parsedData?.validationIssues ?? []} />
 
             {receipt.parsedData?.einvoice ? (
               <EInvoicePanel
