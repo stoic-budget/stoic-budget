@@ -23,7 +23,11 @@ async function alertFor(measured: Parameters<typeof alertCurrentPeriod>[2]) {
   const create = vi.fn();
   await alertCurrentPeriod(
     {
-      budgets: { update: vi.fn().mockResolvedValue({ affected: 1 }) } as never,
+      budgets: {
+        update: vi.fn().mockResolvedValue({ affected: 1 }),
+        // The alerted period is claimed once the notice is written.
+        manager: { query: vi.fn().mockResolvedValue([]) },
+      } as never,
       notifications: { createForWorkspaceMembers: create } as never,
     },
     budget,

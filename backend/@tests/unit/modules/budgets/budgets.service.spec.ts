@@ -829,6 +829,8 @@ describe('BudgetsService', () => {
     it('alerts with the limit and the carry named apart, never their sum as its limit', async () => {
       budgetRepository.find.mockResolvedValue([monthly({ rolloverMode: BudgetRolloverMode.CARRY })]);
       budgetRepository.update.mockResolvedValue({ affected: 1 });
+      // The alerted period is claimed once the notice is written.
+      Object.assign(budgetRepository, { manager: { query: vi.fn().mockResolvedValue([]) } });
       categoryRepository.find.mockResolvedValue([]);
       const history = {
         select: vi.fn().mockReturnThis(),
