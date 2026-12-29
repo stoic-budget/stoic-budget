@@ -15,6 +15,7 @@ import {
   Workspace,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
+import { CURRENCY_ALIASES } from '../parsing/helpers/currency-aliases.helper';
 import { resolveDate } from './snapshot-series';
 
 /** A row read from an imported file; the currency falls back to the workspace's. */
@@ -131,9 +132,10 @@ export class BalanceHistoryService {
         const existing = await repository.findOne({
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
+        const currency = currencyCode(row.currency) || fallbackCurrency;
         const values = {
-          amount: roundToScale(row.amount, row.currency || fallbackCurrency),
-          currency: row.currency || fallbackCurrency,
+          amount: roundToScale(row.amount, currency),
+          currency,
           createdBy: userId,
         };
         await repository.save(
@@ -194,4 +196,21 @@ function toDateOnly(value: string | Date): string {
 function toNumber(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * The code a file's currency cell stands for. Spreadsheets write the currency
+ * the way people do ("₸", "тг", "руб.", "rub"); stored as written it has no
+ * exchange rate, and net worth leaves the line out or goes blank.
+ */
+function currencyCode(written: string | undefined): string | undefined {
+  const text = written?.trim();
+  if (!text) {
+    return undefined;
+  }
+  const key = text.toLowerCase();
+  const alias = [key, key.replace(/\.$/u, '')].find(spelling =>
+    Object.hasOwn(CURRENCY_ALIASES, spelling),
+  );
+  return alias ? CURRENCY_ALIASES[alias] : text.toUpperCase();
 }

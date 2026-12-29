@@ -1017,6 +1017,21 @@ describe('BalanceService', () => {
       ]);
     });
 
+    it('stores the code a currency sign, word or lower-case code stands for', async () => {
+      const amount = 900;
+      const written = ['₽', 'руб.', '€', 'rub', ' usd ', 'XAU'];
+
+      await history.importAccountHistory(
+        'user-1',
+        'ws-1',
+        'acc-1',
+        written.map((currency, index) => ({ date: `2026-03-${10 + index}`, amount, currency })),
+      );
+
+      const saved = balanceSnapshotRepository.save.mock.calls.map((call: any[]) => call[0].currency);
+      expect(saved).toEqual(['RUB', 'RUB', 'EUR', 'RUB', 'USD', 'XAU']);
+    });
+
     it('refuses to import onto a line the sheet computes for itself', async () => {
       balanceAccountRepository.findOne.mockResolvedValue({ ...editableAccount, isEditable: false });
 
