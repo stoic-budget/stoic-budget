@@ -1309,6 +1309,7 @@ describe('DashboardService', () => {
         currency: 'KZT',
         date: '2026-02-10',
         account: 'Kaspi •••• 4821',
+        origin: 'file',
         categoryId: 'cat-1',
         categoryName: 'Salary',
         categoryColor: '#10b981',
@@ -1322,7 +1323,9 @@ describe('DashboardService', () => {
         amount: -5000,
         currency: 'KZT',
         date: '2026-02-09',
-        account: 'Bank',
+        // No account and no bank anyone knows: the card names the scan, not "Bank".
+        account: null,
+        origin: 'receipt',
         categoryId: null,
         categoryName: null,
         categoryColor: '#898781',
@@ -1357,6 +1360,8 @@ describe('DashboardService', () => {
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
     payableRepo.manager = { getRepository: () => ({ find: vi.fn(async () => []) }) };
     payableRepo.find.mockResolvedValue([]);
+    // No receipt booked it.
+    receiptRepo.find.mockResolvedValue([]);
 
     const [row] = await (service as any).getRecentTransactions(
       'ws-1',
