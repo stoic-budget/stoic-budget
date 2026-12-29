@@ -38,17 +38,22 @@ export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
     throw new BadRequestException(appError('BALANCE_HISTORY_COLUMNS_MISSING'));
   }
   const currencyKey = matchHeader(headers, CURRENCY_HEADERS);
-  // Amounts are read a second time, unparsed: in a CSV the library takes the
-  // comma of "1234,56" for grouping. Dates stay on the first read.
+  // Amounts and typed dates are read a second time, unparsed: in a CSV the
+  // library takes the comma of "1234,56" for grouping, and reads "05/11/25"
+  // month first while "15/11/25" stays text. A real spreadsheet date cell
+  // comes from the first read.
   const raw = xlsx.read(buffer, { type: 'buffer', raw: true, codepage: 65001 });
-  const amounts = xlsx.utils.sheet_to_json<Record<string, unknown>>(raw.Sheets[raw.SheetNames[0]], {
-    defval: null,
-  });
+  const unparsed = xlsx.utils.sheet_to_json<Record<string, unknown>>(
+    raw.Sheets[raw.SheetNames[0]],
+    {
+      defval: null,
+    },
+  );
 
   const points: BalanceHistoryRow[] = [];
   for (const [index, row] of rows.entries()) {
-    const date = toDate(row[dateKey]);
-    const amount = toAmount(amounts[index]?.[amountKey]);
+    const date = toDate(unparsed[index]?.[dateKey], row[dateKey]);
+    const amount = toAmount(unparsed[index]?.[amountKey]);
     if (!date || amount === null) {
       continue;
     }
@@ -66,12 +71,27 @@ export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
   return points;
 }
 
-/** A cell a spreadsheet already understood as a day, or a date someone typed. */
-function toDate(value: unknown): Date | null {
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value;
+/**
+ * A date someone typed, read as written (an ISO day as that local day), or
+ * else the cell a spreadsheet already understood as a day.
+ */
+function toDate(typed: unknown, parsed: unknown): Date | null {
+  if (typeof typed === 'string' && typed.trim()) {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typed.trim());
+    if (iso) {
+      const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+      const date = new Date(year, month - 1, day);
+      return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    }
+    const read = normalizeDate(typed);
+    if (read) {
+      return read;
+    }
   }
-  return normalizeDate(String(value ?? ''));
+  if (parsed instanceof Date) {
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return normalizeDate(String(parsed ?? ''));
 }
 
 /** A number cell as the number it is; typed text is read as a statement figure. */
