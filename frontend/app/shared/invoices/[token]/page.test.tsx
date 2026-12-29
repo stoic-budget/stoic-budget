@@ -152,6 +152,14 @@ describe("the client's share link (#1750)", () => {
     expect(document.body.textContent).not.toMatch(/[-−]\d+\.\d{2} EUR/);
   });
 
+  // The owner's page names a paid invoice settled away from its total; the client's link never does.
+  it('never names a difference from the total on a paid invoice', async () => {
+    await open(viewOf({ status: 'paid', amountPaid: '12.00', amountDue: '0.00' }));
+
+    expect(document.body.textContent).not.toMatch(/than the total/);
+    expect(document.body.textContent).not.toContain('0.30 EUR');
+  });
+
   it('keeps a long label apart from its amount', async () => {
     await open(viewOf({ status: 'partially_paid', amountPaid: '5.00', amountDue: '7.30' }));
 
