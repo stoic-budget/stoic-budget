@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { getApiErrorMessage, getTranslatedApiError, readBlobError } from './api-error';
+import {
+  firstRefusal,
+  getApiErrorMessage,
+  getTranslatedApiError,
+  readBlobError,
+  translatedApiError,
+} from './api-error';
 import documents from './api-errors/documents.content';
 import apiErrors from './apiErrors.content';
 import { LOCALE_COOKIE_NAME } from './locale';
@@ -91,6 +97,35 @@ describe('a too-large amount (#1725)', () => {
     );
     expect(getApiErrorMessage(refused('amount: Expected a number'))).toBe('The request is invalid');
     document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+});
+
+describe('translatedApiError', () => {
+  afterEach(() => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=; max-age=0`;
+  });
+
+  it("names the server's reason in the reader's language, or keeps the general message", () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+    const forbidden = failure('STATEMENTS_EDIT_FORBIDDEN', 'Not enough permissions to edit statements');
+
+    expect(translatedApiError(forbidden, 'Could not save')).toBe(
+      ru(apiErrors, 'STATEMENTS_EDIT_FORBIDDEN'),
+    );
+    expect(translatedApiError(failure('SOMETHING_NEW', 'Internal wording'), 'Could not save')).toBe(
+      'Could not save',
+    );
+    expect(translatedApiError(new Error('Network Error'), 'Could not save')).toBe('Could not save');
+  });
+
+  it('reads the first refused request of a batch', () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=ru`;
+    const results: PromiseSettledResult<unknown>[] = [
+      { status: 'fulfilled', value: undefined },
+      { status: 'rejected', reason: failure('STATEMENTS_EDIT_FORBIDDEN', 'No') },
+    ];
+
+    expect(firstRefusal(results, 'Could not save')).toBe(ru(apiErrors, 'STATEMENTS_EDIT_FORBIDDEN'));
   });
 });
 

@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { Mock } from 'vitest';
+import { heicOriginalOf } from '../../../../src/common/utils/heic-to-jpeg.util';
+import { resolveUploadsDir } from '../../../../src/common/utils/uploads.util';
 import { HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtAuthGuard } from '../../../../src/common/guards/jwt-auth.guard';
@@ -129,6 +134,41 @@ describe('ReceiptsController', () => {
     expect(service.createFromUpload).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user-1', workspaceId: 'workspace-1', language: 'eng' }),
     );
+  });
+
+  it('leaves nothing on disk when a later file of the upload is refused', async () => {
+    const dir = path.join(resolveUploadsDir(), `receipts-upload-${randomUUID()}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const fixtures = path.join(__dirname, '../../../fixtures/images');
+    const sent = (name: string, bytes: Buffer, mimetype: string) => {
+      const filePath = path.join(dir, `${randomUUID()}${path.extname(name)}`);
+      fs.writeFileSync(filePath, bytes);
+      return {
+        originalname: name,
+        mimetype,
+        size: bytes.length,
+        filename: path.basename(filePath),
+        path: filePath,
+      } as Express.Multer.File;
+    };
+    const heic = fs.readFileSync(path.join(fixtures, 'acme-receipt.heic'));
+    // A plain photo, an iPhone photo, then a photo cut short.
+    const photo = sent('shop.png', Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png');
+    const iphone = sent('IMG_0001.HEIC', heic, 'image/heic');
+    const broken = sent('IMG_0002.HEIC', heic.subarray(0, 400), 'image/heic');
+
+    try {
+      await expect(
+        controller.upload([photo, iphone, broken], {} as any, { id: 'user-1' } as any, 'workspace-1'),
+      ).rejects.toMatchObject({ response: { code: 'FILE_HEIC_UNSUPPORTED' } });
+
+      // The JPEG made from the iPhone photo was there, and is gone with everything else.
+      expect(heicOriginalOf(iphone)).not.toBeNull();
+      expect(fs.readdirSync(dir)).toEqual([]);
+      expect(service.createFromUpload).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('delegates scan upload to service', async () => {

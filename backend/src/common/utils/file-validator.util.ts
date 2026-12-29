@@ -9,6 +9,7 @@ import {
 } from '../../modules/parsing/parsers/statement-formats.util';
 import { appError } from '../errors/app-error';
 import { looksLikeCsvText } from './csv-text-sniff.util';
+import { heicKindByBytes } from './heic-file.util';
 import { resolveUploadsDir, resolveInUploadsDir as resolveUploadsPath } from './uploads.util';
 
 // Multer's diskStorage (see config/multer.config.ts) always writes to this
@@ -251,7 +252,7 @@ export function isEInvoiceXml(file: { path?: string | null }): boolean {
 
 export function validateFile(
   file: Express.Multer.File,
-  options: { allowEInvoiceXml?: boolean } = {},
+  options: { allowEInvoiceXml?: boolean; allowHeic?: boolean } = {},
 ): void {
   // An empty file is no document of any kind: refused here, not read as one with no rows.
   if (!file || file.size === 0) {
@@ -268,6 +269,12 @@ export function validateFile(
   if (isCsvUnderOtherMime(file)) {
     return;
   }
+
+  // A phone photo: a receipt route turns it into a JPEG (jpegFromHeic); elsewhere it
+  // meets the type check below. Only a "HEIC" whose bytes are none is unreadable.
+  const heic = heicKindByBytes(file, file.path ? readSignature(file.path) : null);
+  if (heic === 'heic' && options.allowHeic) return;
+  if (heic === 'labelled') throw new BadRequestException(appError('FILE_HEIC_UNSUPPORTED'));
 
   const allowedTypes = Object.values(AllowedFileType);
   if (!allowedTypes.includes(file.mimetype as AllowedFileType)) {

@@ -1,4 +1,5 @@
-import { formatDay } from '../../contracts/money/day';
+import { cell, FIAT, isoDate, normalizeAsset, toNumber } from './crypto-csv-cells';
+import { kraken } from './crypto-kraken-csv';
 /**
  * Reading a CSV an exchange exported.
  *
@@ -45,31 +46,6 @@ export interface ParsedExchangeFile {
   exchange: ExchangeName;
   entries: ExchangeEntry[];
 }
-
-/** Money on the exchange is not a holding we can price; those rows are skipped. */
-const FIAT = new Set([
-  ...['USD', 'EUR', 'GBP', 'CHF', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK', 'DKK'],
-  // Not every ISO code: RON, GEL and MNT are listed coins too.
-  ...['CAD', 'AUD', 'JPY'],
-]);
-
-/** Kraken's own spellings, which no other exchange uses. */
-const KRAKEN_ASSETS: Record<string, string> = {
-  XXBT: 'BTC',
-  XBT: 'BTC',
-  XETH: 'ETH',
-  XXDG: 'DOGE',
-  XDG: 'DOGE',
-  XLTC: 'LTC',
-  XXRP: 'XRP',
-  ZUSD: 'USD',
-  ZEUR: 'EUR',
-  ZGBP: 'GBP',
-  ZCAD: 'CAD',
-  ZAUD: 'AUD',
-  ZJPY: 'JPY',
-  ZCHF: 'CHF',
-};
 
 export function parseExchangeCsv(text: string): ParsedExchangeFile | null {
   const rows = splitCsv(text);
@@ -254,90 +230,8 @@ function binanceKind(operation: string): ExchangeEntryKind {
   return 'trade';
 }
 
-/**
- * Kraken's ledger has one row per movement, and states the fee in its own column
- * rather than on a row of its own; that fee becomes a second entry here.
- */
-function kraken(columns: Map<string, number>, rows: string[][]): ExchangeEntry[] {
-  const entries: ExchangeEntry[] = [];
-  for (const row of rows) {
-    const date = isoDate(cell(row, columns, 'time'));
-    const type = cell(row, columns, 'type');
-    const asset = normalizeAsset(cell(row, columns, 'asset'));
-    const amount = toNumber(cell(row, columns, 'amount'));
-    const fee = toNumber(cell(row, columns, 'fee'));
-    const txid = cell(row, columns, 'txid');
-    const reference = txid || `${date}|${type}|${asset}|${amount}`;
-    const exchangeId = Boolean(txid);
-    if (!(date && asset) || FIAT.has(asset)) {
-      continue;
-    }
-
-    if (amount) {
-      entries.push({
-        reference,
-        exchangeId,
-        date,
-        asset,
-        amount,
-        kind: krakenKind(type),
-        description: type,
-      });
-    }
-    if (fee > 0) {
-      entries.push({
-        reference: `${reference}|fee`,
-        exchangeId,
-        date,
-        asset,
-        amount: -fee,
-        kind: 'fee',
-        description: `${type} fee`,
-      });
-    }
-  }
-  return entries;
-}
-
-function krakenKind(type: string): ExchangeEntryKind {
-  const value = type.toLowerCase();
-  if (/staking|earn|reward|dividend/.test(value)) {
-    return 'earn';
-  }
-  if (/deposit|withdrawal|transfer/.test(value)) {
-    return 'move';
-  }
-  return 'trade';
-}
-
 function has(columns: Map<string, number>, names: string[]): boolean {
   return names.every(name => columns.has(name));
-}
-
-function cell(row: string[], columns: Map<string, number>, name: string): string {
-  const index = columns.get(name);
-  return index === undefined ? '' : (row[index] ?? '').trim();
-}
-
-/** `XXBT` → `BTC`, `ETH.S` (staked) → `ETH`. */
-function normalizeAsset(value: string): string {
-  const ticker = value.trim().toUpperCase().split('.')[0];
-  return KRAKEN_ASSETS[ticker] ?? ticker;
-}
-
-/** The leading date of an ISO or `YYYY-MM-DD HH:MM:SS` timestamp. */
-function isoDate(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
-  if (match) {
-    return `${match[1]}-${match[2]}-${match[3]}`;
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '' : formatDay(parsed);
-}
-
-function toNumber(value: string): number {
-  const parsed = Number(value.replace(/[^\d.eE+-]/g, ''));
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 /** RFC 4180: commas inside quotes are data, `""` is a quote. */

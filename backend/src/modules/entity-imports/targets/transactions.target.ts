@@ -6,6 +6,7 @@ import { statementSource } from '../../wallets/wallet-account-match';
 import { splitDuplicates } from '../helpers/import-duplicates';
 import { createImportStatement } from '../helpers/import-statement';
 import {
+  currencyProblemRow,
   detectDateOrder,
   isBlank,
   normalizeCurrencyCode,
@@ -13,7 +14,7 @@ import {
   parseImportNumber,
 } from '../helpers/import-values';
 import { resolveWording } from '../money-wording';
-import { accountOfImport, importHeader } from './import-account';
+import { accountOfImport, chosenAccount, importHeader } from './import-account';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 interface ParsedTx {
@@ -37,15 +38,19 @@ const outsidePeriod = (period: ImportContext['period'], date: string): boolean =
  * bank exports keep them: exactly one of the two is filled, and money out
  * comes back negative. A row with both or neither filled has no amount.
  */
-function splitAmount(ctx: ImportContext, row: string[]): ReturnType<typeof parseImportNumber> {
-  const out = parseImportNumber(ctx.cell(row, 'amount'));
-  const into = parseImportNumber(ctx.cell(row, 'credit'));
+function splitAmount(
+  ctx: ImportContext,
+  row: string[],
+  preferred: string,
+): ReturnType<typeof parseImportNumber> {
+  const out = parseImportNumber(ctx.cell(row, 'amount'), preferred, ctx.cell(row, 'currency'));
+  const into = parseImportNumber(ctx.cell(row, 'credit'), preferred, ctx.cell(row, 'currency'));
   if (Boolean(out.value) === Boolean(into.value)) {
     return { value: null, currency: null };
   }
   return out.value
-    ? { value: -Math.abs(out.value), currency: out.currency }
-    : { value: Math.abs(into.value ?? 0), currency: into.currency };
+    ? { ...out, value: -Math.abs(out.value) }
+    : { ...into, value: Math.abs(into.value ?? 0) };
 }
 
 /**
@@ -67,6 +72,9 @@ export class TransactionsTarget implements ImportTarget {
       merchant: string;
       row: string[];
     }> = [];
+    const chosen = await chosenAccount(ctx);
+    // "$" or "¥" in an amount reads as the account's currency when it is one of theirs.
+    const preferred = chosen?.currency ?? ctx.currency;
     const dateOrder = detectDateOrder(rows.map(row => ctx.cell(row, 'date')));
     const splitColumns = rows.some(row => !isBlank(ctx.cell(row, 'credit')));
     // Rows on either side of the period: the sheet then covers that end of it.
@@ -75,9 +83,13 @@ export class TransactionsTarget implements ImportTarget {
     const signs = new Set<number>();
     for (const [index, row] of rows.entries()) {
       const date = parseImportDate(ctx.cell(row, 'date'), dateOrder);
-      const { value, currency: cellCurrency } = splitColumns
-        ? splitAmount(ctx, row)
-        : parseImportNumber(ctx.cell(row, 'amount'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = splitColumns
+        ? splitAmount(ctx, row, preferred)
+        : parseImportNumber(ctx.cell(row, 'amount'), preferred, ctx.cell(row, 'currency'));
       const merchant = ctx.cell(row, 'merchant').trim();
       if (!date) {
         results.push({ index, status: 'error', reason: 'date' });
@@ -96,6 +108,10 @@ export class TransactionsTarget implements ImportTarget {
       }
       if (!merchant) {
         results.push({ index, status: 'error', reason: 'merchant' });
+        continue;
+      }
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
         continue;
       }
       parsedValues.push({ index, date, value, cellCurrency, merchant, row });
@@ -144,7 +160,8 @@ export class TransactionsTarget implements ImportTarget {
       parsed.length || (quiet && !dryRun)
         ? await accountOfImport(
             ctx,
-            parsed[0]?.currency ?? ctx.currency,
+            chosen,
+            parsed.length ? parsed.map(item => item.currency) : [ctx.currency],
             statementSource(BankName.OTHER, null, header),
           )
         : null;

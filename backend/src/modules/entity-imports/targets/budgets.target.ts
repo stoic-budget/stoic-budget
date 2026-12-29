@@ -1,6 +1,11 @@
 import { BudgetPeriodType } from '../../../entities/budget.entity';
 import { budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
-import { normalizeCurrencyCode, parseImportNumber, statedCurrency } from '../helpers/import-values';
+import {
+  currencyProblemRow,
+  normalizeCurrencyCode,
+  parseImportNumber,
+  statedCurrency,
+} from '../helpers/import-values';
 import { resolveEnumAlias } from '../target-aliases';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
@@ -17,13 +22,21 @@ export class BudgetsTarget implements ImportTarget {
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const categoryName = ctx.cell(row, 'category').trim();
-      const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'limit'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'limit'), ctx.currency, ctx.cell(row, 'currency'));
       if (!categoryName) {
         results.push({ index, status: 'error', reason: 'category' });
         continue;
       }
       if (value === null || value <= 0) {
         results.push({ index, status: 'error', reason: 'limit' });
+        continue;
+      }
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
         continue;
       }
       const periodType =

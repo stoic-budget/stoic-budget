@@ -101,13 +101,28 @@ describe('ReceiptTrashSection', () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('ACME Store')).toBeTruthy();
     expect(within(rows[0]).getByText(/€25\.00/)).toBeTruthy();
-    expect(within(rows[0]).getByText(/2026-11-10/)).toBeTruthy();
+    // The receipt's own day in the reader's format, not the stored "2026-11-10".
+    expect(within(rows[0]).getByText(/Nov 10, 2026/)).toBeTruthy();
+    expect(within(rows[0]).queryByText(/2026-11-10/)).toBeNull();
     expect(within(rows[0]).getByText(/Dec 1, 2026|Dec 01, 2026|01 Dec 2026|Dec 01/)).toBeTruthy();
     expect(within(rows[0]).getByText(/Dec 31, 2026|31 Dec 2026|Dec 31/)).toBeTruthy();
     // The expense line is only for a receipt whose delete took one, and promises nothing more than a try.
     expect(within(rows[0]).getByText('expenseHint')).toBeTruthy();
     expect(within(rows[1]).queryByText('expenseHint')).toBeNull();
     expect(within(rows[1]).getByText('Receipt r2')).toBeTruthy();
+  });
+
+  it("shows the trash times on the profile's clock, with the zone named", async () => {
+    window.localStorage.setItem('user', JSON.stringify({ timeZone: 'Asia/Tokyo' }));
+    api.fetchReceiptTrash.mockResolvedValue(
+      page([row('r1', { deletedAt: '2026-12-01T20:30:00.000Z', purgesAt: '2026-12-31T20:30:00.000Z' })]),
+    );
+    render(<ReceiptTrashSection />);
+
+    const [first] = await screen.findAllByTestId('receipt-trash-row');
+    // 20:30 UTC is 05:30 the next morning in Tokyo; the label says which clock it is.
+    expect(within(first).getByText(/Dec 02, 2026.*05:30.*GMT\+9/)).toBeTruthy();
+    window.localStorage.removeItem('user');
   });
 
   it('restores one and says what became of its expense, never promising one', async () => {

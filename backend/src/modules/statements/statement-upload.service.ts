@@ -54,6 +54,7 @@ export class StatementUploadService {
     branchId?: string,
     allowDuplicates = false,
     requireManualCategorySelection = false,
+    bankSync = false,
   ): Promise<Statement> {
     await ensureCanEditStatements(this.workspaceMemberRepository, user.id, workspaceId);
     const normalizedName = normalizeFilename(file.originalname);
@@ -129,10 +130,11 @@ export class StatementUploadService {
         walletId: accountId,
         status: StatementStatus.UPLOADED,
         parsingDetails:
-          requireManualCategorySelection || uploadBranchId
+          requireManualCategorySelection || uploadBranchId || bankSync
             ? {
                 ...(requireManualCategorySelection && { manualCategorySelectionRequired: true }),
                 ...(uploadBranchId && { uploadBranchId }),
+                ...(bankSync && { bankSync: true }),
               }
             : null,
       });

@@ -69,6 +69,7 @@ import {
 import { deleteReceiptSteps } from './receipt-delete-steps';
 import { type ExpenseDeleteOptions, expenseRowsOf } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
+import { receiptFromFile } from './receipt-from-file';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
 
 export interface ApproveReceiptOptions {
@@ -141,7 +142,7 @@ export class ReceiptsService {
 
   async createFromUpload(params: UploadParams): Promise<Receipt> {
     const [file] = params.files;
-    const receipt = this.buildReceipt({
+    const receipt = await receiptFromFile(this.receiptRepository, {
       userId: params.userId,
       workspaceId: params.workspaceId,
       source: ReceiptSource.UPLOAD,
@@ -168,7 +169,7 @@ export class ReceiptsService {
   }
 
   async createFromScan(params: ScanParams): Promise<Receipt> {
-    const receipt = this.buildReceipt({
+    const receipt = await receiptFromFile(this.receiptRepository, {
       userId: params.userId,
       workspaceId: params.workspaceId,
       source: params.source ?? ReceiptSource.SCAN,
@@ -895,55 +896,6 @@ export class ReceiptsService {
     });
 
     return this.jobRepository.save(job);
-  }
-
-  private buildReceipt(params: {
-    userId: string;
-    workspaceId: string;
-    source: ReceiptSource;
-    file: Express.Multer.File;
-    language?: string;
-    captureLocation?: CaptureLocation;
-  }): Receipt {
-    return this.receiptRepository.create({
-      userId: params.userId,
-      workspaceId: params.workspaceId,
-      source: params.source,
-      messageId: null,
-      subject: params.file.originalname,
-      sender:
-        params.source === ReceiptSource.SCAN
-          ? 'camera-scan'
-          : params.source === ReceiptSource.TELEGRAM
-            ? 'telegram'
-            : 'manual-upload',
-      receivedAt: new Date(),
-      status: ReceiptStatus.NEW,
-      attachmentPaths: [params.file.path],
-      metadata: {
-        attachments: [
-          {
-            id: params.file.filename,
-            filename: params.file.originalname,
-            mimeType: params.file.mimetype,
-            size: params.file.size,
-          },
-        ],
-        ...(params.captureLocation
-          ? {
-              captureLocation: {
-                ...params.captureLocation,
-                source: 'device' as const,
-                capturedAt: new Date().toISOString(),
-              },
-            }
-          : {}),
-      },
-      language: params.language && params.language !== 'auto' ? params.language : null,
-      extractionMethod: null,
-      confidence: null,
-      isDuplicate: false,
-    });
   }
 
   /**

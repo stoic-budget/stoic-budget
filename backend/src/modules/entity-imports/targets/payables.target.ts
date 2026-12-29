@@ -9,6 +9,7 @@ import {
 } from '../../../entities/payable.entity';
 import { reopenedStatusOf } from '../../payables/payable-money';
 import {
+  currencyProblemRow,
   detectDateOrder,
   nameKey,
   normalizeCurrencyCode,
@@ -43,13 +44,21 @@ export class PayablesTarget implements ImportTarget {
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendor = ctx.cell(row, 'vendor').trim();
-      const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'amount'));
+      const {
+        value,
+        currency: cellCurrency,
+        problem,
+      } = parseImportNumber(ctx.cell(row, 'amount'), ctx.currency, ctx.cell(row, 'currency'));
       if (!vendor) {
         results.push({ index, status: 'error', reason: 'vendor' });
         continue;
       }
       if (value === null || value === 0) {
         results.push({ index, status: 'error', reason: 'amount' });
+        continue;
+      }
+      if (problem) {
+        results.push(currencyProblemRow(index, problem));
         continue;
       }
       const dueDate = parseImportDate(ctx.cell(row, 'dueDate'), order);

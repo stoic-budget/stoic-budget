@@ -23,10 +23,10 @@ export type NotificationParam =
   | { kind: 'moreThanYears'; years: number }
   /** Several periods in one sentence: "April, May and June"; `days` reads one as its days (a week). */
   | { kind: 'periods'; items: Array<{ start: string; end: string; days?: boolean }> }
-  /** "Dropbox €11.99 and Adobe Creative Cloud €66.45". */
+  /** "Dropbox €11.99 and Adobe Creative Cloud €66.45"; a `date` (YYYY-MM-DD) follows its charge: "Dropbox €11.99 (Dec 28)". */
   | {
       kind: 'charges';
-      items: Array<{ name: string; amount: number | string; currency: string }>;
+      items: Array<{ name: string; amount: number | string; currency: string; date?: string }>;
     }
   /** A closing sentence of its own: this month's unusual category, with the space before it. */
   | {
@@ -214,7 +214,10 @@ export function formatParam(
       );
     case 'charges':
       return new Intl.ListFormat(safeLocale(locale), { type: 'conjunction' }).format(
-        param.items.map(item => `${item.name} ${formatMoney(item.amount, item.currency, locale)}`),
+        param.items.map(item => {
+          const charge = `${item.name} ${formatMoney(item.amount, item.currency, locale)}`;
+          return item.date ? `${charge} (${formatDay(item.date, locale, now)})` : charge;
+        }),
       );
     case 'categorySpike':
       return ` ${fill(CATEGORY_SPIKE_NOTES[locale] ?? CATEGORY_SPIKE_NOTES.en, {
