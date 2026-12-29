@@ -23,6 +23,7 @@ import { getApiErrorMessage } from '@/app/lib/api-error';
 import { formatMoney } from '@/app/lib/format-money';
 import { type Invoice, type InvoiceStatus, invoicesApi } from '@/app/lib/invoices-api';
 import { InvoiceAgeingPanel } from './InvoiceAgeingPanel';
+import { InvoiceOwedNote } from './InvoiceAmountLines';
 import { InvoiceRowsSkeleton } from './InvoicesSkeletons';
 import { formatInvoiceDate, getInvoiceStatusVariant } from './invoices-format';
 import { canVoidInvoice, useInvoiceStatusLabels } from './useInvoiceStatusLabels';
@@ -290,22 +291,12 @@ export function InvoicesListView(): React.JSX.Element {
                         <PrivateAmount>
                           {formatMoney(Number(invoice.total), invoice.currency, locale)}
                         </PrivateAmount>
-                        {/* A part-paid invoice is neither unpaid nor settled. */}
-                        {Number(invoice.amountPaid ?? 0) > 0 &&
-                          Number(invoice.amountDue ?? 0) > 0 && (
-                            <div
-                              style={{
-                                fontWeight: 400,
-                                fontSize: 13,
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {t.detail.amountDue.value}{' '}
-                              <PrivateAmount>
-                                {formatMoney(Number(invoice.amountDue), invoice.currency, locale)}
-                              </PrivateAmount>
-                            </div>
-                          )}
+                        {/* A part-paid or credited invoice is neither unpaid nor settled. */}
+                        <InvoiceOwedNote
+                          invoice={invoice}
+                          currency={invoice.currency}
+                          locale={locale}
+                        />
                       </td>
                       <td className="seneca-payable-list__td">
                         <div className="seneca-payable-list__actions">

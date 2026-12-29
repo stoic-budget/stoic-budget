@@ -14,11 +14,9 @@ import type { StatementFilterItem, StatementFilters } from './statement-filters'
 
 type GroupSortValue = string | number;
 
-/** The day a row prints. A receipt prints when it came in, not the date on the paper. */
+/** The day a row prints: a receipt's own date, or the day it came in when none was read. */
 const resolveShownDateValue = (s: StatementFilterItem): string =>
-  isStoreReceipt(s)
-    ? s.receivedAt || s.createdAt || resolveReceiptDate(s)
-    : resolveStatementDateValue(s);
+  isStoreReceipt(s) ? resolveReceiptDate(s) : resolveStatementDateValue(s);
 
 /** Stored statuses a row does not tell apart: it says "Completed", "Processing" or "To review". */
 const SHOWN_STATUS: Record<string, string> = {

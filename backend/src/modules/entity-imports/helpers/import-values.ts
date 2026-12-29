@@ -1,19 +1,12 @@
 import type { DataSource } from 'typeorm';
 import { localDay } from '../../../common/recurrence/date-only';
 import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
-import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { normalizeDate } from '../../../common/utils/number-normalizer.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { formatDay } from '../../../contracts/money/day';
 import { Workspace } from '../../../entities/workspace.entity';
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  $: 'USD',
-  '€': 'EUR',
-  '₽': 'RUB',
-  '₸': 'KZT',
-  '£': 'GBP',
-  '¥': 'JPY',
-};
+import type { RowResult } from '../targets/target.types';
+import { type AmountProblem, knownCurrency, readAmount } from './amount-currency';
 
 export const isBlank = (value: string | undefined | null): boolean =>
   value === undefined || value === null || String(value).trim() === '';
@@ -22,44 +15,39 @@ export const isBlank = (value: string | undefined | null): boolean =>
  * «1 500,50 ₸», «1.234,56», «$1,234», «(100)», «100-», «12%» → число; символ валюты отдельно.
  * With both separators the last one is the decimal; a lone comma before three digits
  * groups thousands, a lone dot before three digits stays a decimal point («31.103 g»).
+ * `preferred` is the currency of the account or import: "$" or "¥" reads as it when it fits.
+ * `column` is the row's currency column: when it names a currency, the cell's own words are no problem.
  */
-export function parseImportNumber(raw: string): { value: number | null; currency: string | null } {
-  const text = String(raw ?? '').trim();
-  if (!text) {
-    return { value: null, currency: null };
-  }
-  let currency: string | null = null;
-  let cleaned = text;
-  for (const [symbol, code] of Object.entries(CURRENCY_SYMBOLS)) {
-    if (cleaned.includes(symbol)) {
-      currency = code;
-      cleaned = cleaned.split(symbol).join('');
-    }
-  }
-  const code = /(?:^|\s)([A-Za-z]{3})(?:\s|$)/.exec(cleaned);
-  if (code && !/^\d/.test(code[1])) {
-    currency = currency ?? code[1].toUpperCase();
-    cleaned = cleaned.replace(code[0], ' ');
-  }
-  cleaned = cleaned.replace(/%/g, '').trim();
-  return { value: normalizeNumber(cleaned, { loneDotIsDecimal: true }), currency };
+export function parseImportNumber(
+  raw: string,
+  preferred?: string | null,
+  column?: string,
+): { value: number | null; currency: string | null; problem?: AmountProblem } {
+  const { value, currency, shared, problem, lone } = readAmount(raw);
+  const own = preferred?.trim().toUpperCase();
+  const read = shared ? (own && shared.includes(own) ? own : shared[0]) : currency;
+  const why: AmountProblem | null =
+    problem ?? (lone ? { reason: 'unknown_currency', detail: lone } : null);
+  return why && !knownCurrency(normalizeCurrencyCode(column))
+    ? { value, currency: read, problem: why }
+    : { value, currency: read };
 }
+
+/** The row an import refuses for the currency its amount names: none the app knows, or two. */
+export const currencyProblemRow = (index: number, problem: AmountProblem): RowResult => ({
+  index,
+  status: 'error',
+  reason: problem.reason,
+  detail: problem.detail,
+});
 
 /**
- * The currency a row states itself, never a fallback: its currency column, else a
- * code or an unshared symbol in the amount cell ("$" and "¥" are several currencies).
+ * The currency a row states itself, never a fallback: its currency column, else a sign, prefix,
+ * code or word in the amount cell naming one currency ("$" and "¥" alone name none).
  */
 export function statedCurrency(column: string, amountCell: string): string | null {
-  const written = normalizeCurrencyCode(column);
-  if (written || /[$¥]/.test(amountCell)) {
-    return knownCurrency(written);
-  }
-  return knownCurrency(parseImportNumber(amountCell).currency);
+  return knownCurrency(normalizeCurrencyCode(column) ?? readAmount(amountCell).currency);
 }
-
-/** Any three letters read as a code; only a real one may re-denominate a record. */
-const knownCurrency = (code: string | null): string | null =>
-  code && Intl.supportedValuesOf('currency').includes(code) ? code : null;
 
 /** Order of day and month in numeric dates such as `03/04/2026`. */
 export type DateOrder = 'dmy' | 'mdy';

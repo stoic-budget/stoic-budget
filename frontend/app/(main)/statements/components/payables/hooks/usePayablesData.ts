@@ -28,6 +28,7 @@ const DEFAULT_SUMMARY: PayablesSummary = {
   dueThisWeekCount: 0,
   unbookedTotal: 0,
   unbookedCount: 0,
+  overpaidTotal: 0,
   convertedCurrencies: [],
 };
 

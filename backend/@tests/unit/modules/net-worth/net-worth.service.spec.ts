@@ -60,6 +60,8 @@ function createService(options: {
   cash?: Record<string, number | ((date: string) => number)>;
   /** What cards and loans owe per currency, the same on every day. */
   debts?: Record<string, number | ((date: string) => number)>;
+  /** What cards and loans paid past zero hold per currency, the same on every day. */
+  credit?: Record<string, number>;
   /** Rows left out of cash, or of the debts, for want of a rate: currency to its first such day. */
   cashLeftOut?: Record<string, string>;
   debtsLeftOut?: Record<string, string>;
@@ -166,6 +168,7 @@ function createService(options: {
         ]),
       ),
       cards: new Map(dates.map(date => [date, new Map()])),
+      credit: new Map(dates.map(date => [date, new Map(Object.entries(options.credit ?? {}))])),
       };
     }),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
@@ -304,10 +307,58 @@ describe('NetWorthService', () => {
       debts: { KZT: 120 },
     });
 
-    const result = await service.getNetWorth(WORKSPACE_ID, '30d');
+    const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
     expect(result.liabilitiesTotal).toBe(120);
     expect(result.current).toBe(380);
+  });
+
+  it('counts a card paid past zero as cash, not as a smaller debt (#1984)', async () => {
+    const { service } = createService({
+      accounts: [
+        ...ACCOUNTS,
+        {
+          id: 'l-debts',
+          code: 'LIABILITY_ACCOUNT_DEBTS',
+          name: 'Кредитные карты и кредиты',
+          accountType: BalanceAccountType.LIABILITY,
+          parentId: 'l-borrowed',
+        },
+      ],
+      cash: { KZT: 500 },
+      debts: { KZT: 200 },
+      credit: { KZT: 50 },
+    });
+
+    const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+    expect(result.liabilitiesTotal).toBe(200);
+    expect(result.assetsTotal).toBe(550);
+    expect(result.current).toBe(350);
+  });
+
+  it('leaves cash unknown while a card whose balance has no rate may hold some of it (#1984)', async () => {
+    const { service } = createService({
+      accounts: [
+        ...ACCOUNTS,
+        {
+          id: 'l-debts',
+          code: 'LIABILITY_ACCOUNT_DEBTS',
+          name: 'Кредитные карты и кредиты',
+          accountType: BalanceAccountType.LIABILITY,
+          parentId: 'l-borrowed',
+        },
+      ],
+      cash: { KZT: 500 },
+      credit: { KZT: 50 },
+      debtsLeftOut: { GBP: daysAgo(5) },
+    });
+
+    const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+    expect(result.groups.find(group => group.key === 'cash')?.amount).toBeNull();
+    expect(result.assetsTotal).toBeNull();
+    expect(result.missingRates).toEqual(['GBP']);
   });
 
   it('counts the cards and loans of a household seeded with its own chart (#2061)', async () => {
@@ -900,6 +951,30 @@ describe('NetWorthService', () => {
       expect(hidden.missingRates).toEqual([]);
       expect(hidden.missing).toEqual([]);
       expect(hidden.allTimeHighMissing).toEqual([]);
+    });
+
+    it('names a debt row without a rate beside cash while the debts are taken off (#1984)', async () => {
+      const { service } = createService({
+        accounts: [
+          ...ACCOUNTS,
+          {
+            id: 'l-debts',
+            code: 'LIABILITY_ACCOUNT_DEBTS',
+            name: 'Кредитные карты и кредиты',
+            accountType: BalanceAccountType.LIABILITY,
+            parentId: 'l-borrowed',
+          },
+        ],
+        cash: { KZT: 500 },
+        debtsLeftOut: { MNT: daysAgo(3) },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d', exclude: ['l-debts'] });
+
+      // The card may hold money, so cash is unknown, and the page says which rate it needs.
+      expect(result.current).toBeNull();
+      expect(result.missing).toEqual([{ currency: 'MNT', firstDay: daysAgo(3) }]);
+      expect(result.missingRates).toEqual(['MNT']);
     });
 
     it('dates a gap from the debts alone while cash is taken off the page', async () => {

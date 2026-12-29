@@ -19,7 +19,10 @@ export function ImportProblems({
   if (!problems.length) {
     return null;
   }
-  const reasonText = (reason: string | undefined) => {
+  const reasonText = (reason: string | undefined, detail: string | undefined) => {
+    if (reason === 'unknown_currency' || reason === 'two_currencies') {
+      return fillTemplate(t.reasons[reason].value, { word: detail ?? '' });
+    }
     if (reason && reason !== 'invalid' && reason in t.reasons) {
       return t.reasons[reason as keyof typeof t.reasons].value;
     }
@@ -37,7 +40,7 @@ export function ImportProblems({
             <span className="seneca-iw__row-no">
               {fillTemplate(t.rowLabel.value, { row: row.index + 1 })}
             </span>
-            <span>{reasonText(row.reason)}</span>
+            <span>{reasonText(row.reason, row.detail)}</span>
           </li>
         ))}
         {problems.length > MAX_PROBLEM_ROWS && <li>…</li>}

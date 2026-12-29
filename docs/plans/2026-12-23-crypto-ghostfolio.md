@@ -185,8 +185,36 @@ Found while building PR 3:
    duplicate. On import, find the row by hash, coin and direction and correct its kind.
 3. **The flag.** A column `transactions.crypto_reward boolean default false`. The migration sets it on `csv:%`
    rows with `crypto_leg = 'value'`, income, unpaired, except moves into Earn, recognised by `payment_purpose`.
-4. **Display.** On the coin card a line "Earned this year: 0.12 ETH · €310", at the price of the day it was
-   received. No rewards, no line. No yield percentage: it needs a balance history.
+4. **Display.** On the coin card a line "Earned over the year: 0.12 ETH · €310", at the price of the day it was
+   received. If a reward has no price or rate, the coins show and the line says the money is incomplete. No
+   rewards, no line. No yield percentage: it needs a balance history.
+5. **The profit note.** The card's "some of these coins have no purchase on record" is false when a purchase is
+   recorded without a known price for its day: it says they have no known purchase price (the Reviewer on #1980).
+
+Decided by the coordinating agent for PR 4:
+
+- The year in "Earned over the year" is the last 365 days, the period of the card's chart.
+- Point 5 is part of this PR.
+- "Earned" is what arrived: a commission the exchange charged on the reward's own row, in the same coin, comes
+  off both the coins and the money, at the price of the same day. Bookkeeping does not change: the reward stays
+  income, the commission spending, and both rows stay in the card's list.
+- The import result counts the rows it corrected ("Corrected: 12 earlier rows"), as a re-import can change past
+  income and spending. Nothing is said when the count is zero.
+- Airdrops and a bare Binance "Distribution" are not rewards: an airdrop is not earned by holding the coin, and
+  the bare word does not say what it paid for. A "Launchpool Airdrop" is a Launchpool reward and counts. They
+  stay income as booked. Known limit: a real reward that
+  Binance exports as a bare "Distribution" is missing from "Earned over the year".
+
+Found while building PR 4:
+
+- Kraken says what an Earn or staking row did in `subtype` (support article "How to interpret Ledger history
+  fields"). Its codes for bonded staking (`DOT28.S`, `ETH2.S`, from the public Assets list) are read as the coin.
+- A Binance export of the Spot account states one side of a Simple Earn subscription or redemption, so a coin
+  held in Earn left the balance. These rows, read as moves, count in no balance by themselves; a redemption
+  counts only for what it returns beyond the coin's subscriptions and Simple Earn rewards seen. A file may
+  state both sides of a move, so only the Spot side is walked. An export that starts after the subscription
+  keeps the coins.
+- Staking and Savings purchases and redemptions stay trades (#1932).
 
 Rewards on chain are not detected; this is the earlier decision in
 `docs/plans/2026-10-04-crypto-feature-audit-and-plan.md`.
@@ -227,7 +255,8 @@ history is not recalculated backwards, so on the day a price appears the chart j
   BTC older than a year is stored with `amount = null`; a repeated import writes 0 rows; a GEL coin does not
   take the lari rate; a 429 refusal loses no row; a coin choice in one workspace is not visible in another.
 - PR 3: a day without a rate gives `null`; a coin without purchases opens without an average price.
-- PR 4: moving into Earn and back gives no income; re-importing an old file creates no duplicates.
+- PR 4: moving into Earn and back gives no income; re-importing an old file creates no duplicates; a Kraken
+  subtype; a corrected row keeps what the person set; the backfill; a reward without a price; isolation.
 - PR 5: 49% is silent, 50% fires, USDC is silent; the two cards never appear at once when crypto is the only risky
   asset, and both appear when another asset alone is over the risky threshold.
 

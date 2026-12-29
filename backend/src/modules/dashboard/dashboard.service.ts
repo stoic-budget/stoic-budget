@@ -72,8 +72,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
-import { type RecentRowLink, readableRowSql, recentRowHrefs } from './bill-hrefs';
+import { readableRowSql, recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -97,6 +96,7 @@ import {
 import { dataPresence } from './data-presence';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
+import { RECENT_ROW_KIND_SQL, type RecentListedRow, recentRowSources } from './recent-row-source';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
@@ -703,6 +703,8 @@ export class DashboardService {
       .addSelect('s.accountNumber', 'accountNumber')
       .addSelect('COALESCE(tw.name, sw.name)', 'walletName')
       .addSelect('s.id', 'statementId')
+      .addSelect(RECENT_ROW_KIND_SQL, 'rowKind')
+      .addSelect('t.splitGroupId', 'splitGroupId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
       .addSelect(readableRowSql('t'), 'readable')
@@ -717,17 +719,13 @@ export class DashboardService {
           transactionType: TransactionType;
           currency: string;
           date: string;
-          categoryId: string | null;
-          categoryName: string | null;
-          categoryColor: string | null;
-          categoryIcon: string | null;
-        } & RecentRowLink &
-          RecentAccountRow
+        } & RecentListedRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for
     // one entered by hand the bill it settled; with neither it gets no link.
     const hrefOf = await recentRowHrefs(this.receiptRepo, this.payableRepo, workspaceId, rows);
+    const sourceOf = await recentRowSources(this.receiptRepo, workspaceId, rows);
     const days = rows.map(row => ({ currency: row.currency, day: row.date }));
     const convert = await this.dayConverter(targetCurrency, days, workspaceId);
 
@@ -746,7 +744,7 @@ export class DashboardService {
           amount,
           currency: targetCurrency,
           date: row.date,
-          account: recentAccountLabel(row),
+          ...sourceOf(row),
           categoryId: row.categoryId,
           categoryName: row.categoryName,
           categoryColor: row.categoryColor || OTHER_CATEGORY_COLOR,

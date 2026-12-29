@@ -8,12 +8,12 @@ import { ReceiptLocationSection } from '@/app/components/receipts/location/Recei
 import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
+import { ReceiptReadingNotes } from '@/app/components/receipts/ReceiptReadingNotes';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
-import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { useConfirmReceiptDate } from './hooks/useConfirmReceiptDate';
 import { useReceiptActions } from './hooks/useReceiptActions';
@@ -26,7 +26,7 @@ import { ReceiptHeaderActions } from './ReceiptHeaderActions';
 import { ReceiptLoadError } from './ReceiptLoadError';
 import { ReceiptPageSkeleton } from './ReceiptPageSkeleton';
 import { ReceiptPreviewContent } from './ReceiptPreviewContent';
-import { buildReceiptDisplayTitle } from './receipt-form';
+import { buildReceiptDisplayTitle, receiptOriginLine } from './receipt-form';
 
 export default function ReceiptDocumentPage() {
   const params = useParams<{ id: string }>();
@@ -119,17 +119,28 @@ export default function ReceiptDocumentPage() {
                   fontWeight: 500,
                   letterSpacing: '-0.02em',
                   color: c.ink900,
+                  overflowWrap: 'anywhere',
                 }}
               >
                 {displayTitle}
               </Typography>
               {displayTitle !== receipt.subject && (
-                <Typography style={{ marginTop: 4, fontSize: 12, color: c.ink500 }}>
+                // A long file name ends in "…" instead of being cut at the screen's edge.
+                <Typography
+                  noWrap
+                  title={receipt.subject}
+                  style={{ marginTop: 4, fontSize: 12, color: c.ink500 }}
+                >
                   {receipt.subject}
                 </Typography>
               )}
               <Typography style={{ marginTop: 4, fontSize: 13, color: c.ink700 }}>
-                {receipt.source} · {formatStoredDate(receipt.receivedAt)}
+                {receiptOriginLine(receipt, {
+                  upload: t.sourceUpload.value,
+                  telegram: t.sourceTelegram.value,
+                  email: t.sourceEmail.value,
+                  peppol: t.sourcePeppol.value,
+                })}
               </Typography>
             </Box>
           </Box>
@@ -260,6 +271,8 @@ export default function ReceiptDocumentPage() {
             />
 
             <ReceiptLinks receipt={receipt} />
+
+            <ReceiptReadingNotes issues={receipt.parsedData?.validationIssues ?? []} />
 
             {receipt.parsedData?.einvoice ? (
               <EInvoicePanel

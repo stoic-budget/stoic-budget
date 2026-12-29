@@ -90,6 +90,18 @@ export const outstandingOf = (
   payable: Pick<Payable, 'amount' | 'paidAmount'> & { currency?: string },
 ): number => toBillScale(toNumber(payable.amount) - toNumber(payable.paidAmount), payable.currency);
 
+/**
+ * What a bill brought in. A paid bill counts its payments, or its amount when
+ * marked paid without them: a credit note lowers the amount after the money
+ * came in, and the money stays what it was (#1749). An open bill counts its
+ * payments, up to its amount.
+ */
+export const receivedOf = (payable: Pick<Payable, 'status' | 'amount' | 'paidAmount'>): number => {
+  const amount = toNumber(payable.amount);
+  const paid = toNumber(payable.paidAmount);
+  return payable.status === 'paid' ? Math.max(amount, paid) : Math.min(paid, amount);
+};
+
 export const isPayableOverdue = (payable: Pick<Payable, 'status' | 'dueDate'>): boolean => {
   if (!payable.dueDate) {
     return false;

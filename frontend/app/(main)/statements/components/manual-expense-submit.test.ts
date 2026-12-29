@@ -97,6 +97,41 @@ describe('submitManualExpense', () => {
     await expect(submitManualExpense(payload, '', vi.fn(), messages)).rejects.toThrow('failed');
   });
 
+  it.each([
+    [400, 'FILE_HEIC_UNSUPPORTED', undefined, "This HEIC photo couldn't be read. Save it as JPEG or PNG and upload it again"],
+    [
+      400,
+      'FILE_HEIC_TOO_LARGE',
+      { megapixels: 48.8, limit: 25 },
+      'This photo is 48.8 megapixels; HEIC photos up to 25 megapixels can be read. Take it at a lower resolution or save it as JPEG, then upload it again',
+    ],
+    [503, 'FILE_HEIC_BUSY', undefined, 'The server is busy turning photos into JPEG. Try again in a minute'],
+    [
+      503,
+      'FILE_HEIC_CONVERT_FAILED',
+      undefined,
+      "The server couldn't turn this photo into JPEG right now. Try again in a minute, or upload it as JPEG",
+    ],
+    [
+      400,
+      'FILE_HEIC_OVER_MEMORY',
+      undefined,
+      'This photo is too large for the server to turn into JPEG. Save it as JPEG and upload it again',
+    ],
+  ])('says why the server refused a photo (%s %s)', async (status, code, params, reason) => {
+    online(true);
+    const refusal = Object.assign(new Error('Request failed'), {
+      response: { status, data: { error: { code, message: 'server text', params } } },
+    });
+    post.mockRejectedValue(refusal);
+
+    const thrown = await submitManualExpense(payload, '', vi.fn(), messages).catch(e => e);
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe(reason);
+    expect((thrown as Error).cause).toBe(refusal);
+  });
+
   it("sends a goal's expense with the goal, and says when it could not be linked", async () => {
     online(true);
     post.mockResolvedValue({ data: { goalLinked: false } });

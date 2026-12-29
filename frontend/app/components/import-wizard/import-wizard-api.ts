@@ -103,6 +103,8 @@ export interface ImportRowResult {
   index: number;
   status: ImportRowStatus;
   reason?: string;
+  /** What the reason is about, as the sheet wrote it (the word of `unknown_currency`). */
+  detail?: string;
   id?: string;
 }
 

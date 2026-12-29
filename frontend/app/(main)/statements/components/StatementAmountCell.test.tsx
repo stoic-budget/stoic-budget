@@ -26,6 +26,22 @@ const cell = (item: StatementListItem, onTeach = vi.fn(), reviewFlagged = false)
   );
 
 describe('StatementAmountCell', () => {
+  it('says a receipt has no amount read, in words and not as a red dash', () => {
+    const receipt = statement({ source: 'scan', fileType: 'receipt', fileName: 'ACME Store' });
+    render(
+      <StatementAmountCell
+        statement={receipt}
+        amountLabel="-"
+        isReceipt
+        isProcessing={false}
+        onTeach={vi.fn()}
+      />,
+    );
+    const missing = screen.getByTestId('statement-amount-missing');
+    expect(missing.textContent).toBe('\u2014 · amount not read');
+    expect(screen.queryByText('-')).toBeNull();
+  });
+
   it('shows the amount of a statement the parser read', () => {
     cell(statement());
     expect(screen.getByText('-12.50')).toBeTruthy();
