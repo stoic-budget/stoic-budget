@@ -126,13 +126,17 @@ function toDay(typed: unknown, parsed: unknown, order: DateOrder | null): string
  * above the table. Without one, the first row, as before.
  */
 function headerRow(sheet: xlsx.WorkSheet): number | undefined {
-  const top = xlsx.utils.decode_range(sheet['!ref'] ?? 'A1').s.r;
+  // Only the top rows are read: a sheet's full width times its length can be large.
+  const range = xlsx.utils.decode_range(sheet['!ref'] ?? 'A1');
+  const top = range.s.r;
+  range.e.r = Math.min(range.e.r, top + HEADER_SEARCH_ROWS - 1);
   const lines = xlsx.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: null,
     blankrows: true,
+    range,
   });
-  const found = lines.slice(0, HEADER_SEARCH_ROWS).findIndex(line => {
+  const found = lines.findIndex(line => {
     const cells = line.map(cell => String(cell ?? ''));
     return Boolean(matchHeader(cells, DATE_HEADERS) && matchHeader(cells, AMOUNT_HEADERS));
   });

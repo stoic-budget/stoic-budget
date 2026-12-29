@@ -73,6 +73,25 @@ describe('readBalanceHistoryFile', () => {
     expect(readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }))).toEqual(expected);
   });
 
+  it('finds the header row of a table that does not start at A1', () => {
+    const book = xlsx.utils.book_new();
+    const sheet = xlsx.utils.aoa_to_sheet([[], [], ['Member One - savings'], [], ['Date', 'Balance'], ['2026-02-10', 5]]);
+    xlsx.utils.book_append_sheet(book, sheet, 'Sheet1');
+    expect(sheet['!ref']?.startsWith('A3')).toBe(true);
+
+    expect(readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }))).toEqual([
+      { date: '2026-02-10', amount: 5, currency: undefined },
+    ]);
+  });
+
+  it('looks for the header in the top 20 rows only', () => {
+    const above = (lines: number) => 'Note\n'.repeat(lines);
+    const table = 'Date,Balance\n2026-02-10,5\n';
+
+    expect(readBalanceHistoryFile(csv(above(19) + table))).toHaveLength(1);
+    expect(() => readBalanceHistoryFile(csv(above(20) + table))).toThrow(BadRequestException);
+  });
+
   it('says what the file is missing when there is no amount column', () => {
     expect(() => readBalanceHistoryFile(csv('Date,Note\n2026-01-10,hello\n'))).toThrow(
       BadRequestException,
