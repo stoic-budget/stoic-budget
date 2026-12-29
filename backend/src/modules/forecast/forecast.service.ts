@@ -25,11 +25,11 @@ import {
   detectRecurringIncome,
   type ForecastEvent,
   formatDateOnly,
-  projectIncome,
   sameParty,
 } from './forecast.engine';
 import { forecastCaveats } from './forecast-caveats';
 import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
+import { paydayEvents } from './forecast-paydays';
 import { goalTarget, reserveToHold } from './forecast-reserve';
 import {
   everydayWithoutSubscriptions,
@@ -120,11 +120,11 @@ export class ForecastService {
       ]);
 
     // Detected in the payer's own currency, projected at today's rate as the rest is.
-    const detected = detectRecurringIncome(incomeRows.map(withAmount), todayKey);
-    const recurring = await inCurrency(detected, currency, convert);
+    const rows = incomeRows.map(withAmount);
+    const recurring = await inCurrency(detectRecurringIncome(rows, todayKey), currency, convert);
     // An open invoice of a regular payer is that payer's next payment, not one more.
     const incomeEvents = withoutInvoicedIncome(
-      recurring.flatMap(income => projectIncome(income, income.sourceId, todayKey, projectionEnd)),
+      paydayEvents(recurring, rows, todayKey, projectionEnd),
       [...receivables, ...invoices],
       sourceId => recurring.find(income => income.sourceId === sourceId)?.intervalDays ?? 30,
     );

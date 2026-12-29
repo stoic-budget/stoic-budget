@@ -84,7 +84,7 @@ export const WorkspaceInvitation = Schema.Struct({
 });
 export type WorkspaceInvitation = Wire<typeof WorkspaceInvitation>;
 
-/** `GET /workspaces/me`: the caller's own (home) workspace, its members and open invitations. */
+/** `GET /workspaces/me`: the open workspace (`X-Workspace-Id`, else the home one), its members and open invitations. */
 export const WorkspaceOverview = Schema.Struct({
   workspace: Schema.Struct({
     id: Schema.String,

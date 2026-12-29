@@ -254,6 +254,74 @@ describe('Backup restore isolation (e2e)', () => {
     });
   });
 
+  it('restores a row its owner left visible in an account kept private as it was (#1929)', async () => {
+    const [member] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [a.workspaceId, a.userId],
+    );
+    const source = await snapshot(a.workspaceId);
+    // The account keeps its owner's new rows private; this row was booked
+    // before that, or shown again by its owner, and everyone sees it.
+    const wallet = { ...copyOf(source, 'wallets'), ownerMemberId: member.id, keepPrivate: true };
+    const category = {
+      ...copyOf(source, 'categories'),
+      name: 'ACME Groceries',
+      type: 'expense',
+      parentId: null,
+    };
+    const row = {
+      ...copyOf(source, 'transactions'),
+      walletId: wallet.id,
+      categoryId: category.id,
+      ownerMemberId: member.id,
+      isPrivate: false,
+      privateCategoryId: null,
+      transactionType: 'expense',
+      transferPairId: null,
+      transferPairKind: null,
+      cryptoWalletId: null,
+    };
+    const sourceId = randomUUID();
+    const archive = await archives.create({
+      password,
+      workspace: { id: sourceId, name: 'Private account' },
+      collections: {
+        workspace: [
+          {
+            id: sourceId,
+            name: 'Private account',
+            currency: 'USD',
+            ownerId: a.userId,
+            ownerMemberId: member.id,
+          },
+        ],
+        wallets: [wallet],
+        categories: [category],
+        transactions: [row],
+      },
+      files: [],
+    });
+    const preview = await as(request(server()).post('/backups/import/preview'))
+      .attach('file', archive, 'private.seneca-backup')
+      .field('password', password)
+      .expect(201);
+    const res = await as(request(server()).post(`/backups/imports/${preview.body.importId}/restore`))
+      .attach('file', archive, 'private.seneca-backup')
+      .field('password', password)
+      .expect(201);
+    restoredWorkspaceIds.push(res.body.workspaceId);
+
+    const restored = await dataSource.query(
+      `SELECT t.is_private, c.name AS category, t.private_category_id
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.workspace_id = $1`,
+      [res.body.workspaceId],
+    );
+    expect(restored).toEqual([
+      { is_private: false, category: 'ACME Groceries', private_category_id: null },
+    ]);
+  });
+
   it('still restores a backup of a whole workspace into a new one', async () => {
     const source = await snapshot(a.workspaceId);
     const [workspace] = await dataSource.query(

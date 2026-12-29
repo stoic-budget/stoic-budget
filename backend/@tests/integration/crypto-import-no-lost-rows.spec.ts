@@ -25,6 +25,7 @@ import { CryptoCoinChoiceService } from '../../src/modules/crypto/crypto-coin-ch
 import { CryptoCoinsService } from '../../src/modules/crypto/crypto-coins.service';
 import { CryptoHoldingsService } from '../../src/modules/crypto/crypto-holdings.service';
 import { CryptoImportService } from '../../src/modules/crypto/crypto-import.service';
+import { storedBalances } from '../../src/modules/crypto/crypto-import-rows';
 import { CryptoPriceService } from '../../src/modules/crypto/crypto-price.service';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -169,6 +170,7 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
   let choice: CryptoCoinChoiceService;
   let cache: ReturnType<typeof memoryCache>;
   let gecko: Gecko;
+  let rates: { getRateOrNull: ReturnType<typeof vi.fn> };
   const audit = { createEvent: vi.fn(async () => ({})) };
   const realFetch = globalThis.fetch;
 
@@ -206,7 +208,7 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
     const prices = new CryptoPriceService(dataSource.getRepository(CryptoPrice), effects);
     cache = memoryCache();
     coins = new CryptoCoinsService(coinRepo, cache as never, prices, effects);
-    const rates = { getRateOrNull: vi.fn(async () => 1) };
+    rates = { getRateOrNull: vi.fn(async () => 1) };
     const balance = { writePortfolioSnapshot: vi.fn().mockResolvedValue(undefined) };
     const workspaceRepo = dataSource.getRepository(Workspace);
     holdings = new CryptoHoldingsService(
@@ -417,6 +419,153 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
 
     const [row] = await rowsOf(workspaceId, 'ETH');
     expect(row.cryptoTxHash).toBe(before);
+  });
+
+  it('books no Simple Earn row twice that an earlier import stored as earnings (#1928)', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    const file = binance(
+      [daysAgo(40), 'Buy', 'ETH', 1],
+      [daysAgo(30), 'Simple Earn Locked Subscription', 'ETH', -0.4],
+    );
+    await importer.importCsv(workspaceId, userId, file);
+    // How the import stored the subscription before it was read as a move.
+    await txRepo.update(
+      { workspaceId, paymentPurpose: 'Simple Earn Locked Subscription' },
+      { cryptoLeg: 'value', transferPairId: null, transferPairSource: null, transferPairKind: null },
+    );
+
+    await expect(importer.importCsv(workspaceId, userId, file)).resolves.toMatchObject({
+      imported: 0,
+      skipped: 2,
+    });
+    expect(await txRepo.countBy({ workspaceId })).toBe(2);
+    expect(await held(workspaceId, 'ETH')).toBe('0.6');
+  });
+
+  describe('a Simple Earn row an earlier import left waiting as earnings (#1928)', () => {
+    const SUBSCRIPTION = 'Simple Earn Locked Subscription';
+    /** How the import kept a waiting subscription before it was read as a move. */
+    const asEarlierImport = <T extends { ref: string; entry?: { description: string } }>(
+      rows: T[],
+      operation = SUBSCRIPTION,
+    ) =>
+      rows.map(row =>
+        row.entry?.description === operation
+          ? { ...row, ref: row.ref.replace('|move|', '|value|'), side: row.ref.split('|').at(-1), entry: { ...row.entry, kind: 'earn' } }
+          : row,
+      );
+    /** Stored rows plus the rows still waiting: what the next import writes as the balance. */
+    const counted = async (workspaceId: string, asset: string) => {
+      const wallet = await exchangeWallet(workspaceId);
+      const waiting = [
+        ...(wallet.awaitingRate ?? []).flatMap(row => row.entry ?? []),
+        ...(wallet.awaitingCoin ?? []).map(row => row.entry),
+      ];
+      return (await storedBalances(txRepo, wallet, waiting)).find(row => row.asset === asset)?.amount;
+    };
+    const subscriptions = async (workspaceId: string, asset: string) =>
+      (await rowsOf(workspaceId, asset))
+        .filter(row => row.paymentPurpose === SUBSCRIPTION)
+        .map(row => row.cryptoLeg);
+
+    it('counts a subscription waiting for its coin once, before and after the coin is chosen', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      const file = binance([daysAgo(40), 'Deposit', 'TON', 10], [daysAgo(30), SUBSCRIPTION, 'TON', -4]);
+      await importer.importCsv(workspaceId, userId, file);
+      const wallet = await exchangeWallet(workspaceId);
+      await walletRepo.update(wallet.id, { awaitingCoin: asEarlierImport(wallet.awaitingCoin ?? []) as never });
+
+      await importer.importCsv(workspaceId, userId, file);
+      expect(await held(workspaceId, 'TON')).toBe('6');
+      expect(await counted(workspaceId, 'TON')).toBe('6');
+
+      await choice.choose(workspaceId, userId, 'TON', 'grm-renamed-coin', true);
+      expect((await exchangeWallet(workspaceId)).awaitingCoin).toBeNull();
+      expect(await counted(workspaceId, 'TON')).toBe('6');
+      expect(await subscriptions(workspaceId, 'TON')).toEqual(['move']);
+
+      await importer.importCsv(workspaceId, userId, file);
+      expect(await held(workspaceId, 'TON')).toBe('6');
+      expect(await txRepo.countBy({ workspaceId })).toBe(2);
+    });
+
+    it('counts a subscription waiting for a rate once, before and after the rate comes', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      rates.getRateOrNull.mockResolvedValue(null);
+      const file = binance([daysAgo(40), 'Buy', 'ETH', 1], [daysAgo(30), SUBSCRIPTION, 'ETH', -0.4]);
+      await importer.importCsv(workspaceId, userId, file);
+      const wallet = await exchangeWallet(workspaceId);
+      await walletRepo.update(wallet.id, { awaitingRate: asEarlierImport(wallet.awaitingRate ?? []) as never });
+
+      await importer.importCsv(workspaceId, userId, file);
+      expect(await held(workspaceId, 'ETH')).toBe('0.6');
+
+      rates.getRateOrNull.mockResolvedValue(1);
+      await importer.retryAwaiting(await exchangeWallet(workspaceId));
+      expect((await exchangeWallet(workspaceId)).awaitingRate).toBeNull();
+      expect(await counted(workspaceId, 'ETH')).toBe('0.6');
+      expect(await subscriptions(workspaceId, 'ETH')).toEqual(['move']);
+
+      await importer.importCsv(workspaceId, userId, file);
+      expect(await held(workspaceId, 'ETH')).toBe('0.6');
+      expect(await txRepo.countBy({ workspaceId })).toBe(2);
+    });
+
+    it.each([
+      ['a subscription', SUBSCRIPTION, 1, -0.4, '0.6'],
+      ['a redemption', 'Simple Earn Flexible Redemption', 1, 0.4, '1.4'],
+    ])('drops the waiting copy of %s the file now books at once', async (_, operation, bought, change, left) => {
+      const { workspaceId, userId } = await newWorkspace();
+      rates.getRateOrNull.mockResolvedValue(null);
+      const file = binance([daysAgo(40), 'Buy', 'ETH', bought], [daysAgo(30), operation, 'ETH', change]);
+      await importer.importCsv(workspaceId, userId, file);
+      const wallet = await exchangeWallet(workspaceId);
+      await walletRepo.update(wallet.id, {
+        awaitingRate: asEarlierImport(wallet.awaitingRate ?? [], operation) as never,
+      });
+
+      // The rate is back before the hourly retry: the move is stored, never added to the waiting.
+      rates.getRateOrNull.mockResolvedValue(1);
+      await importer.importCsv(workspaceId, userId, file);
+      expect(await held(workspaceId, 'ETH')).toBe(left);
+      expect((await exchangeWallet(workspaceId)).awaitingRate).toBeNull();
+
+      await importer.retryAwaiting(await exchangeWallet(workspaceId));
+      expect(await counted(workspaceId, 'ETH')).toBe(left);
+      expect(await txRepo.countBy({ workspaceId })).toBe(2);
+    });
+
+    it('keeps the interest of the same coin waiting when a subscription is booked', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      rates.getRateOrNull.mockResolvedValue(null);
+      const interest = binance([daysAgo(30), 'Simple Earn Flexible Interest', 'ETH', 0.1]);
+      await importer.importCsv(workspaceId, userId, interest);
+
+      rates.getRateOrNull.mockResolvedValue(1);
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance([daysAgo(40), 'Buy', 'ETH', 1], [daysAgo(30), SUBSCRIPTION, 'ETH', -0.4]),
+      );
+      expect((await exchangeWallet(workspaceId)).awaitingRate).toHaveLength(1);
+      expect(await held(workspaceId, 'ETH')).toBe('0.7');
+    });
+
+    it('lets no move wait beside the earnings row an earlier import stored for it', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      const file = binance([daysAgo(40), 'Buy', 'ETH', 1], [daysAgo(30), SUBSCRIPTION, 'ETH', -0.4]);
+      await importer.importCsv(workspaceId, userId, file);
+      await txRepo.update(
+        { workspaceId, paymentPurpose: SUBSCRIPTION },
+        { cryptoLeg: 'value', transferPairId: null, transferPairSource: null, transferPairKind: null },
+      );
+      rates.getRateOrNull.mockResolvedValue(null);
+
+      await importer.importCsv(workspaceId, userId, file);
+
+      expect((await exchangeWallet(workspaceId)).awaitingRate).toBeNull();
+      expect(await held(workspaceId, 'ETH')).toBe('0.6');
+    });
   });
 
   // A guard, not a reproduced bug: on main no listed coin's ticker was a currency code.

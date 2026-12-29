@@ -118,6 +118,8 @@ export class WorkspaceTaxSettingsService {
           after: { vatStatus: status, vatStatusHistory },
         },
         meta: { reassessed, effectiveFrom: effectiveFrom ?? null },
+        // The switch re-assesses the rows: Tax settings undoes it, not the log.
+        isUndoable: false,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

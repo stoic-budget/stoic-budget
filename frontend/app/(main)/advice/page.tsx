@@ -8,6 +8,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import Link from 'next/link';
 import { useEffect } from 'react';
+import { usePresentPeriod } from '@/app/components/dashboard/use-period-label';
 import { ArrowRight, BookOpen, CheckCircle2, Scale, X } from '@/app/components/icons';
 import { byImportance, isGoodNews, needsAttention } from '@/app/components/insights/advice-order';
 import { insightHref } from '@/app/components/insights/insight-href';
@@ -44,17 +45,23 @@ function sourceCredit(item: Insight): string | null {
   return typeof author === 'string' && typeof work === 'string' ? `${author}, ${work}` : null;
 }
 
+/** Advice that judges a workspace month (its rule may start one on the 20th); the rest judge calendar months. */
+const WORKSPACE_MONTH_TYPES = new Set(['trend.savings_rate', 'trend.spending_up']);
+
 /**
  * The month the advice judged, when it is not the running one: in the first days
- * of a month the reading is about the month before.
+ * of a month the reading is about the month before. `present` is the running
+ * workspace month (`usePresentPeriod`).
  */
-function judgedMonth(item: Insight, locale: string): string | null {
+function judgedMonth(item: Insight, locale: string, present: string): string | null {
   const month = item.data?.month;
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
     return null;
   }
   const now = new Date();
-  const running = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const running = WORKSPACE_MONTH_TYPES.has(item.type)
+    ? present
+    : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   if (month === running) {
     return null;
   }
@@ -111,7 +118,7 @@ function AdviceRow({
   quote?: DailyQuote;
 }): React.JSX.Element {
   const href = insightHref(item);
-  const month = judgedMonth(item, locale);
+  const month = judgedMonth(item, locale, usePresentPeriod().current);
   const body = (
     <>
       <Box sx={{ width: 18, pt: 0.375, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>

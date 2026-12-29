@@ -10,7 +10,7 @@ import { Check } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import type { ContractInput } from '@/app/lib/query-fn-schema';
+import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { AuthHero } from '../AuthHero';
 import AuthLayout from '../AuthLayout';
 
@@ -18,7 +18,8 @@ export default function ForgotPasswordPage(): React.JSX.Element {
   const t = useIntlayer('forgotPasswordPage');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  // null until answered; then whether this server can send the reset mail at all.
+  const [serverSendsMail, setServerSendsMail] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
@@ -28,10 +29,16 @@ export default function ForgotPasswordPage(): React.JSX.Element {
 
     await apiClient
       .post('/auth/forgot-password', { email } satisfies ContractInput<'ForgotPasswordBody'>)
-      .then(() => {
+      .then(async response => {
         // The backend answers the same way for known and unknown addresses, so
-        // this screen must not distinguish them either.
-        setSent(true);
+        // this screen must not distinguish them either. It says only whether the
+        // server has mail set up at all (#1782).
+        const answer = await checkContract(
+          'ResetLinkRequested',
+          response.data,
+          '/auth/forgot-password',
+        );
+        setServerSendsMail(answer.serverSendsMail);
       })
       .catch((err: unknown) => {
         setError(getApiErrorMessage(err, t.genericError.value));
@@ -52,7 +59,11 @@ export default function ForgotPasswordPage(): React.JSX.Element {
       </Typography>
       <p className="seneca-auth-lead">{t.subtitle}</p>
 
-      {sent ? (
+      {serverSendsMail === false ? (
+        <p role="status" className="seneca-auth-notice">
+          <span>{t.noMailServer}</span>
+        </p>
+      ) : serverSendsMail ? (
         <p role="status" className="seneca-auth-notice">
           <Check size={18} aria-hidden />
           <span>{t.sent}</span>

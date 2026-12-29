@@ -14,6 +14,8 @@ interface AuditTimelineProps {
   events: AuditEvent[];
   onSelect: (event: AuditEvent) => void;
   onRollback?: (event: AuditEvent) => void;
+  /** Which entries this person may roll back; without it, every undoable one. */
+  canRollback?: (event: AuditEvent) => boolean;
   page: number;
   limit: number;
   total: number;
@@ -28,10 +30,12 @@ function AuditTimelineItem({
   event,
   onSelect,
   onRollback,
+  canRollback,
 }: {
   event: AuditEvent;
   onSelect: (e: AuditEvent) => void;
   onRollback?: (e: AuditEvent) => void;
+  canRollback?: (e: AuditEvent) => boolean;
 }) {
   const t = useIntlayer('auditUi');
   const formatted = formatAuditEvent(event);
@@ -50,7 +54,7 @@ function AuditTimelineItem({
         <span className="audit-when">{relativeTime(event.createdAt)}</span>
       </button>
 
-      {event.isUndoable && onRollback && (
+      {event.isUndoable && onRollback && (canRollback?.(event) ?? true) && (
         <button type="button" className="audit-rollback-btn" onClick={() => onRollback(event)}>
           {t.rollback}
         </button>
@@ -106,6 +110,7 @@ export function AuditTimeline({
   events,
   onSelect,
   onRollback,
+  canRollback,
   page,
   limit,
   total,
@@ -155,6 +160,7 @@ export function AuditTimeline({
               event={row.event}
               onSelect={onSelect}
               onRollback={onRollback}
+              canRollback={canRollback}
             />
           );
         })}

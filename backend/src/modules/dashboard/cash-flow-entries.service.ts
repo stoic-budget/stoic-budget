@@ -3,7 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { canReadPrivate, PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
+import {
+  canReadPrivate,
+  PRIVACY_VIEWER_PARAM,
+  PRIVATE_PLACEHOLDER,
+} from '../../common/utils/transaction-privacy.util';
 import type { DashboardCashFlowEntriesResponse, DashboardCashFlowEntry } from '../../contracts';
 import { Payable } from '../../entities/payable.entity';
 import { Receipt } from '../../entities/receipt.entity';
@@ -12,7 +16,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
 import { wasLeftOut } from '../exchange-rates/day-converter';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { recentRowHrefs } from './bill-hrefs';
+import { readableRowSql, recentRowHrefs } from './bill-hrefs';
 import { DashboardService } from './dashboard.service';
 import { parseMonthWindow } from './dashboard-window.util';
 
@@ -68,6 +72,7 @@ export class CashFlowEntriesService {
         .addSelect('t.currency', 'currency')
         .addSelect('t.isPrivate', 'isPrivate')
         .addSelect('t.ownerMemberId', 'ownerMemberId')
+        .addSelect(readableRowSql('t'), 'readable')
         .addSelect('s.id', 'statementId')
         .addSelect('s.status', 'statementStatus')
         // Only what tells a scan apart: a month has hundreds of rows, each would carry the whole parse.
@@ -78,6 +83,7 @@ export class CashFlowEntriesService {
         .andWhere('t.transactionType IN (:...sides)', {
           sides: [TransactionType.INCOME, TransactionType.EXPENSE],
         })
+        .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
         .getRawMany<{
           id: string;
           date: string;
@@ -89,6 +95,7 @@ export class CashFlowEntriesService {
           currency: string;
           isPrivate: boolean;
           ownerMemberId: string | null;
+          readable: boolean | null;
           statementId: string | null;
           statementStatus: Statement['status'];
           parsingDetails: Statement['parsingDetails'];
@@ -123,9 +130,7 @@ export class CashFlowEntriesService {
             ? null
             : Math.min(amount, roundToScale(convert(within.amount, within.currency, row.date)));
       }
-      // Someone else's private row keeps its document to itself, as it keeps its name.
-      const href = canReadPrivate(row, viewerMemberId) ? hrefOf(index) : null;
-      entries.push({ date: row.date, name, kind, amount, budgeted, href });
+      entries.push({ date: row.date, name, kind, amount, budgeted, href: hrefOf(index) });
     }
     // A day holding an unknown amount is not ranked by amount: it would sort as if it were 0.
     const unranked = new Set(entries.filter(item => item.amount === null).map(item => item.date));

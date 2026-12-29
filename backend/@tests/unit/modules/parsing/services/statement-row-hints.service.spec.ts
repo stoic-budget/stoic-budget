@@ -99,7 +99,7 @@ describe('StatementRowHintsService.classify', () => {
       categorySource: TransactionCategorySource.DEFAULT,
     });
 
-    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food:Groceries' }), false);
+    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food:Groceries' }), { manualSelection: false });
 
     const food = categories.find(category => category.name === 'Food');
     const groceries = categories.find(category => category.name === 'Groceries');
@@ -119,7 +119,7 @@ describe('StatementRowHintsService.classify', () => {
       { id: 'cat-other', name: 'Food', type: CategoryType.EXPENSE, parentId: null, workspaceId: 'workspace-2' },
     ]);
 
-    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food:Groceries' }), false);
+    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food:Groceries' }), { manualSelection: false });
 
     expect(result.categoryId).toBe('cat-groc');
     expect(categories).toHaveLength(3);
@@ -137,8 +137,8 @@ describe('StatementRowHintsService.classify', () => {
       },
     ]);
 
-    const top = await service.classify(row(), USER, parsedRow({ categoryName: 'Utilities' }), false);
-    const nested = await service.classify(row(), USER, parsedRow({ categoryName: 'Utilities:Water' }), false);
+    const top = await service.classify(row(), USER, parsedRow({ categoryName: 'Utilities' }), { manualSelection: false });
+    const nested = await service.classify(row(), USER, parsedRow({ categoryName: 'Utilities:Water' }), { manualSelection: false });
 
     expect(top.categoryId).toBe('cat-utilities');
     expect(categories.filter(category => /utilities/i.test(category.name))).toHaveLength(0);
@@ -156,7 +156,7 @@ describe('StatementRowHintsService.classify', () => {
       categoryReason: 'ACME rule',
     });
 
-    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food' }), false);
+    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food' }), { manualSelection: false });
 
     expect(result).toMatchObject({ categoryId: 'cat-rule', categorySource: TransactionCategorySource.RULE });
     expect(categories).toHaveLength(0);
@@ -169,11 +169,21 @@ describe('StatementRowHintsService.classify', () => {
       categorySource: TransactionCategorySource.DEFAULT,
     });
 
-    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food' }), true);
+    const result = await service.classify(row(), USER, parsedRow({ categoryName: 'Food' }), { manualSelection: true });
 
     expect(result.categoryId).toBeUndefined();
     expect(result.categorySource).toBeNull();
     expect(categories).toHaveLength(0);
+  });
+
+  it('hands the branch the upload named to the classifier (#1967)', async () => {
+    const { service, classificationService } = setup();
+    const uploadBranchId = 'branch-north';
+    const tx = row();
+
+    await service.classify(tx, USER, parsedRow(), { manualSelection: false, branchId: uploadBranchId });
+
+    expect(classificationService.classifyTransaction).toHaveBeenCalledWith(tx, USER, undefined, uploadBranchId);
   });
 });
 

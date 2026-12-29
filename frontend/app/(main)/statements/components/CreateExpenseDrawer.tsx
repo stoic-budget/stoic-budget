@@ -41,6 +41,7 @@ import { controlClass } from './expense-control-class';
 import { useExpenseDirty } from './hooks/useExpenseDirty';
 import { useExpenseDrawerCopy } from './hooks/useExpenseDrawerCopy';
 import { type MoneyDirection, useMoneyDirection } from './hooks/useMoneyDirection';
+import { useTypedAmountLabel } from './hooks/useTypedAmountLabel';
 import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { RecentEntryChips } from './RecentEntryChips';
 import { ScanImportLinks } from './ScanImportLinks';
@@ -175,10 +176,7 @@ export default function CreateExpenseDrawer({
     fileInputRef,
     manualAmountInputRef,
     selectedCurrencyItem,
-    selectedCurrencySymbol,
-    manualAmountFontSize,
     selectedCategoryName,
-    defaultTaxRate,
     selectedTaxRate,
     enabledTaxRates,
     selectedMatchesSearch,
@@ -203,6 +201,7 @@ export default function CreateExpenseDrawer({
     onSubmitScan,
     onSubmitManual: money.submit(onSubmitManual),
   });
+  const amount = useTypedAmountLabel(manualDraft);
   const changeDirection = (next: MoneyDirection): void => {
     money.setDirection(next);
     setManualDraft(draft => ({ ...draft, categoryId: '' }));
@@ -483,8 +482,6 @@ export default function CreateExpenseDrawer({
                   <div style={{ margin: '0 auto', width: 290, maxWidth: '100%' }}>
                     <ExpenseAmountRow
                       inputRef={manualAmountInputRef}
-                      symbol={selectedCurrencySymbol}
-                      fontSize={manualAmountFontSize}
                       draft={manualDraft}
                       onChange={amount => setManualDraft(prev => ({ ...prev, amount }))}
                     />
@@ -519,8 +516,7 @@ export default function CreateExpenseDrawer({
                       amount
                       onClick={() => setManualStep('amount')}
                     >
-                      {selectedCurrencySymbol}
-                      {manualDraft.amount || '0.00'}
+                      {amount}
                     </PickerButton>
                   </DetailField>
 
@@ -709,10 +705,7 @@ export default function CreateExpenseDrawer({
                   ? t.uploadReceipt
                   : manualStep === 'amount'
                     ? t.next
-                    : (money.createText ?? t.createAmountExpense.value).replace(
-                        '{amount}',
-                        `${selectedCurrencySymbol}${manualDraft.amount || '0.00'}`,
-                      )}
+                    : (money.createText ?? t.createAmountExpense.value).replace('{amount}', amount)}
             </Button>
           </div>
         </div>
@@ -820,9 +813,7 @@ export default function CreateExpenseDrawer({
           </div>
           <div className="seneca-tax-drawer__list">
             {enabledTaxRates.map(taxRate => {
-              const isSelected = manualDraft.taxRateId
-                ? manualDraft.taxRateId === taxRate.id
-                : defaultTaxRate?.id === taxRate.id;
+              const isSelected = selectedTaxRate?.id === taxRate.id;
 
               return (
                 <button

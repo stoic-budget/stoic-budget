@@ -3,7 +3,7 @@
 ## Why
 
 The Statements page had a Submit → Approve → Pay stage chain borrowed from Expensify.
-Lumio's users (Home: individuals and couples; Business: freelancers and micro-business)
+Stoic Budget's users (Home: individuals and couples; Business: freelancers and micro-business)
 have no approver role, so "Approve" was always self-approval, and receipts could never
 leave it (Pay refuses receipts). Three places asked the same "have I checked this?"
 question: Submit (per document), Review (per row) and Unapproved cash (computed in the
@@ -55,7 +55,7 @@ The user decided: nothing counts anywhere until a person confirmed it.
   budgets and alerts, goals, forecast, balances and net worth, ledger postings, tax
   (VAT, threshold, income tax), insights and stoic advice, subscription detection,
   SMB reconciliation, bill payment candidates, investments, crypto flows, custom-table
-  "fill from Lumio", and client-side analytics built from `/transactions`.
+  "fill from Stoic Budget", and client-side analytics built from `/transactions`.
 - Not filtered: the transactions list itself (shows a marker), a statement's own
   totals and edit view, category usage counts, income-tax completeness (activity days).
 - Helper: `backend/src/common/utils/counted-transactions.util.ts` (`onlyCounted`, `countedSql`,

@@ -1,10 +1,10 @@
-# Lumio Codebase Excellence — Prioritised Refactoring Plan
+# Stoic Budget Codebase Excellence — Prioritised Refactoring Plan
 
 ## Context
 
 Based on an analysis of `docs/plans/2026-04-17-codebase-excellence-refactor-plan.md` and a live audit of the codebase on 2026-04-18.
 
-**Problem:** The Lumio codebase works but has accumulated complexity — monolithic services (up to 3116 LOC), 29 constructor dependencies, 49 exhaustive-deps suppressions, dead code from unfinished refactorings, no architecture metrics in CI.
+**Problem:** The Stoic Budget codebase works but has accumulated complexity — monolithic services (up to 3116 LOC), 29 constructor dependencies, 49 exhaustive-deps suppressions, dead code from unfinished refactorings, no architecture metrics in CI.
 
 **Goal:** Turn the codebase into a modular, testable architecture that resists degradation, without rewriting from scratch.
 

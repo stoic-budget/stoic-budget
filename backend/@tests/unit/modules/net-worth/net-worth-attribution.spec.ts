@@ -13,6 +13,11 @@ const cash = {
 // 1 EUR = 2 of the page's currency, 1 USD = 1, on every day.
 const converter = {
   convert: (amount: number, code: string) => amount * (code === 'EUR' ? 2 : 1),
+  hasRate: () => true,
+  missingFrom: [],
+  withOwnGaps() {
+    return this;
+  },
 } as unknown as CurrencyConverter;
 
 describe('buildAttribution and balance adjustments', () => {

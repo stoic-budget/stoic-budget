@@ -16,6 +16,7 @@ import { type HistoryRequest, measurePeriods } from './budget-history';
 import { limitAt } from './budget-limit-history';
 import {
   computePeriodRange,
+  createdDay,
   localDay,
   parseDateOnly,
   previousPeriods,
@@ -144,9 +145,9 @@ export class LeftToSpendService {
     );
     return {
       ...answer,
-      allowed: known(roundToScale(allowed)),
-      spent: known(roundToScale(spent)),
-      left: known(roundToScale(allowed - spent)),
+      allowed: known(roundToScale(allowed, currency)),
+      spent: known(roundToScale(spent, currency)),
+      left: known(roundToScale(allowed - spent, currency)),
       unconverted: [...unconverted].sort(),
     };
   }
@@ -198,25 +199,29 @@ export class LeftToSpendService {
     unconverted: Set<string>,
   ): Promise<Map<string, number>> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
-    const requests: HistoryRequest[] = counted
-      .map(({ budget }) => budget)
-      .filter(budget => budget.rolloverMode && budget.rolloverMode !== BudgetRolloverMode.NONE)
-      .map(budget => {
-        const last = computePeriodRange(budget.periodType, parseDateOnly(month.to), payPeriod);
-        const began = budget.startsOn
-          ? parseDateOnly(budget.startsOn)
-          : budget.createdAt
-            ? new Date(budget.createdAt)
-            : parseDateOnly(month.from);
-        const after = new Date(last.end.getFullYear(), last.end.getMonth(), last.end.getDate() + 1);
-        return {
-          budget,
-          family: categories
-            .map(category => category.id)
-            .filter(id => isUnder(id, budget.categoryId, parentOf)),
-          periods: previousPeriods(budget, after, began, ROLLOVER_MAX_PERIODS, payPeriod),
-        };
-      });
+    const requests: HistoryRequest[] = await Promise.all(
+      counted
+        .map(({ budget }) => budget)
+        .filter(budget => budget.rolloverMode && budget.rolloverMode !== BudgetRolloverMode.NONE)
+        .map(async budget => {
+          const last = computePeriodRange(budget.periodType, parseDateOnly(month.to), payPeriod);
+          const began = budget.startsOn
+            ? parseDateOnly(budget.startsOn)
+            : await createdDay(this.budgetRepository, budget, parseDateOnly(month.from));
+          const after = new Date(
+            last.end.getFullYear(),
+            last.end.getMonth(),
+            last.end.getDate() + 1,
+          );
+          return {
+            budget,
+            family: categories
+              .map(category => category.id)
+              .filter(id => isUnder(id, budget.categoryId, parentOf)),
+            periods: previousPeriods(budget, after, began, ROLLOVER_MAX_PERIODS, payPeriod),
+          };
+        }),
+    );
     const figures = await measurePeriods(
       { transactions: this.transactionRepository, exchangeRates: this.exchangeRates },
       workspaceId,

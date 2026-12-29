@@ -52,6 +52,7 @@ import {
   type InvitationMailParams,
   InvitationMailService,
 } from './invitation-mail.service';
+import { openWorkspaceOf, workspaceOverview } from './workspace-overview';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -179,64 +180,22 @@ export class WorkspacesService {
     return savedWorkspace;
   }
 
-  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  /** The workspace the caller has open, or their home one when the request names none. */
+  private async openOrHomeWorkspace(user: User, openWorkspaceId?: string): Promise<Workspace> {
+    return openWorkspaceId
+      ? openWorkspaceOf(this.workspaceMemberRepository, user.id, openWorkspaceId)
+      : this.ensureUserWorkspace(user);
+  }
 
-    const members = await this.workspaceMemberRepository.find({
-      where: { workspaceId: workspace.id },
-      relations: {
-        user: true,
-      },
-      order: { createdAt: 'ASC' },
-    });
-
-    // Open invitations carry their tokens, so only those who may invite see
-    // them: the home workspace of someone who joined by invitation is the
-    // inviter's, and a viewer there must not get links meant for others.
-    const callerRole = members.find(member => member.userId === currentUser.id)?.role;
-    const invitations =
-      callerRole === WorkspaceRole.OWNER || callerRole === WorkspaceRole.ADMIN
-        ? await this.invitationRepository.find({
-            where: { workspaceId: workspace.id, status: WorkspaceInvitationStatus.PENDING },
-            order: { createdAt: 'DESC' },
-          })
-        : [];
-
-    const invitationResponses = await Promise.all(
-      invitations.map(async invite => ({
-        id: invite.id,
-        email: invite.email,
-        role: invite.role,
-        permissions: invite.permissions,
-        status: invite.status,
-        token: invite.token,
-        expiresAt: invite.expiresAt,
-        createdAt: invite.createdAt,
-        link: await this.buildInvitationLink(invite.token, workspace.id, requestAppOrigin),
-      })),
-    );
-
-    return {
-      workspace: {
-        id: workspace.id,
-        name: workspace.name,
-        ownerId: workspace.ownerId,
-        createdAt: workspace.createdAt,
-      },
-      members: members.map(member => ({
-        id: member.userId,
-        /** The membership row, which is what owns transactions and wallets. */
-        memberId: member.id,
-        email: member.user?.email,
-        name: member.user?.name,
-        avatarUrl: member.user?.avatarUrl,
-        timeZone: member.user?.timeZone,
-        role: member.role,
-        permissions: member.permissions,
-        joinedAt: member.createdAt,
-      })),
-      invitations: invitationResponses,
+  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
+    const repositories = {
+      members: this.workspaceMemberRepository,
+      invitations: this.invitationRepository,
     };
+    return workspaceOverview(repositories, workspace, currentUser.id, token =>
+      this.buildInvitationLink(token, workspace.id, requestAppOrigin),
+    );
   }
 
   async getWorkspaceMembers(workspaceId: string, userId: string) {
@@ -562,8 +521,8 @@ export class WorkspacesService {
     return { message: 'Member access revoked' };
   }
 
-  async removeMemberLegacy(currentUser: User, targetUserId: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  async removeMemberLegacy(currentUser: User, targetUserId: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
     return this.removeMember(workspace.id, currentUser.id, targetUserId);
   }
 
@@ -574,7 +533,7 @@ export class WorkspacesService {
     requestAppOrigin?: string,
   ) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, currentUser.id);
+    const inviter = await this.requireAdminMembership(workspaceId, currentUser.id);
 
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
@@ -591,6 +550,11 @@ export class WorkspacesService {
     if (role === WorkspaceRole.OWNER) {
       throw new BadRequestException(appError('INVITATION_INVALID'));
     }
+    // Only the owner makes admins, by promotion or by invitation alike: an admin
+    // an admin let in could be neither demoted nor removed by them.
+    if (role === WorkspaceRole.ADMIN && inviter.role !== WorkspaceRole.OWNER) {
+      throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
+    }
     const permissions: WorkspaceMemberPermissions | null =
       role === WorkspaceRole.MEMBER
         ? ((dto.permissions as WorkspaceMemberPermissions | undefined) ?? null)
@@ -598,10 +562,7 @@ export class WorkspacesService {
 
     const existingUser = await this.userRepository.findOne({
       where: { email },
-      select: {
-        id: true,
-        workspaceId: true,
-      },
+      select: { id: true, workspaceId: true },
     });
 
     if (existingUser) {
@@ -691,9 +652,9 @@ export class WorkspacesService {
     return { invitation: savedInvitation, invitationLink, mail, renewed: false };
   }
 
-  async inviteMemberLegacy(currentUser: User, dto: InviteMemberBody, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
-    return this.inviteMember(workspace.id, currentUser, dto, requestAppOrigin);
+  async inviteMemberLegacy(user: User, dto: InviteMemberBody, origin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(user, openId);
+    return this.inviteMember(workspace.id, user, dto, origin);
   }
 
   /** The link is to `workspaceId`, so its public URL is the one that counts. */
@@ -819,9 +780,7 @@ export class WorkspacesService {
       throw new BadRequestException(appError('INVITATION_TOKEN_INVALID'));
     }
 
-    const invitation = await this.invitationRepository.findOne({
-      where: { token: trimmedToken },
-    });
+    const invitation = await this.invitationRepository.findOne({ where: { token: trimmedToken } });
 
     if (!invitation) {
       throw new NotFoundException(appError('INVITATION_NOT_FOUND_OR_USED'));
@@ -849,8 +808,14 @@ export class WorkspacesService {
     });
 
     // Accepting twice is harmless while the membership lasts. Once the member
-    // is removed, the link they accepted must not bring them back.
-    if (!existingMembership && invitation.status !== WorkspaceInvitationStatus.PENDING) {
+    // is removed, the link they accepted must not bring them back. An admin
+    // invitation an admin sent before only the owner could send one is void.
+    const adminFromAdmin =
+      invitation.role === WorkspaceRole.ADMIN && invitation.invitedById !== workspace.ownerId;
+    if (
+      !existingMembership &&
+      (invitation.status !== WorkspaceInvitationStatus.PENDING || adminFromAdmin)
+    ) {
       throw new BadRequestException(appError('INVITATION_UNAVAILABLE'));
     }
 
@@ -889,10 +854,7 @@ export class WorkspacesService {
         entityType: EntityType.WORKSPACE,
         entityId: workspace.id,
         action: AuditAction.LINK,
-        meta: {
-          memberId: currentUser.id,
-          role: invitation.role,
-        },
+        meta: { memberId: currentUser.id, role: invitation.role },
       });
 
       this.eventEmitter?.emit('member.joined', {

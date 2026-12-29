@@ -4,6 +4,7 @@ import {
   Workspace,
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
+  WorkspaceKind,
   WorkspaceMember,
   WorkspaceRole,
 } from '@/entities';
@@ -310,6 +311,56 @@ describe('WorkspacesService', () => {
         avatarUrl: '/users/avatars/denis.png',
         timeZone: 'Asia/Almaty',
       });
+    });
+  });
+
+  describe('getWorkspaceOverview of the open workspace (#1778)', () => {
+    it('lists the open workspace, not the home one', async () => {
+      const open = { ...mockWorkspace, id: 'ws-open', name: 'Open' } as Workspace;
+      const home = vi.spyOn(workspaceRepository, 'findOne');
+      vi.spyOn(workspaceMemberRepository, 'findOne').mockResolvedValue({
+        workspaceId: 'ws-open',
+        userId: '1',
+        role: WorkspaceRole.OWNER,
+        workspace: open,
+      } as WorkspaceMember);
+      const members = vi.spyOn(workspaceMemberRepository, 'find').mockResolvedValue([]);
+      vi.spyOn(invitationRepository, 'find').mockResolvedValue([]);
+
+      const result = await service.getWorkspaceOverview(mockUser as User, undefined, 'ws-open');
+
+      expect(result.workspace.id).toBe('ws-open');
+      expect(members).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { workspaceId: 'ws-open' } }),
+      );
+      expect(home).not.toHaveBeenCalled();
+    });
+
+    it('refuses a workspace the caller is not a member of', async () => {
+      vi.spyOn(workspaceMemberRepository, 'findOne').mockResolvedValue(null);
+
+      await expect(
+        service.getWorkspaceOverview(mockUser as User, undefined, 'ws-other'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('opens a past version only for its owner, as every other route does', async () => {
+      const version = {
+        ...mockWorkspace,
+        id: 'ws-version',
+        kind: WorkspaceKind.VERSION,
+        ownerId: 'someone-else',
+      } as Workspace;
+      vi.spyOn(workspaceMemberRepository, 'findOne').mockResolvedValue({
+        workspaceId: 'ws-version',
+        userId: '1',
+        role: WorkspaceRole.ADMIN,
+        workspace: version,
+      } as WorkspaceMember);
+
+      await expect(
+        service.getWorkspaceOverview(mockUser as User, undefined, 'ws-version'),
+      ).rejects.toMatchObject({ response: { code: 'VERSION_OWNER_ONLY' } });
     });
   });
 
