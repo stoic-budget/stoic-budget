@@ -10,13 +10,13 @@ import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
+import { putBackRepaymentsOf } from '../../transactions/helpers/repayments-on-delete';
 import {
   lockReceiptsForDelete,
   sendBackBeforeDirectDelete,
 } from '../../transactions/helpers/rows-deleted-directly';
-import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
-import { putBackRepaymentsOf } from '../../transactions/helpers/repayments-on-delete';
 import { lockDeleteClosure } from '../../transactions/helpers/transaction-delete-links';
+import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
 import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
