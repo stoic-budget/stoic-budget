@@ -1072,6 +1072,27 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       );
     });
 
+    it('books an airdrop and a bare distribution as before, without counting them as rewards', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance(
+          [daysAgo(30), 'Distribution', 'ETH', 0.1],
+          [daysAgo(29), 'Airdrop Assets', 'ETH', 0.2],
+          [daysAgo(28), 'Launchpool Distribution', 'ETH', 0.3],
+        ),
+      );
+
+      const rows = await txRepo.find({ where: { workspaceId }, order: { transactionDate: 'ASC' } });
+      expect(rows.map(row => [row.cryptoLeg, row.transactionType, row.cryptoReward])).toEqual([
+        ['value', 'income', false],
+        ['value', 'income', false],
+        ['value', 'income', true],
+      ]);
+    });
+
     it('corrects rows an earlier import stored as earnings, keeping what the person set', async () => {
       const { workspaceId, userId } = await newWorkspace();
       await importer.importCsv(workspaceId, userId, earnFile());

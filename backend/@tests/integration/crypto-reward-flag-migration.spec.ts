@@ -49,6 +49,12 @@ const ROWS: Array<[string, string, string, string, boolean, boolean]> = [
   ['binance', 'Simple Earn Flexible Redemption', 'value', 'income', false, false],
   ['binance', 'Simple Earn Locked Subscription', 'value', 'income', false, false],
   ['binance', 'Token Swap - Distribution', 'value', 'income', false, false],
+  // An airdrop is not earned by holding, and a bare `Distribution` does not say what it paid for.
+  ['binance', 'Distribution', 'value', 'income', false, false],
+  ['binance', 'Airdrop Assets', 'value', 'income', false, false],
+  ['binance', 'Simple Earn Flexible Airdrop', 'value', 'income', false, false],
+  ['binance', 'Launchpool Distribution', 'value', 'income', false, true],
+  ['binance', 'Staking Distribution', 'value', 'income', false, true],
   ['binance', 'Simple Earn Flexible Interest', 'move', 'income', false, false],
   ['binance', 'Buy', 'value', 'income', true, false],
   ['binance', 'Deposit', 'value', 'income', false, false],

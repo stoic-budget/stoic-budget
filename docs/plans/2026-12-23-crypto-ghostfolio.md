@@ -200,6 +200,9 @@ Decided by the coordinating agent for PR 4:
   income, the commission spending, and both rows stay in the card's list.
 - The import result counts the rows it corrected ("Corrected: 12 earlier rows"), as a re-import can change past
   income and spending. Nothing is said when the count is zero.
+- Airdrops and a bare Binance "Distribution" are not rewards: an airdrop is not earned by holding the coin, and
+  the bare word does not say what it paid for. They stay income as booked. Known limit: a real reward that
+  Binance exports as a bare "Distribution" is missing from "Earned over the year".
 
 Found while building PR 4:
 
@@ -208,8 +211,8 @@ Found while building PR 4:
 - A Binance export of the Spot account states one side of a Simple Earn subscription or redemption, so a coin
   held in Earn left the balance. These rows, read as moves, count in no balance by themselves; a redemption
   counts only for what it returns beyond the coin's subscriptions and Simple Earn rewards seen. A file may
-  state both sides of a move, so only the Spot side is walked, so an export that starts after
-  the subscription keeps the coins.
+  state both sides of a move, so only the Spot side is walked. An export that starts after the subscription
+  keeps the coins.
 - Staking and Savings purchases and redemptions stay trades (#1932).
 
 Rewards on chain are not detected; this is the earlier decision in
