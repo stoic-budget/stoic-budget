@@ -10,6 +10,8 @@ vi.mock('@/app/components/item-images/ItemThumb', () => ({ ItemThumb: () => null
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
     notInAccount: { value: 'not in an account yet' },
+    creditedInFull: { value: 'Credited in full' },
+    owedBackOnRow: { value: '{amount} owed back' },
     title: { value: 'Tags' },
     skipThis: { value: 'Skip this payment' },
     moveThis: { value: 'Move this payment' },
@@ -117,6 +119,159 @@ describe('PayablesList', () => {
     renderList([payable({ id: 'p-1', vendor: 'A', status: 'paid', paidAmount: '100.00', amount: '100.00' })]);
     expect(screen.queryByText(/received$/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark received' })).toBeNull();
+  });
+
+  // A credit note after the full payment lowers the receivable below what came in (#1749).
+  it('keeps the amount under its header and names what came in on a second line', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '492.00',
+        paidAmount: '615.00',
+      }),
+    ]);
+
+    const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
+    expect(row.textContent).toContain('$492.00');
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(
+      '$615.00 received · $123.00 owed back',
+    );
+  });
+
+  it('adds no second line to a bill paid exactly, or set paid by hand', () => {
+    renderList([
+      payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', amount: '80.00', paidAmount: '80.00' }),
+      payable({ id: 'p-2', vendor: 'Member One', status: 'paid', amount: '50.00', paidAmount: '0.00' }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')).toBeNull();
+  });
+
+  it('says an invoice credited in full was credited, not received', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '0.00',
+        paidAmount: '0.00',
+        creditedInFull: true,
+      }),
+    ]);
+
+    const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('Credited in full');
+  });
+
+  it('names what came in on an invoice paid and then credited in full', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '0.00',
+        paidAmount: '100.00',
+        creditedInFull: true,
+      }),
+    ]);
+
+    const row = screen.getByText('ACME Store').closest('tr') as HTMLElement;
+    expect(row.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(
+      '$100.00 received · $100.00 owed back',
+    );
+    expect(row.textContent).not.toContain('Credited in full');
+  });
+
+  // Owed back = what came in less what the receivable now asks: the invoice page's figure.
+  it.each([
+    { amount: '0.00', paidAmount: '30.00', note: '$30.00 received · $30.00 owed back' },
+    { amount: '50.00', paidAmount: '60.00', note: '$60.00 received · $10.00 owed back' },
+  ])('names what is owed back to the client: $note', ({ amount, paidAmount, note }) => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount,
+        paidAmount,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
+  });
+
+  // A receivable raised by an invoice owes back what the invoice page says, whatever the
+  // receivable was edited to: the server sends the invoice's figure (#1749).
+  it.each([
+    { amount: '200.00', paidAmount: '246.00', invoiceOwedBack: 0, note: '$246.00 received' },
+    { amount: '190.00', paidAmount: '240.00', invoiceOwedBack: 44, note: '$240.00 received · $44.00 owed back' },
+    { amount: '246.00', paidAmount: '246.00', invoiceOwedBack: 50, note: '$246.00 received · $50.00 owed back' },
+  ])("owes back the invoice's own figure: $note", ({ amount, paidAmount, invoiceOwedBack, note }) => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount,
+        paidAmount,
+        invoiceOwedBack,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe(note);
+  });
+
+  // Part paid: the row still asks for money, so it never promises any back on the same line.
+  it('names no owed back on a part-paid row, whatever the invoice owes back', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'ACME Store',
+        status: 'partially_paid',
+        source: 'invoice',
+        direction: 'receivable',
+        amount: '290.00',
+        paidAmount: '250.00',
+        invoiceOwedBack: 10,
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$250.00 received');
+  });
+
+  it('owes nobody back on a bill paid above what it now asks', () => {
+    renderList([
+      payable({ id: 'p-1', vendor: 'ACME Store', status: 'paid', direction: 'payable', amount: '80.00', paidAmount: '100.00' }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')?.textContent).toBe('$100.00 received');
+  });
+
+  it('claims no credit for a receivable set to zero by hand', () => {
+    renderList([
+      payable({
+        id: 'p-1',
+        vendor: 'Member One',
+        status: 'paid',
+        direction: 'receivable',
+        amount: '0.00',
+        paidAmount: '0.00',
+      }),
+    ]);
+
+    expect(document.querySelector('.seneca-payable-list__amount-note')).toBeNull();
   });
 
   it('opens the bill from the row, and keeps edit in the menu', () => {

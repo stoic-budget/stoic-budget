@@ -135,3 +135,30 @@ export function buildReceiptExportData(
 
   return { columns, rows: [baseRow] };
 }
+
+/** The sentence under a receipt's title per way it came in; `{date}` is when it came. */
+export interface ReceiptOriginTemplates {
+  upload: string;
+  telegram: string;
+  email: string;
+  peppol: string;
+}
+
+/**
+ * How and when the receipt came in, in words: "Uploaded on Dec 23, 2026", not
+ * the stored "upload · …". A scan and an upload read alike: a file picked on the
+ * desktop goes in as a scan too.
+ */
+export function receiptOriginLine(
+  receipt: Pick<ReceiptRecord, 'source' | 'receivedAt'>,
+  templates: ReceiptOriginTemplates,
+): string {
+  const template = {
+    upload: templates.upload,
+    scan: templates.upload,
+    telegram: templates.telegram,
+    imap: templates.email,
+    peppol: templates.peppol,
+  }[receipt.source];
+  return template.replace('{date}', formatStoredDate(receipt.receivedAt));
+}

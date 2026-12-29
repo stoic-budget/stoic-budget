@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { removeUploadedFile, validateFiles } from '../../../../src/common/utils/file-validator.util';
+import {
+  assertReceiptFileSupported,
+  removeUploadedFile,
+  validateFile,
+  validateFiles,
+} from '../../../../src/common/utils/file-validator.util';
 import { WebhookInboundService } from '../../../../src/modules/webhooks/webhook-inbound.service';
 
 // Base64 uploads are written to the uploads directory; keep them out of the real one.
@@ -13,6 +18,8 @@ process.env.UPLOADS_DIR = uploadsDir;
 
 vi.mock('../../../../src/common/utils/file-validator.util', () => ({
   validateFiles: vi.fn(),
+  validateFile: vi.fn(),
+  assertReceiptFileSupported: vi.fn(),
   removeUploadedFile: vi.fn(),
 }));
 
@@ -24,6 +31,7 @@ const endpoint = {
 } as any;
 const owner = { id: 'user-1' };
 const multipartFile = { path: '/uploads/abc.pdf', originalname: 'a.pdf' } as any;
+const toBase64 = (text: string) => Buffer.from(text).toString('base64');
 
 describe('WebhookInboundService', () => {
   const memberRepo = { findOne: vi.fn() };
@@ -39,6 +47,8 @@ describe('WebhookInboundService', () => {
     vi.clearAllMocks();
     memberRepo.findOne.mockResolvedValue({ user: owner });
     (validateFiles as Mock).mockResolvedValue(undefined);
+    (validateFile as Mock).mockImplementation(() => undefined);
+    (assertReceiptFileSupported as Mock).mockImplementation(() => undefined);
   });
 
   afterAll(() => {
@@ -117,6 +127,120 @@ describe('WebhookInboundService', () => {
         language: 'en',
       });
       expect(removeUploadedFile).not.toHaveBeenCalled();
+    });
+
+    it('refuses a file the receipt upload in the app refuses (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const spreadsheet = {
+        fileBase64: toBase64('Date,Amount\n2026-12-01,10\n'),
+        fileName: 'expenses.csv',
+      };
+      const pdfNamedAsPhoto = {
+        fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF'),
+        fileName: 'receipt.jpg',
+      };
+
+      for (const dto of [spreadsheet, pdfNamedAsPhoto]) {
+        await expect(service.uploadReceipt(endpoint, null, dto)).rejects.toThrow(
+          BadRequestException,
+        );
+      }
+      expect(receiptsService.createFromUpload).not.toHaveBeenCalled();
+      expect(removeUploadedFile).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes a photo, a PDF sent without a name and an e-invoice XML (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(24),
+      ]).toString('base64');
+      const accepted = [
+        { fileBase64: png },
+        { fileBase64: toBase64('%PDF-1.7\nACME Store\n%%EOF') },
+        {
+          fileBase64: toBase64(
+            '<?xml version="1.0"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>ACME-1</ID></Invoice>',
+          ),
+          fileName: 'acme.xml',
+        },
+      ];
+
+      for (const dto of accepted) {
+        await service.uploadReceipt(endpoint, null, dto);
+      }
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['image/png', 'application/pdf', 'application/xml']);
+      expect(removeUploadedFile).not.toHaveBeenCalled();
+    });
+
+    it('reads the type from the first bytes when the name is missing, empty or has no extension (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(28)]);
+      const bmp = Buffer.concat([Buffer.from('BM'), Buffer.alloc(30)]).toString('base64');
+      const xml = toBase64(
+        '<?xml version="1.0"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>ACME-2</ID></Invoice>',
+      );
+      const accepted = [
+        { fileBase64: xml },
+        { fileBase64: bmp },
+        { fileBase64: jpeg.toString('base64'), fileName: '' },
+        { fileBase64: jpeg.toString('base64'), fileName: 'receipt' },
+      ];
+      for (const dto of accepted) {
+        await service.uploadReceipt(endpoint, null, dto);
+      }
+      // A multipart photo sent as application/octet-stream is read by its bytes too.
+      const sent = path.join(uploadsDir, 'acme-photo');
+      fs.writeFileSync(sent, jpeg);
+      await service.uploadReceipt(
+        endpoint,
+        { path: sent, originalname: 'acme-photo', mimetype: 'application/octet-stream', size: jpeg.length } as any,
+        {},
+      );
+
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['application/xml', 'image/bmp', 'image/jpeg', 'image/jpeg', 'image/jpeg']);
+      expect(removeUploadedFile).not.toHaveBeenCalled();
+    });
+
+    it('takes a dot in a time, date or year for part of the name, not an extension (#2105)', async () => {
+      const actual = await vi.importActual<
+        typeof import('../../../../src/common/utils/file-validator.util')
+      >('../../../../src/common/utils/file-validator.util');
+      (validateFile as Mock).mockImplementation(actual.validateFile);
+      (assertReceiptFileSupported as Mock).mockImplementation(actual.assertReceiptFileSupported);
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(28)]);
+      const fileBase64 = jpeg.toString('base64');
+
+      for (const fileName of ['Screenshot 2026-12-05 at 12.05.33', 'Scan 12.05', 'receipt.2026']) {
+        await service.uploadReceipt(endpoint, null, { fileBase64, fileName });
+      }
+      // An extension the webhook knows is still held against the bytes.
+      await expect(
+        service.uploadReceipt(endpoint, null, { fileBase64, fileName: 'receipt.xlsx' }),
+      ).rejects.toThrow(BadRequestException);
+
+      const types = receiptsService.createFromUpload.mock.calls.map(
+        ([call]: [{ files: Express.Multer.File[] }]) => call.files[0].mimetype,
+      );
+      expect(types).toEqual(['image/jpeg', 'image/jpeg', 'image/jpeg']);
     });
 
     it('removes the file when the receipt is refused', async () => {

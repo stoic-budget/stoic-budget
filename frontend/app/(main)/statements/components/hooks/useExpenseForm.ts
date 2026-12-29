@@ -21,6 +21,7 @@ import {
   hasPositiveManualAmount,
   type ManualExpenseDraft,
   type ManualStep,
+  ratesInForceOn,
   resolveDefaultCurrency,
   resolveExpenseDrawerMode,
   type StatementExpenseMode,
@@ -72,7 +73,6 @@ export type UseExpenseFormReturn = {
   selectedCurrencyItem: CurrencySearchItem | undefined;
   flatCategories: ReturnType<typeof flattenStatementCategories>;
   selectedCategoryName: string;
-  defaultTaxRate: TaxRateOption | null;
   selectedTaxRate: TaxRateOption | null;
   enabledTaxRates: TaxRateOption[];
   selectedMatchesSearch: boolean;
@@ -140,21 +140,16 @@ export function useExpenseForm({
     () => flatCategories.find(category => category.id === manualDraft.categoryId)?.name ?? '',
     [flatCategories, manualDraft.categoryId],
   );
-  const defaultTaxRate = useMemo(
-    () =>
-      taxRates.find(taxRate => taxRate.isEnabled && taxRate.isDefault) ||
-      taxRates.find(taxRate => taxRate.isEnabled) ||
-      null,
-    [taxRates],
+  // Only the rates in force on the expense's date: the server taxes the row by them. A rate
+  // picked for another date no longer counts, so it is neither shown nor sent.
+  const enabledTaxRates = useMemo(
+    () => ratesInForceOn(taxRates, manualDate || localToday()),
+    [taxRates, manualDate],
   );
-  const selectedTaxRate = useMemo(() => {
-    if (!manualDraft.taxRateId) {
-      return defaultTaxRate;
-    }
-    return taxRates.find(taxRate => taxRate.id === manualDraft.taxRateId) || null;
-  }, [manualDraft.taxRateId, taxRates, defaultTaxRate]);
-
-  const enabledTaxRates = useMemo(() => taxRates.filter(taxRate => taxRate.isEnabled), [taxRates]);
+  const defaultTaxRate =
+    enabledTaxRates.find(taxRate => taxRate.isDefault) ?? enabledTaxRates[0] ?? null;
+  const pickedTaxRate = enabledTaxRates.find(taxRate => taxRate.id === manualDraft.taxRateId);
+  const selectedTaxRate = pickedTaxRate ?? defaultTaxRate;
 
   const currencyQuery = currencySearch.trim().toLowerCase();
 
@@ -318,7 +313,7 @@ export function useExpenseForm({
 
     await (async () => {
       await onSubmitManual({
-        draft: manualDraft,
+        draft: { ...manualDraft, taxRateId: pickedTaxRate?.id ?? '' },
         date: manualDate,
         files,
         allowDuplicates: ALWAYS_ALLOW_STATEMENT_DUPLICATES,
@@ -360,7 +355,6 @@ export function useExpenseForm({
     selectedCurrencyItem,
     flatCategories,
     selectedCategoryName,
-    defaultTaxRate,
     selectedTaxRate,
     enabledTaxRates,
     selectedMatchesSearch,

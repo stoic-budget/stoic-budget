@@ -58,6 +58,14 @@ export const CryptoCoinDetail = Schema.Struct({
   /** Some purchases or sales are older than the chart's year: they are only in the list. */
   olderTrades: Schema.Boolean,
   /**
+   * Interest and staking rewards of the last 365 days, the chart's year: the coins, and their
+   * worth in `currency` at the price of the day each was received. `value` is null while any of
+   * them has no price or rate, as the rest alone would read as the whole. Absent when none.
+   */
+  earned: Schema.optionalKey(
+    Schema.Struct({ amount: Schema.String, value: Schema.NullOr(Schema.Number) }),
+  ),
+  /**
    * Imported rows of this coin not stored yet: waiting for the person's coin choice, for the
    * coin's price, or for an exchange rate. The card is incomplete while any wait. Absent when none.
    */

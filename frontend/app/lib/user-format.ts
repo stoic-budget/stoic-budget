@@ -98,6 +98,18 @@ export const formatDate = (
   return parts.map(part => values[part]).join(separator);
 };
 
+/** The calendar day `date` falls on in `timeZone`, as local midnight of that day. */
+const dayInZone = (date: Date, timeZone: string): Date => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: string) => Number(parts.find(item => item.type === type)?.value);
+  return new Date(part('year'), part('month') - 1, part('day'));
+};
+
 /**
  * Formats a date while respecting a call site's own Intl options.
  *
@@ -126,7 +138,11 @@ export const formatDateWithOptions = (
     return new Intl.DateTimeFormat(localeTag, options).format(date);
   }
 
-  const datePart = formatDate(date, preferences);
+  // The day on the clock the site asked for, not the browser's.
+  const datePart = formatDate(
+    options.timeZone ? dayInZone(date, options.timeZone) : date,
+    preferences,
+  );
   const wantsTime = Boolean(options.hour || options.minute || options.timeStyle);
   if (!wantsTime) {
     return datePart;
@@ -137,6 +153,8 @@ export const formatDateWithOptions = (
     minute: options.minute ?? '2-digit',
     second: options.second,
     hour12: options.hour12,
+    timeZone: options.timeZone,
+    timeZoneName: options.timeZoneName,
   }).format(date);
 
   return `${datePart}, ${timePart}`;

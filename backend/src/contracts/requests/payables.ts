@@ -9,13 +9,14 @@ import {
   IsoDateString,
   NumericInput,
   optionalNullable,
+  PartyName,
 } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { PayableDirection, PayableSource, PayableStatus } from '../payables/payables';
 
 export const CreatePayableBody = Schema.Struct({
   direction: optionalNullable(Schema.Literals(['payable', 'receivable'])),
-  vendor: Schema.String.check(Schema.isMaxLength(255)),
+  vendor: PartyName,
   amount: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   currency: optionalNullable(Schema.String.check(Schema.isMaxLength(3))),
   dueDate: optionalNullable(IsoDateString),

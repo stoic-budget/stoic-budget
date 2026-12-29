@@ -8,7 +8,8 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Spinner } from '@/app/components/ui/spinner';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { plural } from '@/app/lib/plural';
 import type { ExchangeImportResult } from '../hooks/useCrypto';
 
 type ExchangeImportButtonProps = {
@@ -32,6 +33,7 @@ export function ExchangeImportButton({
   const [failed, setFailed] = useState(false);
   const header = useIntlayer('dashboardHeader');
   const picker = useIntlayer('cryptoCoinPicker');
+  const { locale } = useLocale();
 
   const pick = async (event: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = event.target.files?.[0];
@@ -60,6 +62,18 @@ export function ExchangeImportButton({
           sx={{ color: failed ? 'var(--ff-dash-critical)' : 'text.secondary', maxWidth: 320 }}
         >
           {failed ? labels.failed : `${result?.exchange} — ${labels.done}: ${result?.imported}`}
+          {/* A re-import can change past income and spending: said, as "0" alone reads as nothing. */}
+          {result?.corrected ? (
+            <>
+              {' · '}
+              {plural(locale, result.corrected, {
+                one: picker.importCorrected.one.value,
+                two: picker.importCorrected.two.value,
+                few: picker.importCorrected.few.value,
+                many: picker.importCorrected.many.value,
+              })}
+            </>
+          ) : null}
           {result?.missingRates && (
             <>
               {' · '}

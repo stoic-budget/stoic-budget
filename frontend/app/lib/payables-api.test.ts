@@ -55,6 +55,7 @@ describe('payablesApi', () => {
         dueThisWeekCount: 1,
         unbookedTotal: 0,
         unbookedCount: 0,
+        overpaidTotal: 0,
         convertedCurrencies: [],
       },
     };

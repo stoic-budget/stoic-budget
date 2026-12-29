@@ -109,7 +109,34 @@ describe('the coin card', () => {
 
     const line = screen.queryByTestId('coin-profit-unknown');
     if (shown) {
-      expect(line).toHaveTextContent('Profit is unknown: some of these coins have no purchase on record.');
+      expect(line).toHaveTextContent('Profit is unknown: some of these coins have no known purchase price.');
+    } else {
+      expect(line).toBeNull();
+    }
+  });
+
+  it.each([
+    ['the coins and their worth', { amount: '0.12', value: 310 }, 'Earned over the year: 0.12 ZZQ · €310'],
+    [
+      'the coins and that the money is incomplete',
+      { amount: '0.12', value: null },
+      'Earned over the year: 0.12 ZZQ · the value is incomplete: some rewards have no price or exchange rate',
+    ],
+    ['no line without rewards', undefined, null],
+  ])('shows what the coin earned: %s', (_case, earned, text) => {
+    render(
+      <CoinCardSummary
+        detail={detail(earned ? { earned } : {})}
+        locale="en"
+        money={money}
+        formatPrice={money}
+        onChooseCoin={vi.fn()}
+      />,
+    );
+
+    const line = screen.queryByTestId('coin-earned');
+    if (text) {
+      expect(line).toHaveTextContent(text);
     } else {
       expect(line).toBeNull();
     }

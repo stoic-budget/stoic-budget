@@ -5,6 +5,7 @@ import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { PayPeriodService } from '../pay-period/pay-period.service';
 import { categoryFamily } from '../reports/budget-variance.util';
+import { measuredFromFigure } from './budget-alert-figures';
 import {
   alertCurrentPeriod,
   alertPastPeriods,
@@ -110,16 +111,13 @@ export async function alertForPostedRows(
     for (const figure of figures.get(budget.id) ?? []) {
       byStart.set(localDay(range(budget, figure.start).start), figure);
     }
-    const measured = (figure: PeriodFigure) => ({
-      spentAmount: figure.spent,
-      percentUsed: figure.percentUsed,
-    });
     const currentFigure = byStart.get(localDay(current.start));
-    if (currentFigure) await alertCurrentPeriod(deps, budget, measured(currentFigure), current);
+    if (currentFigure)
+      await alertCurrentPeriod(deps, budget, measuredFromFigure(currentFigure), current);
     const over: MeasuredPeriod[] = [];
     for (const [start, period] of past) {
       const figure = byStart.get(start);
-      if (figure) over.push({ period, measured: measured(figure) });
+      if (figure) over.push({ period, measured: measuredFromFigure(figure) });
     }
     await alertPastPeriods(deps, budget, over);
   }

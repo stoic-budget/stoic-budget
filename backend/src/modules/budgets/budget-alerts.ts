@@ -9,6 +9,7 @@ import {
 import type { BudgetExceededEvent } from '../notifications/events/notification-events';
 import type { NotificationsService } from '../notifications/notifications.service';
 import { claimBudgetAlert } from './budget-alert-claim';
+import { alertFigures, EXCEEDED_KEYS, WARNING_KEYS } from './budget-alert-figures';
 import { localDay } from './budget-period.util';
 
 export interface BudgetAlertDeps {
@@ -20,12 +21,18 @@ export interface BudgetAlertDeps {
 interface Measured {
   spentAmount: number | null;
   percentUsed: number | null;
+  /** What `percentUsed` is a share of: the limit, plus any carry. Absent from callers that do not know it. */
+  availableAmount?: number | null;
+  /** What rollover carried in from earlier periods (negative for an overspend): `availableAmount` less the limit. */
+  carriedAmount?: number | null;
 }
 
 /** A figure the alert can be judged on: with a row that has no rate, nothing is claimed or sent. */
 interface KnownMeasured {
   spentAmount: number;
   percentUsed: number;
+  availableAmount?: number | null;
+  carriedAmount?: number | null;
 }
 
 function isKnown(measured: Measured): measured is KnownMeasured {
@@ -71,10 +78,26 @@ export async function alertCurrentPeriod(
   const measured = measuredFigure;
   const { workspaceId } = budget;
   const percentUsed = Math.round(measured.percentUsed);
+  const { variant, params } = alertFigures(budget.currency, measured, Number(budget.limitAmount));
   const common = {
     workspaceId,
     category: NotificationCategory.WORKSPACE_ACTIVITY,
-    messageParams: { budgetName: budget.name, percentUsed },
+    // How much of how much, in which currency, and for which period: a percentage alone says none of it.
+    messageParams: {
+      budgetName: budget.name,
+      percentUsed,
+      ...params,
+      period: {
+        kind: 'periods' as const,
+        items: [
+          {
+            start: localDay(period.start),
+            end: localDay(period.end),
+            days: budget.periodType === BudgetPeriodType.WEEKLY,
+          },
+        ],
+      },
+    },
     entityType: 'budget',
     entityId: budget.id,
     meta: alertMeta(budget, measured, period),
@@ -84,7 +107,7 @@ export async function alertCurrentPeriod(
       ...common,
       type: NotificationType.BUDGET_EXCEEDED,
       severity: NotificationSeverity.ERROR,
-      messageKey: 'budget.exceeded',
+      messageKey: EXCEEDED_KEYS[variant],
     });
     // Remembered with the closed periods' claims: the notification is deleted after 90
     // days, and a late row dated in this period must not tell it again then. After the
@@ -105,7 +128,7 @@ export async function alertCurrentPeriod(
       ...common,
       type: NotificationType.BUDGET_WARNING,
       severity: NotificationSeverity.WARN,
-      messageKey: 'budget.warning',
+      messageKey: WARNING_KEYS[variant],
     });
   }
 }
@@ -185,23 +208,36 @@ async function notifyPastPeriods(
 ): Promise<void> {
   if (fresh.length === 0) return;
   const days = (period: Period) => ({ start: localDay(period.start), end: localDay(period.end) });
+  // "April", "Q3", "2025"; a week reads as its days, not as its month.
+  const period = {
+    kind: 'periods' as const,
+    items: fresh.map(({ period }) => ({
+      ...days(period),
+      days: budget.periodType === BudgetPeriodType.WEEKLY,
+    })),
+  };
+  // One period names its amounts as an alert at the time would have. Several in one
+  // notice (a bulk confirm) are named by period: each has its own spending and limit,
+  // which one sentence cannot hold apart. The budget's page has them.
+  const [only] = fresh;
+  const figures =
+    fresh.length === 1
+      ? alertFigures(budget.currency, only.measured, Number(budget.limitAmount))
+      : null;
   await deps.notifications.createForWorkspaceMembers({
     workspaceId: budget.workspaceId,
     type: NotificationType.BUDGET_EXCEEDED,
     category: NotificationCategory.WORKSPACE_ACTIVITY,
     severity: NotificationSeverity.ERROR,
-    messageKey: 'budget.exceeded.past',
-    messageParams: {
-      budgetName: budget.name,
-      // "April", "Q3", "2025"; a week reads as its days, not as its month.
-      period: {
-        kind: 'periods',
-        items: fresh.map(({ period }) => ({
-          ...days(period),
-          days: budget.periodType === BudgetPeriodType.WEEKLY,
-        })),
-      },
-    },
+    messageKey: figures ? EXCEEDED_KEYS[figures.variant] : 'budget.exceeded.past',
+    messageParams: figures
+      ? {
+          budgetName: budget.name,
+          percentUsed: Math.round(only.measured.percentUsed),
+          ...figures.params,
+          period,
+        }
+      : { budgetName: budget.name, period },
     entityType: 'budget',
     entityId: budget.id,
     meta: {
