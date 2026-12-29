@@ -90,7 +90,10 @@ describe('the coin card (real Postgres)', () => {
       ),
     };
     const exchangeRates = {
-      getRateOrNull: vi.fn(async (from: string, to: string) => (from === to ? 1 : USD_EUR)),
+      // No CHF quote at all.
+      getRateOrNull: vi.fn(async (from: string, to: string) =>
+        from === to ? 1 : from === 'CHF' ? null : USD_EUR,
+      ),
       // One quote, RATE_FROM_DAYS ago: forward-filled after it, nothing before it.
       getRateCurve: vi.fn(async () => [{ date: daysAgo(RATE_FROM_DAYS), rate: USD_EUR }]),
     };
@@ -442,5 +445,104 @@ describe('the coin card (real Postgres)', () => {
       waiting: { coin: 1, price: 0, rate: 0 },
     });
     expect(prime).not.toHaveBeenCalled();
+  });
+
+  describe('earned over the year', () => {
+    const reward = async (
+      workspaceId: string,
+      walletId: string,
+      amount: string,
+      value: number | null,
+      day: string,
+      over: Partial<Transaction> = {},
+    ) => {
+      const saved = await row(workspaceId, walletId, 'SOL', 'in', amount, value, day);
+      await txRepo.update(saved.id, { cryptoReward: true, ...over });
+    };
+    const account = (workspaceId: string) =>
+      wallet(workspaceId, CryptoWalletKind.EXCHANGE, [{ asset: 'SOL', amount: '3' }], 'Kraken');
+
+    it('sums the rewards of the last 365 days at the price of their day', async () => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      await reward(workspaceId, exchange.id, '0.1', 8, daysAgo(10));
+      await reward(workspaceId, exchange.id, '0.02', 2.5, daysAgo(364));
+      await reward(workspaceId, exchange.id, '5', 500, daysAgo(365));
+      await reward(workspaceId, exchange.id, '7', 700, daysAgo(5), { isDuplicate: true });
+      // Income that is no reward: coins received.
+      await row(workspaceId, exchange.id, 'SOL', 'in', '1', 90, daysAgo(3));
+      const other = await workspace();
+      await reward(other, (await account(other)).id, '9', 900, daysAgo(4));
+
+      const card = await service().detail(workspaceId, 'SOL');
+
+      expect(card.earned).toEqual({ amount: '0.12', value: 10.5 });
+    });
+
+    it('turns a reward booked in another currency at its day', async () => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      await reward(workspaceId, exchange.id, '0.1', 8, daysAgo(10), { currency: 'USD' });
+
+      const card = await service().detail(workspaceId, 'SOL');
+
+      expect(card.earned).toEqual({ amount: '0.1', value: 8 * USD_EUR });
+    });
+
+    it.each([
+      ['has no price', null, {}],
+      ['has no rate on its day', 8, { currency: 'CHF' }],
+    ])('gives the coins and no money when a reward %s', async (_, value, over) => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      await reward(workspaceId, exchange.id, '0.1', 8, daysAgo(10));
+      await reward(workspaceId, exchange.id, '0.2', value, daysAgo(20), over);
+
+      const card = await service().detail(workspaceId, 'SOL');
+
+      expect(card.earned).toEqual({ amount: '0.3', value: null });
+    });
+
+    it('counts a reward still waiting for its coin, with the money incomplete', async () => {
+      const workspaceId = await workspace();
+      await walletRepo.save(
+        walletRepo.create({
+          workspaceId,
+          kind: CryptoWalletKind.EXCHANGE,
+          address: null,
+          chainId: 0,
+          label: 'Kraken',
+          balances: [{ asset: 'S', amount: '12' }],
+          awaitingCoin: [
+            {
+              ref: 'csv:kraken:1|S|value|income',
+              asset: 'S',
+              day: daysAgo(2),
+              side: 'income',
+              entry: {
+                reference: 'TX-1',
+                date: daysAgo(2),
+                asset: 'S',
+                amount: 0.5,
+                kind: 'earn',
+                description: 'earn reward',
+              },
+            },
+          ],
+        }),
+      );
+
+      const card = await service().detail(workspaceId, 'S');
+
+      expect(card.earned).toEqual({ amount: '0.5', value: null });
+    });
+
+    it('says nothing for a coin without rewards', async () => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      await row(workspaceId, exchange.id, 'SOL', 'in', '1', 90, daysAgo(3));
+
+      expect(await service().detail(workspaceId, 'SOL')).not.toHaveProperty('earned');
+    });
   });
 });

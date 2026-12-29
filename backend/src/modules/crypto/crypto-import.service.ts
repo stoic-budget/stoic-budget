@@ -82,7 +82,7 @@ export class CryptoImportService {
       parsed.entries.map(entry => entry.asset),
       { save: true },
     );
-    const { stored, waitRate, waitCoin } = await this.book(
+    const { stored, waitRate, waitCoin, corrected } = await this.book(
       wallet,
       parsed.exchange,
       parsed.entries,
@@ -108,7 +108,7 @@ export class CryptoImportService {
       }),
       waitCoin,
     );
-    await this.announce(workspaceId, userId, stored);
+    await this.announce(workspaceId, userId, stored, corrected);
 
     const noRate = new Set(waitRate.map(row => row.currency));
     // Rows that wait for CoinGecko, not for the person: said, so the import does not look whole.
@@ -181,32 +181,42 @@ export class CryptoImportService {
     entries: ExchangeEntry[],
     currency: string,
     pricing: ImportPricing,
-  ): Promise<{ stored: string[]; waitRate: AwaitingRow[]; waitCoin: AwaitingCoinRow[] }> {
+  ): Promise<{
+    stored: string[];
+    waitRate: AwaitingRow[];
+    waitCoin: AwaitingCoinRow[];
+    corrected: boolean;
+  }> {
     await pricing.prime(entries);
     const deps = { transactions: this.transactionRepo, rates: this.exchangeRatesService };
     const stored: string[] = [];
     const waitRate: AwaitingRow[] = [];
     const waitCoin: AwaitingCoinRow[] = [];
+    let corrected = false;
     for (const entry of entries) {
       const outcome = await persistRow(deps, wallet, entry, exchange, currency, pricing);
       if ('stored' in outcome) stored.push(outcome.stored);
+      if ('repeat' in outcome) corrected ||= Boolean(outcome.corrected);
       if ('noRate' in outcome) waitRate.push(awaitingRateEntry(exchange, entry, outcome.noRate));
       if ('waitsForCoin' in outcome) {
         waitCoin.push(awaitingCoinEntry(exchange, entry, outcome.coinId));
       }
     }
-    return { stored, waitRate, waitCoin };
+    return { stored, waitRate, waitCoin, corrected };
   }
 
   private async announce(
     workspaceId: string,
     userId: string | null,
     importedIds: string[],
+    corrected = false,
   ): Promise<void> {
     await this.balanceService.writePortfolioSnapshot(workspaceId, userId);
-    if (importedIds.length === 0) return;
     // A withdrawal to the user's own wallet is one move with its arrival there (#695).
-    await pairExchangeMoves(this.transactionRepo, workspaceId);
+    if (corrected || importedIds.length > 0) {
+      await pairExchangeMoves(this.transactionRepo, workspaceId);
+    }
+    if (importedIds.length === 0) return;
     this.eventEmitter?.emit('transactions.imported', {
       workspaceId,
       source: 'crypto_import',

@@ -1,0 +1,95 @@
+import type { Repository } from 'typeorm';
+import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
+import { isReward } from './crypto-rewards';
+
+/**
+ * A row this file's entry was stored as before, found by its reference (the file row's hash)
+ * and direction in the exchange's own wallet; the coin may have been stored under another code
+ * (`ETH2` for ETH). Its kind is put right in place: a second row would double it, as the leg and
+ * the coin are part of the unique key.
+ *
+ * Only what the import itself decided changes: the leg, the coin, the reward flag and the pair
+ * of one that keeps a move out of every total. Category, note and "Count in income and spending"
+ * stay. Returns null when nothing is stored for the entry, else whether the row changed.
+ */
+export async function correctStored(
+  transactions: Repository<Transaction>,
+  wallet: CryptoWallet,
+  entry: ExchangeEntry,
+  exchange: ExchangeName,
+  cryptoTxHash: string,
+): Promise<{ changed: boolean } | null> {
+  const row = await transactions.findOne({
+    where: {
+      workspaceId: wallet.workspaceId,
+      cryptoWalletId: wallet.id,
+      cryptoTxHash,
+      transactionType: entry.amount > 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
+    },
+  });
+  if (!row) return null;
+
+  const reward = isReward(exchange, entry);
+  const toMove = entry.kind === 'move' && row.cryptoLeg === 'value';
+  const toReward = reward && row.cryptoLeg === 'move';
+  const renamed = row.cryptoAsset !== entry.asset;
+  if (!(toMove || toReward || renamed || (reward && !row.cryptoReward))) {
+    return { changed: false };
+  }
+  await transactions.update(
+    { id: row.id, workspaceId: wallet.workspaceId },
+    {
+      cryptoAsset: entry.asset,
+      ...(toMove ? { cryptoLeg: 'move' as const } : {}),
+      ...(toReward ? { cryptoLeg: 'value' as const } : {}),
+      ...(reward ? { cryptoReward: true } : {}),
+    },
+  );
+  if (toMove) await pairAlone(transactions, wallet.workspaceId, row.id);
+  if (toReward) await unpairAlone(transactions, wallet.workspaceId, row.id);
+  return { changed: true };
+}
+
+/**
+ * The pair of one a move is booked with, unless the person has said what the row is: ticked it
+ * to count (pairing would clear the tick), linked it to a bill or a repayment, split it, or
+ * unlinked it. One statement, so a tick made meanwhile is seen.
+ */
+async function pairAlone(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  id: string,
+): Promise<void> {
+  await transactions.query(
+    `UPDATE transactions t
+        SET transfer_pair_id = gen_random_uuid(), transfer_pair_source = 'auto',
+            transfer_pair_kind = 'transfer'
+      WHERE t.id = $1 AND t.workspace_id = $2 AND t.transfer_pair_id IS NULL
+        AND NOT t.counts_as_flow AND t.reimbursement_of_id IS NULL AND t.split_group_id IS NULL
+        AND t.transfer_pair_source IS DISTINCT FROM 'rejected'
+        AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.workspace_id = $2
+                          AND r.reimbursement_of_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM payable_payments p WHERE p.transaction_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM payables b WHERE b.linked_transaction_id = t.id
+                          AND b.deleted_at IS NULL)`,
+    [id, workspaceId],
+  );
+}
+
+/** A reward that was stored as a move leaves its pair of one; a pair with another row stays. */
+async function unpairAlone(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  id: string,
+): Promise<void> {
+  await transactions.query(
+    `UPDATE transactions t
+        SET transfer_pair_id = NULL, transfer_pair_source = NULL, transfer_pair_kind = NULL
+      WHERE t.id = $1 AND t.workspace_id = $2 AND t.transfer_pair_source = 'auto'
+        AND NOT EXISTS (SELECT 1 FROM transactions o WHERE o.workspace_id = $2
+                          AND o.transfer_pair_id = t.transfer_pair_id AND o.id <> t.id)`,
+    [id, workspaceId],
+  );
+}

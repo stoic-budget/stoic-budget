@@ -103,6 +103,9 @@ export function CoinCardSummary({
           {t.profitUnknown}
         </Typography>
       )}
+      {detail.earned && (
+        <Earned earned={detail.earned} asset={detail.asset} locale={locale} money={money} />
+      )}
       {!holding && (
         <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start' }} data-testid="coin-no-price">
           <Typography variant="body2">{detail.needsCoin ? t.needsCoin : t.noPriceYet}</Typography>
@@ -115,6 +118,36 @@ export function CoinCardSummary({
       )}
       {detail.waiting && <Incomplete waiting={detail.waiting} />}
     </Box>
+  );
+}
+
+/** Interest and rewards of the chart's year: coins, and money only when every reward has it. */
+function Earned({
+  earned,
+  asset,
+  locale,
+  money,
+}: {
+  earned: NonNullable<CryptoCoinDetail['earned']>;
+  asset: string;
+  locale: string;
+  money: (value: number) => string;
+}): React.JSX.Element {
+  const t = useIntlayer('cryptoCoinCard');
+  const amount = new Intl.NumberFormat(locale, { maximumFractionDigits: 8 }).format(
+    Number(earned.amount),
+  );
+  const [before, after = ''] = t.earnedYear.value.split('{{figures}}');
+  return (
+    <Typography variant="body2" sx={{ fontSize: 14, ...figure }} data-testid="coin-earned">
+      {before}
+      <span className={PRIVATE_CLASS}>
+        {amount} {asset}
+        {earned.value !== null && ` · ${money(earned.value)}`}
+      </span>
+      {earned.value === null && ` · ${t.earnedIncomplete.value}`}
+      {after}
+    </Typography>
   );
 }
 

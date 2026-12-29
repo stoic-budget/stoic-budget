@@ -13,6 +13,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
   it('still answers the import it saved', async () => {
     let inserted = 0;
     const transactionRepo = {
+      findOne: vi.fn(async () => null),
       createQueryBuilder: vi.fn(() => ({
         insert: vi.fn().mockReturnThis(),
         into: vi.fn().mockReturnThis(),
@@ -62,7 +63,7 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
       findOne: vi.fn(async () => ({ id: 'kraken-1', workspaceId: 'ws-1', label: 'Kraken' })),
       update: vi.fn(),
     };
-    const transactionRepo = { query: vi.fn(async () => []) };
+    const transactionRepo = { findOne: vi.fn(async () => null), query: vi.fn(async () => []) };
     const service = new CryptoImportService(
       withLockedWallet(walletRepo, transactionRepo) as never,
       transactionRepo as never,

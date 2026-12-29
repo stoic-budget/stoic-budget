@@ -14,6 +14,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing, gapOf } from '../exchange-rates/missing-days';
 import { CHAIN_NAMES } from './crypto.constants';
 import { awaitingCoinRows } from './crypto-awaiting-coin';
+import { coinEarned } from './crypto-coin-earned';
 import { coinPriceHistory } from './crypto-coin-history';
 import { CryptoCoinsService } from './crypto-coins.service';
 import { CryptoHoldingsService, countedBalances, rateNotes } from './crypto-holdings.service';
@@ -101,6 +102,11 @@ export class CryptoCoinDetailService {
         : { history: { status: 'none' as const, points: [] }, rateGap: null },
     ]);
 
+    const earned = await coinEarned(
+      { transactions: this.transactionRepo, exchangeRates: this.exchangeRates },
+      wallets,
+      { workspaceId, asset, currency },
+    );
     const waiting = { coin: 0, price: 0, rate: waitingRate.length };
     // A row with no coin only because CoinGecko did not answer waits for a retry: "price".
     waiting[needsCoin ? 'coin' : 'price'] = waitingCoin.length;
@@ -115,6 +121,7 @@ export class CryptoCoinDetailService {
       places,
       history,
       ...tradesOf(rows, wallets, asset, history.points[0]?.date),
+      ...(earned ? { earned } : {}),
       ...(waiting.coin + waiting.price + waiting.rate > 0 ? { waiting } : {}),
       ...withChartRateGap(rateNotes(result), rateGap),
     };
