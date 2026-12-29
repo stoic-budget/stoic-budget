@@ -989,6 +989,30 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       expect(await txRepo.countBy({ workspaceId })).toBe(6);
     });
 
+    it('leaves no corrected move without its pair when the pairing fails', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      await importer.importCsv(workspaceId, userId, earnFile());
+      await asBefore(workspaceId);
+      await dataSource.query(
+        `CREATE FUNCTION refuse_pair() RETURNS trigger AS $$ BEGIN
+           IF NEW.transfer_pair_id IS NOT NULL THEN RAISE EXCEPTION 'connection lost'; END IF;
+           RETURN NEW; END $$ LANGUAGE plpgsql;
+         CREATE TRIGGER refuse_pair BEFORE UPDATE ON transactions
+           FOR EACH ROW EXECUTE FUNCTION refuse_pair()`,
+      );
+      try {
+        await expect(importer.importCsv(workspaceId, userId, earnFile())).rejects.toThrow();
+      } finally {
+        await dataSource.query('DROP FUNCTION refuse_pair() CASCADE');
+      }
+
+      await importer.importCsv(workspaceId, userId, earnFile());
+
+      expect(await txRepo.countBy({ workspaceId, cryptoLeg: 'move', transferPairId: IsNull() })).toBe(
+        0,
+      );
+    });
+
     it('moves a row stored under a staked code to its coin, without a second row', async () => {
       const { workspaceId, userId } = await newWorkspace();
       const file = kraken([daysAgo(50), 'transfer', 'stakingfromspot', 'ETH2.S', 2]);
@@ -1067,6 +1091,29 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       expect(await txRepo.countBy({ workspaceId: other.workspaceId, cryptoLeg: 'value' })).toBe(5);
       expect(await txRepo.countBy({ workspaceId: other.workspaceId, cryptoReward: true })).toBe(0);
       expect(await txRepo.findOneByOrFail({ id: copy })).toMatchObject({ cryptoLeg: 'value' });
+    });
+
+    it('takes a row of another wallet under the same hash for no row of the account', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      await importer.importCsv(workspaceId, userId, earnFile());
+      const elsewhere = await walletRepo.save(
+        walletRepo.create({
+          workspaceId,
+          address: null,
+          kind: CryptoWalletKind.MANUAL,
+          chainId: 0,
+          label: 'Elsewhere',
+          balances: [],
+        }),
+      );
+      // The only row under this hash now belongs to the other wallet.
+      const moved = await txRepo.findOneByOrFail({ workspaceId, cryptoReward: true });
+      await txRepo.update(moved.id, { cryptoWalletId: elsewhere.id, cryptoReward: false });
+
+      await expect(importer.importCsv(workspaceId, userId, earnFile())).resolves.toMatchObject({
+        imported: 1,
+      });
+      expect(await txRepo.findOneByOrFail({ id: moved.id })).toMatchObject({ cryptoReward: false });
     });
   });
 });

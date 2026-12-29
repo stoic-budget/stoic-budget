@@ -1,6 +1,6 @@
 import type { Repository } from 'typeorm';
 import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
-import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
 import { isReward } from './crypto-rewards';
 
@@ -38,17 +38,22 @@ export async function correctStored(
   if (!(toMove || toReward || renamed || (reward && !row.cryptoReward))) {
     return { changed: false };
   }
-  await transactions.update(
-    { id: row.id, workspaceId: wallet.workspaceId },
-    {
-      cryptoAsset: entry.asset,
-      ...(toMove ? { cryptoLeg: 'move' as const } : {}),
-      ...(toReward ? { cryptoLeg: 'value' as const } : {}),
-      ...(reward ? { cryptoReward: true } : {}),
-    },
-  );
-  if (toMove) await pairAlone(transactions, wallet.workspaceId, row.id);
-  if (toReward) await unpairAlone(transactions, wallet.workspaceId, row.id);
+  // One transaction: a move left without its pair would read as spending, and the next
+  // import, finding the leg already right, would not pair it.
+  await transactions.manager.transaction(async manager => {
+    const rows = manager.getRepository(Transaction);
+    await rows.update(
+      { id: row.id, workspaceId: wallet.workspaceId },
+      {
+        cryptoAsset: entry.asset,
+        ...(toMove ? { cryptoLeg: 'move' as const } : {}),
+        ...(toReward ? { cryptoLeg: 'value' as const } : {}),
+        ...(reward ? { cryptoReward: true } : {}),
+      },
+    );
+    if (toMove) await pairAlone(rows, wallet.workspaceId, row.id);
+    if (toReward) await unpairAlone(rows, wallet.workspaceId, row.id);
+  });
   return { changed: true };
 }
 
