@@ -26,23 +26,33 @@ const VAT_COLUMN = /(?:^|\s+)(?:НДС|ПДВ)\s*\d{1,2}(?:[.,]\d+)?\s*%(?=\s*[*
 // A coupon or voucher is for the whole purchase, so it is not among these.
 const DISCOUNT_WORD =
   /(?<!\p{L})(?:rabatt?e?|aktion|bonus|preisvorteil|opust|discount|savings?|korting|sleva|zľava|descuento|remise|sconto|скидка|знижка|הנחה)(?!\p{L})/iu;
+const SIGN_MARK = `(?:(?:EUR|USD|GBP|PLN)[ \\t]?)?${MARK}`;
+// Money off that is no discount on one item.
+const DEDUCTION_WORD = /(?<!\p{L})(?:leergut|pfand|coupon|voucher|gutschein)(?!\p{L})/iu;
 const FIGURE = '((?:\\d{1,3}(?:[.,\\u00a0 ]\\d{3})+|\\d+)[.,]\\d{2})';
 const AFTER = `(?:\\s?(?:EUR|USD|GBP|PLN|zł|€|\\$|£))?${TAX_FLAG}?$`;
 // A minus touching the figure; with a space it is a dash ("Add-on - 5.00") unless a discount.
 const MINUS_SIGN = new RegExp(
-  `(?:(?<![\\p{L}\\d])[-−]${MARK}${FIGURE}|${FIGURE}[-−])${AFTER}`,
+  `(?:(?<![\\p{L}\\d])[-−]${SIGN_MARK}${FIGURE}|${FIGURE}[-−])${AFTER}`,
   'u',
 );
-const SPACED_MINUS = new RegExp(`[-−]\\s?${MARK}${FIGURE}${AFTER}`, 'u');
+const SPACED_MINUS = new RegExp(`[-−]\\s?${SIGN_MARK}${FIGURE}${AFTER}`, 'u');
 
 // A tax line goes on with its rate or figure; "Tax preparation" is a service.
 const TAX_WORD = '(?:sales\\s+)?(?:tax|vat|gst|mwst|ptu|btw|пдв)(?!\\p{L})';
-const TAX_GOES_ON = '(?:\\s+[A-H](?!\\p{L}))?(?:\\s+(?:RM|EUR|USD|amount))?\\s*[:=%(\\d$€£.]';
+const TAX_GOES_ON =
+  '(?:\\s+(?:(?:[a-z]{1,2}|EUR|USD|amount|included|incl\\.?|inkl\\.?|enthalten)(?!\\p{L})))*\\s*[:=%(\\d$€£.]';
 // Cash handed over and given back.
 const PAID = '(?:cash(?:\\s+(?:tender|change))?|change(?:\\s+due)?)\\s*[:$€£]?\\s*\\d';
+const SAVED = '(?:you\\s+saved|sie\\s+sparen|ihre\\s+ersparnis|gespart)';
+// How it was paid, printed under the total.
+const TENDER =
+  '(?:kartenzahlung|gegeben|bar|karte|karta|got[oó]wka|contant|visa|mastercard|maestro|card|наличными|картой|безналичными|готівка|решта|сдача)\\s*[:*=$€£]?\\s*\\d';
+// A row of the tax table: "A= 7,0% 46,73".
+const TAX_ROW = '[A-H]\\s*=?\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%';
 // Sums of the lines above, tax, rounding and payment: printed like an item, but nothing bought.
 const NOT_AN_ITEM = new RegExp(
-  `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID})`,
+  `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID}|${SAVED}|${TENDER}|${TAX_ROW})`,
   'iu',
 );
 
@@ -79,7 +89,8 @@ export const quantityLineTotal = (line: string): string | undefined =>
  */
 export const negativeLine = (line: string): number | undefined => {
   const discount = DISCOUNT_WORD.test(line);
-  const match = line.match(MINUS_SIGN) ?? (discount ? line.match(SPACED_MINUS) : null);
+  const deduction = discount || DEDUCTION_WORD.test(line);
+  const match = line.match(MINUS_SIGN) ?? (deduction ? line.match(SPACED_MINUS) : null);
   if (!match) {
     return undefined;
   }
@@ -87,6 +98,13 @@ export const negativeLine = (line: string): number | undefined => {
   const whole = figure.slice(0, -3).replace(/\D/g, '');
   return discount ? Number(`${whole}.${figure.slice(-2)}`) : 0;
 };
+
+/**
+ * A total worded as an order summary or invoice heading words it, which can
+ * stand above the items. A register's total ends its list.
+ */
+export const isHeadingTotal = (line: string): boolean =>
+  /(?:order\s+total|(?:amount|balance|total)\s+due|amount\s+(?:charged|paid))/i.test(line);
 
 /** A price and its tax letter alone on a line, the name being the line above. */
 export const isPriceOnly = (line: string): boolean => PRICE_ONLY.test(line);

@@ -310,6 +310,58 @@ describe('line items of a shop receipt', () => {
     ]);
   });
 
+  it('never fills a short list from the payment and tax lines under the total', async () => {
+    for (const footer of [
+      'Kartenzahlung 48,00',
+      'Gegeben 48,00',
+      'A= 7,0% 46,73 3,27 48,00',
+      'VISA 48,00',
+    ]) {
+      await expect(read('Brot 2,00 A', 'SUMME 50,00', footer)).resolves.toEqual([]);
+    }
+    await expect(read('SUMME 50,00', 'Gegeben 50,00')).resolves.toEqual([]);
+  });
+
+  it('skips tax lines with a word before the figure', async () => {
+    for (const tax of ['Tax CA 1.00', 'VAT incl. 1.00', 'GST included 1.00', 'MwSt enthalten 1,00']) {
+      await expect(read('Cheese 40.00', tax, 'Total 40.00')).resolves.toEqual([['Cheese', 40]]);
+    }
+  });
+
+  it('tells a total of the articles from their count', async () => {
+    for (const other of [
+      'Totaal kortingen 2,50',
+      'Totaal bonus 2,50',
+      'Summe Coupons 2,50',
+      'Total number of items 2',
+    ]) {
+      const document = await extractor.extractFromText(
+        ['Brot 20,00', 'Milch 10,00', 'Total 30,00', other].join('\n'),
+      );
+      expect(document.totalAmount).toBe(30);
+    }
+    await expect(read('Brot 20,00', 'Milch 10,00', 'Summe Artikel 30,00')).resolves.toHaveLength(2);
+  });
+
+  it('never lists a deduction written with a spaced minus or a currency code', async () => {
+    for (const line of ['Leergut - 0,25', 'Pfand - 0,25', 'Voucher - 0,25']) {
+      await expect(read('Cola 40,00', line, 'Summe 39,75')).resolves.toEqual([]);
+    }
+    await expect(read('Kaffee 90,00', 'Rabatt -EUR 1,00', 'Summe 89,00')).resolves.toEqual([
+      ['Kaffee', 89],
+    ]);
+  });
+
+  it('keeps the list past a line that takes nothing off', async () => {
+    for (const line of ['You saved 0.50-', 'Rabatt -0,00']) {
+      await expect(read('Kaas 2,00', line, 'Melk 3,00', 'Total 5,00')).resolves.toHaveLength(2);
+    }
+  });
+
+  it('takes no tax letter after a figure without cents', async () => {
+    await expect(read('Roti 17500', 'Block 7 A', 'TOTAL 17500')).resolves.toEqual([['Roti', 17500]]);
+  });
+
   it('still drops everything when the lines do not add up', async () => {
     await expect(read('Kohl 1,49 A', 'Brot 2,00 A', 'SUMME EUR 9,99')).resolves.toEqual([]);
   });

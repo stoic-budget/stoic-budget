@@ -45,7 +45,7 @@ export const TOTAL_KEYWORD_REGEX =
 
 // Totals of something else. "Total VAT included: 108" is still the total.
 const OTHER_TOTAL =
-  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего|сумма|сума)\s+(?:ндс|пдв|податку)|summe\s+(?:mwst|ust|steuer)|suma\s+ptu|(?:summe|totaal|suma|итого|всего|сумма|сума|total)\s+(?:ersparnis|gespart|rabatt?\p{L}*|posten|artikel\p{L}*|voordeel|korting|aantal|opust\p{L}*|oszczędn\p{L}*|pozycji|items|скидк\p{L}*|экономи\p{L}*|знижк\p{L}*|товар\p{L}*|позиц\p{L}*))(?!\p{L})/giu;
+  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего|сумма|сума)\s+(?:ндс|пдв|податку)|summe\s+(?:mwst|ust|steuer)|suma\s+ptu|(?:summe|totaal|suma|итого|всего|сумма|сума|total)\s+(?:(?:ersparnis|gespart|rabatt?\p{L}*|voordeel|korting\p{L}*|bonus|coupons?|opust\p{L}*|oszczędn\p{L}*|скидк\p{L}*|экономи\p{L}*|знижк\p{L}*)|(?:posten|artikel\p{L}*|aantal|pozycji|items|number|товар\p{L}*|позиц\p{L}*)(?!.*\d[.,]\d{2})))(?!\p{L})/giu;
 
 /** Whether a line can state what the receipt comes to. */
 export const isTotalLine = (line: string): boolean =>

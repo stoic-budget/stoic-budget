@@ -2,6 +2,7 @@ import { roundToDecimals } from './money.util';
 import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
 import {
   findTotalLine,
+  isHeadingTotal,
   isNotAnItemLine,
   isPriceOnly,
   isQuantityLine,
@@ -255,10 +256,13 @@ export const extractLineItemsFromLines = async (args: {
 
   for (const [index, printed] of lines.entries()) {
     const line = withoutVatColumn(printed, name);
-    // A total printed above most of the items (an order summary) does not end the list.
-    const soFar = () => priced().reduce((sum, item) => sum + item.amount, 0);
-    if (end && index === end.index && soFar() >= (args.totalAmount ?? 0) / 2) {
-      break;
+    // With nothing priced above it the total is a heading; so is an order summary's,
+    // while most of the money is still to come.
+    if (end && index === end.index && priced().length > 0) {
+      const soFar = priced().reduce((sum, item) => sum + item.amount, 0);
+      if (!isHeadingTotal(line) || soFar >= (args.totalAmount ?? 0) / 2) {
+        break;
+      }
     }
 
     if (
@@ -272,6 +276,9 @@ export const extractLineItemsFromLines = async (args: {
     }
 
     const off = negativeLine(line);
+    if (off === 0 && !/[1-9]/.test(line.slice(line.search(/[-−]/)))) {
+      continue;
+    }
     if (off !== undefined) {
       const last = lineItems.at(-1);
       if (open && last && off > 0 && off < last.amount) {
