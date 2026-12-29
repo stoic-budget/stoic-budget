@@ -219,6 +219,97 @@ describe('line items of a shop receipt', () => {
     ]);
   });
 
+  it('does not take a savings or item-count line for the total', async () => {
+    for (const [total, other] of [
+      ['Summe 30,00', 'Summe Ersparnis 2,50'],
+      ['Totaal 30,00', 'Totaal voordeel 2,50'],
+      ['SUMME 30,00', 'Summe Posten 2'],
+      ['TE BETALEN 30,00', 'Totaal aantal artikelen 2'],
+    ]) {
+      const document = await extractor.extractFromText(
+        ['Brot 10,00', 'Kaffee 20,00', total, other].join('\n'),
+      );
+      expect(document.totalAmount).toBe(30);
+      expect(document.lineItems).toHaveLength(2);
+    }
+  });
+
+  it('keeps an amount without cents that names its currency', async () => {
+    await expect(read('Widget $20', 'Gadget $9.50', 'Total $29.50')).resolves.toEqual([
+      ['Widget', 20],
+      ['Gadget', 9.5],
+    ]);
+  });
+
+  it('reads a spaced dash before a price as a separator', async () => {
+    await expect(read('Pro plan - 20.00', 'Add-on - 5.00', 'Total 25.00')).resolves.toEqual([
+      ['Pro plan -', 20],
+      ['Add-on -', 5],
+    ]);
+  });
+
+  it('drops the list when a minus line cannot be given to one item', async () => {
+    // A returned deposit, small enough for the rest to stay within the tolerance.
+    await expect(
+      read('Kaffee 40,00', 'Brot 10,00', 'Leergut -0,25', 'Summe 49,75'),
+    ).resolves.toEqual([]);
+    // A voucher for the whole purchase, and a discount larger than the line above it.
+    await expect(read('Kaffee 40,00', 'Coupon -1,00', 'Summe 39,00')).resolves.toEqual([]);
+    await expect(
+      read('Kaffee 40,00', 'Brot 1,00', 'Rabatt -1,50', 'Summe 39,50'),
+    ).resolves.toEqual([]);
+  });
+
+  it('reads a discount with a currency or grouped thousands', async () => {
+    await expect(read('Kaffee 90,00', 'Rabatt -1,00 EUR', 'Summe 89,00')).resolves.toEqual([
+      ['Kaffee', 89],
+    ]);
+    await expect(
+      read('TV 100,000.00', 'Discount -1,000.00', 'Total 99,000.00'),
+    ).resolves.toEqual([['TV', 99000]]);
+  });
+
+  it('keeps a product or service whose name starts with a tax word', async () => {
+    await expect(
+      read('Tax preparation service 50.00', 'VAT return filing 4.00', 'Total 54.00'),
+    ).resolves.toEqual([
+      ['Tax preparation service', 50],
+      ['VAT return filing', 4],
+    ]);
+  });
+
+  it('reads on past a total printed before most of the items', async () => {
+    await expect(
+      read('Shipping 5.00', 'Order total 30.00', 'Hosting 20.00', 'Domain 5.00'),
+    ).resolves.toEqual([
+      ['Shipping', 5],
+      ['Hosting', 20],
+      ['Domain', 5],
+    ]);
+  });
+
+  it('takes a price with its tax letter from the line under the name', async () => {
+    await expect(
+      read('Bio Bananen', '1,99 A', 'Brot 60,00 A', 'SUMME 61,99'),
+    ).resolves.toEqual([
+      ['Bio Bananen', 1.99],
+      ['Brot', 60],
+    ]);
+  });
+
+  it('takes only a capital for a tax letter, and only after cents', async () => {
+    await expect(read('Cheese 40.00', 'Protein 2.00 g', 'Total 40.00')).resolves.toEqual([
+      ['Cheese', 40],
+    ]);
+    await expect(read('Brot 2,00', 'Platz 7 A', 'Summe 2,00')).resolves.toEqual([['Brot', 2]]);
+  });
+
+  it('strips a quantity column only when it makes the price', async () => {
+    await expect(read('Cable 2 1.50 9.00', 'Total 9.00')).resolves.toEqual([
+      ['Cable 2 1.50', 9],
+    ]);
+  });
+
   it('still drops everything when the lines do not add up', async () => {
     await expect(read('Kohl 1,49 A', 'Brot 2,00 A', 'SUMME EUR 9,99')).resolves.toEqual([]);
   });

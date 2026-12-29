@@ -9,6 +9,7 @@ const PER_UNIT = '(?:\\s?(?:EUR|USD|GBP|PLN|zł|€))?(?:\\s?/\\s?(?:kg|lb|l|к�
 /** The letter or star a register prints after a price to mark its tax rate. */
 export const TAX_FLAG = '(?:\\s?[A-HNTXАБВГ](?!\\p{L})(?:\\s?\\*)?|\\s?\\*)';
 
+const PRICE_ONLY = new RegExp(`^${PRICE}${TAX_FLAG}$`, 'u');
 const TIMES_PRICE = `${QUANTITY}${UNIT}${TIMES}${PRICE}${PER_UNIT}`;
 
 /** "2 x 0,49", "1,254 kg x 1,49 EUR/kg": says how the item above was priced. */
@@ -22,16 +23,28 @@ const COLUMNS_TAIL = new RegExp(`\\s+(${QUANTITY})${UNIT}\\s+(\\d+[.,]\\d{2})$`,
 // Russian registers print the rate between the name and "*144.00", or on a line of their own.
 const VAT_COLUMN = /(?:^|\s+)(?:НДС|ПДВ)\s*\d{1,2}(?:[.,]\d+)?\s*%(?=\s*[*=≡]\s?\d)/iu;
 
+// A coupon or voucher is for the whole purchase, so it is not among these.
 const DISCOUNT_WORD =
-  /(?<!\p{L})(?:rabatt?|preisvorteil|opust|discount|coupon|savings?|korting|sleva|zľava|descuento|remise|sconto|скидка|знижка|הנחה)(?!\p{L})/iu;
-const NEGATIVE = new RegExp(
-  `(?:(?<![\\p{L}\\d])[-−]\\s?${MARK}(\\d+[.,]\\d{2})|(\\d+[.,]\\d{2})\\s?[-−])${TAX_FLAG}?$`,
+  /(?<!\p{L})(?:rabatt?e?|aktion|bonus|preisvorteil|opust|discount|savings?|korting|sleva|zľava|descuento|remise|sconto|скидка|знижка|הנחה)(?!\p{L})/iu;
+const FIGURE = '((?:\\d{1,3}(?:[.,\\u00a0 ]\\d{3})+|\\d+)[.,]\\d{2})';
+const AFTER = `(?:\\s?(?:EUR|USD|GBP|PLN|zł|€|\\$|£))?${TAX_FLAG}?$`;
+// A minus touching the figure; with a space it is a dash ("Add-on - 5.00") unless a discount.
+const MINUS_SIGN = new RegExp(
+  `(?:(?<![\\p{L}\\d])[-−]${MARK}${FIGURE}|${FIGURE}[-−])${AFTER}`,
   'u',
 );
+const SPACED_MINUS = new RegExp(`[-−]\\s?${MARK}${FIGURE}${AFTER}`, 'u');
 
-// Sums of the lines above, tax and rounding: printed like an item, but nothing bought.
-const NOT_AN_ITEM =
-  /^(?:sub\s*-?\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\p{L}*|opust\p{L}*\s+łącznie|(?:sales\s+)?tax(?!\p{L})|vat(?!\p{L})|gst(?!\p{L})|mwst|ptu(?!\p{L})|btw(?!\p{L})|пдв(?!\p{L}))/iu;
+// A tax line goes on with its rate or figure; "Tax preparation" is a service.
+const TAX_WORD = '(?:sales\\s+)?(?:tax|vat|gst|mwst|ptu|btw|пдв)(?!\\p{L})';
+const TAX_GOES_ON = '(?:\\s+[A-H](?!\\p{L}))?(?:\\s+(?:RM|EUR|USD|amount))?\\s*[:=%(\\d$€£.]';
+// Cash handed over and given back.
+const PAID = '(?:cash(?:\\s+(?:tender|change))?|change(?:\\s+due)?)\\s*[:$€£]?\\s*\\d';
+// Sums of the lines above, tax, rounding and payment: printed like an item, but nothing bought.
+const NOT_AN_ITEM = new RegExp(
+  `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID})`,
+  'iu',
+);
 
 const TAX_PATTERNS = [
   /tax[:\s]+(\d+[\s,.]?\d*)/i,
@@ -60,17 +73,23 @@ export const quantityLineTotal = (line: string): string | undefined =>
   line.match(QUANTITY_AND_TOTAL)?.[1];
 
 /**
- * What a line with a minus sign takes off: the amount when the line says it is
- * a discount, 0 for any other negative line (a returned deposit, a credit),
- * which is not something bought either. Undefined for a line without a minus.
+ * What a line with a minus sign takes off the item above: the amount when the
+ * line is a discount, 0 for any other negative line (a returned deposit, a
+ * voucher), which no one item can answer for. Undefined without a minus.
  */
 export const negativeLine = (line: string): number | undefined => {
-  const match = line.match(NEGATIVE);
+  const discount = DISCOUNT_WORD.test(line);
+  const match = line.match(MINUS_SIGN) ?? (discount ? line.match(SPACED_MINUS) : null);
   if (!match) {
     return undefined;
   }
-  return DISCOUNT_WORD.test(line) ? Number((match[1] ?? match[2]).replace(',', '.')) : 0;
+  const figure = match[1] ?? match[2];
+  const whole = figure.slice(0, -3).replace(/\D/g, '');
+  return discount ? Number(`${whole}.${figure.slice(-2)}`) : 0;
 };
+
+/** A price and its tax letter alone on a line, the name being the line above. */
+export const isPriceOnly = (line: string): boolean => PRICE_ONLY.test(line);
 
 /** The name without the columns a register prints between it and the price. */
 export const itemName = (description: string, amount: number): string => {

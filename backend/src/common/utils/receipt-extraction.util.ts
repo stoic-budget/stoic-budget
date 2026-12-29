@@ -3,6 +3,7 @@ import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
 import {
   findTotalLine,
   isNotAnItemLine,
+  isPriceOnly,
   isQuantityLine,
   itemName,
   negativeLine,
@@ -217,8 +218,10 @@ export const extractLineItemsFromLines = async (args: {
   totalAmount?: number;
 }): Promise<Array<{ description: string; amount: number }>> => {
   const lineItems: Array<{ description: string; amount: number }> = [];
-  // Those printed with cents, told apart from header numbers when the total has them.
-  const withCents = new Set<object>();
+  // Printed as a bare whole number: a shop or register number when the total has cents.
+  const bare = new Set<object>();
+  // A minus line no item answers for: the lines then do not say what was paid.
+  let unexplained = false;
   const itemPattern = new RegExp(
     `^(.+?)\\s+(?:[*=]\\s?)?((?:${args.currencyTokenPattern}\\s*)?(?:${args.numberPattern})(?:\\s*(?:${args.currencyTokenPattern}))?)(${TAX_FLAG})?$`,
     'iu',
@@ -232,7 +235,7 @@ export const extractLineItemsFromLines = async (args: {
 
   const add = async (rawName: string, figure: string): Promise<boolean> => {
     const amount = (await args.parseAmountFragment(figure))?.amount;
-    const hasDecimals = /\d[.,]\d{2}(?!\d)/.test(figure);
+    const isBare = /^\d+$/.test(figure);
     if (amount === undefined || !Number.isFinite(amount) || amount <= 0) {
       return false;
     }
@@ -242,27 +245,20 @@ export const extractLineItemsFromLines = async (args: {
     }
     const item = { description, amount };
     lineItems.push(item);
-    if (hasDecimals) {
-      withCents.add(item);
+    if (isBare) {
+      bare.add(item);
     }
     return true;
   };
 
+  const priced = () => (end?.hasDecimals ? lineItems.filter(item => !bare.has(item)) : lineItems);
+
   for (const [index, printed] of lines.entries()) {
     const line = withoutVatColumn(printed, name);
-    // A total in the header, above the items, has nothing with a price before it.
-    if (end && index === end.index && (end.hasDecimals ? withCents.size : lineItems.length) > 0) {
+    // A total printed above most of the items (an order summary) does not end the list.
+    const soFar = () => priced().reduce((sum, item) => sum + item.amount, 0);
+    if (end && index === end.index && soFar() >= (args.totalAmount ?? 0) / 2) {
       break;
-    }
-
-    const off = negativeLine(line);
-    if (off !== undefined) {
-      const last = lineItems.at(-1);
-      if (open && last && off < last.amount) {
-        last.amount = roundToDecimals(last.amount - off, 4);
-      }
-      name = undefined;
-      continue;
     }
 
     if (
@@ -272,6 +268,18 @@ export const extractLineItemsFromLines = async (args: {
     ) {
       name = undefined;
       open = false;
+      continue;
+    }
+
+    const off = negativeLine(line);
+    if (off !== undefined) {
+      const last = lineItems.at(-1);
+      if (open && last && off > 0 && off < last.amount) {
+        last.amount = roundToDecimals(last.amount - off, 4);
+      } else {
+        unexplained = true;
+      }
+      name = undefined;
       continue;
     }
 
@@ -289,11 +297,19 @@ export const extractLineItemsFromLines = async (args: {
       continue;
     }
 
+    if (name && isPriceOnly(line)) {
+      open = await add(name, line.replace(/[^\d.,]+$/, ''));
+      name = undefined;
+      continue;
+    }
+
     const match = line.match(itemPattern);
     const [, rawName = '', figure = '', flag] = match ?? [];
+    // A tax letter is a capital after cents: "2.00 g" and "1,5 L" are sizes.
+    const size = flag && (flag !== flag.toUpperCase() || !/[.,]\d{2}(?!\d)/.test(figure));
     // "Water 1,5 L" is a size, not a price with a tax letter.
-    // "Water 1,5 L" is a size, not a price with a tax letter; eight digits in a row, a barcode.
-    if (!match || (flag && !/[.,]\d{2}(?!\d)/.test(figure)) || /^\d{8,}$/.test(figure)) {
+    // Eight digits in a row are a barcode.
+    if (!match || size || /^\d{8,}$/.test(figure)) {
       name = /\p{L}{2}/u.test(line) ? line : undefined;
       open = false;
       continue;
@@ -310,8 +326,8 @@ export const extractLineItemsFromLines = async (args: {
       (await add(description, figure));
   }
 
-  // Where the total has cents, a bare "8263" among lines with cents is a shop or register number.
-  return end?.hasDecimals && withCents.size > 0
-    ? lineItems.filter(item => withCents.has(item))
-    : lineItems;
+  if (unexplained) {
+    return [];
+  }
+  return priced().length > 0 ? priced() : lineItems;
 };
