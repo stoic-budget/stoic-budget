@@ -17,6 +17,8 @@ import type { BalanceHistoryRow } from './balance-history.service';
 const DATE_HEADERS = ['date', 'day', 'дата', 'день', 'период'];
 const AMOUNT_HEADERS = ['amount', 'balance', 'value', 'сумма', 'баланс', 'значение'];
 const CURRENCY_HEADERS = ['currency', 'валюта'];
+/** How far down a title and notes above the table may reach. */
+const HEADER_SEARCH_ROWS = 20;
 
 /**
  * The dated balances in a CSV or spreadsheet.
@@ -39,7 +41,10 @@ export function readBalanceHistoryFile(file: Buffer): BalanceHistoryRow[] {
     throw new BadRequestException(appError('BALANCE_HISTORY_EMPTY'));
   }
 
-  const rows = xlsx.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null });
+  const rows = xlsx.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: null,
+    range: headerRow(sheet),
+  });
   const headers = Object.keys(rows[0] ?? {});
   const dateKey = matchHeader(headers, DATE_HEADERS);
   const amountKey = matchHeader(headers, AMOUNT_HEADERS);
@@ -52,12 +57,11 @@ export function readBalanceHistoryFile(file: Buffer): BalanceHistoryRow[] {
   // month first while "15/11/25" stays text. A real spreadsheet date cell
   // comes from the first read.
   const raw = xlsx.read(buffer, { type: 'buffer', raw: true, codepage: 65001 });
-  const unparsed = xlsx.utils.sheet_to_json<Record<string, unknown>>(
-    raw.Sheets[raw.SheetNames[0]],
-    {
-      defval: null,
-    },
-  );
+  const rawSheet = raw.Sheets[raw.SheetNames[0]];
+  const unparsed = xlsx.utils.sheet_to_json<Record<string, unknown>>(rawSheet, {
+    defval: null,
+    range: headerRow(rawSheet),
+  });
 
   // A typed "11/05/2025" is read in the order the column shows: US when some
   // middle part is over 12, day first when some first part is, as an import
@@ -114,6 +118,25 @@ function toDay(typed: unknown, parsed: unknown, order: DateOrder | null): string
   }
   const read = normalizeDate(String(parsed ?? ''));
   return read ? toDateOnly(read) : null;
+}
+
+/**
+ * The sheet row that holds the headings: the first of the top rows naming a
+ * date and an amount column. An export often puts a title or a blank line
+ * above the table. Without one, the first row, as before.
+ */
+function headerRow(sheet: xlsx.WorkSheet): number | undefined {
+  const top = xlsx.utils.decode_range(sheet['!ref'] ?? 'A1').s.r;
+  const lines = xlsx.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    defval: null,
+    blankrows: true,
+  });
+  const found = lines.slice(0, HEADER_SEARCH_ROWS).findIndex(line => {
+    const cells = line.map(cell => String(cell ?? ''));
+    return Boolean(matchHeader(cells, DATE_HEADERS) && matchHeader(cells, AMOUNT_HEADERS));
+  });
+  return found > 0 ? top + found : undefined;
 }
 
 function withoutUtf8Bom(file: Buffer): Buffer {
