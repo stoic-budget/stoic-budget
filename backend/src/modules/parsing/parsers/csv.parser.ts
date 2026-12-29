@@ -12,6 +12,7 @@ import {
   mostCommonCurrency,
   settleColumns,
 } from '../helpers/tabular-columns.helper';
+import { joinTwoRowHeader } from '../helpers/tabular-header-rows.helper';
 import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
@@ -37,8 +38,14 @@ export class CsvParser extends BaseTabularParser {
   ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
-    const rows = await this.readRows(text);
-    const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(rows);
+    // A merged "Amount" over "Debit | Credit", saved as CSV: read as one header row (#1772).
+    const read = await this.readRows(text);
+    const joined = joinTwoRowHeader(read, cells => this.mapColumns(cells));
+    const { rows } = joined;
+    const { headerIndex, headers, preset, columnMapping, recognised } = this.locateHeader(
+      rows,
+      joined.headerIndex,
+    );
     // A currency the file states sits above the table, in upper case: a word in a
     // row ("Try Fitness") is not Turkish lira (#675). None stated leaves it empty,
     // so the statement's own (its wallet's) and then the workspace's apply.
@@ -110,7 +117,13 @@ export class CsvParser extends BaseTabularParser {
       accountCurrency,
       reading.decimalMark,
     );
-    const headerText = headers.join(' ').trim();
+    // A joined header keeps the text of the row read as the header before: its
+    // layout key and locale stay what they were (#1772).
+    const headerText = (
+      joined.headerIndex === null ? headers : this.locateHeader(read, null).headers
+    )
+      .join(' ')
+      .trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);
     return {
@@ -188,7 +201,10 @@ export class CsvParser extends BaseTabularParser {
    * known bank layout, else the row the generic guesser scores highest, else
    * the first row.
    */
-  private locateHeader(rows: string[][]): {
+  private locateHeader(
+    rows: string[][],
+    joinedAt: number | null,
+  ): {
     headerIndex: number;
     headers: string[];
     preset: CsvPreset | null;
@@ -219,8 +235,10 @@ export class CsvParser extends BaseTabularParser {
       }
     }
 
-    const guessed = this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS);
-    const headerIndex = guessed?.index ?? 0;
+    // A joined two-row header is the header, though its upper row alone may score the same.
+    const guessed =
+      joinedAt === null ? this.findHeaderRow(scanned.map(normalize), HEADER_SCAN_ROWS) : null;
+    const headerIndex = joinedAt ?? guessed?.index ?? 0;
     const headers = normalize(rows[headerIndex] ?? []);
     return {
       headerIndex,
@@ -233,7 +251,7 @@ export class CsvParser extends BaseTabularParser {
         cells => this.mapColumns(cells),
         cell => Boolean(this.normalizeCellDate(cell)),
       ),
-      recognised: guessed !== null,
+      recognised: joinedAt !== null || guessed !== null,
     };
   }
 

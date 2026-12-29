@@ -22,12 +22,20 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       inputRef={ref}
       type={type}
       error={error}
+      disabled={props.disabled}
       className={className}
       style={style}
       startAdornment={startAdornment}
       endAdornment={endAdornment}
       inputProps={props as React.InputHTMLAttributes<HTMLInputElement>}
-      sx={{ width: '100%', ...FORM_CONTROL_SX }}
+      sx={{
+        width: '100%',
+        ...FORM_CONTROL_SX,
+        // A disabled figure stays ink (not MUI's grey); the soft fill says it cannot change.
+        '&.Mui-disabled': { color: 'var(--foreground)', bgcolor: 'var(--surface-soft)' },
+        '& input.Mui-disabled': { WebkitTextFillColor: 'var(--foreground)' },
+        '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--border)' },
+      }}
     />
   ),
 );

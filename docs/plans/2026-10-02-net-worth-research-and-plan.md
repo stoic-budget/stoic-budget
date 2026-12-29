@@ -101,7 +101,7 @@ The post “Show Our All-Time-High Net Worth” (90/38) collected almost unanimo
 
 ## 5. What competitors can do
 
-| | Monarch | Copilot | Empower | Kubera | Wealthfolio | Ghostfolio | **Lumio (main)** |
+| | Monarch | Copilot | Empower | Kubera | Wealthfolio | Ghostfolio | **Stoic Budget (main)** |
 |---|---|---|---|---|---|---|---|
 | Arbitrary range | ✗ (5 presets) | ✗ | ✓ exact dates | ✓ | ✓ | partial | ✗ (7 presets) |
 | Assets/liabilities split on the chart | ✓ Breakdown | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ |

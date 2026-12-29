@@ -50,7 +50,14 @@ import {
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
+import {
+  attachedReceiptEdits,
+  attachedRowRead,
+  isBookedByReceipt,
+  type ReceiptReadView,
+} from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
+import { changedFields } from './helpers/changed-fields';
 import { receiptTransactionFields, withFormEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
@@ -209,7 +216,7 @@ export class ReceiptsService {
     id: string,
     workspaceId: string,
     viewerMemberId: string | null,
-  ): Promise<(ReceiptWithCategory & { transactionSplit: boolean }) | null> {
+  ): Promise<ReceiptReadView | null> {
     const receipt = await this.receiptRepository.findOne({
       where: await readableReceiptFind(this.receiptRepository, workspaceId, viewerMemberId, id),
     });
@@ -224,7 +231,11 @@ export class ReceiptsService {
           select: { id: true, splitGroupId: true },
         })
       : null;
-    return Object.assign(withCategory, { transactionSplit: Boolean(transaction?.splitGroupId) });
+    return Object.assign(withCategory, {
+      transactionSplit: Boolean(transaction?.splitGroupId),
+      // A row it was attached to holds the figures that count: the page names them (#1804).
+      attachedRow: await attachedRowRead(this.transactionRepository.manager, receipt, workspaceId),
+    });
   }
 
   private withCategories(receipts: Receipt[], workspaceId: string): Promise<ReceiptWithCategory[]> {
@@ -253,14 +264,24 @@ export class ReceiptsService {
       [dto.parsedData?.categoryId as string | null | undefined],
       workspaceId,
     );
-    const before = this.changedFields(receipt, dto);
+    const before = changedFields(receipt, dto);
+    const categoryBefore = receipt.parsedData?.categoryId;
+    // A receipt attached to a row it did not book keeps its own figures, locked (#1804).
+    const scoped = await attachedReceiptEdits(
+      this.transactionRepository.manager,
+      receipt,
+      dto.parsedData,
+      workspaceId,
+      () => this.workspaceCurrency.resolve(workspaceId),
+    );
 
     if (dto.status) {
       receipt.status = dto.status;
     }
 
     // The form sends every field: a category equal to the stored one is no choice (#688).
-    const parsedEdits = dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData);
+    const parsedEdits =
+      scoped ?? (dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData));
     if (parsedEdits) {
       const own = await this.workspaceCurrency.resolve(workspaceId);
       receipt.parsedData = withFormEdits(receipt.parsedData, parsedEdits, own, Boolean(userId));
@@ -275,7 +296,11 @@ export class ReceiptsService {
       await this.syncBookedTransaction(receipt, workspaceId, parsedEdits);
     }
     const saved = await this.receiptRepository.save(receipt);
-    if (parsedEdits?.categoryId !== undefined || dto.statementId !== undefined) {
+    if (
+      parsedEdits?.categoryId !== undefined ||
+      saved.parsedData?.categoryId !== categoryBefore ||
+      dto.statementId !== undefined
+    ) {
       await syncStatementCategory(
         this.transactionRepository.manager,
         saved,
@@ -292,7 +317,7 @@ export class ReceiptsService {
         entityType: EntityType.RECEIPT,
         entityId: saved.id,
         action: AuditAction.UPDATE,
-        diff: { before, after: this.changedFields(saved, dto) },
+        diff: { before, after: changedFields(saved, dto) },
       });
     }
 
@@ -418,7 +443,7 @@ export class ReceiptsService {
       return;
     }
 
-    if (await this.isBookedByReceipt(receipt, target, workspaceId)) {
+    if (await isBookedByReceipt(this.statementRepository.manager, receipt, target, workspaceId)) {
       const touched = Object.keys(edits).some(key => SYNCED_RECEIPT_FIELDS.has(key));
       if (!touched) {
         return;
@@ -454,32 +479,6 @@ export class ReceiptsService {
     }
     // update() skips the tax subscriber; the new amount or category may carry another rate.
     await this.taxAssignmentService?.reassess(workspaceId, { ids: [target.id] });
-  }
-
-  /**
-   * Whether the receipt booked this row itself rather than being attached to an
-   * existing one: the row on its own scan's statement, or a row approval created
-   * (no statement, wallet or crypto wallet; a bank row always has a statement).
-   */
-  private async isBookedByReceipt(
-    receipt: Receipt,
-    target: Transaction,
-    workspaceId: string,
-  ): Promise<boolean> {
-    if (target.statementId) {
-      if (target.statementId !== receipt.statementId) {
-        return false;
-      }
-      const statement = await this.statementRepository.findOne({
-        where: { id: target.statementId, workspaceId },
-        select: {
-          id: true,
-          parsingDetails: true,
-        },
-      });
-      return statement?.parsingDetails?.detectedBy === 'receipt-scan';
-    }
-    return !(target.walletId || target.cryptoWalletId);
   }
 
   async approve(
@@ -829,31 +828,6 @@ export class ReceiptsService {
       },
       meta: { approved: true },
     };
-  }
-
-  /** The fields an update touches, so the diff shows only what the user changed. */
-  private changedFields(
-    receipt: Receipt,
-    dto: {
-      status?: ReceiptStatus;
-      parsedData?: Record<string, unknown>;
-      statementId?: string | null;
-    },
-  ): Record<string, unknown> {
-    const fields: Record<string, unknown> = {};
-    if (dto.status) {
-      fields.status = receipt.status;
-    }
-    if (dto.statementId !== undefined) {
-      fields.statementId = receipt.statementId ?? null;
-    }
-    if (dto.parsedData) {
-      const parsed = (receipt.parsedData ?? {}) as Record<string, unknown>;
-      fields.parsedData = Object.fromEntries(
-        Object.keys(dto.parsedData).map(key => [key, parsed[key] ?? null]),
-      );
-    }
-    return fields;
   }
 
   private async recordBatchAudit(events: CreateAuditEventDto[]): Promise<void> {

@@ -9,6 +9,7 @@ import {
 } from '../../../entities/payable.entity';
 import { reopenedStatusOf } from '../../payables/payable-money';
 import {
+  detectDateOrder,
   nameKey,
   normalizeCurrencyCode,
   parseImportBoolean,
@@ -37,6 +38,8 @@ export class PayablesTarget implements ImportTarget {
     const seen = new Set(
       existing.map(item => this.key(item.vendor, Number(item.amount), item.dueDate)),
     );
+    // One date that reads only one way (`01/15/2026`) settles the column's order.
+    const order = detectDateOrder(rows.map(row => ctx.cell(row, 'dueDate')));
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendor = ctx.cell(row, 'vendor').trim();
@@ -49,7 +52,7 @@ export class PayablesTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'amount' });
         continue;
       }
-      const dueDate = parseImportDate(ctx.cell(row, 'dueDate'));
+      const dueDate = parseImportDate(ctx.cell(row, 'dueDate'), order);
       const amount = Math.abs(value);
       const currency =
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;

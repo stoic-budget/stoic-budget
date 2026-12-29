@@ -47,6 +47,7 @@ import {
   DuplicateUnmarked,
   PairUnlinked,
   ReimbursementLinked,
+  TransactionDeletePreview,
   TransactionRecord,
   TransactionRecordList,
   TransferLinked,
@@ -453,6 +454,9 @@ describe('API contracts: ledger book (e2e)', () => {
         otherId: expense,
       }).expect(200);
       matches(TransferLinked, linked.body);
+      const preview = await call('get', `/transactions/${income}/delete-preview`).expect(200);
+      matches(TransactionDeletePreview, preview.body);
+      expect(preview.body.released).toHaveLength(1);
       matches(PairUnlinked, (await call('post', `/transactions/${income}/unlink-transfer`).expect(200)).body);
       const refund = await call('post', `/transactions/${income}/link-reimbursement`, {
         expenseId: expense,

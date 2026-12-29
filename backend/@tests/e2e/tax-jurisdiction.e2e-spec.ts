@@ -236,6 +236,13 @@ describe('Tax jurisdictions (e2e)', () => {
       expect(Number(before.filter(r => r.kind === 'standard')[0].rate)).toBe(12);
     });
 
+    it('keeps the days before the switch to the old country alone (#2081)', async () => {
+      // German rates start on the switch day, not on their statutory start in 1900.
+      const before = await ratesOn('2026-02-15');
+      expect(before.some(r => r.code?.startsWith('DE'))).toBe(false);
+      expect(before.filter(r => r.isDefault).map(r => Number(r.rate))).toEqual([16]);
+    });
+
     it('is idempotent when the same jurisdiction is adopted again', async () => {
       await auth(
         request(app.getHttpServer())
@@ -266,6 +273,25 @@ describe('Tax jurisdictions (e2e)', () => {
         request(app.getHttpServer()).put('/tax/settings/jurisdiction').send({ code: 'DEU' }),
       ).expect(400);
     });
+
+    it('keeps an earlier stint closed when the country is switched back and adopted again (#2081)', async () => {
+      const adopt = (code: string) =>
+        auth(
+          request(app.getHttpServer())
+            .put('/tax/settings/jurisdiction')
+            .send({ code, effectiveFrom: '2026-09-01' }),
+        ).expect(200);
+      await adopt('KZ');
+      await adopt('KZ');
+
+      // March to August is Germany's alone: Kazakhstan's first stint stays closed.
+      const between = await ratesOn('2026-06-01');
+      expect(between.filter(r => r.isDefault).map(r => r.code)).toEqual(['DE_STANDARD']);
+      const after = await ratesOn('2026-10-01');
+      expect(after.filter(r => r.isDefault).map(r => r.code)).toEqual(['KZ_STANDARD']);
+
+      await adopt('DE');
+    });
   });
 
   describe('database guards', () => {
@@ -282,11 +308,13 @@ describe('Tax jurisdictions (e2e)', () => {
     it('refuses two versions of one rate code starting the same day', async () => {
       await expect(
         dataSource.query(
+          // The day the workspace's German rate starts: the switch day (#2081).
           `INSERT INTO tax_rates (workspace_id, name, rate, code, valid_from)
-           VALUES ($1, 'Duplicate', 19, 'DE_STANDARD', '1900-01-01')`,
+           SELECT $1, 'Duplicate', 19, 'DE_STANDARD', MIN(valid_from)
+             FROM tax_rates WHERE workspace_id = $1 AND code = 'DE_STANDARD'`,
           [workspaceId],
         ),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/UQ_tax_rates_workspace_code_version/);
     });
   });
 });

@@ -2,25 +2,35 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { clockToday } from '../../common/utils/workspace-clock.util';
-import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
-import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
-import { isOverdueOn } from '../payables/payable-money';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
 import { docDecimals, lineAmount } from './invoice-pricing';
+import { InvoicesService } from './invoices.service';
+
+type PublicStatus = 'sent' | 'partially_paid' | 'paid' | 'overdue';
+const PUBLIC_STATUSES: readonly string[] = [
+  InvoiceStatus.PARTIALLY_PAID,
+  InvoiceStatus.PAID,
+  InvoiceStatus.OVERDUE,
+];
 
 /** The invoice as the client sees it: no ids, no workspace, nothing internal. */
 export interface PublicInvoiceView {
   number: string;
-  status: 'sent' | 'paid' | 'overdue';
+  /** The status the invoice page shows, from the same read. */
+  status: PublicStatus;
   issueDate: string;
   dueDate: string;
   currency: string;
   subtotal: string;
   taxTotal: string;
   total: string;
+  /** What arrived, what credit notes took back, and what is still owed. */
+  amountPaid: string;
+  amountCredited: string;
+  amountDue: string;
+  amountOwedBack: string;
   pricesIncludeTax: boolean;
   /** 1 and 2 print every currency in two decimals; 3 prints a yen in whole units. */
   pricingVersion: number;
@@ -72,33 +82,49 @@ export class PublicInvoicesService {
   constructor(
     @InjectRepository(Invoice)
     private readonly invoiceRepository: Repository<Invoice>,
-    @InjectRepository(Client)
-    private readonly clientRepository: Repository<Client>,
-    @InjectRepository(Payable)
-    private readonly payableRepository: Repository<Payable>,
+    private readonly invoicesService: InvoicesService,
     private readonly businessProfile: BusinessProfileService,
   ) {}
 
   /** Marks the first open, then returns what the page renders. */
   async view(token: string): Promise<PublicInvoiceView> {
-    const invoice = await this.require(token);
-    await this.recordView(invoice);
+    const shared = await this.require(token);
+    await this.recordView(shared);
 
-    const [client, profile, status] = await Promise.all([
-      this.clientRepository.findOne({ where: { id: invoice.clientId } }),
-      this.businessProfile.get(invoice.workspaceId),
-      this.publicStatus(invoice),
+    // The owner's own read: status, paid, credited and due are the figures the
+    // invoice page and the e-mail show, so the client never reads another story.
+    const [invoice, profile] = await Promise.all([
+      this.invoicesService.findOne(shared.id, shared.workspaceId),
+      this.businessProfile.get(shared.workspaceId),
     ]);
+    // Voided while this page was loading: withdrawn all the same.
+    if (invoice.status === InvoiceStatus.VOID) {
+      throw new NotFoundException(appError('INVOICE_NOT_FOUND'));
+    }
+    const client = invoice.client;
+    const decimals = docDecimals(invoice);
+    const figure = (amount: number | undefined) => Number(amount ?? 0).toFixed(decimals);
+
+    // The status follows the receivable, which can be edited away from the total
+    // (a bank fee taken off): a paid invoice asks for nothing, and money is
+    // promised back only as far as a credit note caused the overpayment.
+    const balance = Number(invoice.amountDue ?? 0);
+    const due = invoice.status === InvoiceStatus.PAID ? 0 : Math.max(balance, 0);
+    const owedBack = Math.min(Math.max(-balance, 0), Number(invoice.amountCredited ?? 0));
 
     return {
       number: invoice.invoiceNumber ?? '',
-      status,
+      status: PUBLIC_STATUSES.includes(invoice.status) ? (invoice.status as PublicStatus) : 'sent',
       issueDate: invoice.issueDate,
       dueDate: invoice.dueDate,
       currency: invoice.currency,
       subtotal: String(invoice.subtotal),
       taxTotal: String(invoice.taxTotal),
       total: String(invoice.total),
+      amountPaid: figure(invoice.amountPaid),
+      amountCredited: figure(invoice.amountCredited),
+      amountDue: figure(due),
+      amountOwedBack: figure(owedBack),
       pricesIncludeTax: invoice.pricesIncludeTax,
       pricingVersion: invoice.pricingVersion,
       notes: invoice.notes,
@@ -126,7 +152,7 @@ export class PublicInvoicesService {
         addressLines: client?.billingAddress ?? null,
         taxId: client?.taxId ?? null,
       },
-      lines: (invoice.lineItems ?? []).map(item => ({
+      lines: (shared.lineItems ?? []).map(item => ({
         description: item.description,
         quantity: String(item.quantity),
         unitPrice: String(item.unitPrice),
@@ -134,7 +160,7 @@ export class PublicInvoicesService {
           ? String(Number(item.adjustmentPercent))
           : null,
         // After the line's discount or surcharge, as the PDF and the e-invoice state it.
-        amount: String(lineAmount(item, docDecimals(invoice))),
+        amount: String(lineAmount(item, decimals)),
       })),
     };
   }
@@ -166,31 +192,6 @@ export class PublicInvoicesService {
       throw new NotFoundException(appError('INVOICE_NOT_FOUND'));
     }
     return invoice;
-  }
-
-  /**
-   * Paid lives on the receivable, overdue on its due date and the workspace's
-   * day: the same rule the invoice pages read (#1753).
-   */
-  private async publicStatus(invoice: Invoice): Promise<'sent' | 'paid' | 'overdue'> {
-    if (!invoice.payableId) {
-      return 'sent';
-    }
-    const payable = await this.payableRepository.findOne({
-      where: { id: invoice.payableId, workspaceId: invoice.workspaceId },
-      select: {
-        status: true,
-        dueDate: true,
-      },
-    });
-    if (!payable) {
-      return 'sent';
-    }
-    if (payable.status === PayableStatus.PAID) {
-      return 'paid';
-    }
-    const today = await clockToday(this.payableRepository, invoice.workspaceId);
-    return isOverdueOn(payable, today) ? 'overdue' : 'sent';
   }
 
   /**

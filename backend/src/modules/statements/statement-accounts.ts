@@ -1,7 +1,8 @@
 import { BadRequestException, Logger } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import type { Wallet } from '../../entities';
+import { workspaceOwnsAll } from '../../common/utils/workspace-refs.util';
+import { Branch, type Wallet } from '../../entities';
 
 const logger = new Logger('StatementAccounts');
 
@@ -23,6 +24,25 @@ export async function accountOfUpload(
     logger.warn(`[Statements] Upload named wallet ${walletId}, not in workspace ${workspaceId}`);
   }
   return exists ? walletId : null;
+}
+
+/**
+ * The branch an upload named (a webhook default, the MCP tool, the upload
+ * API's field), kept only when it is one of this workspace's, as the account is.
+ */
+export async function branchOfUpload(
+  manager: EntityManager,
+  branchId: string | undefined,
+  workspaceId: string,
+): Promise<string | null> {
+  if (!branchId) {
+    return null;
+  }
+  const exists = await workspaceOwnsAll(manager, Branch, [branchId], workspaceId);
+  if (!exists) {
+    logger.warn(`[Statements] Upload named branch ${branchId}, not in workspace ${workspaceId}`);
+  }
+  return exists ? branchId : null;
 }
 
 /** Who owns the wallet, or null when it is shared. */

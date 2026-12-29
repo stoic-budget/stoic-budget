@@ -479,11 +479,64 @@ describe('ClassificationService', () => {
       const branchFind = vi.spyOn(branchRepository, 'find').mockResolvedValue([]);
       const transaction = { ...mockTransaction, workspaceId: 'ws-1' } as Transaction;
 
-      await (service as any).autoDetermineBranch(transaction, '1', 'ws-1');
+      await (service as any).autoDetermineBranch(transaction, '1');
 
       expect(branchFind).toHaveBeenCalledWith(
         expect.objectContaining({ where: { workspaceId: 'ws-1' } }),
       );
+    });
+
+    describe('the branch an upload named (#1967)', () => {
+      const oldest = { id: 'branch-oldest', name: 'Head Office' } as Branch;
+      const named = { id: 'branch-north', name: 'North Store' } as Branch;
+      const row = {
+        ...mockTransaction,
+        id: undefined,
+        workspaceId: 'ws-1',
+        counterpartyName: 'ACME Store',
+      } as unknown as Transaction;
+
+      beforeEach(() => {
+        vi.spyOn(branchRepository, 'find').mockResolvedValue([oldest, named]);
+      });
+
+      it('files the row under it rather than the oldest branch', async () => {
+        const result = await service.classifyTransaction(row, '1', undefined, named.id);
+
+        expect(result.branchId).toBe(named.id);
+      });
+
+      it('wins over a payee that names another branch', async () => {
+        const namesOther = { ...row, counterpartyName: 'Head Office supplies' } as Transaction;
+
+        const result = await service.classifyTransaction(namesOther, '1', undefined, named.id);
+
+        expect(result.branchId).toBe(named.id);
+      });
+
+      it('gives way to a rule that names a branch', async () => {
+        vi.spyOn(categorizationRuleRepository, 'find').mockResolvedValue([
+          {
+            id: 'rule-1',
+            name: 'ACME to head office',
+            conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'ACME' }],
+            result: { branchId: oldest.id },
+            priority: 10,
+            isActive: true,
+          },
+        ] as never);
+        vi.spyOn(walletRepository, 'findOne').mockResolvedValue(null);
+
+        const result = await service.classifyTransaction(row, '1', undefined, named.id);
+
+        expect(result.branchId).toBe(oldest.id);
+      });
+
+      it('is skipped once it is no longer one of the workspace\'s branches', async () => {
+        const result = await service.classifyTransaction(row, '1', undefined, 'branch-deleted');
+
+        expect(result.branchId).toBe(oldest.id);
+      });
     });
   });
 

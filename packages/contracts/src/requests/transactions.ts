@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 import {
   BooleanInput,
   IsoDateString,
-  isAtMostThreeDecimals,
+  isAtMostFourDecimals,
   isWithinAmountLimit,
   NumericInput,
   optionalNullable,
@@ -78,7 +78,7 @@ export const UpdateTransactionBody = Schema.Struct({
 export type UpdateTransactionBody = Wire<typeof UpdateTransactionBody>;
 
 export const SplitPartInput = Schema.Struct({
-  amount: Schema.Finite.check(isAtMostThreeDecimals, Schema.isGreaterThan(0), isWithinAmountLimit),
+  amount: Schema.Finite.check(isAtMostFourDecimals, Schema.isGreaterThan(0), isWithinAmountLimit),
   categoryId: optionalNullable(Schema.String.check(Schema.isUUID())),
   paymentPurpose: optionalNullable(Schema.String.check(Schema.isMaxLength(500))),
   comments: optionalNullable(Schema.String.check(Schema.isMaxLength(1000))),

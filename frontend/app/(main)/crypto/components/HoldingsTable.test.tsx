@@ -1,8 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoHolding } from '../hooks/useCrypto';
 import { HoldingsTable } from './HoldingsTable';
+
+const openCoinCard = vi.hoisted(() => vi.fn());
+vi.mock('../hooks/coin-card-store', () => ({ openCoinCard }));
 
 const labels = {
   title: 'Holdings',
@@ -37,6 +41,37 @@ function holding(overrides: Partial<CryptoHolding> = {}): CryptoHolding {
 const money = (value: number): string => `€${value}`;
 
 describe('HoldingsTable', () => {
+  const table = (rows: CryptoHolding[]) =>
+    render(
+      <HoldingsTable
+        holdings={rows}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={() => undefined}
+      />,
+    );
+
+  it('opens the coin card on a click anywhere in the row', () => {
+    openCoinCard.mockClear();
+    table([holding({ asset: 'ETH' }), holding({ asset: 'BTC', value: 9000 })]);
+
+    fireEvent.click(screen.getByText('€9000'));
+    expect(openCoinCard).toHaveBeenCalledWith('BTC');
+  });
+
+  it('opens the coin card from the keyboard: Tab to the ticker, Enter', async () => {
+    openCoinCard.mockClear();
+    const user = userEvent.setup();
+    table([holding({ asset: 'ETH' })]);
+
+    const name = screen.getByRole('button', { name: 'Open the ETH card' });
+    name.focus();
+    await user.keyboard('{Enter}');
+    expect(openCoinCard).toHaveBeenCalledWith('ETH');
+  });
+
   it('gives a sub-cent price its significant digits, not $0.00 (#1714)', () => {
     render(
       <HoldingsTable

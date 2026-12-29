@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { maxAmountFor } from '@/app/lib/contracts/money/minor';
+import { formatMoney, moneySign } from '../format-money';
 
 import {
   ALWAYS_ALLOW_STATEMENT_DUPLICATES,
@@ -7,10 +8,12 @@ import {
   WORLD_CURRENCY_CODES,
   buildCurrencySearchIndex,
   computeManualAmountFontSize,
+  entryAmountLabel,
   hasPositiveManualAmount,
   isManualAmountTooLarge,
   resolveExpenseDrawerMode,
   sanitizeManualAmountInput,
+  typedAmountLabel,
   validateManualExpenseDraft,
 } from '../statement-expense-drawer';
 
@@ -115,5 +118,93 @@ describe('statement expense drawer helpers', () => {
     expect(shortValueSize).toBeGreaterThan(mediumValueSize);
     expect(mediumValueSize).toBeGreaterThan(longValueSize);
     expect(longValueSize).toBeGreaterThanOrEqual(24);
+  });
+
+  it('leaves room for a three-letter sign next to a short amount (#1744)', () => {
+    // The largest sizes at which the figure and the sign fit the 290px row, measured in Chromium.
+    expect(computeManualAmountFontSize('1500', 'USD')).toBeLessThanOrEqual(63);
+    expect(computeManualAmountFontSize('500', 'EUR')).toBeLessThanOrEqual(71);
+    expect(computeManualAmountFontSize('0000', 'MWK')).toBeLessThanOrEqual(54);
+    // A one-character sign keeps the size it had.
+    expect(computeManualAmountFontSize('1500', '€')).toBe(computeManualAmountFontSize('1500'));
+  });
+});
+
+// Intl's spaces: a no-break one before "€" in German and French, a narrow one grouping French thousands.
+const NBSP = '\u00a0';
+const NNBSP = '\u202f';
+
+describe('manual amount labels (#1744)', () => {
+  const typedInGerman = '1.234,56';
+  const typedWithDot = '1234.56';
+
+  it('shows a typed amount the way the locale writes money', () => {
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'en')).toBe('€1,234.56');
+    expect(typedAmountLabel(typedInGerman, 'EUR', 'de')).toBe(`1.234,56${NBSP}€`);
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'de')).toBe(`1.234,56${NBSP}€`);
+    expect(typedAmountLabel(typedWithDot, 'EUR', 'fr')).toBe(`1${NNBSP}234,56${NBSP}€`);
+  });
+
+  it('shows nothing typed as zero, and a figure finer than cents with all its digits', () => {
+    expect(typedAmountLabel('', 'EUR', 'de')).toBe(`0,00${NBSP}€`);
+    expect(typedAmountLabel('12.3456', 'EUR', 'de')).toBe(`12,3456${NBSP}€`);
+  });
+
+  it('labels a stored amount the same way', () => {
+    expect(entryAmountLabel(60, 'EUR', 'en')).toBe('€60.00');
+    expect(entryAmountLabel(60, 'EUR', 'de')).toBe(`60,00${NBSP}€`);
+    // A stored row finer than cents (a chip's source) keeps all three digits.
+    expect(entryAmountLabel(12.345, 'EUR', 'de')).toBe(`12,345${NBSP}€`);
+  });
+
+  it('shows at most the four decimals an amount is stored with, rounded the same way', () => {
+    expect(typedAmountLabel('12.345678', 'EUR', 'en')).toBe('€12.3457');
+    expect(typedAmountLabel('0.00005', 'EUR', 'en')).toBe('€0.0001');
+    expect(entryAmountLabel(0.00012, 'EUR', 'en')).toBe('€0.0001');
+  });
+
+  it('counts decimals without exponent notation, tiny or huge', () => {
+    // String(1e21) is "1e+21" and String(1.2e-7) is "1.2e-7".
+    expect(entryAmountLabel(1e21, 'EUR', 'en')).toBe('€1,000,000,000,000,000,000,000.00');
+    // String(1.5e21) is "1.5e+21": its "5e+21" would count as five decimals.
+    expect(entryAmountLabel(1.5e21, 'EUR', 'en')).toBe('€1,500,000,000,000,000,000,000.00');
+    expect(entryAmountLabel(1.2e-7, 'EUR', 'en')).toBe('€0.00');
+  });
+
+  it('rounds exactly as numeric(17,4) does, past 15 significant digits too', () => {
+    // Twelve integer digits keep the fourth decimal.
+    expect(typedAmountLabel('123456789012.3456', 'EUR', 'en')).toBe('€123,456,789,012.3456');
+    // Rounded once, at the fourth decimal: …0.000547 is stored as …0.0005.
+    expect(typedAmountLabel('5051014270.000547', 'EUR', 'en')).toBe('€5,051,014,270.0005');
+  });
+
+  it('refuses an amount that is stored as zero', () => {
+    expect(hasPositiveManualAmount('0.0000001', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('0.00004', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('0.00005', 'EUR')).toBe(true);
+    // Just under half a ten-thousandth, as the server receives it: stored as 0.0000.
+    expect(hasPositiveManualAmount('0.000049999999999999996', 'EUR')).toBe(false);
+  });
+});
+
+describe('moneySign (#1744)', () => {
+  it.each([
+    ['en', 'EUR', '€', false],
+    ['de', 'EUR', '€', true],
+    ['fr', 'EUR', '€', true],
+    ['en', 'CAD', 'CA$', false],
+    ['de', 'CAD', 'CA$', true],
+    ['fr', 'CAD', '$CA', true],
+    ['nl', 'CAD', 'C$', false],
+    ['uk', 'EUR', 'EUR', true],
+    ['ja', 'JPY', '￥', false],
+    // A code that is not a currency (a row booked in a coin) follows the figure, as formatMoney writes it.
+    ['en', 'USDT', 'USDT', true],
+    ['de', 'USDT', 'USDT', true],
+  ])('in %s, %s is written "%s", after the figure: %s', (locale, currency, sign, after) => {
+    expect(moneySign(currency, locale)).toEqual({ sign, after });
+    // The same sign, on the same side, as the details step's label.
+    const label = formatMoney(1234.5, currency, locale);
+    expect(after ? label.endsWith(sign) : label.startsWith(sign)).toBe(true);
   });
 });

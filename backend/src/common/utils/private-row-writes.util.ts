@@ -17,10 +17,23 @@ export async function assertWritableRows(
   workspaceId: string,
   ids: readonly string[],
   viewerMemberId: string | null,
-  { transferLegs = false }: { transferLegs?: boolean } = {},
+  options: { transferLegs?: boolean } = {},
 ): Promise<void> {
+  if (await touchesHiddenRows(manager, workspaceId, ids, viewerMemberId, options)) {
+    throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+  }
+}
+
+/** Whether `assertWritableRows` refuses these rows, for a caller that says so instead. */
+export async function touchesHiddenRows(
+  manager: EntityManager,
+  workspaceId: string,
+  ids: readonly string[],
+  viewerMemberId: string | null,
+  { transferLegs = false }: { transferLegs?: boolean } = {},
+): Promise<boolean> {
   if (ids.length === 0) {
-    return;
+    return false;
   }
   const legs = transferLegs
     ? `OR t.transfer_pair_id IN (
@@ -36,9 +49,7 @@ export async function assertWritableRows(
       LIMIT 1`,
     [workspaceId, [...ids], viewerMemberId],
   );
-  if (hidden.length > 0) {
-    throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
-  }
+  return hidden.length > 0;
 }
 
 /**
