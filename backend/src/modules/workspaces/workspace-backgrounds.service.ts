@@ -224,7 +224,9 @@ export class WorkspaceBackgroundsService {
     workspace.backgroundImage = `${BACKGROUND_URL_PREFIX}/${fileName}`;
     workspace.backgroundAttribution = attribution;
     workspace.backgroundSourceUrl = asHttpsUrl(detail.foreign_landing_url, 500);
-    const saved = await this.workspaceRepository.save(workspace);
+    // The photo's columns only: the download above is long, and a whole-row save would
+    // put back an owner handed over meanwhile (#1877).
+    await this.workspaceRepository.update(workspaceId, background(workspace));
 
     await this.auditService.createEvent({
       workspaceId,
@@ -233,10 +235,10 @@ export class WorkspaceBackgroundsService {
       entityType: EntityType.WORKSPACE,
       entityId: workspaceId,
       action: AuditAction.UPDATE,
-      diff: { before, after: background(saved) },
+      diff: { before, after: background(workspace) },
     });
 
-    return background(saved);
+    return background(workspace);
   }
 
   /**
