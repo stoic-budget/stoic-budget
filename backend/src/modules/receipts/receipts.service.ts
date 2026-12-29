@@ -44,7 +44,6 @@ import { TransactionAttachmentsService } from '../transactions/services/transact
 import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookedRowUpdate } from './booked-row-update';
-import type { ReceiptWithCategory } from './helpers/attach-receipt-categories';
 import { attachableRow } from './helpers/attachable-row';
 import {
   attachedReceiptEdits,
@@ -53,9 +52,9 @@ import {
   type ReceiptReadView,
 } from './helpers/attached-row';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
+import { changedFields } from './helpers/changed-fields';
 import { receiptsAsSeen } from './helpers/readable-match';
 import { approveChoice } from './helpers/receipt-for-approve';
-import { changedFields } from './helpers/changed-fields';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
 import { announceReceiptApproval, approvalAnswer } from './receipt-approval-events';
