@@ -78,6 +78,40 @@ describe('readBalanceHistoryFile', () => {
     expect(rows.map(row => row.amount)).toEqual([1.125, 2345.678]);
   });
 
+  it('reads a short slash date day first, as typed, whatever the day', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/11/25,1000\n15/11/25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
+  it('reads a US column month first, as its days over 12 show', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n11/05/2025,1000\n11/15/2025,1250\n05/13/25,1300\n'),
+    );
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15', '2025-05-13']);
+  });
+
+  it('reads an unpadded day-first column day first, and skips a day the month lacks', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n5/11/2025,1000\n15/11/2025,1250\n31/02/2025,1300\n'),
+    );
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
+  it('still takes a real spreadsheet date cell as its day', () => {
+    const book = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(
+      book,
+      xlsx.utils.aoa_to_sheet([['Date', 'Amount'], [new Date(2026, 0, 31), 10]], { cellDates: true }),
+      'Sheet1',
+    );
+    const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
+
+    expect(rows.map(row => row.date)).toEqual(['2026-01-31']);
+  });
+
   it('keeps an ISO day west of UTC', () => {
     const zone = process.env.TZ;
     process.env.TZ = 'America/Sao_Paulo';
