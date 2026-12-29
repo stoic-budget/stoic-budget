@@ -1,3 +1,4 @@
+import { maxAmountFor } from '@/app/lib/contracts/money/minor';
 import { readTypedMoney } from '@/app/lib/typed-money';
 import { currencyOr, minorUnitsOf } from './currency';
 import { formatMoney } from './format-money';
@@ -217,9 +218,18 @@ export function typedAmountLabel(text: string, currency: string, locale: string)
   return entryAmountLabel(readTypedMoney(text, currency) ?? 0, currency, locale);
 }
 
-/** An amount that is stored as more than zero: 0.00004 would be saved as 0.0000. */
+/**
+ * An amount the server takes: stored as more than zero (0.00004 would be saved as 0.0000) and at
+ * most its currency's limit (`maxAmountFor`, #1725).
+ */
 export function hasPositiveManualAmount(value: string, currency?: string): boolean {
-  return Number(STORED_DIGITS.format(readTypedMoney(value, currency) ?? 0)) > 0;
+  const amount = readTypedMoney(value, currency) ?? 0;
+  return Number(STORED_DIGITS.format(amount)) > 0 && amount <= maxAmountFor(currency);
+}
+
+/** A typed amount past its currency's limit, which the server refuses as too large (#1725). */
+export function isManualAmountTooLarge(value: string, currency?: string): boolean {
+  return Math.abs(readTypedMoney(value, currency) ?? 0) > maxAmountFor(currency);
 }
 
 /** The amount step's figure, sized so it and the sign ("€", "USD", "CA$") fit the row together. */

@@ -88,5 +88,7 @@ export const CORE_ERRORS = {
   VERSION_NOT_FOUND: 'This version is not available',
   // ── request validation (SchemaBody / SchemaQuery) ───────────────────────
   REQUEST_INVALID: 'The request is invalid',
+  // An amount past what its currency is counted exactly in (#1725); params field, currency, max.
+  AMOUNT_TOO_LARGE: 'The amount is too large: at most {{currency}} {{max}}',
   REQUEST_IN_PROGRESS: 'The same request is still being processed; try again in a moment',
 } as const;

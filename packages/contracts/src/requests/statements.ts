@@ -5,6 +5,8 @@ import {
   DateOnlyInput,
   IsoDateString,
   isAtMostFourDecimals,
+  isWithinAmountLimit,
+  isWithinAmountLimitText,
   NumericInput,
   optionalNullable,
   PageInput,
@@ -63,7 +65,7 @@ export const UploadStatementBody = Schema.Struct({
 export type UploadStatementBody = Wire<typeof UploadStatementBody>;
 
 export const CreateManualExpenseBody = Schema.Struct({
-  amount: Schema.String.check(Schema.isMinLength(1)),
+  amount: Schema.String.check(Schema.isMinLength(1), isWithinAmountLimitText),
   currency: optionalNullable(Schema.String),
   merchant: Schema.String.check(Schema.isMinLength(1)),
   description: optionalNullable(Schema.String),
@@ -120,8 +122,12 @@ export type UpdateStatementBody = Wire<typeof UpdateStatementBody>;
 
 export const ConvertDroppedSampleTransactionInput = Schema.Struct({
   transactionDate: IsoDateString,
-  debit: optionalNullable(NumericInput.check(Schema.isGreaterThanOrEqualTo(0.01))),
-  credit: optionalNullable(NumericInput.check(Schema.isGreaterThanOrEqualTo(0.01))),
+  debit: optionalNullable(
+    NumericInput.check(Schema.isGreaterThanOrEqualTo(0.01), isWithinAmountLimit),
+  ),
+  credit: optionalNullable(
+    NumericInput.check(Schema.isGreaterThanOrEqualTo(0.01), isWithinAmountLimit),
+  ),
   counterpartyName: optionalNullable(Schema.String),
   paymentPurpose: optionalNullable(Schema.String),
   currency: optionalNullable(Schema.String),
@@ -159,6 +165,7 @@ export const AddStatementRowBody = Schema.Struct({
   amount: Schema.Finite.check(
     isAtMostFourDecimals,
     Schema.makeFilter<number>(value => (value !== 0 ? undefined : 'Expected an amount')),
+    isWithinAmountLimit,
   ),
 });
 export type AddStatementRowBody = Wire<typeof AddStatementRowBody>;

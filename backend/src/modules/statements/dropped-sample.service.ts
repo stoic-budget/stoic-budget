@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { assertAmountsWithinLimit } from '../../common/utils/currency-amount-fit.util';
 import { assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type { ConvertDroppedSampleBody } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
@@ -152,6 +153,7 @@ export class DroppedSampleService {
       isVerified: statement.status !== StatementStatus.NEEDS_REVIEW,
     });
 
+    assertAmountsWithinLimit([transaction.amount], transaction.currency, 'transaction.amount');
     const savedTransaction = await this.transactionRepository.save(transaction);
 
     const nextDroppedSamples =

@@ -100,6 +100,24 @@ describe('PayablesTarget', () => {
     expect(results.every(r => r.status === 'created')).toBe(true);
     expect(payables.save).not.toHaveBeenCalled();
   });
+  // A bill past its currency's limit (#1725): an error on its own row, in a dry run and for real.
+  it.each([true, false])('refuses a row past its currency limit on its own row (dry run: %s)', async dryRun => {
+    const payables = repoMock();
+    const ctx = buildContext({ vendor: 0, amount: 1, currency: 2 }, { Payable: payables });
+    const results = await new PayablesTarget().run(
+      [
+        ['Example Supplier', '100000000000', 'CLF'],
+        ['Example Supplier', '99999999999.9999', 'CLF'],
+      ],
+      ctx,
+      dryRun,
+    );
+    expect(results.map(r => [r.status, r.reason])).toEqual([
+      ['error', 'amount_too_large'],
+      ['created', undefined],
+    ]);
+    expect(payables.save).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+  });
 });
 
 describe('SubscriptionsTarget', () => {
@@ -175,6 +193,32 @@ describe('TransactionsTarget', () => {
         ],
       }),
     );
+  });
+
+  it.each([true, false])('refuses a row past its currency limit on its own row (dry run: %s)', async dryRun => {
+    const transactions = repoMock();
+    const statements = repoMock();
+    const ctx = buildContext(
+      { date: 0, merchant: 1, amount: 2, currency: 3 },
+      { Transaction: transactions, Statement: statements },
+    );
+    vi.spyOn(nodeFs.promises, 'writeFile').mockResolvedValue(undefined);
+    const results = await new TransactionsTarget().run(
+      [
+        ['2026-09-01', 'Example Shop', '-1000000000000', 'KWD'],
+        ['2026-09-02', 'Example Shop', '-999999999999.999', 'KWD'],
+      ],
+      ctx,
+      dryRun,
+    );
+    expect(results.map(r => [r.status, r.reason])).toEqual([
+      ['error', 'amount_too_large'],
+      ['created', undefined],
+    ]);
+    if (!dryRun) {
+      const saved = transactions.save.mock.calls[0][0] as Array<{ amount: number }>;
+      expect(saved.map(tx => tx.amount)).toEqual([999_999_999_999.999]);
+    }
   });
 
   it('treats an all-positive sheet without a type column as expenses', async () => {
