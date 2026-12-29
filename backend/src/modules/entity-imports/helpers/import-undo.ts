@@ -9,6 +9,9 @@ import { Payable } from '../../../entities/payable.entity';
 import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { putBackRepaymentsOf } from '../../transactions/helpers/repayments-on-delete';
+import { lockDeleteClosure } from '../../transactions/helpers/transaction-delete-links';
+import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
 /** The import batch target of an import from another budgeting app. */
@@ -25,6 +28,7 @@ export async function removeImportBatch(
   manager: EntityManager,
   batch: ImportBatch,
   userId: string,
+  audit: AuditWriter,
 ): Promise<{ removed: number; holdings: UndoneHoldings }> {
   const { workspaceId } = batch;
   let count = 0;
@@ -32,6 +36,15 @@ export async function removeImportBatch(
     batch.createdRefs.filter(ref => ref.kind === kind).map(ref => ref.id);
   const statements = byKind('statement');
   if (statements.length) {
+    // Repayments elsewhere linked to these rows go back to their own category before the
+    // foreign key clears the link (#1849), locked as a delete locks them.
+    const rows = await manager.getRepository(Transaction).find({
+      where: { workspaceId, statementId: In(statements) },
+      select: { id: true },
+    });
+    const rowIds = rows.map(row => row.id);
+    await lockDeleteClosure(manager, workspaceId, rowIds);
+    await putBackRepaymentsOf(manager, audit, workspaceId, rowIds, userId);
     // A leg left behind (a row of another import or statement this batch paired) is no transfer
     // any more. A mirror leg stays paired: the database deletes it with its row.
     await manager.query(

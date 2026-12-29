@@ -16,7 +16,7 @@ import { runExecutable } from '../../../common/utils/thumbnail-command.util';
 import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
-import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
+import { Category, Receipt, ReceiptSource, ReceiptStatus, Transaction } from '../../../entities';
 import {
   hiddenRowParams,
   readableReceiptIds,
@@ -24,6 +24,7 @@ import {
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
 import { attachReceiptCategories } from '../helpers/attach-receipt-categories';
+import { filterReceiptsByRows } from '../helpers/filter-receipts-by-rows';
 import { scaleReceiptImage } from '../helpers/scale-receipt-image';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
@@ -69,6 +70,8 @@ export class ReceiptDocumentsService {
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
+    @InjectRepository(Transaction)
+    private readonly transactionRepository: Repository<Transaction>,
   ) {}
 
   async list(
@@ -79,7 +82,6 @@ export class ReceiptDocumentsService {
     const {
       status,
       stage,
-      categoryId,
       subscription,
       includeInvalid: includeInvalidReceipts = false,
       hasAmount: hasAmountFilter,
@@ -139,20 +141,12 @@ export class ReceiptDocumentsService {
       queryBuilder.andWhere(SUBSCRIPTION_RECEIPT_SQL);
     }
 
-    if (categoryId) {
-      queryBuilder.leftJoin('receipt.transaction', 'transaction');
-
-      if (categoryId === 'uncategorized' || categoryId === 'none') {
-        queryBuilder.andWhere(
-          "COALESCE(NULLIF(receipt.parsed_data ->> 'categoryId', ''), transaction.category_id::text) IS NULL",
-        );
-      } else {
-        queryBuilder.andWhere(
-          "(transaction.category_id = :categoryId OR receipt.parsed_data ->> 'categoryId' = :categoryId)",
-          { categoryId },
-        );
-      }
-    }
+    await filterReceiptsByRows(
+      queryBuilder,
+      filter,
+      { categories: this.categoryRepository, transactions: this.transactionRepository },
+      workspaceId,
+    );
 
     const take = Math.min(limit, 100);
 

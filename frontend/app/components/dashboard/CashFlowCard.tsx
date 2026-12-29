@@ -11,7 +11,9 @@ import {
   type DashboardCashFlowPoint,
   useCashFlowEntries,
 } from '@/app/hooks/useDashboard';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import type { PayPeriodContext } from '@/app/lib/contracts';
 import { knownFlow } from '@/app/lib/known-flow';
 import { AccountBalancesView } from './AccountBalancesView';
 import { CashFlowCalendar } from './CashFlowCalendar';
@@ -62,9 +64,9 @@ function storeView(view: CashFlowView): void {
   }
 }
 
-/** Reports → Cash flow opened on the same month. */
-export function reportsHref(month: string): string {
-  const { from, to } = monthRange(month);
+/** Reports → Cash flow opened on the same month: its own days with the workspace's month rule. */
+export function reportsHref(month: string, payPeriod?: PayPeriodContext): string {
+  const { from, to } = monthRange(month, payPeriod);
   return `/reports?tab=cash-flow&from=${from}&to=${to}`;
 }
 
@@ -79,6 +81,7 @@ export function CashFlowCard({
   const t = useIntlayer('cashFlowCard');
   const overview = useIntlayer('overviewTab');
   const { locale } = useLocale();
+  const { context: payPeriod } = usePayPeriods();
   const income = days.reduce((sum, day) => sum + day.income, 0);
   const expense = days.reduce((sum, day) => sum + day.expense, 0);
   const budgeted = days.reduce<number | null>(
@@ -125,7 +128,7 @@ export function CashFlowCard({
           />
           {/* The flow is a preview of the Reports one; its filters and detail live there. */}
           {view === 'flow' && (
-            <CardLink href={reportsHref(activeMonth)}>{overview.viewAll}</CardLink>
+            <CardLink href={reportsHref(activeMonth, payPeriod)}>{overview.viewAll}</CardLink>
           )}
           {view === 'chart' && <CardLink href="/accounts">{overview.viewAll}</CardLink>}
         </>

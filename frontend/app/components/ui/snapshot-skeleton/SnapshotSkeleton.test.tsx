@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECAPTURE_DELAY_MS } from '@/app/hooks/useSkeletonSnapshot';
 import { fallbackSnapshot } from '@/app/lib/snapshot-skeleton/fallback';
 import { requestSnapshotRecapture } from '@/app/lib/snapshot-skeleton/recapture';
+import { tokens } from '@/lib/theme-tokens';
+import { SkeletonBoxes } from './SkeletonBoxes';
 import { SnapshotSkeleton } from './SnapshotSkeleton';
 
 // Measure right away instead of waiting for two frames and an idle period.
@@ -165,5 +167,33 @@ describe('SnapshotSkeleton', () => {
 
     expect(boxes()).toHaveLength(1);
     expect(boxes()[0]).toHaveStyle({ left: '0%', width: '20%' });
+  });
+
+  it('takes corners from the radius scale, whatever the sources had', () => {
+    const box = (k: 'block' | 'frame' | 'text', h: number, r = 0) => ({ k, x: 0, y: 0, w: 5000, h, r });
+    const snapshot = {
+      h: 600,
+      boxes: [
+        box('frame', 200, 3),
+        box('block', 120),
+        box('block', 16, 2),
+        box('block', 24, 12),
+        box('block', 5),
+        box('text', 20),
+        box('text', 48),
+      ],
+    };
+
+    render(<SkeletonBoxes snapshot={snapshot} label="Loading" />);
+
+    expect(Array.from(boxes(), el => (el as HTMLElement).style.borderRadius)).toEqual([
+      tokens.radius.lg,
+      tokens.radius.md,
+      tokens.radius.xs,
+      tokens.radius.full,
+      tokens.radius.full,
+      tokens.radius.full,
+      tokens.radius.sm,
+    ]);
   });
 });

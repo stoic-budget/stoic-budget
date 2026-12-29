@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes';
 import { useState } from 'react';
 import { EInvoicePanel } from '@/app/components/receipts/EInvoicePanel';
 import { ReceiptLocationSection } from '@/app/components/receipts/location/ReceiptLocationSection';
+import { ReceiptDateNote } from '@/app/components/receipts/ReceiptDateNote';
 import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
@@ -13,10 +14,12 @@ import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer } from '@/app/i18n';
 import { rowCurrency } from '@/app/lib/currency';
 import { tokens } from '@/lib/theme-tokens';
+import { useConfirmReceiptDate } from './hooks/useConfirmReceiptDate';
 import { useReceiptActions } from './hooks/useReceiptActions';
 import { useReceiptAutosave } from './hooks/useReceiptAutosave';
 import { useReceiptDocument } from './hooks/useReceiptDocument';
 import { useReceiptPreview } from './hooks/useReceiptPreview';
+import { ReceiptAttachedNotice } from './ReceiptAttachedNotice';
 import { ReceiptExportDialog } from './ReceiptExportDialog';
 import { ReceiptHeaderActions } from './ReceiptHeaderActions';
 import { ReceiptLoadError } from './ReceiptLoadError';
@@ -43,6 +46,7 @@ export default function ReceiptDocumentPage() {
   const { saving, exportingToTable, handleApprove, handleDownload, handleExportToTable } =
     useReceiptActions(receipt, formValue, lastSavedPayloadRef);
   const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
+  const confirmDate = useConfirmReceiptDate(receipt, setReceipt);
 
   if (loading) {
     return <ReceiptPageSkeleton />;
@@ -233,9 +237,17 @@ export default function ReceiptDocumentPage() {
                 <Typography style={{ fontSize: 16, fontWeight: 500, color: c.ink900 }}>
                   {t.parsedFields}
                 </Typography>
-                <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>
-                  {t.parsedFieldsHint}
-                </Typography>
+                {receipt.attachedRow ? (
+                  <ReceiptAttachedNotice
+                    row={receipt.attachedRow}
+                    receipt={receipt.parsedData}
+                    categories={categories}
+                  />
+                ) : (
+                  <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>
+                    {t.parsedFieldsHint}
+                  </Typography>
+                )}
               </Box>
             </Box>
 
@@ -245,6 +257,16 @@ export default function ReceiptDocumentPage() {
               categories={categories}
               onChange={handleFormChange}
               receiptId={receipt.id}
+              figuresLocked={Boolean(receipt.attachedRow)}
+              categoryLocked={Boolean(receipt.attachedRow?.taxLocked)}
+            />
+
+            <ReceiptDateNote
+              issues={receipt.parsedData?.validationIssues}
+              date={formValue.date}
+              confirmed={receipt.parsedData?.dateOrderConfirmed}
+              onUseDate={date => handleFormChange({ ...formValue, date })}
+              onConfirm={confirmDate}
             />
 
             <ReceiptLinks receipt={receipt} />

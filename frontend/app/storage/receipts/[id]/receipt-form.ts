@@ -37,11 +37,16 @@ export function buildReceiptDisplayTitle(receipt: ReceiptRecord, titleTemplate: 
   return titleTemplate.replace('{vendor}', vendor).replace('{date}', formatStoredDate(date));
 }
 
-/** `ownCurrency` is the workspace's: a receipt with no currency of its own is in it. */
+/**
+ * `ownCurrency` is the workspace's: a receipt with no currency of its own is in it.
+ * A receipt attached to a transaction keeps its own figures (locked), and its
+ * category field shows the transaction's, where a pick is copied (#1804).
+ */
 export function buildInitialForm(
   receipt: ReceiptRecord | null,
   ownCurrency: string,
 ): EditableReceiptParsedData {
+  const row = receipt?.attachedRow;
   return {
     vendor: receipt?.parsedData?.vendor ?? '',
     amount: receipt?.parsedData?.amount ?? '',
@@ -50,7 +55,7 @@ export function buildInitialForm(
     tax: receipt?.parsedData?.tax ?? '',
     paymentMethod: receipt?.parsedData?.paymentMethod ?? '',
     transactionType: receipt?.parsedData?.transactionType ?? 'expense',
-    categoryId: receipt?.parsedData?.categoryId ?? '',
+    categoryId: (row ? row.categoryId : receipt?.parsedData?.categoryId) ?? '',
     lineItems: buildLineItems(receipt),
   };
 }

@@ -3,28 +3,47 @@ import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import type { CryptoTransaction as CryptoTransactionView } from '../../contracts';
 import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
-import { CHAIN_NAMES } from './crypto.constants';
+import { CHAIN_NAMES, COINGECKO_IDS } from './crypto.constants';
+
+/**
+ * SQL that keeps a row of `asset` only where it may count: a chain wallet's token is known by
+ * its contract, so a chain row of a ticker outside the built-in list (a spam token calling
+ * itself what an exchange coin is called) is left out. Empty for a built-in ticker.
+ */
+export function chainRowsOfBuiltInsOnly(asset: string, alias: string): string {
+  return COINGECKO_IDS[asset]
+    ? '1 = 1'
+    : `NOT EXISTS (SELECT 1 FROM crypto_wallets w WHERE w.id = ${alias}.crypto_wallet_id AND w.workspace_id = ${alias}.workspace_id AND w.kind = 'onchain')`;
+}
 
 /**
  * The most recent booked transfers across the workspace's wallets, newest
  * first, each with the name its counterparty address was given, if any and
- * the viewer may see it.
+ * the viewer may see it. With `asset`, of that coin only.
  */
 export async function recentTransfers(
   transactionRepo: Repository<Transaction>,
   walletRepo: Repository<CryptoWallet>,
-  { workspaceId, limit, viewer }: { workspaceId: string; limit: number; viewer: string | null },
+  {
+    workspaceId,
+    limit,
+    viewer,
+    asset,
+  }: { workspaceId: string; limit: number; viewer: string | null; asset?: string },
 ): Promise<CryptoTransactionView[]> {
+  const query = transactionRepo
+    .createQueryBuilder('t')
+    .leftJoinAndSelect('t.payee', 'payee', 'payee.workspace_id = t.workspace_id')
+    .where('t.workspace_id = :workspaceId', { workspaceId })
+    .andWhere('t.crypto_wallet_id IS NOT NULL');
+  if (asset) {
+    const ticker = asset.toUpperCase();
+    query
+      .andWhere('t.crypto_asset = :ticker', { ticker })
+      .andWhere(chainRowsOfBuiltInsOnly(ticker, 't'));
+  }
   const [transactions, wallets] = await Promise.all([
-    transactionRepo
-      .createQueryBuilder('t')
-      .leftJoinAndSelect('t.payee', 'payee', 'payee.workspace_id = t.workspace_id')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.crypto_wallet_id IS NOT NULL')
-      .orderBy('t.transaction_date', 'DESC')
-      .addOrderBy('t.id', 'DESC')
-      .take(limit)
-      .getMany(),
+    query.orderBy('t.transaction_date', 'DESC').addOrderBy('t.id', 'DESC').take(limit).getMany(),
     walletRepo.find({
       where: { workspaceId },
       select: {

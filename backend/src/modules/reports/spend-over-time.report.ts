@@ -126,8 +126,14 @@ export class SpendOverTimeReport {
     const valuesByPeriod = new Map<string, { income: number; expense: number; count: number }>();
     for (const row of rows) {
       const value = valuesByPeriod.get(row.period) ?? { income: 0, expense: 0, count: 0 };
-      value.income = roundToScale(value.income + convert(row.income, row.currency, row.day));
-      value.expense = roundToScale(value.expense + convert(row.expense, row.currency, row.day));
+      value.income = roundToScale(
+        value.income + convert(row.income, row.currency, row.day),
+        currency,
+      );
+      value.expense = roundToScale(
+        value.expense + convert(row.expense, row.currency, row.day),
+        currency,
+      );
       value.count += Number(row.count || 0);
       valuesByPeriod.set(row.period, value);
     }
@@ -177,7 +183,7 @@ export class SpendOverTimeReport {
         label,
         income: current.income,
         expense: current.expense,
-        net: roundToScale(net),
+        net: roundToScale(net, currency),
         count: current.count,
       });
 
@@ -211,14 +217,15 @@ export class SpendOverTimeReport {
       dateTo: formatDay(to),
       // Periods added up without the unrated rows would read as the whole.
       points: unrated ? [] : points,
-      // Converted amounts add up with float tails: every figure is to the cent.
+      // Converted amounts add up with float tails: every figure is rounded to
+      // the currency's own digits, fils for KWD (#2118).
       // No rate, no total: the money totals wait for the rate, the count stays.
       totals: {
-        income: unrated ? null : roundToScale(totals.income),
-        expense: unrated ? null : roundToScale(totals.expense),
-        net: unrated ? null : roundToScale(totals.net),
+        income: unrated ? null : roundToScale(totals.income, currency),
+        expense: unrated ? null : roundToScale(totals.expense, currency),
+        net: unrated ? null : roundToScale(totals.net, currency),
         count: totals.count,
-        avgPerPeriod: unrated ? null : roundToScale(avgPerPeriod),
+        avgPerPeriod: unrated ? null : roundToScale(avgPerPeriod, currency),
       },
     };
   }

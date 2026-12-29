@@ -12,7 +12,13 @@ import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
-import { hasNoRows, MissingAmount, StatusBadge, TeachButton } from './StatementAmountCell';
+import {
+  hasNoRows,
+  isLocked,
+  MissingAmount,
+  StatusBadge,
+  TeachButton,
+} from './StatementAmountCell';
 import type { StatementListItem } from './statements-list-item.types';
 
 /**
@@ -102,7 +108,8 @@ export function StatementsListItemMobile(props: {
                 <ChooseColumnsButton statementId={statement.id} />
               ) : showAmountLoader ? (
                 <Spinner style={{ width: 14, height: 14, color: c.ink400 }} />
-              ) : hasNoRows(statement) ? null : isReceipt && amountLabel === '-' ? (
+              ) : hasNoRows(statement) || isLocked(statement) ? null : isReceipt &&
+                amountLabel === '-' ? (
                 <MissingAmount />
               ) : (
                 amountLabel
@@ -119,6 +126,7 @@ export function StatementsListItemMobile(props: {
               isProcessing={isProcessing}
               errorMessage={statement.errorMessage}
               noRows={hasNoRows(statement)}
+              passwordRequired={isLocked(statement)}
             />
           </div>
         </div>

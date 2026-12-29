@@ -121,18 +121,6 @@ describe('renderNotification', () => {
     }
   });
 
-  it('counts an import without a plural that breaks at one', () => {
-    const params = { actorName: 'Member One', transactionCount: 1 };
-    expect(renderNotification('en', 'import.committed', params, now).message).toBe(
-      'Member One finished an import. Transactions added: 1',
-    );
-    for (const locale of Object.keys(NOTIFICATION_TRANSLATIONS)) {
-      const { message } = renderNotification(locale, 'import.committed', params, now);
-      expect(message, locale).not.toMatch(/[{}]/);
-      expect(message, locale).toMatch(/Member One.*1$/);
-    }
-  });
-
   it('names the country instead of its code in the official-rates notice', () => {
     expect(
       renderNotification('en', 'tax.rates.official', { country: { kind: 'region', code: 'DE' } }, now)
@@ -207,6 +195,23 @@ describe('renderNotification', () => {
         expect(`${title} ${message}`, `${locale} ${key}`).not.toMatch(/[{}]|\.\./);
         expect(message.includes('Restaurants'), `${locale} ${key}`).toBe(key !== 'goal.overdue');
       }
+    }
+  });
+
+  // "Member One imported 1 transactions" (#1815): the count stands after a label, so no
+  // noun or verb has to agree with it. Languages that do not inflect for a number keep it.
+  it('counts imported transactions after a label, so one import never reads "1 transactions"', () => {
+    const params = { actorName: 'Member One', transactionCount: 1 };
+    expect(renderNotification('en', 'import.committed', params, now).message).toBe(
+      'Transactions imported by Member One: 1',
+    );
+    const inSentence = new Set(['ja', 'zh', 'ko', 'vi', 'id', 'tr', 'kk']);
+    for (const [locale, map] of Object.entries(NOTIFICATION_TRANSLATIONS)) {
+      if (inSentence.has(locale)) continue;
+      expect({ locale, message: map['import.committed'].message }).toEqual({
+        locale,
+        message: expect.stringMatching(/:\s\{\{transactionCount\}\}$/),
+      });
     }
   });
 

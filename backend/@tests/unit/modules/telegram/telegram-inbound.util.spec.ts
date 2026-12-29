@@ -76,6 +76,41 @@ describe('parseExpenseText', () => {
     expect(parseExpenseText('кофе 350 RUR')).toEqual({ amount: 350, currency: 'RUB', merchant: 'кофе' });
   });
 
+  it.each([
+    ['кофе 10к', 10000, null, 'кофе'],
+    ['rent 1.5k', 1500, null, 'rent'],
+    ['rent 1.1k', 1100, null, 'rent'],
+    ['кофе 10К', 10000, null, 'кофе'],
+    ['аренда 30к ₸', 30000, 'KZT', 'аренда'],
+    ['аренда 30к₸', 30000, 'KZT', 'аренда'],
+    ['10k taxi', 10000, null, 'taxi'],
+    ['такси 10к.', 10000, null, 'такси'],
+    ['такси 10к. завтра', 10000, null, 'такси завтра'],
+  ])('reads a glued "к" or "k" as thousands: %s (#1679)', (line, amount, currency, merchant) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency, merchant });
+  });
+
+  it.each([
+    ['кофе 10кг', 10, 'кофе кг'],
+    ['товар 10к-во', 10, 'товар к-во'],
+    ['модель x10k', 10, 'модель x k'],
+    ['сайт 10k.com', 10, 'сайт k.com'],
+  ])('reads no thousands in a longer word, a quantity or a model code: %s', (line, amount, merchant) => {
+    expect(parseExpenseText(line)).toEqual({ amount, currency: null, merchant });
+  });
+
+  it.each([
+    'билеты 2 10к',
+    'iPhone 15 100к',
+    'билеты 1 500к',
+    'iPhone 15 100к ₸',
+    'аренда 1 500к ₸',
+    'такси 10к на 2 человек',
+    'аренда 2к квартира 30000',
+  ])('asks rather than guess between a "к" figure and another number: %s', line => {
+    expect(parseExpenseText(line)).toBe('expense_text_ambiguous');
+  });
+
   it('leaves the merchant empty when only an amount was sent', () => {
     expect(parseExpenseText('25')).toEqual({ amount: 25, currency: null, merchant: '' });
   });

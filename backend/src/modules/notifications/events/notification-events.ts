@@ -95,6 +95,8 @@ export interface ParsingErrorEvent {
   statementId?: string;
   statementName?: string;
   errorMessage: string;
+  /** The PDF does not open without its password: the user is told what to do. */
+  passwordRequired?: boolean;
 }
 
 export interface ImportFailedEvent {
@@ -141,12 +143,7 @@ export interface ReceiptNeedsReviewEvent {
 
 /** Where a single new transaction came from. */
 export type TransactionCreatedSource =
-  | 'manual_expense'
-  | 'receipt_scan'
-  | 'receipt_approval'
-  | 'payment'
-  | 'dropped_sample'
-  | 'sms';
+  'manual_expense' | 'receipt_scan' | 'receipt_approval' | 'payment' | 'dropped_sample' | 'sms';
 
 export interface TransactionCreatedEvent {
   workspaceId: string;
@@ -159,6 +156,8 @@ export interface TransactionCreatedEvent {
   source?: TransactionCreatedSource;
   statementId?: string | null;
   categoryId?: string | null;
+  /** Hidden from the other members: what it was stays with its owner. */
+  isPrivate?: boolean;
 }
 
 /** The `transaction.created` event for a row that was just saved. */
@@ -176,6 +175,7 @@ export function transactionCreatedEvent(
     | 'transactionType'
     | 'statementId'
     | 'categoryId'
+    | 'isPrivate'
   >,
   source: TransactionCreatedSource,
 ): TransactionCreatedEvent {
@@ -191,6 +191,7 @@ export function transactionCreatedEvent(
     source,
     statementId: row.statementId ?? null,
     categoryId: row.categoryId ?? null,
+    isPrivate: row.isPrivate === true,
   };
 }
 

@@ -383,27 +383,27 @@ export const fi: StoicTextMap = {
     {
       title: 'Osa kuluista on vielä arvioimatta',
       message:
-        '{{count}} kategoriaa on ilman luokkaa. Päätä Budjetit-näkymässä, mikä on välttämättömyyttä, työtä, hyvettä vai vapaa-aikaa.',
+        'Luokattomia kategorioita: {{count}}. Päätä Budjetit-näkymässä, mikä on välttämättömyyttä, työtä, hyvettä vai vapaa-aikaa.',
     },
     {
-      title: '{{count}} kategoriaa odottaa arviotasi',
+      title: 'Arviotasi odottavia kategorioita: {{count}}',
       message:
         'Niillä on kuluja mutta ei luokkaa, joten neuvot eivät voi punnita niitä. Minuutti Budjetit-näkymässä ratkaisee sen.',
     },
     {
       title: 'Nimeä se, mitä rahasi palvelee',
       message:
-        '{{count}} kategoriaa on vielä luokittelematta. Harkinta alkaa siitä, että asioita kutsutaan oikeilla nimillään.',
+        'Vielä luokittelemattomia kategorioita: {{count}}. Harkinta alkaa siitä, että asioita kutsutaan oikeilla nimillään.',
     },
     {
-      title: 'Arvioimatonta kulutusta: {{count}} kategoriaa',
+      title: 'Arvioimatonta kulutusta — kategorioita: {{count}}',
       message:
         'Onko se tarve, työsi, hyve vai nautinto? Vain sinä voit sanoa — ja suunnitelma selkenee, kun sanot.',
     },
     {
       title: 'Parilla kategorialla ei ole luokkaa',
       message:
-        '{{count}} kategoriaa on neljän luokan ulkopuolella. Luokittele ne Budjetit-näkymässä, niin jokainen meno nähdään sellaisena kuin se on.',
+        'Neljän luokan ulkopuolisia kategorioita: {{count}}. Luokittele ne Budjetit-näkymässä, niin jokainen meno nähdään sellaisena kuin se on.',
     },
   ],
   'stoic.small_purchases': [

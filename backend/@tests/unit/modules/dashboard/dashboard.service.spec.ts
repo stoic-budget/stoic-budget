@@ -1,8 +1,12 @@
 import { noteLeftOutRate, noteMissingRate } from '../../../../src/common/utils/currency.util';
+import {
+  PRIVACY_VIEWER_PARAM,
+  readablePrivateSql,
+} from '../../../../src/common/utils/transaction-privacy.util';
 import type { Mock } from 'vitest';
 import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { LoanTerms } from '../../../../src/entities/loan-terms.entity';
-import { PayableStatus } from '../../../../src/entities/payable.entity';
+import { Payable, PayableStatus } from '../../../../src/entities/payable.entity';
 import { ReceiptSource, ReceiptStatus } from '../../../../src/entities/receipt.entity';
 import { BankName, StatementStatus } from '../../../../src/entities/statement.entity';
 import { TransactionType } from '../../../../src/entities/transaction.entity';
@@ -13,7 +17,7 @@ import {
 } from '../../../../src/modules/categories/uncategorized-category';
 import { CashFlowEntriesService } from '../../../../src/modules/dashboard/cash-flow-entries.service';
 import { DashboardService } from '../../../../src/modules/dashboard/dashboard.service';
-import { buildSchedule } from '../../../../src/modules/loans/engine/loan-plan';
+import { buildSchedule, projectSchedule } from '../../../../src/modules/loans/engine/loan-plan';
 import { planInputOf } from '../../../../src/modules/loans/loan-plan-input';
 
 const createRepoMock = () =>
@@ -88,6 +92,8 @@ describe('DashboardService', () => {
   const payableRepo = createRepoMock();
   // Raw queries: the newest bill of each repeating series (none unless a test says so).
   payableRepo.query = vi.fn(async () => []);
+  // Loan terms, accounts and bills read through the manager: none unless a test says so.
+  const noLoans = () => ({ getRepository: () => ({ find: vi.fn(async () => []) }) });
   const walletRepo = createRepoMock();
   const receiptRepo = createRepoMock();
   const memberRepo = createRepoMock();
@@ -110,6 +116,7 @@ describe('DashboardService', () => {
     exchangeRatesService.getRateOrNull.mockResolvedValue(1);
     mockHeld([]);
     budgetsService.withinLimitSpending.mockResolvedValue([]);
+    payableRepo.manager = noLoans();
     service = new DashboardService(
       transactionRepo,
       statementRepo,
@@ -161,6 +168,7 @@ describe('DashboardService', () => {
       receiptsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasData: false,
       parsingWarnings: 0,
     };
 
@@ -420,6 +428,7 @@ describe('DashboardService', () => {
       statementsPendingReview: 0,
       unapprovedCash: 0,
       lastUploadDate: null,
+      hasData: false,
       parsingWarnings: 0,
     };
 
@@ -753,6 +762,7 @@ describe('DashboardService', () => {
       statementId: 'statement-1',
       statementStatus: 'completed',
       parsingDetails: null,
+      readable: true,
     };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
@@ -862,7 +872,7 @@ describe('DashboardService', () => {
 
   it('getActions returns only non-zero action items', async () => {
     statementRepo.count.mockResolvedValueOnce(0).mockResolvedValueOnce(2);
-    payableRepo.count.mockResolvedValueOnce(0);
+    payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock(0));
     const uncategorizedQb = createQueryBuilderMock(2);
     const uncategorizedReceiptQb = createQueryBuilderMock(1);
     transactionRepo.createQueryBuilder.mockReturnValue(uncategorizedQb);
@@ -890,7 +900,10 @@ describe('DashboardService', () => {
 
   it('getActions links overdue payments to the overdue payables filter', async () => {
     statementRepo.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-    payableRepo.count.mockResolvedValueOnce(2);
+    // Counted with the list's own query: by due date, part-paid late bills included (#1753).
+    const overdueQb = createQueryBuilderMock(2);
+    payableRepo.createQueryBuilder.mockReturnValue(overdueQb);
+    payableRepo.count.mockClear();
     const uncategorizedQb = createQueryBuilderMock(0);
     const uncategorizedReceiptQb = createQueryBuilderMock(0);
     transactionRepo.createQueryBuilder.mockReturnValue(uncategorizedQb);
@@ -902,9 +915,27 @@ describe('DashboardService', () => {
     expect(result).toEqual([
       expect.objectContaining({
         type: 'payments_overdue',
+        count: 2,
         href: '/statements/pay?status=overdue',
       }),
     ]);
+    expect(overdueQb.andWhere).toHaveBeenCalledWith('payable.direction = :direction', {
+      direction: 'payable',
+    });
+    // The Overdue filter itself, open and past its due date, not another status that leaves those out.
+    const overdueFilter = overdueQb.andWhere.mock.calls.filter(([sql]) =>
+      String(sql).includes(':today'),
+    );
+    expect(overdueFilter).toEqual([
+      [
+        expect.stringMatching(
+          /^\(payable\.status NOT IN \('paid', 'archived'\)\s+AND payable\.due_date IS NOT NULL AND payable\.due_date < :today\)$/,
+        ),
+        { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      ],
+    ]);
+    // Not the stored status the morning sweep writes.
+    expect(payableRepo.count).not.toHaveBeenCalled();
   });
 
   it('getCashFlow groups by date for 30d range', async () => {
@@ -999,6 +1030,7 @@ describe('DashboardService', () => {
       currency: 'KZT',
       isPrivate: false,
       ownerMemberId: null,
+      readable: true,
       statementId: `st-${id}`,
       statementStatus: StatementStatus.COMPLETED,
       parsingDetails: {},
@@ -1039,13 +1071,12 @@ describe('DashboardService', () => {
       currency: 'KZT',
       isPrivate,
       ownerMemberId: isPrivate ? 'member-2' : null,
+      // What the query's privacy column answers for member-1.
+      readable: !isPrivate,
       statementId: `st-${id}`,
       statementStatus: StatementStatus.COMPLETED,
       parsingDetails: {},
     });
-    transactionRepo.createQueryBuilder.mockReturnValue(
-      createQueryBuilderMock([row('shared', false), row('hidden', true)]),
-    );
     budgetsService.withinLimitSpending.mockResolvedValue([]);
 
     const entriesService = new CashFlowEntriesService(
@@ -1055,9 +1086,13 @@ describe('DashboardService', () => {
       service,
       budgetsService as any,
     );
+    const qb = createQueryBuilderMock([row('shared', false), row('hidden', true)]);
+    transactionRepo.createQueryBuilder.mockReturnValue(qb);
     const { entries } = await entriesService.getCashFlowEntries('ws-1', '2026-10', 'member-1');
 
     expect(entries.map(entry => entry.href)).toEqual(['/statements/st-shared/edit', null]);
+    expect(qb.addSelect).toHaveBeenCalledWith(readablePrivateSql('t'), 'readable');
+    expect(qb.setParameter).toHaveBeenCalledWith(PRIVACY_VIEWER_PARAM, 'member-1');
   });
 
   it('getCashFlow leaves weekly buckets without a budgeted share', async () => {
@@ -1232,6 +1267,7 @@ describe('DashboardService', () => {
         statementId: 'st-bank',
         statementStatus: StatementStatus.COMPLETED,
         parsingDetails: null,
+        readable: true,
       },
       {
         id: 'tx-expense',
@@ -1249,6 +1285,7 @@ describe('DashboardService', () => {
         statementId: 'st-scan',
         statementStatus: StatementStatus.COMPLETED,
         parsingDetails: { detectedBy: 'receipt-scan' },
+        readable: true,
       },
     ];
     const qb = createQueryBuilderMock(rows);
@@ -1314,6 +1351,7 @@ describe('DashboardService', () => {
         statementId: null,
         statementStatus: null,
         parsingDetails: null,
+        readable: true,
       },
     ]);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1339,6 +1377,50 @@ describe('DashboardService', () => {
       new Date('2026-10-31'),
     );
     expect(sale.href).toBe(`/statements/receive?focus=${encodeURIComponent('payable:sale-1')}`);
+  });
+
+  it('getRecentTransactions links no row private to someone else to its document (#1958)', async () => {
+    const row = (id: string, ownerMemberId: string | null) => ({
+      id,
+      description: ownerMemberId === 'member-2' ? '—' : `ACME ${id}`,
+      moved: '10',
+      transactionType: TransactionType.EXPENSE,
+      currency: 'USD',
+      date: '2026-10-16',
+      categoryId: null,
+      categoryName: null,
+      categoryColor: null,
+      categoryIcon: null,
+      bankName: null,
+      accountNumber: null,
+      statementId: `st-${id}`,
+      statementStatus: StatementStatus.COMPLETED,
+      parsingDetails: {},
+      // What the query's privacy column answers for member-1.
+      readable: ownerMemberId !== 'member-2',
+    });
+    const qb = createQueryBuilderMock([
+      row('shared', null),
+      row('mine', 'member-1'),
+      row('hidden', 'member-2'),
+    ]);
+    transactionRepo.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await (service as any).getRecentTransactions(
+      'ws-1',
+      new Date('2026-10-01'),
+      new Date('2026-10-31'),
+      'member-1',
+    );
+
+    expect(qb.addSelect).toHaveBeenCalledWith(readablePrivateSql('t'), 'readable');
+    expect(qb.setParameter).toHaveBeenCalledWith(PRIVACY_VIEWER_PARAM, 'member-1');
+    // As in the cash-flow tooltip: someone else's private row keeps its document to itself.
+    expect(result.map((entry: { href: string | null }) => entry.href)).toEqual([
+      '/statements/st-shared/edit',
+      '/statements/st-mine/edit',
+      null,
+    ]);
   });
 
   it('getMemberRole returns correct role', async () => {
@@ -1762,13 +1844,26 @@ describe('DashboardService', () => {
         ...extra,
       });
       type Account = { id: string; type: string; isActive: boolean };
+      /** A loan account with no opening balance and no rows: no real balance, the plan stands. */
+      const loanWallet = (name: string) => ({ name, currency: 'KZT', isActive: true, initialBalance: '0' });
       const card: Account = { id: 'w-card', type: 'credit_card', isActive: true };
       const loanAccount: Account = { id: 'w-loan', type: 'loan', isActive: true };
       let termsFind: Mock;
       let walletFind: Mock;
+      let billsFind: Mock;
+      let ledgerRows: Array<{ walletId: string; currency: string; date: string; net: string; count: string }> = [];
 
-      /** Open bills, the series' newest bills, the accounts and the terms there are. */
-      const prime = (open: unknown[], newest: unknown[], accounts: Account[], loans: unknown[]) => {
+      /**
+       * Open bills, the series' newest bills, the accounts and the terms there
+       * are, and every bill of the loans from today on (`taken`).
+       */
+      const prime = (
+        open: unknown[],
+        newest: unknown[],
+        accounts: Account[],
+        loans: unknown[],
+        taken: unknown[] = open,
+      ) => {
         primeBalance('1800');
         payableRepo.find.mockResolvedValue(open);
         payableRepo.query.mockResolvedValueOnce(newest.map(row => ({ id: (row as { id: string }).id })));
@@ -1776,8 +1871,14 @@ describe('DashboardService', () => {
         subscriptionRepo.find.mockResolvedValue([]);
         termsFind = vi.fn(async () => loans);
         walletFind = vi.fn(async () => accounts);
+        billsFind = vi.fn(async () => taken);
+        const finds = new Map<unknown, Mock>([[LoanTerms, termsFind], [Payable, billsFind]]);
         payableRepo.manager = {
-          getRepository: (entity: unknown) => ({ find: entity === LoanTerms ? termsFind : walletFind }),
+          getRepository: (entity: unknown) => ({
+            find: finds.get(entity) ?? walletFind,
+            // The loan accounts' rows, by day.
+            createQueryBuilder: () => createQueryBuilderMock(ledgerRows),
+          }),
         };
       };
       const of = (items: Array<{ sourceId: string }>, id: string) =>
@@ -1788,7 +1889,7 @@ describe('DashboardService', () => {
       });
       afterEach(() => {
         vi.useRealTimers();
-        delete payableRepo.manager;
+        ledgerRows = [];
       });
 
       it('takes only the interest of a card instalment: its debt is in the opening balance already', async () => {
@@ -1836,14 +1937,15 @@ describe('DashboardService', () => {
       });
 
       it('takes only the interest of a card bill kept after its reminders stopped', async () => {
-        // Part paid, so it stayed when the series ended: no series is left to project.
+        // Part paid, so it stayed when the series ended: the schedule carries the dates after it.
         const kept = bill('Kept', 'w-card', { paidAmount: '30.00', recurrence: null });
-        prime([kept], [], [card], [terms('w-card')]);
+        prime([kept], [], [card], [{ ...terms('w-card'), wallet: loanWallet('ACME Card') }]);
 
         const result = await service.getCommitments('ws-1', 40);
 
         expect(result.items).toEqual([
           expect.objectContaining({ sourceId: 'Kept', amount: schedule[0].interest }),
+          expect.objectContaining({ sourceId: 'w-card', date: schedule[1].date, amount: schedule[1].interest }),
         ]);
       });
 
@@ -1863,7 +1965,160 @@ describe('DashboardService', () => {
 
         const result = await service.getCommitments('ws-1', 40);
 
-        expect(result.items).toEqual([]);
+        expect(of(result.items, 'Moved')).toEqual([]);
+      });
+
+      it('projects the schedule of a loan whose reminders are off, named after its account (#1812)', async () => {
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: loanWallet('ACME Car Loan') }]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([
+          expect.objectContaining({ date: schedule[0].date, amount: schedule[0].payment, label: 'ACME Car Loan', source: 'payable', sourceId: 'w-loan' }),
+          expect.objectContaining({ date: schedule[1].date, amount: schedule[1].payment, label: 'ACME Car Loan', sourceId: 'w-loan' }),
+        ]);
+        // The bills already made of the loan are read in the workspace.
+        expect(billsFind).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1', loanWalletId: In(['w-loan']) }) }),
+        );
+      });
+
+      it('counts each payment once whether the reminders are on or off', async () => {
+        const account = loanWallet('ACME Car Loan');
+        const loanBill = bill('Loan', 'w-loan', { vendor: 'ACME Car Loan' });
+        prime([loanBill], [loanBill], [loanAccount], [{ ...terms('w-loan'), wallet: account }]);
+        const on = await service.getCommitments('ws-1', 40);
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: account }]);
+        const off = await service.getCommitments('ws-1', 40);
+
+        const seen = (items: Array<{ date: string; amount: number; label: string }>) =>
+          items.map(({ date, amount, label }) => ({ date, amount, label }));
+        expect(seen(on.items)).toHaveLength(2);
+        expect(seen(off.items)).toEqual(seen(on.items));
+        expect(off.totalCommitted).toBe(on.totalCommitted);
+      });
+
+      it('leaves out a payment day that already has a bill of the loan, paid early or not', async () => {
+        const paidEarly = bill('Paid', 'w-loan', { status: 'paid', recurrence: null });
+        prime([], [], [loanAccount], [{ ...terms('w-loan'), wallet: loanWallet('ACME Car Loan') }], [paidEarly]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items.map((item: { date: string }) => item.date)).toEqual([schedule[1].date]);
+      });
+
+      describe('with a real balance, as the loan card reads it', () => {
+        const owing = (initialBalance: string, extra: Record<string, unknown> = {}) => ({
+          ...terms('w-loan'),
+          wallet: { ...loanWallet('ACME Car Loan'), id: 'w-loan', initialBalance, ...extra },
+        });
+        const seen = (items: Array<{ date: string; amount: number }>) =>
+          items.map(({ date, amount }) => ({ date, amount }));
+        /**
+         * What the card says is left to pay when `owed` is owed on the clock's
+         * day, with the payment dates after `pastUntil`.
+         */
+        const left = (owed: number, loan: object = terms('w-loan'), pastUntil = '2026-01-15') => {
+          const projection = projectSchedule(planInputOf(loan as never), pastUntil, owed);
+          return projection?.rows ?? [];
+        };
+        /** The projection's own payments, date by date: they add up to what is owed. */
+        const asked = (rows: ReturnType<typeof left>) =>
+          rows.map(row => ({ date: row.date, amount: row.payment + row.extra }));
+        const principalOf = (rows: ReturnType<typeof left>) =>
+          Math.round(rows.reduce((sum, row) => sum + row.principal + row.extra, 0) * 100) / 100;
+
+        it('asks for nothing once the loan is paid off', async () => {
+          ledgerRows = [{ walletId: 'w-loan', currency: 'KZT', date: '2026-01-10', net: '1200', count: '1' }];
+          prime([], [], [loanAccount], [owing('-1200')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(result.items).toEqual([]);
+        });
+
+        it('stops on the payoff date the card shows when the loan is ahead of plan', async () => {
+          const rows = left(150);
+          expect(rows.length).toBeLessThan(schedule.length);
+          prime([], [], [loanAccount], [owing('-150')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(150);
+        });
+
+        it('asks the lower payment of a loan ahead of plan whose extra payments lower it', async () => {
+          const loan = { ...owing('-600'), extraMode: 'reduce_payment' };
+          const rows = left(600, loan);
+          // Paid down to half, it still ends on the plan's last date, paying less each time.
+          expect(rows.at(-1)?.date).toBe(schedule.at(-1)?.date);
+          expect(rows[0].payment).toBeLessThan(schedule[1].payment);
+          prime([], [], [loanAccount], [loan]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(600);
+        });
+
+        it('asks what finishes the real debt on time when the loan is behind plan', async () => {
+          // Nothing paid yet against 1,200 borrowed, a month after the first payment date.
+          vi.setSystemTime(new Date(Date.UTC(2026, 1, 15, 12)));
+          const rows = left(1200, terms('w-loan'), '2026-02-15');
+          expect(rows[0].payment).toBeGreaterThan(schedule[1].payment);
+          prime([], [], [loanAccount], [owing('-1200')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual(asked(rows));
+          expect(principalOf(rows)).toBe(1200);
+        });
+
+        it('still asks for a payment due today (#1978 review)', async () => {
+          // The clock stands on the second payment date, the debt as the plan left it after the first.
+          vi.setSystemTime(new Date(Date.UTC(2026, 1, 20, 12)));
+          expect(schedule[1].date).toBe('2026-02-20');
+          const owed = schedule[0].balance;
+          const rows = left(owed, terms('w-loan'), '2026-02-19');
+          expect(rows[0].date).toBe('2026-02-20');
+          prime([], [], [loanAccount], [owing(String(-owed))]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)[0]).toEqual({ date: '2026-02-20', amount: schedule[1].payment });
+          expect(seen(result.items)).toEqual(asked(rows));
+        });
+
+        it('asks once, for what is left with its interest, when less than a payment is owed', async () => {
+          const [only, ...none] = left(50);
+          expect(none).toEqual([]);
+          prime([], [], [loanAccount], [owing('-50')]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(seen(result.items)).toEqual([{ date: only.date, amount: only.payment + only.extra }]);
+          expect(only.payment).toBeGreaterThan(50);
+        });
+
+        it('leaves out an archived loan account', async () => {
+          prime([], [], [{ ...loanAccount, isActive: false }], [owing('-1200', { isActive: false })]);
+
+          const result = await service.getCommitments('ws-1', 365);
+
+          expect(result.items).toEqual([]);
+        });
+      });
+
+      it('takes only the interest of a card instalment plan with no reminders', async () => {
+        prime([], [], [card], [{ ...terms('w-card'), wallet: loanWallet('ACME Card') }]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items.map((item: { amount: number }) => item.amount)).toEqual([
+          schedule[0].interest,
+          schedule[1].interest,
+        ]);
       });
 
       it('leaves out the coming bills of an interest-free card', async () => {
@@ -2129,6 +2384,9 @@ describe('DashboardService', () => {
         uncategorizedTransactions: 3,
         parsingWarnings: 2,
         unapprovedCash: 10,
+        lastUploadDate: '2026-08-02T10:00:00.000Z',
+        // An upload of any month is data enough (#1754): no other lookup is needed.
+        hasData: true,
       });
     });
 

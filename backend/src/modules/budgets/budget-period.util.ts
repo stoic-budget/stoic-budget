@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../common/errors/app-error';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { PayPeriodContext } from '../../contracts';
-import { BudgetPeriodType } from '../../entities/budget.entity';
+import { type Budget, BudgetPeriodType } from '../../entities/budget.entity';
 import {
   isCalendar,
   periodKeyAt,
@@ -226,6 +227,21 @@ export function previousPeriods(
     cursor = previous;
   }
   return periods;
+}
+
+/**
+ * The workspace's day a budget was created on, at local midnight like every period here, or
+ * `fallback` without a creation time. `createdAt` is an instant: read on the server's UTC
+ * calendar, 01:00 on 1 May in Tokyo is still 30 April, a month the budget never had.
+ */
+export async function createdDay(
+  repository: Parameters<typeof clockDate>[0],
+  budget: Pick<Budget, 'workspaceId' | 'createdAt'>,
+  fallback: Date,
+): Promise<Date> {
+  return budget.createdAt
+    ? clockDate(repository, budget.workspaceId, new Date(budget.createdAt))
+    : fallback;
 }
 
 /** A day in local time, as a `date` column stores it. */
