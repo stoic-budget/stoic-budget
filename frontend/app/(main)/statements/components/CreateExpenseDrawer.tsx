@@ -177,7 +177,6 @@ export default function CreateExpenseDrawer({
     manualAmountInputRef,
     selectedCurrencyItem,
     selectedCategoryName,
-    defaultTaxRate,
     selectedTaxRate,
     enabledTaxRates,
     selectedMatchesSearch,
@@ -814,9 +813,7 @@ export default function CreateExpenseDrawer({
           </div>
           <div className="seneca-tax-drawer__list">
             {enabledTaxRates.map(taxRate => {
-              const isSelected = manualDraft.taxRateId
-                ? manualDraft.taxRateId === taxRate.id
-                : defaultTaxRate?.id === taxRate.id;
+              const isSelected = selectedTaxRate?.id === taxRate.id;
 
               return (
                 <button
