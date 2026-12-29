@@ -67,9 +67,10 @@ describe('Subscription billing day (e2e)', () => {
       .expect(201);
     expect(await stored(created.body.id)).toEqual({ next: '2026-01-31', billing_day: 31 });
 
-    await runDailyJob('2026-01-31');
+    // The job moves a charge on the day after it (#2104).
+    await runDailyJob('2026-02-01');
     expect(await stored(created.body.id)).toEqual({ next: '2026-02-28', billing_day: 31 });
-    await runDailyJob('2026-02-28');
+    await runDailyJob('2026-03-01');
     expect(await stored(created.body.id)).toEqual({ next: '2026-03-31', billing_day: 31 });
   });
 
@@ -113,7 +114,7 @@ describe('Subscription billing day (e2e)', () => {
       created.body.id,
     ]);
 
-    await runDailyJob('2026-02-28');
+    await runDailyJob('2026-03-01');
 
     expect(await stored(created.body.id)).toEqual({ next: '2026-03-31', billing_day: 31 });
   });

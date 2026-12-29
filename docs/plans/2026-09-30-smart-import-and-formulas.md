@@ -11,7 +11,7 @@ Deviations from the plan along the way:
 - Phase 5: the module is called `backend/src/modules/entity-imports/` (the `modules/import/` folder is already taken by statement import sessions), routes `POST /entity-imports/suggest`, `POST /entity-imports` (`{ target, mapping: { role: columnIndex }, rows: string[][], fileName?, dryRun?, options: { currency?, categorize? } }`), `DELETE /entity-imports/:batchId`. Rows arrive raw (`string[][]`), the server does the number/date/enum parsing, so the client and the AI suggestion share the same contract. There are no `createMissingCategories/createMissingClients/onDuplicate` options: categories and clients are always created (that is what people expect from "distribute across the app"), duplicates are always skipped, and known subscriptions and budgets are updated while keeping the previous values for undo. Transactions go into a single statement (as in table conversion), not through `createManualExpense`. Categories created by the import stay on undo — they may already have come in useful. The shared `ImportWizard` lives in `frontend/app/components/import-wizard/`; statements have no separate button — a transactions file is distributed from the table import dialog (a "Looks like …" banner).
 
 Based on the code as of the time of writing
-(custom tables after "Fill from Lumio", see `frontend/app/(main)/custom-tables/sources.ts`
+(custom tables after "Fill from Stoic Budget", see `frontend/app/(main)/custom-tables/sources.ts`
 and `backend/src/modules/custom-tables/sources/`).
 
 ## 1. What people want

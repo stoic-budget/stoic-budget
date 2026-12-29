@@ -318,6 +318,26 @@ describe('invoice status (real Postgres)', () => {
       );
     });
 
+    it("gives the client's link the invoice page's status when stored overdue and due later (#1750)", async () => {
+      // Overdue by the sweep, then the due date moved later.
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(-3));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.OVERDUE });
+      await fallDue(payable, dayFromToday(10));
+      const both = async () => {
+        const [page, link] = await Promise.all([
+          invoices.findOne(invoice.id, workspaceId),
+          publicInvoices.view(invoice.shareToken as string),
+        ]);
+        return [page.status, link.status, link.amountDue];
+      };
+
+      expect(await both()).toEqual([InvoiceStatus.SENT, 'sent', '100.00']);
+
+      await payableRepo.update({ id: payable.id }, { paidAmount: 40 });
+
+      expect(await both()).toEqual([InvoiceStatus.PARTIALLY_PAID, 'partially_paid', '60.00']);
+    });
+
     it('reads as overdue the day after its due date, before any sweep has run', async () => {
       const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
       expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
@@ -364,6 +384,12 @@ describe('invoice status (real Postgres)', () => {
       expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(
         InvoiceStatus.PARTIALLY_PAID,
       );
+      // The client's link says so too, with what came in and what is left (#1750).
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'partially_paid',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
 
       await fallDue(payable, dayFromToday(-1));
 
@@ -371,6 +397,11 @@ describe('invoice status (real Postgres)', () => {
       expect(late.status).toBe(InvoiceStatus.OVERDUE);
       // What has come in is still on it.
       expect(Number(late.amountPaid)).toBe(40);
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'overdue',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
       expect(
         (await invoices.findAll(workspaceId, { status: InvoiceStatus.PARTIALLY_PAID })).total,
       ).toBe(0);
@@ -652,6 +683,13 @@ describe('invoice status (real Postgres)', () => {
           amount: '250',
         },
       ]);
+      // Nothing paid or credited yet: all of it is owed.
+      expect(view).toMatchObject({
+        amountPaid: '0.00',
+        amountCredited: '0.00',
+        amountDue: '250.00',
+        amountOwedBack: '0.00',
+      });
       // Nothing the client has no business seeing.
       const serialized = JSON.stringify(view);
       expect(serialized).not.toContain(workspaceId);

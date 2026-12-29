@@ -52,7 +52,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { RemoteBackupRemovalService } from '../backups/remote-backup-removal.service';
 import { DemoWorkspaceService } from './demo-workspace/demo-workspace.service';
-import { requestAppOrigin } from './request-app-origin.util';
+import { openWorkspaceIdOf, requestAppOrigin } from './request-app-origin.util';
 import { WorkspacesService } from './workspaces.service';
 
 @Controller('workspaces')
@@ -74,7 +74,12 @@ export class WorkspacesController {
   @UseGuards(JwtAuthGuard)
   @SchemaResponse(WorkspaceOverview)
   async getMyWorkspace(@CurrentUser() user: User, @Req() req: Request) {
-    return this.workspacesService.getWorkspaceOverview(user, requestAppOrigin(req));
+    // The open workspace, as every other request names it (#1778); the home one without it.
+    return this.workspacesService.getWorkspaceOverview(
+      user,
+      requestAppOrigin(req),
+      openWorkspaceIdOf(req),
+    );
   }
 
   @Get(':id')
@@ -252,7 +257,12 @@ export class WorkspacesController {
     @SchemaBody(InviteMemberBody) dto: InviteMemberBody,
     @Req() req: Request,
   ) {
-    return this.workspacesService.inviteMemberLegacy(user, dto, requestAppOrigin(req));
+    return this.workspacesService.inviteMemberLegacy(
+      user,
+      dto,
+      requestAppOrigin(req),
+      openWorkspaceIdOf(req),
+    );
   }
 
   @Delete('members/:userId')
@@ -261,8 +271,9 @@ export class WorkspacesController {
   async removeMember(
     @CurrentUser() user: User,
     @SchemaParams(CurrentWorkspaceMemberParams) { userId }: CurrentWorkspaceMemberParams,
+    @Req() req: Request,
   ) {
-    return this.workspacesService.removeMemberLegacy(user, userId);
+    return this.workspacesService.removeMemberLegacy(user, userId, openWorkspaceIdOf(req));
   }
 
   @Public()

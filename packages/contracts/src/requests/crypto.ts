@@ -95,6 +95,10 @@ export type CryptoAddressNameBody = Wire<typeof CryptoAddressNameBody>;
 export const CryptoHoldingParams = Schema.Struct({ asset: Ticker });
 export type CryptoHoldingParams = Wire<typeof CryptoHoldingParams>;
 
+/** `GET /crypto/holdings/:asset`: any ticker a file may carry, one letter included. */
+export const CryptoCoinDetailParams = Schema.Struct({ asset: CoinTicker });
+export type CryptoCoinDetailParams = Wire<typeof CryptoCoinDetailParams>;
+
 /** `GET /crypto/icon/:asset`: any text; the icons service tells a bad ticker (CRYPTO_TICKER_INVALID). */
 export const CryptoIconParams = Schema.Struct({ asset: Schema.String });
 export type CryptoIconParams = Wire<typeof CryptoIconParams>;
@@ -118,8 +122,11 @@ export const CryptoSummaryQuery = Schema.Struct({
 });
 export type CryptoSummaryQuery = Wire<typeof CryptoSummaryQuery>;
 
-/** `GET /crypto/transactions`: the latest `limit` (capped at 100, default 20). */
-export const CryptoTransactionsQuery = Schema.Struct({ limit: Schema.optional(PositiveInt) });
+/** `GET /crypto/transactions`: the latest `limit` (capped at 100, default 20), of one coin with `asset`. */
+export const CryptoTransactionsQuery = Schema.Struct({
+  limit: Schema.optional(PositiveInt),
+  asset: Schema.optional(CoinTicker),
+});
 export type CryptoTransactionsQuery = Wire<typeof CryptoTransactionsQuery>;
 
 /** `GET /crypto/history`: the last `days` (capped at 1825, default 90). */

@@ -383,27 +383,27 @@ export const fo: StoicTextMap = {
     {
       title: 'Nøkur útgjøld eru enn ikki mett',
       message:
-        '{{count}} bólkar hava ongan flokk. Avger í Fíggjarætlanum hvat er neyðsyn, arbeiði, dygd ella frítíð.',
+        'Bólkar uttan flokk: {{count}}. Avger í Fíggjarætlanum hvat er neyðsyn, arbeiði, dygd ella frítíð.',
     },
     {
-      title: '{{count}} bólkar bíða dómi tínum',
+      title: 'Bólkar, ið bíða dómi tínum: {{count}}',
       message:
         'Teir hava útgjøld men ongan flokk, so ráðini kunnu ikki vega teir. Ein minuttur í Fíggjarætlanum avger tað.',
     },
     {
       title: 'Gev navn til tað pengarnir tæna',
       message:
-        '{{count}} bólkar eru framvegis óflokkaðir. Dómsgreina byrjar við at kalla ting við røttum nøvnum.',
+        'Bólkar, ið framvegis eru óflokkaðir: {{count}}. Dómsgreina byrjar við at kalla ting við røttum nøvnum.',
     },
     {
-      title: 'Ómett útgjøld: {{count}} bólkar',
+      title: 'Ómett útgjøld — bólkar: {{count}}',
       message:
         'Er tað ein tørvur, arbeiðið títt, ein dygd ella ein nøgdsemi? Bert tú kanst siga tað — og ætlanin verður greiðari tá tú gert tað.',
     },
     {
       title: 'Nøkur bólkar hava ongan flokk',
       message:
-        '{{count}} bólkar standa uttan fyri teir fýra flokkarnar. Flokka teir í Fíggjarætlanum, so hvørt útgjald verður sæð sum tað er.',
+        'Bólkar uttan fyri teir fýra flokkarnar: {{count}}. Flokka teir í Fíggjarætlanum, so hvørt útgjald verður sæð sum tað er.',
     },
   ],
   'stoic.small_purchases': [

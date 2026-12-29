@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
 import type { Worker } from 'tesseract.js';
+import { prepareImageForOcr } from '../../../common/utils/ocr-image.util';
 import { createOcrWorker, OcrWorkerPool } from '../../../common/utils/ocr-worker.util';
 import { rasterizePdfPage } from '../../../common/utils/pdf-rasterize.util';
 import { parsePdf } from '../../../common/utils/pdf-text.util';
@@ -169,10 +170,8 @@ export class OcrService {
   ): Promise<OcrResult> {
     const { preprocess = true } = options;
 
-    let processedBuffer = imageBuffer;
-    if (preprocess) {
-      processedBuffer = await this.preprocessImage(imageBuffer);
-    }
+    // Upright always, even unenhanced: a phone photo is stored sideways with an EXIF tag.
+    const processedBuffer = await prepareImageForOcr(imageBuffer, { enhance: preprocess });
 
     const shouldAutoDetect =
       !options.languages || options.languages.length === 0 || options.languages.includes('auto');
@@ -320,17 +319,6 @@ export class OcrService {
       preprocessed: pages[0].preprocessed,
       notes: note ? [note] : [],
     };
-  }
-
-  private async preprocessImage(buffer: Buffer): Promise<Buffer> {
-    try {
-      const sharp = (await import('sharp')).default;
-
-      return await sharp(buffer).grayscale().normalize().sharpen({ sigma: 1.5 }).toBuffer();
-    } catch (error) {
-      this.logger.warn('Image preprocessing failed; using original image', error);
-      return buffer;
-    }
   }
 }
 

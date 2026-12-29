@@ -104,9 +104,9 @@ export class TransactionsOverviewService {
       timeZone,
     );
 
-    const categories = new Slices();
-    const sources = new Slices();
-    const destinations = new Slices();
+    const categories = new Slices(currency);
+    const sources = new Slices(currency);
+    const destinations = new Slices(currency);
     let income = 0;
     for (const group of groups) {
       // Both legs of a transfer are one movement: the outgoing leg tells it.
@@ -136,7 +136,7 @@ export class TransactionsOverviewService {
       missing: convert.missingFrom,
       // No rate, no slices: ones summed without the unrated rows would read as the whole.
       categories: convert.missingFrom.length > 0 ? [] : categories.list(),
-      income: convert.missingFrom.length > 0 ? null : roundToScale(income),
+      income: convert.missingFrom.length > 0 ? null : roundToScale(income, currency),
       netRefunds: convert.missingFrom.length > 0 ? [] : categories.list(-1),
       sources: convert.missingFrom.length > 0 ? [] : sources.list(),
       destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
@@ -311,6 +311,9 @@ export class TransactionsOverviewService {
 class Slices {
   private readonly byKey = new Map<string, { key: string; name: string; value: number }>();
 
+  /** `currency`: what the slices are in, rounded to its stored scale (the fils of KWD). */
+  constructor(private readonly currency: string) {}
+
   add(key: string, name: string, value: number): void {
     const slice = this.byKey.get(key);
     if (slice) {
@@ -322,7 +325,7 @@ class Slices {
 
   list(sign: 1 | -1 = 1): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: roundToScale(sign * slice.value) }))
+      .map(slice => ({ ...slice, value: roundToScale(sign * slice.value, this.currency) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }
