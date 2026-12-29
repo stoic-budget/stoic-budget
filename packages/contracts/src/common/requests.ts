@@ -52,6 +52,32 @@ export const TrimmedLowercase = Schema.String.pipe(
   ),
 );
 
+/** A string stored without the spaces around it. */
+const Trimmed = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform({
+      decode: value => value.trim(),
+      encode: value => value,
+    }),
+  ),
+);
+
+/** How long a person's name may be; the forms cap their field at the same length. */
+const PERSON_NAME_MAX_LENGTH = 120;
+
+/** A person's name: trimmed, and not empty once trimmed ("   " is no name). */
+export const PersonName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(PERSON_NAME_MAX_LENGTH),
+);
+
+/** A workspace's name: trimmed, and not empty once trimmed. */
+export const WorkspaceName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(255),
+);
+
 /**
  * The date part names a day that exists (no 2026-02-30, no year 0) and the
  * whole string parses: Postgres rejects anything else with a 500.
@@ -118,6 +144,20 @@ export const Url = Schema.String.check(
   Schema.isPattern(/^https?:\/\/[^\s/$.?#][^\s]*$/i, { message: 'Expected an http(s) URL' }),
 );
 
+/**
+ * Whether a number as written has no more than `decimals` decimal places.
+ * `toFixed` rounds the number's exact binary value, so a binary tail (1.005)
+ * does not pass for 1.01 and no tolerance gives way at large figures: a
+ * fixed one refused 2205042116993.36 (#2138).
+ */
+const hasAtMostDecimals = (value: number, decimals: number): boolean =>
+  Number.isFinite(value) && Number(value.toFixed(decimals)) === value;
+
+const isAtMostDecimals = (decimals: number) =>
+  Schema.makeFilter<number>(value =>
+    hasAtMostDecimals(value, decimals) ? undefined : `Expected at most ${decimals} decimal places`,
+  );
+
 /** Money in a two-decimal currency: no more than two decimal places. Money of any currency takes `isAtMostThreeDecimals` here and `fitsCurrencyMinorUnits` against its row's currency. */
 export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
   Math.abs(Math.round(value * 100) - value * 100) < 1e-6
@@ -129,11 +169,13 @@ export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
  * Money in a three-decimal currency (KWD, BHD) at the finest: the row's own
  * currency decides what it really takes (#1139).
  */
-export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
-  Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6
-    ? undefined
-    : 'Expected at most 3 decimal places',
-);
+export const isAtMostThreeDecimals = isAtMostDecimals(3);
+
+/**
+ * Money in a four-decimal currency (CLF, UYW), the finest any currency
+ * carries: the row's own currency decides what it really takes (#2138).
+ */
+export const isAtMostFourDecimals = isAtMostDecimals(4);
 
 /**
  * Whether an amount has no finer digits than its currency's minor unit: 12.345

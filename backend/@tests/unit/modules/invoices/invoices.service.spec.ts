@@ -202,6 +202,79 @@ describe('InvoicesService', () => {
     });
   });
 
+  describe('update', () => {
+    /** A monthly draft template whose December copy the scheduler has already issued. */
+    const recurringDraft = () =>
+      ({
+        id: 'invoice-1',
+        workspaceId: 'workspace-1',
+        clientId: 'client-1',
+        status: InvoiceStatus.DRAFT,
+        issueDate: '2026-11-01',
+        dueDate: '2026-11-15',
+        currency: 'USD',
+        pricingVersion: 3,
+        isRecurring: true,
+        recurrenceInterval: 'monthly',
+        nextIssueDate: '2027-01-01',
+      }) as Invoice;
+
+    const savedNextIssueDate = () => invoiceRepository.save.mock.calls[0][0].nextIssueDate;
+
+    beforeEach(() => {
+      invoiceRepository.findOneOrFail = vi.fn(async () => ({ id: 'invoice-1' }) as Invoice);
+    });
+
+    it('keeps the next issue date when an edit repeats the same issue date and interval (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+
+      // The edit form sends the whole draft back, interval and issue date included.
+      await service.update('invoice-1', 'workspace-1', {
+        issueDate: '2026-11-01',
+        recurrenceInterval: 'monthly',
+        notes: 'ACME Store retainer',
+      } as any);
+
+      expect(savedNextIssueDate()).toBe('2027-01-01');
+    });
+
+    it('moves the next issue date with a new issue date (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue({ ...recurringDraft(), nextIssueDate: '2026-12-01' });
+
+      await service.update('invoice-1', 'workspace-1', { issueDate: '2026-11-20' } as any);
+
+      expect(savedNextIssueDate()).toBe('2026-12-20');
+    });
+
+    it('never moves the next issue date back onto a period a copy already billed (#1949)', async () => {
+      // December was issued: the next copy is January's.
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+
+      await service.update('invoice-1', 'workspace-1', { issueDate: '2026-11-02' } as any);
+
+      expect(savedNextIssueDate()).toBe('2027-01-02');
+    });
+
+    it('counts the next issue date again from a new interval, and clears it with none (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue({ ...recurringDraft(), nextIssueDate: '2026-12-01' });
+      await service.update('invoice-1', 'workspace-1', { recurrenceInterval: 'quarterly' } as any);
+      expect(savedNextIssueDate()).toBe('2027-02-01');
+
+      invoiceRepository.save.mockClear();
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+      await service.update('invoice-1', 'workspace-1', { recurrenceInterval: null } as any);
+      expect(savedNextIssueDate()).toBeNull();
+    });
+
+    it('takes the same day sent as a timestamp for no change (#1949)', async () => {
+      invoiceRepository.findOne.mockResolvedValue(recurringDraft());
+
+      await service.update('invoice-1', 'workspace-1', { issueDate: '2026-11-01T00:00:00Z' } as any);
+
+      expect(savedNextIssueDate()).toBe('2027-01-01');
+    });
+  });
+
   describe('send', () => {
     const draftInvoice = () => ({
       id: 'invoice-1',

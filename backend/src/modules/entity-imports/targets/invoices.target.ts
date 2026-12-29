@@ -4,6 +4,7 @@ import { Client } from '../../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../../entities/invoice-line-item.entity';
 import {
+  detectDateOrder,
   nameKey,
   normalizeCurrencyCode,
   parseImportDate,
@@ -38,10 +39,14 @@ export class InvoicesTarget implements ImportTarget {
       existingInvoices.map(item => item.invoiceNumber?.trim().toLowerCase()).filter(Boolean),
     );
     const clientByName = new Map(clients.map(client => [nameKey(client.name), client]));
+    // One date that reads only one way (`01/15/2026`) settles the order of both date columns.
+    const order = detectDateOrder(
+      rows.flatMap(row => [ctx.cell(row, 'issueDate'), ctx.cell(row, 'dueDate')]),
+    );
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const clientName = ctx.cell(row, 'client').trim();
-      const issueDate = parseImportDate(ctx.cell(row, 'issueDate'));
+      const issueDate = parseImportDate(ctx.cell(row, 'issueDate'), order);
       const { value, currency: cellCurrency } = parseImportNumber(ctx.cell(row, 'amount'));
       if (!clientName) {
         results.push({ index, status: 'error', reason: 'client' });
@@ -78,7 +83,7 @@ export class InvoicesTarget implements ImportTarget {
         clientByName.set(nameKey(clientName), client);
         ctx.created.push({ kind: 'client', id: client.id });
       }
-      const dueDate = parseImportDate(ctx.cell(row, 'dueDate')) ?? addDays(issueDate, 14);
+      const dueDate = parseImportDate(ctx.cell(row, 'dueDate'), order) ?? addDays(issueDate, 14);
       const invoice = await invoiceRepo.save(
         invoiceRepo.create({
           workspaceId: ctx.workspaceId,

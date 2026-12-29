@@ -120,6 +120,29 @@ describe('StoicLedgerService', () => {
     expect(balance.months[1].intended.necessity).toBe(0);
   });
 
+  it("reads a budget's creation on the workspace calendar, not the server's (#2060)", async () => {
+    // 01:00 on 1 November in Tokyo is still 16:00 on 31 October in UTC: October had no such budget.
+    const createdAt = new Date('2026-10-31T16:00:00Z');
+    const zone = { settings: { timeZone: 'Asia/Tokyo' }, owner: null };
+    const ledger = new StoicLedgerService(
+      {
+        find: vi.fn(async () => categories),
+        manager: { getRepository: () => ({ findOne: async () => zone }) },
+      } as any,
+      { find: vi.fn(async () => [budget({ createdAt })]) } as any,
+      transactionRepository([]) as any,
+      { findOne: vi.fn(async () => ({ id: 'ws-1', currency: 'EUR' })) } as any,
+      exchangeRates as any,
+    );
+
+    const balance = await ledger.monthlyBalance('ws-1', 2, new Date(2026, 10, 20));
+
+    expect(balance.months.map(month => month.month)).toEqual(['2026-11', '2026-10']);
+    expect(balance.months[0].intended.necessity).toBe(1000);
+    expect(balance.months[1].intended.necessity).toBe(0);
+    expect(balance.months[1].limitByCategory).toEqual({});
+  });
+
   it('does not credit a month outside the budget window', async () => {
     const { ledger } = service([budget({ endsOn: '2026-08-31' })], []);
 

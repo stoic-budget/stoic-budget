@@ -4,6 +4,7 @@ import { Receipt, ReceiptStatus } from '../../entities/receipt.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
+import { confirmDocumentedRow } from '../transactions/helpers/held-statement';
 
 /** The row a scan's receipt documents; `confirmed` when that is a bank row this confirmed. */
 export interface ScanReceiptTarget {
@@ -65,19 +66,10 @@ async function scanReceiptTarget(
     { isDuplicate: true, duplicateOfId: bank.id },
   );
   const takesCategory = scan.categoryId && !hasDecidedCategory(bank) && !bank.taxLocked;
-  await transactions.update(
-    { id: bank.id, workspaceId },
-    takesCategory
-      ? {
-          isVerified: true,
-          categoryId: scan.categoryId,
-          categorySource: scan.categorySource ?? null,
-          categoryReason: scan.categoryReason ?? null,
-        }
-      : { isVerified: true },
-  );
-  // Only a bank row that was waiting starts counting now.
-  return { transactionId: bank.id, mode: 'attached_to_bank_row', confirmed: !bank.isVerified };
+  // Only a bank row that was waiting starts counting now, and not one on a statement held for a
+  // check: it keeps waiting there, with the scan's category filed (`confirmDocumentedRow`).
+  const confirmed = await confirmDocumentedRow(tx, bank, takesCategory ? scan : null);
+  return { transactionId: bank.id, mode: 'attached_to_bank_row', confirmed };
 }
 
 /** Approves a scan's receipt once its row is confirmed in Review, documenting the right row. */

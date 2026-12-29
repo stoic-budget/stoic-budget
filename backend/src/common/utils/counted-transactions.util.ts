@@ -85,6 +85,8 @@ function readSql(alias: string): string {
  * - a row the user left out of budgets (`excludedFromBudgets`, a one-off such as
  *   a car bought from savings) is no income or spending figure's, though its
  *   account balance, net worth and tax still count it through `onlyCounted`.
+ * - a balance adjustment (`notAdjustmentSql`) is no flow at all, not even a
+ *   transfer: it corrects what an account holds, no money moved anywhere.
  *
  * Transfers between own accounts are left to the caller (`transferPairId IS
  * NULL`), as for `onlyCounted`: a few views show them on purpose. The
@@ -112,12 +114,7 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         .andWhere(`${alias}.isDuplicate = false`)
         .andWhere(`${alias}.isPending = false`)
         .andWhere(
-          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${whileLinkedCount(
-            alias,
-            payment =>
-              `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
-            BY_PROPERTY,
-          )}`,
+          `NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${alias}.statementId AND trashed.deleted_at IS NOT NULL) AND ${linkedPaymentMayCount(alias)}`,
         )
     : onlyCounted(query, alias);
   const read = counted.andWhere(
@@ -132,12 +129,26 @@ export function onlyFlows<T extends { andWhere(where: string): T }>(
         reimbursementOf: 'reimbursementOfId',
       }),
     )
-    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }));
+    .andWhere(repaidExpenseCountsSql(alias, { includeExcluded, includeUnconfirmed }))
+    .andWhere(notAdjustmentSql(alias));
 }
 
 /** `onlyFlows` for raw SQL over the `transactions` table: `AND ${flowsSql('t')}`. */
 export function flowsSql(alias: string): string {
-  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)})`;
+  return `(${countedSql(alias)} AND ${readSql(alias)} AND ${whileLinkedCount(alias, readSql, LINKS_BY_COLUMN)} AND ${alias}.excluded_from_budgets = false AND ${settlesIfCrypto(alias, BY_COLUMN)} AND ${repaidExpenseCountsSql(alias)} AND ${notAdjustmentSql(alias, 'transfer_pair_kind')})`;
+}
+
+/**
+ * Not a balance adjustment: a one-leg pair the account balance check books to
+ * make the balance match the bank's. It moves the balance (`onlyCounted` keeps
+ * it), but it is neither income, spending nor a transfer, so no flow, pie or
+ * "money in" counts it. By property path by default, by column name for raw SQL.
+ */
+export function notAdjustmentSql(
+  alias: string,
+  column: 'transferPairKind' | 'transfer_pair_kind' = 'transferPairKind',
+): string {
+  return `COALESCE(${alias}.${column}, '') <> 'adjustment'`;
 }
 
 const BY_COLUMN = {
@@ -206,6 +217,20 @@ function whilePaymentCounts(
 /** Where a row's two links live: by property path for query builders, by column for raw SQL. */
 const BY_PROPERTY = { interest: 'loanInterestOfId', fee: 'transferFeeOfId' };
 const LINKS_BY_COLUMN = { interest: 'loan_interest_of_id', fee: 'transfer_fee_of_id' };
+
+/**
+ * For what still waits too (Review, data health), by property path: interest
+ * or a transfer fee only while its payment may yet count, that is it is no
+ * suspected duplicate and not on a statement in the trash.
+ */
+export function linkedPaymentMayCount(alias: string): string {
+  return whileLinkedCount(
+    alias,
+    payment =>
+      `${payment}.is_duplicate = false AND NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = ${payment}.statement_id AND trashed.deleted_at IS NOT NULL)`,
+    BY_PROPERTY,
+  );
+}
 
 /** Loan interest counts while its payment does, a transfer fee while its sent leg does. */
 function whileLinkedCount(

@@ -10,6 +10,7 @@ import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { categoryWithDescendants } from '../categories/category-descendants';
 import { hiddenRowParams, readableStatementIds, withholdDescriptors } from './document-visibility';
 import { hideTotals } from './helpers/mixed-totals';
 import {
@@ -98,7 +99,7 @@ export class StatementListService {
     applyStatementFilters(qb, filters, await clockDate(this.statementRepository, workspaceId));
     const categoryIds =
       filters.categoryId && !['uncategorized', 'none'].includes(filters.categoryId)
-        ? await this.categoryWithDescendants(workspaceId, filters.categoryId)
+        ? await categoryWithDescendants(this.categoryRepository, workspaceId, filters.categoryId)
         : null;
     applyStatementRowFilters(qb, filters, this.transactionRepository, workspaceId, categoryIds);
     orderStatementList(qb, filters.groupBy);
@@ -132,24 +133,6 @@ export class StatementListService {
       page: page ?? 1,
       limit: limit ?? total,
     };
-  }
-
-  /** The category and every category below it, within the workspace. */
-  private async categoryWithDescendants(
-    workspaceId: string,
-    categoryId: string,
-  ): Promise<string[]> {
-    const categories = await this.categoryRepository.find({
-      where: { workspaceId },
-      select: { id: true, parentId: true },
-    });
-    const ids = [categoryId];
-    for (let index = 0; index < ids.length; index++) {
-      for (const category of categories) {
-        if (category.parentId === ids[index] && !ids.includes(category.id)) ids.push(category.id);
-      }
-    }
-    return ids;
   }
 
   async findOne(id: string, workspaceId: string): Promise<Statement> {

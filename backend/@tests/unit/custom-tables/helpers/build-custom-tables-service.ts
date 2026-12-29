@@ -162,6 +162,7 @@ export function buildCustomTablesService(
     deps.transactionRepository as never,
     support as never,
     convertedStatements as never,
+    deps.auditService as never,
     deps.workspaceCurrency as never,
     deps.taxAssignmentService as never,
     deps.eventEmitter as never,

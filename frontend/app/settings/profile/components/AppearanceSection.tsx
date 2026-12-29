@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Alert } from '@/app/components/ui/alert';
 import { Spinner } from '@/app/components/ui/spinner';
+import { useSystemReducesMotion } from '@/app/lib/appearance-preferences';
 import type { ThemePreference } from '@/app/lib/theme-preference';
 import type { UiDensity } from '@/app/theme';
 
@@ -137,6 +138,8 @@ export function AppearanceSection({
   roundAmounts,
   setRoundAmounts,
 }: Props) {
+  // The switch keeps storing the app's own choice; the OS setting reduces motion on top of it.
+  const systemReducesMotion = useSystemReducesMotion();
   return (
     <Stack spacing={2}>
       <Box>
@@ -190,6 +193,16 @@ export function AppearanceSection({
             >
               {tx(['appearanceCard', 'reduceMotionHelp'])}
             </Typography>
+            {systemReducesMotion ? (
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
+                {tx(['appearanceCard', 'reduceMotionSystemNote'])}
+              </Typography>
+            ) : null}
           </Stack>
         }
       />

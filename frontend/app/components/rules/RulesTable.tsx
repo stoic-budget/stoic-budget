@@ -23,6 +23,7 @@ import { GripVertical } from '@/app/components/icons';
 import { formatDate } from '@/app/components/transactions/helpers/transactionFormatters';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { RuleGroup } from '@/app/lib/contracts';
+import { plural } from '@/app/lib/plural';
 import { RuleRowMenu } from './RuleRowMenu';
 import {
   describeConditions,
@@ -136,7 +137,11 @@ function RuleRow({
       <td className="seneca-rules-table__stats">
         {rule.matchCount > 0
           ? [
-              fill(t.page.matched.value, { count: rule.matchCount }),
+              plural(locale, rule.matchCount, {
+                one: t.page.matchedOne.value,
+                few: t.page.matchedFew.value,
+                many: t.page.matchedMany.value,
+              }),
               rule.lastMatchedAt
                 ? fill(t.page.lastMatched.value, { date: formatDate(rule.lastMatchedAt, locale) })
                 : null,

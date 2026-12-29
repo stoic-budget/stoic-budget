@@ -204,4 +204,35 @@ describe('logout', () => {
     expect(localStorage.getItem('currentWorkspaceId')).toBeNull();
     expect(sessionStorage.getItem('currentWorkspaceId')).toBeNull();
   });
+
+  it('after a deleted account asks the server nothing and opens the note on sign-in (#1783)', async () => {
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValue({ data: profile });
+    mocks.push.mockReset();
+    mocks.pathname = '/settings/profile';
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const api = (await import('@/app/lib/api')).default as unknown as { post: ReturnType<typeof vi.fn> };
+    api.post.mockClear();
+    let logout: (reason?: 'account-deleted') => Promise<void> = async () => {};
+    function Grab() {
+      logout = useAuthContext().logout;
+      return null;
+    }
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <Grab />
+        </AuthProvider>,
+      );
+    });
+
+    mocks.push.mockReset();
+    await act(() => logout('account-deleted'));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith('/login?account=deleted');
+    expect(mocks.push).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });

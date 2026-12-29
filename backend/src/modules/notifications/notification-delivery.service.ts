@@ -15,10 +15,17 @@ import { PushService } from '../push/push.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { clipForTelegram, digestText, isTelegramGone, telegramDigest } from './delivery-channels';
 import { notificationUrl } from './notification-url';
-import { getLocalHour, getLocalWeekday, isWithinQuietHours } from './quiet-hours.util';
+import {
+  firstHourOutside,
+  getLocalHour,
+  getLocalWeekday,
+  isWithinQuietHours,
+  localHourStart,
+} from './quiet-hours.util';
 
 /** Digests go out in the morning rather than at midnight, when nobody reads them. */
 const DIGEST_HOUR = 9;
+const SWEEP_MINUTES = 30; // flushPendingDeliveries runs every 30 minutes
 const WEEKLY_DIGEST_WEEKDAY = 1; // Monday
 const DIGEST_BATCH_LIMIT = 200;
 
@@ -193,6 +200,18 @@ export class NotificationDeliveryService {
     }
 
     const digest = preference.digestMode !== NotificationDigestMode.INSTANT;
+    // Today's slot opens at 09:00, or when later quiet hours end; its first sweep takes what came in
+    // by then. Something that came in after it, with nothing older waiting (the slot went by empty),
+    // goes with the next slot's digest, not straight away in the afternoon.
+    const slotHour = firstHourOutside(
+      DIGEST_HOUR,
+      preference.quietHoursStart,
+      preference.quietHoursEnd,
+    );
+    const slot = localHourStart(now, slotHour, user.timeZone).getTime();
+    if (digest && pending[0].createdAt.getTime() > slot + SWEEP_MINUTES * 60_000) {
+      return;
+    }
     await (digest
       ? this.sendDigest(pending, user, preference)
       : this.sendIndividually(pending, user));

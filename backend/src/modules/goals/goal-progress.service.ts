@@ -74,7 +74,10 @@ export class GoalProgressService {
         const balance = balanceAt(account, before);
         result.set(goal.id, {
           // An overdrawn account has saved nothing toward the goal, not less than nothing.
-          amount: account.rate === null ? 0 : roundToScale(Math.max(balance * account.rate, 0)),
+          amount:
+            account.rate === null
+              ? 0
+              : roundToScale(Math.max(balance * account.rate, 0), goal.currency),
           account: view(
             account.wallet,
             account.unconverted.length > 0 ? null : balance,
@@ -116,6 +119,7 @@ export class GoalProgressService {
       before,
     );
 
+    const currencyOf = new Map(goals.map(goal => [goal.id, goal.currency]));
     for (const [goalId, account] of followed) {
       const active = account.days.some(day => day.date >= from && day.date < before);
       // Without a rate the movement cannot be put in the goal's currency at all; an account
@@ -128,7 +132,7 @@ export class GoalProgressService {
         continue;
       }
       const change = balanceAt(account, before) - balanceAt(account, from);
-      moved.set(goalId, roundToScale(change * account.rate));
+      moved.set(goalId, roundToScale(change * account.rate, currencyOf.get(goalId)));
     }
     return moved;
   }
@@ -313,7 +317,7 @@ function view(
     id: wallet.id,
     name: wallet.name,
     currency: wallet.currency,
-    balance: balance === null ? null : roundToScale(balance),
+    balance: balance === null ? null : roundToScale(balance, wallet.currency),
     ...(unconverted.length > 0 ? { unconvertedCurrencies: unconverted } : {}),
     status,
   };

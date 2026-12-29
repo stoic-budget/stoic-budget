@@ -56,7 +56,7 @@ function BudgetCardSkeleton(): React.JSX.Element {
           </IconButton>
         </Box>
       </Box>
-      <Skeleton variant="rounded" height={6} sx={{ borderRadius: '3px', mb: 1 }} />
+      <Skeleton variant="rounded" height={6} sx={{ borderRadius: tokens.radius.full, mb: 1 }} />
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Skeleton variant="text" width={120} height={20} />
         <Skeleton variant="text" width={40} height={20} />

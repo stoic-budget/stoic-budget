@@ -22,6 +22,7 @@ const among = (ids: string[]) => Raw(column => `${column} = ANY(:among::uuid[])`
  * would change a filed return. A deleted row gives up its fingerprint first,
  * so its copy can take it over. A transfer pair a deleted row was half of is
  * released, except a mirror leg, which goes with the row (see `mirrorLegsOf`).
+ * A deleted row's subscription payment moves to the row that counts after it.
  *
  * One transaction (a savepoint inside the caller's), and one promotion per
  * workspace at a time: two deletes could otherwise both promote a copy with
@@ -63,8 +64,16 @@ export async function deletePromotingCopies(
         { fingerprint: null },
       );
     }
-    for (const group of byOriginal.values()) {
-      await promoteOne(rows, workspaceId, gone, group);
+    for (const [original, group] of byOriginal) {
+      const counted = await promoteOne(rows, workspaceId, gone, group);
+      // A copy is never booked as a subscription payment (only the row that
+      // counts is), so the payment moves to the row that counts in its place.
+      await manager.query(
+        `UPDATE subscription_charges SET transaction_id = $3
+          WHERE workspace_id = $1 AND transaction_id = $2
+            AND NOT EXISTS (SELECT 1 FROM subscription_charges WHERE transaction_id = $3)`,
+        [workspaceId, original, counted],
+      );
     }
     const paired = await rows.find({
       select: { id: true, transferPairId: true },

@@ -1,7 +1,7 @@
 <!--
 How this pull request is reviewed: https://stoic-budget.github.io/stoic-budget/docs/contributing/reviewing
-The review gate sets the risk tier from the files you change. Do not set accepted, db-approved or
-security-approved yourself: only the maintainer does.
+The review gate sets the risk tier from the files you change. Contributors do not set accepted,
+db-approved or security-approved.
 -->
 
 ## What

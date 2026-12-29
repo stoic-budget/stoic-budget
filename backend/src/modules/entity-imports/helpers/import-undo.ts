@@ -10,8 +10,14 @@ import { Statement } from '../../../entities/statement.entity';
 import { Subscription } from '../../../entities/subscription.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { deletePromotingCopies } from '../../transactions/helpers/promote-copies';
-import { sendBackBeforeDirectDelete } from '../../transactions/helpers/rows-deleted-directly';
+import {
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../../transactions/helpers/rows-deleted-directly';
 import { dropTransferFees } from '../../transactions/helpers/transfer-fee';
+import { putBackRepaymentsOf } from '../../transactions/helpers/repayments-on-delete';
+import { lockDeleteClosure } from '../../transactions/helpers/transaction-delete-links';
+import type { AuditWriter } from '../../transactions/services/reimbursement-category';
 import { removeImportedHoldings, restoreUpdatedRefs, type UndoneHoldings } from './undo-holdings';
 
 /** The import batch target of an import from another budgeting app. */
@@ -28,6 +34,7 @@ export async function removeImportBatch(
   manager: EntityManager,
   batch: ImportBatch,
   userId: string,
+  audit: AuditWriter,
 ): Promise<{ removed: number; holdings: UndoneHoldings }> {
   const { workspaceId } = batch;
   let count = 0;
@@ -39,12 +46,15 @@ export async function removeImportBatch(
       select: { id: true, transferPairId: true },
       where: { workspaceId, statementId: In(statements) },
     });
+    const rowIds = rows.map(row => row.id);
+    // Receipts, then the rows and everything linked to them, as a row delete locks them.
+    await lockReceiptsForDelete(manager, workspaceId, rowIds);
+    await lockDeleteClosure(manager, workspaceId, rowIds);
     // Receipts approved onto the rows go back to Review, not "Approved" on nothing.
-    const going = await sendBackBeforeDirectDelete(
-      manager,
-      workspaceId,
-      rows.map(row => row.id),
-    );
+    const going = await sendBackBeforeDirectDelete(manager, workspaceId, rowIds);
+    // Repayments elsewhere linked to these rows go back to their own category before the
+    // foreign key clears the link (#1849).
+    await putBackRepaymentsOf(manager, audit, workspaceId, rowIds, userId);
     // A leg left behind (a row of another import or statement this batch paired) is no transfer
     // any more. A mirror leg stays paired: the database deletes it with its row.
     await dropTransferFees(manager, workspaceId, [

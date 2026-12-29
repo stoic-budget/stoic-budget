@@ -164,7 +164,7 @@ export function FileDetailsSkeleton(): React.JSX.Element {
         </Box>
         <Box sx={{ p: 2, display: 'grid', gap: 1.5 }}>
           <Skeleton variant="rounded" height={36} sx={{ borderRadius: tokens.radius.md }} />
-          <Skeleton variant="rectangular" height={200} />
+          <Skeleton variant="rounded" height={200} />
         </Box>
       </Box>
     </Box>

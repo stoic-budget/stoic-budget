@@ -1,6 +1,7 @@
 'use client';
 
 import Skeleton from '@mui/material/Skeleton';
+import { tokens } from '@/lib/theme-tokens';
 
 const STAT_CARD_KEYS = ['stat-0', 'stat-1', 'stat-2', 'stat-3'];
 const ROW_KEYS = ['row-0', 'row-1', 'row-2', 'row-3', 'row-4', 'row-5', 'row-6', 'row-7'];
@@ -10,7 +11,12 @@ function StatCardSkeleton(): React.JSX.Element {
     <div className="seneca-view-page__stat-card">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Skeleton variant="text" width="50%" height={12} />
-        <Skeleton variant="rounded" width={16} height={16} />
+        <Skeleton
+          variant="rounded"
+          width={16}
+          height={16}
+          sx={{ borderRadius: tokens.radius.xs }}
+        />
       </div>
       <div style={{ marginTop: 8 }}>
         <Skeleton variant="text" width="60%" height={22} />

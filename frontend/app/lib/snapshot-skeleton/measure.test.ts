@@ -94,6 +94,21 @@ describe('measureSkeleton', () => {
     ]);
   });
 
+  it('draws a line split over several elements as one bar, and drops small icons', () => {
+    const icon = element('svg', { x: 100, y: 60, w: 16, h: 16 });
+    const sign = element('span', { x: 124, y: 60, w: 10, h: 20 });
+    sign.append(text('+', [{ x: 124, y: 60, w: 10, h: 20 }]));
+    const figure = element('span', { x: 140, y: 60, w: 100, h: 20 });
+    figure.append(text('40.00', [{ x: 140, y: 60, w: 100, h: 20 }]));
+    const column = element('span', { x: 400, y: 60, w: 100, h: 20 });
+    column.append(text('EUR', [{ x: 400, y: 60, w: 100, h: 20 }]));
+
+    expect(measureSkeleton(container(icon, sign, figure, column))?.boxes).toEqual([
+      { k: 'text', x: 240, y: 10, w: 1160, h: 20, r: 0 },
+      { k: 'text', x: 3000, y: 10, w: 1000, h: 20, r: 0 },
+    ]);
+  });
+
   it('draws images as blocks and round avatars as circles', () => {
     const img = element('img', { x: 600, y: 100, w: 200, h: 100 }, { borderRadius: '8px' });
     const avatar = element('img', { x: 100, y: 250, w: 40, h: 40 }, { borderRadius: '50%' });
@@ -168,7 +183,7 @@ describe('measureSkeleton', () => {
 
   it('stops at the box cap', () => {
     const images = Array.from({ length: MAX_BOXES + 20 }, (_, index) =>
-      element('img', { x: 100, y: 50 + (index % 50) * 10, w: 10, h: 8 }),
+      element('img', { x: 100, y: 50 + (index % 50) * 10, w: 24, h: 8 }),
     );
 
     expect(measureSkeleton(container(...images))?.boxes).toHaveLength(MAX_BOXES);

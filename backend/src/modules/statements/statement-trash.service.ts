@@ -6,7 +6,7 @@ import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import { assertRepaymentsUnlocked, assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -14,14 +14,19 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { putBackRepaymentsOf } from '../transactions/helpers/repayments-on-delete';
 import { lockRestore } from '../transactions/helpers/restore-look-alikes';
-import { sendBackBeforeDirectDelete } from '../transactions/helpers/rows-deleted-directly';
+import {
+  lockReceiptsForDelete,
+  sendBackBeforeDirectDelete,
+} from '../transactions/helpers/rows-deleted-directly';
 import {
   copiesElsewhere,
   handOverCopies,
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
+import { lockDeleteClosure } from '../transactions/helpers/transaction-delete-links';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -51,10 +56,10 @@ export class StatementTrashService {
     await ensureCanModifyStatement(this.workspaceMemberRepository, statement, userId, workspaceId);
     // A trashed statement's rows drop out of every total, including the
     // filed return they were reported on.
-    await assertRowsRemovable(this.transactionRepository, {
-      statementId: statement.id,
-      workspaceId,
-    });
+    const rows = { statementId: statement.id, workspaceId };
+    await assertRowsRemovable(this.transactionRepository, rows);
+    // Nor while a repayment of its rows is: the purge would have to move it (#1849).
+    await assertRepaymentsUnlocked(this.transactionRepository, rows);
 
     // Mark as deleted (soft delete); its copies elsewhere count meanwhile.
     const beforeState = { ...statement };
@@ -142,9 +147,15 @@ export class StatementTrashService {
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
-      // Receipts, then rows, before anything else here takes a row lock: an
-      // approve of one of the rows is waited for and its receipt goes back to Review.
+      // Receipts, then its rows and the rows linked to them (repayments, pairs, copies), in id
+      // order and before the copies lock, as a row delete takes them (#1849). An approve of one
+      // of the rows is waited for and its receipt goes back to Review.
+      await lockReceiptsForDelete(manager, workspaceId, rowIds);
+      await lockDeleteClosure(manager, workspaceId, rowIds);
       await sendBackBeforeDirectDelete(manager, workspaceId, rowIds);
+      // Repayments elsewhere linked to its rows go back to their own category.
+      const actorId = options.system ? null : userId;
+      await putBackRepaymentsOf(manager, this.auditService, workspaceId, rowIds, actorId);
       // Their copies elsewhere get an original before the rows go.
       await handOverCopies(manager, workspaceId, id);
       await deletePromotingCopies(transactions, workspaceId, rowIds);
