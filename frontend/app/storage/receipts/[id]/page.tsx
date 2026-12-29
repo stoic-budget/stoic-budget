@@ -20,6 +20,7 @@ import { useReceiptActions } from './hooks/useReceiptActions';
 import { useReceiptAutosave } from './hooks/useReceiptAutosave';
 import { useReceiptDocument } from './hooks/useReceiptDocument';
 import { useReceiptPreview } from './hooks/useReceiptPreview';
+import { ReceiptAttachedNotice } from './ReceiptAttachedNotice';
 import { ReceiptExportDialog } from './ReceiptExportDialog';
 import { ReceiptHeaderActions } from './ReceiptHeaderActions';
 import { ReceiptLoadError } from './ReceiptLoadError';
@@ -226,9 +227,17 @@ export default function ReceiptDocumentPage() {
                 <Typography style={{ fontSize: 16, fontWeight: 500, color: c.ink900 }}>
                   {t.parsedFields}
                 </Typography>
-                <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>
-                  {t.parsedFieldsHint}
-                </Typography>
+                {receipt.attachedRow ? (
+                  <ReceiptAttachedNotice
+                    row={receipt.attachedRow}
+                    receipt={receipt.parsedData}
+                    categories={categories}
+                  />
+                ) : (
+                  <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>
+                    {t.parsedFieldsHint}
+                  </Typography>
+                )}
               </Box>
             </Box>
 
@@ -238,6 +247,8 @@ export default function ReceiptDocumentPage() {
               categories={categories}
               onChange={handleFormChange}
               receiptId={receipt.id}
+              figuresLocked={Boolean(receipt.attachedRow)}
+              categoryLocked={Boolean(receipt.attachedRow?.taxLocked)}
             />
 
             <ReceiptDateNote
