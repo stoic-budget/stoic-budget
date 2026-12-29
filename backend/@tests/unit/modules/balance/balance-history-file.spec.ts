@@ -22,6 +22,12 @@ describe('readBalanceHistoryFile', () => {
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1234.56, currency: 'EUR' }]);
   });
 
+  it('reads a dotted two-digit year day first', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05.11.25,1000\n15.11.25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
   it('reads a number written with an exponent as that number', () => {
     const rows = readBalanceHistoryFile(csv('Date,Balance\n2026-01-10,1e3\n2026-02-10,1.5E+3\n'));
 
