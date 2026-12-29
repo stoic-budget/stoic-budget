@@ -54,10 +54,13 @@ export function UnitSelect({
 export function LineAdjustmentInput({
   value,
   disabled,
+  errorId,
   onChange,
 }: {
   value: number | undefined;
   disabled?: boolean;
+  /** The id of the message saying what is wrong with the value; set, the field reads as invalid. */
+  errorId?: string;
   onChange: (adjustmentPercent: number | undefined) => void;
 }): React.ReactElement {
   const t = useIntlayer('einvoiceFields');
@@ -73,6 +76,9 @@ export function LineAdjustmentInput({
       title={t.lineAdjustment.value}
       value={value ? String(value) : ''}
       disabled={disabled}
+      error={Boolean(errorId)}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
       onChange={event =>
         onChange(event.target.value === '' ? undefined : Number(event.target.value) || undefined)
       }

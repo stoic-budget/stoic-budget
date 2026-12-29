@@ -1,6 +1,6 @@
 import { amountText } from '@/app/components/transactions/helpers/duplicate-draft';
 import type { RecentManualEntry } from '@/app/lib/contracts';
-import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
+import { entryAmountLabel, type ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 
 type ChipAccount = { id: string; name: string; currency: string; isActive: boolean };
 
@@ -37,12 +37,16 @@ export function recentEntryDraft(
   };
 }
 
-/** "ACME Cleaning · 60.00 EUR · Cash": what a chip says. */
-export function recentEntryLabel(entry: RecentManualEntry, accounts: readonly ChipAccount[]) {
+/** "ACME Cleaning · €60.00 · Cash" ("60,00 €" in German): what a chip says. */
+export function recentEntryLabel(
+  entry: RecentManualEntry,
+  accounts: readonly ChipAccount[],
+  locale: string,
+) {
   const currency = entry.currency.toUpperCase();
   const parts = [
     entry.merchant,
-    `${amountText(Number(entry.amount), currency)} ${currency}`,
+    entryAmountLabel(Number(entry.amount), currency, locale),
     usableAccount(entry, accounts)?.name,
   ];
   return parts.filter(Boolean).join(' · ');

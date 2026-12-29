@@ -90,6 +90,16 @@ describe('PublicCalendarFeedService', () => {
     });
   });
 
+  it("speaks the language the member picked in this workspace, else the account's (#1890)", async () => {
+    members.findOne.mockResolvedValueOnce(member({ locale: 'de' }, { locale: 'en' }));
+    const picked = await service.render('token-for-member-one');
+    expect(events.events.mock.calls[0][0]).toEqual(expect.objectContaining({ locale: 'de' }));
+    expect(picked).toContain('Geldtermine');
+
+    members.findOne.mockResolvedValueOnce(member({ locale: null }, { locale: 'de' }));
+    expect(await service.render('token-for-member-one')).toContain('Geldtermine');
+  });
+
   it('dates the feed by the workspace’s day, not the server’s (#2097)', async () => {
     resetWorkspaceZoneCache();
     const workspaces = { findOne: vi.fn(async () => ({ settings: { timeZone: 'America/Los_Angeles' }, owner: null })) };

@@ -22,7 +22,7 @@ describe('property form', () => {
     const form = toForm(
       line({
         attributes: { area: 72.5, areaUnit: 'ft2', address: '1 Example Street' },
-        debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 1 },
+        debt: { kind: 'liability', id: 'mortgage-1', name: 'Mortgage', amount: 1, missing: [] },
       }),
     );
     expect(form).toMatchObject({
@@ -70,7 +70,7 @@ describe('property form', () => {
         kind: 'vehicle',
         attributes: { make: 'ACME' },
         depreciationRate: 10,
-        debt: { kind: 'wallet', id: 'loan-1', name: 'Loan', amount: 1 },
+        debt: { kind: 'wallet', id: 'loan-1', name: 'Loan', amount: 1, missing: [] },
       }),
     );
     expect(formToBody({ ...form, make: '', depreciationRate: '', debt: '' }, 'vehicle')).toEqual({

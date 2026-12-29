@@ -27,12 +27,17 @@ export const CARD_DEBTS_CODE = `${DEBTS_ACCOUNT_CODE}:credit_card`;
  *
  * `unratedFrom` names, per line, the day from which it is unknown: a row left
  * out for want of a rate is missing from the balance of every later day too.
+ * `missing` names what each line left out, so a line off the page names nothing.
  */
 export async function loadComputedLines(
   balanceService: BalanceService,
   workspaceId: string,
   dates: string[],
-): Promise<{ lines: ComputedLines; missing: MissingRate[]; unratedFrom: Map<string, string> }> {
+): Promise<{
+  lines: ComputedLines;
+  missing: Map<string, MissingRate[]>;
+  unratedFrom: Map<string, string>;
+}> {
   const cashMissing: LeftOutDays = new Map();
   const debtsMissing: LeftOutDays = new Map();
   const [cash, debts] = await Promise.all([
@@ -56,7 +61,15 @@ export async function loadComputedLines(
     const first = [...left].sort()[0];
     if (first) unratedFrom.set(code, first);
   }
-  const missing = earliestMissing(missingFromDays(cashMissing), missingFromDays(debtsMissing));
+  const missing = new Map([
+    // Cash is unknown for want of the debts' rates too, so it names them: with the debts taken
+    // off the page nothing else would.
+    [
+      CASH_ACCOUNT_CODE,
+      earliestMissing(missingFromDays(cashMissing), missingFromDays(debtsMissing)),
+    ],
+    [DEBTS_ACCOUNT_CODE, missingFromDays(debtsMissing)],
+  ]);
   return { lines, missing, unratedFrom };
 }
 

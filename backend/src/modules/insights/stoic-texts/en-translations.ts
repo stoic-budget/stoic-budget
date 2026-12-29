@@ -383,27 +383,27 @@ export const en: StoicTextMap = {
     {
       title: 'Some spending is not yet judged',
       message:
-        '{{count}} categories have no class. Decide in Budgets what is necessity, work, virtue or leisure.',
+        'Categories without a class: {{count}}. Decide in Budgets what is necessity, work, virtue or leisure.',
     },
     {
-      title: '{{count}} categories await your judgment',
+      title: 'Categories awaiting your judgment: {{count}}',
       message:
         'They have spending but no class, so the advice cannot weigh them. A minute in Budgets settles it.',
     },
     {
       title: 'Name what your money serves',
       message:
-        '{{count}} categories are still unclassified. Judgment starts with calling things by their right names.',
+        'Categories still unclassified: {{count}}. Judgment starts with calling things by their right names.',
     },
     {
-      title: 'Unjudged spending: {{count}} categories',
+      title: 'Unjudged spending — categories: {{count}}',
       message:
         'Is it a need, your work, a virtue or a pleasure? Only you can say — and the plan becomes clearer once you do.',
     },
     {
       title: 'A few categories have no class',
       message:
-        '{{count}} categories are outside the four classes. Classify them in Budgets so every expense is seen for what it is.',
+        'Categories outside the four classes: {{count}}. Classify them in Budgets so every expense is seen for what it is.',
     },
   ],
   'stoic.small_purchases': [

@@ -25,9 +25,25 @@ from typing import List, Dict, Any
 try:
     import pdfplumber  # type: ignore
     from pdfminer.layout import LTChar, LTContainer, LTCurve  # type: ignore
+    from pdfminer.pdfdocument import PDFPasswordIncorrect  # type: ignore
 except Exception as exc:  # pragma: no cover - surfaced to caller
     sys.stderr.write(f"pdfplumber is required: {exc}\n")
     sys.exit(1)
+
+# The file does not open without its password: no reading, OCR included, can get anything from it.
+EXIT_PASSWORD_REQUIRED = 10
+
+
+def is_password_error(error: BaseException) -> bool:
+    """pdfplumber wraps pdfminer's error in its own: look through the wrapping."""
+    seen: Any = error
+    while seen is not None:
+        if isinstance(seen, PDFPasswordIncorrect) or any(
+            isinstance(arg, PDFPasswordIncorrect) for arg in getattr(seen, "args", ())
+        ):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
 
 
 def normalize_text(value: Any) -> str:
@@ -445,6 +461,9 @@ def main() -> None:  # pragma: no cover - invoked from Node
         result = parse_pdf(file_path)
         json.dump(result, sys.stdout, ensure_ascii=False)
     except Exception as exc:
+        if is_password_error(exc):
+            sys.stderr.write("PDF is locked with a password\n")
+            sys.exit(EXIT_PASSWORD_REQUIRED)
         sys.stderr.write(f"Failed to parse PDF with pdfplumber: {exc}\n")
         sys.exit(1)
 
