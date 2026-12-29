@@ -247,6 +247,14 @@ describe('normalizeDate', () => {
     expect(result!.getFullYear()).toBe(1995);
   });
 
+  it('swaps a short slash date whose middle part cannot be a month, and refuses a day the month lacks', () => {
+    const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    expect(day(normalizeDate('05/13/25'))).toEqual([2025, 5, 13]);
+    expect(day(normalizeDate('12/31/25'))).toEqual([2025, 12, 31]);
+    expect(normalizeDate('31/02/25')).toBeNull();
+    expect(day(normalizeDate('05/11/25'))).toEqual([2025, 11, 5]);
+  });
+
   it('reads year-first dates, not a short year found inside them (#674)', () => {
     const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
     expect(day(normalizeDate('2026/01/15'))).toEqual([2026, 1, 15]);

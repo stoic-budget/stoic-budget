@@ -28,6 +28,12 @@ describe('readBalanceHistoryFile', () => {
     expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
   });
 
+  it('still reads a US short slash date whose middle part cannot be a month', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/13/25,1000\n12/31/25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-05-13', '2025-12-31']);
+  });
+
   it('still takes a real spreadsheet date cell as its day', () => {
     const book = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(
