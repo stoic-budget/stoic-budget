@@ -358,6 +358,17 @@ describe('line items of a shop receipt', () => {
     }
   });
 
+  it('drops the list for a deduction with its minus after the figure', async () => {
+    for (const line of ['Storno Butter 2,29-', 'Nachlass 2,29-', 'Gutschein 2,29-', 'Leergut 2,29-']) {
+      await expect(read('Kaffee 60,00', 'Butter 2,29', line, 'SUMME 60,00')).resolves.toEqual([]);
+    }
+  });
+
+  it('keeps products whose names look like payment or tax words', async () => {
+    await expect(read('Bread 40.00', 'Card 1.50', 'Total 41.50')).resolves.toHaveLength(2);
+    await expect(read('Kaffee 40,00', 'H 3,5% Milch 1,19', 'SUMME 41,19')).resolves.toHaveLength(2);
+  });
+
   it('takes no tax letter after a figure without cents', async () => {
     await expect(read('Roti 17500', 'Block 7 A', 'TOTAL 17500')).resolves.toEqual([['Roti', 17500]]);
   });

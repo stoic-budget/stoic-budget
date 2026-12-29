@@ -47,9 +47,10 @@ const PAID = '(?:cash(?:\\s+(?:tender|change))?|change(?:\\s+due)?)\\s*[:$€£]
 const SAVED = '(?:you\\s+saved|sie\\s+sparen|ihre\\s+ersparnis|gespart)';
 // How it was paid, printed under the total.
 const TENDER =
-  '(?:kartenzahlung|gegeben|bar|karte|karta|got[oó]wka|contant|visa|mastercard|maestro|card|наличными|картой|безналичными|готівка|решта|сдача)\\s*[:*=$€£]?\\s*\\d';
-// A row of the tax table: "A= 7,0% 46,73".
-const TAX_ROW = '[A-H]\\s*=?\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%';
+  '(?:kartenzahlung|gegeben|bar|karte|karta|got[oó]wka|contant|visa|mastercard|maestro|наличными|картой|безналичными|готівка|решта|сдача)\\s*[:*=$€£]?\\s*\\d';
+// A row of the tax table: "A= 7,0% 46,73". "H 3,5% Milch" is milk.
+const TAX_ROW =
+  '[A-H](?:\\s*=\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%|\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%(?!\\s*\\p{L}))';
 // Sums of the lines above, tax, rounding and payment: printed like an item, but nothing bought.
 const NOT_AN_ITEM = new RegExp(
   `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID}|${SAVED}|${TENDER}|${TAX_ROW})`,
@@ -85,9 +86,10 @@ export const quantityLineTotal = (line: string): string | undefined =>
 /**
  * What a line with a minus sign takes off the item above: the amount when the
  * line is a discount, 0 for any other negative line (a returned deposit, a
- * voucher), which no one item can answer for. Undefined without a minus.
+ * voucher), which no one item can answer for. Null for a figure of zero, which
+ * takes nothing off; undefined without a minus.
  */
-export const negativeLine = (line: string): number | undefined => {
+export const negativeLine = (line: string): number | null | undefined => {
   const discount = DISCOUNT_WORD.test(line);
   const deduction = discount || DEDUCTION_WORD.test(line);
   const match = line.match(MINUS_SIGN) ?? (deduction ? line.match(SPACED_MINUS) : null);
@@ -95,6 +97,9 @@ export const negativeLine = (line: string): number | undefined => {
     return undefined;
   }
   const figure = match[1] ?? match[2];
+  if (!/[1-9]/.test(figure)) {
+    return null;
+  }
   const whole = figure.slice(0, -3).replace(/\D/g, '');
   return discount ? Number(`${whole}.${figure.slice(-2)}`) : 0;
 };

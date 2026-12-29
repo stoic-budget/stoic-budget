@@ -276,7 +276,7 @@ export const extractLineItemsFromLines = async (args: {
     }
 
     const off = negativeLine(line);
-    if (off === 0 && !/[1-9]/.test(line.slice(line.search(/[-−]/)))) {
+    if (off === null) {
       continue;
     }
     if (off !== undefined) {
