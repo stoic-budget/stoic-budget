@@ -36,6 +36,12 @@ describe('readBalanceHistoryFile', () => {
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1000, currency: undefined }]);
   });
 
+  it('reads a CSV saved by Excel as "CSV UTF-8", which starts with a byte order mark', () => {
+    const rows = readBalanceHistoryFile(csv('\uFEFFDate,Balance\n2026-02-10,1250.50\n'));
+
+    expect(rows).toEqual([{ date: '2026-02-10', amount: 1250.5, currency: undefined }]);
+  });
+
   it('says what the file is missing when there is no amount column', () => {
     expect(() => readBalanceHistoryFile(csv('Date,Note\n2026-01-10,hello\n'))).toThrow(
       BadRequestException,

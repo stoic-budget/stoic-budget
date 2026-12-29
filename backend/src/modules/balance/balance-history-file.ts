@@ -20,7 +20,11 @@ const CURRENCY_HEADERS = ['currency', 'валюта'];
  * export usually carries a total row or a note at the bottom, and throwing the
  * whole file away over it would send the user back to editing by hand.
  */
-export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
+export function readBalanceHistoryFile(file: Buffer): BalanceHistoryRow[] {
+  // Excel's "CSV UTF-8" starts with a byte order mark, which the library,
+  // told the file is UTF-8, keeps eating into the first header ("Date" read
+  // as "te"), so the date column was never found.
+  const buffer = withoutUtf8Bom(file);
   // cellDates, or a spreadsheet hands back its own serial numbers for days;
   // codepage, or a CSV is read as Windows-1252 and non-Latin headers arrive
   // as mojibake that matches nothing.
@@ -72,6 +76,10 @@ function toDate(value: unknown): Date | null {
     return Number.isNaN(value.getTime()) ? null : value;
   }
   return normalizeDate(String(value ?? ''));
+}
+
+function withoutUtf8Bom(file: Buffer): Buffer {
+  return file[0] === 0xef && file[1] === 0xbb && file[2] === 0xbf ? file.subarray(3) : file;
 }
 
 /** A number cell as the number it is; typed text is read as a statement figure. */
