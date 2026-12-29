@@ -32,10 +32,22 @@ describe('pdf-table.helper', () => {
     expect(transactions.map(t => [t.transactionDate, t.paymentPurpose, t.debit, t.credit])).toEqual([
       [new Date(2025, 10, 4), 'ACME Store - Wireless Buds', 1250.5, undefined],
       [new Date(2025, 10, 5), 'ACME Cafe - Lunch', 300, undefined],
-      [expect.any(Date), 'ACME Market - Weekly', undefined, 75],
+      [new Date(2025, 0, 6, 14, 5, 0), 'ACME Market - Weekly', undefined, 75],
     ]);
-    expect(transactions[2].transactionDate.getDate()).toBe(6);
-    expect(transactions[2].transactionDate.getMonth()).toBe(0);
+  });
+
+  it('keeps a purpose line that quotes a date without leading zeros on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'от 1.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
   });
 
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {

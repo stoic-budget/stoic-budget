@@ -189,11 +189,14 @@ export function normalizeDate(dateStr: string): Date | null {
     const date = new Date(year, month - 1, day, Number(hh), Number(mm), Number(ss));
     return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
   }
-  // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well.
+  // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well,
+  // and "6.1.2025 14:05:00" without the leading zeros.
   const dateTimeMatch = trimmed.match(
-    /(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
+    /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
   );
-  if (dateTimeMatch) {
+  // An unpadded date without a time goes on to the day-first reading below, which also swaps "5.13.2025".
+  const padded = dateTimeMatch && dateTimeMatch[1].length === 2 && dateTimeMatch[2].length === 2;
+  if (dateTimeMatch && (padded || dateTimeMatch[4] !== undefined)) {
     const [, dd, mm, yyyy, hh = '00', min = '00', ss = '00'] = dateTimeMatch;
     return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(ss));
   }
