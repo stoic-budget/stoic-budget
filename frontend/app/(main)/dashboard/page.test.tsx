@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 // @vitest-environment jsdom
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/app/test/setup';
 import DashboardPage from './page';
 
@@ -10,6 +10,11 @@ const refresh = vi.hoisted(() => vi.fn());
 const effectivePeriod = vi.hoisted(() => ({ current: null as string | null }));
 
 const searchParams = vi.hoisted(() => ({ current: new URLSearchParams() }));
+/** The workspace's month rule: a calendar month unless a test sets one. */
+const payPeriods = vi.hoisted(() => ({
+  data: undefined,
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
 /** The saved Overview arrangement: `undefined` while it loads, `null` when nothing was saved. */
 const savedLayout = vi.hoisted(() => ({ current: null as Record<string, unknown> | null | undefined }));
 
@@ -61,7 +66,7 @@ vi.mock('@/app/components/dashboard/OverviewTab', () => ({
 
 // The workspace's month rule is a request of its own; a calendar month here.
 vi.mock('@/app/hooks/usePayPeriods', () => ({
-  usePayPeriods: () => ({ data: undefined, context: undefined }),
+  usePayPeriods: () => payPeriods,
 }));
 
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
@@ -152,6 +157,11 @@ describe('DashboardPage', () => {
     searchParams.current = new URLSearchParams();
     effectivePeriod.current = null;
     savedLayout.current = null;
+    payPeriods.context = undefined;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('keeps the skeleton until the saved arrangement is known, not the default one first', () => {
@@ -208,5 +218,47 @@ describe('DashboardPage', () => {
     expect(
       screen.getByText('Showing latest available period: 2025-05-01 - 2025-05-31'),
     ).toBeInTheDocument();
+  });
+
+  describe('month strip around the current period', () => {
+    // Today 23 December 2026, months from the 20th: the current period is
+    // 20 Dec 2026 – 19 Jan 2027, named January 2027.
+    const startingOn20th = () => {
+      vi.useFakeTimers({ now: new Date(2026, 11, 23, 12), toFake: ['Date'] });
+      payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+    };
+
+    it("keeps the current period's chip open and the later ones shut", () => {
+      startingOn20th();
+      render(<DashboardPage />);
+
+      expect(screen.getByText('2027')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Jan' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Jan' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Feb' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Next year' })).toBeDisabled();
+    });
+
+    it('gets back from December to the current period with "Next year"', () => {
+      startingOn20th();
+      searchParams.current = new URLSearchParams('month=2026-12');
+      render(<DashboardPage />);
+
+      const nextYear = screen.getByRole('button', { name: 'Next year' });
+      expect(nextYear).toBeEnabled();
+      fireEvent.click(nextYear);
+
+      expect(replace).toHaveBeenCalledWith('/dashboard?month=2027-01', { scroll: false });
+    });
+
+    it('shuts the next calendar month when months start on the 1st', () => {
+      vi.useFakeTimers({ now: new Date(2026, 11, 23, 12), toFake: ['Date'] });
+      render(<DashboardPage />);
+
+      expect(screen.getByText('2026')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Dec' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Dec' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Next year' })).toBeDisabled();
+    });
   });
 });
