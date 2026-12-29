@@ -33,15 +33,17 @@ const pick = async (source: string | undefined, onClose = vi.fn()) => {
   await waitFor(() => expect(onClose).toHaveBeenCalled());
 };
 
-const refused = (code: string, message: string) => ({
+const refused = (code: string, message: string, params?: Record<string, number>) => ({
   isAxiosError: true,
   message: 'Request failed with status code 403',
-  response: { status: 403, data: { error: { code, message } } },
+  response: { status: 403, data: { error: { code, message, params } } },
 });
 
-const ru = (code: string): string =>
+const words = (code: string, locale: 'en' | 'ru'): string =>
   (apiErrors.content as unknown as Record<string, { translation: Record<string, string> }>)[code]
-    .translation.ru;
+    .translation[locale];
+const ru = (code: string): string => words(code, 'ru');
+const en = (code: string): string => words(code, 'en');
 
 /** A pick the server refuses: the drawer stays open and says so. */
 const pickRefused = async () => {
@@ -54,6 +56,7 @@ describe('DocumentCategoryDrawer', () => {
   beforeEach(() => {
     api.patch.mockReset().mockResolvedValue({ data: {} });
     vi.mocked(toast.error).mockReset();
+    vi.mocked(toast.success).mockClear();
   });
 
   afterEach(() => {
@@ -97,5 +100,21 @@ describe('DocumentCategoryDrawer', () => {
     expect(api.patch).toHaveBeenCalledWith('/receipts/doc-1', {
       parsedData: { categoryId: 'c-food', category: 'Food' },
     });
+  });
+
+  it('says why the server refused the category, and stays open', async () => {
+    api.patch.mockRejectedValue(
+      refused('TAX_LOCKED', 'The transaction is on a filed tax return', { count: 1 }),
+    );
+    const onClose = vi.fn();
+    renderWithQuery(
+      <DocumentCategoryDrawer target={{ id: 'doc-1', source: 'scan' }} onClose={onClose} />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Food/ }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(en('TAX_LOCKED').replace('{{count}}', '1')),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

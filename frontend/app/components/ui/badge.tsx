@@ -4,13 +4,7 @@ import Chip, { type ChipProps } from '@mui/material/Chip';
 import * as React from 'react';
 
 export type BadgeVariant =
-  | 'default'
-  | 'secondary'
-  | 'outline'
-  | 'destructive'
-  | 'success'
-  | 'warning'
-  | 'info';
+  'default' | 'secondary' | 'outline' | 'destructive' | 'success' | 'warning' | 'info';
 
 export interface BadgeProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'color'> {
   variant?: BadgeVariant;

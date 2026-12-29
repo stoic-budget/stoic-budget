@@ -14,8 +14,7 @@ export type CloseStep = {
 
 /** Worth a look but not a step of the close. */
 export type AttentionItem =
-  | { id: 'unread'; count: number; href: string }
-  | { id: 'parsing'; count: number; href: string };
+  { id: 'unread'; count: number; href: string } | { id: 'parsing'; count: number; href: string };
 
 export type MonthCloseModel = {
   steps: CloseStep[];

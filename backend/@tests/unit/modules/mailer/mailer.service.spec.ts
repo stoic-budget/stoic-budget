@@ -92,6 +92,22 @@ describe('MailerService', () => {
     expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({ host: 'mailpit' }));
   });
 
+  // #1782: what the reset page may say to anyone, so it reads the server's own SMTP only.
+  describe('isServerMailConfigured', () => {
+    it('is false without SMTP_HOST and SMTP_FROM', () => {
+      delete process.env.SMTP_FROM;
+      expect(mailer.isServerMailConfigured()).toBe(false);
+      process.env.SMTP_HOST = 'smtp.example.co.il';
+      expect(mailer.isServerMailConfigured()).toBe(false);
+    });
+
+    it('is true with both', () => {
+      process.env.SMTP_HOST = 'smtp.example.co.il';
+      process.env.SMTP_FROM = 'noreply@example.co.il';
+      expect(mailer.isServerMailConfigured()).toBe(true);
+    });
+  });
+
   describe('the health page signal', () => {
     const recordSmtpSend = vi.fn(async () => undefined);
     const watched = new MailerService(settings as never, { recordSmtpSend } as never);

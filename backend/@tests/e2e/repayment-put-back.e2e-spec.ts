@@ -39,10 +39,15 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   const server = () => app.getHttpServer();
   const reload = (id: string) => dataSource.getRepository(Transaction).findOneByOrFail({ id });
 
-  async function bookExpense(amount: string, merchant: string, date: string): Promise<string> {
+  async function bookExpense(
+    amount: string,
+    merchant: string,
+    date: string,
+    currency = 'KZT',
+  ): Promise<string> {
     const statement = await as(request(server()).post('/statements/manual-expense'))
       .field('amount', amount)
-      .field('currency', 'KZT')
+      .field('currency', currency)
       .field('merchant', merchant)
       .field('categoryId', dining)
       .field('date', date)
@@ -54,8 +59,13 @@ describe('Repayment put back when its expense goes (e2e)', () => {
   }
 
   /** An incoming payment under Other income, linked to `expense`: it takes Dining. */
-  async function linkedRepayment(expense: string, amount: number, date: string): Promise<string> {
-    const id = await bookExpense(String(amount), 'Member One', date);
+  async function linkedRepayment(
+    expense: string,
+    amount: number,
+    date: string,
+    currency?: string,
+  ): Promise<string> {
+    const id = await bookExpense(String(amount), 'Member One', date, currency);
     await dataSource.getRepository(Transaction).update(id, {
       transactionType: TransactionType.INCOME,
       credit: amount,
@@ -364,5 +374,111 @@ describe('Repayment put back when its expense goes (e2e)', () => {
     expect(delete_).toBe('ok');
     expect(res.status).toBe(204);
     expect((await reload(repayment)).categoryId).toBe(otherIncome);
+  });
+
+  /**
+   * A custom table of one ACME Store row converted to a statement: the address that
+   * converts it again, and its expense under Dining. Each table its own amount, so no
+   * row repeats another table's. `addRow` puts another row in the table.
+   */
+  async function convertedTable(
+    name: string,
+    amount: number,
+  ): Promise<{ convert: string; expense: string; addRow: (amount: number) => Promise<void> }> {
+    const tableId = (await as(request(server()).post('/custom-tables')).send({ name }).expect(201))
+      .body.id;
+    const keys: Record<string, string> = {};
+    for (const [title, type] of [
+      ['Date', 'date'],
+      ['Amount', 'number'],
+      ['Vendor', 'text'],
+    ]) {
+      keys[title] = (
+        await as(request(server()).post(`/custom-tables/${tableId}/columns`)).send({ title, type })
+      ).body.key;
+    }
+    const addRow = async (rowAmount: number) => {
+      await as(request(server()).post(`/custom-tables/${tableId}/rows`))
+        .send({
+          data: { [keys.Date]: '2026-10-01', [keys.Amount]: rowAmount, [keys.Vendor]: 'ACME Store' },
+        })
+        .expect(201);
+    };
+    await addRow(amount);
+    const convert = `/custom-tables/${tableId}/convert-to-statement`;
+    const { statementId } = (await as(request(server()).post(convert)).expect(201)).body;
+    const [{ id: expense }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE workspace_id = $1 AND statement_id = $2',
+      [owner.workspaceId, statementId],
+    );
+    await dataSource.getRepository(Transaction).update(expense, { categoryId: dining });
+    return { convert, expense, addRow };
+  }
+
+  it('puts a repayment back when the table its expense came from is converted again (#1945)', async () => {
+    const { convert, expense } = await convertedTable('Shop costs', 70);
+    const repayment = await linkedRepayment(expense, 70, '2026-10-02');
+
+    await as(request(server()).post(convert)).expect(201);
+    await expect(
+      dataSource.getRepository(Transaction).findOneBy({ id: expense }),
+    ).resolves.toBeNull();
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+    });
+    const entries = await dataSource.query(
+      `SELECT actor_id FROM audit_events
+        WHERE entity_id = $1 AND meta ->> 'categoryPutBackByDelete' = 'true'`,
+      [repayment],
+    );
+    expect(entries).toEqual([{ actor_id: owner.userId }]);
+  });
+
+  it('puts back a whole repayment, unpaired, when the table its expense came from is converted again', async () => {
+    const { convert, expense } = await convertedTable('Shop costs paid back', 55);
+    const { currency } = await reload(expense);
+    const repayment = await linkedRepayment(expense, 55, '2026-10-04', currency);
+    expect((await reload(repayment)).transferPairId).not.toBeNull();
+
+    await as(request(server()).post(convert)).expect(201);
+    expect(await reload(repayment)).toMatchObject({
+      categoryId: otherIncome,
+      reimbursementOfId: null,
+      transferPairId: null,
+      transferPairKind: null,
+    });
+  });
+
+  it('keeps the old rows and their repayments when writing the new rows fails', async () => {
+    const { convert, expense, addRow } = await convertedTable('Shop costs mistyped', 85);
+    const repayment = await linkedRepayment(expense, 35, '2026-10-05');
+    const { statementId } = await reload(expense);
+    const before = await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId]);
+    // A document number typed into Amount: more than the money columns hold.
+    await addRow(49_123_456_789_012);
+
+    await as(request(server()).post(convert)).expect(400);
+    expect(await reload(expense)).toMatchObject({ statementId });
+    expect(await reload(repayment)).toMatchObject({ categoryId: dining, reimbursementOfId: expense });
+    expect(await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId])).toEqual(
+      before,
+    );
+  });
+
+  it('refuses to convert a table again while a repayment of its expense is on a filed tax return', async () => {
+    const { convert, expense } = await convertedTable('Shop costs on a return', 45);
+    const repayment = await linkedRepayment(expense, 30, '2026-10-03');
+    await lockOnReturn(repayment);
+    const { statementId } = await reload(expense);
+    const before = await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId]);
+
+    const refused = await as(request(server()).post(convert)).expect(409);
+    expect(refused.body.error.code).toBe('TAX_LOCKED');
+    expect(await reload(expense)).toMatchObject({ statementId });
+    expect(await reload(repayment)).toMatchObject({ categoryId: dining, reimbursementOfId: expense });
+    expect(await dataSource.query('SELECT * FROM statements WHERE id = $1', [statementId])).toEqual(
+      before,
+    );
   });
 });

@@ -32,7 +32,7 @@ describe('PasswordResetService', () => {
   let passkeyRepository: { find: Mock };
   let passkeysService: { reportRemoved: Mock };
   let mcpOAuthGrants: { revokeAllOfUser: Mock };
-  let mailerService: { send: Mock };
+  let mailerService: { send: Mock; isServerMailConfigured: Mock };
   let auditService: { createEvent: Mock };
   let calendarFeeds: { revokeAllOf: Mock };
   let service: PasswordResetService;
@@ -69,7 +69,10 @@ describe('PasswordResetService', () => {
     passkeyRepository = { find: vi.fn().mockResolvedValue([]) };
     passkeysService = { reportRemoved: vi.fn() };
     mcpOAuthGrants = { revokeAllOfUser: vi.fn().mockResolvedValue(undefined) };
-    mailerService = { send: vi.fn().mockResolvedValue(true) };
+    mailerService = {
+      send: vi.fn().mockResolvedValue(true),
+      isServerMailConfigured: vi.fn().mockReturnValue(true),
+    };
     auditService = { createEvent: vi.fn().mockResolvedValue({}) };
     calendarFeeds = { revokeAllOf: vi.fn() };
 
@@ -118,7 +121,9 @@ describe('PasswordResetService', () => {
     it('does nothing and still resolves for an unknown address', async () => {
       userRepository.findOne.mockResolvedValue(null);
 
-      await expect(service.requestReset('nobody@example.com')).resolves.toBeUndefined();
+      await expect(service.requestReset('nobody@example.com')).resolves.toMatchObject({
+        serverSendsMail: true,
+      });
 
       expect(tokenRepository.save).not.toHaveBeenCalled();
       expect(mailerService.send).not.toHaveBeenCalled();
@@ -138,14 +143,62 @@ describe('PasswordResetService', () => {
       userRepository.findOne.mockResolvedValue(activeUser);
       mailerService.send.mockRejectedValue(new Error('smtp is down'));
 
-      await expect(service.requestReset('user@example.com')).resolves.toBeUndefined();
+      await expect(service.requestReset('user@example.com')).resolves.toMatchObject({
+        serverSendsMail: true,
+      });
     });
 
     it('resolves when SMTP is not configured at all', async () => {
       userRepository.findOne.mockResolvedValue(activeUser);
       mailerService.send.mockResolvedValue(false);
 
-      await expect(service.requestReset('user@example.com')).resolves.toBeUndefined();
+      await expect(service.requestReset('user@example.com')).resolves.toBeDefined();
+    });
+
+    // #1782: a server with no mail set up says so, and says it the same way for
+    // every address, so the answer still reveals nothing about which ones exist.
+    describe.each([true, false])('server mail set up: %s', configured => {
+      beforeEach(() => mailerService.isServerMailConfigured.mockReturnValue(configured));
+
+      it('answers alike for a known, an unknown and a deactivated address', async () => {
+        userRepository.findOne.mockResolvedValueOnce(activeUser);
+        const known = await service.requestReset('user@example.com');
+        userRepository.findOne.mockResolvedValueOnce(null);
+        const unknown = await service.requestReset('nobody@example.com');
+        userRepository.findOne.mockResolvedValueOnce({ ...activeUser, isActive: false });
+        const inactive = await service.requestReset('user@example.com');
+
+        expect(known).toEqual({ serverSendsMail: configured, message: expect.any(String) });
+        expect(unknown).toEqual(known);
+        expect(inactive).toEqual(known);
+      });
+
+      // The account's own workspace SMTP may send the link, may refuse it, or
+      // may not be linked to the account at all, and the answer is the same
+      // for every address: it must claim neither that a link went out nor that
+      // none did, only the condition under which one can arrive.
+      it.runIf(!configured)('claims neither that a link went out nor that none did', async () => {
+        userRepository.findOne.mockResolvedValueOnce(null);
+        const { message } = await service.requestReset('nobody@example.com');
+
+        expect(message).not.toMatch(/no reset link is on its way|cannot send/i);
+        expect(message).not.toMatch(/went out|was sent|is on its way/i);
+        expect(message).toMatch(/can only reach you if that address has an account/);
+        expect(message).toMatch(/own SMTP server/);
+      });
+
+      // Even when the account's own mail server refuses or skips the mail.
+      it.each([
+        ['skipped', () => mailerService.send.mockResolvedValue(false)],
+        ['refused', () => mailerService.send.mockRejectedValue(new Error('smtp down'))],
+      ])('answers alike when the send was %s', async (_, arrange) => {
+        arrange();
+        userRepository.findOne.mockResolvedValueOnce(activeUser);
+        const known = await service.requestReset('user@example.com');
+        userRepository.findOne.mockResolvedValueOnce(null);
+
+        await expect(service.requestReset('nobody@example.com')).resolves.toEqual(known);
+      });
     });
   });
 

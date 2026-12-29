@@ -217,6 +217,12 @@ const BALANCE = {
     'available',
     'limit',
     'lmt',
+    'remaining',
+    'outstanding',
+    'total\\s+due',
+    // French "Solde disponible"; Arabic "رصيد", also with its article: "الرصيد".
+    'solde',
+    '(?:ال)?رصيد',
     ...CYRILLIC_BALANCE,
     'залишок',
     'ліміт',
