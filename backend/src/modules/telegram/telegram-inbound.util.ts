@@ -82,6 +82,21 @@ const takeCurrency = (token: string | undefined): string | null => {
  */
 const ROUBLE_LETTER = /^р\.?$/iu;
 
+/**
+ * "10к", "1.5k", "10к.": thousands, the letter glued to the figure and ending the word (a full
+ * stop after it ends the sentence and is dropped); not "10кг", "10к-во" (quantity), "10k's",
+ * "x10k" (a model code), "10k.com" or a date-like "05.11к".
+ */
+const THOUSANDS_SUFFIX = /^[kк](?:\.(?![\p{L}\d])|(?![\p{L}\d.\-'’]))/iu;
+
+/** Length of the thousands suffix after the figure at `start`, 0 when there is none. */
+const thousandsSuffix = (text: string, start: number, figure: string): number => {
+  if (LETTER_PATTERN.test(text[start - 1] ?? '') || DATE_LIKE_PATTERN.test(figure)) {
+    return 0;
+  }
+  return THOUSANDS_SUFFIX.exec(text.slice(start + figure.length))?.[0].length ?? 0;
+};
+
 /** The figure as `Number` reads it: a mark that repeats or comes first groups, the last one before cents is decimal. */
 function ungroupFigure(figure: string): string {
   const marks: string[] = figure.match(/[.,]/g) ?? [];
@@ -95,10 +110,13 @@ function ungroupFigure(figure: string): string {
 
 function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
   const start = match.index ?? 0;
-  const end = start + match[0].length;
-  const digits = ungroupFigure(match[1].replace(GROUP_SPACE_PATTERN, ''));
-  const amount = Number(digits);
-  const integerDigits = digits.split('.')[0].length;
+  const figure = match[1];
+  const suffix = thousandsSuffix(text, start, figure);
+  const thousands = suffix > 0;
+  const end = start + figure.length + suffix;
+  const digits = ungroupFigure(figure.replace(GROUP_SPACE_PATTERN, ''));
+  const amount = Number(digits) * (thousands ? 1000 : 1);
+  const integerDigits = digits.split('.')[0].length + (thousands ? 3 : 0);
   const before = text.slice(0, start).trim();
   const after = text.slice(end).trim();
   const base = { amount, integerDigits, weak: false };
@@ -127,12 +145,36 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
     };
   }
   const rouble = ROUBLE_LETTER.test(afterTokens[0] ?? '');
+  // A "10к" is a price as much as a plain figure: next to one, the line is asked about.
   const weak =
-    DATE_LIKE_PATTERN.test(match[1]) ||
+    DATE_LIKE_PATTERN.test(figure) ||
     LETTER_PATTERN.test(text[start - 1] ?? '') ||
     (!rouble && LETTER_PATTERN.test(text[end] ?? ''));
   const rest = rouble ? afterTokens.slice(1).join(' ') : after;
   return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, rest] };
+}
+
+/**
+ * "iPhone 15 100к" (15 and 100 000) or "1 500к" (1 500 000, or 1 and 500 000): a space-grouped
+ * figure before "к" may be one number or two, so the line is asked about.
+ */
+const groupedThousands = (text: string, match: RegExpMatchArray): boolean =>
+  /[ \u00a0\u202f]/u.test(match[1]) && thousandsSuffix(text, match.index ?? 0, match[1]) > 0;
+
+/** Every amount in the line, or null when a grouped "к" figure makes it ambiguous. */
+function readCandidates(text: string, masked: string): AmountCandidate[] | null {
+  const matches = [...masked.matchAll(AMOUNT_PATTERN)];
+  if (matches.some(match => groupedThousands(text, match))) {
+    return null;
+  }
+  const candidates: AmountCandidate[] = [];
+  let takenUntil = 0;
+  for (const match of matches) {
+    const candidate = readCandidate(text, match, takenUntil);
+    takenUntil = candidate.currencyEnd ?? takenUntil;
+    candidates.push(candidate);
+  }
+  return candidates;
 }
 
 /**
@@ -162,12 +204,9 @@ export function parseExpenseText(input: string): ParsedExpenseLine {
     const to = m[0].startsWith('+') ? phoneEnd(text, from, from + m[0].length) : from + m[0].length;
     masked = masked.slice(0, from) + '_'.repeat(to - from) + masked.slice(to);
   }
-  const candidates: AmountCandidate[] = [];
-  let takenUntil = 0;
-  for (const match of masked.matchAll(AMOUNT_PATTERN)) {
-    const candidate = readCandidate(text, match, takenUntil);
-    takenUntil = candidate.currencyEnd ?? takenUntil;
-    candidates.push(candidate);
+  const candidates = readCandidates(text, masked);
+  if (!candidates) {
+    return 'expense_text_ambiguous';
   }
 
   const withCurrency = candidates.filter(c => c.currency);

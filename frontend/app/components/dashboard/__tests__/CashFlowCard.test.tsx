@@ -8,6 +8,11 @@ import { wholeLine } from './whole-line';
 
 const accountsProps = vi.hoisted(() => vi.fn<(props: Record<string, unknown>) => void>());
 const entriesMock = vi.hoisted(() => vi.fn());
+/** The workspace's month rule: the calendar month unless a test sets one. */
+const payPeriods = vi.hoisted(() => ({
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 
 vi.mock('@/app/hooks/useDashboard', () => ({ useCashFlowEntries: entriesMock }));
 const flowProps = vi.hoisted(() => vi.fn());
@@ -64,6 +69,7 @@ describe('CashFlowCard', () => {
     entriesMock.mockReset();
     entriesMock.mockReturnValue(undefined);
     window.localStorage.clear();
+    payPeriods.context = undefined;
   });
 
   it("shows the accounts' balances for the picked month, linking to Accounts", () => {
@@ -332,6 +338,18 @@ describe('CashFlowCard', () => {
       expect(screen.getByText('View all').closest('a')).toHaveAttribute(
         'href',
         '/reports?tab=cash-flow&from=2026-07-01&to=2026-07-31',
+      );
+    });
+
+    it("links to Reports on the period's own days when months start on the 20th", () => {
+      // "January 2027" is 20 Dec 2026 – 19 Jan 2027, not 1–31 January.
+      payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+      window.localStorage.setItem('seneca.cashFlowView', 'flow');
+      render(<CashFlowCard formatAmount={String} activeMonth="2027-01" days={days} />);
+
+      expect(screen.getByText('View all').closest('a')).toHaveAttribute(
+        'href',
+        '/reports?tab=cash-flow&from=2026-12-20&to=2027-01-19',
       );
     });
 

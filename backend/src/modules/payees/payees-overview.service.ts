@@ -139,12 +139,12 @@ export class PayeesOverviewService {
                 : null,
             vendorDomain: domains.get(id) ?? null,
             ...payeeLogoOf(payee),
-            ...figuresOf(totals),
+            ...figuresOf(totals, target),
           },
         ];
       }),
-      withoutPayee: withoutPayee && figuresOf(withoutPayee),
-      othersPrivate: othersPrivate && figuresOf(othersPrivate),
+      withoutPayee: withoutPayee && figuresOf(withoutPayee, target),
+      othersPrivate: othersPrivate && figuresOf(othersPrivate, target),
       totalPayees: byPayee.size,
       totalAmount: rated(convert.missingFrom).known(
         roundToScale(
@@ -152,6 +152,7 @@ export class PayeesOverviewService {
             (sum, [, totals]) => sum + totals.amount,
             (withoutPayee?.amount ?? 0) + (othersPrivate?.amount ?? 0),
           ),
+          target,
         ),
       ),
       months: period.keys.map(month => ({ month, count: counts.get(month) ?? 0 })),
@@ -241,22 +242,21 @@ export class PayeesOverviewService {
       }
     }
     const { known } = rated(convert.missingFrom);
+    const money = (value: number) => roundToScale(value, target);
     const spentLastYear = [...spent.values()].reduce((sum, value) => sum + value, 0);
 
     return {
       currency: target,
       months: months.map(month => ({
         month,
-        spent: unratedMonths.has(month) ? null : roundToScale(spent.get(month) ?? 0),
-        received: unratedMonths.has(month) ? null : roundToScale(received.get(month) ?? 0),
+        spent: unratedMonths.has(month) ? null : money(spent.get(month) ?? 0),
+        received: unratedMonths.has(month) ? null : money(received.get(month) ?? 0),
       })),
-      spentLastYear: known(roundToScale(spentLastYear)),
-      receivedLastYear: known(
-        roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
-      ),
+      spentLastYear: known(money(spentLastYear)),
+      receivedLastYear: known(money([...received.values()].reduce((sum, value) => sum + value, 0))),
       count: Number(span?.count ?? 0),
       spentCount,
-      averageSpent: spentCount > 0 ? known(roundToScale(paid / spentCount)) : null,
+      averageSpent: spentCount > 0 ? known(money(paid / spentCount)) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),
       aliases,

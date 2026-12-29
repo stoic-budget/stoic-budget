@@ -579,6 +579,27 @@ describe('BudgetsService', () => {
       expect(budgetRepository.update).toHaveBeenCalledTimes(2);
     });
 
+    it('says nothing of the month before a budget created early on the 1st in Tokyo (#2038)', async () => {
+      // 01:00 on 1 April in Tokyo is still 31 March in UTC: March was never the budget's.
+      budgetRepository.find.mockResolvedValue([
+        budget({ workspaceId: 'workspace-tokyo', createdAt: new Date('2026-03-31T16:00:00.000Z') }),
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      Object.assign(manager, {
+        getRepository: () => ({
+          findOne: vi.fn(async () => ({ id: 'workspace-tokyo', settings: { timeZone: 'Asia/Tokyo' } })),
+        }),
+      });
+
+      try {
+        await service.checkBudgetAlerts('workspace-tokyo', undefined, [new Date(2026, 2, 20), april]);
+
+        expect(pastNotices().map(payload => payload.meta.periodStarts)).toEqual([['2026-04-01']]);
+      } finally {
+        Reflect.deleteProperty(manager, 'getRepository');
+      }
+    });
+
     it('names every month a bulk confirm pushed over in one notice per budget', async () => {
       budgetRepository.find.mockResolvedValue([budget()]);
       transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
@@ -611,6 +632,29 @@ describe('BudgetsService', () => {
       ]);
 
       expect(pastNotices().map(payload => payload.meta.periodStarts)).toEqual([['2026-04-01']]);
+    });
+
+    it('does not tell a month again after the alert sent while it was current was cleaned up (#2037)', async () => {
+      // April, while it is current: the budget goes over and its alert goes out.
+      vi.setSystemTime(new Date('2026-04-20T12:00:00.000Z'));
+      budgetRepository.find.mockResolvedValue([
+        budget({ currentPeriodStart: new Date('2026-04-01T00:00:00.000Z') }),
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      budgetRepository.update.mockResolvedValue({ affected: 1 });
+      await service.checkBudgetAlerts('workspace-1');
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledWith(
+        expect.objectContaining({ messageKey: 'budget.exceeded' }),
+      );
+
+      // Notifications older than 90 days are deleted; in August a late April row starts counting.
+      sent = [];
+      vi.setSystemTime(new Date('2026-08-08T12:00:00.000Z'));
+      budgetRepository.find.mockResolvedValue([budget()]);
+      budgetRepository.update.mockResolvedValue({ affected: 0 });
+      await service.checkBudgetAlerts('workspace-1', undefined, [april]);
+
+      expect(pastNotices()).toEqual([]);
     });
 
     it('tells a month once when two checks claim it at the same time, holding no transaction', async () => {
@@ -658,7 +702,10 @@ describe('BudgetsService', () => {
           meta: expect.objectContaining({ periodStart: '2026-05-01' }),
         }),
       );
-      expect(manager.query).not.toHaveBeenCalled();
+      // Only this month's claim, kept for when its notification is gone: no past notice.
+      expect(manager.query).toHaveBeenCalledTimes(1);
+      expect(manager.query.mock.calls[0][1]).toEqual(['budget-1', ['2026-05-01'], 'workspace-1']);
+      expect(pastNotices()).toEqual([]);
     });
   });
 
@@ -789,6 +836,42 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
         start: new Date(2026, 1, 1),
       });
+    });
+
+    it('starts the carry on the day the budget was created in the workspace zone (#2038)', async () => {
+      // 01:00 on 1 May in Tokyo is still 30 April in UTC: April was never the budget's.
+      const createdAt = new Date('2026-04-30T16:00:00.000Z');
+      const inTokyo = {
+        ...budgetRepository,
+        manager: {
+          getRepository: () => ({
+            findOne: vi.fn(async () => ({ id: 'workspace-1', settings: { timeZone: 'Asia/Tokyo' } })),
+          }),
+        },
+      };
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, createdAt }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockReturnValue({
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue([]),
+      });
+      const service = new BudgetsService(
+        inTokyo as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+      );
+
+      const [budget] = await service.findAll('workspace-1');
+
+      expect(budget.carriedAmount).toBe(0);
+      expect(budget.availableAmount).toBe(100);
     });
 
     it.each([

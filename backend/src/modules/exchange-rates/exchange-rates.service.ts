@@ -226,8 +226,8 @@ export class ExchangeRatesService {
     return foldRateCurve(quotes, fromDate, toDate, fresh?.rate ?? null);
   }
 
-  /** See ManualRates.setManualRate. */
-  setManualRate(
+  /** See ManualRates.setManualRate. Without a date: today on the workspace's calendar, as lookups read it. */
+  async setManualRate(
     workspaceId: string,
     from: string,
     to: string,
@@ -236,7 +236,9 @@ export class ExchangeRatesService {
   ): Promise<{ from: string; to: string; rate: number; rateDate: string }> {
     const normalizedFrom = this.normalizeCurrencyCode(from);
     const normalizedTo = this.normalizeCurrencyCode(to);
-    return this.manualRates.setManualRate(workspaceId, normalizedFrom, normalizedTo, rate, date);
+    const day =
+      (await workspaceRateDay(date, workspaceId, id => this.workspaceTimeZone(id))) ?? date;
+    return this.manualRates.setManualRate(workspaceId, normalizedFrom, normalizedTo, rate, day);
   }
 
   /**

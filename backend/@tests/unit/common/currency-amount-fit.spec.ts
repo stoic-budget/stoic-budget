@@ -6,6 +6,8 @@ import {
   CreateWalletBody,
   fitsCurrencyMinorUnits,
   LoanPaymentSplitBody,
+  SplitTransactionBody,
+  UpdateBalanceSnapshotBody,
 } from '@/contracts';
 
 const decode = <S extends Schema.Top & Schema.Codec<unknown, unknown, never, never>>(
@@ -68,6 +70,50 @@ describe('amounts take the currency\'s minor units (#1216)', () => {
       expect(() => assertAmountsFitCurrency([null, undefined, 12.34], 'USD', 'amount')).not.toThrow();
       expect(() => assertAmountsFitCurrency([1500], 'JPY', 'amount')).not.toThrow();
       expect(() => assertAmountsFitCurrency([1500.5], 'JPY', 'amount')).not.toThrow();
+    });
+  });
+
+  describe('exact at any size a money column holds (#2138)', () => {
+    const accountId = '00000000-0000-4000-8000-000000000001';
+    const split = (amount: number) =>
+      decode(SplitTransactionBody, { parts: [{ amount }, { amount: 1 }] }).parts[0].amount;
+    const row = (amount: number) =>
+      decode(AddStatementRowBody, {
+        transactionDate: '2026-12-01',
+        counterpartyName: 'ACME Store - Wireless Buds',
+        amount,
+      }).amount;
+
+    // EUR at two decimals, KWD at three, CLF at four, and CLF at its column's limit.
+    const figures = [2205042116993.36, 558062387891.889, 12.3456, 99999999999.9999];
+
+    it.each(figures)('takes %s as a split part and as a statement row, signed either way', figure => {
+      expect(split(figure)).toBe(figure);
+      expect(row(figure)).toBe(figure);
+      expect(row(-figure)).toBe(-figure);
+    });
+
+    it('takes every three-decimal figure below 10^12, built from its digits', () => {
+      let seed = 2138;
+      const next = () => {
+        seed = (seed * 48271) % 2147483647;
+        return seed;
+      };
+      for (let i = 0; i < 5000; i += 1) {
+        const whole = (next() % 1_000_000) * 1_000_000 + (next() % 1_000_000);
+        const figure = Number(`${whole}.${String(next() % 1000).padStart(3, '0')}`);
+        expect(split(figure)).toBe(figure);
+        expect(decode(UpdateBalanceSnapshotBody, { accountId, amount: figure }).amount).toBe(figure);
+      }
+    });
+
+    it('still refuses a fifth decimal in a part or a row, and a fourth elsewhere', () => {
+      expect(() => split(12.34567)).toThrow('at most 4 decimal places');
+      expect(() => row(-12.34567)).toThrow('at most 4 decimal places');
+      expect(() => split(1e-7)).toThrow('at most 4 decimal places');
+      expect(() => decode(UpdateBalanceSnapshotBody, { accountId, amount: 12.3456 })).toThrow(
+        'at most 3 decimal places',
+      );
     });
   });
 });

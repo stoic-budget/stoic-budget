@@ -206,6 +206,22 @@ describe('SubscriptionAutoLinkSubscriber', () => {
     expect(manager.query).not.toHaveBeenCalled();
   });
 
+  it('leaves a duplicate row alone: no second payment, no price change from an old copy (#2063)', async () => {
+    // A statement uploaded again repeats a charge from before the price went up to 20.
+    await insert(
+      row({
+        isDuplicate: true,
+        duplicateOfId: 'tx-original',
+        amount: -18,
+        transactionDate: '2026-06-03',
+      }),
+    );
+
+    expect(manager.query).not.toHaveBeenCalled();
+    expect(chargeRepository.save).not.toHaveBeenCalled();
+    expect(subscriptionRepository.save).not.toHaveBeenCalled();
+  });
+
   it('links a row once the bank booked it, as the insert would have, and audits it', async () => {
     const findOne = vi.fn(async () => row());
     const dataSource = {

@@ -20,7 +20,7 @@ import { StatementParsingQueue } from '../parsing/queue/statement-parsing.queue'
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 
 import { ensureCanEditStatements, ensureCanModifyStatement } from './statement-access';
-import { accountOfUpload } from './statement-accounts';
+import { accountOfUpload, branchOfUpload } from './statement-accounts';
 
 /**
  * A statement file coming in: checked against the ones already filed (the
@@ -77,6 +77,11 @@ export class StatementUploadService {
     // statement carries its wallet's, else the workspace's (#675).
     const currency = await this.currencyFor(walletId ?? null, workspaceId);
     const accountId = await accountOfUpload(this.walletRepository, walletId, workspaceId);
+    const uploadBranchId = await branchOfUpload(
+      this.statementRepository.manager,
+      branchId,
+      workspaceId,
+    );
 
     const savedStatement = await this.statementRepository.manager.transaction(async manager => {
       const statements = manager.getRepository(Statement);
@@ -125,9 +130,10 @@ export class StatementUploadService {
         walletId: accountId,
         status: StatementStatus.UPLOADED,
         parsingDetails:
-          requireManualCategorySelection || bankSync
+          requireManualCategorySelection || uploadBranchId || bankSync
             ? {
                 ...(requireManualCategorySelection && { manualCategorySelectionRequired: true }),
+                ...(uploadBranchId && { uploadBranchId }),
                 ...(bankSync && { bankSync: true }),
               }
             : null,

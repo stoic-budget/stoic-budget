@@ -5,7 +5,7 @@ import { hasPermissions } from '../../common/authz/request-permissions';
 import { APP_NAME } from '../../common/brand';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CalendarFeed } from '../../entities/calendar-feed.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { CalendarFeedService } from './calendar-feed.service';
@@ -35,14 +35,17 @@ export class PublicCalendarFeedService {
     if (!(feed && member?.user?.isActive) || member.user.deletedAt) {
       throw new NotFoundException(appError('CALENDAR_FEED_NOT_FOUND'));
     }
-    const locale = member.user.locale || 'en';
+    // The language picked in this workspace; the account's only when none was.
+    const locale = member.locale || member.user.locale || 'en';
     const labels = calendarFeedLabels(locale);
     const context: FeedContext = {
       workspaceId: feed.workspaceId,
       memberId: member.id,
       locale,
       labels,
-      today: localDay(now),
+      // The workspace's day, not the server's: in the evening west of UTC a charge due today
+      // would already count as past and drop out of the calendar.
+      today: await clockToday(this.memberRepository, feed.workspaceId, now),
     };
     const events = await this.events.events(context, this.kindsFor(feed, member));
     await this.feeds.markFetched(feed);

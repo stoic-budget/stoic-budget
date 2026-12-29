@@ -9,7 +9,13 @@ import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { LineAdjustmentInput, UnitSelect } from '../../XRechnungFields';
-import { type InvoiceForm, lineAmount } from '../useInvoiceForm';
+import {
+  type InvoiceForm,
+  isQuantityMissing,
+  type LineFigure,
+  lineAmount,
+  tooFineFigures,
+} from '../useInvoiceForm';
 import { WizardField, WizardTotals } from '../WizardChrome';
 
 /** The lines of the invoice, one card each, with the amount worked out as you type. */
@@ -37,6 +43,36 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
     KGM: einvoice.unitKilogram.value,
   };
   const money = (value: number) => formatMoney(value, currency, locale);
+  const decimalsMessages: Record<LineFigure, string> = {
+    quantity: t.items.quantityDecimals.value,
+    unitPrice: t.items.unitPriceDecimals.value,
+    adjustmentPercent: t.items.adjustmentDecimals.value,
+  };
+  // What is wrong with a figure the server would refuse: no quantity, or finer than hundredths.
+  const figureProblem = (index: number, field: LineFigure): string | null => {
+    const line = lineItems[index];
+    if (field === 'quantity' && isQuantityMissing(line)) {
+      return t.items.quantityMissing.value.replace('{n}', String(index + 1));
+    }
+    return tooFineFigures(line).includes(field) ? decimalsMessages[field] : null;
+  };
+  // Such a field reads as invalid and points to the message under it.
+  const invalid = (index: number, field: LineFigure) => {
+    const wrong = figureProblem(index, field) !== null;
+    return {
+      error: wrong,
+      'aria-invalid': wrong || undefined,
+      'aria-describedby': wrong ? figureErrorId(index, field) : undefined,
+    };
+  };
+  const figureError = (index: number, field: LineFigure) => {
+    const problem = figureProblem(index, field);
+    return problem ? (
+      <p id={figureErrorId(index, field)} role="alert" className="seneca-invoice-wizard__error">
+        {problem}
+      </p>
+    ) : null;
+  };
 
   return (
     <>
@@ -76,6 +112,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                 step="1"
                 inputMode="decimal"
                 className="seneca-invoice-wizard__number"
+                {...invalid(index, 'quantity')}
                 value={String(line.quantity)}
                 onChange={event => form.updateLine(index, { quantity: Number(event.target.value) })}
               />
@@ -99,6 +136,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
                     {currencySymbol(currency, locale)}
                   </span>
                 }
+                {...invalid(index, 'unitPrice')}
                 value={String(line.unitPrice)}
                 onChange={event =>
                   form.updateLine(index, { unitPrice: Number(event.target.value) })
@@ -106,13 +144,17 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               />
             </WizardField>
           </div>
+          {figureError(index, 'quantity')}
+          {figureError(index, 'unitPrice')}
 
           {discountOpen.has(index) || line.adjustmentPercent ? (
             <WizardField label={einvoice.lineAdjustment.value} hint={t.items.discountHint.value}>
               <LineAdjustmentInput
                 value={line.adjustmentPercent}
+                errorId={invalid(index, 'adjustmentPercent')['aria-describedby']}
                 onChange={adjustmentPercent => form.updateLine(index, { adjustmentPercent })}
               />
+              {figureError(index, 'adjustmentPercent')}
             </WizardField>
           ) : (
             <button
@@ -160,6 +202,9 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
     </>
   );
 }
+
+const figureErrorId = (index: number, field: LineFigure): string =>
+  `invoice-line-${index}-${field}-error`;
 
 /** "€" for EUR in this locale: the price field's prefix. */
 function currencySymbol(currency: string, locale: string): string {

@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { habitsAcrossMerge } from '../tags/habit-memory';
 import { followPayeeFlags } from './payee-flow-rule';
 import { keepLogoOfMerged } from './payee-logo';
 
@@ -82,16 +83,16 @@ export async function movePayeesInto(
   targetId: string,
   sourceIds: string[],
 ): Promise<string[]> {
+  const markHabits = await habitsAcrossMerge(manager, workspaceId, [targetId, ...sourceIds]);
   const moved: unknown[] = await manager.query(
     'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[]) RETURNING id',
     [targetId, workspaceId, sourceIds],
   );
-  // The target's "count every transfer" rule decides for the rows it takes in.
-  await followPayeeFlags(
-    manager,
-    workspaceId,
-    ((Array.isArray(moved[0]) ? moved[0] : moved) as Array<{ id: string }>).map(row => row.id),
+  const movedIds = ((Array.isArray(moved[0]) ? moved[0] : moved) as Array<{ id: string }>).map(
+    row => row.id,
   );
+  // The target's "count every transfer" rule decides for the rows it takes in.
+  await followPayeeFlags(manager, workspaceId, movedIds);
   await manager.query(
     'UPDATE payee_aliases SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])',
     [targetId, workspaceId, sourceIds],
@@ -114,6 +115,7 @@ export async function movePayeesInto(
      ON CONFLICT (tag_id, payee_id) DO NOTHING`,
     [targetId, workspaceId, sourceIds],
   );
+  await markHabits();
   // A rule that gave rows one of the sources gives them the target from now on.
   await manager.query(
     `UPDATE categorization_rules SET result = jsonb_set(result, '{payeeId}', to_jsonb($1::text))
@@ -134,6 +136,22 @@ export async function movePayeesInto(
   return named.map(row => row.logo_file);
 }
 
+const pairKey = (a: string, b: string): string => [a, b].sort().join(' ');
+
+/**
+ * Pairs of payees a person told apart with "This name is somebody else": the
+ * split's audit entry names the payee and the one its name moved to.
+ */
+async function splitPairs(manager: EntityManager, workspaceId: string): Promise<Set<string>> {
+  const rows: Array<{ payee_id: string; moved_to: string }> = await manager.query(
+    `SELECT entity_id AS payee_id, meta ->> 'movedTo' AS moved_to FROM audit_events
+      WHERE workspace_id = $1 AND entity_type = 'payee'
+        AND meta ->> 'splitAlias' IS NOT NULL AND meta ->> 'movedTo' IS NOT NULL`,
+    [workspaceId],
+  );
+  return new Set(rows.map(row => pairKey(String(row.payee_id), row.moved_to)));
+}
+
 type TruncatedMerge = {
   targetId: string;
   sources: Array<{ id: string; name: string }>;
@@ -152,8 +170,8 @@ type PayeeRow = {
 /**
  * Merges payees of a workspace that are one name cut short by a bank: each
  * group joins its fullest name (the one with the most rows on a tie). Payees
- * pinned to different categories, or set to be left alone, are not merged:
- * a person told them apart. Nor is a group with a payee that counts every
+ * pinned to different categories, set to be left alone, or split apart with
+ * "This name is somebody else" are not merged: a person told them apart. Nor is a group with a payee that counts every
  * transfer with its address: merging it would carry that rule silently. Answers the merges made, for the audit, with the
  * logo files of the payees that went.
  */
@@ -187,6 +205,12 @@ export async function mergeTruncatedPayees(
           (keysOf.get(other.id) ?? []).some(b => sameTruncatedName(a, b)),
         ),
     );
+  // A name a person split off is merged nowhere (#1901): not back into the
+  // payee it left, nor into another twin that only looks like the one match
+  // once that payee is left out.
+  const apart = await splitPairs(manager, workspaceId);
+  const splitFromATwin = (payee: PayeeRow): boolean =>
+    twinsOf(payee).some(other => apart.has(pairKey(payee.id, other.id)));
 
   const merges: TruncatedMerge[] = [];
   const done = new Set<string>();
@@ -202,7 +226,7 @@ export async function mergeTruncatedPayees(
     // A payee whose rule counts its transfers joins or takes in an address
     // only when a person says so (`confirmMergeJoin`); nobody is asked here.
     const counting = group.some(entry => entry.counts_as_flow);
-    if (group.length < 2 || !tight || pinned.size > 1 || counting) {
+    if (group.length < 2 || !tight || pinned.size > 1 || counting || group.some(splitFromATwin)) {
       continue;
     }
     const [target, ...sources] = [...group].sort(

@@ -242,6 +242,8 @@ export class Statement {
     transactionsFlaggedDuplicate?: number;
     errors?: string[];
     warnings?: string[];
+    /** A PDF that does not open without its password: nothing was read from it. */
+    passwordRequired?: boolean;
     /** The accounts after the first in a file that prints several; each is imported on its own. */
     otherAccounts?: Array<{
       index: number;
@@ -312,6 +314,8 @@ export class Statement {
     manualCategorySelectionRequired?: boolean;
     /** Pulled from a bank feed (bank sync), not uploaded by a person; kept through a fresh read. */
     bankSync?: boolean;
+    /** The branch the upload named (API, webhook, MCP): its rows' branch unless a rule names one. */
+    uploadBranchId?: string;
   } | null;
 
   // Relations

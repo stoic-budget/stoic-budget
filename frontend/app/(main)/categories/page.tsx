@@ -9,7 +9,7 @@ import { EmptyState } from '@/app/components/ui/EmptyState';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { useLocale } from '@/app/i18n';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
-import type { Category } from './category-labels';
+import { type Category, subcategoryRefusal } from './category-labels';
 import { BusinessCategoriesNote } from './components/BusinessCategoriesNote';
 import { CategoryDisableMessage } from './components/CategoryDisableMessage';
 import { CategoryMergeDialog } from './components/CategoryMergeDialog';
@@ -44,6 +44,8 @@ export default function CategoriesPage() {
 
   const categories = categoriesQuery.data ?? [];
   const deleteImpact = useCategoryDeleteImpact(deleteTarget?.id ?? null);
+  // A category with subcategories cannot go (#1727): said here, in the server's words, before Delete.
+  const deleteBlocked = subcategoryRefusal(deleteTarget, locale);
   const query = search.trim().toLowerCase();
   const visible = query
     ? categories.filter(category =>
@@ -128,7 +130,9 @@ export default function CategoriesPage() {
         onConfirm={() => void handleDelete()}
         title={t.deleteTitle.value}
         message={
-          deleteTarget ? (
+          deleteBlocked ? (
+            deleteBlocked
+          ) : deleteTarget ? (
             <>
               <strong>{getCategoryDisplayName(deleteTarget, locale)}</strong>
               {'. '}
@@ -144,7 +148,7 @@ export default function CategoriesPage() {
         cancelText={t.dialog.cancel.value}
         isDestructive
         isLoading={deleting}
-        isConfirmDisabled={deleteImpact.loading}
+        isConfirmDisabled={deleteImpact.loading || Boolean(deleteBlocked)}
       />
 
       <ConfirmModal

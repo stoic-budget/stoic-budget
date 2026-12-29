@@ -38,7 +38,9 @@ export interface ScheduleRow {
   payment: number;
   interest: number;
   principal: number;
+  /** Every extra paid in the period; `extraDue` is the part paid on `date` itself. */
   extra: number;
+  extraDue: number;
   balance: number;
 }
 
@@ -124,6 +126,7 @@ function toSchedule(
       interest: fromMinor(row.interest),
       principal: fromMinor(row.principal),
       extra: fromMinor(row.extra),
+      extraDue: fromMinor(row.extraDue),
       balance: fromMinor(row.balance),
     })),
     periods: rows.length,
@@ -167,6 +170,26 @@ export function roundsWithinTerm(input: LoanPlanInput): boolean {
 }
 
 /**
+ * The regular amount the plan pays after `past` payment dates (annuity
+ * payment, linear principal): what `reduce_term` keeps. The plan's last
+ * payment takes only what is left, so before it, or once its date has passed
+ * with money still owed (extra payments cut the term), the one before it is
+ * kept. Undefined when the plan has none.
+ */
+function plannedLevel(input: LoanPlanInput, past: number): number | undefined {
+  const planned = amortize(planRun(input));
+  const level = Math.min(past, planned.length - 2);
+  const row = planned[level];
+  if (!row || level < 0) {
+    return undefined;
+  }
+  // Before the first payment date the plan's regular payment, not its
+  // first one (that carries the days of a broken first period).
+  const payment = level === 0 ? quotedPayment(planRun(input)) : row.payment;
+  return input.method === 'annuity' ? payment : row.principal;
+}
+
+/**
  * What is left to pay from the real balance on `today`, over the payment dates
  * left in the term. Interest runs from the last payment date (the balance is
  * what was left after it). With `reduce_term` the planned payment is kept, so
@@ -194,14 +217,7 @@ export function projectSchedule(
   const run = runOf(future, balance, from, remaining, firstIsRegular);
 
   if (input.extraMode === 'reduce_term' && input.method !== 'interest_only') {
-    const planned = amortize(planRun(input));
-    const next = planned[past];
-    if (next && past < planned.length - 1) {
-      // Before the first payment date the plan's regular payment, not its
-      // first one (that carries the days of a broken first period).
-      const payment = past === 0 ? quotedPayment(planRun(input)) : next.payment;
-      run.keep = input.method === 'annuity' ? payment : next.principal;
-    }
+    run.keep = plannedLevel(input, past);
   }
   const rows = amortize(run);
   const regular = (firstIsRegular ? rows[0] : rows[1]) ?? rows[0];

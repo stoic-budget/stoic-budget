@@ -111,6 +111,32 @@ describe('Yen invoices by pricing version (e2e)', () => {
     expect(byLines.body.error.code).toBe('INVOICE_FRACTIONAL_UNITS');
   });
 
+  it('names the line and the figure that has more than 2 decimals, on a new invoice and a draft (#2079)', async () => {
+    const draftEur = await create('EUR').expect(201);
+
+    const quantity = await create('EUR', [
+      { description: 'Design work', quantity: 1, unitPrice: 50 },
+      { description: 'Support hours', quantity: 0.333, unitPrice: 90 },
+    ]).expect(400);
+    const unitPrice = await send('put', `/invoices/${draftEur.body.id}`, {
+      lineItems: [{ description: 'Design work', quantity: 1, unitPrice: 1.234 }],
+    }).expect(400);
+
+    expect(quantity.body.error).toMatchObject({ code: 'INVOICE_LINE_QUANTITY_DECIMALS', params: { line: 2 } });
+    expect(unitPrice.body.error).toMatchObject({ code: 'INVOICE_LINE_UNIT_PRICE_DECIMALS', params: { line: 1 } });
+  });
+
+  it('refuses a discount with more than 2 decimals at the request schema, before the line checks', async () => {
+    const refused = await send('post', '/invoices', {
+      clientId,
+      issueDate: '2026-03-01',
+      currency: 'EUR',
+      lineItems: [{ description: 'Design work', quantity: 1, unitPrice: 50, adjustmentPercent: -12.345 }],
+    }).expect(400);
+
+    expect(refused.body.error.code).toBe('REQUEST_INVALID');
+  });
+
   it('keeps hundredths for the same lines in a euro invoice', async () => {
     const { body } = await draft('EUR');
 

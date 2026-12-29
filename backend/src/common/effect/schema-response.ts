@@ -77,12 +77,6 @@ export const projectToContract = (ast: SchemaAST.AST, value: unknown): unknown =
 const toWire = (value: unknown): unknown =>
   value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
-/**
- * Answers whose `missingRates` also names currencies read at their first quote: the figure is
- * shown, so there is no day it is missing from, and `missing` lists only those that blank one.
- */
-const NAMES_CARRIED_RATES = new Set(['NetWorthController.getNetWorth']);
-
 type ResponseSchema<S extends Schema.Top> = S & Schema.Codec<S['Type'], S['Encoded'], never, never>;
 
 export class ContractResponseInterceptor<S extends Schema.Top> implements NestInterceptor {
@@ -114,7 +108,7 @@ export class ContractResponseInterceptor<S extends Schema.Top> implements NestIn
     const exit = this.check(projected);
     // A day a rate is missing from is part of the contract, which its types cannot say.
     const name = `${context.getClass().name}.${context.getHandler().name}`;
-    const dayless = NAMES_CARRIED_RATES.has(name) ? [] : gapsWithoutDays(projected);
+    const dayless = gapsWithoutDays(projected);
     if (Exit.isFailure(exit) || dayless.length > 0) {
       const handler = name;
       const issues = [

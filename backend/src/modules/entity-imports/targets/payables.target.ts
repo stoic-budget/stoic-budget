@@ -1,3 +1,4 @@
+import { clockToday } from '../../../common/utils/workspace-clock.util';
 import { formatDay } from '../../../contracts/money/day';
 import {
   Payable,
@@ -5,7 +6,9 @@ import {
   PayableSource,
   PayableStatus,
 } from '../../../entities/payable.entity';
+import { reopenedStatusOf } from '../../payables/payable-money';
 import {
+  detectDateOrder,
   nameKey,
   normalizeCurrencyCode,
   parseImportBoolean,
@@ -21,6 +24,7 @@ export class PayablesTarget implements ImportTarget {
 
   async run(rows: string[][], ctx: ImportContext, dryRun: boolean): Promise<RowResult[]> {
     const repo = ctx.manager.getRepository(Payable);
+    const today = await clockToday(repo, ctx.workspaceId);
     const existing = await repo.find({
       where: { workspaceId: ctx.workspaceId },
       select: {
@@ -33,6 +37,8 @@ export class PayablesTarget implements ImportTarget {
     const seen = new Set(
       existing.map(item => this.key(item.vendor, Number(item.amount), item.dueDate)),
     );
+    // One date that reads only one way (`01/15/2026`) settles the column's order.
+    const order = detectDateOrder(rows.map(row => ctx.cell(row, 'dueDate')));
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendor = ctx.cell(row, 'vendor').trim();
@@ -45,7 +51,7 @@ export class PayablesTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'amount' });
         continue;
       }
-      const dueDate = parseImportDate(ctx.cell(row, 'dueDate'));
+      const dueDate = parseImportDate(ctx.cell(row, 'dueDate'), order);
       const amount = Math.abs(value);
       const key = this.key(vendor, amount, dueDate);
       if (seen.has(key)) {
@@ -57,9 +63,17 @@ export class PayablesTarget implements ImportTarget {
         results.push({ index, status: 'created' });
         continue;
       }
-      const status =
-        (resolveWording('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
-        PayableStatus.TO_PAY;
+      // Imported as overdue but not past its day (or undated): to pay, as every page reads it (#1753).
+      const status = reopenedStatusOf(
+        {
+          status:
+            (resolveWording('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
+            PayableStatus.TO_PAY,
+          dueDate: dueDate ? new Date(dueDate) : null,
+          paidAmount: 0,
+        },
+        today,
+      );
       const direction =
         (resolveWording('direction', ctx.cell(row, 'direction')) as PayableDirection | null) ??
         (value < 0 ? PayableDirection.PAYABLE : PayableDirection.PAYABLE);

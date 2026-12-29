@@ -19,8 +19,7 @@ type ProtocolConfig = Omit<ProtocolIntegrationPageProps, 'embedded' | 'onConnect
  * panel of its own for the one entry that is not a credentials form.
  */
 export type IntegrationDetail =
-  | { kind: 'protocol'; config: ProtocolConfig }
-  | { kind: 'bank-sync' };
+  { kind: 'protocol'; config: ProtocolConfig } | { kind: 'bank-sync' };
 
 export type IntegrationEntry = {
   key: IntegrationKey;

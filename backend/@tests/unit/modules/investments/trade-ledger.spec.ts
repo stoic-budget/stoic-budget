@@ -172,6 +172,51 @@ describe('replayTrades', () => {
     expect(ledger.quantity).toBe(0);
   });
 
+  it('sells what a reverse split leaves to the eight places it is shown in (#1966)', () => {
+    const shares = 100;
+    const ratio = { splitFrom: 6, splitTo: 1 };
+    const split = [buy('2020-01-01', shares, 10), trade('split', '2020-06-01', ratio)];
+    const shown = replayTrades(split, 'fifo').quantity; // 16.66666667
+    const fraction = Number((shown % 1).toFixed(8)); // 0.66666667, paid out in cash
+    for (const method of ['fifo', 'average'] as const) {
+      expect(replayTrades([...split, sell('2020-07-01', shown, 70)], method).quantity).toBe(0);
+      const rest = [...split, sell('2020-06-02', fraction, 60)];
+      expect(replayTrades(rest, method).quantity).toBe(Math.trunc(shown));
+      const closed = replayTrades([...rest, sell('2020-07-01', Math.trunc(shown), 70)], method);
+      expect(closed.openLots).toEqual([]);
+      expect(closed.averageCost).toBeNull();
+    }
+  });
+
+  it('sells a reverse split that lands on half of the eighth place (#1966)', () => {
+    // 0.12345677 halved is 0.061728385: stored and shown as 0.06172839.
+    const split = [
+      buy('2020-01-01', 0.12345677, 10),
+      trade('split', '2020-06-01', { splitFrom: 2, splitTo: 1 }),
+    ];
+    for (const method of ['fifo', 'average'] as const) {
+      const sold = replayTrades([...split, sell('2020-07-01', 0.06172839, 20)], method);
+      expect(sold.quantity).toBe(0);
+      expect(sold.openLots).toEqual([]);
+      expect(() => replayTrades([...split, sell('2020-07-01', 0.0617284, 20)], method)).toThrow(
+        TradeReplayError,
+      );
+    }
+  });
+
+  it('leaves no lot after a 1-for-3 split sold as its fraction and the rest (#1966)', () => {
+    const split = [buy('2020-01-01', 100, 10), trade('split', '2020-06-01', { splitFrom: 3, splitTo: 1 })];
+    for (const method of ['fifo', 'average'] as const) {
+      const closed = replayTrades(
+        [...split, sell('2020-06-02', 0.33333333, 30), sell('2020-07-01', 33, 30)],
+        method,
+      );
+      expect(closed.quantity).toBe(0);
+      expect(closed.openLots).toEqual([]);
+      expect(closed.averageCost).toBeNull();
+    }
+  });
+
   it('refuses a sale dated before the buy that would cover it', () => {
     expect(() => replayTrades([sell('2025-01-01', 1, 100), buy('2025-01-10', 1, 100)], 'fifo')).toThrow(
       TradeReplayError,

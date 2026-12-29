@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Add inbound webhooks (n8n → Lumio to upload statements/receipts/transactions) and outbound webhooks (Lumio → n8n when events occur), enabling full automation workflows.
+**Goal:** Add inbound webhooks (n8n → Stoic Budget to upload statements/receipts/transactions) and outbound webhooks (Stoic Budget → n8n when events occur), enabling full automation workflows.
 
 **Architecture:** A new `WebhooksModule` handles both halves: token-authenticated inbound endpoints delegate to existing `StatementsService`/`ReceiptsService` pipelines; a DB-based `@Interval()` processor sends outbound HTTP calls with HMAC signatures, following the exact same pattern as `CustomTableImportJobsProcessor`. Event bridging uses the existing `EventEmitter2` + `@OnEvent()` pattern from `NotificationEventsListener`.
 
