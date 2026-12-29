@@ -1,5 +1,5 @@
 import { roundToDecimals } from './money.util';
-import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
+import { isRegisterTotal, NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
 import {
   comeTo,
   findTotalLine,
@@ -265,9 +265,10 @@ export const extractLineItemsFromLines = async (args: {
 
   for (const [index, printed] of lines.entries()) {
     const line = withoutVatColumn(printed, name);
-    // With nothing priced above it the total is a heading; so is an order summary's,
-    // while most of the money is still to come.
-    if (end && index === end.index && priced().length > 0) {
+    // A register's total ends the list even with nothing read above it: what follows is
+    // payment. Another total with nothing above it is a heading; so is an order
+    // summary's, while most of the money is still to come.
+    if (end && index === end.index && (priced().length > 0 || isRegisterTotal(line))) {
       const total = args.totalAmount ?? 0;
       if (!isHeadingTotal(line) || sum(priced()) >= total / 2) {
         if (priced().length === 1 && sum(priced()) === total && comeTo(lines.slice(index), total)) {

@@ -398,6 +398,20 @@ describe('line items of a shop receipt', () => {
     }
   });
 
+  it('keeps a payable line that also states the tax, or that only the card states', async () => {
+    for (const [lines, payable] of [
+      [['Summe netto 100,00 €', 'Endbetrag inkl. 19% MwSt (19,00 €) 119,00 €'], 119],
+      [['Suma netto 100,00 zł', 'Razem brutto (VAT 23% 23,00 zł) 123,00 zł'], 123],
+      [['Summe 100,00 €', 'Rabatt -10,00 €', 'Kartenzahlung 90,00 €'], 90],
+      [['Summe netto 100,00 €', 'Endbetrag 119 €'], 119],
+      [['Summe 100,00', 'Rabatt -10,00', 'Restbetrag 90,00'], undefined],
+      [['Totaal 5,17', 'PIN 5,17', '9% 4,74 0,43', 'Totaal 4,74 0,43'], 5.17],
+    ] as const) {
+      const document = await extractor.extractFromText(lines.join('\n'));
+      expect(document.totalAmount).toBe(payable);
+    }
+  });
+
   it('keeps a register total above the cash handed over', async () => {
     for (const lines of [
       ['Brot 5,17', 'SUMME EUR 5,17', 'Gegeben EUR 10,00', 'Rückgeld EUR 4,83'],
@@ -426,7 +440,9 @@ describe('line items of a shop receipt', () => {
   });
 
   it('never lists the cash handed over as the only item', async () => {
-    await expect(read('SUMME 50,00', 'Bar 50,00')).resolves.toEqual([]);
+    for (const paid of ['Bar 50,00', 'BAR EUR 50,00', 'EC-Karte 50,00', 'Bargeld 50,00']) {
+      await expect(read('SUMME EUR 50,00', paid)).resolves.toEqual([]);
+    }
   });
 
   it('takes no dash inside a code, a date or a card number for a minus', async () => {
@@ -440,7 +456,7 @@ describe('line items of a shop receipt', () => {
   });
 
   it('takes no unknown heading for the only item', async () => {
-    for (const heading of ['Order #A-10045 $30.00', 'Payment to Acme $30.00']) {
+    for (const heading of ['Order #A-10045 $30.00', 'Payment to Acme 30.00 USD']) {
       await expect(
         read(heading, 'Total $30.00', 'Hosting $20.00', 'Domain $10.00'),
       ).resolves.toEqual([]);

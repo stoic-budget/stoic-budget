@@ -121,6 +121,10 @@ export const isHeadingTotal = (line: string): boolean =>
 /** "Bar 50,00" under the total is the cash handed over, above it a product. */
 export const isCashLine = (line: string): boolean => /^bar\s*[:*=€]?\s*\d/i.test(line);
 
+// "30.00", "$1,200.00", "30.00 USD" at the end of a line.
+const LAST_AMOUNT =
+  /\s\p{Sc}?(\d{1,3}(?:[ .,]\d{3})+|\d+)[.,](\d{2})(?:\s?(?:\p{Sc}|\p{Lu}{3}|zł))?$/u;
+
 /**
  * Whether two or more priced lines here come to the total. One line equal to it
  * above the total is then a heading such as "Payment to Acme $30.00".
@@ -128,8 +132,8 @@ export const isCashLine = (line: string): boolean => /^bar\s*[:*=€]?\s*\d/i.te
 export const comeTo = (lines: string[], total: number): boolean => {
   const figures = lines
     .filter(line => !NOT_AN_ITEM.test(line) && !/total|summe|итог|suma/i.test(line))
-    .map(line => line.match(/\s\p{Sc}?(\d+[.,]\d{2})(?:\s?€)?$/u)?.[1])
-    .flatMap(figure => (figure ? [Number(figure.replace(',', '.'))] : []));
+    .map(line => line.match(LAST_AMOUNT))
+    .flatMap(found => (found ? [Number(`${found[1].replace(/\D/g, '')}.${found[2]}`)] : []));
   return figures.length > 1 && Math.abs(figures.reduce((a, b) => a + b, 0) - total) < 0.005;
 };
 
