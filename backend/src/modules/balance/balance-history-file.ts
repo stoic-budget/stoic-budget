@@ -21,9 +21,9 @@ const CURRENCY_HEADERS = ['currency', 'валюта'];
  * whole file away over it would send the user back to editing by hand.
  */
 export function readBalanceHistoryFile(file: Buffer): BalanceHistoryRow[] {
-  // Excel's "CSV UTF-8" starts with a byte order mark, which the library,
-  // told the file is UTF-8, keeps eating into the first header ("Date" read
-  // as "te"), so the date column was never found.
+  // Excel's "CSV UTF-8" starts with a byte order mark. Told the file is
+  // UTF-8, the library cut three characters off the first header ("Date"
+  // read as "te") and decoded the rest twice, garbling Cyrillic headers.
   const buffer = withoutUtf8Bom(file);
   // cellDates, or a spreadsheet hands back its own serial numbers for days;
   // codepage, or a CSV is read as Windows-1252 and non-Latin headers arrive

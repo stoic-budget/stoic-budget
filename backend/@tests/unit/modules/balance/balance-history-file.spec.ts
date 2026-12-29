@@ -40,6 +40,9 @@ describe('readBalanceHistoryFile', () => {
     const rows = readBalanceHistoryFile(csv('\uFEFFDate,Balance\n2026-02-10,1250.50\n'));
 
     expect(rows).toEqual([{ date: '2026-02-10', amount: 1250.5, currency: undefined }]);
+    // A Cyrillic header and currency in such a file come through as written.
+    const ru = readBalanceHistoryFile(csv('\uFEFFДата,Баланс,Валюта\n2026-02-10,1250.50,₽\n'));
+    expect(ru).toEqual([{ date: '2026-02-10', amount: 1250.5, currency: '₽' }]);
   });
 
   it('says what the file is missing when there is no amount column', () => {
