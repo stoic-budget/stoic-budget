@@ -550,11 +550,16 @@ describe('CategoriesService', () => {
 
       expect(categoryRepository.findOne).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
+          // The name is compared without case and the category itself is left out.
+          where: expect.objectContaining({
             workspaceId: '1',
-            name: updateDto.name,
             type: mockCategory.type,
-          },
+            name: expect.objectContaining({
+              _type: 'raw',
+              _objectLiteralParameters: { name: updateDto.name },
+            }),
+            id: expect.objectContaining({ _type: 'not', _value: 'cat-1' }),
+          }),
         }),
       );
     });
