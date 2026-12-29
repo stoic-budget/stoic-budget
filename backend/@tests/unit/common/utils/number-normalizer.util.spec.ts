@@ -258,6 +258,29 @@ describe('normalizeDate', () => {
     expect(result!.getFullYear()).toBe(1995);
   });
 
+  it('reads a dotted two-digit year day first, as a full dotted year', () => {
+    const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    expect(day(normalizeDate('05.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('5.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('15.11.25'))).toEqual([2025, 11, 15]);
+    expect(day(normalizeDate('Paid 05.11.25'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('31.12.95'))).toEqual([1995, 12, 31]);
+    // A middle part over 12 swaps, as for DD.MM.YYYY.
+    expect(day(normalizeDate('05.13.25'))).toEqual([2025, 5, 13]);
+    // A day the month lacks is not a date; a leap day only in a leap year.
+    expect(normalizeDate('31.02.25')).toBeNull();
+    expect(day(normalizeDate('29.02.24'))).toEqual([2024, 2, 29]);
+    expect(normalizeDate('29.02.25')).toBeNull();
+    // A time after it is kept, as for DD.MM.YYYY.
+    expect(normalizeDate('05.11.25 14:30')?.getHours()).toBe(14);
+    // A dotted time after another date is not a short-year date.
+    expect(normalizeDate('2025-11-05 10.30.00')).toBeNull();
+    expect(normalizeDate('Nov 5, 2025 10.30.00')).toBeNull();
+    // Full years and year-first dates are read as before.
+    expect(day(normalizeDate('05.11.2025'))).toEqual([2025, 11, 5]);
+    expect(day(normalizeDate('2025.11.05'))).toEqual([2025, 11, 5]);
+  });
+
   it('reads year-first dates, not a short year found inside them (#674)', () => {
     const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
     expect(day(normalizeDate('2026/01/15'))).toEqual([2026, 1, 15]);

@@ -232,6 +232,24 @@ export function normalizeDate(dateStr: string): Date | null {
     }
   }
 
+  // DD.MM.YY, day first as with a full dotted year; V8 would read "05.11.25"
+  // month first (11 May) and "15.11.25" not at all. A middle part over 12
+  // swaps, as for DD.MM.YYYY, and a day the month lacks is not a date. Only
+  // with no digit before it: "2025-11-05 10.30.00" ends in a dotted time.
+  const dottedShortYear = trimmed.match(
+    /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{2})(?![\d.])(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
+  );
+  if (dottedShortYear && !/\d/.test(trimmed.slice(0, dottedShortYear.index))) {
+    let [day, month] = [Number(dottedShortYear[1]), Number(dottedShortYear[2])];
+    if (month > 12 && day <= 12) {
+      [day, month] = [month, day];
+    }
+    const yy = Number(dottedShortYear[3]);
+    const [hh = '0', mm = '0', ss = '0'] = dottedShortYear.slice(4).map(part => part ?? '0');
+    const date = new Date(yy <= 49 ? 2000 + yy : 1900 + yy, month - 1, day, +hh, +mm, +ss);
+    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+
   // DD/MM/YY (2-digit year)
   const shortYearMatch = trimmed.match(/(?<!\d)(\d{2})\/(\d{2})\/(\d{2})(?!\d)/);
   if (shortYearMatch) {
