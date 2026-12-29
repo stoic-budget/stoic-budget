@@ -29,13 +29,14 @@ export async function lockSplitGroup(
         FOR UPDATE`,
     [workspaceId, splitGroupId],
   );
-  const parts = await manager.getRepository(Transaction).find({
+  const repo = manager.getRepository(Transaction);
+  const parts = await repo.find({
     where: { workspaceId, splitGroupId },
     order: { id: 'ASC' },
     lock: { mode: 'pessimistic_write' },
   });
   await lockStatements(
-    manager,
+    repo.manager,
     workspaceId,
     parts.map(part => part.statementId),
   );
