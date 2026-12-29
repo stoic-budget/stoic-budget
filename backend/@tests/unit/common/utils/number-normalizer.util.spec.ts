@@ -256,8 +256,15 @@ describe('normalizeDate', () => {
     expect(day(normalizeDate('31.12.95'))).toEqual([1995, 12, 31]);
     // A middle part over 12 swaps, as for DD.MM.YYYY.
     expect(day(normalizeDate('05.13.25'))).toEqual([2025, 5, 13]);
-    // A day the month lacks is not a date.
+    // A day the month lacks is not a date; a leap day only in a leap year.
     expect(normalizeDate('31.02.25')).toBeNull();
+    expect(day(normalizeDate('29.02.24'))).toEqual([2024, 2, 29]);
+    expect(normalizeDate('29.02.25')).toBeNull();
+    // A time after it is kept, as for DD.MM.YYYY.
+    expect(normalizeDate('05.11.25 14:30')?.getHours()).toBe(14);
+    // A dotted time after another date is not a short-year date.
+    expect(normalizeDate('2025-11-05 10.30.00')).toBeNull();
+    expect(normalizeDate('Nov 5, 2025 10.30.00')).toBeNull();
     // Full years and year-first dates are read as before.
     expect(day(normalizeDate('05.11.2025'))).toEqual([2025, 11, 5]);
     expect(day(normalizeDate('2025.11.05'))).toEqual([2025, 11, 5]);
