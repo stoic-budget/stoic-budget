@@ -80,6 +80,12 @@ export const WorkspaceName = Trimmed.check(
   Schema.isMaxLength(255),
 );
 
+/** Who a bill is from or to: trimmed, and not empty once trimmed. */
+export const PartyName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(255),
+);
+
 /**
  * The date part names a day that exists (no 2026-02-30, no year 0) and the
  * whole string parses: Postgres rejects anything else with a 500.
