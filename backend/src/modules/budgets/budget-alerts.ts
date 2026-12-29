@@ -86,6 +86,10 @@ export async function alertCurrentPeriod(
       severity: NotificationSeverity.ERROR,
       messageKey: 'budget.exceeded',
     });
+    // Remembered with the closed periods' claims: the notification is deleted after 90
+    // days, and a late row dated in this period must not tell it again then. After the
+    // notice, so a failed claim can at worst repeat it, never lose it.
+    await claimPeriods(deps.budgets, budget, [localDay(period.start)]);
     deps.events?.emit('budget.exceeded', {
       workspaceId,
       budgetId: budget.id,
@@ -142,22 +146,35 @@ export async function alertPastPeriods(
     });
   const candidates = over.filter(({ period }) => !toldWhileCurrent(period));
   if (candidates.length === 0) return;
-  const claimed: Array<{ period_start: string | Date }> = await deps.budgets.manager.query(
-    `INSERT INTO budget_period_alerts (budget_id, period_start, workspace_id)
-       SELECT $1, unnest($2::date[]), $3
-     ON CONFLICT DO NOTHING
-     RETURNING period_start`,
-    [budget.id, candidates.map(({ period }) => localDay(period.start)), budget.workspaceId],
-  );
-  const won = new Set(
-    claimed.map(row =>
-      typeof row.period_start === 'string' ? row.period_start : localDay(row.period_start),
-    ),
+  const won = await claimPeriods(
+    deps.budgets,
+    budget,
+    candidates.map(({ period }) => localDay(period.start)),
   );
   await notifyPastPeriods(
     deps,
     budget,
     candidates.filter(({ period }) => won.has(localDay(period.start))),
+  );
+}
+
+/** Claims these periods' alert; answers the period starts this call is the first to claim. */
+async function claimPeriods(
+  budgets: Repository<Budget>,
+  budget: Budget,
+  starts: string[],
+): Promise<Set<string>> {
+  const claimed: Array<{ period_start: string | Date }> = await budgets.manager.query(
+    `INSERT INTO budget_period_alerts (budget_id, period_start, workspace_id)
+       SELECT $1, unnest($2::date[]), $3
+     ON CONFLICT DO NOTHING
+     RETURNING period_start`,
+    [budget.id, starts, budget.workspaceId],
+  );
+  return new Set(
+    claimed.map(row =>
+      typeof row.period_start === 'string' ? row.period_start : localDay(row.period_start),
+    ),
   );
 }
 

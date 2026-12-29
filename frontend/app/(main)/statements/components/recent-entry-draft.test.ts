@@ -45,11 +45,23 @@ describe('recentEntryDraft', () => {
 });
 
 describe('recentEntryLabel', () => {
-  it('names payee, amount and account', () => {
-    expect(recentEntryLabel(entry, [cash])).toBe('ACME Cleaning · 60.00 EUR · Cash');
+  // Intl puts a no-break space before "€" in German and groups French thousands with a narrow one.
+  const NBSP = '\u00a0';
+  const NNBSP = '\u202f';
+
+  it('names payee, amount and account, the amount written as the app writes money', () => {
+    expect(recentEntryLabel(entry, [cash], 'en')).toBe('ACME Cleaning · €60.00 · Cash');
+    expect(recentEntryLabel(entry, [cash], 'de')).toBe(`ACME Cleaning · 60,00${NBSP}€ · Cash`);
+  });
+
+  it('groups thousands and puts the currency where the locale does (#1744)', () => {
+    const big = { ...entry, amount: '1234.56' };
+    expect(recentEntryLabel(big, [], 'en')).toBe('ACME Cleaning · €1,234.56');
+    expect(recentEntryLabel(big, [], 'de')).toBe(`ACME Cleaning · 1.234,56${NBSP}€`);
+    expect(recentEntryLabel(big, [], 'fr')).toBe(`ACME Cleaning · 1${NNBSP}234,56${NBSP}€`);
   });
 
   it('leaves the account out when there is none to offer', () => {
-    expect(recentEntryLabel(entry, [])).toBe('ACME Cleaning · 60.00 EUR');
+    expect(recentEntryLabel(entry, [], 'en')).toBe('ACME Cleaning · €60.00');
   });
 });

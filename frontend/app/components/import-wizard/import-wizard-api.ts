@@ -3,13 +3,7 @@ import type { BrokerStatementTable } from '@/app/lib/contracts';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 
 export type ImportTarget =
-  | 'transactions'
-  | 'payables'
-  | 'subscriptions'
-  | 'invoices'
-  | 'budgets'
-  | 'metals'
-  | 'trades';
+  'transactions' | 'payables' | 'subscriptions' | 'invoices' | 'budgets' | 'metals' | 'trades';
 
 export const IMPORT_TARGETS: ImportTarget[] = [
   'transactions',

@@ -6,7 +6,7 @@ import {
   BooleanInput,
   DateOnlyInput,
   IsoDateString,
-  isAtMostThreeDecimals,
+  isAtMostFourDecimals,
   NumericInput,
   optionalNullable,
   PageInput,
@@ -159,7 +159,7 @@ export const AddStatementRowBody = Schema.Struct({
   paymentPurpose: optionalNullable(Schema.String),
   /** Signed: below zero is money out, above zero money in. */
   amount: Schema.Finite.check(
-    isAtMostThreeDecimals,
+    isAtMostFourDecimals,
     Schema.makeFilter<number>(value => (value !== 0 ? undefined : 'Expected an amount')),
   ),
 });

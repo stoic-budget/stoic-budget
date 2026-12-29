@@ -67,6 +67,18 @@ describe('overviewMonths', () => {
     expect(overviewMonths(startingOn(10), '2027-01-05', null).months[0].month).toBe('2026-12');
   });
 
+  it('lists the current period on top when months start on the 20th (#1740)', () => {
+    // 23 December 2026 falls in 20 Dec – 19 Jan, named January 2027; months from the 1st keep December.
+    const { months } = overviewMonths(startingOn(20), '2026-12-23', null);
+    expect(months[0]).toEqual({ month: '2027-01', first: '2026-12-20', last: '2027-01-19' });
+    expect(months[1]).toEqual({ month: '2026-12', first: '2026-11-20', last: '2026-12-19' });
+    expect(overviewMonths(startingOn(1), '2026-12-23', null).months[0]).toEqual({
+      month: '2026-12',
+      first: '2026-12-01',
+      last: '2026-12-31',
+    });
+  });
+
   it('gives an older open month one card at the bottom, the twelve unmoved', () => {
     const { months, ranges } = overviewMonths(undefined, today, '2019-03');
     expect(months.map(card => card.month)).toEqual([...twelve, '2019-03']);

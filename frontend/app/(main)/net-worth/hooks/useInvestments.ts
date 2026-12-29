@@ -15,13 +15,7 @@ export type { InvestmentAccount, InvestmentHolding } from '@/app/lib/contracts';
 
 /** Coins are not here: they live on the crypto page, as wallets. */
 export type InvestmentAssetClass =
-  | 'stock'
-  | 'etf'
-  | 'fund'
-  | 'bond'
-  | 'cash'
-  | 'real_estate'
-  | 'other';
+  'stock' | 'etf' | 'fund' | 'bond' | 'cash' | 'real_estate' | 'other';
 
 export const ASSET_CLASSES: InvestmentAssetClass[] = [
   'stock',

@@ -17,6 +17,7 @@ import { resolveDocumentsHref } from '@/app/(main)/statements/components/documen
 import { BarChart3 } from '@/app/components/icons';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
+import { usePayPeriods } from '@/app/hooks/usePayPeriods';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
@@ -52,7 +53,7 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
   const isMobile = useIsMobile();
   const privacy = usePrivacyMode();
   const categoryName = useCategoryName();
-  const { from, to } = monthRange(month);
+  const { from, to } = monthRange(month, usePayPeriods().context);
   const params = { dateFrom: from, dateTo: to } satisfies ContractInput<'CashFlowMapQuery'>;
   const query = useQuery({
     // The Reports key: a month opened there and here is fetched once.

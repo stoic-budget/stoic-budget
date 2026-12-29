@@ -12,7 +12,7 @@ import {
   SHORTCUT_PREVIOUS_MONTH,
 } from '@/app/lib/keyboard-shortcuts';
 import { resolveLocale } from '../helpers/dashboard-helpers';
-import { isFutureMonth } from '../helpers/dashboard-url-state';
+import { isFutureMonth, parseMonthParam } from '../helpers/dashboard-url-state';
 
 export interface MonthStripLabels {
   group: string;
@@ -25,6 +25,12 @@ export interface MonthStripProps {
   onChange: (year: number, month: number) => void;
   locale: string;
   labels: MonthStripLabels;
+  /**
+   * The newest month that may be picked (`YYYY-MM`): the workspace month today falls in,
+   * which with months from the 20th is already January on 23 December. The calendar
+   * month of `now` without one.
+   */
+  current?: string;
   /** Injectable clock for tests. */
   now?: Date;
 }
@@ -57,7 +63,7 @@ function useMonthNames(locale: string): string[] {
 }
 
 /**
- * Jan…Dec chips for one year plus a ‹ year › stepper; future months are disabled.
+ * Jan…Dec chips for one year plus a ‹ year › stepper; months after `current` are disabled.
  * ← and → step one month, as do the command palette's month rows.
  */
 export function MonthStrip({
@@ -65,12 +71,16 @@ export function MonthStrip({
   onChange,
   locale,
   labels,
+  current,
   now,
 }: MonthStripProps): React.JSX.Element {
   // A fresh Date per render made every chip's "future" check a new input and
   // kept the strip from ever being memoized; resolve it once per mount.
   const [mountedAt] = useState(() => new Date());
-  const today = now ?? mountedAt;
+  const latest = useMemo(
+    () => parseMonthParam(current) ?? now ?? mountedAt,
+    [current, now, mountedAt],
+  );
   const year = displayMonth.getFullYear();
   const activeMonth = displayMonth.getMonth();
   const monthNames = useMonthNames(locale);
@@ -88,7 +98,7 @@ export function MonthStrip({
 
   const stepMonth = (delta: number): void => {
     const target = new Date(year, activeMonth + delta, 1);
-    if (!isFutureMonth(target.getFullYear(), target.getMonth(), today)) {
+    if (!isFutureMonth(target.getFullYear(), target.getMonth(), latest)) {
       onChange(target.getFullYear(), target.getMonth());
     }
   };
@@ -123,7 +133,7 @@ export function MonthStrip({
 
   const stepYear = (delta: number): void => {
     const nextYear = year + delta;
-    const month = isFutureMonth(nextYear, activeMonth, today) ? today.getMonth() : activeMonth;
+    const month = isFutureMonth(nextYear, activeMonth, latest) ? latest.getMonth() : activeMonth;
     onChange(nextYear, month);
   };
 
@@ -136,7 +146,7 @@ export function MonthStrip({
         className="seneca-dashboard__month-chips"
       >
         {MONTHS.map(month => {
-          const future = isFutureMonth(year, month, today);
+          const future = isFutureMonth(year, month, latest);
           return (
             <Chip
               key={month}
@@ -164,7 +174,7 @@ export function MonthStrip({
           type="button"
           className="seneca-dashboard__year-btn"
           aria-label={labels.nextYear}
-          disabled={year >= today.getFullYear()}
+          disabled={year >= latest.getFullYear()}
           onClick={() => stepYear(1)}
         >
           <ChevronRight size={16} />

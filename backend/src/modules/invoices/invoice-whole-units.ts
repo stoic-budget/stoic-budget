@@ -58,20 +58,23 @@ export async function assertDraftWholeUnits(
  * An invoice line's unit price and quantity are stored in hundredths, whatever the currency (KWD or
  * USD): a finer price (1.234, 1.2345) or quantity (0.333 hours) would be cut behind the typed
  * figure, and the line would be issued for another amount, so it is refused, as the other surfaces
- * refuse an amount finer than they can hold.
+ * refuse an amount finer than they can hold. The refusal names the first such line and its figure,
+ * in the order the form shows them (#2079).
  */
 function assertUnitPricesStorable(
   items: ReadonlyArray<{ quantity: number | string; unitPrice: number | string }>,
 ): void {
-  for (const field of ['unitPrice', 'quantity'] as const) {
-    const index = items.findIndex(
-      item => roundToScale(Number(item[field])) !== Number(item[field]),
-    );
-    if (index >= 0) {
-      throw new BadRequestException({
-        ...appError('REQUEST_INVALID'),
-        issues: [`lineItems.${index}.${field}: an invoice line takes at most 2 decimal places`],
-      });
+  const tooFine = (value: number | string) => roundToScale(Number(value)) !== Number(value);
+  items.forEach((item, index) => {
+    if (tooFine(item.quantity)) {
+      throw new BadRequestException(
+        appError('INVOICE_LINE_QUANTITY_DECIMALS', { line: index + 1 }),
+      );
     }
-  }
+    if (tooFine(item.unitPrice)) {
+      throw new BadRequestException(
+        appError('INVOICE_LINE_UNIT_PRICE_DECIMALS', { line: index + 1 }),
+      );
+    }
+  });
 }

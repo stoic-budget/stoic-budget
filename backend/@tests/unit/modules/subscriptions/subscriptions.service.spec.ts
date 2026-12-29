@@ -396,6 +396,9 @@ describe('SubscriptionsService', () => {
     beforeEach(() => {
       chargeRepository.find.mockResolvedValue([]);
     });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
     it('reads only active subscriptions of the workspace', async () => {
       subscriptionRepository.find.mockResolvedValue([]);
@@ -452,12 +455,14 @@ describe('SubscriptionsService', () => {
     });
 
     it('sums paid and unpaid charges in the workspace currency', async () => {
+      // Mid-month, so yesterday's charge (paid at its price) and tomorrow's are both in it.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T12:00:00Z') });
       const today = new Date();
       const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
       // A charge later this month exists unless today is the last day.
       const later = today.getDate() < lastDay ? 1 : 0;
       subscriptionRepository.find.mockResolvedValue([
-        sub({ amount: 4 }),
+        sub({ amount: 4, nextChargeDate: daysFromToday(-1) }),
         sub({ id: 'sub-2', currency: 'EUR', amount: 10, nextChargeDate: daysFromToday(later) }),
       ]);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
@@ -511,8 +516,10 @@ describe('SubscriptionsService', () => {
       const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
       // Needs a day left in the month for a charge still to come.
       if (today.getDate() === lastDay) return;
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T12:00:00Z') });
       subscriptionRepository.find.mockResolvedValue([
-        sub({ vendorName: 'ACME Music', vendorDomain: 'acmemusic.com', amount: 4 }),
+        // Charged yesterday: paid at its price. Today's would still be to come (#2104).
+        sub({ vendorName: 'ACME Music', vendorDomain: 'acmemusic.com', amount: 4, nextChargeDate: daysFromToday(-1) }),
         sub({ id: 'sub-2', vendorName: 'Example Cloud', vendorDomain: null, amount: 9, nextChargeDate: daysFromToday(1) }),
         // Nothing this month: left out.
         sub({ id: 'sub-3', nextChargeDate: daysFromToday(200) }),
@@ -537,7 +544,7 @@ describe('SubscriptionsService', () => {
     const todayText = dayText(today);
     const PRICE = 20;
     const ILS_TO_USD = 0.3;
-    // Monthly, its charge due today: by the date alone it is paid at the price.
+    // Monthly, its charge due today: the linked payment settles it (by the date alone it is still to come).
     const radio = {
       id: 'sub-1',
       vendorName: 'Example Radio',

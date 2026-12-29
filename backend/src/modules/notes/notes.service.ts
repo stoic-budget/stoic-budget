@@ -32,12 +32,7 @@ const MAX_BODY_LENGTH = 4000;
 
 /** Колонки `notes`, в одной из которых лежит цель заметки. */
 type NoteTargetColumn =
-  | 'statementId'
-  | 'receiptId'
-  | 'transactionId'
-  | 'budgetId'
-  | 'goalId'
-  | 'invoiceId';
+  'statementId' | 'receiptId' | 'transactionId' | 'budgetId' | 'goalId' | 'invoiceId';
 
 /** Любой репозиторий, у объектов которого есть id и воркспейс. */
 type TargetRepository = Repository<{ id: string; workspaceId: string }>;

@@ -73,7 +73,7 @@ import {
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
 import { type RecentAccountRow, recentAccountLabel } from './bank-display-names';
-import { recentRowHrefs } from './bill-hrefs';
+import { type RecentRowLink, readableRowSql, recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
 import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
@@ -94,6 +94,7 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
+import { dataPresence } from './data-presence';
 import { heldTotalIn } from './held-total';
 import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
 import { foldFlowRows, snapshotFlowColumns } from './snapshot-flows';
@@ -704,13 +705,13 @@ export class DashboardService {
       .addSelect('s.id', 'statementId')
       .addSelect('s.status', 'statementStatus')
       .addSelect('s.parsingDetails', 'parsingDetails')
+      .addSelect(readableRowSql('t'), 'readable')
       .orderBy('t.transactionDate', 'DESC')
       .addOrderBy('t.createdAt', 'DESC')
       .limit(RECENT_TRANSACTIONS_LIMIT)
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<
         {
-          id: string;
           description: string;
           moved: string;
           transactionType: TransactionType;
@@ -720,10 +721,8 @@ export class DashboardService {
           categoryName: string | null;
           categoryColor: string | null;
           categoryIcon: string | null;
-          statementId: string | null;
-          statementStatus: Statement['status'];
-          parsingDetails: Statement['parsingDetails'];
-        } & RecentAccountRow
+        } & RecentRowLink &
+          RecentAccountRow
       >();
 
     // A transaction has no page of its own: a click opens its document, or for
@@ -775,7 +774,8 @@ export class DashboardService {
   /**
    * With a `window`, every queue is limited to items dated inside it (statements by upload,
    * transactions by date, receipts by receipt date); without one the totals are live and
-   * all-time. `lastUploadDate` is always all-time — it drives the "never uploaded" empty state.
+   * all-time. `lastUploadDate` and `hasData` are always all-time: the empty state is only for
+   * a workspace with nothing in it (see `dataPresence`).
    */
   private async getDataHealth(
     workspaceId: string,
@@ -788,7 +788,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       parsingWarnings,
-      latestStatement,
+      presence,
       unapprovedCash,
     ] = await Promise.all([
       this.getUncategorizedCount(workspaceId, window),
@@ -822,14 +822,8 @@ export class DashboardService {
       // Parsing warnings of every month: a warning stays until it is dealt with,
       // and the dashboard's link opens all of them (`?has=warnings`).
       this.createParsingWarningsQuery(workspaceId).getCount(),
-      // latest statement upload date
-      this.statementRepo.findOne({
-        where: { workspaceId, deletedAt: IsNull() },
-        order: { createdAt: 'DESC' },
-        select: {
-          createdAt: true,
-        },
-      }),
+      // latest statement upload date, and whether the workspace has anything at all
+      dataPresence(this.statementRepo, workspaceId),
       // money in rows nobody has confirmed yet
       this.getUnconfirmedCash(workspaceId, window),
     ]);
@@ -841,7 +835,7 @@ export class DashboardService {
       statementsPendingSubmit,
       receiptsPendingReview,
       unapprovedCash,
-      lastUploadDate: latestStatement?.createdAt?.toISOString() ?? null,
+      ...presence,
       parsingWarnings,
     };
   }

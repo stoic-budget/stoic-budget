@@ -382,27 +382,27 @@ export const cs: StoicTextMap = {
     {
       title: 'Část výdajů ještě nebyla posouzena',
       message:
-        '{{count}} kategorií nemá třídu. Rozhodněte v Rozpočtech, co je nutnost, práce, ctnost nebo volný čas.',
+        'Kategorie bez třídy: {{count}}. Rozhodněte v Rozpočtech, co je nutnost, práce, ctnost nebo volný čas.',
     },
     {
-      title: '{{count}} kategorií čeká na váš úsudek',
+      title: 'Kategorie čekající na váš úsudek: {{count}}',
       message:
         'Mají výdaje, ale žádnou třídu, takže je doporučení nemohou vážit. Minuta v Rozpočtech to vyřeší.',
     },
     {
       title: 'Pojmenujte to, čemu vaše peníze slouží',
       message:
-        '{{count}} kategorií je stále bez zařazení. Úsudek začíná tím, že věci nazýváme pravými jmény.',
+        'Stále nezařazené kategorie: {{count}}. Úsudek začíná tím, že věci nazýváme pravými jmény.',
     },
     {
-      title: 'Neposouzené výdaje: {{count}} kategorií',
+      title: 'Neposouzené výdaje — kategorie: {{count}}',
       message:
         'Je to potřeba, vaše práce, ctnost, nebo potěšení? Říct to můžete jen vy — a plán se tím vyjasní.',
     },
     {
       title: 'Několik kategorií nemá třídu',
       message:
-        '{{count}} kategorií stojí mimo čtyři třídy. Zařaďte je v Rozpočtech, aby byl každý výdaj viděn tím, čím je.',
+        'Kategorie mimo čtyři třídy: {{count}}. Zařaďte je v Rozpočtech, aby byl každý výdaj viděn tím, čím je.',
     },
   ],
   'stoic.small_purchases': [
