@@ -3,32 +3,36 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import { useIntlayer } from '@/app/i18n';
+import { unreadFile, unreadWords } from '@/app/lib/unread-file';
 import { ChooseColumnsButton } from './ChooseColumnsButton';
 import { canChooseColumns } from './choose-columns';
 
 /**
  * On the page of a statement that failed: the way out. A CSV or Excel file is
  * read by choosing its columns; a PDF locked with a password needs a copy
- * without it.
+ * without it, a damaged one a fresh download, an unreadable one a new PDF
+ * printed from a viewer.
  */
 export function UnreadStatementAlert({
   statement,
 }: {
   statement: Parameters<typeof canChooseColumns>[0] & {
     id: string;
-    parsingDetails?: { passwordRequired?: boolean | null } | null;
+    parsingDetails?: Parameters<typeof unreadFile>[0];
   };
 }): React.JSX.Element | null {
   const t = useIntlayer('importWizard');
   const listText = useIntlayer('statementsListUi');
-  if (statement.status === 'error' && statement.parsingDetails?.passwordRequired) {
+  const unread = statement.status === 'error' ? unreadFile(statement.parsingDetails) : null;
+  if (unread) {
+    const words = unreadWords(unread, listText);
     return (
       <Alert severity="warning" sx={{ mb: 2 }}>
         <Box component="span" sx={{ fontWeight: 500 }}>
-          {listText.statusLocked}
+          {words.status}
         </Box>
         {' · '}
-        {listText.lockedWhy}
+        {words.why}
       </Alert>
     );
   }

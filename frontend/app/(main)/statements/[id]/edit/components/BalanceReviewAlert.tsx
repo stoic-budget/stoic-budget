@@ -17,11 +17,15 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
+import { unreadFile } from '@/app/lib/unread-file';
 import type { StatementParsingDetails } from '../editHelpers';
 import { DecimalMarkQuestion } from './DecimalMarkQuestion';
 import { HeldDescription, type HeldLabels, heldLabels, type RowFlags } from './HeldDescription';
 
 export const NEEDS_REVIEW_STATUS = 'needs_review';
+/** Nothing was read from the file (locked or damaged): the alert says what it needs. */
+export const isUnread = (parsingDetails?: StatementParsingDetails | null) =>
+  unreadFile(parsingDetails) !== null;
 
 export type BalanceReviewAlertProps = {
   /** `rows`: the statement's rows as the page holds them, to name those that count already. */

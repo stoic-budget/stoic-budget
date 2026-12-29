@@ -38,7 +38,7 @@ import {
 import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
 import { keptAnswers } from '../helpers/kept-answers.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
-import { pdfTextBeforeDetection } from '../helpers/pdf-text-before-detection.helper';
+import { pdfTextBeforeDetection, unreadReason } from '../helpers/pdf-text-before-detection.helper';
 import {
   accountFields,
   accountOfStatement,
@@ -833,7 +833,7 @@ export class StatementProcessingService {
           statementId: statement.id,
           statementName: statement.fileName,
           errorMessage: message,
-          passwordRequired: parsingDetails.passwordRequired,
+          ...unreadReason(parsingDetails),
         } satisfies ParsingErrorEvent);
       }
 
