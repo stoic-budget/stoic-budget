@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { movePayeeConditionsInto } from '../classification/engine/rule-payee-merge';
+import { habitsAcrossMerge } from '../tags/habit-memory';
 import { followPayeeFlags } from './payee-flow-rule';
 import { keepLogoOfMerged } from './payee-logo';
 
@@ -82,16 +83,16 @@ export async function movePayeesInto(
   targetId: string,
   sourceIds: string[],
 ): Promise<string[]> {
+  const markHabits = await habitsAcrossMerge(manager, workspaceId, [targetId, ...sourceIds]);
   const moved: unknown[] = await manager.query(
     'UPDATE transactions SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[]) RETURNING id',
     [targetId, workspaceId, sourceIds],
   );
-  // The target's "count every transfer" rule decides for the rows it takes in.
-  await followPayeeFlags(
-    manager,
-    workspaceId,
-    ((Array.isArray(moved[0]) ? moved[0] : moved) as Array<{ id: string }>).map(row => row.id),
+  const movedIds = ((Array.isArray(moved[0]) ? moved[0] : moved) as Array<{ id: string }>).map(
+    row => row.id,
   );
+  // The target's "count every transfer" rule decides for the rows it takes in.
+  await followPayeeFlags(manager, workspaceId, movedIds);
   await manager.query(
     'UPDATE payee_aliases SET payee_id = $1 WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])',
     [targetId, workspaceId, sourceIds],
@@ -114,6 +115,7 @@ export async function movePayeesInto(
      ON CONFLICT (tag_id, payee_id) DO NOTHING`,
     [targetId, workspaceId, sourceIds],
   );
+  await markHabits();
   // A rule that gave rows one of the sources gives them the target from now on.
   await manager.query(
     `UPDATE categorization_rules SET result = jsonb_set(result, '{payeeId}', to_jsonb($1::text))

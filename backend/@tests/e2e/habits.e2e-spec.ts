@@ -279,6 +279,78 @@ describe('Habits (e2e)', () => {
     expect(await tagsOf(await book(3, DINER))).toEqual([ids.habit]);
   });
 
+  it('marks every past purchase of a merged payee the habit remembers (#2107)', async () => {
+    const remembered = await book(4, `Example Bistro ${stamp}`);
+    await as(author, request(server()).put(`/transactions/${remembered}/tags`))
+      .send({ tagIds: [ids.habit] })
+      .expect(200);
+    const grill = await book(6, `Example Grill ${stamp}`);
+    const snack = await book(2, `Example Snack ${stamp}`);
+
+    // The remembered payee joins another: that one's past purchase is now the habit's too.
+    await as(author, request(server()).post(`/payees/${await payeeOf(grill)}/merge`))
+      .send({ sourceIds: [await payeeOf(remembered)] })
+      .expect(201);
+    expect(await tagsOf(grill)).toEqual([ids.habit]);
+
+    // Another payee joins the remembered one: its past purchase is the habit's too.
+    await as(author, request(server()).post(`/payees/${await payeeOf(grill)}/merge`))
+      .send({ sourceIds: [await payeeOf(snack)] })
+      .expect(201);
+    expect(await tagsOf(snack)).toEqual([ids.habit]);
+  });
+
+  it('leaves a purchase taken out of the habit by hand out of it when its payee merges (#2107)', async () => {
+    const kept = await book(41, `Example Deli ${stamp}`);
+    const unmarked = await book(47, `Example Deli ${stamp}`);
+    const other = await book(43, `Example Kiosk ${stamp}`);
+    const setTags = (id: string, tagIds: string[]) =>
+      as(author, request(server()).put(`/transactions/${id}/tags`)).send({ tagIds }).expect(200);
+    await setTags(kept, [ids.habit]);
+    await setTags(unmarked, []);
+
+    // A payee with no habit joins the remembered one, then the remembered one joins another.
+    await as(author, request(server()).post(`/payees/${await payeeOf(kept)}/merge`))
+      .send({ sourceIds: [await payeeOf(other)] })
+      .expect(201);
+    expect(await tagsOf(unmarked)).toEqual([]);
+    const target = await book(29, `Example Market ${stamp}`);
+    await as(author, request(server()).post(`/payees/${await payeeOf(target)}/merge`))
+      .send({ sourceIds: [await payeeOf(kept)] })
+      .expect(201);
+    expect(await tagsOf(unmarked)).toEqual([]);
+    expect(await tagsOf(target)).toEqual([ids.habit]);
+  });
+
+  it('marks every source of a merge of several payees, and leaves a purchase out when both sides remember the habit (#2107)', async () => {
+    const setTags = (id: string, tagIds: string[]) =>
+      as(author, request(server()).put(`/transactions/${id}/tags`)).send({ tagIds }).expect(200);
+    const remembered = await book(51, `Example Cafe ${stamp}`);
+    const plain = await book(53, `Example Bakery ${stamp}`);
+    const target = await book(57, `Example Diner ${stamp}`);
+    await setTags(remembered, [ids.habit]);
+
+    // Two payees merge into a third at once: the one the habit didn't remember gets it too.
+    await as(author, request(server()).post(`/payees/${await payeeOf(target)}/merge`))
+      .send({ sourceIds: [await payeeOf(remembered), await payeeOf(plain)] })
+      .expect(201);
+    expect(await tagsOf(plain)).toEqual([ids.habit]);
+    expect(await tagsOf(target)).toEqual([ids.habit]);
+
+    // Both payees remembered: a purchase taken out by hand stays out after the merge.
+    const out = await book(59, `Example Cafe Two ${stamp}`);
+    const other = await book(61, `Example Cafe Three ${stamp}`);
+    await setTags(out, [ids.habit]);
+    await setTags(other, [ids.habit]);
+    const extra = await book(63, `Example Cafe Two ${stamp}`);
+    await setTags(extra, []);
+    await as(author, request(server()).post(`/payees/${await payeeOf(other)}/merge`))
+      .send({ sourceIds: [await payeeOf(out)] })
+      .expect(201);
+    expect(await tagsOf(extra)).toEqual([]);
+    expect(await tagsOf(out)).toEqual([ids.habit]);
+  });
+
   it('keeps the payees a habit remembers out of a backup', async () => {
     const [remembered] = await dataSource.query('SELECT 1 FROM habit_payees WHERE tag_id = $1', [
       ids.habit,
