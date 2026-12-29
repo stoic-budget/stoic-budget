@@ -95,7 +95,17 @@ const registerTotal = (lines: string[], picked: number | undefined): number | un
   }
   const [total] = amounts(lines[at]);
   if (picked !== undefined) {
-    const stated = lines.slice(at).some(line => amounts(line).includes(picked));
+    // A document that says what its total is in the general words is taken at its word.
+    if (lines.some(line => isTotalLine(line) && amounts(line).includes(picked))) {
+      return picked;
+    }
+    // "Endbetrag 90 €" states a whole amount too.
+    const whole = new RegExp(`(?<![\\d.,])${picked}(?![.,]?\\d)`);
+    const stated = lines
+      .slice(at)
+      .some(
+        line => amounts(line).includes(picked) || (Number.isInteger(picked) && whole.test(line)),
+      );
     return picked < total && !stated ? total : picked;
   }
   const outdone = lines

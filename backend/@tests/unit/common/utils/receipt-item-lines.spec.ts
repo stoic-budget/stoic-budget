@@ -409,6 +409,17 @@ describe('line items of a shop receipt', () => {
     }
   });
 
+  it('takes a document at its word for a total stated above a register figure', async () => {
+    for (const [lines, total] of [
+      [['Beitrag 80,00 €', 'Total 80,00 €', 'Suma ubezpieczenia 50.000,00 €'], 80],
+      [['К оплате 90,00', 'Скидка 10,00', 'ИТОГ 100,00'], 90],
+      [['Summe 100,00 €', 'Rabatt -10 €', 'Endbetrag 90 €'], 90],
+    ] as const) {
+      const document = await extractor.extractFromText(lines.join('\n'));
+      expect(document.totalAmount).toBe(total);
+    }
+  });
+
   it('gives a register total where only an item or nothing was read', async () => {
     for (const [lines, total] of [
       [['Kohl 1,254 kg x 1,49 EUR/kg 1,87', 'Brot 3,30', 'SUMME 5,17'], 5.17],
