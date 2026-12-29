@@ -46,6 +46,7 @@ import {
   SubscriptionStatus,
   Transaction,
   TransactionType,
+  TransferPairSource,
   User,
   Wallet,
   Workspace,
@@ -542,6 +543,54 @@ describe('one rule for income and spending (real Postgres)', () => {
     expect(names(await waiting.getMany())).toEqual(['counted', 'in review']);
   });
 
+  it('counts a "transfer to account" mirror while a row its leg leads to counts (#2029)', async () => {
+    const own = (await dataSource.getRepository(Workspace).save({ name: 'Mirrors', currency: 'EUR' }))
+      .id;
+    const mirrorOf = async (name: string, leg: Partial<Transaction>) => {
+      const transferPairId = randomUUID();
+      await expense(30, { workspaceId: own, transferPairId, ...leg });
+      await expense(30, {
+        workspaceId: own,
+        transferPairId,
+        transferPairSource: TransferPairSource.MIRROR,
+        counterpartyName: name,
+      });
+    };
+    const copyOf = (row: Transaction) => ({ isDuplicate: true, duplicateOfId: row.id });
+    const counting = await expense(30, { workspaceId: own });
+    const inReview = await expense(30, { workspaceId: own, isVerified: false });
+    const nowhere = await expense(30, { workspaceId: own, isDuplicate: true });
+    const relayed = await expense(30, { workspaceId: own, ...copyOf(counting) });
+
+    await mirrorOf('leg counts', {});
+    await mirrorOf('leg set aside alone', { isDuplicate: true });
+    await mirrorOf('copy of a counted row', copyOf(counting));
+    await mirrorOf('copy of a copy of a counted row', copyOf(relayed));
+    await mirrorOf('copy of a row in review', copyOf(inReview));
+    await mirrorOf('copy of a row that counts nowhere', copyOf(nowhere));
+
+    const mirrors = (rows: Transaction[]) =>
+      rows
+        .filter(row => row.transferPairSource === TransferPairSource.MIRROR)
+        .map(row => row.counterpartyName)
+        .sort();
+    const counted = ['copy of a copy of a counted row', 'copy of a counted row', 'leg counts'];
+    expect(mirrors(await txRepo.find({ where: countedWhere({ workspaceId: own }) }))).toEqual(
+      counted,
+    );
+    const waiting = onlyFlows(
+      txRepo.createQueryBuilder('t').where('t.workspaceId = :own', { own }),
+      't',
+      { includeUnconfirmed: true },
+    );
+    expect(mirrors(await waiting.getMany())).toEqual([
+      'copy of a copy of a counted row',
+      'copy of a counted row',
+      'copy of a row in review',
+      'leg counts',
+    ]);
+  });
+
   it('asks the planner next to nothing for the interest check', async () => {
     // The estimate decides when Postgres compiles a query (jit_above_cost). A
     // per-row lookup of the payment (`IS NULL OR EXISTS`, or an anti-join) once
@@ -572,6 +621,20 @@ describe('one rule for income and spending (real Postgres)', () => {
        INSERT INTO transactions (workspace_id, transaction_date, counterparty_name, payment_purpose,
                                  currency, transaction_type, amount, debit, is_verified, loan_interest_of_id)
        SELECT $1, transaction_date, 'ACME Bank', 'Interest', 'EUR', 'expense', 40, 40, true, id FROM paid`,
+      [busy, statements[0]],
+    );
+    // Transfers between own accounts, one in ten mirrored by "transfer to account" (#2029).
+    await dataSource.query(
+      `WITH legs AS (
+         SELECT gen_random_uuid() AS pair, g FROM generate_series(1, 1000) g)
+       INSERT INTO transactions (workspace_id, statement_id, transaction_date, counterparty_name,
+                                 payment_purpose, currency, transaction_type, amount, debit, credit,
+                                 is_verified, transfer_pair_id, transfer_pair_source)
+       SELECT $1, CASE WHEN side = 'expense' THEN $2::uuid END, date '2025-01-01' + (g % 365),
+              'Member One', 'Savings', 'EUR', side::transaction_type_enum, 50,
+              CASE WHEN side = 'expense' THEN 50 END, CASE WHEN side = 'income' THEN 50 END, true, pair,
+              CASE WHEN side = 'income' AND g % 10 = 0 THEN 'mirror' ELSE 'manual' END
+         FROM legs CROSS JOIN (VALUES ('expense'), ('income')) sides(side)`,
       [busy, statements[0]],
     );
     // Fees booked beside transfers, linked as interest is (#1595).

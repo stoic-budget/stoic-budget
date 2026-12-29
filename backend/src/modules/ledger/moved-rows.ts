@@ -1,6 +1,7 @@
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
+import { countedSql, mirroredLegCountsSql } from '../../common/utils/counted-transactions.util';
 import { Statement } from '../../entities/statement.entity';
-import type { Transaction } from '../../entities/transaction.entity';
+import { type Transaction, TransferPairSource } from '../../entities/transaction.entity';
 import { statementCashKey } from './ledger-accounts.service';
 import type { SkipReason } from './ledger-posting.rules';
 
@@ -109,7 +110,7 @@ export async function mirrorsAStatement(
  * statement in the trash keeps its interest out of the ledger too. Null for
  * every other row, and for interest whose payment counts.
  */
-export async function interestSkip(
+async function interestSkip(
   transactions: Repository<Transaction>,
   tx: Pick<Transaction, 'workspaceId' | 'loanInterestOfId'>,
 ): Promise<SkipReason | 'statement_deleted' | null> {
@@ -133,6 +134,49 @@ export async function interestSkip(
     return 'unconfirmed';
   }
   return payment.trashed ? 'statement_deleted' : null;
+}
+
+/**
+ * Why a row that goes with another one is not booked: interest with its payment
+ * (`interestSkip`), and the mirror "transfer to account" booked with the leg it
+ * mirrors. That leg counts nowhere once its statement is in the trash, unless a
+ * copy stands in for it (`mirroredLegCountsSql`, the rule balances follow).
+ */
+export async function linkedRowSkip(
+  transactions: Repository<Transaction>,
+  tx: Pick<Transaction, 'id' | 'workspaceId' | 'loanInterestOfId' | 'transferPairSource'>,
+): Promise<SkipReason | 'statement_deleted' | null> {
+  if (tx.transferPairSource !== TransferPairSource.MIRROR) {
+    return interestSkip(transactions, tx);
+  }
+  const [mirror]: Array<{ counts: boolean }> = await transactions.query(
+    `SELECT ${mirroredLegCountsSql('t')} AS "counts" FROM "transactions" t
+      WHERE t."id" = $1 AND t."workspace_id" = $2`,
+    [tx.id, tx.workspaceId],
+  );
+  return mirror && !mirror.counts ? 'statement_deleted' : null;
+}
+
+/**
+ * Queues the mirrors whose books no longer say what the balances do. Trashing
+ * or restoring a leg's statement changes other rows only (the leg, a copy
+ * standing in for it), so nothing marks the mirror itself; those rows are dirty
+ * and bring the sync here.
+ */
+export async function queueStaleMirrors(
+  manager: Pick<EntityManager, 'query'>,
+  workspaceId: string,
+): Promise<void> {
+  await manager.query(
+    `UPDATE "transactions" t
+        SET "ledger_dirty" = true, "ledger_error" = NULL, "ledger_attempted_at" = NULL
+      WHERE t."workspace_id" = $1 AND t."transfer_pair_source" = $2 AND NOT t."ledger_dirty"
+        AND ${countedSql('t')} <> EXISTS (
+          SELECT 1 FROM "journal_entries" e
+           WHERE e."source_transaction_id" = t."id" AND e."workspace_id" = t."workspace_id"
+             AND e."source" = 'transaction' AND e."status" = 'posted' AND e."reversal_of_id" IS NULL)`,
+    [workspaceId, TransferPairSource.MIRROR],
+  );
 }
 
 /**

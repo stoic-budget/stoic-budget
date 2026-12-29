@@ -19,7 +19,7 @@ import { AuditService } from '../audit/audit.service';
 import { statementCashKey } from './ledger-accounts.service';
 import { differenceOf, tidy } from './ledger-line-columns';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
-import { noBankStatementRowsSql, walletOwnRowSql } from './moved-rows';
+import { noBankStatementRowsSql, queueStaleMirrors, walletOwnRowSql } from './moved-rows';
 import { LedgerSyncQueue } from './queue/ledger-sync.queue';
 
 /** Rows per query while draining a workspace. */
@@ -153,17 +153,14 @@ export class LedgerSyncService {
     };
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
-      select: {
-        id: true,
-        ledgerBaseCurrency: true,
-        kind: true,
-      },
+      select: { id: true, ledgerBaseCurrency: true, kind: true },
     });
     // A job queued for a past version is dropped: its ledger stays as copied.
     if (!workspace?.ledgerBaseCurrency || workspace.kind === WorkspaceKind.VERSION) {
       return report;
     }
     report.enabled = true;
+    await queueStaleMirrors(this.workspaceRepository.manager, workspaceId);
 
     // Rows edited mid-posting stay dirty; they are not retried within this run.
     const changed: string[] = [];

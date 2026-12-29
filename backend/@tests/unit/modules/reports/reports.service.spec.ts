@@ -1033,7 +1033,9 @@ describe('exportWorkspaceTransactions', () => {
     expect(qb.andWhere).toHaveBeenNthCalledWith(3, 'transaction.isPending = false');
     // Trashed statements are left out through a subquery, not a join.
     expect(qb.andWhere).toHaveBeenNthCalledWith(4, expect.stringContaining('deleted_at IS NOT NULL'));
-    expect(qb.andWhere).toHaveBeenNthCalledWith(5, 'transaction.transferPairId IS NULL');
+    // A "transfer to account" mirror goes with its leg (#2029).
+    expect(qb.andWhere).toHaveBeenNthCalledWith(5, expect.stringContaining("transfer_pair_source = 'mirror'"));
+    expect(qb.andWhere).toHaveBeenNthCalledWith(6, 'transaction.transferPairId IS NULL');
     expect(fs.existsSync(result.filePath)).toBe(true);
     fs.rmSync(uploadsDir, { recursive: true, force: true });
     expect(result.fileName).toMatch(/^workspace-transactions-.*\.xlsx$/);
