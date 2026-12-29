@@ -62,27 +62,61 @@ export async function coinEarned(
     .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
     .andWhere('t.transactionDate >= :from', { from: `${from}T00:00:00.000Z` })
     .getMany();
-  const waiting = wallets.flatMap(wallet =>
+  const pending = wallets.flatMap(wallet =>
     [...(wallet.awaitingCoin ?? []), ...(wallet.awaitingRate ?? [])].flatMap(({ entry }) =>
-      entry &&
-      entry.asset === asset &&
-      entry.date >= from &&
-      isReward(wallet.label as ExchangeName, entry)
-        ? [String(entry.amount)]
+      entry && entry.asset === asset
+        ? [{ entry, exchange: wallet.label as ExchangeName }]
         : [],
     ),
   );
-  const amounts = [...rows.map(row => String(row.cryptoAmount)), ...waiting];
-  if (amounts.length === 0) return undefined;
+  const waiting = pending
+    .filter(({ entry, exchange }) => entry.date >= from && isReward(exchange, entry))
+    .map(({ entry }) => entry);
+  if (rows.length + waiting.length === 0) return undefined;
 
-  const booked = rows.map(row => ({
-    amount: row.amount,
+  // A commission the exchange charged on the reward's own file row (Kraken's `fee` column,
+  // stored beside it) comes off: the line says what arrived. Both stay as booked.
+  const feeRefs = new Set([
+    ...rows.map(row => feeRefOf(row.documentNumber ?? '')),
+    ...waiting.map(entry => feeRefOf(entry.reference)),
+  ]);
+  const fees = await onlyCounted(
+    deps.transactions
+      .createQueryBuilder('t')
+      .where('t.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('t.cryptoAsset = :asset', { asset })
+      .andWhere("t.cryptoLeg = 'fee'")
+      .andWhere("t.cryptoTxHash LIKE 'csv:%'"),
+    't',
+  )
+    .andWhere('t.documentNumber IN (:...feeRefs)', { feeRefs: [...feeRefs] })
+    .getMany();
+  // Only its own wallet's: two accounts may name their rows alike.
+  const ownFees = fees.filter(fee =>
+    rows.some(
+      row =>
+        row.cryptoWalletId === fee.cryptoWalletId &&
+        feeRefOf(row.documentNumber ?? '') === fee.documentNumber,
+    ),
+  );
+  const waitingFees = pending
+    .map(({ entry }) => entry)
+    .filter(entry => entry.kind === 'fee' && feeRefs.has(entry.reference));
+
+  const amounts = [
+    ...rows.map(row => String(row.cryptoAmount)),
+    ...waiting.map(entry => String(entry.amount)),
+    ...ownFees.map(fee => `-${fee.cryptoAmount}`),
+    ...waitingFees.map(entry => String(entry.amount)),
+  ];
+  const booked = [...rows, ...ownFees].map(row => ({
+    amount: row.amount === null || row.cryptoLeg !== 'fee' ? row.amount : -Number(row.amount),
     currency: row.currency,
     day: formatDay(new Date(row.transactionDate)),
-    coins: Number(row.cryptoAmount),
+    coins: row.cryptoLeg === 'fee' ? -Number(row.cryptoAmount) : Number(row.cryptoAmount),
   }));
   let value: number | null = null;
-  if (waiting.length === 0 && booked.every(row => row.amount !== null)) {
+  if (waiting.length + waitingFees.length === 0 && booked.every(row => row.amount !== null)) {
     const prices = coinId
       ? await deps.priceRepo.findBy({ coingeckoId: coinId, priceDate: In(booked.map(r => r.day)) })
       : [];
@@ -101,4 +135,12 @@ export async function coinEarned(
   // `numeric` prints every decimal place: 0.120000000000000000 reads 0.12.
   const sum = amounts.reduce((total, amount) => addDecimals(total, amount), '0');
   return { amount: sum.includes('.') ? sum.replace(/\.?0+$/, '') : sum, value };
+}
+
+/**
+ * The reference of the fee booked from the same file row: `<row>|fee`, before the `#2` a
+ * repeated row without an exchange id gets. Cut as `document_number` is.
+ */
+function feeRefOf(reference: string): string {
+  return reference.replace(/(#\d+)?$/, '|fee$1').slice(0, 100);
 }

@@ -493,6 +493,32 @@ describe('the coin card (real Postgres)', () => {
       expect(card.earned).toEqual({ amount: '0.00018', value: 0.01 });
     });
 
+    const commission = async (
+      workspaceId: string,
+      walletId: string,
+      amount: string,
+      value: number,
+      day: string,
+      documentNumber: string,
+    ) => {
+      const saved = await row(workspaceId, walletId, 'SOL', 'out', amount, value, day, 'fee');
+      await txRepo.update(saved.id, { documentNumber, cryptoTxHash: `csv:kraken:${saved.id}` });
+    };
+
+    it('takes the commission charged on a reward off what it earned', async () => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      await reward(workspaceId, exchange.id, '0.1', 8, daysAgo(10), { documentNumber: 'TX-1' });
+      await commission(workspaceId, exchange.id, '0.02', 1.6, daysAgo(10), 'TX-1|fee');
+      // A reward without a commission, and a commission of something else.
+      await reward(workspaceId, exchange.id, '0.05', 4, daysAgo(8), { documentNumber: 'TX-2' });
+      await commission(workspaceId, exchange.id, '0.3', 24, daysAgo(8), 'TX-9|fee');
+
+      const card = await service().detail(workspaceId, 'SOL');
+
+      expect(card.earned).toEqual({ amount: '0.13', value: 10.4 });
+    });
+
     it('turns a reward booked in another currency at its day', async () => {
       const workspaceId = await workspace();
       const exchange = await account(workspaceId);

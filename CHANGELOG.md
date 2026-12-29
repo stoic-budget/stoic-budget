@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Import your Kraken and Binance files again** to correct rows stored before: coins moved into Earn or staking stop counting as received and spent, a coin that left the balance comes back, and Kraken rewards are recognised. Importing again adds no duplicates and keeps your categories, notes and "Count in income and spending".
+
 ### Added
+
+- **The coin card says what a coin earned over the year**: the interest and staking rewards of the last 365 days, in coins and at the price of the day each arrived.
 
 - **A goal marked done can name the purchase that finished it.** After "Mark done", an optional question offers recent expenses close to the target, "Add expense" (the manual form, filled in and linked to the goal) and "Skip". A done goal with linked expenses shows "Bought for <amount> · <date>" instead of its progress, and a done goal that follows an account can have one too. `POST /statements/manual-expense` takes an optional `goalId`.
 
 ### Fixed
 
+- **Kraken moves into Earn and staking are no longer income or spending**, and a coin held in Binance Simple Earn stays in the balance.
 - **A goal's page no longer names another member's private transaction.** Its amount and day still count and show; the payee does not.
 
 ### Changed

@@ -195,6 +195,11 @@ Decided by the coordinating agent for PR 4:
 
 - The year in "Earned over the year" is the last 365 days, the period of the card's chart.
 - Point 5 is part of this PR.
+- "Earned" is what arrived: a commission the exchange charged on the reward's own row, in the same coin, comes
+  off both the coins and the money, at the price of the same day. Bookkeeping does not change: the reward stays
+  income, the commission spending, and both rows stay in the card's list.
+- The import result counts the rows it corrected ("Corrected: 12 earlier rows"), as a re-import can change past
+  income and spending. Nothing is said when the count is zero.
 
 Found while building PR 4:
 

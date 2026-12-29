@@ -22,7 +22,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
         execute: vi.fn(async () => ({ raw: [{ id: `row-${++inserted}` }] })),
       })),
       query: vi.fn(async (sql: string) => {
-        if (sql.includes('crypto_leg')) {
+        if (sql.includes('crypto_wallets w')) {
           throw new Error('connection lost');
         }
         return [];
@@ -44,6 +44,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
       { getWorkspaceCurrency: vi.fn(async () => 'USD') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
       builtInCoins() as never,
+      { createEvent: vi.fn() } as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({
@@ -51,7 +52,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
       imported: 2,
     });
     expect(transactionRepo.query).toHaveBeenCalledWith(
-      expect.stringContaining('crypto_leg'),
+      expect.stringContaining('crypto_wallets w'),
       ['ws-1'],
     );
   });
@@ -76,6 +77,7 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
       { getWorkspaceCurrency: vi.fn(async () => 'XTS') } as never,
       { writePortfolioSnapshot: vi.fn() } as never,
       builtInCoins() as never,
+      { createEvent: vi.fn() } as never,
     );
 
     await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({

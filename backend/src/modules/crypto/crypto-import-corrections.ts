@@ -4,6 +4,13 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
 import { isReward } from './crypto-rewards';
 
+/** What a correction changed on a row, for the audit record. */
+export interface Correction {
+  before: RowReading;
+  after: RowReading;
+}
+type RowReading = Pick<Transaction, 'id' | 'cryptoLeg' | 'cryptoAsset' | 'cryptoReward'>;
+
 /**
  * A row this file's entry was stored as before, found by its reference (the file row's hash)
  * and direction in the exchange's own wallet; the coin may have been stored under another code
@@ -12,7 +19,7 @@ import { isReward } from './crypto-rewards';
  *
  * Only what the import itself decided changes: the leg, the coin, the reward flag and the pair
  * of one that keeps a move out of every total. Category, note and "Count in income and spending"
- * stay. Returns null when nothing is stored for the entry, else whether the row changed.
+ * stay. Returns null when nothing is stored for the entry, else what changed, if anything.
  */
 export async function correctStored(
   transactions: Repository<Transaction>,
@@ -20,7 +27,7 @@ export async function correctStored(
   entry: ExchangeEntry,
   exchange: ExchangeName,
   cryptoTxHash: string,
-): Promise<{ changed: boolean } | null> {
+): Promise<{ correction?: Correction } | null> {
   const row = await transactions.findOne({
     where: {
       workspaceId: wallet.workspaceId,
@@ -39,25 +46,31 @@ export async function correctStored(
   // it would read as spending. `pairAlone` still leaves alone what the person has set.
   const unpaired = entry.kind === 'move' && row.cryptoLeg === 'move' && !row.transferPairId;
   if (!(toMove || toReward || renamed || unpaired || (reward && !row.cryptoReward))) {
-    return { changed: false };
+    return {};
   }
+  const before = {
+    id: row.id,
+    cryptoLeg: row.cryptoLeg,
+    cryptoAsset: row.cryptoAsset,
+    cryptoReward: row.cryptoReward,
+  };
+  const after = {
+    id: row.id,
+    cryptoLeg: toMove ? ('move' as const) : toReward ? ('value' as const) : row.cryptoLeg,
+    cryptoAsset: entry.asset,
+    // A move is never a reward, whatever its stored wording made the migration think.
+    cryptoReward: reward || (row.cryptoReward && !toMove),
+  };
   // One transaction: a move left without its pair would read as spending, and the next
   // import, finding the leg already right, would not pair it.
   await transactions.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
-    await rows.update(
-      { id: row.id, workspaceId: wallet.workspaceId },
-      {
-        cryptoAsset: entry.asset,
-        ...(toMove ? { cryptoLeg: 'move' as const } : {}),
-        ...(toReward ? { cryptoLeg: 'value' as const } : {}),
-        ...(reward ? { cryptoReward: true } : {}),
-      },
-    );
+    const { id, ...changes } = after;
+    await rows.update({ id, workspaceId: wallet.workspaceId }, changes);
     if (toMove || unpaired) await pairAlone(rows, wallet.workspaceId, row.id);
     if (toReward) await unpairAlone(rows, wallet.workspaceId, row.id);
   });
-  return { changed: true };
+  return { correction: { before, after } };
 }
 
 /**

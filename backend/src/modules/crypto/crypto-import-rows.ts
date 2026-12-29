@@ -15,7 +15,7 @@ import { COINGECKO_IDS } from './crypto.constants';
 import type { AwaitingCoinRow } from './crypto-awaiting-coin';
 import { type AwaitingRow, awaitingRef } from './crypto-awaiting-rate';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
-import { correctStored } from './crypto-import-corrections';
+import { type Correction, correctStored } from './crypto-import-corrections';
 import type { CoinIds, CryptoPriceService } from './crypto-price.service';
 import { isReward } from './crypto-rewards';
 import { isSimpleEarn, redeemedBeyond } from './crypto-simple-earn';
@@ -26,8 +26,8 @@ const DAY_MS = 86_400_000;
 /** What became of one row of a file. */
 export type RowOutcome =
   | { stored: string }
-  /** Imported before; `corrected` when this reading changed the stored row. */
-  | { repeat: true; corrected?: boolean }
+  /** Imported before; `correction` when this reading changed the stored row. */
+  | { repeat: true; correction?: Correction }
   /** No rate from `currency` to the workspace currency on its day. */
   | { noRate: string }
   /** No coin known for its ticker (`coinId` absent), or no price for it now. */
@@ -115,7 +115,7 @@ export async function persistRow(
     exchange,
     reference(exchange, entry.reference),
   );
-  if (before) return { repeat: true, corrected: before.changed };
+  if (before) return { repeat: true, ...before };
   let fiat: number | null;
   if (entry.value) {
     const rate =
@@ -236,29 +236,36 @@ export async function storedBalances(
   wallet: CryptoWallet,
   unstored: ExchangeEntry[],
 ): Promise<CryptoWalletBalance[]> {
-  const rows: Array<{ asset: string; amount: string }> = await transactions.query(
+  const rows: Array<{ asset: string; amount: string; inEarn: string }> = await transactions.query(
     `SELECT "crypto_asset" AS "asset",
-            SUM(CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
-                     ELSE -"crypto_amount"::numeric END)::text AS "amount"
-       FROM "transactions"
-      WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
-        AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
-        -- The document number is the file's own row: date|operation|coin|change.
-        AND NOT ("crypto_tx_hash" LIKE 'csv:binance:%' AND COALESCE("document_number", '')
-                 ~* '^[0-9-]{10}\\|simple earn [^|]*(subscription|redemption)')
+            COALESCE(SUM("signed") FILTER (WHERE NOT "simple_earn"), 0)::text AS "amount",
+            COALESCE(SUM("signed") FILTER (WHERE "simple_earn"), 0)::text AS "inEarn"
+       FROM (SELECT "crypto_asset",
+                    CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
+                         ELSE -"crypto_amount"::numeric END AS "signed",
+                    -- The document number is the file's own row: date|operation|coin|change.
+                    ("crypto_tx_hash" LIKE 'csv:binance:%' AND "crypto_leg" = 'move'
+                      AND COALESCE("document_number", '')
+                          ~* '^[0-9-]{10}\\|simple earn [^|]*(subscription|redemption)')
+                      IS TRUE AS "simple_earn"
+               FROM "transactions"
+              WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
+                AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate") AS "counted"
       GROUP BY "crypto_asset"
       ORDER BY "crypto_asset"`,
     [wallet.workspaceId, wallet.id],
   );
   const byAsset = new Map(rows.map(row => [row.asset, row.amount]));
+  const inEarn = new Map(rows.map(row => [row.asset, row.inEarn]));
   const exchange = wallet.label as ExchangeName;
-  for (const entry of unstored.filter(entry => !isSimpleEarn(exchange, entry))) {
+  for (const entry of unstored) {
+    const sums = entry.kind === 'move' && isSimpleEarn(exchange, entry) ? inEarn : byAsset;
     // String keeps 0.3 as 0.3; an exponent (1e-18) would not parse as a decimal.
     const text = String(entry.amount);
-    byAsset.set(
+    sums.set(
       entry.asset,
       addDecimals(
-        byAsset.get(entry.asset) ?? '0',
+        sums.get(entry.asset) ?? '0',
         text.includes('e') ? entry.amount.toFixed(18) : text,
       ),
     );

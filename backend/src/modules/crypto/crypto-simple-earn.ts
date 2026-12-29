@@ -44,6 +44,7 @@ export async function redeemedBeyond(
   const beyond = new Map<string, string>();
   if (wallet.label !== 'Binance') return beyond;
   // The document number is the file's own row: date|operation|coin|change.
+  // Only moves: a subscription or redemption still stored as a trade counts in the balance.
   const stored: EarnRow[] = await transactions.query(
     `SELECT "crypto_asset" AS "asset", split_part("document_number", '|', 1) AS "day",
             split_part("document_number", '|', 2) AS "operation",
@@ -53,10 +54,11 @@ export async function redeemedBeyond(
       WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
         AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
         AND "crypto_tx_hash" LIKE 'csv:binance:%'
-        AND "document_number" ~* '^[0-9-]{10}\\|simple earn '`,
+        AND "document_number" ~* '^[0-9-]{10}\\|simple earn '
+        AND ("crypto_leg" = 'move' OR "document_number" !~* 'subscription|redemption')`,
     [wallet.workspaceId, wallet.id],
   );
-  const waiting: EarnRow[] = unstored
+  const waiting = unstored
     .filter(entry => /^simple earn /i.test(entry.description))
     .map(entry => ({
       asset: entry.asset,
