@@ -132,7 +132,7 @@ export class BalanceHistoryService {
         const existing = await repository.findOne({
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
-        const currency = currencyCode(row.currency) || fallbackCurrency;
+        const currency = currencyCode(row.currency, fallbackCurrency) || fallbackCurrency;
         const values = {
           amount: roundToScale(row.amount, currency),
           currency,
@@ -199,11 +199,21 @@ function toNumber(value: unknown): number {
 }
 
 /**
+ * Spellings several currencies share. The alias table reads them as the most
+ * common one; a workspace kept in another of them means its own.
+ */
+const SHARED_SPELLINGS: Record<string, string[]> = {
+  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN', 'TWD', 'ARS', 'CLP', 'COP'],
+  руб: ['RUB', 'BYN'],
+  rs: ['INR', 'PKR', 'LKR', 'NPR'],
+};
+
+/**
  * The code a file's currency cell stands for. Spreadsheets write the currency
  * the way people do ("₸", "тг", "руб.", "rub"); stored as written it has no
  * exchange rate, and net worth leaves the line out or goes blank.
  */
-function currencyCode(written: string | undefined): string | undefined {
+function currencyCode(written: string | undefined, workspaceCurrency: string): string | undefined {
   const text = written?.trim();
   if (!text) {
     return undefined;
@@ -212,5 +222,9 @@ function currencyCode(written: string | undefined): string | undefined {
   const alias = [key, key.replace(/\.$/u, '')].find(spelling =>
     Object.hasOwn(CURRENCY_ALIASES, spelling),
   );
-  return alias ? CURRENCY_ALIASES[alias] : text.toUpperCase();
+  if (!alias) {
+    return text.toUpperCase();
+  }
+  const shared = SHARED_SPELLINGS[alias.replace(/\.$/u, '')];
+  return shared?.includes(workspaceCurrency) ? workspaceCurrency : CURRENCY_ALIASES[alias];
 }

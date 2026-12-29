@@ -1018,8 +1018,10 @@ describe('BalanceService', () => {
     });
 
     it('stores the code a currency sign, word or lower-case code stands for', async () => {
+      balanceAccountRepository.findOne.mockResolvedValue(editableAccount);
+      balanceSnapshotRepository.findOne.mockResolvedValue(null);
       const amount = 900;
-      const written = ['₽', 'руб.', '€', 'rub', ' usd ', 'XAU'];
+      const written = ['₽', 'руб.', '€', 'rub', ' usd ', 'XAU', '$', 'Rs.'];
 
       await history.importAccountHistory(
         'user-1',
@@ -1029,7 +1031,23 @@ describe('BalanceService', () => {
       );
 
       const saved = balanceSnapshotRepository.save.mock.calls.map((call: any[]) => call[0].currency);
-      expect(saved).toEqual(['RUB', 'RUB', 'EUR', 'RUB', 'USD', 'XAU']);
+      expect(saved).toEqual(['RUB', 'RUB', 'EUR', 'RUB', 'USD', 'XAU', 'USD', 'INR']);
+    });
+
+    it('reads a sign several currencies share as the workspace currency when it is one of them', async () => {
+      balanceAccountRepository.findOne.mockResolvedValue(editableAccount);
+      balanceSnapshotRepository.findOne.mockResolvedValue(null);
+      const written = ['$', 'руб.', 'Rs', '€'];
+      const own = ['CAD', 'BYN', 'PKR', 'CAD'];
+      for (const [index, currency] of written.entries()) {
+        workspaceRepository.findOne.mockResolvedValueOnce({ currency: own[index] });
+        await history.importAccountHistory('user-1', 'ws-1', 'acc-1', [
+          { date: '2026-04-10', amount: 900, currency },
+        ]);
+      }
+
+      const saved = balanceSnapshotRepository.save.mock.calls.map((call: any[]) => call[0].currency);
+      expect(saved).toEqual(['CAD', 'BYN', 'PKR', 'EUR']);
     });
 
     it('refuses to import onto a line the sheet computes for itself', async () => {
