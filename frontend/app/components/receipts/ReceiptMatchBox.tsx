@@ -39,8 +39,7 @@ export function ReceiptMatchBox({ match, candidates, saving, onApprove }: Props)
       </Typography>
       {candidates.map(row => (
         <Typography key={row.id} variant="body2">
-          {formatStoredDate(row.transactionDate.slice(0, 10))} ·{' '}
-          {payeeName(row.counterpartyName)} ·{' '}
+          {formatStoredDate(row.transactionDate.slice(0, 10))} · {payeeName(row.counterpartyName)} ·{' '}
           <PrivateAmount>{formatMoney(row.amount, row.currency, locale)}</PrivateAmount>
         </Typography>
       ))}

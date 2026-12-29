@@ -3,12 +3,11 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type RefObject, useState } from 'react';
 import toast from 'react-hot-toast';
-import { refusedByServer } from '@/app/components/receipts/helpers/refused-by-server';
+import { refusalText } from '@/app/components/receipts/helpers/refused-by-server';
 import type { EditableReceiptParsedData } from '@/app/components/receipts/receipt-types';
 import { useHeldToasts } from '@/app/components/review/useHeldToasts';
 import { useIntlayer } from '@/app/i18n';
 import apiClient, { type ReceiptRecord, receiptsApi } from '@/app/lib/api';
-import { getApiErrorMessage } from '@/app/lib/api-error';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { formatStoredDate } from '@/app/lib/user-format-store';
@@ -57,11 +56,7 @@ export function useReceiptActions(
       // The server's reason when it refused (the row is taken, a transfer, money going the other
       // way); our own text when no answer came or the server failed.
       .catch(async error => {
-        toast.error(
-          refusedByServer(error)
-            ? getApiErrorMessage(error, t.approveFailed.value)
-            : t.approveFailed.value,
-        );
+        toast.error(refusalText(error, t.approveFailed.value));
       })
       .finally(async () => {
         setSaving(false);
