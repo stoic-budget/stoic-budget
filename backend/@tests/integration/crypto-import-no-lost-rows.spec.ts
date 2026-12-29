@@ -1081,7 +1081,7 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
         binance(
           [daysAgo(30), 'Distribution', 'ETH', 0.1],
           [daysAgo(29), 'Airdrop Assets', 'ETH', 0.2],
-          [daysAgo(28), 'Launchpool Distribution', 'ETH', 0.3],
+          [daysAgo(28), 'Launchpool Airdrop - System Distribution', 'ETH', 0.3],
         ),
       );
 

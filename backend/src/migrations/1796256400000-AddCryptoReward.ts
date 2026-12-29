@@ -23,8 +23,11 @@ export class AddCryptoReward1796256400000 implements MigrationInterface {
          AND "transaction_type" = 'income' AND "transfer_pair_id" IS NULL
          AND (
            ("crypto_tx_hash" LIKE 'csv:binance:%'
+             -- The first list is the import's for earnings: a staking redemption is a trade.
+             AND ${operation} ~* 'interest|reward|earn|distribution|airdrop|dividend'
              AND ${operation} ~* 'interest|reward|earn|staking|launchpool|dividend'
-             AND ${operation} !~* '^simple earn .*(subscription|redemption)|airdrop|token swap')
+             AND ${operation} !~* '^simple earn .*(subscription|redemption)|token swap'
+             AND (${operation} !~* 'airdrop' OR ${operation} ~* 'launchpool'))
            OR ("crypto_tx_hash" LIKE 'csv:coinbase:%'
              AND split_part(${operation}, ' — ', 1) ~* 'reward|income|interest|inflation')
            OR ("crypto_tx_hash" LIKE 'csv:kraken:%' AND ${operation} ~* '^staking$')

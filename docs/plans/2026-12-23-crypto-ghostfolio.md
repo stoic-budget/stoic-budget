@@ -201,7 +201,8 @@ Decided by the coordinating agent for PR 4:
 - The import result counts the rows it corrected ("Corrected: 12 earlier rows"), as a re-import can change past
   income and spending. Nothing is said when the count is zero.
 - Airdrops and a bare Binance "Distribution" are not rewards: an airdrop is not earned by holding the coin, and
-  the bare word does not say what it paid for. They stay income as booked. Known limit: a real reward that
+  the bare word does not say what it paid for. A "Launchpool Airdrop" is a Launchpool reward and counts. They
+  stay income as booked. Known limit: a real reward that
   Binance exports as a bare "Distribution" is missing from "Earned over the year".
 
 Found while building PR 4:

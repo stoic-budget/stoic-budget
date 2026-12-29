@@ -55,6 +55,11 @@ const ROWS: Array<[string, string, string, string, boolean, boolean]> = [
   ['binance', 'Simple Earn Flexible Airdrop', 'value', 'income', false, false],
   ['binance', 'Launchpool Distribution', 'value', 'income', false, true],
   ['binance', 'Staking Distribution', 'value', 'income', false, true],
+  // Binance's names for what Launchpool pays say "Airdrop".
+  ['binance', 'Launchpool Airdrop - System Distribution', 'value', 'income', false, true],
+  // Trades, not earnings, even once unlinked by hand.
+  ['binance', 'Staking Redemption', 'value', 'income', false, false],
+  ['binance', 'Launchpool Subscription/Redemption', 'value', 'income', false, false],
   ['binance', 'Simple Earn Flexible Interest', 'move', 'income', false, false],
   ['binance', 'Buy', 'value', 'income', true, false],
   ['binance', 'Deposit', 'value', 'income', false, false],
