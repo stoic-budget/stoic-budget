@@ -18,8 +18,9 @@ import {
 } from '../../../common/utils/receipt-extraction.util';
 import {
   hasTotalWord,
+  isTotalLine,
   readTaxFigure,
-  totalLineTest,
+  withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
 import { extractBrandFromSender } from '../../../common/utils/sender-brand.util';
 import { stripHtml } from '../../../common/utils/strip-html.util';
@@ -258,11 +259,10 @@ export class EmailReceiptParserService {
       .filter(Boolean);
     const documentCurrency = this.amountHelpers.extractCurrency(text);
     const candidates: AmountCandidate[] = [];
-    const statesTotal = totalLineTest(lines);
 
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
-      const hasTotalKeyword = statesTotal(line);
+      const hasTotalKeyword = isTotalLine(line);
       const fragments = extractSharedAmountFragments(
         line,
         hasTotalKeyword,
@@ -302,19 +302,8 @@ export class EmailReceiptParserService {
       }
     }
 
-    if (candidates.length === 0) {
-      return undefined;
-    }
-
-    const bestCandidate = selectTopAmountCandidate(candidates);
-    if (!bestCandidate) {
-      return undefined;
-    }
-
-    return {
-      amount: bestCandidate.amount,
-      currency: bestCandidate.currency,
-    };
+    const picked = selectTopAmountCandidate(candidates);
+    return withRegisterTotal(lines, picked, documentCurrency || appDefaultCurrency());
   }
 
   /**

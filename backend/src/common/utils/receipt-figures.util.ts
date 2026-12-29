@@ -45,10 +45,14 @@ export const TOTAL_KEYWORD_REGEX =
 
 /**
  * Total words of registers that end a list of items. Many of them head a net sum
- * on an invoice too, so they pick the document's total only as `totalLineTest` allows.
+ * on an invoice too, so they only correct the document's total: see `registerTotal`.
  */
 const REGISTER_TOTAL =
   /(?<![\p{L}\p{N}_])(итог|сума|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
+
+// What is left to pay, on an invoice that has a sum above it.
+const PAYABLE =
+  /(?<!\p{L})(rechnungsbetrag|endbetrag|endsumme|zahlbetrag|gesamt|razem|factuurbedrag|te\s+voldoen|до\s+сплати)(?!\p{L})/iu;
 
 // Money handed over and given back: larger than the total without being it.
 const TENDERED =
@@ -67,33 +71,51 @@ export const isTotalLine = (line: string): boolean => TOTAL_KEYWORD_REGEX.test(o
 export const hasTotalWord = (line: string): boolean =>
   TOTAL_KEYWORD_REGEX.test(line) || REGISTER_TOTAL.test(line);
 
-const largestAmount = (line: string): number =>
-  Math.max(
-    0,
-    ...Array.from(
-      withoutDatesAndIds(line).matchAll(/(\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,](\d{2})(?!\d)/g),
-      ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
-    ),
+const amounts = (line: string): number[] =>
+  Array.from(
+    withoutDatesAndIds(line).matchAll(/(\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,](\d{2})(?!\d)/g),
+    ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
   );
 
 /**
- * Which lines of this document state its total. A register word does not when a
- * larger amount, other than money handed over, is printed below it: that one is
- * the total, and the register word's figure a net or partial sum.
+ * The document's total, given the one picked by the general total words. A
+ * register word ("Summe") overrules that pick only when the pick is evidently
+ * something else: an item above it or the money handed over. A figure stated
+ * below it may be the payable amount of an invoice, and stays.
  */
-export const totalLineTest = (lines: string[]): ((line: string) => boolean) => {
-  const partial = new Set<string>();
-  let largestBelow = 0;
-  for (const line of [...lines].reverse()) {
-    const amount = largestAmount(line);
-    if (!isTotalLine(line) && largestBelow > amount) {
-      partial.add(line);
-    }
-    if (!TENDERED.test(line)) {
-      largestBelow = Math.max(largestBelow, amount);
-    }
+const registerTotal = (lines: string[], picked: number | undefined): number | undefined => {
+  if (lines.some(line => isTotalLine(line) && amounts(line).length > 0)) {
+    return picked;
   }
-  return line => hasTotalWord(ownTotals(line)) && !partial.has(line);
+  const states = (line: string) => REGISTER_TOTAL.test(ownTotals(line)) && amounts(line).length > 0;
+  const at = lines.map(states).lastIndexOf(true);
+  if (at < 0) {
+    return picked;
+  }
+  const total = Math.max(...amounts(lines[at]));
+  // A tax table row, "B 19% 2,95 15,87", states parts of the total, not the total.
+  const below = lines
+    .slice(at + 1)
+    .filter(line => !TENDERED.test(line) && !(/\d\s?%/.test(line) && amounts(line).length > 1));
+  if (picked !== undefined) {
+    return below.some(line => amounts(line).includes(picked)) ? picked : total;
+  }
+  const outdone = below.some(
+    line => PAYABLE.test(line) || amounts(line).some(amount => amount > total),
+  );
+  return outdone ? undefined : total;
+};
+
+/** A picked amount after `registerTotal`, in its own currency or the document's. */
+export const withRegisterTotal = <Currency extends string | undefined>(
+  lines: string[],
+  picked: { amount: number; currency?: string } | undefined,
+  documentCurrency: Currency,
+): { amount: number; currency: string | Currency } | undefined => {
+  const amount = registerTotal(lines, picked?.amount);
+  return amount === undefined
+    ? undefined
+    : { amount, currency: picked?.currency ?? documentCurrency };
 };
 
 const RATE = '(?:\\(?\\d{1,2}(?:[.,]\\d+)?[ \\t]?%\\)?[: \\t]*)?';

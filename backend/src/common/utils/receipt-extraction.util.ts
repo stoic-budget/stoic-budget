@@ -1,11 +1,14 @@
 import { roundToDecimals } from './money.util';
 import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
 import {
+  comeTo,
   findTotalLine,
+  isCashLine,
   isHeadingTotal,
   isNotAnItemLine,
   isPriceOnly,
   isQuantityLine,
+  isTaxLine,
   itemName,
   negativeLine,
   quantityLineTotal,
@@ -265,7 +268,11 @@ export const extractLineItemsFromLines = async (args: {
     // With nothing priced above it the total is a heading; so is an order summary's,
     // while most of the money is still to come.
     if (end && index === end.index && priced().length > 0) {
-      if (!isHeadingTotal(line) || sum(priced()) >= (args.totalAmount ?? 0) / 2) {
+      const total = args.totalAmount ?? 0;
+      if (!isHeadingTotal(line) || sum(priced()) >= total / 2) {
+        if (priced().length === 1 && sum(priced()) === total && comeTo(lines.slice(index), total)) {
+          return [];
+        }
         break;
       }
     }
@@ -273,7 +280,8 @@ export const extractLineItemsFromLines = async (args: {
     if (
       args.hasTotalKeyword(line) ||
       isNotAnItemLine(line) ||
-      (args.skipTaxLines && args.isTaxLine?.(line))
+      (end && index > end.index && isCashLine(line)) ||
+      (args.skipTaxLines && (args.isTaxLine ?? isTaxLine)(line))
     ) {
       name = undefined;
       open = false;

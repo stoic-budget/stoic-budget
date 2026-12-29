@@ -385,10 +385,24 @@ describe('line items of a shop receipt', () => {
     }
   });
 
+  it('keeps the payable amount of an invoice below a larger or whole sum', async () => {
+    for (const [lines, payable] of [
+      [['Summe 100,00 €', 'Rabatt -10,00 €', 'Rechnungsbetrag 90,00 €'], 90],
+      [['Suma 100,00 zł', 'Rabat -10,00 zł', 'Razem 90,00 zł'], 90],
+      [['Totaal € 100,00', 'Korting € -10,00', 'Te voldoen € 90,00'], 90],
+      [['Summe netto 100 €', 'USt 19% 19 €', 'Endbetrag 119 €'], 119],
+      [['Suma netto 1000 zł', 'VAT 23% 230 zł', 'Razem 1230 zł'], 1230],
+    ] as const) {
+      const document = await extractor.extractFromText(lines.join('\n'));
+      expect(document.totalAmount).toBe(payable);
+    }
+  });
+
   it('keeps a register total above the cash handed over', async () => {
     for (const lines of [
       ['Brot 5,17', 'SUMME EUR 5,17', 'Gegeben EUR 10,00', 'Rückgeld EUR 4,83'],
       ['Brot 5,17', 'Summe 5,17', 'Bar 10,00'],
+      ['Brot 2,95 €', 'Saft 2,22 €', 'Summe 5,17', 'B 19% 2,95 € 2,22 €'],
       ['Totaal 5,17', 'Totaal BTW 0,43'],
       ['ИТОГ 5,17', 'ИТОГ НДС 0,86'],
     ]) {
@@ -409,6 +423,29 @@ describe('line items of a shop receipt', () => {
         read(heading, 'Total $30.00', 'Hosting $20.00', 'Domain $10.00'),
       ).resolves.not.toContainEqual([expect.stringMatching(/Order|paid/), 30]);
     }
+  });
+
+  it('never lists the cash handed over as the only item', async () => {
+    await expect(read('SUMME 50,00', 'Bar 50,00')).resolves.toEqual([]);
+  });
+
+  it('takes no dash inside a code, a date or a card number for a minus', async () => {
+    for (const line of [
+      'Discount code: SPRING-20',
+      'Coupon valid until 2026-12-31',
+      'Bonus card 1234-5678',
+    ]) {
+      await expect(read('Brot 2,00', line, 'Milch 3,00', 'Summe 5,00')).resolves.toHaveLength(2);
+    }
+  });
+
+  it('takes no unknown heading for the only item', async () => {
+    for (const heading of ['Order #A-10045 $30.00', 'Payment to Acme $30.00']) {
+      await expect(
+        read(heading, 'Total $30.00', 'Hosting $20.00', 'Domain $10.00'),
+      ).resolves.toEqual([]);
+    }
+    await expect(read('Invoice 2024 template 20.00', 'Total 20.00')).resolves.toHaveLength(1);
   });
 
   it('keeps a whole price the list needs, and a product called Bar', async () => {

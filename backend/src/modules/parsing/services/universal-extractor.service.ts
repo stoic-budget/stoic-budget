@@ -16,12 +16,12 @@ import {
 } from '../../../common/utils/receipt-extraction.util';
 import {
   hasTotalWord,
+  isTotalLine,
   NUMBER_PATTERN,
   readSubtotalFigure,
   readTaxFigure,
-  totalLineTest,
+  withRegisterTotal,
 } from '../../../common/utils/receipt-figures.util';
-import { isTaxLine } from '../../../common/utils/receipt-item-lines.util';
 import { purchaseLines } from '../helpers/page-number-line.helper';
 import type {
   DocumentType,
@@ -186,16 +186,16 @@ export class UniversalExtractorService {
     lines: string[],
     fullText: string,
   ): Promise<{ amount: number; currency?: string } | undefined> {
-    return extractSharedAmountWithCurrency(lines, fullText, {
+    const picked = await extractSharedAmountWithCurrency(lines, fullText, {
       amountParser: this.amountParser,
       numberPattern: NUMBER_PATTERN,
       extractCurrency: text => this.amountHelpers.extractCurrency(text),
-      extractAmountFragments: (line, includeNumbersWithoutCurrency, currencyTokenPattern) =>
-        extractSharedAmountFragments(line, includeNumbersWithoutCurrency, currencyTokenPattern),
+      extractAmountFragments: extractSharedAmountFragments,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       getCurrencyTokenPattern: () => this.getCurrencyTokenPattern(),
-      hasTotalKeyword: totalLineTest(lines),
+      hasTotalKeyword: isTotalLine,
     });
+    return withRegisterTotal(lines, picked, this.amountHelpers.extractCurrency(fullText));
   }
 
   private extractCurrency(text: string): string | undefined {
@@ -346,7 +346,6 @@ export class UniversalExtractorService {
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
       hasTotalKeyword: hasTotalWord,
-      isTaxLine,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: text => this.amountHelpers.extractCurrency(text),
       skipTaxLines: true,

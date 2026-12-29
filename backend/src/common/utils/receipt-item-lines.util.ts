@@ -54,7 +54,7 @@ const TAX_ROW =
   '[A-H](?:\\s*=\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%|\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%(?!\\s*\\p{L}))';
 // What heads an order or says it was paid.
 const HEADING =
-  '(?:(?:order|invoice|bestellung|rechnung|заказ)\\s*(?:no\\.?|nr\\.?|#|№)?\\s*\\d{3,}|you\\s+paid)';
+  '(?:(?:order|invoice|bestellung|rechnung|заказ)\\s*(?:no\\.?|nr\\.?|#|№)?\\s*\\d{3,}(?=(?:\\s*[$€£])?\\s*[\\d.,]*\\s*€?$)|you\\s+paid)';
 // Sums of the lines above, tax, rounding and payment: printed like an item, but nothing bought.
 const NOT_AN_ITEM = new RegExp(
   `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID}|${SAVED}|${TENDER}|${TAX_ROW}|${HEADING})`,
@@ -99,7 +99,7 @@ export const negativeLine = (line: string): number | null | undefined => {
   const match = line.match(MINUS_SIGN) ?? (deduction ? line.match(SPACED_MINUS) : null);
   if (!match) {
     // Whole and three-decimal figures are not subtracted, and never listed either.
-    return deduction && /[-−]\s?(?:\p{Sc}\s?)?\d[\d.,]*(?:\s?\p{Lu}{3})?$/u.test(line)
+    return deduction && /(?<!\S)[-−]\s?(?:\p{Sc}\s?)?\d[\d.,]*(?:\s?\p{Lu}{3})?$/u.test(line)
       ? 0
       : undefined;
   }
@@ -117,6 +117,21 @@ export const negativeLine = (line: string): number | null | undefined => {
  */
 export const isHeadingTotal = (line: string): boolean =>
   /(?:order\s+total|(?:amount|balance|total)\s+due|amount\s+(?:charged|paid))/i.test(line);
+
+/** "Bar 50,00" under the total is the cash handed over, above it a product. */
+export const isCashLine = (line: string): boolean => /^bar\s*[:*=€]?\s*\d/i.test(line);
+
+/**
+ * Whether two or more priced lines here come to the total. One line equal to it
+ * above the total is then a heading such as "Payment to Acme $30.00".
+ */
+export const comeTo = (lines: string[], total: number): boolean => {
+  const figures = lines
+    .filter(line => !NOT_AN_ITEM.test(line) && !/total|summe|итог|suma/i.test(line))
+    .map(line => line.match(/\s\p{Sc}?(\d+[.,]\d{2})(?:\s?€)?$/u)?.[1])
+    .flatMap(figure => (figure ? [Number(figure.replace(',', '.'))] : []));
+  return figures.length > 1 && Math.abs(figures.reduce((a, b) => a + b, 0) - total) < 0.005;
+};
 
 /** A price and its tax letter alone on a line, the name being the line above. */
 export const isPriceOnly = (line: string): boolean => PRICE_ONLY.test(line);
