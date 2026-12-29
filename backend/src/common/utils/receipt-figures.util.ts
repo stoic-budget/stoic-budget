@@ -41,11 +41,11 @@ export const withoutDatesAndIds = (line: string): string =>
 
 // Letter/digit lookarounds instead of \b: JS \b is ASCII-only, so it never matched the Cyrillic keywords.
 export const TOTAL_KEYWORD_REGEX =
-  /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого|сумма|всего|к\s*оплате|оплата|celkem)(?![\p{L}\p{N}_])/iu;
+  /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого?|сумма|сума|всего|к\s*оплате|оплата|celkem|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
 
 // Totals of something else. "Total VAT included: 108" is still the total.
 const OTHER_TOTAL =
-  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего)\s+ндс)(?!\p{L})/giu;
+  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего|сумма|сума)\s+(?:ндс|пдв|податку)|summe\s+(?:mwst|ust|steuer)|suma\s+ptu)(?!\p{L})/giu;
 
 /** Whether a line can state what the receipt comes to. */
 export const isTotalLine = (line: string): boolean =>

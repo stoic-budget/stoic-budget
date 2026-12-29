@@ -210,7 +210,7 @@ export class EmailReceiptParserService {
       const date = this.extractDate(text);
       const vendor = this.extractVendor(text, context.sender);
       const tax = readTaxFigure(text);
-      let lineItems = await this.extractLineItems(text);
+      let lineItems = await this.extractLineItems(text, amount);
 
       if (!lineItemsReconcile(lineItems, { totalAmount: amount, tax })) {
         lineItems = [];
@@ -398,19 +398,16 @@ export class EmailReceiptParserService {
     return undefined;
   }
 
-  private async extractLineItems(
-    text: string,
-  ): Promise<Array<{ description: string; amount: number }>> {
-    const lineItems = await extractLineItemsFromLines({
+  private extractLineItems(text: string, totalAmount?: number) {
+    return extractLineItemsFromLines({
       lines: text.split('\n').map(line => line.replace(/\u00a0/g, ' ')),
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
       hasTotalKeyword: line => this.hasTotalKeyword(line),
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: value => this.amountHelpers.extractCurrency(value),
+      totalAmount,
     });
-
-    return lineItems.length > 0 ? lineItems : [];
   }
 
   private calculateConfidence(data: {

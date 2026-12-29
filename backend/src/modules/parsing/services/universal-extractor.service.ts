@@ -21,6 +21,7 @@ import {
   readTaxFigure,
   TOTAL_KEYWORD_REGEX,
 } from '../../../common/utils/receipt-figures.util';
+import { isTaxLine } from '../../../common/utils/receipt-item-lines.util';
 import { purchaseLines } from '../helpers/page-number-line.helper';
 import type {
   DocumentType,
@@ -48,13 +49,6 @@ type AmountCandidate = {
 
 // Where "07/08/2026" means July 8: a document in dollars or with a US address.
 const US_DOCUMENT_PATTERN = /\b(?:united\s+states|usa)\b/i;
-
-const TAX_PATTERNS = [
-  /tax[:\s]+(\d+[\s,.]?\d*)/i,
-  /vat[:\s]+(\d+[\s,.]?\d*)/i,
-  /НДС[:\s]+(\d+[\s,.]?\d*)/i,
-  /налог[:\s]+(\d+[\s,.]?\d*)/i,
-];
 
 @Injectable()
 export class UniversalExtractorService {
@@ -140,7 +134,7 @@ export class UniversalExtractorService {
     const merchantAddress = extractMerchantAddress(lines);
     const tax = readTaxFigure(text);
     const subtotal = readSubtotalFigure(text);
-    const lineItems = await this.extractLineItems(lines);
+    const lineItems = await this.extractLineItems(lines, amount?.amount);
 
     const transactionType = this.typeDetector.detect({
       text,
@@ -346,16 +340,17 @@ export class UniversalExtractorService {
     return undefined;
   }
 
-  private async extractLineItems(lines: string[]): Promise<LineItem[]> {
+  private async extractLineItems(lines: string[], totalAmount?: number): Promise<LineItem[]> {
     return extractLineItemsFromLines({
       lines,
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
       hasTotalKeyword: line => TOTAL_KEYWORD_REGEX.test(line),
-      isTaxLine: line => TAX_PATTERNS.some(pattern => pattern.test(line)),
+      isTaxLine,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: text => this.amountHelpers.extractCurrency(text),
       skipTaxLines: true,
+      totalAmount,
     });
   }
 

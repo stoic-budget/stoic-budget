@@ -1,4 +1,15 @@
+import { roundToDecimals } from './money.util';
 import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
+import {
+  findTotalLine,
+  isNotAnItemLine,
+  isQuantityLine,
+  itemName,
+  negativeLine,
+  quantityLineTotal,
+  TAX_FLAG,
+  withoutVatColumn,
+} from './receipt-item-lines.util';
 
 const MONTH_DATE_RANGE_REGEX =
   /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},?\s*\d{4}\s*[-–]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?\b/i;
@@ -202,51 +213,105 @@ export const extractLineItemsFromLines = async (args: {
   parseAmountFragment: (fragment: string) => Promise<{ amount: number; currency?: string } | null>;
   extractCurrency: (text: string) => string | undefined;
   skipTaxLines?: boolean;
+  /** The document's total, when read: the line that states it ends the list. */
+  totalAmount?: number;
 }): Promise<Array<{ description: string; amount: number }>> => {
   const lineItems: Array<{ description: string; amount: number }> = [];
+  // Those printed with cents, told apart from header numbers when the total has them.
+  const withCents = new Set<object>();
   const itemPattern = new RegExp(
-    `^(.+?)\\s+((?:${args.currencyTokenPattern}\\s*)?(?:${args.numberPattern})(?:\\s*(?:${args.currencyTokenPattern}))?)$`,
-    'i',
+    `^(.+?)\\s+(?:[*=]\\s?)?((?:${args.currencyTokenPattern}\\s*)?(?:${args.numberPattern})(?:\\s*(?:${args.currencyTokenPattern}))?)(${TAX_FLAG})?$`,
+    'iu',
   );
+  const lines = args.lines.map(line => line.replace(/[\s|'’°"]+$/, '').trim()).filter(Boolean);
+  const end = findTotalLine(lines, args.totalAmount, args.hasTotalKeyword);
+  // A line with a name and no price, waiting for the line that has it.
+  let name: string | undefined;
+  // Whether the last item is what was printed just above: a discount under it is its own.
+  let open = false;
 
-  for (const line of args.lines) {
-    const trimmedLine = line.trim();
-    if (!trimmedLine) {
-      continue;
+  const add = async (rawName: string, figure: string): Promise<boolean> => {
+    const amount = (await args.parseAmountFragment(figure))?.amount;
+    const hasDecimals = /\d[.,]\d{2}(?!\d)/.test(figure);
+    if (amount === undefined || !Number.isFinite(amount) || amount <= 0) {
+      return false;
+    }
+    const description = itemName(rawName, amount);
+    if (!description || description.length >= 200) {
+      return false;
+    }
+    const item = { description, amount };
+    lineItems.push(item);
+    if (hasDecimals) {
+      withCents.add(item);
+    }
+    return true;
+  };
+
+  for (const [index, printed] of lines.entries()) {
+    const line = withoutVatColumn(printed, name);
+    // A total in the header, above the items, has nothing with a price before it.
+    if (end && index === end.index && (end.hasDecimals ? withCents.size : lineItems.length) > 0) {
+      break;
     }
 
-    if (args.hasTotalKeyword(trimmedLine)) {
+    const off = negativeLine(line);
+    if (off !== undefined) {
+      const last = lineItems.at(-1);
+      if (open && last && off < last.amount) {
+        last.amount = roundToDecimals(last.amount - off, 4);
+      }
+      name = undefined;
       continue;
     }
-
-    if (args.skipTaxLines && args.isTaxLine?.(trimmedLine)) {
-      continue;
-    }
-
-    const match = trimmedLine.match(itemPattern);
-    if (!match) {
-      continue;
-    }
-
-    const description = match[1].trim();
-    const parsedAmount = await args.parseAmountFragment(match[2]);
-    const amount = parsedAmount?.amount;
-    const hasExplicitCurrency = Boolean(args.extractCurrency(match[2]));
 
     if (
-      amount !== undefined &&
-      Number.isFinite(amount) &&
-      amount > 0 &&
-      description.length > 0 &&
-      description.length < 200
+      args.hasTotalKeyword(line) ||
+      isNotAnItemLine(line) ||
+      (args.skipTaxLines && args.isTaxLine?.(line))
     ) {
-      if (shouldSkipLineItem(description, amount, hasExplicitCurrency)) {
-        continue;
-      }
-
-      lineItems.push({ description, amount });
+      name = undefined;
+      open = false;
+      continue;
     }
+
+    if (isQuantityLine(line)) {
+      continue;
+    }
+
+    const quantityTotal = quantityLineTotal(line);
+    if (quantityTotal) {
+      // Under an item that already has its price, this only explains it.
+      if (name) {
+        open = await add(name, quantityTotal);
+        name = undefined;
+      }
+      continue;
+    }
+
+    const match = line.match(itemPattern);
+    const [, rawName = '', figure = '', flag] = match ?? [];
+    // "Water 1,5 L" is a size, not a price with a tax letter.
+    // "Water 1,5 L" is a size, not a price with a tax letter; eight digits in a row, a barcode.
+    if (!match || (flag && !/[.,]\d{2}(?!\d)/.test(figure)) || /^\d{8,}$/.test(figure)) {
+      name = /\p{L}{2}/u.test(line) ? line : undefined;
+      open = false;
+      continue;
+    }
+
+    const description = rawName.trim();
+    name = undefined;
+    const hasExplicitCurrency = Boolean(args.extractCurrency(figure));
+    // A tax letter or a quantity marks a register's line: a long name there is no sentence.
+    const printedByRegister = Boolean(flag) || itemName(rawName, 0) !== description;
+    const amount = (await args.parseAmountFragment(figure))?.amount ?? 0;
+    open =
+      !(!printedByRegister && shouldSkipLineItem(description, amount, hasExplicitCurrency)) &&
+      (await add(description, figure));
   }
 
-  return lineItems;
+  // Where the total has cents, a bare "8263" among lines with cents is a shop or register number.
+  return end?.hasDecimals && withCents.size > 0
+    ? lineItems.filter(item => withCents.has(item))
+    : lineItems;
 };
