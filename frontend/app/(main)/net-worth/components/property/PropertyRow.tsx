@@ -7,6 +7,7 @@ import type { PropertyLine } from '@/app/lib/contracts';
 import { formatMoney } from '@/app/lib/format-money';
 import { useUserFormat } from '@/app/lib/user-format-store';
 import { plainLineName } from '../net-worth-ui';
+import { RateGapNote } from '../RateGapNote';
 
 const UNIT_LABEL: Record<string, string> = { m2: 'm²', ft2: 'ft²', km: 'km', mi: 'mi' };
 
@@ -145,6 +146,8 @@ export function PropertyRow({
                   }).format(property.ltv)}
             </Figure>
           </Box>
+          {/* A loan with no rate leaves what is owed, and so the equity, unknown: say why here. */}
+          <RateGapNote template={t.owedUnknown.value} gaps={property.debt?.missing ?? []} />
           <Box sx={{ ...labelSx, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             {property.estimated && (
               <Box
