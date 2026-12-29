@@ -37,7 +37,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
     return new Response('', { status: 401 });
   }
   const path = url.replace('https://api.enablebanking.com', '');
-  if (path === '/application') return json({ name: 'Lumio self-host' });
+  if (path === '/application') return json({ name: 'Stoic Budget self-host' });
   if (path.startsWith('/aspsps')) {
     return json({
       aspsps: [{ name: 'Nordea', country: 'FI', maximum_consent_validity: 7_776_000 }],
@@ -181,7 +181,7 @@ describe('Bank sync through Enable Banking (e2e)', () => {
       .send({
         institution: 'Nordea',
         country: 'FI',
-        redirectUrl: 'https://lumio.example/integrations/bank-sync/callback',
+        redirectUrl: 'https://stoic-budget.example/integrations/bank-sync/callback',
         maxConsentValiditySeconds: 7_776_000,
       })
       .expect(201);

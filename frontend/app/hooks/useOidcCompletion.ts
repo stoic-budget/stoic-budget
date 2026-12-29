@@ -7,9 +7,7 @@ import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 const COMPLETE_URL = '/auth/oidc/complete';
 
 export type OidcCompletionState =
-  | { step: 'working' }
-  | { step: 'code'; error: string | null }
-  | { step: 'failed'; error: string };
+  { step: 'working' } | { step: 'code'; error: string | null } | { step: 'failed'; error: string };
 
 /**
  * Finishes a single sign-on once the provider sent the browser back: the

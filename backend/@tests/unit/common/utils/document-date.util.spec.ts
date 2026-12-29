@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findDocumentDate } from '@/common/utils/document-date.util';
+import {
+  dateReadingNotes,
+  findDocumentDate,
+  isStaleDateReadingNote,
+} from '@/common/utils/document-date.util';
 
 const isoOf = (text: string, options = {}) =>
   findDocumentDate(text, options)?.date.toISOString().slice(0, 10);
@@ -127,8 +131,147 @@ describe('findDocumentDate', () => {
       expect(findDocumentDate('תאריך 08/07/2026')).toEqual({
         date: new Date('2026-07-08'),
         ambiguous: true,
+        other: new Date('2026-08-07'),
       });
       expect(isoOf('Date: 08/07/2026', { monthFirst: true })).toBe('2026-08-07');
+    });
+
+    it.each([
+      ['Date: 05.10.2026', '2026-10-05'],
+      ['Date: 09.11.2026', '2026-11-09'],
+      ['Date: 12.11.26', '2026-11-12'],
+    ])('reads a dotted date day first, with nothing to say on a document from anywhere: %s', (text, iso) => {
+      expect(findDocumentDate(text)).toEqual({ date: new Date(iso), ambiguous: false });
+    });
+
+    it.each([
+      ['Date: 05.10.2026', '2026-10-05', '2026-05-10'],
+      ['Date: 09.11.2026', '2026-11-09', '2026-09-11'],
+    ])('reads a dotted date day first on a US document too, but says it could be month first: %s', (text, iso, other) => {
+      expect(findDocumentDate(text, { monthFirst: true })).toEqual({
+        date: new Date(iso),
+        ambiguous: true,
+        other: new Date(other),
+      });
+    });
+
+    it('turns a dotted date month first only by another dotted date on a US document, and says so', () => {
+      expect(findDocumentDate('Date: 07.08.2026\nReturn by 12.25.2026', { monthFirst: true })).toEqual({
+        date: new Date('2026-07-08'),
+        ambiguous: true,
+        other: new Date('2026-08-07'),
+      });
+      expect(findDocumentDate('Date: 07.08.2026\nReturn by 25.12.2026', { monthFirst: true })).toEqual({
+        date: new Date('2026-08-07'),
+        ambiguous: false,
+      });
+    });
+
+    it.each([
+      ['ACME Store\nDate: 05.10.2026\nTOTAL 30.00 EUR\nPOS software 1.13.2026', '2026-10-05', '2026-05-10'],
+      ['ACME Store\nDatum: 05.10.2026\nSumme 30,00 EUR\nKasse 3 Build 2.14.2025', '2026-10-05', '2026-05-10'],
+    ])('never lets a dotted "1.13.2026" turn a dotted date month first unsaid: %s', (text, iso, other) => {
+      expect(findDocumentDate(text)).toEqual({
+        date: new Date(iso),
+        ambiguous: true,
+        other: new Date(other),
+      });
+    });
+
+    it('keeps the other reading of a guessed date', () => {
+      expect(findDocumentDate('Date: 07/08/2026', { monthFirst: true })).toEqual({
+        date: new Date('2026-07-08'),
+        ambiguous: true,
+        other: new Date('2026-08-07'),
+      });
+    });
+
+    it('lets another date on the page settle the order', () => {
+      const text = 'Date: 07/08/2026\nReturn by 08/31/2026';
+      expect(findDocumentDate(text)).toEqual({ date: new Date('2026-07-08'), ambiguous: false });
+      expect(isoOf('Date: 07/08/2026\nReturn by 31/08/2026', { monthFirst: true })).toBe(
+        '2026-08-07',
+      );
+    });
+
+    it('takes no order from a "date" that is no real day', () => {
+      expect(findDocumentDate('Date: 05/10/2026\nStore 12/34/5678\nTOTAL 6.00 EUR')).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: true,
+        other: new Date('2026-05-10'),
+      });
+      expect(findDocumentDate('Date: 05/10/2026\nRef 01/13/1901\nTOTAL 6.00 EUR')).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: true,
+        other: new Date('2026-05-10'),
+      });
+    });
+
+    it('never lets a version number turn a dotted US date unsaid', () => {
+      expect(
+        findDocumentDate('App v1.13.2026\nDate: 09.11.2026\nTOTAL 6.00 USD', { monthFirst: true }),
+      ).toEqual({
+        date: new Date('2026-09-11'),
+        ambiguous: true,
+        other: new Date('2026-11-09'),
+      });
+    });
+
+    it('takes no order from a dotted time', () => {
+      expect(findDocumentDate('Dato: 05.10.2026\nkl. 09.30.15')).toEqual({
+        date: new Date('2026-10-05'),
+        ambiguous: false,
+      });
+    });
+
+    it('takes no order from a number that is no date', () => {
+      expect(findDocumentDate('Date: 07-08-2026\nTel 12-34-56', { monthFirst: true })).toEqual({
+        date: new Date('2026-07-08'),
+        ambiguous: true,
+        other: new Date('2026-08-07'),
+      });
+    });
+
+    it('takes no order from a date with another separator', () => {
+      expect(findDocumentDate('Date: 07/08/2026\nPrinted 13.05.2026', { monthFirst: true })).toEqual({
+        date: new Date('2026-07-08'),
+        ambiguous: true,
+        other: new Date('2026-08-07'),
+      });
+    });
+  });
+
+  describe('dateReadingNotes', () => {
+    it('names both readings of a guessed date', () => {
+      const found = findDocumentDate('Date: 07/08/2026', { monthFirst: true });
+      expect(dateReadingNotes(found)).toEqual(['date_order_guessed:2026-07-08:2026-08-07']);
+    });
+
+    it('says nothing about a settled date or none', () => {
+      expect(dateReadingNotes(findDocumentDate('Date: 05.10.2026'))).toEqual([]);
+      expect(dateReadingNotes(undefined)).toEqual([]);
+    });
+  });
+
+  describe('isStaleDateReadingNote', () => {
+    const note = 'date_order_guessed:2026-07-08:2026-08-07';
+
+    it('keeps a note while the receipt has the date read and nobody confirmed it', () => {
+      expect(isStaleDateReadingNote(note, '2026-07-08')).toBe(false);
+      expect(isStaleDateReadingNote(note, '2026-07-08', null)).toBe(false);
+    });
+
+    it('drops it once the date changed or was confirmed', () => {
+      expect(isStaleDateReadingNote(note, '2026-08-07')).toBe(true);
+      expect(isStaleDateReadingNote(note, '2026-07-08', '2026-07-08')).toBe(true);
+    });
+
+    it('comes back for another guessed date than the one confirmed', () => {
+      expect(isStaleDateReadingNote(note, '2026-07-08', '2026-03-04')).toBe(false);
+    });
+
+    it('leaves other issues alone', () => {
+      expect(isStaleDateReadingNote('missing_amount', '2026-08-07', '2026-08-07')).toBe(false);
     });
   });
 });

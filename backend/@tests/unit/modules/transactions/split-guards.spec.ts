@@ -42,4 +42,40 @@ describe('assertSplittable', () => {
   it('lets an ordinary row through', () => {
     expect(codeOf(() => assertSplittable(row(), parts, null))).toBeNull();
   });
+
+  describe("a part in the row's own minor units, up to fifteen digits (#2138)", () => {
+    const issues = (fn: () => unknown) => {
+      try {
+        fn();
+      } catch (error) {
+        return JSON.stringify((error as { getResponse(): unknown }).getResponse());
+      }
+      return null;
+    };
+    const splitOf = (total: string, first: number, currency: string) =>
+      assertSplittable(
+        row({ amount: total, debit: total, currency }),
+        { parts: [{ amount: first }, { amount: 1 }] } as never,
+        null,
+        currency,
+      );
+
+    it.each([
+      ['2205042116994.36', 2205042116993.36, 'EUR'],
+      ['558062387892.889', 558062387891.889, 'KWD'],
+      ['13.3456', 12.3456, 'CLF'],
+      ['100000000000.9999', 99999999999.9999, 'UYW'],
+    ])('lets a split of %s into %s and 1 %s through', (total, first, currency) => {
+      expect(issues(() => splitOf(total, first, currency))).toBeNull();
+    });
+
+    it.each([
+      ['13.345', 12.345, 'EUR', 'EUR takes at most 2 decimal places'],
+      ['13.3456', 12.3456, 'KWD', 'KWD takes at most 3 decimal places'],
+      ['1501.5', 1500.5, 'JPY', 'JPY takes at most 0 decimal places'],
+    ])('refuses a split of %s into %s and 1 %s', (total, first, currency, message) => {
+      expect(issues(() => splitOf(total, first, currency))).toContain(message);
+    });
+  });
 });
+

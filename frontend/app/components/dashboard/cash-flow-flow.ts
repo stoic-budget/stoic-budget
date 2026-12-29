@@ -1,5 +1,7 @@
 import { OTHER_CATEGORY_ID } from '@/app/(main)/reports/components/cash-flow/cash-flow.chart';
 import type { CashFlowMapData } from '@/app/(main)/reports/components/cash-flow/useCashFlowMap';
+import type { PayPeriodContext } from '@/app/lib/contracts';
+import { periodBounds } from '@/app/lib/contracts/workspaces/pay-period';
 import { roundToScale } from '@/app/lib/currency';
 
 type Sankey = CashFlowMapData['sankey'];
@@ -8,8 +10,18 @@ type Sankey = CashFlowMapData['sankey'];
 export const MAX_SIDE_NODES = 5;
 const OTHER_SOURCE_ID = 'source:__other__';
 
-/** The first and last day of a `YYYY-MM` month, as `YYYY-MM-DD`. */
-export function monthRange(month: string): { from: string; to: string } {
+/**
+ * The first and last day of a `YYYY-MM` month, as `YYYY-MM-DD`. With the workspace's month
+ * rule (`payPeriod`), the days of the period of that name: from the 20th, January 2027 is
+ * 20 Dec – 19 Jan.
+ */
+export function monthRange(
+  month: string,
+  payPeriod?: PayPeriodContext,
+): { from: string; to: string } {
+  if (payPeriod) {
+    return periodBounds(payPeriod, month);
+  }
   const [year, monthNumber] = month.split('-').map(Number);
   const lastDay = new Date(year, monthNumber, 0).getDate();
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` };

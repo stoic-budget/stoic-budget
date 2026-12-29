@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Insight } from '@/app/hooks/useInsights';
 import AdvicePage from './page';
 
@@ -45,10 +45,17 @@ const items = [
 ];
 
 const loading = vi.hoisted(() => ({ pending: false }));
+/** The insights shown, when a test replaces the list above. */
+const shown = vi.hoisted(() => ({ items: null as Insight[] | null }));
+/** The workspace's month rule: the calendar month unless a test sets one. */
+const payPeriods = vi.hoisted(() => ({
+  context: undefined as { monthStart: { kind: 'day'; day: number } } | undefined,
+}));
+vi.mock('@/app/hooks/usePayPeriods', () => ({ usePayPeriods: () => payPeriods }));
 const refresh = vi.hoisted(() => ({ mutate: vi.fn(), workspaceId: 'ws-1' as string | null }));
 
 vi.mock('@/app/hooks/useInsights', () => ({
-  useInsights: () => ({ items, isPending: loading.pending, dismiss }),
+  useInsights: () => ({ items: shown.items ?? items, isPending: loading.pending, dismiss }),
   useRefreshInsights: () => ({ mutate: refresh.mutate }),
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => refresh.workspaceId }));
@@ -119,6 +126,32 @@ describe('AdvicePage', () => {
     expect(within(row).getByText(/January 2026 · 2 days ago/)).toBeTruthy();
     const current = screen.getByText('A budget has gone unused').closest('li') as HTMLElement;
     expect(within(current).getByText('2 days ago')).toBeTruthy();
+  });
+
+  describe('the judged month when months start on the 20th', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      shown.items = null;
+      payPeriods.context = undefined;
+    });
+
+    it('measures a savings rate by the workspace month and Stoic advice by the calendar', () => {
+      // Today 23 December 2026: the running workspace month is January 2027
+      // (20 Dec – 19 Jan); the savings rate judged December's, 20 Nov – 19 Dec, now over.
+      vi.useFakeTimers({ now: new Date(2026, 11, 23, 12), toFake: ['Date'] });
+      payPeriods.context = { monthStart: { kind: 'day', day: 20 } };
+      shown.items = [
+        insight({ id: 'rate', type: 'trend.savings_rate', data: { month: '2026-12' }, title: 'Savings rate is down' }),
+        insight({ id: 'plan', type: 'stoic.plan', data: { month: '2026-12' }, title: 'Within the plan' }),
+        insight({ id: 'rising', type: 'trend.spending_up', data: { month: '2027-01' }, title: 'Groceries are rising' }),
+      ];
+      render(<AdvicePage />);
+
+      const row = (title: string) => screen.getByText(title).closest('li') as HTMLElement;
+      expect(within(row('Savings rate is down')).getByText(/December 2026 · /)).toBeTruthy();
+      expect(within(row('Within the plan')).queryByText(/December 2026/)).toBeNull();
+      expect(within(row('Groceries are rising')).queryByText(/January 2027/)).toBeNull();
+    });
   });
 
   it('recomputes on open, but only once the workspace is known', () => {

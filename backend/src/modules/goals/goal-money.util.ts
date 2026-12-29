@@ -1,4 +1,5 @@
 import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import type { MissingRate } from '../../contracts/money/rated';
@@ -110,4 +111,16 @@ export function convertWith(
 ): number {
   const rate = rates.get(normalizeCurrency(from));
   return rate === undefined ? 0 : toNumber(amount) * rate;
+}
+
+/**
+ * What a goal has saved and has left, in its own currency and to its decimals
+ * (the fils of KWD), so every page shows the goal list's figures (#2158).
+ * Unknown progress (`saved` null) has neither.
+ */
+export function savedFigures(saved: number | null, target: number, currency: string) {
+  return {
+    currentAmount: saved === null ? null : roundToScale(saved, currency),
+    remaining: saved === null ? null : roundToScale(Math.max(target - saved, 0), currency),
+  };
 }

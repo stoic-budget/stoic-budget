@@ -3,6 +3,7 @@ import { CashFlowEntriesService } from '@/modules/dashboard/cash-flow-entries.se
 
 vi.mock('@/modules/dashboard/bill-hrefs', () => ({
   recentRowHrefs: async () => () => null,
+  readableRowSql: () => 'true',
 }));
 
 const row = (id: string, currency: string, debit: string) => ({
@@ -26,7 +27,7 @@ const rates = { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? n
 describe('cash-flow entries with a currency that has no rate', () => {
   it('keeps the unrated row, with no amount, and ranks nothing that day', async () => {
     const query: any = {};
-    for (const method of ['leftJoin', 'select', 'addSelect', 'andWhere', 'where']) {
+    for (const method of ['leftJoin', 'select', 'addSelect', 'andWhere', 'where', 'setParameter']) {
       query[method] = vi.fn(() => query);
     }
     query.getRawMany = vi.fn(async () => [

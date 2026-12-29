@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ patch: vi.fn() }));
 vi.mock('@/app/lib/api', () => ({ default: { patch: mocks.patch } }));
 
 const USER = currentUser({ name: 'Member One', timeZone: 'Europe/Berlin', firstDayOfWeek: 1 });
-const MESSAGES = { successFallback: 'Saved', errorFallback: 'Not saved' };
+const MESSAGES = { successFallback: 'Saved', errorFallback: 'Not saved', nameRequired: 'Enter your name' };
 const SUBMIT = { preventDefault: () => {} } as FormEvent;
 
 function renderProfileForm(initialUser: User | null = USER as User) {
@@ -66,6 +66,16 @@ describe('useProfileForm', () => {
 
     expect(form.current.profileName).toBe('Member Renamed');
     expect(form.current.profileTimeZone).toBe('Asia/Tokyo');
+  });
+
+  it('refuses a name of spaces only and sends nothing (#1786)', async () => {
+    const form = renderProfileForm();
+    act(() => form.current.setProfileName('   '));
+
+    await act(() => form.current.handleProfileSubmit(SUBMIT));
+
+    expect(mocks.patch).not.toHaveBeenCalled();
+    expect(form.current.profileError).toBe(MESSAGES.nameRequired);
   });
 
   it('shows the stored values once saved', async () => {

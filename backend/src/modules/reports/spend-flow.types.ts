@@ -65,4 +65,6 @@ export interface SpendFlowOptions {
    * node: a sliver of a node still needs a full two-line label's height.
    */
   minMerchantShare: number;
+  /** The flow's currency, whose own digits its amounts are rounded to. */
+  currency?: string;
 }

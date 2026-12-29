@@ -11,6 +11,7 @@ import {
   validateFile,
   validateFiles,
 } from '../../common/utils/file-validator.util';
+import { normalizeFilename } from '../../common/utils/filename.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { WebhookReceiptUploadBody, WebhookStatementUploadBody } from '../../contracts';
 import { User } from '../../entities/user.entity';
@@ -161,7 +162,7 @@ export class WebhookInboundService {
       return await this.receiptsService.createFromUpload({
         userId: user.id,
         workspaceId: endpoint.workspaceId,
-        files: [resolvedFile],
+        files: [{ ...resolvedFile, originalname: normalizeFilename(resolvedFile.originalname) }],
         language: dto.language ?? undefined,
       });
     } catch (error) {

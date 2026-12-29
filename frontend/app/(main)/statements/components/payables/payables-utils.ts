@@ -186,6 +186,19 @@ export function toneOf(payable: Payable, overdue: boolean): StatusTone {
   return payable.status === 'partially_paid' ? 'partial' : 'neutral';
 }
 
+/**
+ * How a row reads: overdue past its due date, whatever was stored. A bill stored as overdue whose
+ * day has not come (its date moved later, or it has none) reads as open again, part paid if money
+ * came in, as the Status filter files it (#1753).
+ */
+export function statusOf(payable: Payable): { overdue: boolean; tone: StatusTone; key: string } {
+  const overdue = isPayableOverdue(payable);
+  const reopened = toNumber(payable.paidAmount) > 0 ? 'partially_paid' : 'to_pay';
+  const status = payable.status === 'overdue' ? reopened : payable.status;
+  const key = overdue ? 'overdue' : payable.skippedAt ? 'skipped' : status;
+  return { overdue, key, tone: toneOf({ ...payable, status }, overdue) };
+}
+
 const PAYABLE_STATUSES = ['to_pay', 'scheduled', 'partially_paid', 'paid', 'overdue', 'archived'];
 const PAYABLE_SOURCES = ['manual', 'invoice', 'statement'];
 

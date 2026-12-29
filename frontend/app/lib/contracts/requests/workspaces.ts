@@ -2,13 +2,13 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { BooleanInput, Email, optionalNullable } from '../common/requests';
+import { BooleanInput, Email, optionalNullable, WorkspaceName } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { MonthStartSetting } from '../workspaces/pay-periods';
 import { AppLocale } from './users';
 
 export const CreateWorkspaceBody = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
+  name: WorkspaceName,
   description: optionalNullable(Schema.String.check(Schema.isMaxLength(500))),
   icon: optionalNullable(Schema.String.check(Schema.isMaxLength(50))),
   color: optionalNullable(Schema.String.check(Schema.isMaxLength(7))),
