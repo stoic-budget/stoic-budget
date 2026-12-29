@@ -22,30 +22,6 @@ describe('readBalanceHistoryFile', () => {
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1234.56, currency: 'EUR' }]);
   });
 
-  it('reads a short slash date day first, as typed, whatever the day', () => {
-    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/11/25,1000\n15/11/25,1250\n'));
-
-    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
-  });
-
-  it('still reads a US short slash date whose middle part cannot be a month', () => {
-    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/13/25,1000\n12/31/25,1250\n'));
-
-    expect(rows.map(row => row.date)).toEqual(['2025-05-13', '2025-12-31']);
-  });
-
-  it('still takes a real spreadsheet date cell as its day', () => {
-    const book = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(
-      book,
-      xlsx.utils.aoa_to_sheet([['Date', 'Amount'], [new Date(2026, 0, 31), 10]], { cellDates: true }),
-      'Sheet1',
-    );
-    const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
-
-    expect(rows.map(row => row.date)).toEqual(['2026-01-31']);
-  });
-
   it('reads a number written with an exponent as that number', () => {
     const rows = readBalanceHistoryFile(csv('Date,Balance\n2026-01-10,1e3\n2026-02-10,1.5E+3\n'));
 
@@ -94,6 +70,30 @@ describe('readBalanceHistoryFile', () => {
     const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
 
     expect(rows.map(row => row.amount)).toEqual([1.125, 2345.678]);
+  });
+
+  it('reads a short slash date day first, as typed, whatever the day', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/11/25,1000\n15/11/25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
+  });
+
+  it('still reads a US short slash date whose middle part cannot be a month', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/13/25,1000\n12/31/25,1250\n'));
+
+    expect(rows.map(row => row.date)).toEqual(['2025-05-13', '2025-12-31']);
+  });
+
+  it('still takes a real spreadsheet date cell as its day', () => {
+    const book = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(
+      book,
+      xlsx.utils.aoa_to_sheet([['Date', 'Amount'], [new Date(2026, 0, 31), 10]], { cellDates: true }),
+      'Sheet1',
+    );
+    const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
+
+    expect(rows.map(row => row.date)).toEqual(['2026-01-31']);
   });
 
   it('keeps an ISO day west of UTC', () => {
