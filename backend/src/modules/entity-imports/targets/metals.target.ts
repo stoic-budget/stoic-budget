@@ -8,6 +8,7 @@ import {
 } from '../../../entities/investment-holding.entity';
 import {
   currencyProblemRow,
+  detectDateOrder,
   normalizeCurrencyCode,
   parseImportDate,
   parseImportNumber,
@@ -35,6 +36,8 @@ export class MetalsTarget implements ImportTarget {
         id: true,
       },
     });
+    // One date that reads only one way (`01/15/2026`) settles the column's order.
+    const order = detectDateOrder(rows.map(row => ctx.cell(row, 'acquiredOn')));
     const results: RowResult[] = [];
 
     for (const [index, row] of rows.entries()) {
@@ -94,7 +97,7 @@ export class MetalsTarget implements ImportTarget {
           unitWeight,
           weightUnit,
           purity,
-          acquiredOn: parseImportDate(ctx.cell(row, 'acquiredOn')),
+          acquiredOn: parseImportDate(ctx.cell(row, 'acquiredOn'), order),
           costTotal: cost !== null && cost > 0 ? cost : null,
           costCurrency:
             cost !== null && cost > 0

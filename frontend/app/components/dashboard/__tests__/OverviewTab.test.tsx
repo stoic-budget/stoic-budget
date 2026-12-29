@@ -104,9 +104,13 @@ const baseData: DashboardData = {
     receiptsPendingReview: 0,
     unapprovedCash: 0,
     lastUploadDate: '2026-02-01T00:00:00.000Z',
+    hasData: true,
     parsingWarnings: 2,
   },
 };
+
+/** A workspace with nothing in it: no upload, no row, account, bill, goal or budget. */
+const NOTHING_YET = { lastUploadDate: null, hasData: false };
 
 function renderTab(
   data: DashboardData,
@@ -131,12 +135,28 @@ describe('OverviewTab', () => {
     );
   });
 
-  it('shows the onboarding CTA only for a workspace that never uploaded anything', () => {
-    renderTab({ ...baseData, dataHealth: { ...baseData.dataHealth, lastUploadDate: null } });
+  it('shows the onboarding CTA only for a workspace with nothing in it', () => {
+    renderTab({ ...baseData, dataHealth: { ...baseData.dataHealth, ...NOTHING_YET } });
 
     const parseLink = screen.getByRole('link', { name: /parse statement/i });
     expect(parseLink.getAttribute('href')).toBe('/statements?openExpenseDrawer=scan&statementUpload=1');
     expect(screen.queryByText('Income')).not.toBeInTheDocument();
+  });
+
+  // #1754: invoices, an account's opening balance or an open bill need no statement.
+  it("shows the month's figures for a workspace that has data but never uploaded a statement", () => {
+    const received = 'KZT 600,000';
+    renderTab(
+      { ...baseData, dataHealth: { ...baseData.dataHealth, lastUploadDate: null, hasData: true } },
+      () => received,
+    );
+
+    for (const label of ['Income', 'Spent', 'Net']) {
+      expect(screen.getByText(label, { selector: '.seneca-dashboard__stat-label' })).toBeInTheDocument();
+    }
+    expect(document.body.textContent).toContain(received);
+    expect(screen.queryByText('Upload your first statement')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /parse statement/i })).not.toBeInTheDocument();
   });
 
   it('renders the KPI cards with formatted amounts for a month without transactions', () => {
@@ -484,7 +504,7 @@ describe('OverviewTab getting started checklist', () => {
   });
 
   it('sits above the empty state of a workspace that never uploaded anything', async () => {
-    renderTab({ ...baseData, dataHealth: { ...baseData.dataHealth, lastUploadDate: null } });
+    renderTab({ ...baseData, dataHealth: { ...baseData.dataHealth, ...NOTHING_YET } });
 
     expect(await screen.findByText('exploreOnMyOwn')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /parse statement/i })).toBeInTheDocument();
@@ -494,7 +514,7 @@ describe('OverviewTab getting started checklist', () => {
     renderTab({
       ...baseData,
       role: 'viewer',
-      dataHealth: { ...baseData.dataHealth, lastUploadDate: null },
+      dataHealth: { ...baseData.dataHealth, ...NOTHING_YET },
     });
 
     await waitFor(() => expect(apiGet).toHaveBeenCalled());

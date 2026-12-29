@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -71,7 +72,7 @@ export function DocumentCategoryDrawer({
         toast.success(t.labels.categoryUpdated.value);
         onClose();
       })
-      .catch(() => toast.error(t.labels.categoryUpdateFailed.value))
+      .catch(error => toast.error(getApiErrorMessage(error, t.labels.categoryUpdateFailed.value)))
       .finally(() => setSaving(false));
   };
 

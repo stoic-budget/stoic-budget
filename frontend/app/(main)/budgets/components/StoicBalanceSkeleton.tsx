@@ -55,7 +55,7 @@ export function StoicBalanceSkeleton(): React.JSX.Element {
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {label}
             </Typography>
-            <Skeleton variant="rounded" height={8} sx={{ borderRadius: '4px' }} />
+            <Skeleton variant="rounded" height={8} sx={{ borderRadius: tokens.radius.full }} />
           </Box>
         ))}
       </Box>

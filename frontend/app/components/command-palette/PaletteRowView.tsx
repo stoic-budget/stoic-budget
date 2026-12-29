@@ -4,6 +4,11 @@ import Box from '@mui/material/Box';
 import { alpha } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { useEffect, useRef } from 'react';
+import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
+import { usePayeeName } from '@/app/lib/use-payee-name';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { ShortcutHint } from './ShortcutHint';
 import { KIND_ICONS, type PaletteRow } from './use-palette-sections';
@@ -24,6 +29,8 @@ export function PaletteRowView({
   onSelect: () => void;
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
+  const { locale } = useLocale();
+  const payeeName = usePayeeName();
 
   // The keyboard cursor has to stay in view. A row the pointer made active is
   // already visible; scrolling it would slide another row under the pointer
@@ -36,8 +43,21 @@ export function PaletteRowView({
   }, [active]);
 
   const icon = row.kind === 'command' ? row.command.icon : KIND_ICONS[row.result.kind];
-  const label = row.kind === 'command' ? row.command.label : row.result.title;
-  const subtitle = row.kind === 'result' ? row.result.subtitle : null;
+  // A row whose file named no payee reads as it does in the transactions list (#2170).
+  const label =
+    row.kind === 'command'
+      ? row.command.label
+      : row.result.kind === 'transaction'
+        ? payeeName(row.result.title)
+        : row.result.title;
+  // A found row says its day and account first: five rows of one café differ by nothing else.
+  const found = row.kind === 'result' ? row.result.transaction : null;
+  const subtitle =
+    row.kind === 'result'
+      ? [found && formatStoredDate(found.date, locale), found?.account, row.result.subtitle]
+          .filter(Boolean)
+          .join(' · ') || null
+      : null;
   const binding = row.kind === 'command' ? row.command.binding : undefined;
   const hint = row.kind === 'command' ? row.command.hint : undefined;
 
@@ -91,6 +111,11 @@ export function PaletteRowView({
           </Typography>
         )}
       </Box>
+      {found && (
+        <Typography sx={{ fontSize: 13, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+          <PrivateAmount>{formatMoney(found.amount, found.currency, locale)}</PrivateAmount>
+        </Typography>
+      )}
       {binding && <ShortcutHint binding={binding} />}
       {hint && !binding && (
         <Typography sx={{ fontSize: 13, color: 'text.secondary', flexShrink: 0 }}>

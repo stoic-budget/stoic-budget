@@ -214,6 +214,38 @@ describe('SpendFlowChart', () => {
     expect(series.label.formatter({ name: 'cat:a' })).toMatch(/^\{n\|Реклама\}/);
   });
 
+  it('keeps the fils of a three-decimal currency in a label under 100 (#2119)', () => {
+    const amount = 15.803;
+    useSpendFlow.mockReturnValue({
+      data: {
+        ...flow,
+        currency: 'KWD',
+        total: amount,
+        nodes: [
+          { ...flow.nodes[0], amount },
+          { ...flow.nodes[1], amount },
+        ],
+      },
+      isError: false,
+    });
+    render(<SpendFlowChart {...props} />);
+
+    const series = (drawn.option?.series as Array<{ label: { formatter: (p: { name: string }) => string } }>)[0];
+    expect(series.label.formatter({ name: 'cat:a' })).toContain('15.803');
+  });
+
+  it('keeps cents in a two-decimal currency', () => {
+    useSpendFlow.mockReturnValue({
+      data: { ...flow, nodes: [flow.nodes[0], { ...flow.nodes[1], amount: 15.8 }] },
+      isError: false,
+    });
+    render(<SpendFlowChart {...props} />);
+
+    const series = (drawn.option?.series as Array<{ label: { formatter: (p: { name: string }) => string } }>)[0];
+    expect(series.label.formatter({ name: 'cat:a' })).toContain('15.80');
+    expect(series.label.formatter({ name: 'cat:a' })).not.toContain('15.800');
+  });
+
   it('says so when nothing matches the filters', () => {
     useSpendFlow.mockReturnValue({ data: { ...flow, nodes: [], links: [] }, isError: false });
     render(<SpendFlowChart {...props} />);

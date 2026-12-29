@@ -1,5 +1,6 @@
 import { readTypedMoney } from '@/app/lib/typed-money';
-import { currencyOr } from './currency';
+import { currencyOr, minorUnitsOf } from './currency';
+import { formatMoney } from './format-money';
 
 export { DEFAULT_RECENT_CURRENCIES } from './currency';
 export type StatementExpenseMode = 'scan' | 'manual';
@@ -169,20 +170,53 @@ export function sanitizeManualAmountInput(value: string): string {
   return value.replace(/[^\d.,\s]/g, '');
 }
 
-export function hasPositiveManualAmount(value: string, currency?: string): boolean {
-  return (readTypedMoney(value, currency) ?? 0) > 0;
+/** The decimals a transaction's amount is stored with: its money columns are numeric(17,4). */
+const STORED_DECIMALS = 4;
+
+/**
+ * An amount in plain digits as Postgres stores it: rounded half away from zero at the fourth
+ * decimal, never "1e-7" or "1e+21" as String() writes it. Intl rounds the double's shortest
+ * decimal, the same digits the server sends to Postgres, so it rounds once and exactly.
+ */
+const STORED_DIGITS = new Intl.NumberFormat('en-US', {
+  useGrouping: false,
+  maximumFractionDigits: STORED_DECIMALS,
+});
+
+/**
+ * An amount as the app writes money ("1.234,56 €" in German), as it will be stored: digits finer
+ * than the currency's cents are kept up to the fourth decimal ("€12.3457" for 12.345678).
+ */
+export function entryAmountLabel(value: number, currency: string, locale: string): string {
+  const digits = STORED_DIGITS.format(value);
+  const decimals = Math.max(minorUnitsOf(currency), digits.split('.')[1]?.length ?? 0);
+  return formatMoney(value, currency, locale, { fractionDigits: decimals });
 }
 
-export function computeManualAmountFontSize(value: string): number {
+/** What was typed in the amount field, written the same way; nothing typed reads as zero. */
+export function typedAmountLabel(text: string, currency: string, locale: string): string {
+  return entryAmountLabel(readTypedMoney(text, currency) ?? 0, currency, locale);
+}
+
+/** An amount that is stored as more than zero: 0.00004 would be saved as 0.0000. */
+export function hasPositiveManualAmount(value: string, currency?: string): boolean {
+  return Number(STORED_DIGITS.format(readTypedMoney(value, currency) ?? 0)) > 0;
+}
+
+/** The amount step's figure, sized so it and the sign ("€", "USD", "CA$") fit the row together. */
+export function computeManualAmountFontSize(value: string, sign = ''): number {
   const BASE_FONT_SIZE = 76;
   const MIN_FONT_SIZE = 24;
   const LAYOUT_WIDTH = 290;
-  const SYMBOL_WIDTH_UNITS = 1.2;
+  const MIN_SIGN_WIDTH_UNITS = 1.2;
+  // Capitals are wider than digits: in the app's font "USD" measures 2.06 units, "MWK" 2.48.
+  const SIGN_CHAR_WIDTH_UNITS = 0.83;
   const GAP_WIDTH_UNITS = 0.35;
   const DIGIT_WIDTH_UNITS = 0.62;
 
   const amountText = value.trim().length > 0 ? value.trim() : '0';
-  const widthUnits = SYMBOL_WIDTH_UNITS + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
+  const signUnits = Math.max(MIN_SIGN_WIDTH_UNITS, sign.length * SIGN_CHAR_WIDTH_UNITS);
+  const widthUnits = signUnits + GAP_WIDTH_UNITS + amountText.length * DIGIT_WIDTH_UNITS;
   const fittedFontSize = Math.floor(LAYOUT_WIDTH / widthUnits);
 
   return Math.max(MIN_FONT_SIZE, Math.min(BASE_FONT_SIZE, fittedFontSize));

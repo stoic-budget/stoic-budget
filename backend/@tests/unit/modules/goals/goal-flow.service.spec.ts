@@ -203,6 +203,18 @@ describe('GoalFlowService', () => {
     expect(result.goal).toMatchObject({ currentAmount: 400, remaining: 600 });
   });
 
+  it('reads a KWD goal to the fils, as the goal list does (#2158)', async () => {
+    const { service } = createService({
+      goal: { ...goal, currency: 'KWD', targetAmount: 10.005 },
+      accountStatus: 'following',
+      contributed: '10.004',
+    });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.goal).toMatchObject({ currentAmount: 10.004, remaining: 0.001 });
+  });
+
   it('counts spending filed under a subcategory against the parent budget', async () => {
     const { service } = createService({
       goal,

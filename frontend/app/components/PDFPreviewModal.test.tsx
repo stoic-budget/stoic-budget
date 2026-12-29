@@ -211,6 +211,40 @@ describe('PDFPreviewModal manual attach flow', () => {
     );
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])('with locked=%s offers Teach again in the menu: %s', async (locked, offered) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        blob: async () => new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      }),
+    );
+    await act(async () => {
+      await loadComponent();
+      root.render(
+        <PDFPreviewModal
+          isOpen
+          onClose={vi.fn()}
+          fileId="statement-1"
+          fileName="statement.pdf"
+          locked={locked}
+        />,
+      );
+      await Promise.resolve();
+    });
+
+    const menuButton = container.querySelector('[aria-label="Open file menu"]') as HTMLButtonElement;
+    await act(async () => {
+      menuButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(container.textContent).toContain('Download');
+    expect(Boolean(container.querySelector('[data-testid="preview-teach-again"]'))).toBe(offered);
+  });
+
   it('loads receipt pdf files from the receipts endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,

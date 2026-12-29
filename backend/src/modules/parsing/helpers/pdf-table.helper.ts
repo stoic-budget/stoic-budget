@@ -1,7 +1,7 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import { MONEY_CODE_CELL, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
+import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 
 type TableColumnKey =
   | 'date'
@@ -182,7 +182,7 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
   const map: Partial<Record<TableColumnKey, number>> = {};
 
   const definitions: Array<{ key: TableColumnKey; patterns: RegExp[] }> = [
-    { key: 'date', patterns: [/\bdate\b/i, /дата/i, /күні|күн/i] },
+    { key: 'date', patterns: [/\bdate\b/i, /дата/i, /күні|күн/i, /^buchungs(?:tag|datum)$/i] },
     { key: 'document', patterns: [/документ/i, /номер/i, /\bnumber\b/i, /\bno\.?\b/i] },
     {
       key: 'counterparty',
@@ -191,8 +191,8 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
     { key: 'bin', patterns: [/\bбин\b/i, /\biin\b/i, /\bиин\b/i] },
     { key: 'account', patterns: [/сч[её]т/i, /account/i, /iban/i] },
     { key: 'bank', patterns: [/\bбанк/i, /\bbank\b/i, /\bbic\b/i, /бик/i] },
-    { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход/i] },
-    { key: 'credit', patterns: [/\bcredit\b/i, /кредит/i, /поступ/i, /зачисл/i, /доход/i] },
+    { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход|^soll$/i] },
+    { key: 'credit', patterns: [/\bcredit\b|кредит|поступ|зачисл|приход(?!н)|доход|^haben$/i] },
     { key: 'purpose', patterns: [/назначени/i, /основани/i, /purpose/i, /description/i, /детал/i] },
     { key: 'currency', patterns: [/валют/i, /currency/i, /\bcurrency\b/i] },
     { key: 'knp', patterns: [/\bкнп\b/i, /\bknp\b/i] },
@@ -267,15 +267,8 @@ function enhanceColumnMap(
     }
   }
 
-  // Currency
-  if (map.currency === undefined) {
-    const curCol = columnStats
-      .filter(c => c.currencyMatches > 0)
-      .sort((a, b) => b.currencyMatches - a.currencyMatches)[0];
-    if (curCol) {
-      map.currency = curCol.index;
-    }
-  }
+  // Currency: only a column of lone codes; an amount column of "12.00 GBP" cells stays money (#1769).
+  map.currency ??= codeColumn(dataRows);
 
   const used = new Set<number>();
   Object.values(map).forEach(idx => {
@@ -358,7 +351,6 @@ function buildColumnStats(dataRows: string[][]): Array<{
   binMatches: number;
   accountMatches: number;
   bankMatches: number;
-  currencyMatches: number;
   documentMatches: number;
   knpMatches: number;
 }> {
@@ -371,7 +363,6 @@ function buildColumnStats(dataRows: string[][]): Array<{
     binMatches: number;
     accountMatches: number;
     bankMatches: number;
-    currencyMatches: number;
     documentMatches: number;
     knpMatches: number;
   }> = [];
@@ -383,7 +374,6 @@ function buildColumnStats(dataRows: string[][]): Array<{
     let binMatches = 0;
     let accountMatches = 0;
     let bankMatches = 0;
-    let currencyMatches = 0;
     let documentMatches = 0;
     let knpMatches = 0;
 
@@ -399,7 +389,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
         textScore += cell.length;
       }
 
-      // BIN/Account/BIC/Currency detection. A BIN cell starts with the BIN
+      // BIN/Account/BIC detection. A BIN cell starts with the BIN
       // ("БИН: 530526401311 KZ38…"); a purpose that merely quotes one
       // mid-sentence must not turn the purpose column into the BIN column.
       if (/^(?:(?:БИН|ИИН)(?:\/(?:БИН|ИИН))?:?\s*)?\d{11,12}(?!\d)/i.test(cell.trim())) {
@@ -410,9 +400,6 @@ function buildColumnStats(dataRows: string[][]): Array<{
       }
       if (/[A-Z]{6}[A-Z0-9]{2,5}/.test(cell)) {
         bankMatches += 1;
-      }
-      if (MONEY_CODE_CELL.test(cell)) {
-        currencyMatches += 1;
       }
       if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell)) {
         documentMatches += 1;
@@ -430,7 +417,6 @@ function buildColumnStats(dataRows: string[][]): Array<{
       binMatches,
       accountMatches,
       bankMatches,
-      currencyMatches,
       documentMatches,
       knpMatches,
     });
@@ -462,7 +448,7 @@ function buildTransactionFromRow(
 ): ParsedTransaction {
   // An empty default is a file that states no currency: left to the wallet, then the workspace (#675).
   const currency =
-    tableRowCurrency(row, columnMap.currency) || (options?.defaultCurrency ?? appDefaultCurrency());
+    tableRowCurrency(row, columnMap) || (options?.defaultCurrency ?? appDefaultCurrency());
   const figure = (index?: number) =>
     index === undefined ? undefined : (tableFigure(row[index], currency) ?? undefined);
   let debit = figure(columnMap.debit);

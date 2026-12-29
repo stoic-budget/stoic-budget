@@ -44,16 +44,22 @@ export class StatementRowHintsService {
   /**
    * Classifies a row as every statement row is, then lets the file's category
    * stand where no rule decided one. A user who asked to pick every category
-   * by hand gets none at all.
+   * by hand gets none at all. The branch the upload named is the row's unless
+   * a rule names one.
    */
   async classify(
     row: Transaction,
     userId: string,
     parsed: ParsedTransaction,
-    manualSelection: boolean,
+    upload: { manualSelection: boolean; branchId?: string | null },
   ): Promise<Partial<Transaction>> {
-    const classification = await this.classificationService.classifyTransaction(row, userId);
-    if (manualSelection) {
+    const classification = await this.classificationService.classifyTransaction(
+      row,
+      userId,
+      undefined,
+      upload.branchId,
+    );
+    if (upload.manualSelection) {
       classification.categoryId = undefined;
       classification.categorySource = null;
       classification.categoryReason = null;

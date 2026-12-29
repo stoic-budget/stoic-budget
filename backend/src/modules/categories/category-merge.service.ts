@@ -9,6 +9,7 @@ import { Transaction, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category } from '../../entities/category.entity';
 import { AuditService } from '../audit/audit.service';
+import { assertNoSubcategories } from './category-delete';
 
 type Counts = Omit<CategoryMergePreview, 'conflicts'>;
 type Budget = {
@@ -56,14 +57,10 @@ export class CategoryMergeService {
     if (!(source && target)) {
       throw new NotFoundException(appError('CATEGORY_NOT_FOUND'));
     }
-    if (
-      source.id === target.id ||
-      source.type !== target.type ||
-      source.isSystem ||
-      (source.children?.length ?? 0) > 0
-    ) {
+    if (source.id === target.id || source.type !== target.type || source.isSystem) {
       throw new BadRequestException(appError('CATEGORY_MERGE_INVALID'));
     }
+    assertNoSubcategories(source);
     return { source, target };
   }
 
@@ -212,6 +209,22 @@ export class CategoryMergeService {
       );
       await manager.query(
         'UPDATE statements SET category_id = $3 WHERE workspace_id = $1 AND category_id = $2',
+        [workspaceId, from, to],
+      );
+      // A receipt keeps its category (and its split lines') in parsed_data: it is
+      // copied onto the row the receipt books, so it must not name a deleted one.
+      await manager.query(
+        `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{categoryId}', to_jsonb($3::text))
+          WHERE workspace_id = $1 AND parsed_data->>'categoryId' = $2::text`,
+        [workspaceId, from, to],
+      );
+      await manager.query(
+        `UPDATE receipts SET parsed_data = jsonb_set(parsed_data, '{lineItems}', (
+           SELECT jsonb_agg(CASE WHEN l->>'categoryId' = $2::text
+             THEN jsonb_set(l, '{categoryId}', to_jsonb($3::text)) ELSE l END ORDER BY i)
+             FROM jsonb_array_elements(parsed_data->'lineItems') WITH ORDINALITY AS t(l, i)))
+          WHERE workspace_id = $1
+            AND parsed_data->'lineItems' @> jsonb_build_array(jsonb_build_object('categoryId', $2::text))`,
         [workspaceId, from, to],
       );
       await manager.query(

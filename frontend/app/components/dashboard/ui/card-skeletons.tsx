@@ -1,6 +1,7 @@
 import Skeleton from '@mui/material/Skeleton';
 import clsx from 'clsx';
 import type React from 'react';
+import { tokens } from '@/lib/theme-tokens';
 import { ListRow } from './ListRow';
 
 /** List rows of a dashboard card while it loads: name over a caption, a figure on the right. */
@@ -53,7 +54,7 @@ export function BudgetRowsSkeleton({
             </span>
           </div>
           <div className="seneca-dashboard__budget-bar">
-            <Skeleton variant="rounded" height={5} sx={{ borderRadius: '3px' }} />
+            <Skeleton variant="rounded" height={5} sx={{ borderRadius: tokens.radius.full }} />
           </div>
           {wide && (
             <div className="seneca-dashboard__budget-amounts">

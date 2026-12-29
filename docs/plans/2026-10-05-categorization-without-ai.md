@@ -1,7 +1,7 @@
 # Auto-categorization without AI and at no cost: audit, market comparison, plan
 
 Date: 2026-10-05. Status: research + plan, no code changed.
-Trigger: auto-categorization in Lumio is effectively switched off because it produced wrong matches.
+Trigger: auto-categorization in Stoic Budget is effectively switched off because it produced wrong matches.
 Question: can decent category detection be done without AI and without spending money.
 
 ## 1. Conclusion
@@ -188,7 +188,7 @@ Conclusions that follow for us:
 
 ## 6. Gap map: us against the market
 
-| What | Market | Lumio now | Gap |
+| What | Market | Stoic Budget now | Gap |
 |---|---|---|---|
 | raw descriptor is immutable and available to rules | YNAB, Monarch (Original Statement) | `counterparty_name`/`payment_purpose` are raw, but `vendor_normalized` is written by the LLM | formally ok, but no guarantee of "rules on raw only" |
 | descriptor normalization → payee key | everyone | **none** (LLM only) | **the main gap**, it is why learned and history are silent |

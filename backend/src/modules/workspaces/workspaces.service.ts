@@ -10,11 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { render } from '@react-email/render';
-import nodemailer from 'nodemailer';
-import * as React from 'react';
 import { In, type Repository } from 'typeorm';
-import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
@@ -27,10 +23,6 @@ import {
 import { mergeSettingsPatch } from '../../common/utils/workspace-settings-patch.util';
 import type { CreateWorkspaceBody, InviteMemberBody, UpdateWorkspaceBody } from '../../contracts';
 import {
-  invitationRoleKey,
-  renderInvitation,
-} from '../../emails/workspace-invitation.translations';
-import {
   Integration,
   User,
   Workspace,
@@ -42,10 +34,7 @@ import {
 } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { VatStatus, WorkspaceKind } from '../../entities/workspace.entity';
-import {
-  ApplicationSettingsService,
-  smtpConnectTarget,
-} from '../application-settings/application-settings.service';
+import { ApplicationSettingsService } from '../application-settings/application-settings.service';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { BalanceService } from '../balance/balance.service';
@@ -58,6 +47,12 @@ import type {
 import { TaxRatesService } from '../tax/tax-rates.service';
 import { WorkspaceTaxSettingsService } from '../tax/workspace-tax-settings.service';
 import type { WorkspaceResponseDto, WorkspaceStatsDto } from './dto/workspace-response.dto';
+import {
+  type InvitationMail,
+  type InvitationMailParams,
+  InvitationMailService,
+} from './invitation-mail.service';
+import { openWorkspaceOf, workspaceOverview } from './workspace-overview';
 
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
@@ -85,6 +80,8 @@ export class WorkspacesService {
     private readonly applicationSettingsService?: ApplicationSettingsService,
     @Optional()
     private readonly taxSettingsService?: WorkspaceTaxSettingsService,
+    @Optional()
+    private readonly invitationMail?: InvitationMailService,
   ) {}
 
   private async resolveActorName(userId: string): Promise<string> {
@@ -183,64 +180,22 @@ export class WorkspacesService {
     return savedWorkspace;
   }
 
-  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  /** The workspace the caller has open, or their home one when the request names none. */
+  private async openOrHomeWorkspace(user: User, openWorkspaceId?: string): Promise<Workspace> {
+    return openWorkspaceId
+      ? openWorkspaceOf(this.workspaceMemberRepository, user.id, openWorkspaceId)
+      : this.ensureUserWorkspace(user);
+  }
 
-    const members = await this.workspaceMemberRepository.find({
-      where: { workspaceId: workspace.id },
-      relations: {
-        user: true,
-      },
-      order: { createdAt: 'ASC' },
-    });
-
-    // Open invitations carry their tokens, so only those who may invite see
-    // them: the home workspace of someone who joined by invitation is the
-    // inviter's, and a viewer there must not get links meant for others.
-    const callerRole = members.find(member => member.userId === currentUser.id)?.role;
-    const invitations =
-      callerRole === WorkspaceRole.OWNER || callerRole === WorkspaceRole.ADMIN
-        ? await this.invitationRepository.find({
-            where: { workspaceId: workspace.id, status: WorkspaceInvitationStatus.PENDING },
-            order: { createdAt: 'DESC' },
-          })
-        : [];
-
-    const invitationResponses = await Promise.all(
-      invitations.map(async invite => ({
-        id: invite.id,
-        email: invite.email,
-        role: invite.role,
-        permissions: invite.permissions,
-        status: invite.status,
-        token: invite.token,
-        expiresAt: invite.expiresAt,
-        createdAt: invite.createdAt,
-        link: await this.buildInvitationLink(invite.token, workspace.id, requestAppOrigin),
-      })),
-    );
-
-    return {
-      workspace: {
-        id: workspace.id,
-        name: workspace.name,
-        ownerId: workspace.ownerId,
-        createdAt: workspace.createdAt,
-      },
-      members: members.map(member => ({
-        id: member.userId,
-        /** The membership row, which is what owns transactions and wallets. */
-        memberId: member.id,
-        email: member.user?.email,
-        name: member.user?.name,
-        avatarUrl: member.user?.avatarUrl,
-        timeZone: member.user?.timeZone,
-        role: member.role,
-        permissions: member.permissions,
-        joinedAt: member.createdAt,
-      })),
-      invitations: invitationResponses,
+  async getWorkspaceOverview(currentUser: User, requestAppOrigin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
+    const repositories = {
+      members: this.workspaceMemberRepository,
+      invitations: this.invitationRepository,
     };
+    return workspaceOverview(repositories, workspace, currentUser.id, token =>
+      this.buildInvitationLink(token, workspace.id, requestAppOrigin),
+    );
   }
 
   async getWorkspaceMembers(workspaceId: string, userId: string) {
@@ -566,8 +521,8 @@ export class WorkspacesService {
     return { message: 'Member access revoked' };
   }
 
-  async removeMemberLegacy(currentUser: User, targetUserId: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
+  async removeMemberLegacy(currentUser: User, targetUserId: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(currentUser, openId);
     return this.removeMember(workspace.id, currentUser.id, targetUserId);
   }
 
@@ -578,7 +533,7 @@ export class WorkspacesService {
     requestAppOrigin?: string,
   ) {
     await this.assertWritable(workspaceId);
-    await this.requireAdminMembership(workspaceId, currentUser.id);
+    const inviter = await this.requireAdminMembership(workspaceId, currentUser.id);
 
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
@@ -595,6 +550,11 @@ export class WorkspacesService {
     if (role === WorkspaceRole.OWNER) {
       throw new BadRequestException(appError('INVITATION_INVALID'));
     }
+    // Only the owner makes admins, by promotion or by invitation alike: an admin
+    // an admin let in could be neither demoted nor removed by them.
+    if (role === WorkspaceRole.ADMIN && inviter.role !== WorkspaceRole.OWNER) {
+      throw new ForbiddenException(appError('WORKSPACE_ONLY_OWNER_CAN_MANAGE_ADMINS'));
+    }
     const permissions: WorkspaceMemberPermissions | null =
       role === WorkspaceRole.MEMBER
         ? ((dto.permissions as WorkspaceMemberPermissions | undefined) ?? null)
@@ -602,10 +562,7 @@ export class WorkspacesService {
 
     const existingUser = await this.userRepository.findOne({
       where: { email },
-      select: {
-        id: true,
-        workspaceId: true,
-      },
+      select: { id: true, workspaceId: true },
     });
 
     if (existingUser) {
@@ -635,7 +592,7 @@ export class WorkspacesService {
         workspaceId,
         requestAppOrigin,
       );
-      await this.sendInvitationEmail({
+      const mail = await this.sendInvitationEmail({
         workspaceId,
         email,
         workspaceName: workspace.name,
@@ -653,7 +610,7 @@ export class WorkspacesService {
         role,
       } satisfies MemberInvitedEvent);
 
-      return { invitation: updated, invitationLink };
+      return { invitation: updated, invitationLink, mail, renewed: true };
     }
 
     const invitation = this.invitationRepository.create({
@@ -674,7 +631,7 @@ export class WorkspacesService {
       workspaceId,
       requestAppOrigin,
     );
-    await this.sendInvitationEmail({
+    const mail = await this.sendInvitationEmail({
       workspaceId,
       email,
       workspaceName: workspace.name,
@@ -692,12 +649,12 @@ export class WorkspacesService {
       role,
     } satisfies MemberInvitedEvent);
 
-    return { invitation: savedInvitation, invitationLink };
+    return { invitation: savedInvitation, invitationLink, mail, renewed: false };
   }
 
-  async inviteMemberLegacy(currentUser: User, dto: InviteMemberBody, requestAppOrigin?: string) {
-    const workspace = await this.ensureUserWorkspace(currentUser);
-    return this.inviteMember(workspace.id, currentUser, dto, requestAppOrigin);
+  async inviteMemberLegacy(user: User, dto: InviteMemberBody, origin?: string, openId?: string) {
+    const workspace = await this.openOrHomeWorkspace(user, openId);
+    return this.inviteMember(workspace.id, user, dto, origin);
   }
 
   /** The link is to `workspaceId`, so its public URL is the one that counts. */
@@ -823,9 +780,7 @@ export class WorkspacesService {
       throw new BadRequestException(appError('INVITATION_TOKEN_INVALID'));
     }
 
-    const invitation = await this.invitationRepository.findOne({
-      where: { token: trimmedToken },
-    });
+    const invitation = await this.invitationRepository.findOne({ where: { token: trimmedToken } });
 
     if (!invitation) {
       throw new NotFoundException(appError('INVITATION_NOT_FOUND_OR_USED'));
@@ -853,8 +808,14 @@ export class WorkspacesService {
     });
 
     // Accepting twice is harmless while the membership lasts. Once the member
-    // is removed, the link they accepted must not bring them back.
-    if (!existingMembership && invitation.status !== WorkspaceInvitationStatus.PENDING) {
+    // is removed, the link they accepted must not bring them back. An admin
+    // invitation an admin sent before only the owner could send one is void.
+    const adminFromAdmin =
+      invitation.role === WorkspaceRole.ADMIN && invitation.invitedById !== workspace.ownerId;
+    if (
+      !existingMembership &&
+      (invitation.status !== WorkspaceInvitationStatus.PENDING || adminFromAdmin)
+    ) {
       throw new BadRequestException(appError('INVITATION_UNAVAILABLE'));
     }
 
@@ -893,10 +854,7 @@ export class WorkspacesService {
         entityType: EntityType.WORKSPACE,
         entityId: workspace.id,
         action: AuditAction.LINK,
-        meta: {
-          memberId: currentUser.id,
-          role: invitation.role,
-        },
+        meta: { memberId: currentUser.id, role: invitation.role },
       });
 
       this.eventEmitter?.emit('member.joined', {
@@ -1136,7 +1094,8 @@ export class WorkspacesService {
       key => (dto as Record<string, unknown>)[key] !== undefined,
     );
     Object.assign(workspace, {
-      ...(dto.name !== undefined && { name: dto.name }),
+      // null keeps the name, as on a user: the column is NOT NULL (#1786).
+      ...(dto.name != null && { name: dto.name }),
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.icon !== undefined && { icon: dto.icon }),
       ...(dto.color !== undefined && { color: dto.color }),
@@ -1324,92 +1283,8 @@ export class WorkspacesService {
     };
   }
 
-  private async sendInvitationEmail(params: {
-    /** The workspace invited to; its SMTP server sends the mail. */
-    workspaceId: string;
-    email: string;
-    workspaceName: string;
-    invitationLink: string;
-    invitedBy?: string | null;
-    role?: WorkspaceRole | null;
-    user?: User;
-  }) {
-    const smtp = await this.applicationSettingsService?.getSmtpSettings(params.workspaceId);
-    // The invitee usually has no account yet, so the inviter's locale is the
-    // only signal we have for which language to write in.
-    const locale = params.user?.locale ?? 'en';
-    const smtpHost = smtp?.host || process.env.SMTP_HOST;
-    const smtpPort = smtp?.port || Number.parseInt(process.env.SMTP_PORT || '587', 10);
-    const smtpFrom = smtp?.from || process.env.SMTP_FROM;
-
-    if (!(smtpHost && smtpFrom)) {
-      console.warn(
-        `[Workspaces] SMTP is not configured (SMTP_HOST and SMTP_FROM are required); invitation link for ${params.email}: ${params.invitationLink}`,
-      );
-      return;
-    }
-
-    const { WorkspaceInvitationEmail, workspaceInvitationEmailText } = await import(
-      '../../emails/workspace-invitation.email'
-    );
-
-    const emailReact = React.createElement(WorkspaceInvitationEmail, {
-      workspaceName: params.workspaceName,
-      invitationLink: params.invitationLink,
-      invitedBy: params.invitedBy,
-      roleLabel: params.role ? renderInvitation(locale, invitationRoleKey(params.role)) : null,
-      locale,
-    });
-
-    try {
-      // Inside the try: a host that no longer resolves publicly is a failed mail.
-      const transporter = nodemailer.createTransport({
-        ...(await smtpConnectTarget(smtp, smtpHost)),
-        port: Number.isFinite(smtpPort) ? smtpPort : 587,
-        secure: smtp?.secure ?? process.env.SMTP_SECURE === 'true',
-        auth:
-          (smtp?.user && smtp?.pass) || (process.env.SMTP_USER && process.env.SMTP_PASS)
-            ? {
-                user: smtp?.user || process.env.SMTP_USER,
-                pass: smtp?.pass || process.env.SMTP_PASS,
-              }
-            : undefined,
-      });
-      const html = await render(emailReact);
-      const timeoutMs =
-        smtp?.timeoutMs || Number.parseInt(process.env.SMTP_TIMEOUT_MS || '10000', 10);
-
-      await attemptWithRetry(
-        () =>
-          transporter.sendMail({
-            from: smtpFrom,
-            to: params.email,
-            subject: renderInvitation(locale, 'subject', { workspace: params.workspaceName }),
-            html,
-            text: workspaceInvitationEmailText({
-              workspaceName: params.workspaceName,
-              invitationLink: params.invitationLink,
-              invitedBy: params.invitedBy,
-              roleLabel: params.role
-                ? renderInvitation(locale, invitationRoleKey(params.role))
-                : null,
-              locale,
-            }),
-            replyTo: smtp?.replyTo || process.env.SMTP_REPLY_TO || undefined,
-          }),
-        {
-          timeoutMs: Number.isFinite(timeoutMs) ? timeoutMs : 10000,
-          timeoutMessage: 'SMTP request timed out',
-          retries: 1,
-          baseDelayMs: 300,
-          maxDelayMs: 2000,
-        },
-      );
-    } catch (error) {
-      console.warn(
-        '[Workspaces] Failed to send the invitation email over SMTP:',
-        (error as Error)?.message,
-      );
-    }
+  /** Whether the invitation e-mail went out; the invitation stands either way (#1887). */
+  private sendInvitationEmail(params: InvitationMailParams): Promise<InvitationMail> {
+    return this.invitationMail?.send(params) ?? Promise.resolve('no-mail-server');
   }
 }

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { formatDay } from '@/app/lib/contracts/money/day';
+import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { pricingDecimalsOf, WHOLE_UNIT_PRICING_VERSION } from '@/app/lib/contracts/money/pricing';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import {
@@ -37,9 +38,28 @@ const addDays = (iso: string, days: number): string => {
   date.setUTCDate(date.getUTCDate() + days);
   return formatDay(date);
 };
-/** A line is ready once it says what it is for and has a price that is not negative. */
+const LINE_FIGURES = ['quantity', 'unitPrice', 'adjustmentPercent'] as const;
+export type LineFigure = (typeof LINE_FIGURES)[number];
+
+/**
+ * The figures of a line finer than the hundredths they are stored in (0.333 hours, 1.234): the
+ * server refuses them, so the line says which one before it is sent (#2079).
+ */
+export const tooFineFigures = (line: InvoiceLineItemInput): LineFigure[] =>
+  LINE_FIGURES.filter(field => {
+    const value = line[field];
+    return value !== undefined && roundToScale(value) !== value;
+  });
+
+/** A quantity under the smallest the server takes (0.01), an emptied field included: the line asks for one. */
+export const isQuantityMissing = (line: InvoiceLineItemInput): boolean => !(line.quantity >= 0.01);
+
+/** A line is ready once it says what it is for, has a quantity, a price that is not negative and figures it can be stored with. */
 export const isLineComplete = (line: InvoiceLineItemInput): boolean =>
-  line.description.trim().length > 0 && line.unitPrice >= 0;
+  line.description.trim().length > 0 &&
+  !isQuantityMissing(line) &&
+  line.unitPrice >= 0 &&
+  tooFineFigures(line).length === 0;
 
 /**
  * The editable fields of an invoice, the clients and tax rates to pick from,

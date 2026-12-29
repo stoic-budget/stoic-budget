@@ -7,6 +7,7 @@ import {
 } from '../../../entities/subscription.entity';
 import {
   currencyProblemRow,
+  detectDateOrder,
   isBlank,
   nameKey,
   normalizeCurrencyCode,
@@ -29,6 +30,8 @@ export class SubscriptionsTarget implements ImportTarget {
     const existing = await repo.find({ where: { workspaceId: ctx.workspaceId } });
     const byVendor = new Map(existing.map(item => [nameKey(item.vendorName), item]));
     const seenInFile = new Set<string>();
+    // One date that reads only one way (`01/15/2026`) settles the column's order.
+    const order = detectDateOrder(rows.map(row => ctx.cell(row, 'nextChargeDate')));
     const results: RowResult[] = [];
     for (const [index, row] of rows.entries()) {
       const vendorName = ctx.cell(row, 'vendorName').trim();
@@ -65,7 +68,7 @@ export class SubscriptionsTarget implements ImportTarget {
           'subscriptionFrequency',
           ctx.cell(row, 'frequency'),
         ) as SubscriptionFrequency | null) ?? SubscriptionFrequency.MONTHLY;
-      const nextChargeDate = parseImportDate(ctx.cell(row, 'nextChargeDate'));
+      const nextChargeDate = parseImportDate(ctx.cell(row, 'nextChargeDate'), order);
       const currency =
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
       const current = byVendor.get(key);

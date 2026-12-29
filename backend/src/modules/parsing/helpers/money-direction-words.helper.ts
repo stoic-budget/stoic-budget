@@ -17,6 +17,27 @@ function stems(latinAndCyrillic: string[], hebrew: string[], prefix = START): Re
   return new RegExp([...words, ...hebrew].join('|'), 'giu');
 }
 
+/** What a Russian card charge itself prints between the charge and "отменена": the amount, the card, the place. */
+const CHARGE_WORD_RU = '(?:р|руб|коп|тг|на|сумму|по|карте|карта|картой|в|во|был[аио]?)(?![\\p{L}])';
+/** "не отменена", "не была отменена": the charge went through. */
+const NOT_CANCELLED_RU = '(?<!(?<![\\p{L}])не\\s+(?:был[аио]?\\s+)?)';
+/** "отменён: недостаточно средств" is a refusal, not a charge undone. */
+const NOT_REFUSED_RU = '(?![\\s:.,—-]*(?:недостаточно|отказ|ошибк))';
+/**
+ * "… отменена" later in the same clause: the Russian charge named before it was cancelled. Only the
+ * charge's own words may stand between, as for the Hebrew one: "заказ отменён" or "подписка отменена"
+ * after a purchase means something else was cancelled and the charge went through.
+ */
+const CANCELLED_LATER_RU =
+  `(?:(?![.,;!?](?:\\s|$))(?:[^\\p{Script=Cyrillic}\\n]|${CHARGE_WORD_RU})){0,60}?` +
+  `(?<![\\p{L}])${NOT_CANCELLED_RU}отмен[её]н[аоы]?(?![\\p{L}])${NOT_REFUSED_RU}`;
+/** A Russian charge: a purchase, a payment, a debit, an operation. */
+const CHARGE_RU = '(?<![\\p{L}])(?:покупк|оплат|списани|операци|транзакци|плат[её]ж)\\p{L}*';
+/** "Отмена покупки", "Отменено списание", "Отмена операции списания"; not "Отмена покупки невозможна". */
+const CANCELLATION_RU =
+  `(?<![\\p{L}])(?:отмена|отмен[её]н[аоы]?)[\\s:]+(?:операции\\s+)?${CHARGE_RU}` +
+  '(?!(?:(?![.,;!?](?:\\s|$))[^\\n]){0,60}?(?<![\\p{L}])(?:не)?возможн)';
+
 /**
  * Money that has moved, said in the past tense: these settle the direction
  * whatever else the message names ("Purchase reversal: … credited").
@@ -35,7 +56,8 @@ export const DEBITED_WORDS = stems(
     'transferred\\s+to',
     'purchased',
     'bought',
-    'списан',
+    // Not "Отмена списания" or "Списание … отменено": a cancelled debit is money back.
+    `(?<!отмен\\p{L}*[\\s:]+(?:операции\\s+)?)списан(?!ие${CANCELLED_LATER_RU})`,
     'оплачен',
     'снят[аоы]?(?![\\p{L}])',
     'переведен',
@@ -79,8 +101,9 @@ export const CREDITED_WORDS = stems(
     '(?:шотқа|есепшотқа|картаға|сізге)(?:(?![.!?](?:\\s|$)|кэшб|кешб|бонус|балл|cashback)[^\\n]){0,40}?(?<![\\p{L}])(?:түсті|аударды|(?<=сізге[^\\n]*)төленді)(?![\\p{L}])',
     'қайтарылды(?![\\p{L}])',
     // Said to the reader and right before the money: "Вам перевели 5 000 ₸", "Вы получили
-    // перевод 5 000 ₸"; not "Вы перевели", "Вы не получили" or "Вы получили кешбэк 50 ₸".
-    `(?:вам\\s+(?:перевел[аио]?|переведен[оаы]?)|вы\\s+получил[аи]?)${BEFORE_MONEY}`,
+    // перевод 5 000 ₸", "Member One перевёл вам 5000р"; not "Вы перевели", "Вы не получили", "не перевёл вам"
+    // or "Вы получили кешбэк 50 ₸".
+    `(?:вам\\s+(?:перев[её]л(?:[аио]|\\(а\\))?|перевед[её]н[оаы]?)|(?<!(?<![\\p{L}])не\\s+)перев[её]л(?:[аио]|\\(а\\))?\\s+вам|вы\\s+получил[аи]?)${BEFORE_MONEY}`,
   ],
   ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
   START + NOT_YET,
@@ -125,9 +148,9 @@ export const DEBIT_WORDS = stems(
     'payment',
     'withdraw',
     'used\\s+for',
-    'списание',
-    'покупка',
-    'оплата',
+    `списание(?!${CANCELLED_LATER_RU})`,
+    `покупка(?!${CANCELLED_LATER_RU})`,
+    `оплата(?!${CANCELLED_LATER_RU})`,
     'снятие',
     'выдача',
     // Kazakh: "Сатып алу" (purchase); not "Сатып алуға … жеңілдік" (an offer).
@@ -158,6 +181,9 @@ export const CREDIT_WORDS = stems(
     'толықтыру(?![\\p{L}])',
     'түсім(?![\\p{L}])',
     `перевод(?=${FROM_SENDER})`,
+    // A cancelled charge is money back, like "reversed": "Отмена покупки", "Покупка … отменена".
+    CANCELLATION_RU,
+    `${CHARGE_RU}(?=${CANCELLED_LATER_RU})`,
   ],
   // "הועברו אליך": money sent to you; a noun-level hint, so a charge named first still wins.
   // A cancelled charge is money back, like "reversed", but only a charge: not a cancelled standing
@@ -173,7 +199,15 @@ export const CREDIT_WORDS = stems(
 );
 
 /** Russian and Kazakh banks' words for what the account holds or may spend. */
-export const CYRILLIC_BALANCE = ['остаток', 'баланс', 'доступно', 'лимит'];
+export const CYRILLIC_BALANCE = [
+  'остаток',
+  'баланс',
+  'доступно',
+  'лимит',
+  // Kazakh, as whole words: "Қалдық" / "қалдығы" (balance), "Қолжетімді" / "Қол жетімді" (available).
+  'қалды[қғ]ы?(?![\\p{L}])',
+  'қол\\s?жетімді(?![\\p{L}])',
+];
 
 const BALANCE = {
   latin: [
@@ -183,6 +217,12 @@ const BALANCE = {
     'available',
     'limit',
     'lmt',
+    'remaining',
+    'outstanding',
+    'total\\s+due',
+    // French "Solde disponible"; Arabic "رصيد", also with its article: "الرصيد".
+    'solde',
+    '(?:ال)?رصيد',
     ...CYRILLIC_BALANCE,
     'залишок',
     'ліміт',
@@ -222,7 +262,7 @@ export const SHARE_WARNING =
 
 /** A payment that did not go through: no money moved, whatever else the message says. */
 export const FAILED_WORDS =
-  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл|қабылданбады|сәтсіз|жүргізілмеді)|נדחת|לא\s+אושר|נכשל/giu;
+  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл|недостаточно\s+средств|қабылданбады|сәтсіз|жүргізілмеді)|נדחת|לא\s+אושר|נכשל/giu;
 
 /** A payment still to come: a reminder, a due date, an auto-debit announced. */
 export const NOTICE_WORDS =

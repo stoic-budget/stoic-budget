@@ -10,7 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'fs';
 import { IsNull, type Repository } from 'typeorm';
 import { workspaceMemberCanEdit } from '../../../common/authz/workspace-permissions';
-import { appError, type ErrorCode } from '../../../common/errors/app-error';
+import { appError } from '../../../common/errors/app-error';
 import type { CaptureLocation } from '../../../common/utils/capture-location.util';
 import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
@@ -32,6 +32,7 @@ import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
 import { normalizePositiveAmount } from './receipt-amount.util';
+import { receiptScanFailure } from './receipt-scan-failure';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -152,26 +153,6 @@ export class ReceiptStatementService {
     return BankName.OTHER;
   }
 
-  private resolveReceiptFailure(receipt: {
-    metadata?: Record<string, unknown> | null;
-    parsedData?: Record<string, unknown> | null;
-  }): [ErrorCode, { reason: string }?] {
-    const metadataError = receipt.metadata?.processingError;
-    if (typeof metadataError === 'string' && metadataError.trim()) {
-      return ['RECEIPT_SCAN_FAILED', { reason: metadataError }];
-    }
-
-    const parsedIssues = receipt.parsedData?.validationIssues;
-    if (Array.isArray(parsedIssues)) {
-      const [firstIssue] = parsedIssues;
-      if (typeof firstIssue === 'string' && firstIssue.trim()) {
-        return ['RECEIPT_SCAN_FAILED', { reason: firstIssue }];
-      }
-    }
-
-    return ['RECEIPT_SCAN_UNPROCESSABLE'];
-  }
-
   /**
    * An e-invoice names its seller's country and VAT id. A payee that has
    * neither takes them, and the row is assessed again with them — which is
@@ -238,7 +219,7 @@ export class ReceiptStatementService {
     });
 
     if (receipt.status === ReceiptStatus.FAILED) {
-      throw new BadRequestException(appError(...this.resolveReceiptFailure(receipt)));
+      throw new BadRequestException(appError(...receiptScanFailure(receipt)));
     }
 
     const parsed = receipt.parsedData ?? {};

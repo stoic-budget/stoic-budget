@@ -25,6 +25,7 @@ import { AuditService } from '../../audit/audit.service';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
 import { decidePayeeCategory } from '../engine/payee-category.matcher';
 import { onlyPayeeEvidence } from '../engine/payee-evidence';
+import { rowBranch } from '../engine/row-branch';
 import { layerRules } from '../engine/rule-layers';
 import { applicableRules } from '../engine/rule-refs';
 import { applyRuleLayers, type RuleRowFacts } from '../engine/rule-result';
@@ -75,6 +76,8 @@ export class ClassificationService {
     transaction: Transaction,
     userId: string,
     batchId?: string | null,
+    /** The branch the row's upload named: the row's unless a rule names one. */
+    uploadBranchId?: string | null,
   ): Promise<Partial<Transaction>> {
     const classification: Partial<Transaction> = {};
     const workspaceId = transaction.workspaceId || null;
@@ -125,7 +128,7 @@ export class ClassificationService {
 
     // Auto-determine branch if not set
     if (!classification.branchId) {
-      classification.branchId = await this.autoDetermineBranch(transaction, userId, workspaceId);
+      classification.branchId = await this.autoDetermineBranch(transaction, userId, uploadBranchId);
     }
 
     // A new row belongs to whoever owns the account it landed in; NULL means the
@@ -358,17 +361,13 @@ export class ClassificationService {
   private async autoDetermineBranch(
     transaction: Transaction,
     userId: string,
-    workspaceId: string | null,
+    uploadBranchId?: string | null,
   ): Promise<string | undefined> {
     const branches = await this.branchRepository.find({
-      where: this.ownerScope(userId, workspaceId),
+      where: this.ownerScope(userId, transaction.workspaceId || null),
       order: { createdAt: 'ASC' },
     });
-
-    const searchText =
-      `${transaction.counterpartyName} ${transaction.paymentPurpose}`.toLowerCase();
-    const matched = branches.find(b => searchText.includes((b.name || '').toLowerCase()));
-    return (matched || branches[0])?.id;
+    return rowBranch(branches, transaction, uploadBranchId);
   }
 
   async getClassificationRules(workspaceId: string | null): Promise<ClassificationRule[]> {

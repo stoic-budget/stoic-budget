@@ -1,29 +1,35 @@
 import type React from 'react';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { moneySign } from '@/app/lib/format-money';
 import {
+  computeManualAmountFontSize,
   type ManualExpenseDraft,
   sanitizeManualAmountInput,
 } from '@/app/lib/statement-expense-drawer';
 import { readTypedMoney } from '@/app/lib/typed-money';
 
-/** The amount step's big figure: currency and number centred together, the whole row a tap target. */
+/**
+ * The amount step's big figure: currency and number centred together, the whole row a tap target.
+ * The currency sign is the one the details step shows, where the app language writes it:
+ * "€ 12" in English, "12 €" in German, "12 $CA" in French.
+ */
 export function ExpenseAmountRow({
   inputRef,
-  symbol,
-  fontSize,
   draft,
   onChange,
 }: {
   inputRef: React.Ref<HTMLInputElement>;
-  symbol: string;
-  fontSize: number | string;
   draft: Pick<ManualExpenseDraft, 'amount' | 'currency'>;
   onChange: (value: string) => void;
 }): React.JSX.Element {
   const t = useIntlayer('accountBalanceCheck');
+  const { locale } = useLocale();
   const { amount: value, currency } = draft;
   const unreadable = value.trim() !== '' && readTypedMoney(value, currency) === null;
+  const { sign: symbol, after } = moneySign(currency, locale);
+  const fontSize = computeManualAmountFontSize(value, symbol);
   const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
+  const sign = <span style={{ ...figure, flexShrink: 0 }}>{symbol}</span>;
   return (
     <>
       <label
@@ -37,7 +43,7 @@ export function ExpenseAmountRow({
           gap: 8,
         }}
       >
-        <span style={{ ...figure, flexShrink: 0 }}>{symbol}</span>
+        {!after && sign}
         <input
           ref={inputRef}
           // biome-ignore lint/a11y/noAutofocus: amount is the step's sole input; drawer opens for typing
@@ -64,6 +70,7 @@ export function ExpenseAmountRow({
             fontFamily: 'inherit',
           }}
         />
+        {after && sign}
       </label>
       {unreadable && (
         <p

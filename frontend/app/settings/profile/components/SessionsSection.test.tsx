@@ -58,7 +58,8 @@ describe('SessionsSection', () => {
         logoutSessionLoadingId={null}
         handleLogoutSession={vi.fn()}
         handleLogoutAll={vi.fn()}
-        formatPreferences={{ locale: 'en', timeZone: 'UTC', dateFormat: null, firstDayOfWeek: null } as never}
+        formatPreferences={{ locale: 'en', dateFormat: null, firstDayOfWeek: null }}
+        timeZone="UTC"
       />,
     );
 
@@ -66,5 +67,30 @@ describe('SessionsSection', () => {
     fireEvent.click(screen.getByText(`Show all (${sessions.length})`));
     expect(screen.getAllByText(/^Device \d+ · Browser$/)).toHaveLength(sessions.length);
     expect(screen.queryByText(/^Show all/)).toBeNull();
+  });
+
+  it('reads last login and last activity on the chosen zone, in the chosen format, and names the zone', () => {
+    // 22:30 UTC on 1 November is 03:30 on 2 November in Almaty (UTC+5).
+    const moment = '2026-11-01T22:30:00.000Z';
+    const { container } = render(
+      <SessionsSection
+        t={{ sessionsCard: { lastLoginLabel: { value: 'Last login' }, logoutAllButton: { value: 'Log out all' } } }}
+        tx={path => path.join('.')}
+        sessionsMessage={null}
+        sessionsError={null}
+        sessionsLoading={false}
+        sessions={[{ ...session(1, true), lastUsedAt: moment }]}
+        userLastLogin={moment}
+        logoutSessionLoadingId={null}
+        handleLogoutSession={vi.fn()}
+        handleLogoutAll={vi.fn()}
+        formatPreferences={{ locale: 'en', dateFormat: 'dmy' }}
+        timeZone="Asia/Almaty"
+      />,
+    );
+
+    const text = container.textContent ?? '';
+    expect(text).toMatch(/Last login: 02\.11\.2026, 3:30\sAM GMT\+5/);
+    expect(text).toMatch(/sessionsCard\.lastActiveLabel: 02\.11\.2026, 3:30\sAM GMT\+5/);
   });
 });

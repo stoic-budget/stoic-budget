@@ -102,12 +102,22 @@ describe('invoice status (real Postgres)', () => {
     return null;
   }
 
+  /** The UTC day `days` from today: the scratch workspace keeps no zone of its own. */
+  function dayFromToday(days: number): string {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  }
+
   /** A sent invoice and the receivable it opened. */
-  async function sentInvoice(amount = 100): Promise<{ invoice: Invoice; payable: Payable }> {
+  async function sentInvoice(
+    amount = 100,
+    dueDate = '2026-03-15',
+  ): Promise<{ invoice: Invoice; payable: Payable }> {
     const draft = await invoices.create(workspaceId, {
       clientId,
       issueDate: '2026-03-01',
-      dueDate: '2026-03-15',
+      dueDate,
       lineItems: [{ description: 'Consulting', quantity: 1, unitPrice: amount }],
     });
     const invoice = await invoices.send(draft.id, workspaceId, userId);
@@ -239,7 +249,7 @@ describe('invoice status (real Postgres)', () => {
   });
 
   it('takes a draft to sent, with the receivable it opened', async () => {
-    const { invoice, payable } = await sentInvoice();
+    const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
 
     expect(invoice.status).toBe(InvoiceStatus.SENT);
     expect(invoice.invoiceNumber).toMatch(/^INV-\d+$/);
@@ -273,6 +283,138 @@ describe('invoice status (real Postgres)', () => {
     expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.OVERDUE);
     const overdue = await invoices.findAll(workspaceId, { status: InvoiceStatus.OVERDUE });
     expect(overdue.total).toBe(1);
+  });
+
+  describe('past its due date (#1753)', () => {
+    // Noon UTC on a fixed day: the test's "today" and the service's clock can
+    // never fall on two sides of midnight. Only Date is faked, so pg's timers run.
+    beforeAll(() => {
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+    });
+    afterAll(() => {
+      vi.useRealTimers();
+    });
+
+    // The receivable still says to-pay, as it does between midnight and the
+    // 08:00 sweep, or all day for an invoice sent already late.
+    const fallDue = (payable: Payable, dueDate: string) =>
+      payableRepo.update({ id: payable.id }, { dueDate: dueDate as unknown as Date });
+
+    it('reads as open again when stored overdue but no longer past its due date', async () => {
+      // As the 08:00 sweep leaves it, then the due date moved later or cleared.
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.OVERDUE });
+
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.SENT })).total).toBe(1);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.OVERDUE })).total).toBe(0);
+      expect((await publicInvoices.view(invoice.shareToken as string)).status).toBe('sent');
+
+      // Part paid if money came in.
+      await payableRepo.update({ id: payable.id }, { paidAmount: 40 });
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(
+        InvoiceStatus.PARTIALLY_PAID,
+      );
+    });
+
+    it("gives the client's link the invoice page's status when stored overdue and due later (#1750)", async () => {
+      // Overdue by the sweep, then the due date moved later.
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(-3));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.OVERDUE });
+      await fallDue(payable, dayFromToday(10));
+      const both = async () => {
+        const [page, link] = await Promise.all([
+          invoices.findOne(invoice.id, workspaceId),
+          publicInvoices.view(invoice.shareToken as string),
+        ]);
+        return [page.status, link.status, link.amountDue];
+      };
+
+      expect(await both()).toEqual([InvoiceStatus.SENT, 'sent', '100.00']);
+
+      await payableRepo.update({ id: payable.id }, { paidAmount: 40 });
+
+      expect(await both()).toEqual([InvoiceStatus.PARTIALLY_PAID, 'partially_paid', '60.00']);
+    });
+
+    it('reads as overdue the day after its due date, before any sweep has run', async () => {
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
+
+      await fallDue(payable, dayFromToday(-1));
+
+      expect((await payableRepo.findOneByOrFail({ id: payable.id })).status).toBe(
+        PayableStatus.TO_PAY,
+      );
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.OVERDUE);
+      const overdue = await invoices.findAll(workspaceId, { status: InvoiceStatus.OVERDUE });
+      expect(overdue.total).toBe(1);
+      expect(overdue.data.map(row => [row.id, row.status])).toEqual([
+        [invoice.id, InvoiceStatus.OVERDUE],
+      ]);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.SENT })).total).toBe(0);
+      expect((await publicInvoices.view(invoice.shareToken as string)).status).toBe('overdue');
+    });
+
+    it('answers the send of an invoice already late as overdue, as the next read shows it', async () => {
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(-1));
+
+      expect(invoice.status).toBe(InvoiceStatus.OVERDUE);
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.OVERDUE);
+      // Nothing stored says so: the column stays sent, the receivable to pay
+      // until the morning sweep marks it and fires its webhook.
+      expect((await invoiceRepo.findOneByOrFail({ id: invoice.id })).status).toBe(InvoiceStatus.SENT);
+      expect(payable.status).toBe(PayableStatus.TO_PAY);
+    });
+
+    it('is not overdue on its due date itself', async () => {
+      const { invoice } = await sentInvoice(100, dayFromToday(0));
+
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.SENT);
+      expect((await publicInvoices.view(invoice.shareToken as string)).status).toBe('sent');
+    });
+
+    it('reads as overdue when part paid and late, as Income and the ageing count it', async () => {
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(14));
+      await payableRepo.update(
+        { id: payable.id },
+        { status: PayableStatus.PARTIALLY_PAID, paidAmount: 40 },
+      );
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(
+        InvoiceStatus.PARTIALLY_PAID,
+      );
+      // The client's link says so too, with what came in and what is left (#1750).
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'partially_paid',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
+
+      await fallDue(payable, dayFromToday(-1));
+
+      const late = await invoices.findOne(invoice.id, workspaceId);
+      expect(late.status).toBe(InvoiceStatus.OVERDUE);
+      // What has come in is still on it.
+      expect(Number(late.amountPaid)).toBe(40);
+      expect(await publicInvoices.view(invoice.shareToken as string)).toMatchObject({
+        status: 'overdue',
+        amountPaid: '40.00',
+        amountDue: '60.00',
+      });
+      expect(
+        (await invoices.findAll(workspaceId, { status: InvoiceStatus.PARTIALLY_PAID })).total,
+      ).toBe(0);
+    });
+
+    it('stays paid however late it was paid', async () => {
+      const { invoice, payable } = await sentInvoice(100, dayFromToday(-30));
+      await payableRepo.update({ id: payable.id }, { status: PayableStatus.PAID });
+
+      expect((await invoices.findOne(invoice.id, workspaceId)).status).toBe(InvoiceStatus.PAID);
+      expect((await invoices.findAll(workspaceId, { status: InvoiceStatus.OVERDUE })).total).toBe(0);
+      expect((await publicInvoices.view(invoice.shareToken as string)).status).toBe('paid');
+    });
   });
 
   it('keeps a draft and a void invoice on their own status', async () => {
@@ -522,7 +664,7 @@ describe('invoice status (real Postgres)', () => {
     });
 
     it('shows the issuer, the client and the lines, and nothing internal', async () => {
-      const { invoice } = await sentInvoice(250);
+      const { invoice } = await sentInvoice(250, dayFromToday(14));
 
       const view = await publicInvoices.view(invoice.shareToken as string);
 
@@ -541,6 +683,13 @@ describe('invoice status (real Postgres)', () => {
           amount: '250',
         },
       ]);
+      // Nothing paid or credited yet: all of it is owed.
+      expect(view).toMatchObject({
+        amountPaid: '0.00',
+        amountCredited: '0.00',
+        amountDue: '250.00',
+        amountOwedBack: '0.00',
+      });
       // Nothing the client has no business seeing.
       const serialized = JSON.stringify(view);
       expect(serialized).not.toContain(workspaceId);

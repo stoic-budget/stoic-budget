@@ -5,6 +5,7 @@ import {
   SubscriptionRiskStatus,
 } from '../../../../src/entities/subscription.entity';
 import type { SubscriptionCharge } from '../../../../src/entities/subscription-charge.entity';
+import { localDay } from '../../../../src/modules/budgets/budget-period.util';
 import {
   advancePastDue,
   chargeArrived,
@@ -118,7 +119,7 @@ describe('chargeArrived', () => {
 
 describe('rollForward', () => {
   const quiet = { error: vi.fn() };
-  const today = new Date('2026-11-20');
+  const today = async () => '2026-11-20';
 
   it('catches a long-stale date up in one run', async () => {
     const sub = subscription({ nextChargeDate: new Date('2026-08-10') });
@@ -129,6 +130,17 @@ describe('rollForward', () => {
     expect(sub.nextChargeDate).toEqual(new Date('2026-12-10'));
     expect(sub.lastChargeDate).toEqual(new Date('2026-11-10'));
     expect(repo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at a charge due on the workspace's today: it is still to come (#2104)", async () => {
+    const sub = subscription({ nextChargeDate: new Date('2026-08-20') });
+
+    await rollForward([sub], { save: vi.fn() } as never, withRule(false, []), today, quiet);
+
+    // Read as local days: the stepped dates are local midnights on a server in any zone.
+    const day = (value: unknown) => localDay(new Date(value as Date));
+    expect(day(sub.nextChargeDate)).toBe('2026-11-20');
+    expect(day(sub.lastChargeDate)).toBe('2026-10-20');
   });
 
   it('goes on to the next subscription when one cannot be saved', async () => {
