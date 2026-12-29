@@ -10,6 +10,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { IsNull, type Repository } from 'typeorm';
+import { withoutNullsOnRequired } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
@@ -18,12 +19,14 @@ import type {
   ChangeEmailBody,
   ChangePasswordBody,
   CompleteOnboardingBody,
+  EmailChangeRequested,
   UpdateMyPreferencesBody,
   UpdateUserBody,
 } from '../../contracts';
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { User, UserRole } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
 import { StandingAccessService } from '../auth/standing-access/standing-access.service';
@@ -32,7 +35,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
 import { applyMyPreferences, recordPreferencesChanged } from './my-preferences';
-import { applyOnboardingWorkspace } from './onboarding-workspace';
+import { applyOnboardingWorkspace, assertMayEditOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
@@ -51,6 +54,8 @@ export class UsersService {
     private userRepository: Repository<User>,
     @InjectRepository(Workspace)
     private workspaceRepository: Repository<Workspace>,
+    @InjectRepository(WorkspaceMember)
+    private workspaceMemberRepository: Repository<WorkspaceMember>,
     private readonly workspacesService: WorkspacesService,
     private readonly emailChangeService: EmailChangeService,
     private readonly auditService: AuditService,
@@ -121,20 +126,15 @@ export class UsersService {
 
     const user = await this.findOne(id);
 
-    // Only admins can change roles
-    if (updateUserDto.role && currentUser.role !== UserRole.ADMIN) {
-      updateUserDto.role = undefined;
-    }
-
-    // Only admins can change permissions
-    if (updateUserDto.permissions && currentUser.role !== UserRole.ADMIN) {
-      updateUserDto.permissions = undefined;
-    }
+    // Only admins can change roles and permissions. A non-admin's are left out of
+    // the patch: set to undefined, Object.assign blanked the loaded role (#1786).
+    const { role: _role, permissions: _permissions, ...ownFields } = updateUserDto;
+    const patch: UpdateUserBody = currentUser.role === UserRole.ADMIN ? updateUserDto : ownFields;
 
     // Validate permissions if provided
-    if (updateUserDto.permissions) {
+    if (patch.permissions) {
       const validPermissions = Object.values(Permission);
-      const invalidPermissions = updateUserDto.permissions.filter(
+      const invalidPermissions = patch.permissions.filter(
         p => !validPermissions.includes(p as Permission),
       );
       if (invalidPermissions.length > 0) {
@@ -144,7 +144,8 @@ export class UsersService {
     }
 
     const before = snapshotAdminFields(user);
-    Object.assign(user, updateUserDto);
+    // A null aimed at a NOT NULL column (a name) means "leave it", not a failed save.
+    Object.assign(user, withoutNullsOnRequired(this.userRepository.metadata, patch));
     const saved = await this.userRepository.save(user);
     // A deactivated account loses its calendar links and connected apps, so a
     // reactivation does not revive them.
@@ -273,7 +274,7 @@ export class UsersService {
    * which mails a confirmation link to the new address. The account keeps its
    * current email until that link is opened.
    */
-  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<void> {
+  async requestEmailChange(userId: string, dto: ChangeEmailBody): Promise<EmailChangeRequested> {
     const user = await this.findOneWithPassword(userId);
 
     const isPasswordValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
@@ -282,7 +283,7 @@ export class UsersService {
       throw new ForbiddenException(appError('AUTH_CURRENT_PASSWORD_INCORRECT'));
     }
 
-    await this.emailChangeService.requestEmailChange(user, dto.email);
+    return this.emailChangeService.requestEmailChange(user, dto.email);
   }
 
   async changePassword(userId: string, dto: ChangePasswordBody): Promise<void> {
@@ -354,6 +355,11 @@ export class UsersService {
       });
 
       if (workspace) {
+        await assertMayEditOnboardingWorkspace(
+          this.workspaceMemberRepository,
+          workspace.id,
+          user.id,
+        );
         const { currencyChanged } = applyOnboardingWorkspace(workspace, dto);
         await this.workspaceRepository.save(workspace);
         // As the workspace settings announce it: tables converted into it follow (#648).

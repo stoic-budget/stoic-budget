@@ -62,6 +62,8 @@ export function habitOverview(input: {
   gaps?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }): Habit[] {
   const { month, today } = input;
+  // To the workspace currency's own scale: thousandths for a three-decimal one.
+  const money = (value: number) => roundToScale(value, input.currency);
   const reference = lastDayOf(month) < today ? lastDayOf(month) : today;
   const byMonth = new Map<string, number>();
   for (const row of input.rows) {
@@ -80,15 +82,15 @@ export function habitOverview(input: {
       name: habit.name,
       icon: habit.icon,
       currency: input.currency,
-      thisMonth: unknown(habit.id, month) ? null : roundToScale(spent(habit.id, month)),
+      thisMonth: unknown(habit.id, month) ? null : money(spent(habit.id, month)),
       averageMonth: before.some(at => unknown(habit.id, at))
         ? null
-        : roundToScale(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
+        : money(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
       lastDate,
       daysSince: lastDate ? Math.max(daysBetween(lastDate, reference), 0) : null,
       months: shown.map(at => ({
         month: at,
-        amount: unknown(habit.id, at) ? null : roundToScale(spent(habit.id, at)),
+        amount: unknown(habit.id, at) ? null : money(spent(habit.id, at)),
       })),
       ...missingOf(input.gaps?.get(habit.id)),
       payees: input.payees.get(habit.id) ?? [],

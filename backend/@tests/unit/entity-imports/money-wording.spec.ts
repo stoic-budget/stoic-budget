@@ -213,6 +213,24 @@ describe('what the importers save', () => {
     expect(saved).toMatchObject({ status: 'to_pay', paidAt: null });
   });
 
+  it('files a bill imported as overdue but not past its due date as to pay (#1753)', async () => {
+    const saved = await run(
+      new PayablesTarget(),
+      ['vendor', 'amount', 'status', 'dueDate'],
+      [
+        ['ACME Power', '40', 'overdue', '2099-01-15'],
+        ['ACME Water', '30', 'overdue', ''],
+        ['ACME Gas', '20', 'overdue', '2020-01-15'],
+      ],
+    );
+
+    expect(saved.map(row => [row.vendor, row.status])).toEqual([
+      ['ACME Power', 'to_pay'],
+      ['ACME Water', 'to_pay'],
+      ['ACME Gas', 'overdue'],
+    ]);
+  });
+
   it('saves a biweekly subscription as biweekly', async () => {
     const [saved] = await run(
       new SubscriptionsTarget(),

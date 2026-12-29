@@ -16,7 +16,7 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { rankKnown } from '../../common/utils/rank.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { clockDate } from '../../common/utils/workspace-clock.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateSubscriptionBody,
   LinkSubscriptionChargeBody,
@@ -31,7 +31,6 @@ import type {
   SubscriptionSummary,
   UpdateSubscriptionBody,
 } from '../../contracts';
-import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -82,15 +81,9 @@ import {
   unbookFromSchedule,
 } from './advance-past-charge';
 import * as calendar from './charge-calendar.util';
-import { CurrencyTotals } from './currency-totals';
 import { rollForward } from './missed-charge';
-import {
-  chargesInMonth,
-  isPastMonth,
-  monthInView,
-  pastMonthStatus,
-  workspaceMoney,
-} from './month-status-history';
+import { currentMonthStatus } from './month-status-current';
+import { isPastMonth, monthInView, pastMonthStatus, workspaceMoney } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
 import { moveStatus, realizedSavings, recordCancellation } from './realized-savings';
 import { sinkingFunds } from './sinking-funds';
@@ -99,6 +92,7 @@ import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
+  chargeToSaveFor,
   describePriceChange,
   findDuplicateGroups,
   monthlyCost,
@@ -707,8 +701,9 @@ export class SubscriptionsService {
   }
 
   /**
-   * This month's charges of active subscriptions, paid (on or before today) and
-   * still to come; a past `month` (`YYYY-MM`) is what was charged in it.
+   * This month's subscription payments, at what they came to, and the active
+   * subscriptions' charges still to come; a past `month` (`YYYY-MM`) is what was
+   * charged in it.
    */
   async getMonthStatus(workspaceId: string, month?: string): Promise<SubscriptionMonthStatus> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
@@ -726,65 +721,8 @@ export class SubscriptionsService {
     ]);
 
     const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
-    const workspaceCurrency = money.currency;
-    const { key, period, today } = monthInView(month, now, payPeriod);
-    const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
-    const status = { paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0 };
-    const paidByCurrency = new CurrencyTotals();
-    const unpaidByCurrency = new CurrencyTotals();
-    const items: SubscriptionMonthStatus['items'][number][] = [];
-
-    for (const sub of active) {
-      const byDate = calendar.splitMonthCharges(
-        sub.nextChargeDate ? new Date(sub.nextChargeDate) : null,
-        sub,
-        today,
-        period,
-      );
-      const total = byDate.paid + byDate.unpaid;
-      if (total === 0) continue;
-      // A payment recorded this month is paid whatever the date says.
-      const paid = Math.min(total, Math.max(byDate.paid, recordedThisMonth.get(sub.id) ?? 0));
-      const unpaid = total - paid;
-      paidByCurrency.add(sub.currency, Number(sub.amount) * paid);
-      unpaidByCurrency.add(sub.currency, Number(sub.amount) * unpaid);
-
-      // At today's rate; a currency with none is named (#787) and what adds it is null.
-      const amount =
-        workspaceCurrency && sub.currency.toUpperCase() !== workspaceCurrency
-          ? await money.convert(Number(sub.amount), sub.currency, today)
-          : Number(sub.amount);
-
-      status.paidAmount += amount * paid;
-      status.paidCount += paid;
-      status.unpaidAmount += amount * unpaid;
-      status.unpaidCount += unpaid;
-      items.push({
-        subscriptionId: sub.id,
-        vendorName: sub.vendorName,
-        vendorDomain: sub.vendorDomain ?? null,
-        amount: money.isMissing(sub.currency) ? null : roundToScale(amount * (paid + unpaid)),
-        paid: unpaid === 0,
-        nextChargeDate: toDay(sub.nextChargeDate),
-      });
-    }
-    items.sort(
-      (a, b) =>
-        Number(a.paid) - Number(b.paid) ||
-        (a.nextChargeDate ?? '').localeCompare(b.nextChargeDate ?? ''),
-    );
-
-    return {
-      currency: workspaceCurrency,
-      month: key,
-      ...status,
-      paidAmount: money.known(roundToScale(status.paidAmount)),
-      unpaidAmount: money.known(roundToScale(status.unpaidAmount)),
-      paidByCurrency: paidByCurrency.list(),
-      unpaidByCurrency: unpaidByCurrency.list(),
-      items,
-      ...money.missing(),
-    };
+    const view = monthInView(month, now, payPeriod);
+    return currentMonthStatus(this.chargeRepository, money, workspaceId, active, view);
   }
 
   /** One "I used it" tap. The counter starts on the first tap, so cost per use is honest from then on. */
@@ -898,7 +836,9 @@ export class SubscriptionsService {
       throw new BadRequestException(appError('SUBSCRIPTION_SINKING_FUND_CADENCE'));
     }
     const clock = await this.setAsideClock(workspaceId, [subscription]);
-    const setAside = monthlySetAside(subscription, clock);
+    // On its charge day a charge is due now: the goal saves for the one after it (#2104).
+    const target = chargeToSaveFor(subscription, clock.now);
+    const setAside = monthlySetAside({ ...subscription, nextChargeDate: target as never }, clock);
     if (subscription.sinkingGoalId) {
       return { goalId: subscription.sinkingGoalId, monthlySetAside: setAside, created: false };
     }
@@ -909,9 +849,7 @@ export class SubscriptionsService {
       name: `${subscription.vendorName} · ${subscription.frequency}`,
       targetAmount: Number(subscription.amount),
       currency: subscription.currency,
-      targetDate: subscription.nextChargeDate
-        ? formatDay(new Date(subscription.nextChargeDate))
-        : undefined,
+      targetDate: target ?? undefined,
     });
     subscription.sinkingGoalId = goal.id;
     await this.subscriptionRepository.save(subscription);
@@ -1013,7 +951,8 @@ export class SubscriptionsService {
     );
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_6AM)
+  // Hourly, so a charge day that ends at any zone's midnight moves within the hour, not at 06:00 server time.
+  @Cron(CronExpression.EVERY_HOUR)
   async updatePastDueNextDates(): Promise<void> {
     // A past version keeps the charge dates it was copied with.
     const pastDue = await chargeDayReached(this.subscriptionRepository);
@@ -1023,8 +962,8 @@ export class SubscriptionsService {
       pastDue,
       this.subscriptionRepository,
       this.chargeRepository,
-      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
-      new Date(),
+      // A long catch-up stops at the first charge not over on the workspace's day, today's included.
+      subscription => clockToday(this.subscriptionRepository, subscription.workspaceId),
       this.logger,
     );
   }

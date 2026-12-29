@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { tokens } from '@/lib/theme-tokens';
 import { tickerMismatchOf, useChooseCoin, useCoinCandidates } from '../hooks/useCoinChoice';
 import { CoinCandidateList } from './CoinCandidateList';
 
@@ -120,8 +121,8 @@ export function ChooseCoinDialog({
 
       {candidates.isFetching && (
         <Box aria-busy="true" sx={{ display: 'grid', gap: 1 }}>
-          <Skeleton variant="rounded" height={54} sx={{ borderRadius: '10px' }} />
-          <Skeleton variant="rounded" height={54} sx={{ borderRadius: '10px' }} />
+          <Skeleton variant="rounded" height={54} sx={{ borderRadius: tokens.radius.md }} />
+          <Skeleton variant="rounded" height={54} sx={{ borderRadius: tokens.radius.md }} />
         </Box>
       )}
       {candidates.isError && !candidates.isFetching && (

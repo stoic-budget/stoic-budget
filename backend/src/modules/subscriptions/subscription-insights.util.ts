@@ -4,6 +4,7 @@ import { type Subscription, SubscriptionFrequency } from '../../entities/subscri
 import { goalMonthly, paidThisMonth } from '../goals/goal-instalments';
 import type { GoalsService } from '../goals/goals.service';
 import { dayKey } from '../pay-period/pay-period-dates';
+import { columnDay, occurrenceAt } from './charge-calendar.util';
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   weekly: 52,
@@ -165,6 +166,23 @@ export function monthlySetAside(
   if (!day) return null;
   const money = { remaining: goal ? goal.left : Number(sub.amount), paid: goal?.paid ?? 0 };
   return roundToScale(goalMonthly(money, day, now, payPeriod).perMonth);
+}
+
+/**
+ * The charge a new savings goal saves for: the first one after `today`. On its own day a charge
+ * is due now, so the goal saves for the one after it (#2104). No date, no charge.
+ */
+export function chargeToSaveFor(
+  sub: Pick<Subscription, 'nextChargeDate' | 'frequency' | 'billingDay'>,
+  today: Date,
+): string | null {
+  if (!sub.nextChargeDate) return null;
+  const anchor = columnDay(new Date(sub.nextChargeDate));
+  for (let index = 0, day = dayKey(today); index < 1000; index++) {
+    const charge = dayKey(occurrenceAt(anchor, sub, index));
+    if (charge > day) return charge;
+  }
+  return null;
 }
 
 /** A row with the figures it carries besides its columns: cost per use and the set-aside. */

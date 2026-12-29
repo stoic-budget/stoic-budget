@@ -29,7 +29,8 @@ import {
   NOTIFICATION_PREFERENCE_KEYS,
   NOTIFICATION_PREFERENCE_MAP,
 } from './notification-preference-keys';
-import { type NotificationMessageKey, renderNotification } from './notification-translations';
+import type { NotificationMessageKey } from './notification-translations';
+import { renderForRecipient } from './render-for-recipient';
 
 /**
  * Notifications about a statement or receipt that has since been trashed or
@@ -68,6 +69,8 @@ export interface CreateNotificationPayload {
   entityType?: string | null;
   entityId?: string | null;
   meta?: Record<string, unknown> | null;
+  /** The recipient's language in `workspaceId` when the caller loaded it already (null: none picked). */
+  memberLocale?: string | null;
   /**
    * Set for a notification that is a running summary rather than an event
    * (upcoming charges): the recipient keeps one row of this type per
@@ -134,14 +137,9 @@ export class NotificationsService {
       return null;
     }
 
-    const user = await this.userRepository.findOne({
-      where: { id: payload.recipientId },
-    });
-    const { title, message } = renderNotification(
-      user?.locale ?? 'en',
-      payload.messageKey,
-      payload.messageParams,
-    );
+    const user = await this.userRepository.findOne({ where: { id: payload.recipientId } });
+    const { manager } = this.notificationRepository;
+    const { title, message } = await renderForRecipient(manager, user, payload);
 
     const pushChannels = this.resolvePushChannels(channels);
     const deferred = Boolean(
@@ -319,21 +317,22 @@ export class NotificationsService {
     // No one is told about a past version (see `create`).
     const members = await this.workspaceMemberRepository.find({
       where: { workspaceId: payload.workspaceId, workspace: STANDARD_WORKSPACE },
-      select: { userId: true },
+      select: { userId: true, locale: true },
     });
 
-    const recipientIds = members
-      .map(member => member.userId)
-      .filter(userId => !payload.actorId || userId !== payload.actorId);
+    const recipients = members.filter(
+      member => !payload.actorId || member.userId !== payload.actorId,
+    );
 
-    if (recipientIds.length === 0) {
+    if (recipients.length === 0) {
       return 0;
     }
 
     const results = await Promise.all(
-      recipientIds.map(recipientId =>
+      recipients.map(({ userId: recipientId, locale }) =>
         this.create({
           recipientId,
+          memberLocale: locale,
           workspaceId: payload.workspaceId,
           type: payload.type,
           category: payload.category,

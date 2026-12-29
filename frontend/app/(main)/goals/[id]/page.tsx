@@ -46,7 +46,7 @@ export default function GoalDetailPage(): React.JSX.Element {
   const headerT = useIntlayer('dashboardHeader');
   const { locale } = useLocale();
 
-  const { month, changeMonth } = useMonthParam();
+  const { month, present, changeMonth } = useMonthParam();
   const { data, isPending, error } = useGoalFlow(goalId, formatMonthParam(month));
   const showSkeleton = isPending && !data;
   const plan = useGoalPlan(goalId);
@@ -151,6 +151,7 @@ export default function GoalDetailPage(): React.JSX.Element {
                 <MonthStrip
                   displayMonth={month}
                   onChange={changeMonth}
+                  current={present}
                   locale={locale}
                   labels={{
                     group: headerT.monthStripLabel.value,

@@ -1,4 +1,6 @@
 import { roundToScale } from '../../common/utils/money.util';
+import { rateCurrencyCode } from '../exchange-rates/currency-alias';
+import type { CurrencyQuotes } from './open-item-rates';
 /**
  * Bank rows against open bills and receivables, ageing buckets and duplicate
  * bills — pure functions over already-loaded rows, so the rules can be read
@@ -47,13 +49,22 @@ const DATE_WINDOW_DAYS = 14;
 const PAID_EARLY_MAX_DAYS = 21;
 const PAID_LATE_MAX_DAYS = 45;
 
+/** A bill and a bank row as `refused` holds them. */
+export const refusalKey = (itemId: string, transactionId: string): string =>
+  `${itemId}:${transactionId}`;
+
 /**
  * One bank row per open item, best confidence first: the amount must match to
  * the cent in the same currency, the direction must agree and the row must
  * fall in the payment window around the due date; a vendor name
  * found in the row's text and a date near the due date raise the confidence.
+ * A row refused for a bill ("not this payment", `refusalKey`) is never offered for it.
  */
-export function matchOpenItems(items: OpenItem[], rows: BankRow[]): ReconciliationMatch[] {
+export function matchOpenItems(
+  items: OpenItem[],
+  rows: BankRow[],
+  refused: ReadonlySet<string> = new Set(),
+): ReconciliationMatch[] {
   const candidates: ReconciliationMatch[] = [];
   for (const item of items) {
     const wanted = item.direction === 'receivable' ? 'income' : 'expense';
@@ -61,6 +72,7 @@ export function matchOpenItems(items: OpenItem[], rows: BankRow[]): Reconciliati
     const anchor = item.dueDate ?? item.createdAt.slice(0, 10);
     for (const row of rows) {
       if (row.type !== wanted) continue;
+      if (refused.has(refusalKey(item.id, row.id))) continue;
       if (row.currency.toUpperCase() !== item.currency.toUpperCase()) continue;
       if (Math.abs(Math.abs(row.amount) - Math.abs(item.amount)) > 0.01) continue;
       const offset = daysBetween(anchor, row.date);
@@ -166,6 +178,47 @@ export function ageing(items: OpenItem[], today: string, topN = 5): AgeingRow[] 
 export function unratedCurrencies(items: OpenItem[]): string[] {
   const left = items.filter(item => item.amountInWorkspace === null);
   return [...new Set(left.map(item => item.currency.toUpperCase()))].sort();
+}
+
+export interface ConvertedRate {
+  currency: string;
+  /** One unit of `currency` in the workspace currency. */
+  rate: number;
+  /** The day the rate is for: the latest on or before today, so possibly an older day's. */
+  rateDate: string;
+}
+
+/**
+ * Each currency converted into the workspace one for a figure the table shows, with the rate and
+ * its day. Not a currency with no rate (named apart), an item at zero, nor one that only sits in
+ * a bucket shown as a dash because another currency in it has no rate.
+ */
+export function convertedRates(
+  items: OpenItem[],
+  rows: AgeingRow[],
+  today: string,
+  quotes: CurrencyQuotes,
+): ConvertedRate[] {
+  const used = new Map<string, ConvertedRate>();
+  for (const item of items) {
+    const code = rateCurrencyCode(item.currency);
+    const quote = quotes.get(code);
+    if (!quote || item.amount === 0 || item.amountInWorkspace === null) continue;
+    const row = rows.find(entry => entry.direction === item.direction);
+    if (row?.buckets[bucketFor(item.dueDate, today)] === null) continue;
+    used.set(code, { currency: code, rate: quote.rate, rateDate: quote.rateDate });
+  }
+  return [...used.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+/** The ageing table with the rates it converted at and the currencies it could not convert. */
+export function ageingReport(items: OpenItem[], today: string, quotes: CurrencyQuotes) {
+  const rows = ageing(items, today);
+  return {
+    ageing: rows,
+    missingRates: unratedCurrencies(items),
+    convertedRates: convertedRates(items, rows, today, quotes),
+  };
 }
 
 export interface DuplicateGroup {

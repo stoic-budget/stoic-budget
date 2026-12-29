@@ -119,3 +119,61 @@ describe('AllTransactionsTable rows waiting for review', () => {
     expect(screen.getAllByText('Not confirmed')).toHaveLength(1);
   });
 });
+
+describe('AllTransactionsTable row checkboxes', () => {
+  it('names the transaction each checkbox selects', () => {
+    const purpose = 'Wireless Buds order';
+    const payee = 'ACME Store';
+    renderWithQuery(
+      <AllTransactionsTable
+        rows={[
+          transactionItem({ id: 'tx-purpose', paymentPurpose: purpose }) as ListedRow,
+          transactionItem({
+            id: 'tx-payee',
+            paymentPurpose: '',
+            counterpartyName: payee,
+          }) as ListedRow,
+        ]}
+        categories={[]}
+        budgetByCategory={new Map()}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onSetCategory={vi.fn()}
+        onSetExcluded={vi.fn()}
+        onBulkDone={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('checkbox', { name: `Select transaction ${purpose}` }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: `Select transaction ${payee}` }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /\{name\}/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('AllTransactionsTable search links', () => {
+  it('lets a search hit ring its row: each row answers `?focus=transaction:<id>`', () => {
+    renderWithQuery(
+      <AllTransactionsTable
+        rows={[transactionItem({ id: 'tx-found' }) as ListedRow]}
+        categories={[]}
+        budgetByCategory={new Map()}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onSetCategory={vi.fn()}
+        onSetExcluded={vi.fn()}
+        onBulkDone={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    const [, first] = screen.getAllByRole('row');
+    expect(first).toHaveAttribute('data-attention', 'transaction:tx-found');
+  });
+});

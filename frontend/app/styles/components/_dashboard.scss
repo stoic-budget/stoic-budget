@@ -1549,13 +1549,9 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: $seneca-font-weight-medium;
-    background: $seneca-color-warning-soft;
-    color: $seneca-color-warning;
-
-    @include dark {
-      background: $seneca-color-warning-soft-dk;
-      color: $seneca-color-warning-dk;
-    }
+    // The soft-warning text, not the ochre itself: ochre on its own soft fill read at 2.3:1.
+    background: var(--color-warning-soft-bg);
+    color: var(--color-warning-soft-text);
   }
 
   &__footer {

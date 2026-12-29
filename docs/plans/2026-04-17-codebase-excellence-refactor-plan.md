@@ -2,7 +2,7 @@
 
 **Date:** 2026-04-17
 
-**Goal:** Move Lumio from a solid but complexity-heavy product codebase to a codebase that is easy to change, test, reason about, and scale without heroics.
+**Goal:** Move Stoic Budget from a solid but complexity-heavy product codebase to a codebase that is easy to change, test, reason about, and scale without heroics.
 
 **Scope:** Backend, frontend, shared quality gates, test strategy, and architecture guardrails.
 
@@ -16,7 +16,7 @@
 
 ## 1. Executive Summary
 
-Lumio is not in bad shape. It has a clear repo layout, a meaningful test base, documented architecture, and feature-oriented modules. The problem is not lack of capability. The problem is accumulated complexity at the seams:
+Stoic Budget is not in bad shape. It has a clear repo layout, a meaningful test base, documented architecture, and feature-oriented modules. The problem is not lack of capability. The problem is accumulated complexity at the seams:
 
 - large multi-responsibility backend services
 - very client-heavy frontend routes
@@ -732,9 +732,9 @@ If the team can only fund the first ten refactor PRs, start here.
 
 ---
 
-## 8. Definition of Done for an “Exemplary” Lumio Codebase
+## 8. Definition of Done for an “Exemplary” Stoic Budget Codebase
 
-Lumio should be considered exemplary when the following are true at the same time:
+Stoic Budget should be considered exemplary when the following are true at the same time:
 
 - new features fit naturally into existing architectural seams
 - large files are rare exceptions, not the default

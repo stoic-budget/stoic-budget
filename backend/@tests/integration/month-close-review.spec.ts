@@ -354,4 +354,38 @@ describe('month close counts are what Review lists (real Postgres)', () => {
 
     expect([page.counts.transaction, page.counts.duplicate, page.counts.receipt]).toEqual(totals);
   });
+
+  it('interest and a transfer fee leave Review with the payment they belong to (#2030)', async () => {
+    const trashed = await statement({ deletedAt: new Date() });
+    const payment = await row({
+      statementId: trashed,
+      isVerified: false,
+      transactionType: TransactionType.INCOME,
+      debit: null,
+      credit: 10,
+    });
+    const sent = await row({ statementId: trashed, isVerified: false });
+    const copy = await row({ statementId: bankId, isVerified: false, isDuplicate: true });
+    const linked = [
+      await row({ loanInterestOfId: payment, isVerified: false, amount: 2, debit: 2 }),
+      await row({ transferFeeOfId: sent, isVerified: false, amount: 1, debit: 1 }),
+      await row({ transferFeeOfId: copy, isVerified: false, amount: 1, debit: 1 }),
+    ];
+    try {
+      const page = await listed(ReviewInboxKind.TRANSACTION);
+
+      expect(page.items.filter(item => linked.includes(item.id))).toEqual([]);
+      expect(page.total).toBe(3);
+      expect(page.counts.transaction).toBe(3);
+      expect((await health()).statementsPendingReview).toBe(3 + 2);
+
+      // Back on a live statement, the payment brings its interest back into Review.
+      await dataSource.getRepository(Statement).update(trashed, { deletedAt: null });
+      const restored = await listed(ReviewInboxKind.TRANSACTION);
+      expect(restored.items.map(item => item.id)).toEqual(expect.arrayContaining([linked[0], linked[1]]));
+      expect(restored.items.map(item => item.id)).not.toContain(linked[2]);
+    } finally {
+      await txRepo.delete([...linked, payment, sent, copy]);
+    }
+  });
 });

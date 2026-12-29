@@ -9,6 +9,7 @@ import {
   WorkspaceKind,
   WorkspaceMember,
 } from '../../../../src/entities';
+import { renderNotification } from '../../../../src/modules/notifications/notification-translations';
 import { NotificationsService } from '../../../../src/modules/notifications/notifications.service';
 
 function createRepoMock<T>() {
@@ -21,7 +22,8 @@ function createRepoMock<T>() {
     delete: vi.fn(async () => ({ affected: 1 })),
     createQueryBuilder: vi.fn(),
     // Asked whether the workspace is a past version; an ordinary one by default.
-    manager: { exists: vi.fn(async () => false) },
+    // …and the recipient's membership, for its language: none picked by default.
+    manager: { exists: vi.fn(async () => false), findOne: vi.fn(async () => null) },
   } as any;
 }
 
@@ -121,6 +123,33 @@ describe('NotificationsService', () => {
         title: 'Загружена выписка',
         message: 'Алиса загрузил(а) выписку "Январь"',
       }),
+    );
+  });
+
+  it("renders in the language the recipient picked in the notification's workspace (#1780)", async () => {
+    userRepository.findOne.mockResolvedValue({ id: 'user-1', locale: 'ru' } as User);
+    notificationRepository.manager.findOne.mockResolvedValueOnce({ id: 'm-1', locale: 'de' });
+    preferenceRepository.findOne.mockResolvedValue({
+      userId: 'user-1',
+      statementUploaded: true,
+    } as NotificationPreference);
+    notificationRepository.save.mockResolvedValue({ id: 'n-1' } as Notification);
+
+    await service.create({
+      recipientId: 'user-1',
+      workspaceId: 'workspace-1',
+      type: NotificationType.STATEMENT_UPLOADED,
+      category: NotificationCategory.WORKSPACE_ACTIVITY,
+      messageKey: 'statement.uploaded',
+      messageParams: { actorName: 'Member Two', statementName: 'ACME Bank March' },
+    });
+
+    expect(notificationRepository.manager.findOne).toHaveBeenCalledWith(WorkspaceMember, {
+      where: { workspaceId: 'workspace-1', userId: 'user-1' },
+      select: { id: true, locale: true },
+    });
+    expect(notificationRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: renderNotification('de', 'statement.uploaded', {}).title }),
     );
   });
 
@@ -281,8 +310,38 @@ describe('NotificationsService', () => {
     expect(count).toBe(0);
     expect(workspaceMemberRepository.find).toHaveBeenCalledWith({
       where: { workspaceId: 'version-1', workspace: { kind: WorkspaceKind.STANDARD } },
-      select: { userId: true },
+      select: { userId: true, locale: true },
     });
+  });
+
+  it("writes each member's notification in their language there, from the members it loaded (#1780)", async () => {
+    workspaceMemberRepository.find.mockResolvedValue([
+      { userId: 'user-1', locale: 'de' },
+      { userId: 'user-2', locale: null },
+    ] as WorkspaceMember[]);
+    userRepository.findOne.mockImplementation(async ({ where }: any) => ({ id: where.id, locale: 'fr' }));
+    preferenceRepository.findOne.mockResolvedValue({ statementUploaded: true } as NotificationPreference);
+    notificationRepository.save.mockImplementation(async (data: any) => data);
+    const params = { actorName: 'Member Three', statementName: 'ACME Bank March' };
+
+    await service.createForWorkspaceMembers({
+      workspaceId: 'workspace-1',
+      type: NotificationType.STATEMENT_UPLOADED,
+      category: NotificationCategory.WORKSPACE_ACTIVITY,
+      messageKey: 'statement.uploaded',
+      messageParams: params,
+    });
+
+    const titles = notificationRepository.create.mock.calls.map(([row]: any) => [row.recipientId, row.title]);
+    expect(titles).toEqual(
+      expect.arrayContaining([
+        ['user-1', renderNotification('de', 'statement.uploaded', params).title],
+        // No language picked in this workspace: the account's.
+        ['user-2', renderNotification('fr', 'statement.uploaded', params).title],
+      ]),
+    );
+    // The members query already carried the language: no lookup per recipient.
+    expect(notificationRepository.manager.findOne).not.toHaveBeenCalled();
   });
 
   it('requires workspaceId when listing and counting notifications', async () => {

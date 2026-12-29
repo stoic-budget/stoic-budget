@@ -23,6 +23,7 @@ import {
   RecoveryCodes,
   RegisterBody,
   RegisterResponse,
+  ResetLinkRequested,
   ResetPasswordBody,
   ResetTokenBody,
   TwoFactorCodeBody,
@@ -207,12 +208,9 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
-  @SchemaResponse(MessageResult)
-  async forgotPassword(
-    @SchemaBody(ForgotPasswordBody) dto: ForgotPasswordBody,
-  ): Promise<{ message: string }> {
-    await this.passwordResetService.requestReset(dto.email);
-    return { message: 'If that address has an account, a reset link is on its way.' };
+  @SchemaResponse(ResetLinkRequested)
+  async forgotPassword(@SchemaBody(ForgotPasswordBody) dto: ForgotPasswordBody) {
+    return this.passwordResetService.requestReset(dto.email);
   }
 
   @Public()

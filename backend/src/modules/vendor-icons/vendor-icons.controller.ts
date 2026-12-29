@@ -10,15 +10,24 @@ import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { SchemaParams } from '../../common/effect/schema-query';
+import { SchemaResponse } from '../../common/effect/schema-response';
 import { appError } from '../../common/errors/app-error';
-import { VendorIconParams } from '../../contracts/requests/vendor-icons';
+import { VendorIconParams, WebsiteIconsStatus } from '../../contracts/requests/vendor-icons';
 import { VendorIconsService } from './vendor-icons.service';
+import { websiteIconsEnabled } from './website-icons.config';
 
 // No workspace scope: an icon carries no tenant data. The global JwtAuthGuard
 // still requires a signed-in user, so this is not an open proxy.
 @Controller('vendor-icons')
 export class VendorIconsController {
   constructor(private readonly vendorIconsService: VendorIconsService) {}
+
+  @Get()
+  @SchemaResponse(WebsiteIconsStatus)
+  @ApiOperation({ summary: 'Whether this server fetches website icons' })
+  getStatus(): WebsiteIconsStatus {
+    return { enabled: websiteIconsEnabled() };
+  }
 
   // A subscriptions table renders one icon per row, so a single page view fires
   // dozens of image requests; the global limit is sized for API calls.

@@ -236,6 +236,8 @@ describe('StatementProcessingService', () => {
         paymentPurpose: 'Invoice payment',
       }),
       statement.userId,
+      undefined,
+      undefined,
     );
 
     // No account number in parser metadata falls back to 'Unknown', never to
@@ -685,6 +687,20 @@ describe('StatementProcessingService', () => {
     expect(statement.categoryId).toBeNull();
   });
 
+  it('files the rows under the branch the upload named (#1967)', async () => {
+    const uploadBranchId = 'branch-north';
+    statement.parsingDetails = { uploadBranchId } as Statement['parsingDetails'];
+
+    await service.processStatement(statement.id);
+
+    expect(classificationService.classifyTransaction).toHaveBeenCalledTimes(2);
+    for (const call of classificationService.classifyTransaction.mock.calls as unknown[][]) {
+      expect(call[3]).toBe(uploadBranchId);
+    }
+    // A re-read keeps it, as it keeps the other choices made at upload.
+    expect(statement.parsingDetails?.uploadBranchId).toBe(uploadBranchId);
+  });
+
   it('returns completed statement when import preview missing', async () => {
     statement.status = StatementStatus.COMPLETED;
     statement.parsingDetails = {
@@ -909,6 +925,41 @@ describe('StatementProcessingService', () => {
     expect(statement.parsingDetails?.validation?.warnings).toEqual(
       expect.arrayContaining([expect.stringContaining('No transactions or balances')]),
     );
+  });
+
+  describe('text read where a currency belongs (#1769)', () => {
+    const [first, second] = parsedStatement.transactions;
+    const withRows = (rows: ParsedStatement['transactions']) =>
+      parserFactory.getParser.mockResolvedValueOnce({
+        parse: vi.fn().mockResolvedValue({ metadata: parsedStatement.metadata, transactions: rows }),
+        constructor: { name: 'FakeParser' },
+      });
+
+    beforeEach(() => {
+      // The upload's own currency, the fallback when the file names none.
+      statement.currency = 'KZT';
+    });
+
+    it('saves the row in the fallback currency, never in the text', async () => {
+      withRows([{ ...first, currency: 'AHLUNG ACME STORE' }]);
+
+      await service.processStatement(statement.id);
+
+      expect(savedTransactions.map(row => row.currency)).toEqual(['KZT']);
+      expect(statement.currency).toBe('KZT');
+    });
+
+    it('takes the statement currency from a row that named one, not from a row that took the fallback', async () => {
+      withRows([
+        { ...first, currency: 'SALARY EXAMPLE EMPLOYER LTD' },
+        { ...second, currency: 'USD' },
+      ]);
+
+      await service.processStatement(statement.id);
+
+      expect(savedTransactions.map(row => row.currency)).toEqual(['KZT', 'USD']);
+      expect(statement.currency).toBe('USD');
+    });
   });
 
   it('keeps parser metadata when enrichment only has fallback values', async () => {
