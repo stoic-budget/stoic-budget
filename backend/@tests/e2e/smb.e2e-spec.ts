@@ -168,6 +168,7 @@ describe('Small-business pack (e2e)', () => {
     ).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain('"Slack","",10.00,120.00,"USD","annual"');
+    expect(csv.text.startsWith('\uFEFF')).toBe(true);
   });
 
   it('keeps everything inside the workspace', async () => {
