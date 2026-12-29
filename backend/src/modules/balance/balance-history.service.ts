@@ -237,6 +237,7 @@ function currencyCode(written: string | undefined, workspaceCurrency: string): s
 function narrowSign(currency: string): string | null {
   try {
     return (
+      // not money: reads only the currency's short sign, no amount is formatted
       new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
         .formatToParts(1)
         .find(part => part.type === 'currency')
