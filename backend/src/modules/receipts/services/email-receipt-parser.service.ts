@@ -17,9 +17,9 @@ import {
   scoreAmountCandidate as scoreSharedAmountCandidate,
 } from '../../../common/utils/receipt-extraction.util';
 import {
-  isTotalLine,
+  hasTotalWord,
   readTaxFigure,
-  TOTAL_KEYWORD_REGEX,
+  totalLineTest,
 } from '../../../common/utils/receipt-figures.util';
 import { extractBrandFromSender } from '../../../common/utils/sender-brand.util';
 import { stripHtml } from '../../../common/utils/strip-html.util';
@@ -258,10 +258,11 @@ export class EmailReceiptParserService {
       .filter(Boolean);
     const documentCurrency = this.amountHelpers.extractCurrency(text);
     const candidates: AmountCandidate[] = [];
+    const statesTotal = totalLineTest(lines);
 
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
-      const hasTotalKeyword = isTotalLine(line);
+      const hasTotalKeyword = statesTotal(line);
       const fragments = extractSharedAmountFragments(
         line,
         hasTotalKeyword,
@@ -403,7 +404,7 @@ export class EmailReceiptParserService {
       lines: text.split('\n').map(line => line.replace(/\u00a0/g, ' ')),
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
-      hasTotalKeyword: line => this.hasTotalKeyword(line),
+      hasTotalKeyword: hasTotalWord,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: value => this.amountHelpers.extractCurrency(value),
       totalAmount,
@@ -436,10 +437,6 @@ export class EmailReceiptParserService {
     }
 
     return confidence / 100;
-  }
-
-  private hasTotalKeyword(line: string): boolean {
-    return TOTAL_KEYWORD_REGEX.test(line);
   }
 
   private extractCurrency(text: string): string | undefined {

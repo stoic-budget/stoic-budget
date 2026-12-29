@@ -15,11 +15,11 @@ import {
   lineItemsReconcile,
 } from '../../../common/utils/receipt-extraction.util';
 import {
-  isTotalLine,
+  hasTotalWord,
   NUMBER_PATTERN,
   readSubtotalFigure,
   readTaxFigure,
-  TOTAL_KEYWORD_REGEX,
+  totalLineTest,
 } from '../../../common/utils/receipt-figures.util';
 import { isTaxLine } from '../../../common/utils/receipt-item-lines.util';
 import { purchaseLines } from '../helpers/page-number-line.helper';
@@ -194,7 +194,7 @@ export class UniversalExtractorService {
         extractSharedAmountFragments(line, includeNumbersWithoutCurrency, currencyTokenPattern),
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       getCurrencyTokenPattern: () => this.getCurrencyTokenPattern(),
-      hasTotalKeyword: isTotalLine,
+      hasTotalKeyword: totalLineTest(lines),
     });
   }
 
@@ -345,7 +345,7 @@ export class UniversalExtractorService {
       lines,
       currencyTokenPattern: this.getCurrencyTokenPattern(),
       numberPattern: NUMBER_PATTERN,
-      hasTotalKeyword: line => TOTAL_KEYWORD_REGEX.test(line),
+      hasTotalKeyword: hasTotalWord,
       isTaxLine,
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       extractCurrency: text => this.amountHelpers.extractCurrency(text),

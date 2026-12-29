@@ -369,6 +369,53 @@ describe('line items of a shop receipt', () => {
     await expect(read('Kaffee 40,00', 'H 3,5% Milch 1,19', 'SUMME 41,19')).resolves.toHaveLength(2);
   });
 
+  it('leaves the total of an invoice with a net sum as the amount payable', async () => {
+    for (const [sum, tax, payable] of [
+      ['Summe netto 100,00 €', 'USt 19% 19,00 €', 'Endbetrag 119,00 €'],
+      ['Summe 100,00 EUR', 'MwSt 19% 19,00 EUR', 'Rechnungsbetrag 119,00 EUR'],
+      ['Summe 100,00 €', 'Versand 19,00 €', 'Endsumme 119,00 €'],
+      ['Suma netto 100,00 zł', 'VAT 23% 19,00 zł', 'Razem 119,00 zł'],
+      ['Totaal excl. BTW € 100,00', 'BTW 21% € 19,00', 'Factuurbedrag € 119,00'],
+      ['Сума без ПДВ 100,00 UAH', 'ПДВ 20% 19,00 UAH', 'До сплати 119,00 UAH'],
+    ]) {
+      const document = await extractor.extractFromText(
+        ['Item 100,00 €', sum, tax, payable].join('\n'),
+      );
+      expect(document.totalAmount).toBe(119);
+    }
+  });
+
+  it('keeps a register total above the cash handed over', async () => {
+    for (const lines of [
+      ['Brot 5,17', 'SUMME EUR 5,17', 'Gegeben EUR 10,00', 'Rückgeld EUR 4,83'],
+      ['Brot 5,17', 'Summe 5,17', 'Bar 10,00'],
+      ['Totaal 5,17', 'Totaal BTW 0,43'],
+      ['ИТОГ 5,17', 'ИТОГ НДС 0,86'],
+    ]) {
+      const document = await extractor.extractFromText(lines.join('\n'));
+      expect(document.totalAmount).toBe(5.17);
+    }
+  });
+
+  it('never lists a whole or three-decimal deduction as bought', async () => {
+    await expect(read('Хлеб 40000', 'Скидка -500', 'ИТОГО 39500')).resolves.toEqual([]);
+    await expect(read('Tea 40.000', 'Discount -0.500', 'Total KWD 39.500')).resolves.toEqual([]);
+    await expect(read('Milk 1000', 'Void Milk -1000', 'Total 1000')).resolves.toEqual([]);
+  });
+
+  it('takes no order heading for an item', async () => {
+    for (const heading of ['Order 10045 $30.00', 'You paid $30.00']) {
+      await expect(
+        read(heading, 'Total $30.00', 'Hosting $20.00', 'Domain $10.00'),
+      ).resolves.not.toContainEqual([expect.stringMatching(/Order|paid/), 30]);
+    }
+  });
+
+  it('keeps a whole price the list needs, and a product called Bar', async () => {
+    await expect(read('Widget 20', 'Gadget 9.50', 'Total 29.50')).resolves.toHaveLength(2);
+    await expect(read('Bar 3.00', 'Bar soap 2.00', 'TOTAL 5.00')).resolves.toHaveLength(2);
+  });
+
   it('takes no tax letter after a figure without cents', async () => {
     await expect(read('Roti 17500', 'Block 7 A', 'TOTAL 17500')).resolves.toEqual([['Roti', 17500]]);
   });

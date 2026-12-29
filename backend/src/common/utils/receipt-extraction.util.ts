@@ -252,15 +252,20 @@ export const extractLineItemsFromLines = async (args: {
     return true;
   };
 
-  const priced = () => (end?.hasDecimals ? lineItems.filter(item => !bare.has(item)) : lineItems);
+  const sum = (items: typeof lineItems) => items.reduce((total, item) => total + item.amount, 0);
+  // Under a total with cents a whole number is a table or order number, unless the
+  // list needs it to come to the total.
+  const priced = () =>
+    !end?.hasDecimals || Math.abs(sum(lineItems) - (args.totalAmount ?? 0)) < 0.005
+      ? lineItems
+      : lineItems.filter(item => !bare.has(item));
 
   for (const [index, printed] of lines.entries()) {
     const line = withoutVatColumn(printed, name);
     // With nothing priced above it the total is a heading; so is an order summary's,
     // while most of the money is still to come.
     if (end && index === end.index && priced().length > 0) {
-      const soFar = priced().reduce((sum, item) => sum + item.amount, 0);
-      if (!isHeadingTotal(line) || soFar >= (args.totalAmount ?? 0) / 2) {
+      if (!isHeadingTotal(line) || sum(priced()) >= (args.totalAmount ?? 0) / 2) {
         break;
       }
     }

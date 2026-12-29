@@ -41,15 +41,60 @@ export const withoutDatesAndIds = (line: string): string =>
 
 // Letter/digit lookarounds instead of \b: JS \b is ASCII-only, so it never matched the Cyrillic keywords.
 export const TOTAL_KEYWORD_REGEX =
-  /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого?|сумма|сума|всего|к\s*оплате|оплата|celkem|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
+  /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого|сумма|всего|к\s*оплате|оплата|celkem)(?![\p{L}\p{N}_])/iu;
+
+/**
+ * Total words of registers that end a list of items. Many of them head a net sum
+ * on an invoice too, so they pick the document's total only as `totalLineTest` allows.
+ */
+const REGISTER_TOTAL =
+  /(?<![\p{L}\p{N}_])(итог|сума|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
+
+// Money handed over and given back: larger than the total without being it.
+const TENDERED =
+  /(?<!\p{L})(kartenzahlung|girocard|gegeben|bar|karte|karta|got[oó]wka|reszta|contant|pin|wisselgeld|rückgeld|visa|mastercard|maestro|cash|card|tender(ed)?|change|наличными|картой|безналичными|получено|сдача|готівка|решта|עודף|מזומן|אשראי)(?!\p{L})/iu;
 
 // Totals of something else. "Total VAT included: 108" is still the total.
 const OTHER_TOTAL =
-  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого|всего|сумма|сума)\s+(?:ндс|пдв|податку)|summe\s+(?:mwst|ust|steuer)|suma\s+ptu|(?:summe|totaal|suma|итого|всего|сумма|сума|total)\s+(?:(?:ersparnis|gespart|rabatt?\p{L}*|voordeel|korting\p{L}*|bonus|coupons?|opust\p{L}*|oszczędn\p{L}*|скидк\p{L}*|экономи\p{L}*|знижк\p{L}*)|(?:posten|artikel\p{L}*|aantal|pozycji|items|number|товар\p{L}*|позиц\p{L}*)(?!.*\d[.,]\d{2})))(?!\p{L})/giu;
+  /(?<!\p{L})(?:total\s+(?:tax|vat|savings?|saved|discounts?)(?!\s+incl)|(?:итого?|всего|сумма|сума)\s+(?:ндс|пдв|податку)|totaal\s+btw|summe\s+(?:mwst|ust|steuer)|suma\s+ptu|(?:summe|totaal|suma|итого|всего|сумма|сума|total)\s+(?:(?:ersparnis|gespart|rabatt?\p{L}*|voordeel|korting\p{L}*|bonus|coupons?|opust\p{L}*|oszczędn\p{L}*|скидк\p{L}*|экономи\p{L}*|знижк\p{L}*)|(?:posten|artikel\p{L}*|aantal|pozycji|items|number|товар\p{L}*|позиц\p{L}*)(?!.*\d[.,]\d{2})))(?!\p{L})/giu;
+
+const ownTotals = (line: string): string => line.replace(OTHER_TOTAL, ' ');
 
 /** Whether a line can state what the receipt comes to. */
-export const isTotalLine = (line: string): boolean =>
-  TOTAL_KEYWORD_REGEX.test(line.replace(OTHER_TOTAL, ' '));
+export const isTotalLine = (line: string): boolean => TOTAL_KEYWORD_REGEX.test(ownTotals(line));
+
+/** A line of totals, of whatever: never an item, and where a list of items can end. */
+export const hasTotalWord = (line: string): boolean =>
+  TOTAL_KEYWORD_REGEX.test(line) || REGISTER_TOTAL.test(line);
+
+const largestAmount = (line: string): number =>
+  Math.max(
+    0,
+    ...Array.from(
+      withoutDatesAndIds(line).matchAll(/(\d{1,3}(?:[ .,'’]\d{3})+|\d+)[.,](\d{2})(?!\d)/g),
+      ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
+    ),
+  );
+
+/**
+ * Which lines of this document state its total. A register word does not when a
+ * larger amount, other than money handed over, is printed below it: that one is
+ * the total, and the register word's figure a net or partial sum.
+ */
+export const totalLineTest = (lines: string[]): ((line: string) => boolean) => {
+  const partial = new Set<string>();
+  let largestBelow = 0;
+  for (const line of [...lines].reverse()) {
+    const amount = largestAmount(line);
+    if (!isTotalLine(line) && largestBelow > amount) {
+      partial.add(line);
+    }
+    if (!TENDERED.test(line)) {
+      largestBelow = Math.max(largestBelow, amount);
+    }
+  }
+  return line => hasTotalWord(ownTotals(line)) && !partial.has(line);
+};
 
 const RATE = '(?:\\(?\\d{1,2}(?:[.,]\\d+)?[ \\t]?%\\)?[: \\t]*)?';
 const MARK = '(?:[$€£¥₸₽₴₺₹₪₩][ \\t]?)?';

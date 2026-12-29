@@ -28,7 +28,8 @@ const DISCOUNT_WORD =
   /(?<!\p{L})(?:rabatt?e?|aktion|bonus|preisvorteil|opust|discount|savings?|korting|sleva|zľava|descuento|remise|sconto|скидка|знижка|הנחה)(?!\p{L})/iu;
 const SIGN_MARK = `(?:(?:EUR|USD|GBP|PLN)[ \\t]?)?${MARK}`;
 // Money off that is no discount on one item.
-const DEDUCTION_WORD = /(?<!\p{L})(?:leergut|pfand|coupon|voucher|gutschein)(?!\p{L})/iu;
+const DEDUCTION_WORD =
+  /(?<!\p{L})(?:leergut|pfand|coupon|voucher|gutschein|void|storno)(?!\p{L})/iu;
 const FIGURE = '((?:\\d{1,3}(?:[.,\\u00a0 ]\\d{3})+|\\d+)[.,]\\d{2})';
 const AFTER = `(?:\\s?(?:EUR|USD|GBP|PLN|zł|€|\\$|£))?${TAX_FLAG}?$`;
 // A minus touching the figure; with a space it is a dash ("Add-on - 5.00") unless a discount.
@@ -47,13 +48,16 @@ const PAID = '(?:cash(?:\\s+(?:tender|change))?|change(?:\\s+due)?)\\s*[:$€£]
 const SAVED = '(?:you\\s+saved|sie\\s+sparen|ihre\\s+ersparnis|gespart)';
 // How it was paid, printed under the total.
 const TENDER =
-  '(?:kartenzahlung|gegeben|bar|karte|karta|got[oó]wka|contant|visa|mastercard|maestro|наличными|картой|безналичными|готівка|решта|сдача)\\s*[:*=$€£]?\\s*\\d';
+  '(?:kartenzahlung|gegeben|karte|karta|got[oó]wka|contant|visa|mastercard|maestro|наличными|картой|безналичными|готівка|решта|сдача)\\s*[:*=$€£]?\\s*\\d';
 // A row of the tax table: "A= 7,0% 46,73". "H 3,5% Milch" is milk.
 const TAX_ROW =
   '[A-H](?:\\s*=\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%|\\s*\\d{1,2}(?:[.,]\\d+)?\\s*%(?!\\s*\\p{L}))';
+// What heads an order or says it was paid.
+const HEADING =
+  '(?:(?:order|invoice|bestellung|rechnung|заказ)\\s*(?:no\\.?|nr\\.?|#|№)?\\s*\\d{3,}|you\\s+paid)';
 // Sums of the lines above, tax, rounding and payment: printed like an item, but nothing bought.
 const NOT_AN_ITEM = new RegExp(
-  `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID}|${SAVED}|${TENDER}|${TAX_ROW})`,
+  `^(?:sub\\s*-?\\s*tota+l|zwischensumme|подитог|промежуточный|afronding|rounding|rundung|zaokr|округление|sprzeda\\p{L}*|opust\\p{L}*\\s+\\p{L}?[aą]cznie|${TAX_WORD}${TAX_GOES_ON}|${PAID}|${SAVED}|${TENDER}|${TAX_ROW}|${HEADING})`,
   'iu',
 );
 
@@ -94,7 +98,10 @@ export const negativeLine = (line: string): number | null | undefined => {
   const deduction = discount || DEDUCTION_WORD.test(line);
   const match = line.match(MINUS_SIGN) ?? (deduction ? line.match(SPACED_MINUS) : null);
   if (!match) {
-    return undefined;
+    // Whole and three-decimal figures are not subtracted, and never listed either.
+    return deduction && /[-−]\s?(?:\p{Sc}\s?)?\d[\d.,]*(?:\s?\p{Lu}{3})?$/u.test(line)
+      ? 0
+      : undefined;
   }
   const figure = match[1] ?? match[2];
   if (!/[1-9]/.test(figure)) {
