@@ -50,6 +50,20 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
+  it('keeps a purpose wrapped just before an unpadded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по счету 15 от', '1 000,00', ''],
+      ['', '1.10.2025', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

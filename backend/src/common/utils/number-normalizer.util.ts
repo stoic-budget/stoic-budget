@@ -198,7 +198,21 @@ export function normalizeDate(dateStr: string): Date | null {
   const padded = dateTimeMatch && dateTimeMatch[1].length === 2 && dateTimeMatch[2].length === 2;
   if (dateTimeMatch && (padded || dateTimeMatch[4] !== undefined)) {
     const [, dd, mm, yyyy, hh = '00', min = '00', ss = '00'] = dateTimeMatch;
-    return new Date(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), Number(ss));
+    if (padded) {
+      return new Date(
+        Number(yyyy),
+        Number(mm) - 1,
+        Number(dd),
+        Number(hh),
+        Number(min),
+        Number(ss),
+      );
+    }
+    // Unpadded with a time: the same swap and check as the day-first reading below.
+    const [day, month] =
+      Number(mm) > 12 && Number(dd) <= 12 ? [Number(mm), Number(dd)] : [Number(dd), Number(mm)];
+    const date = new Date(Number(yyyy), month - 1, day, Number(hh), Number(min), Number(ss));
+    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
   }
 
   // Try different date formats
