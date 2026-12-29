@@ -93,7 +93,7 @@ describe('ReportsService — exportReport', () => {
     expect(result.fileName).toMatch(/^report-.*\.csv$/);
     expectInWorkspaceDir(result.filePath);
     expect(fs.readFileSync(result.filePath, 'utf-8')).toBe(
-      `${L.type},${L.amount},${L.count}\n` +
+      `\uFEFF${L.type},${L.amount},${L.count}\n` +
         `${L.income},1200,2\n` +
         `${L.expense},350,3\n` +
         `${L.difference},850,\n`,
@@ -110,7 +110,7 @@ describe('ReportsService — exportReport', () => {
     );
 
     expect(fs.readFileSync(result.filePath, 'utf-8')).toBe(
-      `${L.date},${L.income},${L.expense}\n2025-03-01,1200,0\n2025-03-02,0,350\n`,
+      `\uFEFF${L.date},${L.income},${L.expense}\n2025-03-01,1200,0\n2025-03-02,0,350\n`,
     );
   });
 
@@ -124,7 +124,7 @@ describe('ReportsService — exportReport', () => {
     );
 
     expect(fs.readFileSync(result.filePath, 'utf-8')).toBe(
-      `${L.group},${L.date},${L.counterparty},${L.amount},${L.category},${L.branch},${L.wallet}\n` +
+      `\uFEFF${L.group},${L.date},${L.counterparty},${L.amount},${L.category},${L.branch},${L.wallet}\n` +
         'Groceries,2025-03-02,ACME Store,300,Groceries,,Main card\n',
     );
   });
