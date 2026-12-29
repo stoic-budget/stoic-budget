@@ -5,7 +5,7 @@ Supplements `2026-10-01-user-expectations-2026-research-plan.md` (pain 3.1 and p
 
 ## 1. Main conclusion
 
-**Free — yes, but only in one form: each self-hosted user has their own personal app at the provider, with their own keys, for their own accounts.** All free tiers in 2026 are built the same way, and that is no coincidence: free = your own accounts + one user + the app may not be published. Self-hosted Lumio fits this frame perfectly; Lumio as a multi-tenant cloud SaaS fits no free tier at all, there it is always a contract and KYB.
+**Free — yes, but only in one form: each self-hosted user has their own personal app at the provider, with their own keys, for their own accounts.** All free tiers in 2026 are built the same way, and that is no coincidence: free = your own accounts + one user + the app may not be published. Self-hosted Stoic Budget fits this frame perfectly; Stoic Budget as a multi-tenant cloud SaaS fits no free tier at all, there it is always a contract and KYB.
 
 Three genuinely free options (0 €/$ both for us and for the user):
 
@@ -70,13 +70,13 @@ In September 2026 YNAB shipped built-in CSV mapping, payee clean-up and categori
 
 ## 3. Three models and which to choose
 
-**A. Bring-your-own personal app (free for everyone).** The user registers with the provider themselves, creates a personal app and pastes the keys into Lumio. Enable Banking (EU), Akahu (NZ), Teller (US). The cost to us is 0, legally clean: the regulated party is the provider, the user takes their own data. The price is onboarding, and it is heavy: judging by section 2.7, this is exactly where people are lost.
+**A. Bring-your-own personal app (free for everyone).** The user registers with the provider themselves, creates a personal app and pastes the keys into Stoic Budget. Enable Banking (EU), Akahu (NZ), Teller (US). The cost to us is 0, legally clean: the regulated party is the provider, the user takes their own data. The price is onboarding, and it is heavy: judging by section 2.7, this is exactly where people are lost.
 
 **B. Bring-your-own paid account (the user pays).** SimpleFIN $15/year (NA, already the standard for Actual/Sure), LunchFlow $34.99/year (30+ countries, GoCardless/Finicity/MX/Akahu/SnapTrade under the hood, has a REST API and MCP). Onboarding is several times simpler — a single token. For us also 0.
 
 **C. We pay and set up our own account.** Enable Banking/Plaid/Salt Edge under contract, prices are sales-gated, Enable Banking has even replaced its price list with "Get a Quote" since April 2026, minimum monthly invoice. Pointless for a self-hosted product, and for the cloud it is a separate business with KYB and minimums.
 
-**Recommendation: A + B, provider chosen per account, strictly as an option.** This is exactly what Monarch did ("Now live: Get the best connection for your bank, without starting over" — 181↑, and a separate thread "Blown away by how easy it was to switch providers" — 107↑). The positioning from phase 3.1 ("Lumio does not run its own bank integration; you connect your own provider account") remains correct and, more importantly, turns out to be not an excuse but the only configuration in which this is free.
+**Recommendation: A + B, provider chosen per account, strictly as an option.** This is exactly what Monarch did ("Now live: Get the best connection for your bank, without starting over" — 181↑, and a separate thread "Blown away by how easy it was to switch providers" — 107↑). The positioning from phase 3.1 ("Stoic Budget does not run its own bank integration; you connect your own provider account") remains correct and, more importantly, turns out to be not an excuse but the only configuration in which this is free.
 
 Implementation order by value-to-onboarding ratio: **SimpleFIN → LunchFlow → Enable Banking → Teller**. SimpleFIN is already written. LunchFlow gives 30+ countries for a single token and is closest to our users outside the US. Enable Banking is free but has the most expensive onboarding. Teller covers the US for free, if its ToS allows non-prototype use (check before starting work: the website says "free for independent developers and teams prototyping ideas").
 
@@ -96,7 +96,7 @@ The algorithm for switching providers without duplicates — take it from Monarc
 
 ## 5. Open questions
 
-1. Cloud: if Lumio gets a hosted variant, there are no free tiers there at all. Do we stay self-hosted-only for bank sync and say so in the UI?
+1. Cloud: if Stoic Budget gets a hosted variant, there are no free tiers there at all. Do we stay self-hosted-only for bank sync and say so in the UI?
 2. Teller: does their ToS allow production use of the free dev tier by a non-prototype? Without that "US for free" turns into "US for $0.30 per connection per month".
 3. LunchFlow: does the individual plan ($34.99/year) give a personal API key, or is the REST API only in the developer plan? Their docs do not say, ask at hello@lunchflow.app / Discord.
 4. KZ/IL: do we officially confirm "files only" in the README and docs, so as not to create false expectations?

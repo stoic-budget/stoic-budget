@@ -42,6 +42,21 @@ const row = (statement: StatementListItem) =>
   );
 
 describe('StatementsListItemMobile', () => {
+  it('says a PDF is locked with a password, with no amount and no Teach', () => {
+    row({
+      ...headerOnly,
+      fileName: 'statement.pdf',
+      fileType: 'pdf',
+      status: 'error',
+      errorMessage: 'This PDF is locked with a password',
+      parsingDetails: { passwordRequired: true },
+    });
+    expect(screen.getByText('Locked with a password')).toBeTruthy();
+    expect(screen.getByText('Nothing read · upload a copy without the password')).toBeTruthy();
+    expect(screen.queryByText('0.00 EUR')).toBeNull();
+    expect(screen.queryByTestId('statement-teach')).toBeNull();
+  });
+
   it('says a header-only CSV had no transactions, with no amount beside it', () => {
     row(headerOnly);
     expect(screen.getByText('No transactions in this file')).toBeTruthy();

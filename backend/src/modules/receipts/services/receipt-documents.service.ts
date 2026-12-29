@@ -20,6 +20,7 @@ import {
   receiptHoldsHiddenRowSql,
 } from '../../statements/document-visibility';
 import { SUBSCRIPTION_RECEIPT_SQL } from '../../subscriptions/subscription-documents.sql';
+import { filterReceiptsByRows } from '../helpers/filter-receipts-by-rows';
 import { receiptsAsSeen } from '../helpers/readable-match';
 
 const AMOUNT_PRESENT_SQL = "NULLIF(TRIM(receipt.parsed_data->>'amount'), '') IS NOT NULL";
@@ -64,12 +65,9 @@ export class ReceiptDocumentsService {
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
+    @InjectRepository(Transaction)
+    private readonly transactionRepository: Repository<Transaction>,
   ) {}
-
-  private asSeenRepos() {
-    const transactions = this.receiptRepository.manager.getRepository(Transaction);
-    return { categories: this.categoryRepository, transactions };
-  }
 
   async list(
     workspaceId: string,
@@ -79,7 +77,6 @@ export class ReceiptDocumentsService {
     const {
       status,
       stage,
-      categoryId,
       subscription,
       includeInvalid: includeInvalidReceipts = false,
       hasAmount: hasAmountFilter,
@@ -139,20 +136,8 @@ export class ReceiptDocumentsService {
       queryBuilder.andWhere(SUBSCRIPTION_RECEIPT_SQL);
     }
 
-    if (categoryId) {
-      queryBuilder.leftJoin('receipt.transaction', 'transaction');
-
-      if (categoryId === 'uncategorized' || categoryId === 'none') {
-        queryBuilder.andWhere(
-          "COALESCE(NULLIF(receipt.parsed_data ->> 'categoryId', ''), transaction.category_id::text) IS NULL",
-        );
-      } else {
-        queryBuilder.andWhere(
-          "(transaction.category_id::text = :categoryId OR receipt.parsed_data ->> 'categoryId' = :categoryId)",
-          { categoryId },
-        );
-      }
-    }
+    const repos = { categories: this.categoryRepository, transactions: this.transactionRepository };
+    await filterReceiptsByRows(queryBuilder, filter, repos, workspaceId);
 
     const take = Math.min(limit, 100);
 
@@ -162,7 +147,7 @@ export class ReceiptDocumentsService {
       // The picked category lives in `parsedData.categoryId`; the list renders
       // its name, so it is resolved here rather than by every caller. A suggestion
       // naming another member's private row is not theirs to see (#1795).
-      receipts: await receiptsAsSeen(receipts, this.asSeenRepos(), workspaceId, viewerMemberId),
+      receipts: await receiptsAsSeen(receipts, repos, workspaceId, viewerMemberId),
       total,
       limit: take,
       offset: skip,

@@ -261,8 +261,8 @@ export default function EditStatementPage(): React.JSX.Element {
 
       {/* What is left before this statement can go in: a quiet panel with an
           ochre dot, and the fix right in it. Not an error banner: a missing
-          category blocks nothing yet. */}
-      {readinessSeverity !== 'success' ? (
+          category blocks nothing yet. A locked PDF says what it needs below. */}
+      {readinessSeverity !== 'success' && !statement?.parsingDetails?.passwordRequired ? (
         <Box
           role="status"
           sx={{

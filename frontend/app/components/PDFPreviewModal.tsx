@@ -8,6 +8,7 @@ import { apiBaseUrl } from '@/app/lib/api';
 import { hasSessionCookie } from '@/app/lib/csrf';
 import { getWorkspaceHeaders } from '@/app/lib/workspace-headers';
 import { downloadFile } from './pdf-preview/download-file';
+import { getFileEndpoint } from './pdf-preview/file-endpoint';
 import { PreviewMenu } from './pdf-preview/PreviewMenu';
 import { pdfPageWidth } from './pdf-preview/page-width';
 import { configureBundledPdfWorker } from './pdf-preview/pdf-worker';
@@ -40,17 +41,13 @@ interface PdfPreviewModalProps {
   onParsingStarted?: () => void;
   /** Marking mode: the user tags areas of a statement its parser could not read. */
   teach?: boolean;
+  /** A statement locked with a password: nothing to teach on, and no password prompt. */
+  locked?: boolean;
 }
 
 const isJsdomEnvironment = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
 
-export function getFileEndpoint(source: 'statement' | 'receipt', fileId: string): string {
-  if (source === 'receipt') {
-    return `${apiBaseUrl}/receipts/${fileId}/file`;
-  }
-
-  return `${apiBaseUrl}/statements/${fileId}/file`;
-}
+export { getFileEndpoint };
 
 // Dynamic import kept outside the component: React Compiler cannot compile
 // functions containing `import()` expressions.
@@ -66,8 +63,10 @@ export function PDFPreviewModal({
   onFileAttached,
   onParsingStarted,
   teach = false,
+  locked = false,
 }: PdfPreviewModalProps) {
   const t = useIntlayer('pdfPreviewModal');
+  const listText = useIntlayer('statementsListUi');
   const teachText = useIntlayer('pdfTeach');
   const { teaching, session, teachAgain } = useTeachMode(isOpen, teach, fileId);
 
@@ -93,7 +92,7 @@ export function PDFPreviewModal({
   const isImagePreview = Boolean(fileContentType?.startsWith('image/'));
   const isStoreReceiptImagePreview = isImagePreview && source === 'receipt';
   const canTeachAgain =
-    source === 'statement' && Boolean(pdfObjectUrl) && !isImagePreview && !teaching;
+    source === 'statement' && Boolean(pdfObjectUrl) && !isImagePreview && !teaching && !locked;
 
   useEffect(() => {
     if (!isOpen) {
@@ -482,6 +481,7 @@ export function PDFPreviewModal({
                     setNumPages(loadedPages)
                   }
                   onLoadError={() => setError(t.errors.displayFailed.value)}
+                  onPassword={() => setError(listText.statusLocked.value)}
                   style={{ width: '100%' }}
                 >
                   {Array.from({ length: numPages }, (_, index) => (

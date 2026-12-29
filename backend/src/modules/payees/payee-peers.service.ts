@@ -147,7 +147,7 @@ export class PayeePeersService {
     const nameOf = new Map(names.map(peer => [peer.id, peer.name]));
     // not money: wraps roundToScale over a list
     const round = (values: number[] | undefined) =>
-      (values ?? months.map(() => 0)).map(value => roundToScale(value));
+      (values ?? months.map(() => 0)).map(value => roundToScale(value, target));
 
     return {
       currency: target,

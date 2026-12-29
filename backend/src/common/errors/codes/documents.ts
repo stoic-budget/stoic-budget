@@ -194,6 +194,8 @@ export const DOCUMENTS_ERRORS = {
     "The suggested bank transaction isn't booked by the bank yet. Approve this receipt once it is",
   RECEIPT_SUGGESTION_UNAVAILABLE:
     "This receipt's suggested match isn't available to you. Open the receipt to pick a bank row or book it as new",
+  RECEIPT_ATTACHED_FIGURES_LOCKED:
+    'This receipt is attached to a transaction already in your accounts: change its date, amount, currency or type on that transaction',
   RECEIPT_DATE_REQUIRED: 'Set the receipt date before approving it',
   RECEIPT_TRANSACTION_NOT_FOUND: 'Transaction not found',
   RECEIPT_SPLIT_ALREADY_SPLIT: 'The transaction is already split',

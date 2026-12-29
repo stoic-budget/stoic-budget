@@ -8,7 +8,7 @@ import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { hashPassword } from '../../common/utils/password-hash.util';
 import { requireSecret } from '../../common/utils/required-secret.util';
-import type { Passkey } from '../../contracts';
+import type { Passkey, ResetLinkRequested } from '../../contracts';
 import { AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { AuthSession } from '../../entities/auth-session.entity';
 import { PasskeyCredential } from '../../entities/passkey-credential.entity';
@@ -49,8 +49,25 @@ export class PasswordResetService {
    * Always resolves the same way whether or not the address belongs to an
    * account. Reporting "no such user" here would turn this endpoint into an
    * account-enumeration oracle, which is the usual way a reset flow leaks.
+   * The answer says only whether the server itself has mail set up (#1782),
+   * decided before the account is looked up: never what became of this mail.
    */
-  async requestReset(email: string): Promise<void> {
+  async requestReset(email: string): Promise<ResetLinkRequested> {
+    const answer = this.mailerService.isServerMailConfigured()
+      ? {
+          serverSendsMail: true,
+          message: 'If that address has an account, a reset link is on its way.',
+        }
+      : {
+          serverSendsMail: false,
+          message:
+            'This server has no e-mail of its own set up. A reset link can only reach you if that address has an account and your own SMTP server is set up to send your account mail. Otherwise, ask whoever runs this server to set up e-mail.',
+        };
+    await this.sendResetLink(email);
+    return answer;
+  }
+
+  private async sendResetLink(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.userRepository.findOne({
       where: { email: normalizedEmail },

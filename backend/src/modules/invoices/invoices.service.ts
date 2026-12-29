@@ -43,7 +43,7 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { buildInvoicePdf } from './invoice-document';
 import { applyEffectiveStatus, EFFECTIVE_STATUS_SQL } from './invoice-effective-status';
 import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-pricing';
-import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
+import { advanceIssueDate, nextIssueDateAfterEdit, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
 import { assertDraftWholeUnits, assertWholeUnitLines } from './invoice-whole-units';
@@ -610,6 +610,7 @@ export class InvoicesService {
   }
 
   private applyDraftFields(invoice: Invoice, dto: UpdateInvoiceBody): void {
+    const before = { issueDate: invoice.issueDate, recurrenceInterval: invoice.recurrenceInterval };
     if (dto.clientId) {
       invoice.clientId = dto.clientId;
     }
@@ -631,9 +632,7 @@ export class InvoicesService {
     if (dto.recurrenceInterval !== undefined) {
       // null stops the recurrence.
       const interval = toEnum(InvoiceRecurrenceInterval, dto.recurrenceInterval);
-      invoice.isRecurring = !!interval;
-      invoice.recurrenceInterval = interval;
-      invoice.nextIssueDate = interval ? advanceIssueDate(invoice.issueDate, interval) : null;
+      Object.assign(invoice, { isRecurring: !!interval, recurrenceInterval: interval });
     }
     if (dto.recurrenceEndDate !== undefined) {
       invoice.recurrenceEndDate = dto.recurrenceEndDate ?? null;
@@ -644,6 +643,7 @@ export class InvoicesService {
     if (dto.deliveryDate !== undefined) {
       invoice.deliveryDate = dto.deliveryDate || null;
     }
+    invoice.nextIssueDate = nextIssueDateAfterEdit(invoice, before);
   }
 
   /**

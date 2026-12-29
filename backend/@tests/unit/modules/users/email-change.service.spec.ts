@@ -93,12 +93,34 @@ describe('EmailChangeService', () => {
       );
     });
 
-    it('still resolves when the confirmation email cannot be sent', async () => {
-      mailerService.send.mockRejectedValue(new Error('smtp down'));
+    // #1782: the screen says whether the link really went out, not "we sent" regardless.
+    describe('says what happened to the confirmation mail', () => {
+      const next = 'member-1-new@example.com';
 
-      await expect(
-        service.requestEmailChange(currentUser, 'new@example.com'),
-      ).resolves.toBeUndefined();
+      it('sent', async () => {
+        await expect(service.requestEmailChange(currentUser, next)).resolves.toMatchObject({
+          email: next,
+          mail: 'sent',
+        });
+      });
+
+      it('no mail server: the mailer skipped it', async () => {
+        mailerService.send.mockResolvedValue(false);
+
+        const result = await service.requestEmailChange(currentUser, next);
+
+        expect(result).toMatchObject({ email: next, mail: 'no-mail-server' });
+        expect(result.message).not.toContain('we sent');
+      });
+
+      it('failed: the mail server refused it, and the request still resolves', async () => {
+        mailerService.send.mockRejectedValue(new Error('smtp down'));
+
+        await expect(service.requestEmailChange(currentUser, next)).resolves.toMatchObject({
+          email: next,
+          mail: 'failed',
+        });
+      });
     });
   });
 
@@ -213,7 +235,7 @@ describe('EmailChangeService', () => {
 
       await expect(
         service.requestEmailChange(currentUser, 'new@example.com'),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatchObject({ mail: 'sent' });
       expect(mailerService.send).toHaveBeenCalled();
     });
   });

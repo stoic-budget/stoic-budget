@@ -5,6 +5,8 @@ import { PayableStatus } from '../../../src/entities/payable.entity';
 import { SubscriptionFrequency } from '../../../src/entities/subscription.entity';
 import { TransactionType } from '../../../src/entities/transaction.entity';
 import { BudgetsTarget } from '../../../src/modules/entity-imports/targets/budgets.target';
+import { InvoicesTarget } from '../../../src/modules/entity-imports/targets/invoices.target';
+import { MetalsTarget } from '../../../src/modules/entity-imports/targets/metals.target';
 import { PayablesTarget } from '../../../src/modules/entity-imports/targets/payables.target';
 import { SubscriptionsTarget } from '../../../src/modules/entity-imports/targets/subscriptions.target';
 import type { ImportContext } from '../../../src/modules/entity-imports/targets/target.types';
@@ -551,5 +553,83 @@ describe('the currency a re-imported row names', () => {
     const [result] = await new SubscriptionsTarget().run([row], ctx, false);
 
     expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
+  });
+});
+
+describe('a month-first date column once one date settles the order (#1922)', () => {
+  // `01/15/2026` reads only month first, so `02/03/2026` in the same column is 3 February.
+  const SETTLES = '01/15/2026';
+  const AMBIGUOUS = '02/03/2026';
+  const day = (value: unknown) => new Date(value as string | Date).toISOString().slice(0, 10);
+
+  it('reads a payable due date month first', async () => {
+    const payables = repoMock();
+    const ctx = buildContext({ vendor: 0, amount: 1, dueDate: 2 }, { Payable: payables });
+    await new PayablesTarget().run(
+      [
+        ['ACME Rent', '1500', SETTLES],
+        ['ACME Power', '120', AMBIGUOUS],
+      ],
+      ctx,
+      false,
+    );
+    expect(payables.save.mock.calls.map(([saved]) => day(saved.dueDate))).toEqual(['2026-01-15', '2026-02-03']);
+  });
+
+  it('reads a subscription next charge date month first', async () => {
+    const subscriptions = repoMock();
+    const ctx = buildContext({ vendorName: 0, amount: 1, nextChargeDate: 2 }, { Subscription: subscriptions });
+    await new SubscriptionsTarget().run(
+      [
+        ['ACME Music', '9.99', SETTLES],
+        ['ACME Video', '15.49', AMBIGUOUS],
+      ],
+      ctx,
+      false,
+    );
+    expect(subscriptions.save.mock.calls.map(([saved]) => day(saved.nextChargeDate))).toEqual([
+      '2026-01-15',
+      '2026-02-03',
+    ]);
+  });
+
+  it('reads invoice issue and due dates month first', async () => {
+    const invoices = repoMock();
+    const ctx = buildContext(
+      { client: 0, amount: 1, issueDate: 2, dueDate: 3 },
+      { Invoice: invoices, Client: repoMock(), InvoiceLineItem: repoMock() },
+    );
+    await new InvoicesTarget().run([['Member One', '500', AMBIGUOUS, SETTLES]], ctx, false);
+    const saved = invoices.save.mock.calls[0][0];
+    expect([saved.issueDate, saved.dueDate]).toEqual(['2026-02-03', '2026-01-15']);
+  });
+
+  it('reads an invoice due date month first when the issue date settles the order', async () => {
+    const invoices = repoMock();
+    const ctx = buildContext(
+      { client: 0, amount: 1, issueDate: 2, dueDate: 3 },
+      { Invoice: invoices, Client: repoMock(), InvoiceLineItem: repoMock() },
+    );
+    await new InvoicesTarget().run([['Member One', '500', SETTLES, AMBIGUOUS]], ctx, false);
+    const saved = invoices.save.mock.calls[0][0];
+    expect([saved.issueDate, saved.dueDate]).toEqual(['2026-01-15', '2026-02-03']);
+  });
+
+  it('reads a metal lot acquisition date month first', async () => {
+    const holdings = repoMock();
+    const accounts = { ...repoMock(), findOne: vi.fn().mockResolvedValue({ id: 'metals-1' }) };
+    const ctx = buildContext(
+      { metal: 0, unitWeight: 1, purity: 2, acquiredOn: 3 },
+      { InvestmentHolding: holdings, BalanceAccount: accounts },
+    );
+    await new MetalsTarget().run(
+      [
+        ['gold', '1', '999.9', SETTLES],
+        ['silver', '1', '999', AMBIGUOUS],
+      ],
+      ctx,
+      false,
+    );
+    expect(holdings.save.mock.calls.map(([saved]) => saved.acquiredOn)).toEqual(['2026-01-15', '2026-02-03']);
   });
 });

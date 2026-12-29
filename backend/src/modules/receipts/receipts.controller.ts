@@ -27,6 +27,7 @@ import { appError } from '../../common/errors/app-error';
 import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
 import { assertReceiptFileSupported, validateFile } from '../../common/utils/file-validator.util';
+import { normalizeFilename } from '../../common/utils/filename.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ApplyReceiptSplitBody,
@@ -58,8 +59,6 @@ import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptPlaceSuggestionService } from './services/receipt-place-suggestion.service';
 import { ReceiptSplitService } from './services/receipt-split.service';
 
-type MulterFile = Express.Multer.File;
-
 @Controller('receipts')
 export class ReceiptsController {
   constructor(
@@ -76,7 +75,7 @@ export class ReceiptsController {
   @UseInterceptors(FilesInterceptor('files', 5, multerConfig))
   @SchemaResponse(ReceiptUploadResult)
   async upload(
-    @UploadedFiles() files: MulterFile[],
+    @UploadedFiles() files: Express.Multer.File[],
     @SchemaBody(UploadReceiptBody) dto: UploadReceiptBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
@@ -96,7 +95,7 @@ export class ReceiptsController {
         this.receiptsService.createFromUpload({
           userId: user.id,
           workspaceId,
-          files: [file],
+          files: [{ ...file, originalname: normalizeFilename(file.originalname) }],
           language: dto.language ?? undefined,
           captureLocation: toCaptureLocation(withoutNulls(dto)),
         }),
@@ -112,7 +111,7 @@ export class ReceiptsController {
   @UseInterceptors(FileInterceptor('file', multerConfig))
   @SchemaResponse(ReceiptRecordUpdate)
   async scan(
-    @UploadedFile() file: MulterFile,
+    @UploadedFile() file: Express.Multer.File,
     @SchemaBody(UploadReceiptBody) dto: UploadReceiptBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
@@ -128,7 +127,7 @@ export class ReceiptsController {
     const receipt = await this.receiptsService.createFromScan({
       userId: user.id,
       workspaceId,
-      file,
+      file: { ...file, originalname: normalizeFilename(file.originalname) },
       language: dto.language ?? undefined,
       captureLocation: toCaptureLocation(withoutNulls(dto)),
     });
