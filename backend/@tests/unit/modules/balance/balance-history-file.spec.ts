@@ -78,10 +78,20 @@ describe('readBalanceHistoryFile', () => {
     expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
   });
 
-  it('still reads a US short slash date whose middle part cannot be a month', () => {
-    const rows = readBalanceHistoryFile(csv('Date,Balance\n05/13/25,1000\n12/31/25,1250\n'));
+  it('reads a US column month first, as its days over 12 show', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n11/05/2025,1000\n11/15/2025,1250\n05/13/25,1300\n'),
+    );
 
-    expect(rows.map(row => row.date)).toEqual(['2025-05-13', '2025-12-31']);
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15', '2025-05-13']);
+  });
+
+  it('reads an unpadded day-first column day first, and skips a day the month lacks', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date,Balance\n5/11/2025,1000\n15/11/2025,1250\n31/02/2025,1300\n'),
+    );
+
+    expect(rows.map(row => row.date)).toEqual(['2025-11-05', '2025-11-15']);
   });
 
   it('still takes a real spreadsheet date cell as its day', () => {

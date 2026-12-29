@@ -236,14 +236,7 @@ export function normalizeDate(dateStr: string): Date | null {
   if (shortYearMatch) {
     const [, dd, mm, yy] = shortYearMatch;
     const year = Number(yy) <= 49 ? 2000 + Number(yy) : 1900 + Number(yy);
-    // A middle part over 12 swaps, as for DD/MM/YYYY ("05/13/25" is 13 May);
-    // a day the month lacks is not a date rather than one in a later month.
-    let [day, month] = [Number(dd), Number(mm)];
-    if (month > 12 && day <= 12) {
-      [day, month] = [month, day];
-    }
-    const date = new Date(year, month - 1, day);
-    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    return new Date(year, Number(mm) - 1, Number(dd));
   }
 
   // A bare number is never a date here: V8 reads "2" as February 2001 and

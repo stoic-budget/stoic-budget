@@ -2,6 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import * as xlsx from 'xlsx';
 import { appError } from '../../common/errors/app-error';
 import { normalizeDate, normalizeNumber } from '../../common/utils/number-normalizer.util';
+import {
+  type DateOrder,
+  detectDateOrder,
+  parseImportDate,
+} from '../entity-imports/helpers/import-values';
 import type { BalanceHistoryRow } from './balance-history.service';
 
 /**
@@ -50,16 +55,25 @@ export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
     },
   );
 
+  // A typed "11/05/2025" is read in the order the column shows: US when some
+  // middle part is over 12, day first when some first part is, as an import
+  // from another app is. A column that never shows either is read day first.
+  const order = detectDateOrder(
+    unparsed
+      .map(entry => entry[dateKey])
+      .filter((value): value is string => typeof value === 'string'),
+  );
+
   const points: BalanceHistoryRow[] = [];
   for (const [index, row] of rows.entries()) {
-    const date = toDate(unparsed[index]?.[dateKey], row[dateKey]);
+    const date = toDay(unparsed[index]?.[dateKey], row[dateKey], order);
     const amount = toAmount(unparsed[index]?.[amountKey]);
     if (!date || amount === null) {
       continue;
     }
     const currency = currencyKey ? String(row[currencyKey] ?? '').trim() : '';
     points.push({
-      date: toDateOnly(date),
+      date,
       amount,
       currency: currency || undefined,
     });
@@ -72,26 +86,30 @@ export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
 }
 
 /**
- * A date someone typed, read as written (an ISO day as that local day), or
- * else the cell a spreadsheet already understood as a day.
+ * The day of a date someone typed, read as written in the column's order (an
+ * ISO day that doesn't exist is no day), or else of the cell a spreadsheet
+ * already understood as a day.
  */
-function toDate(typed: unknown, parsed: unknown): Date | null {
+function toDay(typed: unknown, parsed: unknown, order: DateOrder | null): string | null {
   if (typeof typed === 'string' && typed.trim()) {
     const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typed.trim());
     if (iso) {
       const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
       const date = new Date(year, month - 1, day);
-      return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+      return date.getMonth() === month - 1 && date.getDate() === day ? toDateOnly(date) : null;
     }
-    const read = normalizeDate(typed);
-    if (read) {
+    const read = parseImportDate(typed, order ?? 'dmy');
+    // A numeric date that doesn't exist ("31/02/2025") is no day, not the
+    // one the library rolls it into.
+    if (read || /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(typed.trim())) {
       return read;
     }
   }
   if (parsed instanceof Date) {
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+    return Number.isNaN(parsed.getTime()) ? null : toDateOnly(parsed);
   }
-  return normalizeDate(String(parsed ?? ''));
+  const read = normalizeDate(String(parsed ?? ''));
+  return read ? toDateOnly(read) : null;
 }
 
 /** A number cell as the number it is; typed text is read as a statement figure. */
