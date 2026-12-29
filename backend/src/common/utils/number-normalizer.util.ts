@@ -200,7 +200,8 @@ export function normalizeDate(dateStr: string): Date | null {
 
   // Try different date formats
   const formats = [
-    /(\d{2})\.(\d{2})\.(\d{4})/, // DD.MM.YYYY
+    // DD.MM.YYYY, and D.M.YYYY: dots are day first, which `new Date` below reads month first.
+    /(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})/,
     /(\d{4})-(\d{2})-(\d{2})/, // YYYY-MM-DD
     /(\d{2})\/(\d{2})\/(\d{4})/, // DD/MM/YYYY
   ];
