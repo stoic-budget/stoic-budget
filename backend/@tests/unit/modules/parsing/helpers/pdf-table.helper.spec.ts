@@ -21,6 +21,23 @@ describe('pdf-table.helper', () => {
     ).toEqual(new Set([0, 1, 5, 6, 7]));
   });
 
+  it('starts a row on a date printed without a leading zero, not gluing it to the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'ACME Store - Wireless Buds', '1 250,50', ''],
+      ['5.11.2025', 'ACME Cafe - Lunch', '300,00', ''],
+      ['6.1.2025 14:05:00', 'ACME Market - Weekly', '', '75,00'],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.paymentPurpose, t.debit, t.credit])).toEqual([
+      [new Date(2025, 10, 4), 'ACME Store - Wireless Buds', 1250.5, undefined],
+      [new Date(2025, 10, 5), 'ACME Cafe - Lunch', 300, undefined],
+      [expect.any(Date), 'ACME Market - Weekly', undefined, 75],
+    ]);
+    expect(transactions[2].transactionDate.getDate()).toBe(6);
+    expect(transactions[2].transactionDate.getMonth()).toBe(0);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

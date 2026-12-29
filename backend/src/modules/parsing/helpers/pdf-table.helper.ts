@@ -21,7 +21,8 @@ export interface TableParsingOptions {
   stopWords?: string[];
 }
 
-const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
+// A day and month with or without the leading zero ("5.11.2025" as well as "05.11.2025").
+const DATE_REGEX = /\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
 const DEFAULT_STOP_WORDS = ['итого', 'оборот', 'остаток'];
 
 export function getExcludedColumnIndexes(
