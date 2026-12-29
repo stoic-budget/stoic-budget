@@ -56,7 +56,7 @@ export const TrimmedLowercase = Schema.String.pipe(
 );
 
 /** A string stored without the spaces around it. */
-const Trimmed = Schema.String.pipe(
+export const Trimmed = Schema.String.pipe(
   Schema.decodeTo(
     Schema.String,
     SchemaTransformation.transform({
@@ -77,6 +77,12 @@ export const PersonName = Trimmed.check(
 
 /** A workspace's name: trimmed, and not empty once trimmed. */
 export const WorkspaceName = Trimmed.check(
+  Schema.isMinLength(1, { message: 'Expected a name' }),
+  Schema.isMaxLength(255),
+);
+
+/** Who a bill is from or to: trimmed, and not empty once trimmed. */
+export const PartyName = Trimmed.check(
   Schema.isMinLength(1, { message: 'Expected a name' }),
   Schema.isMaxLength(255),
 );

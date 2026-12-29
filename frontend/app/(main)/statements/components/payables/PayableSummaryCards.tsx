@@ -8,7 +8,7 @@ import { fillTemplateNodes, PRIVATE_CLASS } from '@/app/components/ui/private-am
 import { useIntlayer } from '@/app/i18n';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
-import type { PayablesSummary } from '@/app/lib/payables-api';
+import type { PayableDirection, PayablesSummary } from '@/app/lib/payables-api';
 import { type PluralForms, plural } from '@/app/lib/plural';
 import { getSummaryCardItems } from './payables-utils';
 
@@ -20,6 +20,8 @@ interface PayableSummaryCardsProps {
   summary: PayablesSummary | null;
   locale?: string;
   currency?: string;
+  /** Receivables name the part of Received owed back to clients. */
+  direction?: PayableDirection;
   labels: {
     toPay: string;
     overdue: string;
@@ -39,6 +41,7 @@ function PayableSummaryCards({
   summary,
   locale = 'en',
   currency = FALLBACK_CURRENCY,
+  direction,
   labels,
 }: PayableSummaryCardsProps): React.JSX.Element {
   const loading = summary === null;
@@ -53,6 +56,9 @@ function PayableSummaryCards({
   const unbookedText = useIntlayer('payablesUnbooked');
   // Received on paper, not yet in an account: it counts as income once its bank row arrives.
   const unbooked = summary?.unbookedTotal ?? 0;
+  const amountsText = useIntlayer('payableAmounts');
+  // Paid past what credited or edited invoices now ask: owed back until a refund can be recorded.
+  const owedBack = direction === 'receivable' ? (summary?.overpaidTotal ?? 0) : 0;
   const money = (value: number) =>
     formatMoney(value, currency, locale, {
       fractionDigits: Math.abs(value) < CENTS_BELOW ? 2 : 0,
@@ -98,6 +104,11 @@ function PayableSummaryCards({
                   </span>
                 )}
               </div>
+              {item.key === 'paidTotal' && item.value !== null && owedBack > 0 && (
+                <div className="seneca-payable-summary__count seneca-payable-summary__owed-back">
+                  {fillTemplateNodes(amountsText.owedBackTotal.value, { amount: money(owedBack) })}
+                </div>
+              )}
             </div>
           </Card>
         ))}

@@ -66,7 +66,22 @@ export type TaxRateOption = {
   rate: number;
   isDefault: boolean;
   isEnabled: boolean;
+  /** The days the rate applies, both ends included; a country switch closes the old ones. */
+  validFrom?: string;
+  validTo?: string | null;
 };
+
+/**
+ * The enabled rates in force on `day` (YYYY-MM-DD), both ends included, as the server picks them
+ * for a row (`backend/src/modules/tax/rates-in-force.ts`).
+ */
+export const ratesInForceOn = <T extends TaxRateOption>(rates: T[], day: string): T[] =>
+  rates.filter(
+    rate =>
+      rate.isEnabled &&
+      (!rate.validFrom || rate.validFrom.slice(0, 10) <= day) &&
+      (!rate.validTo || rate.validTo.slice(0, 10) >= day),
+  );
 
 export type CreateTaxRatePayload = {
   name: string;

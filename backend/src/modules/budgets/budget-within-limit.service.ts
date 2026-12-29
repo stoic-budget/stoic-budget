@@ -100,8 +100,13 @@ export class BudgetWithinLimitService {
             const available =
               carried === null
                 ? null
-                : resolveAvailable(limitAt(budget, current.end), budget.rolloverMode, [], carried)
-                    .availableAmount;
+                : resolveAvailable(
+                    limitAt(budget, current.end),
+                    budget.rolloverMode,
+                    [],
+                    carried,
+                    budget.currency,
+                  ).availableAmount;
             const before =
               period.start.getTime() < from.getTime()
                 ? await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore)
