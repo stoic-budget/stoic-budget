@@ -234,7 +234,8 @@ describe('Picking the bank row for a receipt (e2e)', () => {
 
     await as(request(server()).patch(`/receipts/${id}`))
       .send({ parsedData: { amount: RECEIPT_TOTAL + 1 } })
-      .expect(200);
+      // An attached receipt's figures are locked (#1804).
+      .expect(409);
 
     const row = await transactions().findOneByOrFail({ id: paidInHand.id });
     expect(Number(row.amount)).toBe(BANK_AMOUNT);
