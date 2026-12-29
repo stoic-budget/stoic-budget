@@ -47,29 +47,44 @@ describe('Category name case (e2e)', () => {
     await app.close();
   });
 
+  const taken = (response: request.Response) =>
+    expect(response.body.error.code).toBe('CATEGORY_NAME_TAKEN');
+
   it('refuses a new category whose name differs only in case', async () => {
     await create({ name, type: 'expense' }).expect(201);
-    await create({ name: name.toLowerCase(), type: 'expense' }).expect(409);
-    await create({ name: name.toUpperCase(), type: 'expense' }).expect(409);
+    taken(await create({ name: name.toLowerCase(), type: 'expense' }).expect(409));
+    taken(await create({ name: name.toUpperCase(), type: 'expense' }).expect(409));
   });
 
-  it('still allows the same name for the other type', async () => {
-    await create({ name: name.toLowerCase(), type: 'income' }).expect(201);
+  it('still allows the same name for the other type, but not a move onto the taken one', async () => {
+    const income = await create({ name: name.toLowerCase(), type: 'income' }).expect(201);
+    taken(
+      await as(request(server()).put(`/categories/${income.body.id}`))
+        .send({ type: 'expense' })
+        .expect(409),
+    );
   });
 
   it('refuses a rename onto another category name in another case', async () => {
     const other = await create({ name: 'ACME Supplies', type: 'expense' }).expect(201);
-    await as(request(server()).put(`/categories/${other.body.id}`))
-      .send({ name: name.toUpperCase() })
-      .expect(409);
+    taken(
+      await as(request(server()).put(`/categories/${other.body.id}`))
+        .send({ name: name.toUpperCase() })
+        .expect(409),
+    );
+    const income = await create({ name: 'ACME Other', type: 'income' }).expect(201);
+    taken(
+      await as(request(server()).put(`/categories/${income.body.id}`))
+        .send({ name: name.toUpperCase(), type: 'expense' })
+        .expect(409),
+    );
   });
 
   it('lets a category change the case of its own name', async () => {
-    const list = await as(request(server()).get('/categories?type=expense')).expect(200);
-    const own = list.body.find((category: { name: string }) => category.name === name);
-    const renamed = await as(request(server()).put(`/categories/${own.id}`))
-      .send({ name: 'Acme Repairs' })
+    const own = await create({ name: 'ACME Tools', type: 'expense' }).expect(201);
+    const renamed = await as(request(server()).put(`/categories/${own.body.id}`))
+      .send({ name: 'Acme Tools' })
       .expect(200);
-    expect(renamed.body.name).toBe('Acme Repairs');
+    expect(renamed.body.name).toBe('Acme Tools');
   });
 });

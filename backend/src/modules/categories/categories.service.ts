@@ -260,17 +260,13 @@ export class CategoriesService {
       }
     }
 
-    if (updateDto.name && updateDto.name !== category.name) {
-      await assertCategoryNameFree(
-        this.categoryRepository,
-        workspaceId,
-        updateDto.name,
-        category.type,
-        category.id,
-      );
+    const changes = categoryChangesOf(updateDto);
+    const name = updateDto.name || category.name;
+    const type = changes.type ? toEnum(CategoryType, changes.type) : category.type;
+    if (name !== category.name || type !== category.type) {
+      await assertCategoryNameFree(this.categoryRepository, workspaceId, name, type, category.id);
     }
 
-    const changes = categoryChangesOf(updateDto);
     if (changes.type && changes.type !== category.type) {
       await assertCategoryTypeChangeable(this.transactionRepository, workspaceId, id);
     }
