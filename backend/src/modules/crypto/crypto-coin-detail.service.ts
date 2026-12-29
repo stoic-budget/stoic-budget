@@ -103,9 +103,13 @@ export class CryptoCoinDetailService {
     ]);
 
     const earned = await coinEarned(
-      { transactions: this.transactionRepo, exchangeRates: this.exchangeRates },
+      {
+        transactions: this.transactionRepo,
+        exchangeRates: this.exchangeRates,
+        priceRepo: this.priceRepo,
+      },
       wallets,
-      { workspaceId, asset, currency },
+      { workspaceId, asset, coinId, currency },
     );
     const waiting = { coin: 0, price: 0, rate: waitingRate.length };
     // A row with no coin only because CoinGecko did not answer waits for a retry: "price".

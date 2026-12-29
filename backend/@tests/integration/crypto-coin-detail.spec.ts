@@ -479,6 +479,20 @@ describe('the coin card (real Postgres)', () => {
       expect(card.earned).toEqual({ amount: '0.12', value: 10.5 });
     });
 
+    it('adds tiny rewards up before rounding to cents', async () => {
+      const workspaceId = await workspace();
+      const exchange = await account(workspaceId);
+      // 0.00006 SOL at the stored price is under half a cent: each was booked as 0.
+      for (const age of [10, 11, 12]) {
+        await reward(workspaceId, exchange.id, '0.00006', 0, daysAgo(age));
+      }
+      await storePrices('solana', 100);
+
+      const card = await service().detail(workspaceId, 'SOL');
+
+      expect(card.earned).toEqual({ amount: '0.00018', value: 0.01 });
+    });
+
     it('turns a reward booked in another currency at its day', async () => {
       const workspaceId = await workspace();
       const exchange = await account(workspaceId);

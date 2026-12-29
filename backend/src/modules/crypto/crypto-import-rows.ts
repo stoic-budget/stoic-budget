@@ -17,7 +17,8 @@ import { type AwaitingRow, awaitingRef } from './crypto-awaiting-rate';
 import type { ExchangeEntry, ExchangeName } from './crypto-exchange-csv';
 import { correctStored } from './crypto-import-corrections';
 import type { CoinIds, CryptoPriceService } from './crypto-price.service';
-import { isReward, isSimpleEarn } from './crypto-rewards';
+import { isReward } from './crypto-rewards';
+import { isSimpleEarn, redeemedBeyond } from './crypto-simple-earn';
 import { addDecimals } from './crypto-transfer.mapper';
 
 const DAY_MS = 86_400_000;
@@ -228,7 +229,7 @@ async function insertRow(
 /**
  * Each coin's net amount over the wallet's stored rows, plus the rows that
  * are not stored; what is gone (zero or less) is left out. A Simple Earn
- * subscription or redemption counts for nothing: see `isSimpleEarn`.
+ * subscription or redemption counts only as far as `redeemedBeyond` says.
  */
 export async function storedBalances(
   transactions: Repository<Transaction>,
@@ -261,6 +262,9 @@ export async function storedBalances(
         text.includes('e') ? entry.amount.toFixed(18) : text,
       ),
     );
+  }
+  for (const [asset, amount] of await redeemedBeyond(transactions, wallet, unstored)) {
+    byAsset.set(asset, addDecimals(byAsset.get(asset) ?? '0', amount));
   }
   // `numeric` prints every decimal place: 1.500000000000000000 is kept as 1.5.
   const plain = (amount: string) => (amount.includes('.') ? amount.replace(/\.?0+$/, '') : amount);

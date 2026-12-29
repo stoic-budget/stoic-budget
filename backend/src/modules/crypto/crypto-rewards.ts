@@ -17,13 +17,3 @@ const REWARD_NAMES: Record<ExchangeName, (description: string) => boolean> = {
 export function isReward(exchange: ExchangeName, entry: ExchangeEntry): boolean {
   return entry.kind === 'earn' && entry.amount > 0 && REWARD_NAMES[exchange](entry.description);
 }
-
-/**
- * A Binance Simple Earn subscription or redemption. The coins stay in the account, and an export
- * of the Spot account states one side of it only, so no balance counts it.
- */
-export function isSimpleEarn(exchange: ExchangeName, entry: ExchangeEntry): boolean {
-  return (
-    exchange === 'Binance' && /^simple earn .*(subscription|redemption)/i.test(entry.description)
-  );
-}

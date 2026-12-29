@@ -35,7 +35,10 @@ export async function correctStored(
   const toMove = entry.kind === 'move' && row.cryptoLeg === 'value';
   const toReward = reward && row.cryptoLeg === 'move';
   const renamed = row.cryptoAsset !== entry.asset;
-  if (!(toMove || toReward || renamed || (reward && !row.cryptoReward))) {
+  // A move corrected while the person had it ticked was left without its pair; unticked since,
+  // it would read as spending. `pairAlone` still leaves alone what the person has set.
+  const unpaired = entry.kind === 'move' && row.cryptoLeg === 'move' && !row.transferPairId;
+  if (!(toMove || toReward || renamed || unpaired || (reward && !row.cryptoReward))) {
     return { changed: false };
   }
   // One transaction: a move left without its pair would read as spending, and the next
@@ -51,7 +54,7 @@ export async function correctStored(
         ...(reward ? { cryptoReward: true } : {}),
       },
     );
-    if (toMove) await pairAlone(rows, wallet.workspaceId, row.id);
+    if (toMove || unpaired) await pairAlone(rows, wallet.workspaceId, row.id);
     if (toReward) await unpairAlone(rows, wallet.workspaceId, row.id);
   });
   return { changed: true };

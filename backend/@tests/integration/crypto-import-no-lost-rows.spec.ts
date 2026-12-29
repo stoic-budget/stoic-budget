@@ -517,7 +517,8 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
 
     it.each([
       ['a subscription', SUBSCRIPTION, 1, -0.4, '1'],
-      ['a redemption', 'Simple Earn Flexible Redemption', 1, 0.4, '1'],
+      // No subscription in the file: the redemption is the only record of those coins.
+      ['a redemption', 'Simple Earn Flexible Redemption', 1, 0.4, '1.4'],
     ])('drops the waiting copy of %s the file now books at once', async (_, operation, bought, change, left) => {
       const { workspaceId, userId } = await newWorkspace();
       rates.getRateOrNull.mockResolvedValue(null);
@@ -948,6 +949,34 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
       expect(await txRepo.countBy({ workspaceId, cryptoReward: true })).toBe(1);
     });
 
+    it('keeps coins redeemed from Simple Earn when no subscription is in any file', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+      const back = binance([daysAgo(30), 'Simple Earn Flexible Redemption', 'ETH', 1]);
+
+      await importer.importCsv(workspaceId, userId, back);
+      await importer.importCsv(workspaceId, userId, binance([daysAgo(20), 'Deposit', 'BNB', 1]));
+
+      expect(await held(workspaceId, 'ETH')).toBe('1');
+    });
+
+    it('adds only what a redemption returns beyond the subscriptions and rewards seen', async () => {
+      const { workspaceId, userId } = await newWorkspace();
+
+      await importer.importCsv(
+        workspaceId,
+        userId,
+        binance(
+          [daysAgo(60), 'Buy', 'ETH', 2],
+          [daysAgo(50), 'Simple Earn Locked Subscription', 'ETH', -2],
+          [daysAgo(40), 'Simple Earn Locked Rewards', 'ETH', 0.1],
+          // 2 put in, 0.1 rewarded, 0.3 more than the files show: interest paid on redemption.
+          [daysAgo(30), 'Simple Earn Locked Redemption', 'ETH', 2.4],
+        ),
+      );
+
+      expect(await held(workspaceId, 'ETH')).toBe('2.4');
+    });
+
     it('corrects rows an earlier import stored as earnings, keeping what the person set', async () => {
       const { workspaceId, userId } = await newWorkspace();
       await importer.importCsv(workspaceId, userId, earnFile());
@@ -987,6 +1016,11 @@ describe('exchange import loses no rows, and prices any coin (real Postgres)', (
         imported: 0,
       });
       expect(await txRepo.countBy({ workspaceId })).toBe(6);
+
+      // Unticked since: the next import gives the move the pair it was left without.
+      await txRepo.update({ id: ticked.id }, { countsAsFlow: false });
+      await importer.importCsv(workspaceId, userId, earnFile());
+      expect((await txRepo.findOneByOrFail({ id: ticked.id })).transferPairId).not.toBeNull();
     });
 
     it('leaves no corrected move without its pair when the pairing fails', async () => {

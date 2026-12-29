@@ -201,7 +201,9 @@ Found while building PR 4:
 - Kraken says what an Earn or staking row did in `subtype` (support article "How to interpret Ledger history
   fields"). Its codes for bonded staking (`DOT28.S`, `ETH2.S`, from the public Assets list) are read as the coin.
 - A Binance export of the Spot account states one side of a Simple Earn subscription or redemption, so a coin
-  held in Earn left the balance. These rows count in no balance.
+  held in Earn left the balance. These rows count in no balance by themselves; a redemption counts only for
+  what it returns beyond the coin's subscriptions and Simple Earn rewards seen, so an export that starts after
+  the subscription keeps the coins.
 - Staking and Savings purchases and redemptions stay trades (#1932).
 
 Rewards on chain are not detected; this is the earlier decision in
