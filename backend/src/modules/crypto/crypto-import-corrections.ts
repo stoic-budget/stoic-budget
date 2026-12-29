@@ -45,9 +45,8 @@ export async function correctStored(
   // A move corrected while the person had it ticked was left without its pair; unticked since,
   // it would read as spending. `pairAlone` still leaves alone what the person has set.
   const unpaired = entry.kind === 'move' && row.cryptoLeg === 'move' && !row.transferPairId;
-  if (!(toMove || toReward || renamed || unpaired || (reward && !row.cryptoReward))) {
-    return {};
-  }
+  const rewrites = toMove || toReward || renamed || (reward && !row.cryptoReward);
+  if (!(rewrites || unpaired)) return {};
   const before = {
     id: row.id,
     cryptoLeg: row.cryptoLeg,
@@ -63,14 +62,16 @@ export async function correctStored(
   };
   // One transaction: a move left without its pair would read as spending, and the next
   // import, finding the leg already right, would not pair it.
-  await transactions.manager.transaction(async manager => {
+  const changed = await transactions.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
     const { id, ...changes } = after;
     await rows.update({ id, workspaceId: wallet.workspaceId }, changes);
-    if (toMove || unpaired) await pairAlone(rows, wallet.workspaceId, row.id);
+    const paired = (toMove || unpaired) && (await pairAlone(rows, wallet.workspaceId, row.id));
     if (toReward) await unpairAlone(rows, wallet.workspaceId, row.id);
+    return rewrites || paired;
   });
-  return { correction: { before, after } };
+  // A row the person keeps ticked stays unpaired, and every re-import would count it again.
+  return changed ? { correction: { before, after } } : {};
 }
 
 /**
@@ -82,8 +83,8 @@ async function pairAlone(
   transactions: Repository<Transaction>,
   workspaceId: string,
   id: string,
-): Promise<void> {
-  await transactions.query(
+): Promise<boolean> {
+  const [, paired]: [unknown, number] = await transactions.query(
     `UPDATE transactions t
         SET transfer_pair_id = gen_random_uuid(), transfer_pair_source = 'auto',
             transfer_pair_kind = 'transfer'
@@ -97,6 +98,7 @@ async function pairAlone(
                           AND b.deleted_at IS NULL)`,
     [id, workspaceId],
   );
+  return paired > 0;
 }
 
 /** A reward that was stored as a move leaves its pair of one; a pair with another row stays. */

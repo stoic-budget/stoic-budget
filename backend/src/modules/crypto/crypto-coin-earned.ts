@@ -64,9 +64,7 @@ export async function coinEarned(
     .getMany();
   const pending = wallets.flatMap(wallet =>
     [...(wallet.awaitingCoin ?? []), ...(wallet.awaitingRate ?? [])].flatMap(({ entry }) =>
-      entry && entry.asset === asset
-        ? [{ entry, exchange: wallet.label as ExchangeName }]
-        : [],
+      entry && entry.asset === asset ? [{ entry, exchange: wallet.label as ExchangeName }] : [],
     ),
   );
   const waiting = pending

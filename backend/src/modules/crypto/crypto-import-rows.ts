@@ -236,36 +236,31 @@ export async function storedBalances(
   wallet: CryptoWallet,
   unstored: ExchangeEntry[],
 ): Promise<CryptoWalletBalance[]> {
-  const rows: Array<{ asset: string; amount: string; inEarn: string }> = await transactions.query(
+  const rows: Array<{ asset: string; amount: string }> = await transactions.query(
     `SELECT "crypto_asset" AS "asset",
-            COALESCE(SUM("signed") FILTER (WHERE NOT "simple_earn"), 0)::text AS "amount",
-            COALESCE(SUM("signed") FILTER (WHERE "simple_earn"), 0)::text AS "inEarn"
-       FROM (SELECT "crypto_asset",
-                    CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
-                         ELSE -"crypto_amount"::numeric END AS "signed",
-                    -- The document number is the file's own row: date|operation|coin|change.
-                    ("crypto_tx_hash" LIKE 'csv:binance:%' AND "crypto_leg" = 'move'
-                      AND COALESCE("document_number", '')
-                          ~* '^[0-9-]{10}\\|simple earn [^|]*(subscription|redemption)')
-                      IS TRUE AS "simple_earn"
-               FROM "transactions"
-              WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
-                AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate") AS "counted"
+            SUM(CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
+                     ELSE -"crypto_amount"::numeric END)::text AS "amount"
+       FROM "transactions"
+      WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
+        AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
+        -- The document number is the file's own row: date|operation|coin|change. One still
+        -- stored as a trade counts until its file is read again.
+        AND NOT ("crypto_tx_hash" LIKE 'csv:binance:%' AND COALESCE("crypto_leg", '') = 'move'
+                 AND COALESCE("document_number", '')
+                     ~* '^[0-9-]{10}\\|simple earn [^|]*(subscription|redemption)')
       GROUP BY "crypto_asset"
       ORDER BY "crypto_asset"`,
     [wallet.workspaceId, wallet.id],
   );
   const byAsset = new Map(rows.map(row => [row.asset, row.amount]));
-  const inEarn = new Map(rows.map(row => [row.asset, row.inEarn]));
   const exchange = wallet.label as ExchangeName;
-  for (const entry of unstored) {
-    const sums = entry.kind === 'move' && isSimpleEarn(exchange, entry) ? inEarn : byAsset;
+  for (const entry of unstored.filter(entry => !isSimpleEarn(exchange, entry))) {
     // String keeps 0.3 as 0.3; an exponent (1e-18) would not parse as a decimal.
     const text = String(entry.amount);
-    sums.set(
+    byAsset.set(
       entry.asset,
       addDecimals(
-        sums.get(entry.asset) ?? '0',
+        byAsset.get(entry.asset) ?? '0',
         text.includes('e') ? entry.amount.toFixed(18) : text,
       ),
     );
