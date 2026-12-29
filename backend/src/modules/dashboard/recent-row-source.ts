@@ -28,8 +28,14 @@ export interface RecentSourceRow {
   parsingDetails: { detectedBy?: unknown; bankSync?: unknown } | null;
 }
 
-/** A row of the recent-transactions query: what names its source and what links it. */
-export type RecentListedRow = RecentSourceRow & RecentRowLink;
+/** A row of the recent-transactions query: its category, what names its source and what links it. */
+export type RecentListedRow = RecentSourceRow &
+  RecentRowLink & {
+    categoryId: string | null;
+    categoryName: string | null;
+    categoryColor: string | null;
+    categoryIcon: string | null;
+  };
 
 const RECEIPT_SCAN = 'receipt-scan';
 

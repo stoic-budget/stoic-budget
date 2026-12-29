@@ -719,10 +719,6 @@ export class DashboardService {
           transactionType: TransactionType;
           currency: string;
           date: string;
-          categoryId: string | null;
-          categoryName: string | null;
-          categoryColor: string | null;
-          categoryIcon: string | null;
         } & RecentListedRow
       >();
 
