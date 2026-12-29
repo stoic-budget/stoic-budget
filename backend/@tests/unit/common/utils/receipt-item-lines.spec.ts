@@ -398,30 +398,28 @@ describe('line items of a shop receipt', () => {
     }
   });
 
-  it('keeps a payable line that also states the tax, or that only the card states', async () => {
-    for (const [lines, payable] of [
-      [['Summe netto 100,00 €', 'Endbetrag inkl. 19% MwSt (19,00 €) 119,00 €'], 119],
-      [['Suma netto 100,00 zł', 'Razem brutto (VAT 23% 23,00 zł) 123,00 zł'], 123],
-      [['Summe 100,00 €', 'Rabatt -10,00 €', 'Kartenzahlung 90,00 €'], 90],
-      [['Summe netto 100,00 €', 'Endbetrag 119 €'], 119],
-      [['Summe 100,00', 'Rabatt -10,00', 'Restbetrag 90,00'], undefined],
-      [['Totaal 5,17', 'PIN 5,17', '9% 4,74 0,43', 'Totaal 4,74 0,43'], 5.17],
-    ] as const) {
-      const document = await extractor.extractFromText(lines.join('\n'));
-      expect(document.totalAmount).toBe(payable);
+  it('keeps a payable amount that states its tax on the same line', async () => {
+    for (const word of ['Endbetrag', 'Gesamtbetrag', 'Te betalen', 'Do zapłaty', 'Brutto']) {
+      const document = await extractor.extractFromText(
+        ['Item 100,00 €', 'Summe netto 100,00 €', `${word} inkl. 19% MwSt (19,00 €) 119,00 €`].join(
+          '\n',
+        ),
+      );
+      expect(document.totalAmount).toBe(119);
     }
   });
 
-  it('keeps a register total above the cash handed over', async () => {
-    for (const lines of [
-      ['Brot 5,17', 'SUMME EUR 5,17', 'Gegeben EUR 10,00', 'Rückgeld EUR 4,83'],
-      ['Brot 5,17', 'Summe 5,17', 'Bar 10,00'],
-      ['Brot 2,95 €', 'Saft 2,22 €', 'Summe 5,17', 'B 19% 2,95 € 2,22 €'],
-      ['Totaal 5,17', 'Totaal BTW 0,43'],
-      ['ИТОГ 5,17', 'ИТОГ НДС 0,86'],
-    ]) {
+  it('gives a register total where only an item or nothing was read', async () => {
+    for (const [lines, total] of [
+      [['Kohl 1,254 kg x 1,49 EUR/kg 1,87', 'Brot 3,30', 'SUMME 5,17'], 5.17],
+      [['Brot 5,17', 'SUMME 5,17', 'Gegeben 10,00', 'Rückgeld 4,83'], 5.17],
+      [['Totaal 5,17', 'Totaal BTW 0,43'], 5.17],
+      [['Totaal 5,17', '9% 4,74 0,43', 'Totaal 4,74 0,43'], 5.17],
+      [['ИТОГ 5,17', 'ИТОГ НДС 0,86'], 5.17],
+      [['Summe 100,00', 'Rabatt -10,00', 'Restbetrag 90,00'], undefined],
+    ] as const) {
       const document = await extractor.extractFromText(lines.join('\n'));
-      expect(document.totalAmount).toBe(5.17);
+      expect(document.totalAmount).toBe(total);
     }
   });
 

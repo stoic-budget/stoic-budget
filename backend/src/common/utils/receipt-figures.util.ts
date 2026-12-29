@@ -45,7 +45,7 @@ export const TOTAL_KEYWORD_REGEX =
 
 /**
  * Total words of registers that end a list of items. Many of them head a net sum
- * on an invoice too, so they only correct the document's total: see `registerTotal`.
+ * on an invoice too, so they give the document's total only as `registerTotal` allows.
  */
 const REGISTER_TOTAL =
   /(?<![\p{L}\p{N}_])(итог|сума|summe|zu\s+zahlen|gesamtbetrag|gesamtsumme|suma|do\s+zap[łl]aty|totaal|te\s+betalen|סה["״”']{1,2}כ)(?![\p{L}\p{N}_])/iu;
@@ -53,10 +53,6 @@ const REGISTER_TOTAL =
 // What is left to pay, on an invoice that has a sum above it.
 const PAYABLE =
   /(?<!\p{L})(rechnungsbetrag|endbetrag|endsumme|zahlbetrag|gesamt|razem|factuurbedrag|te\s+voldoen|до\s+сплати|zu\s+bezahlen|bruttobetrag|gesamtpreis|restbetrag|nale[żz]no[śs][ćc])(?!\p{L})/iu;
-
-// Paid by card: unlike cash, never more than what was due.
-const CARD =
-  /(?<!\p{L})(kartenzahlung|girocard|karte|karta|pin|visa|mastercard|maestro|card|картой|безналичными)(?!\p{L})/iu;
 
 // Money handed over and given back: larger than the total without being it.
 const TENDERED =
@@ -81,31 +77,16 @@ const amounts = (line: string): number[] =>
     ([, whole, cents]) => Number(`${whole.replace(/\D/g, '')}.${cents}`),
   );
 
-const FIGURE_IN_LINE = /(\d{1,3}(?:[ .,'’]\d{3})+(?!\d)|\d+)(?:[.,](\d{2}))?(?!\d)/g;
-
-/** Every figure of a line, with cents or without. */
-const figures = (line: string): number[] =>
-  Array.from(withoutDatesAndIds(line).matchAll(FIGURE_IN_LINE), ([, whole, cents = '0']) =>
-    Number(`${whole.replace(/\D/g, '')}.${cents}`),
-  );
-
-// A tax table row, "B 19% 2,95 15,87", states parts of the total, not the total.
-const isTaxRow = (line: string): boolean =>
-  /\d\s?%/.test(line) && amounts(line).length > 1 && !PAYABLE.test(line);
-
 /** Whether a line states the total in a register's words, after which no item follows. */
 export const isRegisterTotal = (line: string): boolean => REGISTER_TOTAL.test(ownTotals(line));
 
 /**
- * The document's total, given the one picked by the general total words. A
- * register word ("Summe") overrules that pick only when the pick is evidently
- * something else: an item above it or the money handed over. A figure stated
- * below it may be the payable amount of an invoice, and stays.
+ * The picked total, or the figure a register word states when there is no pick
+ * or the pick is evidently an item: smaller, and printed only above that line.
+ * A larger amount or a payable word below it means the register figure is a net
+ * or partial sum.
  */
 const registerTotal = (lines: string[], picked: number | undefined): number | undefined => {
-  if (lines.some(line => isTotalLine(line) && figures(line).length > 0)) {
-    return picked;
-  }
   // One amount: "Totaal 4,74 0,43" is the sum row of a tax table.
   const states = (line: string) => isRegisterTotal(line) && amounts(line).length === 1;
   const at = lines.map(states).lastIndexOf(true);
@@ -113,20 +94,14 @@ const registerTotal = (lines: string[], picked: number | undefined): number | un
     return picked;
   }
   const [total] = amounts(lines[at]);
-  const below = lines.slice(at + 1).filter(line => !isTaxRow(line));
   if (picked !== undefined) {
-    // Cash and change say nothing of the total; a card payment below the sum can be it.
-    const stands = below.some(
-      line =>
-        figures(line).includes(picked) &&
-        (!TENDERED.test(line) || (CARD.test(line) && picked < total)),
-    );
-    return stands ? picked : total;
+    const stated = lines.slice(at).some(line => amounts(line).includes(picked));
+    return picked < total && !stated ? total : picked;
   }
-  const outdone = below.some(
-    line =>
-      !TENDERED.test(line) && (PAYABLE.test(line) || amounts(line).some(amount => amount > total)),
-  );
+  const outdone = lines
+    .slice(at + 1)
+    .filter(line => !TENDERED.test(line))
+    .some(line => PAYABLE.test(line) || amounts(line).some(amount => amount > total));
   return outdone ? undefined : total;
 };
 
