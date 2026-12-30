@@ -1,7 +1,7 @@
 'use client';
 
 import type { PickersLocaleText } from '@mui/x-date-pickers/locales';
-import type { Locale } from 'date-fns';
+import type { Day, Locale } from 'date-fns';
 import { useEffect, useState } from 'react';
 import type { AppLocale } from '@/app/lib/locale';
 
@@ -135,4 +135,14 @@ export function usePickerLocale(locale: AppLocale): PickerLocale | undefined {
   }, [locale]);
 
   return loaded?.locale === locale ? loaded.value : undefined;
+}
+
+/**
+ * The pickers' locale with the week starting on the day the person chose in their profile
+ * (0 Sunday … 6 Saturday); without a choice their language's own start stays.
+ */
+export function withWeekStart(locale: Locale, firstDayOfWeek: number | null | undefined): Locale {
+  if (firstDayOfWeek === null || firstDayOfWeek === undefined) return locale;
+  if (locale.options?.weekStartsOn === firstDayOfWeek) return locale;
+  return { ...locale, options: { ...locale.options, weekStartsOn: firstDayOfWeek as Day } };
 }

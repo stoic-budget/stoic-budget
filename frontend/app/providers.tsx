@@ -4,6 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { enUS } from 'date-fns/locale/en-US';
 import { useTheme as useNextTheme } from 'next-themes';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
@@ -17,7 +18,7 @@ import {
   persistLocaleToCookie,
   readLocaleFromCookie,
 } from '@/app/lib/locale';
-import { usePickerLocale } from '@/app/lib/picker-locale';
+import { usePickerLocale, withWeekStart } from '@/app/lib/picker-locale';
 import { getQueryClient } from '@/app/lib/query-client';
 import {
   getStoredThemePreference,
@@ -26,6 +27,7 @@ import {
   resolveThemePreference,
   THEME_STORAGE_EVENT,
 } from '@/app/lib/theme-preference';
+import { useUserFormat } from '@/app/lib/user-format-store';
 import { DemoBanner } from './components/demo/DemoBanner';
 import { KeyboardShortcutsProvider } from './components/keyboard-shortcuts-provider';
 import { OfflineBanner } from './components/pwa/OfflineBanner';
@@ -161,6 +163,12 @@ export function Providers({
   const [locale, setLocale] = useState<AppLocale>(() => readLocaleFromCookie() ?? initialLocale);
   // Without it every date picker spoke English: month names, placeholders, labels.
   const pickerLocale = usePickerLocale(locale);
+  // The profile's first day of the week, over the language's own (English's is the adapter default).
+  const { firstDayOfWeek } = useUserFormat().preferences;
+  const adapterLocale = useMemo(() => {
+    const base = pickerLocale?.dateLocale ?? (firstDayOfWeek == null ? undefined : enUS);
+    return base && withWeekStart(base, firstDayOfWeek);
+  }, [pickerLocale, firstDayOfWeek]);
   // Before mount, the server's guess from the cookie, so hydration matches the SSR markup.
   const paletteMode: ResolvedAppTheme =
     mounted && resolvedTheme ? (resolvedTheme === 'dark' ? 'dark' : 'light') : initialPaletteMode;
@@ -197,7 +205,7 @@ export function Providers({
         <ThemeProvider theme={muiTheme}>
           <LocalizationProvider
             dateAdapter={AdapterDateFns}
-            adapterLocale={pickerLocale?.dateLocale}
+            adapterLocale={adapterLocale}
             localeText={pickerLocale?.localeText}
           >
             {/* Выше AuthProvider и WorkspaceProvider: их собственные запросы —

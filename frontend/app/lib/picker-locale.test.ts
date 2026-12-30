@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { describe, expect, it } from 'vitest';
-import { loadPickerLocale } from './picker-locale';
+import { loadPickerLocale, withWeekStart } from './picker-locale';
 
 describe('loadPickerLocale', () => {
   it('gives Russian month names and placeholders', async () => {
@@ -20,5 +20,21 @@ describe('loadPickerLocale', () => {
     expect(dateLocale.code).toBe('de');
     // MUI has no Upper Sorbian either: its labels stay at the English default.
     expect(localeText).toBeUndefined();
+  });
+});
+
+describe('withWeekStart', () => {
+  it('starts the week on the day chosen in the profile', async () => {
+    const { dateLocale } = await loadPickerLocale('ru');
+
+    expect(dateLocale.options?.weekStartsOn).toBe(1);
+    expect(withWeekStart(dateLocale, 0).options?.weekStartsOn).toBe(0);
+    expect(withWeekStart(dateLocale, 0).code).toBe('ru');
+  });
+
+  it("keeps the language's own start without a choice", async () => {
+    const { dateLocale } = await loadPickerLocale('ru');
+
+    expect(withWeekStart(dateLocale, null)).toBe(dateLocale);
   });
 });
