@@ -64,6 +64,20 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
+  it('keeps a purpose line that quotes a padded date on the row above', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'от 01.10.2025 за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

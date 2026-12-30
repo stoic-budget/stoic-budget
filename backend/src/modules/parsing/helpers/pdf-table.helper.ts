@@ -2,7 +2,7 @@ import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
-import { hasPaddedTableDate, isTableDateText as isDateText } from './table-date-cell.helper';
+import { isTableDateText as isDateText, startsWithPaddedTableDate } from './table-date-cell.helper';
 
 type TableColumnKey =
   | 'date'
@@ -436,7 +436,7 @@ function pickDateValue(
     }
   }
 
-  const fallback = row.find(cell => hasPaddedTableDate(cell));
+  const fallback = row.find(cell => startsWithPaddedTableDate(cell));
   return fallback || null;
 }
 
