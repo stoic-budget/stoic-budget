@@ -74,10 +74,17 @@ describe('readBalanceHistoryFile', () => {
   });
 
   it('finds the header row of a table that does not start at A1', () => {
+    // Built by hand: aoa_to_sheet starts every sheet at A1 in some SheetJS versions.
+    const sheet: xlsx.WorkSheet = {
+      '!ref': 'A3:B6',
+      A3: { t: 's', v: 'Member One - savings' },
+      A5: { t: 's', v: 'Date' },
+      B5: { t: 's', v: 'Balance' },
+      A6: { t: 's', v: '2026-02-10' },
+      B6: { t: 'n', v: 5 },
+    };
     const book = xlsx.utils.book_new();
-    const sheet = xlsx.utils.aoa_to_sheet([[], [], ['Member One - savings'], [], ['Date', 'Balance'], ['2026-02-10', 5]]);
     xlsx.utils.book_append_sheet(book, sheet, 'Sheet1');
-    expect(sheet['!ref']?.startsWith('A3')).toBe(true);
 
     expect(readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }))).toEqual([
       { date: '2026-02-10', amount: 5, currency: undefined },
