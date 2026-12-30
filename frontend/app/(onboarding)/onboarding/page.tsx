@@ -11,8 +11,7 @@ import { useAuth } from '@/app/hooks/useAuth';
 import { useLocale } from '@/app/i18n';
 import apiClient, { tabWorkspace } from '@/app/lib/api';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
-import { type AppLocale, normalizeLocale, syncLocaleFromUser } from '@/app/lib/locale';
-import { notifyUserFormatChanged } from '@/app/lib/user-format-store';
+import { type AppLocale, normalizeLocale } from '@/app/lib/locale';
 import { DisclaimerGate, useDisclaimerAcceptance } from './components/DisclaimerGate';
 import { OnboardingLayout } from './components/OnboardingLayout';
 import { OnboardingNavigation } from './components/OnboardingNavigation';
@@ -26,7 +25,7 @@ import {
   resolveOnboardingFlow,
   visibleSteps,
 } from './lib/onboarding-flow';
-import { submitOnboarding } from './lib/onboarding-submit';
+import { storeOnboardedUser, submitOnboarding } from './lib/onboarding-submit';
 import { useOnboardingText } from './lib/useOnboardingText';
 import { BusinessStep } from './steps/BusinessStep';
 import { CompletionStep } from './steps/CompletionStep';
@@ -207,10 +206,7 @@ export default function OnboardingPage() {
       }
       if (result.user) {
         const updatedUser = result.user as NonNullable<typeof user>;
-        localStorage.setItem('user', JSON.stringify(updatedUser));
-        // Open views (the date pickers) pick up the date order and first day just chosen.
-        notifyUserFormatChanged();
-        syncLocaleFromUser(updatedUser, { overwrite: true });
+        storeOnboardedUser(updatedUser);
         setUser(updatedUser);
       }
     } catch {

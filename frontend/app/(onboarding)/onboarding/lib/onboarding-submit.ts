@@ -1,4 +1,6 @@
+import { syncLocaleFromUser } from '@/app/lib/locale';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
+import { notifyUserFormatChanged } from '@/app/lib/user-format-store';
 import { rememberWorkspaceLocale } from '@/app/lib/workspace-locale-api';
 import type { OnboardingData } from '../useOnboardingWizard';
 import type { OnboardingMode } from './onboarding-flow';
@@ -182,4 +184,14 @@ export async function submitOnboarding(
   );
 
   return { workspaceId, user: completedUser };
+}
+
+/**
+ * Keeps the user onboarding returned: in storage, its language in the cookie, and a word to the
+ * views already open (the date pickers) that the date order and first day of the week changed.
+ */
+export function storeOnboardedUser(user: Parameters<typeof syncLocaleFromUser>[0]): void {
+  localStorage.setItem('user', JSON.stringify(user));
+  notifyUserFormatChanged();
+  syncLocaleFromUser(user, { overwrite: true });
 }
