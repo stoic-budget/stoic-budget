@@ -2,6 +2,7 @@ import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
+import { withContinuation } from './table-continuation.helper';
 
 type TableColumnKey =
   | 'date'
@@ -78,11 +79,11 @@ export function mapPdfTableRowsToTransactions(
       continue;
     }
 
-    if (current) {
+    // A header printed again at the top of the next page continues nothing.
+    if (current && row.join('|') !== header.join('|')) {
       const continuation = collectContinuation(row, columnMap);
-      if (continuation) {
-        current.paymentPurpose = `${current.paymentPurpose} ${continuation}`.trim();
-      }
+      if (continuation)
+        current.paymentPurpose = withContinuation(current.paymentPurpose, continuation);
     }
   }
 

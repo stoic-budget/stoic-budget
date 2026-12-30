@@ -32,6 +32,28 @@ describe('pdf-table.helper', () => {
     expect(transactions.map(t => t.paymentPurpose)).toEqual(['Оплата по договору за ноябрь', 'ACME Cafe']);
   });
 
+  it('puts a wrapped purpose line ahead of the КНП code', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'КНП', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '859', '1 000,00', ''],
+      ['', 'за ноябрь', '', '', ''],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual(['Оплата по договору за ноябрь КНП 859']);
+  });
+
+  it('does not add a header repeated on the next page to the purpose above it', () => {
+    const header = ['Дата', 'Назначение платежа', 'Дебет', 'Кредит'];
+    const transactions = mapPdfTableRowsToTransactions([
+      header,
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      header,
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual(['Оплата по договору', 'ACME Cafe']);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],
