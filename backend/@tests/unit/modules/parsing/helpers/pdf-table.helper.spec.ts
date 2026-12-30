@@ -54,6 +54,207 @@ describe('pdf-table.helper', () => {
     expect(transactions.map(t => t.paymentPurpose)).toEqual(['Оплата по договору', 'ACME Cafe']);
   });
 
+  it('keeps the rest of a row split by a page break after the repeated header', () => {
+    const header = ['Дата', 'Назначение платежа', 'Дебет', 'Кредит'];
+    const transactions = mapPdfTableRowsToTransactions([
+      header,
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      header,
+      ['', 'за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual([
+      'Оплата по договору за ноябрь',
+      'ACME Cafe',
+    ]);
+  });
+
+  it('keeps the rest of a split row after blank grid rows at the foot of a ruled page', () => {
+    const header = ['Дата', 'Назначение', 'Расход'];
+    const blank = ['', '', ''];
+    const transactions = mapPdfTableRowsToTransactions([
+      header,
+      ['04.11.2025', 'Оплата по договору', '1 000,00'],
+      ['', 'за ноябрь', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00'],
+      blank,
+      blank,
+      header,
+      ['', 'Example City', ''],
+      ['06.11.2025', 'ACME Store', '500,00'],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual([
+      'Оплата по договору за ноябрь',
+      'ACME Cafe Example City',
+      'ACME Store',
+    ]);
+  });
+
+  describe('a table without ruling lines', () => {
+    const header = ['Дата', 'Назначение', 'Расход'];
+    const gap = ['', '', ''];
+    const title = ['Выписка по счету', '', ''];
+    const purposes = (rows: string[][]) =>
+      mapPdfTableRowsToTransactions(rows).map(t => t.paymentPurpose);
+
+    it('keeps the page number and the page title out of the last payment of a page', () => {
+      expect(
+        purposes([
+          title,
+          gap,
+          header,
+          gap,
+          ['04.11.2025', 'ACME Cafe', '300,00'],
+          ['', 'Example City', ''],
+          gap,
+          ['', 'Страница 1 из 2', ''],
+          title,
+          gap,
+          header,
+          gap,
+          ['05.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it('stops at the page title met again even without a gap before it', () => {
+      const centredTitle = ['', 'Выписка по счету', ''];
+      expect(
+        purposes([
+          centredTitle,
+          header,
+          ['04.11.2025', 'ACME Cafe', '300,00'],
+          ['', 'Example City', ''],
+          centredTitle,
+          header,
+          ['05.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it('keeps the second line of a heading repeated on the next page out', () => {
+      const headingLine2 = ['', 'платежа', ''];
+      expect(
+        purposes([
+          header,
+          headingLine2,
+          ['04.11.2025', 'ACME Cafe', '300,00'],
+          ['', 'Example City', ''],
+          header,
+          headingLine2,
+          ['05.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it('keeps wrapped lines when loose line spacing leaves a gap between every two lines', () => {
+      expect(
+        purposes([
+          header,
+          gap,
+          ['04.11.2025', 'Payment number seven', '1 000,00'],
+          gap,
+          ['', 'for November', ''],
+          gap,
+          ['05.11.2025', 'ACME Cafe', '300,00'],
+          gap,
+          ['', 'Example City', ''],
+          gap,
+          ['', 'Страница 1 из 2', ''],
+          gap,
+          header,
+          gap,
+          ['06.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['Payment number seven for November', 'ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it('stays loose when one row split by a page break sits right under the previous line', () => {
+      expect(
+        purposes([
+          header,
+          gap,
+          ['04.11.2025', 'Payment number seven', '1 000,00'],
+          gap,
+          ['', 'for November', ''],
+          gap,
+          ['05.11.2025', 'ACME Cafe', '300,00'],
+          gap,
+          ['', 'Example City', ''],
+          ['', 'Example Street 5', ''],
+          gap,
+          ['06.11.2025', 'ACME Store', '500,00'],
+          gap,
+          ['', 'second line', ''],
+        ]),
+      ).toEqual([
+        'Payment number seven for November',
+        'ACME Cafe Example City Example Street 5',
+        'ACME Store second line',
+      ]);
+    });
+
+    it('keeps the rest of a split row after a repeated header with gaps around it', () => {
+      expect(
+        purposes([
+          header,
+          gap,
+          ['04.11.2025', 'Payment number seven', '1 000,00'],
+          ['', 'for November', ''],
+          gap,
+          ['05.11.2025', 'ACME Cafe', '300,00'],
+          gap,
+          header,
+          gap,
+          ['', 'Example City', ''],
+          gap,
+          ['06.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['Payment number seven for November', 'ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it.each([
+      'Страница: 1 из 2',
+      'Page 1 of 2',
+      'стр. 1',
+      'Бет 1 / 2',
+      '1-бет',
+      'Лист 2',
+      '1 / 2',
+      '- 1 -',
+    ])('keeps the page number %s out of a purpose', pageNumber => {
+      expect(
+        purposes([
+          header,
+          gap,
+          ['04.11.2025', 'ACME Cafe', '300,00'],
+          gap,
+          ['', 'Example City', ''],
+          gap,
+          ['', pageNumber, ''],
+          gap,
+          ['05.11.2025', 'ACME Store', '500,00'],
+        ]),
+      ).toEqual(['ACME Cafe Example City', 'ACME Store']);
+    });
+
+    it('does not join the first line of the next payment to the one above it', () => {
+      expect(
+        purposes([
+          header,
+          gap,
+          ['04.11.2025', 'Payment number seven', '1 000,00'],
+          ['', 'for November', ''],
+          gap,
+          ['', 'ACME Cafe', ''],
+          ['05.11.2025', 'Example City', '300,00'],
+        ]),
+      ).toEqual(['Payment number seven for November', 'Example City']);
+    });
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],
