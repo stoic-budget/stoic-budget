@@ -241,7 +241,7 @@ describe('SubscriptionsService', () => {
       expect(result.totalMonthlyCost).toBe(100);
     });
 
-    it('counts a weekly subscription as 52 charges a year over 12 months', async () => {
+    it('counts weekly and biweekly plans as 52 and 26 charges a year over 12 months', async () => {
       const weekly = 12;
       subscriptionRepository.find.mockResolvedValue([
         { amount: weekly, currency: 'KZT', frequency: SubscriptionFrequency.WEEKLY, status: SubscriptionStatus.ACTIVE },
