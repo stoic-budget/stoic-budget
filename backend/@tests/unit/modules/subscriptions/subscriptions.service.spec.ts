@@ -241,6 +241,19 @@ describe('SubscriptionsService', () => {
       expect(result.totalMonthlyCost).toBe(100);
     });
 
+    it('counts a weekly subscription as 52 charges a year over 12 months', async () => {
+      const weekly = 12;
+      subscriptionRepository.find.mockResolvedValue([
+        { amount: weekly, currency: 'KZT', frequency: SubscriptionFrequency.WEEKLY, status: SubscriptionStatus.ACTIVE },
+        { amount: weekly, currency: 'KZT', frequency: SubscriptionFrequency.BIWEEKLY, status: SubscriptionStatus.ACTIVE },
+      ]);
+      subscriptionRepository.count.mockResolvedValue(0);
+
+      const result = await service.getSummary('workspace-1');
+
+      expect(result.totalMonthlyCost).toBe((weekly * 52 + weekly * 26) / 12);
+    });
+
     it('converts normalized monthly spend to the workspace currency', async () => {
       workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
       subscriptionRepository.find.mockResolvedValue([
