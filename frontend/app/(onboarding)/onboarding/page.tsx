@@ -12,6 +12,7 @@ import { useLocale } from '@/app/i18n';
 import apiClient, { tabWorkspace } from '@/app/lib/api';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { type AppLocale, normalizeLocale, syncLocaleFromUser } from '@/app/lib/locale';
+import { notifyUserFormatChanged } from '@/app/lib/user-format-store';
 import { DisclaimerGate, useDisclaimerAcceptance } from './components/DisclaimerGate';
 import { OnboardingLayout } from './components/OnboardingLayout';
 import { OnboardingNavigation } from './components/OnboardingNavigation';
@@ -207,6 +208,8 @@ export default function OnboardingPage() {
       if (result.user) {
         const updatedUser = result.user as NonNullable<typeof user>;
         localStorage.setItem('user', JSON.stringify(updatedUser));
+        // Open views (the date pickers) pick up the date order and first day just chosen.
+        notifyUserFormatChanged();
         syncLocaleFromUser(updatedUser, { overwrite: true });
         setUser(updatedUser);
       }

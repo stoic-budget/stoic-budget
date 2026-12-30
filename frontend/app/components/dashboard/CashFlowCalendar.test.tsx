@@ -41,6 +41,9 @@ describe('CashFlowCalendar', () => {
 
     await screen.findByText('Sun');
     expect(weekdayLabels()[0]).toBe('Sun');
+    // 1 October 2026 is a Thursday: the fifth cell of a Sunday-first week.
+    const cells = Array.from(document.querySelectorAll('.seneca-spend-calendar__grid')[1].children);
+    expect(cells.findIndex(cell => cell.textContent?.startsWith('1'))).toBe(4);
   });
 
   it('keeps Monday first without a choice', () => {

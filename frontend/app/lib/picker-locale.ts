@@ -2,8 +2,10 @@
 
 import type { PickersLocaleText } from '@mui/x-date-pickers/locales';
 import type { Day, Locale } from 'date-fns';
-import { useEffect, useState } from 'react';
+import { enUS } from 'date-fns/locale/en-US';
+import { useEffect, useMemo, useState } from 'react';
 import type { AppLocale } from '@/app/lib/locale';
+import { useUserFormat } from '@/app/lib/user-format-store';
 
 export interface PickerLocale {
   /** Month and weekday names, first day of the week. */
@@ -145,4 +147,16 @@ export function withWeekStart(locale: Locale, firstDayOfWeek: number | null | un
   if (firstDayOfWeek === null || firstDayOfWeek === undefined) return locale;
   if (locale.options?.weekStartsOn === firstDayOfWeek) return locale;
   return { ...locale, options: { ...locale.options, weekStartsOn: firstDayOfWeek as Day } };
+}
+
+/**
+ * The date locale the pickers get: the language's, its week starting on the profile's first
+ * day of the week. Undefined while English has no choice, where the adapter's own default holds.
+ */
+export function usePickerAdapterLocale(pickerLocale: PickerLocale | undefined): Locale | undefined {
+  const { firstDayOfWeek } = useUserFormat().preferences;
+  return useMemo(() => {
+    const base = pickerLocale?.dateLocale ?? (firstDayOfWeek == null ? undefined : enUS);
+    return base && withWeekStart(base, firstDayOfWeek);
+  }, [pickerLocale, firstDayOfWeek]);
 }
