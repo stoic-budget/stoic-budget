@@ -436,8 +436,8 @@ function pickDateValue(
     }
   }
 
-  const fallback = paddedDateOutside(row, [columnMap.purpose, columnMap.counterparty]);
-  return fallback || null;
+  const text = [columnMap.purpose, columnMap.counterparty];
+  return paddedDateOutside(row, text, [columnMap.debit, columnMap.credit]) ?? null;
 }
 
 function buildTransactionFromRow(

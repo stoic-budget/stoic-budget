@@ -92,6 +92,21 @@ describe('pdf-table.helper', () => {
     ]);
   });
 
+  it('still takes a row with its own amount whose date is only in the purpose', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'Комиссия за перевод 04.11.2025', '15,00', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => [t.transactionDate, t.debit])).toEqual([
+      [new Date(2025, 10, 4), 1000],
+      [new Date(2025, 10, 4), 15],
+      [new Date(2025, 10, 5), 300],
+    ]);
+  });
+
   it('still takes a row whose date slipped into another column beside its text', () => {
     const transactions = mapPdfTableRowsToTransactions([
       ['Дата', 'Документ', 'Назначение', 'Дебет', 'Кредит'],

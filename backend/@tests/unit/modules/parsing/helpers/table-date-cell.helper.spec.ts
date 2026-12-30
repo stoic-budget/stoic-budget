@@ -26,4 +26,14 @@ describe('isTableDateText', () => {
     expect(paddedDateOutside(['', 'DOC-2', 'от 01.10.2025 за ноябрь'], [2])).toBeUndefined();
     expect(paddedDateOutside(['', '1.10.2025'], [])).toBeUndefined();
   });
+
+  it('reads the skipped columns when the row has money of its own', () => {
+    const fee = ['', 'Комиссия 04.11.2025', '15,00', ''];
+    expect(paddedDateOutside(fee, [1])).toBeUndefined();
+    expect(paddedDateOutside(fee, [1], [2, 3])).toBe('Комиссия 04.11.2025');
+    expect(paddedDateOutside(['', 'от 01.10.2025', '', ''], [1], [2, 3])).toBeUndefined();
+    for (const notMoney of ['0,00', 'стр. 2', '№ 15', ',00']) {
+      expect(paddedDateOutside(['', 'от 01.10.2025', notMoney, ''], [1], [2, 3])).toBeUndefined();
+    }
+  });
 });
