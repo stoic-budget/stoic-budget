@@ -1,4 +1,4 @@
-import { startsWithPaddedTableDate, isTableDateText } from '@/modules/parsing/helpers/table-date-cell.helper';
+import { isTableDateText, paddedDateOutside } from '@/modules/parsing/helpers/table-date-cell.helper';
 
 describe('isTableDateText', () => {
   it('takes a padded date anywhere in the cell, as before', () => {
@@ -21,10 +21,9 @@ describe('isTableDateText', () => {
     expect(isTableDateText('ACME Store - Wireless Buds')).toBe(false);
   });
 
-  it('takes a padded date outside the date column only at the start of the cell', () => {
-    expect(startsWithPaddedTableDate('01.10.2025')).toBe(true);
-    expect(startsWithPaddedTableDate(' 01.10.2025 14:05:00')).toBe(true);
-    expect(startsWithPaddedTableDate('от 01.10.2025')).toBe(false);
-    expect(startsWithPaddedTableDate('1.10.2025')).toBe(false);
+  it('finds a padded date anywhere in a cell, outside the skipped columns', () => {
+    expect(paddedDateOutside(['', 'DOC-2 05.11.2025', 'ACME Cafe'], [2])).toBe('DOC-2 05.11.2025');
+    expect(paddedDateOutside(['', 'DOC-2', 'от 01.10.2025 за ноябрь'], [2])).toBeUndefined();
+    expect(paddedDateOutside(['', '1.10.2025'], [])).toBeUndefined();
   });
 });

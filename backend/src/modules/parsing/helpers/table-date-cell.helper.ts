@@ -8,12 +8,16 @@ const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
 const SHORT_DATE_CELL = /^\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/;
 
 /**
- * Whether a cell outside the date column starts with a padded dotted date: the
- * row's own date. "от 01.10.2025 за ноябрь" quotes a date inside a purpose and
- * leaves the row a continuation of the one above.
+ * A cell holding a padded dotted date, for a row whose date column is empty,
+ * skipping the given columns. A purpose or counterparty line that quotes a
+ * date ("от 01.10.2025", or "01.10.2025" wrapped onto its own line) is text,
+ * not the row's date.
  */
-export function startsWithPaddedTableDate(cell: string): boolean {
-  return /^\s*\d{2}\.\d{2}\.\d{4}/.test(cell);
+export function paddedDateOutside(
+  row: string[],
+  skip: Array<number | undefined>,
+): string | undefined {
+  return row.find((cell, index) => !skip.includes(index) && DATE_REGEX.test(cell));
 }
 
 /** Whether a statement table cell holds a dotted date, with or without leading zeros. */
