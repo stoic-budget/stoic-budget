@@ -21,6 +21,17 @@ describe('pdf-table.helper', () => {
     ).toEqual(new Set([0, 1, 5, 6, 7]));
   });
 
+  it('keeps the second line of a wrapped purpose', () => {
+    const transactions = mapPdfTableRowsToTransactions([
+      ['Дата', 'Назначение', 'Дебет', 'Кредит'],
+      ['04.11.2025', 'Оплата по договору', '1 000,00', ''],
+      ['', 'за ноябрь', '', ''],
+      ['05.11.2025', 'ACME Cafe', '300,00', ''],
+    ]);
+
+    expect(transactions.map(t => t.paymentPurpose)).toEqual(['Оплата по договору за ноябрь', 'ACME Cafe']);
+  });
+
   it('leaves a row without a stated currency empty when asked to, not USD (#675)', () => {
     const rows = [
       ['Date', 'Description', 'Amount'],

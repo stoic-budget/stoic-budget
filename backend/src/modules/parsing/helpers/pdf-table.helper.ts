@@ -502,7 +502,6 @@ function collectContinuation(
     'document',
     'debit',
     'credit',
-    'purpose',
   ]);
 
   const parts = row
