@@ -96,4 +96,61 @@ describe('a PDF table with a running balance column', () => {
 
     expect(rows.map(row => row.paymentPurpose)).toEqual(['ACME Cafe', 'ACME Store']);
   });
+
+  it('keeps a description that ends in a short date out of the money', () => {
+    expect(
+      sides([
+        ['Дата', 'Описание', 'Сумма'],
+        ['05.11.2025', 'ACME Cafe', '300,00'],
+        ['06.11.2025', 'Счет 123456 от 05.11', '200,00'],
+        ['07.11.2025', 'Taxi', '150,00'],
+      ]),
+    ).toEqual([
+      [300, undefined],
+      [200, undefined],
+      [150, undefined],
+    ]);
+  });
+
+  it.each([
+    ['whole figures', ['1500', '20000', '2500']],
+    ['a currency sign', ['1500,00 ₸', '20000,00 ₸', '2500,00 ₸']],
+  ])('never takes the amount column for the document column, with %s', (_, amounts) => {
+    expect(
+      sides([
+        ['Дата', 'Описание', 'Сумма', 'Остаток'],
+        ['05.11.2025', 'ACME Cafe', amounts[0], '150000'],
+        ['06.11.2025', 'ACME Store', amounts[1], '130000'],
+        ['07.11.2025', 'Taxi', amounts[2], '127500'],
+      ]),
+    ).toEqual([
+      [1500, undefined],
+      [20000, undefined],
+      [2500, undefined],
+    ]);
+  });
+
+  it('keeps a whole "Paid in" figure beside "Paid out" and the balance', () => {
+    expect(
+      sides([
+        ['Date', 'Description', 'Paid out', 'Paid in', 'Balance'],
+        ['05.11.2025', 'ACME Cafe', '300', '', '9700'],
+        ['06.11.2025', 'Example Employer', '', '50000', '59700'],
+        ['07.11.2025', 'Taxi', '150', '', '59550'],
+      ]),
+    ).toEqual([
+      [300, undefined],
+      [undefined, 50000],
+      [150, undefined],
+    ]);
+  });
+
+  it('reads a lone "Изменение баланса" column as the money, as before', () => {
+    expect(
+      sides([
+        ['Дата', 'Описание', 'Изменение баланса'],
+        ['05.11.2025', 'ACME Cafe', '300,00'],
+      ]),
+    ).toEqual([[300, undefined]]);
+  });
 });

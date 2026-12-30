@@ -1,7 +1,12 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import { TABLE_HEADINGS, type TableColumnKey } from './pdf-table-columns.helper';
+import {
+  AMOUNT_CELL,
+  MONEY_HEADING,
+  TABLE_HEADINGS,
+  type TableColumnKey,
+} from './pdf-table-columns.helper';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 
 export interface TableParsingOptions {
@@ -10,7 +15,6 @@ export interface TableParsingOptions {
 }
 
 const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
-const AMOUNT_TAIL = /\d[.,]\d{1,2}(?:\s*[A-Z]{3}|\s*-|\s*(?:CR|DR))?$/i;
 const DEFAULT_STOP_WORDS = ['итого', 'оборот', 'остаток'];
 
 export function getExcludedColumnIndexes(
@@ -44,7 +48,7 @@ export function mapPdfTableRowsToTransactions(
   const header = normalized[headerIndex];
   const dataRows = normalized.slice(headerIndex + 1);
 
-  const columnMap = enhanceColumnMap(buildColumnMap(header), dataRows);
+  const columnMap = enhanceColumnMap(buildColumnMap(header), dataRows, header);
   const stopWords = options?.stopWords?.map(w => w.toLowerCase()) || DEFAULT_STOP_WORDS;
 
   const transactions: ParsedTransaction[] = [];
@@ -192,6 +196,7 @@ function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number
 function enhanceColumnMap(
   base: Partial<Record<TableColumnKey, number>>,
   dataRows: string[][],
+  header: string[],
 ): Partial<Record<TableColumnKey, number>> {
   const map = { ...base };
   const columnsCount = dataRows[0]?.length || 0;
@@ -253,6 +258,7 @@ function enhanceColumnMap(
   if (map.document === undefined) {
     const docCol = columnStats
       .filter(c => c.documentMatches > 0 && !used.has(c.index))
+      .filter(c => !MONEY_HEADING.test(header[c.index] ?? ''))
       .sort((a, b) => b.documentMatches - a.documentMatches || a.index - b.index)[0];
     if (docCol) {
       map.document = docCol.index;
@@ -264,6 +270,7 @@ function enhanceColumnMap(
   if (map.knp === undefined) {
     const knpCol = columnStats
       .filter(c => c.knpMatches > 0 && !used.has(c.index))
+      .filter(c => !MONEY_HEADING.test(header[c.index] ?? ''))
       .sort((a, b) => b.knpMatches - a.knpMatches || a.index - b.index)[0];
     if (knpCol) {
       map.knp = knpCol.index;
@@ -374,7 +381,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
         bankMatches += 1;
       }
       // "50000.00", "12000.5 KZT" are amounts, not documents 50000 and 12000.
-      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell) && !AMOUNT_TAIL.test(cell)) {
+      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell) && !AMOUNT_CELL.test(cell.trim())) {
         documentMatches += 1;
       }
       if (/^\d{3}$/.test(cell) || /кнп/i.test(cell)) {
@@ -489,15 +496,24 @@ function collectContinuation(
 
 function collectPurpose(row: string[], columnMap: Partial<Record<TableColumnKey, number>>): string {
   const used = new Set<number>();
-  ['date', 'document', 'counterparty', 'bin', 'account', 'bank', 'debit', 'credit', 'knp'].forEach(
-    key => {
-      const columnKey = key as TableColumnKey;
-      const idx = columnMap[columnKey];
-      if (idx !== undefined) {
-        used.add(idx);
-      }
-    },
-  );
+  [
+    'date',
+    'document',
+    'counterparty',
+    'bin',
+    'account',
+    'bank',
+    'debit',
+    'credit',
+    'knp',
+    'balance',
+  ].forEach(key => {
+    const columnKey = key as TableColumnKey;
+    const idx = columnMap[columnKey];
+    if (idx !== undefined) {
+      used.add(idx);
+    }
+  });
 
   const parts = row
     .map((cell, idx) => ({ cell, idx }))
