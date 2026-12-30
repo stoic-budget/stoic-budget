@@ -1,20 +1,8 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
+import { TABLE_HEADINGS, type TableColumnKey } from './pdf-table-columns.helper';
 import { codeColumn, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
-
-type TableColumnKey =
-  | 'date'
-  | 'document'
-  | 'counterparty'
-  | 'bin'
-  | 'account'
-  | 'bank'
-  | 'debit'
-  | 'credit'
-  | 'purpose'
-  | 'currency'
-  | 'knp';
 
 export interface TableParsingOptions {
   defaultCurrency?: string;
@@ -22,6 +10,7 @@ export interface TableParsingOptions {
 }
 
 const DATE_REGEX = /\d{2}\.\d{2}\.\d{4}(?:\s+\d{2}:\d{2}:\d{2})?/;
+const AMOUNT_TAIL = /\d[.,]\d{1,2}(?:\s*[A-Z]{3}|\s*-|\s*(?:CR|DR))?$/i;
 const DEFAULT_STOP_WORDS = ['итого', 'оборот', 'остаток'];
 
 export function getExcludedColumnIndexes(
@@ -181,30 +170,13 @@ function findHeaderIndex(rows: string[][]): number {
 function buildColumnMap(header: string[]): Partial<Record<TableColumnKey, number>> {
   const map: Partial<Record<TableColumnKey, number>> = {};
 
-  const definitions: Array<{ key: TableColumnKey; patterns: RegExp[] }> = [
-    { key: 'date', patterns: [/\bdate\b/i, /дата/i, /күні|күн/i, /^buchungs(?:tag|datum)$/i] },
-    { key: 'document', patterns: [/документ/i, /номер/i, /\bnumber\b/i, /\bno\.?\b/i] },
-    {
-      key: 'counterparty',
-      patterns: [/контрагент/i, /получател/i, /плательщ/i, /beneficiar/i, /payer/i, /payee/i],
-    },
-    { key: 'bin', patterns: [/\bбин\b/i, /\biin\b/i, /\bиин\b/i] },
-    { key: 'account', patterns: [/сч[её]т/i, /account/i, /iban/i] },
-    { key: 'bank', patterns: [/\bбанк/i, /\bbank\b/i, /\bbic\b/i, /бик/i] },
-    { key: 'debit', patterns: [/\bdebit\b/i, /дебет/i, /списан/i, /расход|^soll$/i] },
-    { key: 'credit', patterns: [/\bcredit\b|кредит|поступ|зачисл|приход(?!н)|доход|^haben$/i] },
-    { key: 'purpose', patterns: [/назначени/i, /основани/i, /purpose/i, /description/i, /детал/i] },
-    { key: 'currency', patterns: [/валют/i, /currency/i, /\bcurrency\b/i] },
-    { key: 'knp', patterns: [/\bкнп\b/i, /\bknp\b/i] },
-  ];
-
   header.forEach((cell, index) => {
     const value = sanitizeCell(cell);
     if (!value) {
       return;
     }
 
-    const match = definitions.find(
+    const match = TABLE_HEADINGS.find(
       definition =>
         map[definition.key] === undefined &&
         definition.patterns.some(pattern => pattern.test(value)),
@@ -401,7 +373,8 @@ function buildColumnStats(dataRows: string[][]): Array<{
       if (/[A-Z]{6}[A-Z0-9]{2,5}/.test(cell)) {
         bankMatches += 1;
       }
-      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell)) {
+      // "50000.00", "12000.5 KZT" are amounts, not documents 50000 and 12000.
+      if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell) && !AMOUNT_TAIL.test(cell)) {
         documentMatches += 1;
       }
       if (/^\d{3}$/.test(cell) || /кнп/i.test(cell)) {
@@ -503,6 +476,7 @@ function collectContinuation(
     'debit',
     'credit',
     'purpose',
+    'balance',
   ]);
 
   const parts = row
@@ -543,6 +517,7 @@ function collectName(
     'debit',
     'credit',
     'purpose',
+    'balance',
   ]);
 
   for (let i = 0; i < row.length; i++) {
