@@ -2,7 +2,10 @@ import { formatDay } from '../../contracts/money/day';
 
 /** Reading one cell of an exchange's CSV. */
 
-/** Kraken's own spellings, which no other exchange uses. */
+/**
+ * Kraken's own spellings, which no other exchange uses: its first coins keep an X in front
+ * (pairs such as XXMRZUSD, XETCXXBT), its fiat a Z. XTZ is Tezos itself, not an X-coded one.
+ */
 const KRAKEN_ASSETS: Record<string, string> = {
   XXBT: 'BTC',
   XBT: 'BTC',
@@ -11,6 +14,12 @@ const KRAKEN_ASSETS: Record<string, string> = {
   XDG: 'DOGE',
   XLTC: 'LTC',
   XXRP: 'XRP',
+  XXLM: 'XLM',
+  XXMR: 'XMR',
+  XZEC: 'ZEC',
+  XETC: 'ETC',
+  XMLN: 'MLN',
+  XREP: 'REP',
   ZUSD: 'USD',
   ZEUR: 'EUR',
   ZGBP: 'GBP',

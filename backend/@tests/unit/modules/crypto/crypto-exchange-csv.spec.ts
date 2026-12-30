@@ -220,6 +220,18 @@ describe('parseExchangeCsv', () => {
       expect(parsed?.entries.some(entry => entry.asset.startsWith('X'))).toBe(false);
     });
 
+    it('reads every legacy X-prefixed ticker as the coin, and leaves Tezos alone', () => {
+      const legacy = { XETC: 'ETC', XMLN: 'MLN', XREP: 'REP', XXLM: 'XLM', XXMR: 'XMR', XZEC: 'ZEC', XTZ: 'XTZ' };
+      const file = [
+        KRAKEN.split('\n')[0],
+        ...Object.keys(legacy).map(
+          (code, index) => `"M${index}","S${index}","2026-04-01 09:00:00","deposit","","currency","${code}","spot",1.0,0.0,1.0`,
+        ),
+      ].join('\n');
+
+      expect(parseExchangeCsv(file)?.entries.map(entry => entry.asset)).toEqual(Object.values(legacy));
+    });
+
     it('turns the fee column into an entry of its own', () => {
       const fee = parsed?.entries.find(entry => entry.kind === 'fee');
 
