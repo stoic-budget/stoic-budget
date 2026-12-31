@@ -98,12 +98,26 @@ export function exportHeader(col: CustomTableColumn): string {
   return neutralizeSpreadsheetFormulaCell(col.title || col.key);
 }
 
+/**
+ * A formula's number or true/false as it computed it on this row. A formula declared numeric
+ * may still give text or a blank on some rows: those go out as text, guarded like any other.
+ */
+const isTypedFormulaResult = (
+  raw: unknown,
+  columnType: CustomTableColumnType,
+): raw is number | boolean =>
+  columnType === CustomTableColumnType.FORMULA &&
+  (typeof raw === 'boolean' || (typeof raw === 'number' && Number.isFinite(raw)));
+
 export function exportCellValue(raw: unknown, columnType: CustomTableColumnType): unknown {
   if (raw === null || raw === undefined) {
     return '';
   }
   if (Array.isArray(raw)) {
     return neutralizeSpreadsheetFormulaCell(raw.map(v => String(v ?? '')).join(', '));
+  }
+  if (isTypedFormulaResult(raw, columnType)) {
+    return raw;
   }
   if (isNumericColumnType(columnType)) {
     const num = Number(raw);
